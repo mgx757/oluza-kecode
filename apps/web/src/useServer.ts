@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { ClientCommand, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@sanad/shared";
+
+const WS_URL = import.meta.env.VITE_SANAD_WS ?? "ws://127.0.0.1:4317";
+
+export type FeedItem =
+  | { kind: "user"; key: string; text: string }
+  | { kind: "assistant"; key: string; text: string }
+  | { kind: "tool"; key: string; tool: string; summary: string }
+  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
+  | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  | { kind: "turn"; key: string; costUsd: number }
+  | { kind: "error"; key: string; text: string };
+
+export type Decision = "pending" | "approved" | "rejected";
+
+interface State {
+  sessions: Record<string, SessionInfo>;
+  feeds: Record<string, FeedItem[]>;
+}
+
+type Action = { type: "event"; event: ServerEvent } | { type: "local-user"; sessionId: string; text: string };
+
+let seq = 0;
+const key = () => `k${++seq}`;
+
+function push(state: State, sessionId: string, item: FeedItem): State {
+  return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
+}
+
+function reducer(state: State, action: Action): State {
+  if (action.type === "local-user") return push(state, action.sessionId, { kind: "user", key: key(), text: action.text });
+
+  const e = action.event;
+  switch (e.type) {
+    case "session":
+      return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
+    case "assistant-text":
+      return push(state, e.sessionId, { kind: "assistant", key: key(), text: e.text });
+    case "tool-use":
+      // أدوات التعديل تظهر كبطاقة diff مستقلة، فلا نكررها
+      if (["Edit", "MultiEdit", "Write"].includes(e.tool)) return state;
+      return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary });
+    case "edit-request":
+      return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending" });
+    case "tool-request":
+      return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending" });
+    case "approval-resolved": {
+      const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
+        (it.kind === "edit" || it.kind === "request") && it.key === e.id
+          ? { ...it, state: (e.approved ? "approved" : "rejected") as Decision }
+          : it,
+      );
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
+    }
+    case "turn-done": {
+      const s = state.sessions[e.sessionId];
+      const next = s ? { ...state, sessions: { ...state.sessions, [e.sessionId]: { ...s, usage: e.usage } } } : state;
+      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd });
+    }
+    case "error":
+      return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
+  }
+}
+
+export function useServer() {
+  const [state, dispatch] = useReducer(reducer, { sessions: {}, feeds: {} });
+  const [connected, setConnected] = useState(false);
+  const [lastError, setLastError] = useState<string | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      const ws = new WebSocket(WS_URL);
+      wsRef.current = ws;
+      ws.onopen = () => setConnected(true);
+      ws.onclose = () => {
+        setConnected(false);
+        if (!stopped) retry = setTimeout(connect, 1500);
+      };
+      ws.onmessage = (m) => {
+        const event = JSON.parse(m.data) as ServerEvent;
+        if (event.type === "error" && !event.sessionId) setLastError(event.message);
+        dispatch({ type: "event", event });
+      };
+    };
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      wsRef.current?.close();
+    };
+  }, []);
+
+  const send = useCallback((cmd: ClientCommand) => {
+    if (cmd.type === "prompt") dispatch({ type: "local-user", sessionId: cmd.sessionId, text: cmd.text });
+    if (cmd.type === "start-session") setLastError(null);
+    wsRef.current?.send(JSON.stringify(cmd));
+  }, []);
+
+  return { ...state, connected, lastError, send };
+}
