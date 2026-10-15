@@ -1,0 +1,186 @@
+import { spawn, execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import type { Engine, EngineStatus } from "@kecode/shared";
+
+/**
+ * فحص المحرّكات: هل الأداة مثبّتة؟ وما إصدارها؟ وهل المستخدم مسجّل دخول؟
+ *
+ * نستخدم أوامر الأدوات الرسمية فقط. ما نقرأ أي ملف توكن أو إعدادات حساب،
+ * وما نحتفظ بمخرجات الأوامر (قد تحوي بريداً أو اسم حساب): نستخرج منها الحالة فقط.
+ */
+
+const TIMEOUT_MS = 10_000;
+
+/** نتيجة تشغيل أمر واحد */
+export type RunResult =
+  | { kind: "done"; code: number; stdout: string; stderr: string }
+  | { kind: "not-found" }
+  | { kind: "timeout" }
+  | { kind: "failed"; message: string };
+
+/** يشغّل أمراً بوسائط ثابتة. يُحقن في الاختبارات بدل التشغيل الحقيقي */
+export type Runner = (command: string, args: readonly string[]) => Promise<RunResult>;
+
+/** كل الوسائط ثوابت من عندنا، ونتحقق منها كذلك قبل تمريرها لـ cmd.exe */
+const SAFE_ARG = /^[\w.:-]+$/;
+
+/** نبحث عن الأمر في PATH بأنفسنا (مع PATHEXT في ويندوز) حتى لا نحتاج shell للبحث */
+function resolveCommand(command: string, platform: NodeJS.Platform = process.platform): string | null {
+  const dirs = (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter).filter(Boolean);
+  const exts = platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const full = path.join(dir, command + ext);
+      if (existsSync(full)) return full;
+    }
+  }
+  return null;
+}
+
+/** يقتل العملية وأبناءها فقط، بمعرّفها */
+function killTree(pid: number) {
+  if (process.platform === "win32") {
+    execFile("taskkill", ["/pid", String(pid), "/T", "/F"], () => {});
+  } else {
+    // العملية بدأت كقائد مجموعة (detached)، فالسالب يستهدف مجموعتها هي فقط
+    try {
+      process.kill(-pid, "SIGKILL");
+    } catch {
+      /* انتهت قبل القتل */
+    }
+  }
+}
+
+/** المشغّل الحقيقي: بدون shell، ومهلة 10 ثواني تقتل الأمر وأبناءه */
+export const realRunner: Runner = (command, args) =>
+  new Promise((resolve) => {
+    if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
+      return resolve({ kind: "failed", message: "وسائط غير آمنة" });
+    }
+    const resolved = resolveCommand(command);
+    if (!resolved) return resolve({ kind: "not-found" });
+
+    // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
+    // بوسائط ثابتة تحققنا منها أعلاه، ولا يدخل فيها أي نص من المستخدم
+    const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
+    const child = isBatch
+      ? spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${resolved}" ${args.join(" ")}`], {
+          windowsVerbatimArguments: true,
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        })
+      : spawn(resolved, [...args], {
+          windowsHide: true,
+          detached: process.platform !== "win32",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+
+    let stdout = "";
+    let stderr = "";
+    let settled = false;
+    const finish = (r: RunResult) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
+    const timer = setTimeout(() => {
+      if (child.pid) killTree(child.pid);
+      finish({ kind: "timeout" });
+    }, TIMEOUT_MS);
+
+    child.stdout?.on("data", (d) => (stdout += d));
+    child.stderr?.on("data", (d) => (stderr += d));
+    child.on("error", (err) => finish((err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "not-found" } : { kind: "failed", message: err.message }));
+    child.on("close", (code) => finish({ kind: "done", code: code ?? -1, stdout, stderr }));
+  });
+
+interface EngineSpec {
+  engine: Engine;
+  /** أسماء الأمر بالترتيب؛ أول واحد مثبّت هو المعتمد */
+  commands: string[];
+  /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
+  login(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
+  installCommand(platform: NodeJS.Platform): string;
+  loginCommand: string;
+}
+
+const WIN_INSTALL = (platform: NodeJS.Platform) => platform === "win32";
+
+const SPECS: EngineSpec[] = [
+  {
+    engine: "claude-code",
+    commands: ["claude"],
+    // المصدر: https://code.claude.com/docs/en/cli-reference (claude auth status: exit 0 مسجّل، 1 غير مسجّل)
+    async login(run) {
+      const r = await run(["auth", "status"]);
+      if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
+      if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
+      if (r.code === 0) return { state: "ready" };
+      if (r.code === 1) return { state: "needs-login" };
+      return { state: "unknown", message: `أمر الحالة رجع كوداً غير متوقع (${r.code}).` };
+    },
+    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://claude.ai/install.ps1 | iex" : "curl -fsSL https://claude.ai/install.sh | bash"),
+    loginCommand: "claude auth login",
+  },
+  {
+    engine: "codex",
+    commands: ["codex"],
+    // المصدر: توثيق Codex CLI: «codex login status» يخرج بكود 0 عند وجود بيانات دخول.
+    // كود الفشل عند عدم الدخول غير موثّق، فأي كود غير صفر نسمّيه «غير معروف» ولا نخمّن
+    async login(run) {
+      const r = await run(["login", "status"]);
+      if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
+      if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
+      if (r.code === 0) return { state: "ready" };
+      return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
+    },
+    installCommand: () => "npm install -g @openai/codex",
+    loginCommand: "codex login",
+  },
+  {
+    engine: "cursor",
+    commands: ["agent", "cursor-agent"],
+    // المصدر: https://cursor.com/docs/cli/reference/parameters : «agent status» موجود، لكن كود الخروج
+    // وصيغة المخرجات غير موثّقين، فلا توجد طريقة رسمية موثوقة لاستنتاج الحالة آلياً
+    async login() {
+      return { state: "unknown", message: "لا توجد طريقة رسمية موثّقة لمعرفة تسجيل الدخول آلياً؛ شغّل agent status في الطرفية." };
+    },
+    installCommand: (p) => (WIN_INSTALL(p) ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash"),
+    loginCommand: "agent login",
+  },
+];
+
+/** يستخرج رقم الإصدار من أول سطر يحويه */
+function parseVersion(text: string): string | undefined {
+  return text.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0];
+}
+
+async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform): Promise<EngineStatus> {
+  const base = {
+    engine: spec.engine,
+    installCommand: spec.installCommand(platform),
+    loginCommand: spec.loginCommand,
+  };
+  try {
+    for (const command of spec.commands) {
+      const v = await run(command, ["--version"]);
+      if (v.kind === "not-found") continue;
+      if (v.kind === "timeout") return { ...base, state: "error", message: `انتهت مهلة تشغيل ${command} (10 ثواني).` };
+      if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
+      if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
+      const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
+      const login = await spec.login((args) => run(command, args));
+      return { ...base, version, ...login };
+    }
+    return { ...base, state: "not-installed" };
+  } catch (err) {
+    return { ...base, state: "error", message: (err as Error).message };
+  }
+}
+
+/** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
+export function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
+  return Promise.all(SPECS.map((s) => checkOne(s, run, platform)));
+}

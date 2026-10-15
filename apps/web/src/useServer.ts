@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ClientCommand, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, EngineStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+
+export interface EnginesInfo {
+  statuses: EngineStatus[];
+  checkedAt: number;
+}
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -64,6 +69,7 @@ function reducer(state: State, action: Action): State {
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
     case "dir-listing":
+    case "engines-status":
       return state;
   }
 }
@@ -73,6 +79,8 @@ export function useServer() {
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
+  const [engines, setEngines] = useState<EnginesInfo | null>(null);
+  const [checking, setChecking] = useState(false);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -90,6 +98,10 @@ export function useServer() {
         const event = JSON.parse(m.data) as ServerEvent;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
         if (event.type === "dir-listing") return setDirListing(event);
+        if (event.type === "engines-status") {
+          setChecking(false);
+          return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt });
+        }
         dispatch({ type: "event", event });
       };
     };
@@ -105,8 +117,9 @@ export function useServer() {
     if (cmd.type === "prompt")
       dispatch({ type: "local-user", sessionId: cmd.sessionId, text: cmd.text, files: cmd.attachments?.map((a) => a.name) });
     if (cmd.type === "start-session") setLastError(null);
+    if (cmd.type === "check-engines") setChecking(true);
     wsRef.current?.send(JSON.stringify(cmd));
   }, []);
 
-  return { ...state, connected, lastError, dirListing, send };
+  return { ...state, connected, lastError, dirListing, engines, checking, send };
 }

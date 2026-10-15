@@ -3,13 +3,16 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, EngineStatus, ServerEvent } from "@kecode/shared";
+import { checkEngines as realCheckEngines } from "./engines/check.js";
 import { listDir } from "./dirs.js";
 import { Session } from "./session.js";
 
 export interface ServerOptions {
   port: number;
   host: string;
+  /** فاحص المحرّكات؛ يُستبدل في الاختبارات حتى لا تشتغل أدوات حقيقية */
+  checkEngines?: () => Promise<EngineStatus[]>;
 }
 
 export interface ServerHandle {
@@ -26,7 +29,7 @@ const MAX_RETRIES = 20;
  * يشغّل الخادم ويرجع عند بدء الاستماع. ما يلمس process (لا exit ولا signals)،
  * فيصلح للتشغيل داخل العملية الرئيسية في Electron؛ الأخطاء تُرمى للمستدعي.
  */
-export async function startServer({ port, host }: ServerOptions): Promise<ServerHandle> {
+export async function startServer({ port, host, checkEngines = realCheckEngines }: ServerOptions): Promise<ServerHandle> {
   const sessions = new Map<string, Session>();
   const clients = new Set<WebSocket>();
 
@@ -34,6 +37,15 @@ export async function startServer({ port, host }: ServerOptions): Promise<Server
     const data = JSON.stringify(event);
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
   };
+
+  // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
+  let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
+  let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
+  const runEngineCheck = () =>
+    (inflight ??= checkEngines()
+      .then((statuses) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now() }))
+      .finally(() => (inflight = null)));
+  const initialCheck = runEngineCheck().catch(() => null);
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -53,6 +65,8 @@ export async function startServer({ port, host }: ServerOptions): Promise<Server
   wss.on("connection", (ws) => {
     clients.add(ws);
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
+    if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
+    else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
     ws.on("message", (raw) => {
       let cmd: ClientCommand;
@@ -76,11 +90,21 @@ export async function startServer({ port, host }: ServerOptions): Promise<Server
       return reply(await listDir(cmd.path));
     }
 
+    if (cmd.type === "check-engines") {
+      return broadcast(await runEngineCheck());
+    }
+
     if (cmd.type === "start-session") {
+      const engine = cmd.engine ?? "claude-code";
+      // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
+      await initialCheck;
+      const status = enginesEvent?.statuses.find((x) => x.engine === engine);
+      if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
+      if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
       const cwd = path.resolve(cmd.cwd);
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`المجلد غير موجود: ${cwd}`);
       // Session ترمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم
-      const s = new Session(cwd, broadcast, cmd.engine ?? "claude-code");
+      const s = new Session(cwd, broadcast, engine);
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;

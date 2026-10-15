@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import type { Engine, SessionInfo, UsageTotals } from "@kecode/shared";
+import { ENGINES, type Engine, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
 import { FolderPicker } from "./FolderPicker";
 import { IconFolder } from "./icons";
 import { totalCost, usd } from "./cost";
 import { RichText } from "./RichText";
-import { useServer, type Decision, type FeedItem } from "./useServer";
+import { useServer, type Decision, type EnginesInfo, type FeedItem } from "./useServer";
 
 const STATUS_LABEL: Record<SessionInfo["status"], string> = {
   idle: "جاهز",
@@ -21,7 +21,8 @@ const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 type Send = ReturnType<typeof useServer>["send"];
 
 export function App() {
-  const { sessions, feeds, connected, lastError, dirListing, send } = useServer();
+  const { sessions, feeds, connected, lastError, dirListing, engines, checking, send } = useServer();
+  const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
   // من فتح متصفح المجلدات: الشريط الجانبي يعبّي الحقل، والجلسة تفتح جلسة جديدة في المجلد المختار
@@ -39,6 +40,15 @@ export function App() {
   const startSession = (dir: string, engine: Engine = "claude-code") => {
     const d = dir.trim();
     if (!d) return;
+    // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
+    const st = engines?.statuses.find((x) => x.engine === engine);
+    if (st?.state === "not-installed" || st?.state === "needs-login") {
+      const label = ENGINES.find((e) => e.id === engine)?.label ?? engine;
+      const cmd = st.state === "not-installed" ? st.installCommand : st.loginCommand;
+      setLocalError(`${label} ${st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : "يحتاج تسجيل دخول"}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      return;
+    }
+    setLocalError(null);
     setCwd(d);
     localStorageSet("kecode.cwd", d);
     send({ type: "start-session", cwd: d, engine });
@@ -69,7 +79,7 @@ export function App() {
           <button type="submit" disabled={!connected || !cwd.trim()}>
             جلسة جديدة
           </button>
-          {lastError && <p className="form-error">{lastError}</p>}
+          {(localError ?? lastError) && <p className="form-error">{localError ?? lastError}</p>}
         </form>
 
         <nav className="session-list">
@@ -92,6 +102,8 @@ export function App() {
             session={active}
             feed={feeds[active.id] ?? []}
             send={send}
+            engines={engines}
+            checking={checking}
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(active.cwd, engine)}
           />
@@ -130,7 +142,7 @@ export function App() {
   );
 }
 
-export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
+export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
   const { session, feed, send } = props;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
@@ -186,6 +198,9 @@ export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; sen
           onStop={() => send({ type: "interrupt", sessionId: session.id })}
           onPickFolder={props.onPickFolder}
           onPickEngine={props.onPickEngine}
+          engines={props.engines}
+          checking={props.checking}
+          onRecheck={() => send({ type: "check-engines" })}
         />
       </footer>
     </>

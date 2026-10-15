@@ -37,6 +37,22 @@ export const ENGINES: { id: Engine; label: string; available: boolean }[] = [
   { id: "cursor", label: "Cursor", available: false },
 ];
 
+/** حالة جاهزية المحرّك على هذا الجهاز */
+export type EngineState = "ready" | "not-installed" | "needs-login" | "unknown" | "error";
+
+export interface EngineStatus {
+  engine: Engine;
+  state: EngineState;
+  /** إصدار الأداة إذا كانت مثبّتة */
+  version?: string;
+  /** سبب الحالة بالعربي (يلزم مع error، ويفيد مع unknown) */
+  message?: string;
+  /** أمر التثبيت الرسمي للطرفية، يظهر لما تكون الأداة غير مثبّتة */
+  installCommand?: string;
+  /** أمر تسجيل الدخول الرسمي للطرفية، يظهر لما يلزم دخول أو تكون الحالة غير معروفة */
+  loginCommand?: string;
+}
+
 /** ملف يرفعه المستخدم مع رسالته؛ المحتوى base64 لأن القناة JSON */
 export interface Attachment {
   name: string;
@@ -74,6 +90,8 @@ export type ServerEvent =
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
   | { type: "error"; sessionId?: string; message: string }
+  /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
+  | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string };
 
@@ -85,7 +103,9 @@ export type ClientCommand =
   | { type: "list-dir"; path?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
-  | { type: "interrupt"; sessionId: string };
+  | { type: "interrupt"; sessionId: string }
+  /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
+  | { type: "check-engines" };
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 
