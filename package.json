@@ -1,12 +1,14 @@
 {
-  "name": "sanad",
+  "name": "kecode",
   "private": true,
   "version": "0.1.0",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
-    "dev": "pnpm -r --parallel --filter ./apps/* dev",
+    "dev": "pnpm -r --parallel run dev",
     "build": "pnpm -r build",
-    "typecheck": "pnpm -r typecheck"
+    "typecheck": "pnpm -r typecheck",
+    "dev:server": "pnpm --filter @kecode/server dev",
+    "dev:web": "pnpm --filter @kecode/web dev"
   },
   "engines": {
     "node": ">=20"

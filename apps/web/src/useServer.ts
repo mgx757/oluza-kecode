@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ClientCommand, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@sanad/shared";
+import type { ClientCommand, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 
-const WS_URL = import.meta.env.VITE_SANAD_WS ?? "ws://127.0.0.1:4317";
+export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
+
+const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
 
 export type FeedItem =
-  | { kind: "user"; key: string; text: string }
+  | { kind: "user"; key: string; text: string; files?: string[] }
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
@@ -19,7 +21,7 @@ interface State {
   feeds: Record<string, FeedItem[]>;
 }
 
-type Action = { type: "event"; event: ServerEvent } | { type: "local-user"; sessionId: string; text: string };
+type Action = { type: "event"; event: ServerEvent } | { type: "local-user"; sessionId: string; text: string; files?: string[] };
 
 let seq = 0;
 const key = () => `k${++seq}`;
@@ -29,7 +31,7 @@ function push(state: State, sessionId: string, item: FeedItem): State {
 }
 
 function reducer(state: State, action: Action): State {
-  if (action.type === "local-user") return push(state, action.sessionId, { kind: "user", key: key(), text: action.text });
+  if (action.type === "local-user") return push(state, action.sessionId, { kind: "user", key: key(), text: action.text, files: action.files });
 
   const e = action.event;
   switch (e.type) {
@@ -60,6 +62,8 @@ function reducer(state: State, action: Action): State {
     }
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
+    case "dir-listing":
+      return state;
   }
 }
 
@@ -67,6 +71,7 @@ export function useServer() {
   const [state, dispatch] = useReducer(reducer, { sessions: {}, feeds: {} });
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
+  const [dirListing, setDirListing] = useState<DirListing | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
@@ -83,6 +88,7 @@ export function useServer() {
       ws.onmessage = (m) => {
         const event = JSON.parse(m.data) as ServerEvent;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
+        if (event.type === "dir-listing") return setDirListing(event);
         dispatch({ type: "event", event });
       };
     };
@@ -95,10 +101,11 @@ export function useServer() {
   }, []);
 
   const send = useCallback((cmd: ClientCommand) => {
-    if (cmd.type === "prompt") dispatch({ type: "local-user", sessionId: cmd.sessionId, text: cmd.text });
+    if (cmd.type === "prompt")
+      dispatch({ type: "local-user", sessionId: cmd.sessionId, text: cmd.text, files: cmd.attachments?.map((a) => a.name) });
     if (cmd.type === "start-session") setLastError(null);
     wsRef.current?.send(JSON.stringify(cmd));
   }, []);
 
-  return { ...state, connected, lastError, send };
+  return { ...state, connected, lastError, dirListing, send };
 }

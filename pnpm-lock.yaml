@@ -13,7 +13,7 @@ importers:
       '@anthropic-ai/claude-agent-sdk':
         specifier: ^0.3.299
         version: 0.3.299(@anthropic-ai/sdk@0.133.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.1(zod@4.6.7))(zod@4.6.7)
-      '@sanad/shared':
+      '@kecode/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       ws:
@@ -38,7 +38,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@sanad/shared':
+      '@kecode/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       diff:

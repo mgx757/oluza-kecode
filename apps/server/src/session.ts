@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
+import { readFile, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import {
   query,
@@ -11,13 +13,16 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import {
   EDIT_TOOLS,
+  MAX_ATTACHMENT_BYTES,
   emptyUsage,
+  type Attachment,
+  type Engine,
   type PendingEdit,
   type ServerEvent,
   type SessionInfo,
   type SessionStatus,
   type UsageTotals,
-} from "@sanad/shared";
+} from "@kecode/shared";
 
 type Emit = (event: ServerEvent) => void;
 
@@ -68,13 +73,17 @@ export class Session {
   private waiters = new Map<string, Waiter>();
   private q: Query | null = null;
 
+  /** المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي Claude صلاحية قراءتها */
+  readonly uploadsDir = path.join(os.tmpdir(), "kecode-uploads", this.id);
+
   constructor(
     readonly cwd: string,
     private emit: Emit,
+    readonly engine: Engine = "claude-code",
   ) {}
 
   info(): SessionInfo {
-    return { id: this.id, cwd: this.cwd, status: this.status, usage: this.usage };
+    return { id: this.id, cwd: this.cwd, engine: this.engine, status: this.status, usage: this.usage };
   }
 
   private setStatus(status: SessionStatus) {
@@ -82,10 +91,32 @@ export class Session {
     this.emit({ type: "session", session: this.info() });
   }
 
-  send(text: string) {
+  async send(text: string, attachments: Attachment[] = []) {
+    const saved = await this.saveAttachments(attachments);
+    let body = text;
+    if (saved.length) {
+      const list = saved.map((p) => `- ${p}`).join("\n");
+      body = `${text}\n\nأرفق المستخدم هذه الملفات (اقرأها بأداة Read):\n${list}`;
+    }
     if (!this.q) this.start();
-    this.prompts.push(text);
+    this.prompts.push(body);
     this.setStatus("running");
+  }
+
+  private async saveAttachments(attachments: Attachment[]): Promise<string[]> {
+    if (!attachments.length) return [];
+    mkdirSync(this.uploadsDir, { recursive: true });
+    const paths: string[] = [];
+    for (const a of attachments) {
+      const data = Buffer.from(a.dataBase64, "base64");
+      if (data.length > MAX_ATTACHMENT_BYTES) throw new Error(`الملف ${a.name} أكبر من الحد المسموح`);
+      // نأخذ اسم الملف فقط وننظفه، حتى ما يقدر اسم مثل ../../x يكتب خارج مجلد المرفقات
+      const safe = path.basename(a.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "file";
+      const target = path.join(this.uploadsDir, `${Date.now().toString(36)}-${safe}`);
+      await writeFile(target, data);
+      paths.push(target);
+    }
+    return paths;
   }
 
   approve(id: string) {
@@ -154,6 +185,9 @@ export class Session {
     input: Record<string, unknown>,
   ): Promise<PendingEdit> {
     const filePath = path.resolve(this.cwd, String(input.file_path ?? ""));
+    const rel = path.relative(this.cwd, filePath);
+    // نمنع عرض أو تعديل ملفات خارج مجلد المشروع
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("المسار خارج مجلد المشروع");
     const before = await readFile(filePath, "utf8").catch(() => "");
     let after = before;
 
@@ -168,17 +202,21 @@ export class Session {
         const oldStr = String(e.old_string ?? "");
         const newStr = String(e.new_string ?? "");
         if (oldStr && !after.includes(oldStr)) throw new Error("النص المراد استبداله غير موجود في الملف");
+        // نفس قاعدة الأداة: بدون replace_all لازم يكون النص فريداً، وإلا الـ diff يختلف عن التعديل الفعلي
+        if (oldStr && !e.replace_all && after.split(oldStr).length > 2) throw new Error("النص المراد استبداله يتكرر أكثر من مرة");
         after = e.replace_all ? after.split(oldStr).join(newStr) : after.replace(oldStr, () => newStr);
       }
     }
-    return { id, tool, filePath: path.relative(this.cwd, filePath) || filePath, before, after };
+    return { id, tool, filePath: rel, before, after };
   }
 
   private start() {
+    mkdirSync(this.uploadsDir, { recursive: true });
     this.q = query({
       prompt: this.prompts,
       options: {
         cwd: this.cwd,
+        additionalDirectories: [this.uploadsDir],
         permissionMode: "default",
         canUseTool: this.canUseTool,
         settingSources: ["user", "project", "local"],
@@ -195,6 +233,9 @@ export class Session {
       this.setStatus("error");
     } finally {
       this.q = null;
+      // الطابور القديم انتهى مع الاستعلام؛ نجهّز طابوراً جديداً حتى تعمل الرسالة التالية
+      this.prompts = new PromptQueue();
+      for (const id of [...this.waiters.keys()]) this.reject(id, "انتهت الجلسة.");
     }
   }
 

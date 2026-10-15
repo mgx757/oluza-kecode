@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import type { SessionInfo, UsageTotals } from "@sanad/shared";
+import type { Engine, SessionInfo, UsageTotals } from "@kecode/shared";
+import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
+import { FolderPicker } from "./FolderPicker";
+import { IconFolder } from "./icons";
 import { RichText } from "./RichText";
 import { useServer, type Decision, type FeedItem } from "./useServer";
 
@@ -15,10 +18,14 @@ const usd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 const num = (n: number) => n.toLocaleString("en-US");
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
+type Send = ReturnType<typeof useServer>["send"];
+
 export function App() {
-  const { sessions, feeds, connected, lastError, send } = useServer();
+  const { sessions, feeds, connected, lastError, dirListing, send } = useServer();
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [cwd, setCwd] = useState(() => localStorageGet("sanad.cwd") ?? "");
+  const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
+  // من فتح متصفح المجلدات: الشريط الجانبي يعبّي الحقل، والجلسة تفتح جلسة جديدة في المجلد المختار
+  const [picker, setPicker] = useState<null | "sidebar" | "session">(null);
   const list = Object.values(sessions);
   const active = activeId ? sessions[activeId] : undefined;
 
@@ -29,17 +36,19 @@ export function App() {
     count.current = list.length;
   }, [list.length]);
 
-  const startSession = () => {
-    if (!cwd.trim()) return;
-    localStorageSet("sanad.cwd", cwd.trim());
-    send({ type: "start-session", cwd: cwd.trim() });
+  const startSession = (dir: string, engine: Engine = "claude-code") => {
+    const d = dir.trim();
+    if (!d) return;
+    setCwd(d);
+    localStorageSet("kecode.cwd", d);
+    send({ type: "start-session", cwd: d, engine });
   };
 
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="logo">سند</span>
+          <span className="logo" dir="ltr">Kecode</span>
           <span className={`dot ${connected ? "on" : "off"}`} title={connected ? "متصل بالخادم" : "غير متصل"} />
         </div>
 
@@ -47,11 +56,16 @@ export function App() {
           className="new-session"
           onSubmit={(e) => {
             e.preventDefault();
-            startSession();
+            startSession(cwd);
           }}
         >
           <label htmlFor="cwd">مجلد المشروع</label>
-          <input id="cwd" dir="ltr" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="D:\myprojects2\my-app" />
+          <div className="input-with-btn">
+            <input id="cwd" dir="ltr" value={cwd} onChange={(e) => setCwd(e.target.value)} placeholder="D:\myprojects2\my-app" />
+            <button type="button" className="icon-btn ghost-icon" title="تصفّح المجلدات" aria-label="تصفّح المجلدات" disabled={!connected} onClick={() => setPicker("sidebar")}>
+              <IconFolder />
+            </button>
+          </div>
           <button type="submit" disabled={!connected || !cwd.trim()}>
             جلسة جديدة
           </button>
@@ -73,10 +87,19 @@ export function App() {
 
       <main className="main">
         {active ? (
-          <SessionView key={active.id} session={active} feed={feeds[active.id] ?? []} send={send} />
+          <SessionView
+            key={active.id}
+            session={active}
+            feed={feeds[active.id] ?? []}
+            send={send}
+            onPickFolder={() => setPicker("session")}
+            onPickEngine={(engine) => startSession(active.cwd, engine)}
+          />
         ) : (
           <div className="empty">
-            <h1>أهلاً بك في سند</h1>
+            <h1>
+              أهلاً بك في <bdi>Kecode</bdi>
+            </h1>
             <p>اختر مجلد مشروع وابدأ جلسة جديدة. كل تعديل يقترحه Claude يظهر لك كـ diff، وما يتطبق إلا بموافقتك.</p>
             {!connected && (
               <p className="hint">
@@ -86,23 +109,36 @@ export function App() {
           </div>
         )}
       </main>
+
+      <FolderPicker
+        open={picker !== null}
+        initialPath={picker === "session" ? active?.cwd : cwd}
+        listing={dirListing}
+        requestList={(path) => send({ type: "list-dir", path })}
+        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : "اختيار هذا المجلد"}
+        onClose={() => setPicker(null)}
+        onChoose={(path) => {
+          if (picker === "session") startSession(path, active?.engine);
+          else {
+            setCwd(path);
+            localStorageSet("kecode.cwd", path);
+          }
+          setPicker(null);
+        }}
+      />
     </div>
   );
 }
 
-function SessionView({ session, feed, send }: { session: SessionInfo; feed: FeedItem[]; send: ReturnType<typeof useServer>["send"] }) {
-  const [text, setText] = useState("");
+function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
+  const { session, feed, send } = props;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
 
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }), [feed.length]);
-
-  const submit = () => {
-    const t = text.trim();
-    if (!t) return;
-    send({ type: "prompt", sessionId: session.id, text: t });
-    setText("");
-  };
+  useEffect(() => {
+    // أقواس المعقوفة مهمة: كروم الحديث يرجّع Promise من scrollIntoView، وReact يعامل أي قيمة راجعة كدالة تنظيف
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [feed.length]);
 
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
 
@@ -119,6 +155,13 @@ function SessionView({ session, feed, send }: { session: SessionInfo; feed: Feed
       </header>
 
       <section className="feed">
+        {feed.length === 0 && (
+          <div className="session-empty">
+            <strong>الجلسة جاهزة</strong>
+            <p>اكتب طلبك في المربع تحت، مثلاً: «اشرح لي هيكل هذا المشروع» أو «أضف اختبار للدالة X».</p>
+            <p>أي تعديل على الملفات أو أمر في الطرفية بيوقف وينتظر موافقتك.</p>
+          </div>
+        )}
         {feed.map((item) => (
           <FeedEntry key={item.key} item={item} sessionId={session.id} send={send} />
         ))}
@@ -135,40 +178,37 @@ function SessionView({ session, feed, send }: { session: SessionInfo; feed: Feed
             </button>
           </div>
         )}
-        <div className="composer-row">
-          <textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="اكتب طلبك…  ·  Enter للإرسال  ·  Shift+Enter لسطر جديد"
-            dir="auto"
-            rows={3}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <div className="composer-actions">
-            <button className="primary" onClick={submit} disabled={!text.trim()}>
-              إرسال
-            </button>
-            {busy && (
-              <button className="ghost" onClick={() => send({ type: "interrupt", sessionId: session.id })}>
-                إيقاف
-              </button>
-            )}
-          </div>
-        </div>
+        <Composer
+          busy={busy}
+          cwd={session.cwd}
+          engine={session.engine}
+          onSend={(text, attachments) => send({ type: "prompt", sessionId: session.id, text, attachments })}
+          onStop={() => send({ type: "interrupt", sessionId: session.id })}
+          onPickFolder={props.onPickFolder}
+          onPickEngine={props.onPickEngine}
+        />
       </footer>
     </>
   );
 }
 
-function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: string; send: ReturnType<typeof useServer>["send"] }) {
+function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: string; send: Send }) {
   switch (item.kind) {
     case "user":
-      return <div className="msg user" dir="auto">{item.text}</div>;
+      return (
+        <div className="msg user">
+          <div dir="auto">{item.text}</div>
+          {item.files?.length ? (
+            <div className="msg-files">
+              {item.files.map((f, i) => (
+                <span key={i} className="attach-chip static" dir="auto">
+                  📎 {f}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      );
     case "assistant":
       return (
         <div className="msg assistant">

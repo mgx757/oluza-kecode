@@ -27,11 +27,36 @@ export interface UsageTotals {
   costUsd: number;
 }
 
+/** المحرّك اللي يشغّل الجلسة. حالياً Claude Code فقط، والباقي مخطط له */
+export type Engine = "claude-code" | "codex" | "cursor";
+
+export const ENGINES: { id: Engine; label: string; available: boolean }[] = [
+  { id: "claude-code", label: "Claude Code", available: true },
+  { id: "codex", label: "Codex", available: false },
+  { id: "cursor", label: "Cursor", available: false },
+];
+
+/** ملف يرفعه المستخدم مع رسالته؛ المحتوى base64 لأن القناة JSON */
+export interface Attachment {
+  name: string;
+  mime: string;
+  dataBase64: string;
+}
+
+/** حد حجم الملف الواحد المرفوع */
+export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
+
+export interface DirEntry {
+  name: string;
+  path: string;
+}
+
 export type SessionStatus = "idle" | "running" | "awaiting-approval" | "error";
 
 export interface SessionInfo {
   id: string;
   cwd: string;
+  engine: Engine;
   status: SessionStatus;
   usage: UsageTotals;
 }
@@ -45,12 +70,16 @@ export type ServerEvent =
   | { type: "tool-request"; sessionId: string; request: PendingTool }
   | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean }
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd: number }
-  | { type: "error"; sessionId?: string; message: string };
+  | { type: "error"; sessionId?: string; message: string }
+  /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
+  | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
-  | { type: "start-session"; cwd: string }
-  | { type: "prompt"; sessionId: string; text: string }
+  | { type: "start-session"; cwd: string; engine?: Engine }
+  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[] }
+  /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
+  | { type: "list-dir"; path?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   | { type: "interrupt"; sessionId: string };
