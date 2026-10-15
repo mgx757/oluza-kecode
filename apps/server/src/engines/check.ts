@@ -2,6 +2,9 @@ import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Engine, EngineStatus } from "@kecode/shared";
+import { scope } from "../log.js";
+
+const log = scope("check");
 
 /**
  * فحص المحرّكات: هل الأداة مثبّتة؟ وما إصدارها؟ وهل المستخدم مسجّل دخول؟
@@ -48,6 +51,7 @@ function killTree(pid: number) {
       process.kill(-pid, "SIGKILL");
     } catch {
       /* انتهت قبل القتل */
+      log.debug("العملية انتهت قبل قتلها", { data: { pid } });
     }
   }
 }
@@ -93,7 +97,11 @@ export const realRunner: Runner = (command, args) =>
     child.stdout?.on("data", (d) => (stdout += d));
     child.stderr?.on("data", (d) => (stderr += d));
     child.on("error", (err) => finish((err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "not-found" } : { kind: "failed", message: err.message }));
-    child.on("close", (code) => finish({ kind: "done", code: code ?? -1, stdout, stderr }));
+    child.on("close", (code) => {
+      // stderr لأمر فاشل فقط، مقطوع وفي debug (قد يحوي معلومات حساب)
+      if (code && stderr.trim()) log.stderr(stderr.slice(0, 600), { data: { command, code } }, "debug");
+      finish({ kind: "done", code: code ?? -1, stdout, stderr });
+    });
   });
 
 interface EngineSpec {
@@ -176,11 +184,22 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
     }
     return { ...base, state: "not-installed" };
   } catch (err) {
+    log.error("فشل فحص المحرّك", { engine: spec.engine, err });
     return { ...base, state: "error", message: (err as Error).message };
   }
 }
 
+/** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة */
+function logResult(s: EngineStatus) {
+  const data = { state: s.state, version: s.version };
+  if (s.state === "error") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
+  else log.info("نتيجة فحص المحرّك", { engine: s.engine, data });
+}
+
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
-export function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
-  return Promise.all(SPECS.map((s) => checkOne(s, run, platform)));
+export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
+  log.debug("بدأ فحص المحرّكات");
+  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform)));
+  statuses.forEach(logResult);
+  return statuses;
 }

@@ -1,8 +1,11 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX } from "@kecode/shared";
+import { userDataDir } from "./datadir.js";
+import { scope } from "./log.js";
+
+const log = scope("server");
 
 /** رمز عشوائي من 32 بايت (256 بت) بصيغة hex */
 export const generateToken = () => randomBytes(32).toString("hex");
@@ -22,14 +25,7 @@ export function tokenFromProtocolHeader(header: string | string[] | undefined): 
   return t ? t.slice(WS_TOKEN_PREFIX.length) : null;
 }
 
-/** مجلد بيانات خاص بالمستخدم الحالي (مو داخل المشروع ولا مجلد مؤقت مشترك) */
-export function userDataDir(): string {
-  if (process.env.KECODE_DATA_DIR) return process.env.KECODE_DATA_DIR;
-  const home = os.homedir();
-  if (process.platform === "win32") return path.join(process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local"), "Kecode");
-  if (process.platform === "darwin") return path.join(home, "Library", "Application Support", "Kecode");
-  return path.join(process.env.XDG_STATE_HOME ?? path.join(home, ".local", "state"), "kecode");
-}
+export { userDataDir };
 
 export const defaultTokenFile = () => path.join(userDataDir(), "dev-token");
 
@@ -41,6 +37,7 @@ export function writeTokenFile(file: string, token: string): void {
     chmodSync(dir, 0o700);
   } catch {
     // بعض الأنظمة (ويندوز) ما تدعم chmod؛ نكمل
+    log.debug("تعذّر ضبط صلاحيات مجلد البيانات (chmod)");
   }
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, token, { mode: 0o600 });
@@ -51,7 +48,8 @@ export function writeTokenFile(file: string, token: string): void {
 export function removeTokenFile(file: string, token: string): void {
   try {
     if (tokensEqual(readFileSync(file, "utf8").trim(), token)) rmSync(file, { force: true });
-  } catch {
+  } catch (err) {
     // الملف غير موجود أو غير مقروء؛ ما عندنا شي نحذفه
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر حذف ملف الرمز عند الإيقاف", { err });
   }
 }

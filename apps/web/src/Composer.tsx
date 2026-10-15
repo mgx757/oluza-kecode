@@ -61,6 +61,8 @@ function readBase64(file: File): Promise<string> {
 
 export function Composer(props: {
   busy: boolean;
+  /** الجلسة انقطعت (إعادة تشغيل الخادم): لا إرسال ولا إرفاق */
+  disabled?: boolean;
   cwd: string;
   engine: Engine;
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -80,7 +82,7 @@ export function Composer(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const canSend = (text.trim().length > 0 || files.length > 0) && !sending;
+  const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled;
   const engineLabel = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
 
   // إغلاق القائمة عند الضغط خارجها أو Escape
@@ -139,7 +141,7 @@ export function Composer(props: {
   };
 
   // زر واحد: إيقاف أثناء عمل Claude، وإرسال غير كذا
-  const showStop = props.busy;
+  const showStop = props.busy && !props.disabled;
 
   return (
     <div
@@ -182,7 +184,8 @@ export function Composer(props: {
             addFiles(e.clipboardData.files);
           }
         }}
-        placeholder="اكتب طلبك…"
+        disabled={props.disabled}
+        placeholder={props.disabled ? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة." : "اكتب طلبك…"}
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
         rows={2}
@@ -260,7 +263,7 @@ export function Composer(props: {
             <span className="folder-name">{folderName(props.cwd)}</span>
           </button>
 
-          <button className="icon-btn ghost-icon" onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
+          <button className="icon-btn ghost-icon" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
             <IconPaperclip />
           </button>
           <input

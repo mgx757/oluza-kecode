@@ -1,4 +1,5 @@
 import type { Engine } from "@kecode/shared";
+import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
 export interface SavedAttachment {
@@ -80,6 +81,8 @@ export interface EngineStartOptions {
   cwd: string;
   /** مجلد المرفقات (خارج المشروع)؛ يلزم السماح للمحرّك بقراءته */
   uploadsDir: string;
+  /** مسجّل مربوط بمصدر المحرّك (engine:…) وبمعرّف الجلسة؛ سجّل به كل خطأ ومخرجات stderr */
+  log: ScopedLogger;
 }
 
 /**

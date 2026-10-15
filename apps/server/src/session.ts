@@ -17,6 +17,7 @@ import {
 } from "@kecode/shared";
 import { buildEdit, buildEditFromContent } from "./edit.js";
 import { createAdapter } from "./engines/index.js";
+import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { ApprovalDecision, EngineAdapter, EngineHost, SavedAttachment } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
@@ -24,6 +25,15 @@ type Emit = (event: ServerEvent) => void;
 interface Waiter {
   resolve: (decision: ApprovalDecision) => void;
   input: Record<string, unknown>;
+  /** للسجل فقط: اسم الأداة والملف، بدون أي مدخلات أخرى (قد تحوي أوامر أو محتوى) */
+  tool: string;
+  file?: string;
+}
+
+/** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
+function targetFile(input: Record<string, unknown>): string | undefined {
+  const f = input.file_path ?? input.notebook_path ?? input.path;
+  return typeof f === "string" ? f : undefined;
 }
 
 /**
@@ -36,6 +46,9 @@ export class Session {
   private usage: UsageTotals;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
+  private readonly log: ScopedLogger;
+  private readonly engineLog: ScopedLogger;
+  private closed = false;
 
   /** المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها */
   readonly uploadsDir = path.join(os.tmpdir(), "kecode-uploads", this.id);
@@ -48,9 +61,12 @@ export class Session {
     adapter: EngineAdapter = createAdapter(engine),
   ) {
     this.adapter = adapter;
+    this.log = scope("session", { sessionId: this.id, engine });
+    this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
+    this.log.info("بدأت الجلسة", { data: { cwd } });
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     this.usage = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
-    this.adapter.start({ cwd, uploadsDir: this.uploadsDir }, this.host);
+    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog }, this.host);
   }
 
   info(): SessionInfo {
@@ -58,11 +74,15 @@ export class Session {
   }
 
   private setStatus(status: SessionStatus) {
+    if (status !== this.status) this.log.info("تغيّرت حالة الجلسة", { data: { from: this.status, to: status } });
     this.status = status;
     this.emit({ type: "session", session: this.info() });
   }
 
   async send(text: string, attachments: Attachment[] = []) {
+    // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
+    this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
+    this.log.content("نص رسالة المستخدم", text);
     const saved = await this.saveAttachments(attachments);
     this.adapter.send(text, saved);
     this.setStatus("running");
@@ -89,6 +109,7 @@ export class Session {
     if (!w) return;
     this.waiters.delete(id);
     w.resolve({ approved: true, input: w.input });
+    this.logDecision(w, "approved");
     this.afterDecision(id, true);
   }
 
@@ -100,7 +121,12 @@ export class Session {
       approved: false,
       reason: reason?.trim() || "رفض المستخدم هذا الإجراء. اسأله كيف يفضّل المتابعة.",
     });
+    this.logDecision(w, "rejected");
     this.afterDecision(id, false);
+  }
+
+  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled") {
+    this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
   /** تنهي كل الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى) */
@@ -108,6 +134,7 @@ export class Session {
     for (const [id, w] of [...this.waiters]) {
       this.waiters.delete(id);
       w.resolve({ approved: false, reason });
+      this.logDecision(w, "cancelled");
       this.emit({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
     }
   }
@@ -118,6 +145,10 @@ export class Session {
   }
 
   close() {
+    if (!this.closed) {
+      this.closed = true;
+      this.log.info("انتهت الجلسة");
+    }
     this.adapter.close();
     this.cancelAll("انتهت الجلسة.");
   }
@@ -129,23 +160,34 @@ export class Session {
 
   /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
   private host: EngineHost = {
-    onText: (text) => this.emit({ type: "assistant-text", sessionId: this.id, text }),
+    onText: (text) => {
+      this.engineLog.content("نص ردّ المحرّك", text);
+      this.emit({ type: "assistant-text", sessionId: this.id, text });
+    },
 
-    onToolUse: (tool, summary) => this.emit({ type: "tool-use", sessionId: this.id, tool, summary }),
+    // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
+    onToolUse: (tool, summary) => {
+      this.log.debug("استخدام أداة", { data: { tool } });
+      this.emit({ type: "tool-use", sessionId: this.id, tool, summary });
+    },
 
     /** كل أداة تحتاج إذن تمر من هنا؛ نوقفها حتى يضغط المستخدم موافقة أو رفض */
     requestApproval: async (req) => {
       if (req.signal.aborted) return { approved: false, reason: "أُلغي الطلب." };
       const id = randomUUID();
       const input = req.kind === "tool" ? req.input : {};
+      const tool = req.kind === "tool" ? req.tool : "edit";
+      const file = req.kind === "edit" ? req.filePath : targetFile(input);
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input });
+        this.waiters.set(id, { resolve, input, tool, file });
+        this.log.info("طلب موافقة", { data: { tool, file } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
           if (!this.waiters.delete(id)) return;
           resolve({ approved: false, reason: "أُلغي الطلب." });
+          this.logDecision({ resolve, input, tool, file }, "cancelled");
           if (!announced) return;
           this.emit({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
           this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
@@ -165,6 +207,7 @@ export class Session {
           this.emit({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
           this.waiters.delete(id);
+          this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
           return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
         }
       } else if (req.kind === "tool") {
@@ -187,17 +230,20 @@ export class Session {
         // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
         turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
       });
+      this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd } });
       if (isError) this.emit({ type: "error", sessionId: this.id, message: "انتهى الدور بخطأ." });
       this.setStatus("idle");
     },
 
     onError: (message) => {
+      this.log.error("خطأ من المحوّل", { data: { message } });
       this.emit({ type: "error", sessionId: this.id, message });
       this.setStatus("error");
     },
 
     onEnded: () => {
       // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
+      this.log.info("انتهى تشغيل المحرّك");
       this.cancelAll("انتهت الجلسة.");
       if (this.status !== "error") this.setStatus("idle");
     },

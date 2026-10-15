@@ -1,0 +1,14 @@
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { defineConfig } from "vitest/config";
+
+// الاختبارات لا تكتب في مجلد بيانات المستخدم الحقيقي ولا تطبع سجلات في الطرفية
+export default defineConfig({
+  test: {
+    env: {
+      KECODE_DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "kecode-test-")),
+      KECODE_LOG_CONSOLE: "0",
+    },
+  },
+});

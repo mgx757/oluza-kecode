@@ -9,7 +9,8 @@
     "typecheck": "pnpm -r typecheck",
     "dev:server": "pnpm --filter @kecode/server dev",
     "dev:web": "pnpm --filter @kecode/web dev",
-    "test": "pnpm -r --if-present test"
+    "test": "pnpm -r --if-present test",
+    "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts"
   },
   "engines": {
     "node": ">=20"

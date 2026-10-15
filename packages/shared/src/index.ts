@@ -103,6 +103,8 @@ export type ServerEvent =
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
   | { type: "error"; sessionId?: string; message: string }
+  /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
+  | { type: "sync"; sessionIds: string[] }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
@@ -118,7 +120,9 @@ export type ClientCommand =
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   | { type: "interrupt"; sessionId: string }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
-  | { type: "check-engines" };
+  | { type: "check-engines" }
+  /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
+  | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 
@@ -128,3 +132,20 @@ export const emptyUsage = (): UsageTotals => ({
   cacheReadTokens: 0,
   cacheCreationTokens: 0,
 });
+
+/** أقصى عدد رسائل client-log في الدقيقة؛ الواجهة تلتزم به قبل الإرسال والخادم يفرضه لكل اتصال */
+export const CLIENT_LOG_LIMIT_PER_MIN = 20;
+
+/** يبني محدّد معدّل بنافذة منزلقة: allow() ترجع false إذا تجاوز العدد المسموح داخل النافذة */
+export function createRateLimiter(max: number, windowMs: number, now: () => number = Date.now) {
+  let hits: number[] = [];
+  return {
+    allow(): boolean {
+      const t = now();
+      hits = hits.filter((h) => t - h < windowMs);
+      if (hits.length >= max) return false;
+      hits.push(t);
+      return true;
+    },
+  };
+}

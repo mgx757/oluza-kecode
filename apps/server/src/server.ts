@@ -3,11 +3,21 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { MAX_MESSAGE_BYTES, WS_PROTOCOL, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines } from "./engines/check.js";
 import { listDir } from "./dirs.js";
+import { clip, getLogger, scope } from "./log.js";
 import { Session } from "./session.js";
+
+const log = scope("server");
+const wsLog = scope("ws");
+const uiLog = scope("ui");
+const checkLog = scope("check");
+
+/** حدود نص أخطاء الواجهة المكتوبة في السجل */
+const UI_MAX_MESSAGE = 500;
+const UI_MAX_STACK = 2000;
 
 export interface ServerOptions {
   port: number;
@@ -46,7 +56,10 @@ export async function startServer({
   tokenFile,
   maxPayload = MAX_MESSAGE_BYTES,
 }: ServerOptions): Promise<ServerHandle> {
+  // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
+  getLogger().addSecret(token);
   const sessions = new Map<string, Session>();
+  let connSeq = 0;
   const clients = new Set<WebSocket>();
 
   const broadcast = (event: ServerEvent) => {
@@ -61,7 +74,10 @@ export async function startServer({
     (inflight ??= checkEngines()
       .then((statuses) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now() }))
       .finally(() => (inflight = null)));
-  const initialCheck = runEngineCheck().catch(() => null);
+  const initialCheck = runEngineCheck().catch((err) => {
+    checkLog.error("فشل فحص المحرّكات عند التشغيل", { err });
+    return null;
+  });
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -77,19 +93,37 @@ export async function startServer({
     // الرفض يتم في المصافحة (قبل أي اتصال)، فلا يوصل العميل أي حدث ولا يُنفَّذ له أي أمر
     verifyClient: ({ origin, req }: { origin?: string; req: IncomingMessage }) => {
       // طبقة إضافية: نرفض الاتصالات من مواقع غريبة؛ أي صفحة في متصفحك تقدر تحاول تتصل بـ localhost
-      if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return false;
+      // السبب فقط يُسجَّل؛ لا الرمز ولا ترويسة البروتوكول
+      const reject = (reason: string, extra?: { origin?: string }) => {
+        wsLog.warn("رُفض اتصال", { data: { reason, origin: extra?.origin, remote: req.socket.remoteAddress } });
+        return false;
+      };
+      if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
-      return given !== null && tokensEqual(given, token);
+      if (given === null) return reject("رمز ناقص");
+      if (!tokensEqual(given, token)) return reject("رمز غلط");
+      return true;
     },
   });
   // مكتبة ws تعيد بث أخطاء المنفذ هنا؛ نعالجها في listen فنتجاهلها هنا حتى ما تتحول لخطأ غير معالج
-  wss.on("error", () => {});
+  wss.on("error", (err) => log.error("خطأ في خادم WebSocket", { err }));
 
   wss.on("connection", (ws) => {
     clients.add(ws);
+    const conn = ++connSeq;
+    wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
+    // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
+    const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
+    let uiDropped = 0;
     // أخطاء البروتوكول (مثل تجاوز maxPayload) تقطع الاتصال داخل ws؛ بدون مستمع تتحول لاستثناء غير معالج
-    ws.on("error", () => {});
+    ws.on("error", (err) => {
+      if ((err as NodeJS.ErrnoException).code === "WS_ERR_UNSUPPORTED_MESSAGE_LENGTH") {
+        wsLog.warn("اتصال مقطوع: رسالة أكبر من الحد المسموح", { data: { conn, reason: "رسالة كبيرة", limitBytes: maxPayload } });
+      } else wsLog.error("خطأ في الاتصال", { err, data: { conn } });
+    });
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
+    // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()] } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -98,21 +132,44 @@ export async function startServer({
       try {
         cmd = JSON.parse(raw.toString());
       } catch {
+        wsLog.warn("رسالة JSON غير صالحة", { data: { conn, bytes: (raw as Buffer).length } });
         return;
       }
+      if (cmd.type === "client-log") {
+        if (uiLimit.allow()) writeClientLog(cmd);
+        else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
+        return;
+      }
+      const command = cmd;
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
-      handle(cmd, reply).catch((err) => {
-        const sessionId = "sessionId" in cmd ? cmd.sessionId : undefined;
+      handle(command, reply).catch((err) => {
+        const sessionId = "sessionId" in command ? command.sessionId : undefined;
+        log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
         reply({ type: "error", sessionId, message: (err as Error).message });
       });
     });
-    ws.on("close", () => clients.delete(ws));
+    ws.on("close", (code) => {
+      clients.delete(ws);
+      wsLog.info("انقطع اتصال", { data: { conn, code, clients: clients.size } });
+    });
   });
 
-  async function handle(cmd: ClientCommand, reply: (e: ServerEvent) => void) {
+  /** خطأ من الواجهة: نقصّ الرسالة والـ stack، والتنقية تتم داخل المسجّل */
+  function writeClientLog(cmd: Extract<ClientCommand, { type: "client-log" }>) {
+    if (typeof cmd.message !== "string") return;
+    const level = cmd.level === "warn" ? "warn" : "error";
+    const origin = typeof cmd.origin === "string" ? clip(cmd.origin, 40) : "unknown";
+    const message = clip(cmd.message, UI_MAX_MESSAGE);
+    const stack = typeof cmd.stack === "string" ? clip(cmd.stack, UI_MAX_STACK) : undefined;
+    uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
+  }
+
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" }>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
-      return reply(await listDir(cmd.path));
+      const listing = await listDir(cmd.path);
+      if (listing.error) log.warn("تعذّر سرد مجلد", { data: { path: listing.path, error: listing.error } });
+      return reply(listing);
     }
 
     if (cmd.type === "check-engines") {
@@ -154,13 +211,18 @@ export async function startServer({
   try {
     await listen(http, port, host);
   } catch (err) {
+    log.error("تعذّر فتح المنفذ", { err, data: { host, port } });
     if (tokenFile) removeTokenFile(tokenFile, token);
     throw err;
   }
 
+  const actualPort = (http.address() as AddressInfo).port;
+  log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid } });
+
   let stopping: Promise<void> | null = null;
   const stop = () =>
     (stopping ??= new Promise<void>((resolve) => {
+      log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       for (const s of sessions.values()) s.close();
       sessions.clear();
@@ -172,7 +234,7 @@ export async function startServer({
       http.closeAllConnections();
     }));
 
-  return { port: (http.address() as AddressInfo).port, host, token, stop };
+  return { port: actualPort, host, token, stop };
 }
 
 /** نفتح المنفذ مع إعادة محاولة إذا كان محجوز مؤقتاً (مثلاً أثناء إعادة التشغيل التلقائي) */
@@ -183,7 +245,7 @@ function listen(http: Server, port: number, host: string): Promise<void> {
       // النسخة السابقة من الخادم ممكن لسا ماسكة المنفذ لثواني بعد إعادة التشغيل، فننتظر بدل ما نطيح
       if (err.code === "EADDRINUSE" && attempt < MAX_RETRIES) {
         attempt++;
-        if (attempt === 1) console.warn(`Kecode: المنفذ ${port} مشغول، أعيد المحاولة…`);
+        if (attempt === 1) log.warn("المنفذ مشغول، أعيد المحاولة", { data: { port } });
         setTimeout(() => http.listen(port, host), 500);
         return;
       }

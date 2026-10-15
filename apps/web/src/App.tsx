@@ -21,7 +21,7 @@ const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 type Send = ReturnType<typeof useServer>["send"];
 
 export function App() {
-  const { sessions, feeds, connected, lastError, dirListing, engines, checking, send } = useServer();
+  const { sessions, feeds, lost, connected, lastError, dirListing, engines, checking, send } = useServer();
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
@@ -86,7 +86,7 @@ export function App() {
           {list.map((s) => (
             <button key={s.id} className={`session-item ${s.id === activeId ? "active" : ""}`} onClick={() => setActiveId(s.id)}>
               <span className="name">{folderName(s.cwd)}</span>
-              <span className={`status ${s.status}`}>{STATUS_LABEL[s.status]}</span>
+              <span className={`status ${lost[s.id] ? "error" : s.status}`}>{lost[s.id] ? "انقطعت" : STATUS_LABEL[s.status]}</span>
               <span className="cost">{usd(s.usage.costUsd)}</span>
             </button>
           ))}
@@ -100,6 +100,7 @@ export function App() {
           <SessionView
             key={active.id}
             session={active}
+            lost={!!lost[active.id]}
             feed={feeds[active.id] ?? []}
             send={send}
             engines={engines}
@@ -142,7 +143,7 @@ export function App() {
   );
 }
 
-export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
+export function SessionView(props: { session: SessionInfo; lost?: boolean; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
   const { session, feed, send } = props;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
@@ -192,6 +193,7 @@ export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; sen
         )}
         <Composer
           busy={busy}
+          disabled={props.lost}
           cwd={session.cwd}
           engine={session.engine}
           onSend={(text, attachments) => send({ type: "prompt", sessionId: session.id, text, attachments })}

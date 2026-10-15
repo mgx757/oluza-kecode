@@ -1,4 +1,5 @@
-import { Component, type ReactNode } from "react";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { reportClientError } from "./clientLog";
 
 /** بدل ما تطلع صفحة فاضية عند أي خطأ في العرض، نعرض الخطأ نفسه */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -8,8 +9,9 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return { error };
   }
 
-  componentDidCatch(error: Error) {
+  componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("Kecode: خطأ في الواجهة", error);
+    reportClientError("error-boundary", error, { stack: [error.stack, info.componentStack].filter(Boolean).join("\n") });
   }
 
   render() {

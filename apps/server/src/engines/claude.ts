@@ -50,6 +50,9 @@ export class ClaudeAdapter implements EngineAdapter {
   private q: Query | null = null;
   private options!: EngineStartOptions;
   private host!: EngineHost;
+  private get log() {
+    return this.options.log;
+  }
 
   start(options: EngineStartOptions, host: EngineHost) {
     this.options = options;
@@ -93,8 +96,11 @@ export class ClaudeAdapter implements EngineAdapter {
         permissionMode: "default",
         canUseTool: this.canUseTool,
         settingSources: ["user", "project", "local"],
+        // مخرجات stderr من عملية Claude الجانبية: تُسجَّل مقطوعة بدل ما تضيع
+        stderr: (data) => this.log.stderr(data),
       },
     });
+    this.log.info("شُغّلت عملية Claude الجانبية");
     void this.consume(this.q);
   }
 
@@ -102,6 +108,7 @@ export class ClaudeAdapter implements EngineAdapter {
     try {
       for await (const msg of q) this.handle(msg);
     } catch (err) {
+      this.log.error("فشل تدفّق Claude", { err });
       this.host.onError((err as Error).message);
     } finally {
       this.q = null;
