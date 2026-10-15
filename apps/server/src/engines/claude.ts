@@ -6,8 +6,10 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { LogLevel } from "../log.js";
+import { stderrLevel } from "../log.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+
+export { stderrLevel };
 
 /** طابور رسائل المستخدم: نغذّي به query() كمدخل متدفق، فتبقى جلسة واحدة حيّة عبر عدة رسائل */
 class PromptQueue implements AsyncIterable<SDKUserMessage> {
@@ -42,12 +44,6 @@ class PromptQueue implements AsyncIterable<SDKUserMessage> {
     }
   }
 }
-
-/**
- * مستوى سطر stderr من عملية Claude: debug افتراضياً لأنه ممكن يحوي جزءاً من المحادثة،
- * وwarn فقط لما يبان إنه خطأ.
- */
-export const stderrLevel = (line: string): LogLevel => (/\b(error|fatal|panic|exception|failed)\b/i.test(line) ? "warn" : "debug");
 
 /**
  * رد Claude لما resume يشير لجلسة غير موجودة: نتيجة error_during_execution قبل رسالة init.

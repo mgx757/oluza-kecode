@@ -14,7 +14,7 @@ describe("سجل الجلسة المحفوظ", () => {
         type: "history",
         sessionId: "a",
         events: [
-          { type: "user-text", sessionId: "a", text: "مرحبا", files: [{ name: "x.png", path: "C:\\tmp\\x.png" }] },
+          { type: "user-text", sessionId: "a", text: "مرحبا", files: [{ name: "x.png", path: "C:\\tmp\\x.png" }, { name: "old.txt", path: "C:\\tmp\\old.txt", missing: true }] },
           { type: "tool-request", sessionId: "a", request: { id: "r1", tool: "Bash", input: { command: "ls" } } },
           { type: "edit-request", sessionId: "a", edit: { id: "e1", tool: "Write", filePath: "big.txt", before: "", after: "", truncated: { added: 9, removed: 0, newFile: true } } },
           { type: "approval-resolved", sessionId: "a", id: "e1", approved: true },
@@ -26,7 +26,7 @@ describe("سجل الجلسة المحفوظ", () => {
     );
     const feed = s.feeds.a;
     expect(feed.map((i) => i.kind)).toEqual(["user", "request", "edit", "turn", "notice"]);
-    expect(feed[0]).toMatchObject({ text: "مرحبا", files: ["x.png"] });
+    expect(feed[0]).toMatchObject({ text: "مرحبا", files: [{ name: "x.png" }, { name: "old.txt", missing: true }] });
     expect(feed[1]).toMatchObject({ state: "restart" });
     expect(feed[2]).toMatchObject({ state: "approved", edit: { truncated: { added: 9 } } });
     expect(s.loaded.a).toBe(true);

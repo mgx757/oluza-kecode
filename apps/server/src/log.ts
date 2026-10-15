@@ -398,5 +398,14 @@ export class ScopedLogger {
 
 export const scope = (source: LogSource, base?: Pick<LogFields, "sessionId" | "engine">) => new ScopedLogger(source, base);
 
+/**
+ * مستوى سطر stderr من عملية محرّك جانبية: debug افتراضياً لأنه ممكن يحوي جزءاً من المحادثة،
+ * وwarn فقط لما يبان إنه خطأ. رموز ألوان الطرفية (ANSI) ما تأثر على القرار.
+ */
+export const stderrLevel = (line: string): LogLevel => (/\b(error|fatal|panic|exception|failed)\b/i.test(stripAnsi(line)) ? "warn" : "debug");
+
+/** يشيل رموز ألوان الطرفية (Codex يلوّن مستوى السجل في stderr) */
+export const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+
 /** مصدر السجل لكل محرّك: engine:claude وengine:codex… */
 export const engineSource = (engine: string): LogSource => `engine:${engine.replace(/-code$/, "")}`;

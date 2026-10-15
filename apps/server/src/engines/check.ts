@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { Engine, EngineStatus } from "@kecode/shared";
 import { scope } from "../log.js";
+import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 
 const log = scope("check");
 
@@ -29,7 +30,7 @@ export type Runner = (command: string, args: readonly string[]) => Promise<RunRe
 const SAFE_ARG = /^[\w.:-]+$/;
 
 /** نبحث عن الأمر في PATH بأنفسنا (مع PATHEXT في ويندوز) حتى لا نحتاج shell للبحث */
-function resolveCommand(command: string, platform: NodeJS.Platform = process.platform): string | null {
+export function resolveCommand(command: string, platform: NodeJS.Platform = process.platform): string | null {
   const dirs = (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter).filter(Boolean);
   const exts = platform === "win32" ? (process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean) : [""];
   for (const dir of dirs) {
@@ -42,7 +43,7 @@ function resolveCommand(command: string, platform: NodeJS.Platform = process.pla
 }
 
 /** يقتل العملية وأبناءها فقط، بمعرّفها */
-function killTree(pid: number) {
+export function killTree(pid: number) {
   if (process.platform === "win32") {
     execFile("taskkill", ["/pid", String(pid), "/T", "/F"], () => {});
   } else {
@@ -112,6 +113,10 @@ interface EngineSpec {
   login(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
   installCommand(platform: NodeJS.Platform): string;
   loginCommand: string;
+  /** أقل إصدار مدعوم؛ الأقدم منه حالته unsupported (بروتوكول تجريبي يتغير بين الإصدارات) */
+  minVersion?: string;
+  /** أمر التحديث للإصدار الأحدث (يظهر مع unsupported) */
+  updateCommand?: string;
 }
 
 const WIN_INSTALL = (platform: NodeJS.Platform) => platform === "win32";
@@ -146,6 +151,8 @@ const SPECS: EngineSpec[] = [
     },
     installCommand: () => "npm install -g @openai/codex",
     loginCommand: "codex login",
+    minVersion: MIN_CODEX_VERSION,
+    updateCommand: "npm install -g @openai/codex@latest",
   },
   {
     engine: "cursor",
@@ -179,6 +186,15 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
       if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
       if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
+      if (spec.minVersion && (!version || compareVersions(version, spec.minVersion) < 0)) {
+        return {
+          ...base,
+          version,
+          state: "unsupported",
+          installCommand: spec.updateCommand ?? base.installCommand,
+          message: version ? `إصدار غير مدعوم: ${version} أقدم من أقل إصدار مدعوم (${spec.minVersion}).` : `إصدار غير مدعوم: تعذّر معرفة الإصدار (أقل إصدار مدعوم ${spec.minVersion}).`,
+        };
+      }
       const login = await spec.login((args) => run(command, args));
       return { ...base, version, ...login };
     }
@@ -192,7 +208,7 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
 /** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة */
 function logResult(s: EngineStatus) {
   const data = { state: s.state, version: s.version };
-  if (s.state === "error") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
+  if (s.state === "error" || s.state === "unsupported") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
   else log.info("نتيجة فحص المحرّك", { engine: s.engine, data });
 }
 

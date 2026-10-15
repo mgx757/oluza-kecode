@@ -16,10 +16,16 @@ importers:
       '@kecode/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      diff:
+        specifier: ^7.0.0
+        version: 7.0.0
       ws:
         specifier: ^8.18.0
         version: 8.22.0
     devDependencies:
+      '@types/diff':
+        specifier: ^7.0.2
+        version: 7.0.2
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5

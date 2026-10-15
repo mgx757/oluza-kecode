@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 
@@ -48,9 +48,30 @@ type StoredLine = Omit<HistoryEvent, "sessionId"> & { ts: number };
 /** يحوّل التعديل الكبير إلى ملخص: اسم الملف وعدد الأسطر المضافة والمحذوفة، مع علامة إنه مقطوع */
 export function compactForStorage(event: HistoryEvent): HistoryEvent {
   if (event.type !== "edit-request") return event;
-  const { before, after } = event.edit;
-  if (Buffer.byteLength(before) + Buffer.byteLength(after) <= MAX_STORED_EDIT_BYTES) return event;
-  return { ...event, edit: { ...event.edit, before: "", after: "", truncated: { ...lineDelta(before, after), newFile: before === "" } } };
+  // الحد على الطلب كله (كل ملفاته)، والتغيير الخام يُحسب مع المحتوى
+  const files = [event.edit, ...(event.edit.more ?? [])];
+  const bytes = files.reduce((n, f) => n + Buffer.byteLength(f.before) + Buffer.byteLength(f.after) + Buffer.byteLength(f.raw ?? ""), 0);
+  if (bytes <= MAX_STORED_EDIT_BYTES) return event;
+  const { more, ...first } = event.edit;
+  return { ...event, edit: { ...first, ...compactFile(first), ...(more ? { more: more.map((f) => ({ ...f, ...compactFile(f) })) } : {}) } };
+}
+
+/** ملف واحد مقطوع: بدون المحتوى، مع عدد الأسطر (للتغيير الخام: أسطر + و− فيه) */
+function compactFile(f: EditFile): Pick<EditFile, "before" | "after" | "raw" | "truncated"> {
+  const delta = f.raw !== undefined ? rawDelta(f.raw) : lineDelta(f.before, f.after);
+  return { before: "", after: "", ...(f.raw !== undefined ? { raw: "" } : {}), truncated: { ...delta, newFile: f.raw === undefined && f.before === "" && f.tool !== "Delete" } };
+}
+
+/** عدد الأسطر المضافة والمحذوفة في unified diff (بدون ترويسات الملفات) */
+function rawDelta(diff: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const l of diff.split(/\r?\n/)) {
+    if (l.startsWith("+++") || l.startsWith("---")) continue;
+    if (l.startsWith("+")) added++;
+    else if (l.startsWith("-")) removed++;
+  }
+  return { added, removed };
 }
 
 /**

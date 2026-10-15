@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkEngines, realRunner, type RunResult, type Runner } from "../src/engines/check.js";
+import { compareVersions, MIN_CODEX_VERSION } from "../src/engines/versions.js";
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
 
@@ -26,12 +27,12 @@ describe("checkEngines", () => {
       fake({
         "claude --version": done(0, "2.1.300 (Claude Code)\n"),
         "claude auth status": done(0, '{"loggedIn":true,"email":"a@b.c"}'),
-        "codex --version": done(0, "codex-cli 0.130.0\n"),
+        "codex --version": done(0, "codex-cli 0.162.1\n"),
         "codex login status": done(0, "Logged in using ChatGPT"),
       }),
     );
     expect(find(r, "claude-code")).toMatchObject({ state: "ready", version: "2.1.300" });
-    expect(find(r, "codex")).toMatchObject({ state: "ready", version: "0.130.0" });
+    expect(find(r, "codex")).toMatchObject({ state: "ready", version: "0.162.1" });
     // مخرجات الأوامر (قد تحوي بريداً) لا تتسرب للنتيجة
     expect(JSON.stringify(r)).not.toContain("a@b.c");
   });
@@ -42,8 +43,24 @@ describe("checkEngines", () => {
   });
 
   it("codex بكود غير صفر: غير معروف وليس تخميناً", async () => {
-    const r = await checkEngines(fake({ "codex --version": done(0, "codex-cli 0.130.0"), "codex login status": done(1) }));
+    const r = await checkEngines(fake({ "codex --version": done(0, "codex-cli 0.162.1"), "codex login status": done(1) }));
     expect(find(r, "codex").state).toBe("unknown");
+  });
+
+  it("codex أقدم من أقل إصدار مدعوم: «إصدار غير مدعوم» مع أمر التحديث، وما يُفحص الدخول", async () => {
+    let loginChecked = false;
+    const r = await checkEngines(async (cmd, args) => {
+      if (cmd === "codex" && args[0] === "--version") return done(0, "codex-cli 0.130.0\n");
+      if (cmd === "codex") loginChecked = true;
+      return { kind: "not-found" };
+    });
+    expect(find(r, "codex")).toMatchObject({ state: "unsupported", version: "0.130.0", installCommand: "npm install -g @openai/codex@latest" });
+    expect(find(r, "codex").message).toContain(MIN_CODEX_VERSION);
+    expect(loginChecked).toBe(false);
+    // إصدار أحدث من الأقل مدعوم مقبول
+    const newer = await checkEngines(fake({ "codex --version": done(0, "codex-cli 1.0.0"), "codex login status": done(0) }));
+    expect(find(newer, "codex").state).toBe("ready");
+    expect(compareVersions("0.162.10", "0.162.9")).toBeGreaterThan(0);
   });
 
   it("cursor: يجرّب agent ثم cursor-agent، والدخول غير معروف", async () => {

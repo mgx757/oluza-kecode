@@ -16,6 +16,7 @@ const STATE_LABEL: Record<EngineState, string> = {
   ready: "جاهز",
   "not-installed": "غير مثبّت",
   "needs-login": "يحتاج تسجيل دخول",
+  unsupported: "إصدار غير مدعوم",
   unknown: "غير معروف",
   error: "تعذّر الفحص",
 };
@@ -25,6 +26,7 @@ function hintFor(s: EngineStatus): { title: string; command?: string } | null {
   if (s.state === "ready") return null;
   if (s.state === "not-installed") return { title: "للتثبيت، شغّل في الطرفية:", command: s.installCommand };
   if (s.state === "needs-login") return { title: "لتسجيل الدخول، شغّل في الطرفية:", command: s.loginCommand };
+  if (s.state === "unsupported") return { title: `${s.message ?? "إصدار غير مدعوم."} للتحديث، شغّل في الطرفية:`, command: s.installCommand };
   if (s.state === "unknown") return { title: s.message ?? "الحالة غير معروفة.", command: s.loginCommand };
   return { title: s.message ?? "حدث خطأ أثناء الفحص." };
 }
@@ -213,13 +215,15 @@ export function Composer(props: {
                 {ENGINES.map((e) => {
                   const st = props.engines?.statuses.find((x) => x.engine === e.id);
                   const hint = st ? hintFor(st) : null;
+                  // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
+                  const selectable = e.available && (!e.requiresReady || st?.state === "ready");
                   return (
                     <div key={e.id} className="engine-row">
                       <button
                         role="menuitemradio"
                         aria-checked={e.id === props.engine}
                         className="menu-item"
-                        disabled={!e.available}
+                        disabled={!selectable}
                         onClick={() => {
                           setMenuOpen(false);
                           if (e.id !== props.engine) props.onPickEngine(e.id);

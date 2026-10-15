@@ -223,6 +223,41 @@ describe("حفظ الجلسات واستعادتها", () => {
   });
 });
 
+describe("المرفقات", () => {
+  it("تنحفظ في مجلد الجلسة داخل مجلد البيانات، وتنحذف مع حذف الجلسة", async () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const adapter = new FakeAdapter();
+    const s = new Session(projectDir, () => {}, "claude-code", adapter, { store });
+    await s.send("شوف الملف", [{ name: "../../note.txt", mime: "text/plain", dataBase64: Buffer.from("محتوى").toString("base64") }]);
+    const ev = s.history().find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")!;
+    const file = ev.files![0];
+    expect(path.dirname(file.path)).toBe(path.join(dataDir, "uploads", s.id));
+    expect(s.uploadsDir).toBe(path.join(dataDir, "uploads", s.id));
+    expect(readFileSync(file.path, "utf8")).toBe("محتوى");
+    expect(file.missing).toBeUndefined();
+    expect(adapter.options.uploadsDir).toBe(s.uploadsDir);
+    adapter.host.onTurnDone({ isError: false });
+    s.delete();
+    expect(existsSync(s.uploadsDir)).toBe(false);
+  });
+
+  it("مرفق قديم ما عاد موجوداً (مثل %TEMP% بعد التنظيف): السجل يعلّمه missing وما ينقل شي", () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const id = "11111111-2222-4333-8444-666666666666";
+    const gone = path.join(os.tmpdir(), "kecode-uploads", id, "x-old.png");
+    store.writer(id).append({ type: "user-text", sessionId: id, text: "صورة", files: [{ name: "old.png", path: gone }] });
+    const s = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), {
+      store,
+      restore: { v: 1, id, engine: "claude-code", cwd: projectDir, createdAt: 1, lastActivity: 1, usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 }, status: "idle" },
+    });
+    const ev = s.history()[0] as Extract<HistoryEvent, { type: "user-text" }>;
+    expect(ev.files).toEqual([{ name: "old.png", path: gone, missing: true }]);
+    // الملف المحفوظ نفسه ما تغيّر (العلامة تُحسب عند التحميل)
+    expect(readFileSync(path.join(store.dir, `${id}.jsonl`), "utf8")).not.toContain("missing");
+    s.close();
+  });
+});
+
 describe("ملف سجل الجلسة", () => {
   const ev = (text: string): HistoryEvent => ({ type: "assistant-text", sessionId: "11111111-2222-4333-8444-555555555555", text });
 
@@ -246,6 +281,29 @@ describe("ملف سجل الجلسة", () => {
     const store = new SessionStore(path.join(dataDir, "sessions"));
     expect(() => store.writer("../../evil")).toThrow();
     expect(() => store.remove("..\\x")).toThrow();
+  });
+
+  it("طلب تعديل كبير بعدة ملفات وتغيير خام: كل الملفات تنقطع مع عدد أسطرها", () => {
+    const big = "y\n".repeat(150_000);
+    const ev: HistoryEvent = {
+      type: "edit-request",
+      sessionId: "s",
+      edit: {
+        id: "e",
+        tool: "Edit",
+        filePath: "a.txt",
+        before: "",
+        after: "",
+        raw: "@@ -1 +1,2 @@\n-a\n+b\n+c\n",
+        more: [{ tool: "Write", filePath: "big.txt", before: "", after: big }, { tool: "Delete", filePath: "gone.txt", before: "x\n", after: "" }],
+      },
+    };
+    const out = compactForStorage(ev) as Extract<HistoryEvent, { type: "edit-request" }>;
+    expect(out.edit).toMatchObject({ raw: "", truncated: { added: 2, removed: 1, newFile: false } });
+    expect(out.edit.more).toEqual([
+      { tool: "Write", filePath: "big.txt", before: "", after: "", truncated: { added: 150_000, removed: 0, newFile: true } },
+      { tool: "Delete", filePath: "gone.txt", before: "", after: "", truncated: { added: 0, removed: 1, newFile: false } },
+    ]);
   });
 
   it("تعديل كبير ينحفظ مقطوعاً مع العلامة وعدد الأسطر، والصغير كما هو", () => {

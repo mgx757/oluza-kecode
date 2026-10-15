@@ -8,14 +8,17 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@anthropic-ai/claude-agent-sdk --external:ws",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gen:codex-protocol": "node scripts/gen-codex-protocol.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "^0.3.299",
     "@kecode/shared": "workspace:*",
+    "diff": "^7.0.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/diff": "^7.0.2",
     "@types/node": "^22.0.0",
     "@types/ws": "^8.5.12",
     "esbuild": "^0.24.0",

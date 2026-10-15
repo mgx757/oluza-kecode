@@ -1,20 +1,37 @@
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
-/** تعديل ملف مقترح من الوكيل وينتظر موافقة المستخدم */
-export interface PendingEdit {
-  id: string;
-  tool: "Edit" | "MultiEdit" | "Write";
+/** ملف واحد داخل طلب تعديل */
+export interface EditFile {
+  /** Delete = حذف الملف (Codex)؛ الباقي بصيغة أدوات Claude */
+  tool: "Edit" | "MultiEdit" | "Write" | "Delete";
   filePath: string;
   /** المحتوى الحالي للملف (فارغ إذا الملف جديد) */
   before: string;
   /** المحتوى بعد تطبيق التعديل */
   after: string;
+  /** المسار الجديد لو التعديل ينقل الملف أو يعيد تسميته (Codex) */
+  movePath?: string;
   /**
-   * موجود فقط في السجل المحفوظ لما يكون التعديل أكبر من حد الحفظ: before وafter فارغين،
+   * تعذّر حساب المحتوى بعد التعديل (التغيير ما ينطبق على الملف الحالي): هذا التغيير كما أرسله المحرّك،
+   * وbefore/after فارغين. الواجهة تعرضه خاماً والقرار للمستخدم، ما نوافق عليه تلقائياً.
+   */
+  raw?: string;
+  /**
+   * موجود فقط في السجل المحفوظ لما يكون التعديل أكبر من حد الحفظ: before وafter (وraw) فارغين،
    * ونحفظ عدد الأسطر المضافة والمحذوفة (تقريبي) بدل المحتوى
    */
   truncated?: { added: number; removed: number; newFile: boolean };
+}
+
+/** تعديل مقترح من الوكيل وينتظر موافقة المستخدم */
+export interface PendingEdit extends EditFile {
+  id: string;
+  /**
+   * ملفات إضافية في نفس الطلب. Codex يطلب الموافقة على تغيير عدة ملفات كوحدة وحدة،
+   * فتظهر كلها في بطاقة وحدة والموافقة أو الرفض يشملها كلها.
+   */
+  more?: EditFile[];
 }
 
 /** طلب إذن لأداة غير تعديل الملفات (مثل Bash) */
@@ -33,26 +50,37 @@ export interface UsageTotals {
   costUsd?: number;
 }
 
-/** المحرّك اللي يشغّل الجلسة. حالياً Claude Code فقط، والباقي مخطط له */
+/** المحرّك اللي يشغّل الجلسة */
 export type Engine = "claude-code" | "codex" | "cursor";
 
-export const ENGINES: { id: Engine; label: string; available: boolean }[] = [
-  { id: "claude-code", label: "Claude Code", available: true },
-  { id: "codex", label: "Codex", available: false },
-  { id: "cursor", label: "Cursor", available: false },
+export interface EngineInfo {
+  id: Engine;
+  label: string;
+  /** له محوّل في الخادم */
+  available: boolean;
+  /** يبلّغ عن التكلفة بالدولار؛ غيره يعمل باشتراك المستخدم فتظهر التكلفة "ضمن اشتراكك" */
+  reportsCost: boolean;
+  /** ما يُختار إلا لما فحص المحرّكات يقول جاهز (مثلاً لأن بروتوكوله تجريبي ومرتبط بإصدار) */
+  requiresReady?: boolean;
+}
+
+export const ENGINES: EngineInfo[] = [
+  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
+  { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
 
-/** حالة جاهزية المحرّك على هذا الجهاز */
-export type EngineState = "ready" | "not-installed" | "needs-login" | "unknown" | "error";
+/** حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم */
+export type EngineState = "ready" | "not-installed" | "needs-login" | "unsupported" | "unknown" | "error";
 
 export interface EngineStatus {
   engine: Engine;
   state: EngineState;
   /** إصدار الأداة إذا كانت مثبّتة */
   version?: string;
-  /** سبب الحالة بالعربي (يلزم مع error، ويفيد مع unknown) */
+  /** سبب الحالة بالعربي (يلزم مع error وunsupported، ويفيد مع unknown) */
   message?: string;
-  /** أمر التثبيت الرسمي للطرفية، يظهر لما تكون الأداة غير مثبّتة */
+  /** أمر التثبيت الرسمي للطرفية، يظهر لما تكون الأداة غير مثبّتة أو إصدارها غير مدعوم (يثبّت الأحدث) */
   installCommand?: string;
   /** أمر تسجيل الدخول الرسمي للطرفية، يظهر لما يلزم دخول أو تكون الحالة غير معروفة */
   loginCommand?: string;
@@ -106,6 +134,8 @@ export interface SessionInfo {
 export interface FileRef {
   name: string;
   path: string;
+  /** الملف ما عاد موجوداً على القرص (يحددها الخادم عند تحميل السجل) */
+  missing?: boolean;
 }
 
 /** رسائل الخادم → الواجهة */

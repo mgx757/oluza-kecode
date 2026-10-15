@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import {
   EDIT_TOOLS,
@@ -10,13 +9,13 @@ import {
   type Attachment,
   type Engine,
   type HistoryEvent,
-  type PendingEdit,
   type ServerEvent,
   type SessionInfo,
   type SessionStatus,
   type UsageTotals,
 } from "@kecode/shared";
-import { buildEdit, buildEditFromContent } from "./edit.js";
+import { userDataDir } from "./datadir.js";
+import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
@@ -76,7 +75,10 @@ export class Session {
   private unsaved = false;
   private closed = false;
 
-  /** المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها */
+  /**
+   * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
+   * مكانها مجلد خاص بالجلسة داخل مجلد البيانات (مو %TEMP% اللي ممكن ينظّفه النظام)، وينحذف مع حذف الجلسة.
+   */
   readonly uploadsDir: string;
 
   constructor(
@@ -89,7 +91,7 @@ export class Session {
   ) {
     const saved = options.restore;
     this.id = saved?.id ?? randomUUID();
-    this.uploadsDir = path.join(os.tmpdir(), "kecode-uploads", this.id);
+    this.uploadsDir = uploadsDirFor(this.id);
     this.adapter = adapter;
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
@@ -234,7 +236,7 @@ export class Session {
    */
   history(): HistoryEvent[] {
     if (!this.store) return [];
-    const events = this.store.readEvents(this.id);
+    const events = this.store.readEvents(this.id).map(markMissingFiles);
     const open = new Set<string>();
     for (const e of events) {
       if (e.type === "edit-request") open.add(e.edit.id);
@@ -335,12 +337,14 @@ export class Session {
       const id = randomUUID();
       const input = req.kind === "tool" ? req.input : {};
       const tool = req.kind === "tool" ? req.tool : "edit";
-      const file = req.kind === "edit" ? req.filePath : targetFile(input);
+      // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
+      const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
+      const files = req.kind === "edit" ? req.files.length : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
         this.waiters.set(id, { resolve, input, tool, file });
-        this.log.info("طلب موافقة", { data: { tool, file } });
+        this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
           if (!this.waiters.delete(id)) return;
@@ -357,8 +361,8 @@ export class Session {
         try {
           const edit =
             req.kind === "edit"
-              ? await buildEditFromContent(this.cwd, id, req.filePath, req.after)
-              : await buildEdit(this.cwd, id, req.tool as PendingEdit["tool"], req.input);
+              ? await buildEditFromProposals(this.cwd, id, req.files)
+              : await buildEdit(this.cwd, id, req.tool as (typeof EDIT_TOOLS)[number], req.input);
           // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
           if (!this.waiters.has(id)) return decision;
           announced = true;
@@ -376,7 +380,7 @@ export class Session {
       return decision;
     },
 
-    onTurnDone: ({ usage, isError }) => {
+    onTurnDone: ({ usage, isError, errorMessage }) => {
       if (this.closed) return;
       const prevCost = this.usage.costUsd ?? 0;
       // القيم تراكمية من المحوّل؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة، ونضيفها فوق المحفوظ من قبل
@@ -391,7 +395,7 @@ export class Session {
         turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
       });
       this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
-      if (isError) this.publish({ type: "error", sessionId: this.id, message: "انتهى الدور بخطأ." });
+      if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
       this.setStatus("idle");
     },
 
@@ -426,6 +430,18 @@ export class Session {
       this.publish({ type: "notice", sessionId: this.id, text: RESUME_FAILED_NOTICE });
     },
   };
+}
+
+/** مجلد مرفقات الجلسة داخل مجلد البيانات */
+export const uploadsDirFor = (sessionId: string) => path.join(userDataDir(), "uploads", sessionId);
+
+/**
+ * المرفق اللي ما عاد موجوداً على القرص (مثلاً مرفقات قديمة كانت في %TEMP% ونظّفها النظام)
+ * نعلّمه missing حتى تعرض الواجهة "المرفق غير متوفر" بدل ما توحي إنه موجود.
+ */
+function markMissingFiles(e: HistoryEvent): HistoryEvent {
+  if (e.type !== "user-text" || !e.files?.length) return e;
+  return { ...e, files: e.files.map((f) => (existsSync(f.path) ? f : { ...f, missing: true })) };
 }
 
 /** يجمع الاستخدام المحفوظ مع ما بلّغ عنه المحوّل في هذا التشغيل؛ التكلفة تبقى غير معرّفة إذا ما عندنا ولا قيمة */

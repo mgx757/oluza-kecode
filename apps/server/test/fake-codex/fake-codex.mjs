@@ -1,0 +1,249 @@
+// عملية وهمية تحاكي `codex app-server` للاختبارات: نفس JSON-RPC سطراً سطراً على stdio،
+// والرسائل مبنية من قوالب مسجّلة من تشغيل حقيقي لـ codex 0.162.1 (recorded-0.162.1.json، بعد إخفاء المحتوى الحساس).
+//
+// usage: node fake-codex.mjs <log.jsonl> [--no-login] [--api-key] [--old] [--bad-policy]
+// السيناريو يتحدد من نص رسالة المستخدم: "scenario:<name>" (text | command | edit:ok | edit:multi | edit:outside |
+// edit:badpatch | unknown | die | slow | fail). كل رسالة تصل تنكتب في ملف السجل حتى تتحقق منها الاختبارات.
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const { templates } = JSON.parse(readFileSync(path.join(here, "recorded-0.162.1.json"), "utf8"));
+const [logFile, ...flags] = process.argv.slice(2);
+const has = (f) => flags.includes(f);
+const cwd = process.cwd();
+
+const log = (entry) => appendFileSync(logFile, JSON.stringify(entry) + "\n");
+// هل وصلنا أي مفتاح API من البيئة؟ (المحوّل لازم يشيلها)
+log({ pid: process.pid, cwd, apiKeyEnv: Object.keys(process.env).filter((k) => /api_key/i.test(k)) });
+
+/** نسخة من القالب مع استبدال {{CWD}} بالمجلد الفعلي */
+const tpl = (name) => JSON.parse(JSON.stringify(templates[name]).split("{{CWD}}").join(cwd.replace(/\\/g, "\\\\")).split("{{CODEX_HOME}}").join("C:\\\\codex-home"));
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let threadId = null;
+let turnSeq = 0;
+let currentTurn = null;
+let reqSeq = 0;
+const waiting = new Map();
+let steers = [];
+let usageTotal = 0;
+let interrupted = null;
+
+function notify(name, patch = {}) {
+  const m = tpl(name);
+  if (m.params) Object.assign(m.params, { threadId, ...(currentTurn && "turnId" in m.params ? { turnId: currentTurn } : {}) }, patch);
+  send(m);
+  return m;
+}
+
+/** يرسل طلباً من "الخادم" للعميل وينتظر الرد */
+function serverRequest(name, patch = {}) {
+  const m = tpl(name);
+  m.id = reqSeq++;
+  Object.assign(m.params, { threadId, turnId: currentTurn }, patch);
+  send(m);
+  return new Promise((resolve) => waiting.set(m.id, resolve));
+}
+
+function agentText(text, phase = "final_answer") {
+  const m = tpl("agentMessageFinal");
+  Object.assign(m.params, { threadId, turnId: currentTurn });
+  m.params.item.text = text;
+  m.params.item.phase = phase;
+  send(m);
+}
+
+function usage() {
+  usageTotal += 1000;
+  const m = tpl("tokenUsage");
+  Object.assign(m.params, { threadId, turnId: currentTurn });
+  m.params.tokenUsage.total = { totalTokens: usageTotal + 50, inputTokens: usageTotal, cachedInputTokens: usageTotal / 2, cacheWriteInputTokens: 0, outputTokens: 50 * (usageTotal / 1000), reasoningOutputTokens: 0 };
+  send(m);
+}
+
+function complete(status = "completed", error = null) {
+  const m = tpl("turnCompleted");
+  m.params.threadId = threadId;
+  Object.assign(m.params.turn, { id: currentTurn, rootTurnId: currentTurn, status, error });
+  currentTurn = null;
+  send(m);
+}
+
+const lastSteer = () => steers.at(-1) ?? "بدون سبب";
+
+function fileChanges(variant) {
+  const a = path.join(cwd, "a.txt");
+  const update = { path: a, kind: { type: "update", move_path: null }, diff: "@@ -1,3 +1,3 @@\n hello\n-world\n+kecode\n line3\n" };
+  if (variant === "ok") return [update];
+  if (variant === "multi") {
+    const real = tpl("fileChangeStarted").params.item.changes;
+    return real;
+  }
+  if (variant === "outside") return [update, { path: path.join(cwd, "..", "outside-kecode.txt"), kind: { type: "add" }, diff: "x\n" }];
+  if (variant === "badpatch") return [{ path: a, kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-not in the file\n+y\n" }];
+  throw new Error("variant " + variant);
+}
+
+async function runScenario(text) {
+  const scenario = /scenario:([\w:]+)/.exec(text)?.[1] ?? "text";
+  const started = tpl("turnStarted");
+  started.params.threadId = threadId;
+  Object.assign(started.params.turn, { id: currentTurn, rootTurnId: currentTurn });
+  send(started);
+  notify("userMessageStarted");
+
+  if (scenario === "text") {
+    agentText("سأشغّل أمراً.", "commentary");
+    notify("commandStarted");
+    usage();
+    agentText("تم.");
+    return complete();
+  }
+  if (scenario === "command" || scenario === "die") {
+    notify("commandStarted");
+    const answer = serverRequest("commandRequest");
+    if (scenario === "die") {
+      await sleep(150);
+      process.exit(3);
+    }
+    const { result } = await answer;
+    notify("serverRequestResolved", { requestId: reqSeq - 1 });
+    if (result.decision === "cancel" || interrupted) return complete("interrupted");
+    if (result.decision === "decline") {
+      notify("commandCompletedDeclined");
+      usage();
+      agentText(`رفضت لأن: ${lastSteer()}`);
+      return complete();
+    }
+    usage();
+    agentText("نفّذت الأمر.");
+    return complete();
+  }
+  if (scenario.startsWith("edit:")) {
+    const variant = scenario.slice(5);
+    const changes = fileChanges(variant);
+    const item = tpl("fileChangeStarted").params.item;
+    const started2 = tpl("fileChangeStarted");
+    Object.assign(started2.params, { threadId, turnId: currentTurn });
+    started2.params.item = { ...item, changes };
+    send(started2);
+    const { result } = await serverRequest("fileChangeRequest", { itemId: item.id });
+    notify("serverRequestResolved", { requestId: reqSeq - 1 });
+    if (result.decision === "accept" && variant === "ok") writeFileSync(path.join(cwd, "a.txt"), "hello\nkecode\nline3\n");
+    usage();
+    agentText(result.decision === "accept" ? "عدّلت الملف." : `ما عدّلت، لأن: ${lastSteer()}`);
+    return complete();
+  }
+  if (scenario === "unknown") {
+    process.stdout.write("هذا سطر مو JSON\n");
+    send({ method: "thread/fancyNewThing/updated", params: { threadId, anything: [1, 2, 3] } });
+    send({ method: "item/started", params: { threadId, turnId: currentTurn, item: { type: "hologram", id: "h1" } } });
+    send({ id: 900, method: "item/tool/requestUserInput", params: { threadId, turnId: currentTurn, questions: [] } });
+    send({ id: 901, result: { orphan: true } });
+    send(tpl("warning"));
+    await sleep(50);
+    agentText("ما زلت شغّال.");
+    return complete();
+  }
+  if (scenario === "slow") {
+    agentText("أشتغل على شي طويل…", "commentary");
+    await new Promise((r) => (interrupted = r));
+    return complete("interrupted");
+  }
+  if (scenario === "fail") {
+    send({ method: "error", params: { threadId, turnId: currentTurn, willRetry: false, error: { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null } } });
+    return complete("failed", { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null });
+  }
+  throw new Error("سيناريو غير معروف: " + scenario);
+}
+
+function respond(id, result) {
+  send({ id, result });
+}
+
+async function onRequest(msg) {
+  const { id, method, params } = msg;
+  switch (method) {
+    case "initialize": {
+      const r = tpl("initialize");
+      if (has("--old")) r.userAgent = r.userAgent.replace("0.162.1", "0.130.0");
+      return respond(id, r);
+    }
+    case "account/read": {
+      if (has("--no-login")) return respond(id, { account: null, requiresOpenaiAuth: true });
+      if (has("--api-key")) return respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
+      return respond(id, tpl("accountRead"));
+    }
+    case "thread/start": {
+      const r = tpl("threadStart");
+      if (has("--bad-policy")) r.approvalPolicy = "never";
+      threadId = r.thread.id;
+      return respond(id, r);
+    }
+    case "thread/resume": {
+      if (params.threadId.includes("missing")) return send({ id, error: { ...tpl("resumeNotFound"), message: `no rollout found for thread id ${params.threadId}` } });
+      const r = tpl("threadResume");
+      threadId = params.threadId;
+      r.thread.id = threadId;
+      respond(id, r);
+      // مثل الحقيقي: مجاميع الـ thread القديمة تنرسل بعد الاستئناف مباشرة
+      const u = tpl("tokenUsage");
+      Object.assign(u.params, { threadId, turnId: "old-turn" });
+      u.params.tokenUsage.total = { totalTokens: 90050, inputTokens: 90000, cachedInputTokens: 0, cacheWriteInputTokens: 0, outputTokens: 50, reasoningOutputTokens: 0 };
+      return send(u);
+    }
+    case "turn/start": {
+      currentTurn = `turn-${++turnSeq}`;
+      steers = [];
+      interrupted = null;
+      const r = tpl("turnStart");
+      Object.assign(r.turn, { id: currentTurn, rootTurnId: currentTurn });
+      respond(id, r);
+      const text = params.input.map((i) => i.text ?? "").join(" ");
+      return void runScenario(text).catch((err) => log({ fakeError: String(err) }));
+    }
+    case "turn/steer": {
+      if (params.expectedTurnId !== currentTurn) return send({ id, error: { code: -32600, message: "no active turn" } });
+      steers.push(params.input.map((i) => i.text).join(" "));
+      return respond(id, { turnId: currentTurn });
+    }
+    case "turn/interrupt": {
+      respond(id, {});
+      if (interrupted) interrupted();
+      interrupted = interrupted ?? true;
+      // طلب موافقة معلّق: codex يحلّه بنفسه عند الإيقاف
+      for (const [rid, resolve] of waiting) {
+        waiting.delete(rid);
+        send({ method: "serverRequest/resolved", params: { threadId, requestId: rid } });
+        resolve({ result: { decision: "cancel" } });
+      }
+      return;
+    }
+    default:
+      return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
+  }
+}
+
+let buf = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", (d) => {
+  buf += d;
+  let i;
+  while ((i = buf.indexOf("\n")) >= 0) {
+    const line = buf.slice(0, i);
+    buf = buf.slice(i + 1);
+    if (!line.trim()) continue;
+    const msg = JSON.parse(line);
+    log({ in: msg });
+    if (msg.method && msg.id !== undefined) void onRequest(msg);
+    else if (!msg.method && msg.id !== undefined && waiting.has(msg.id)) {
+      const resolve = waiting.get(msg.id);
+      waiting.delete(msg.id);
+      resolve(msg);
+    }
+  }
+});
+process.stdin.on("end", () => process.exit(0));

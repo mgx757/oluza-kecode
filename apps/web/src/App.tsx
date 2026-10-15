@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, type Engine, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, type EditFile, type Engine, type PendingEdit, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
 import { FolderPicker } from "./FolderPicker";
 import { IconFolder } from "./icons";
-import { totalCost, usd } from "./cost";
+import { COST_SUBSCRIPTION, costLabel, totalCost, usd } from "./cost";
 import { RichText } from "./RichText";
 import { useServer, type Decision, type EnginesInfo, type FeedItem } from "./useServer";
 
@@ -49,10 +49,16 @@ export function App() {
     if (!d) return;
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
     const st = engines?.statuses.find((x) => x.engine === engine);
-    if (st?.state === "not-installed" || st?.state === "needs-login") {
-      const label = ENGINES.find((e) => e.id === engine)?.label ?? engine;
-      const cmd = st.state === "not-installed" ? st.installCommand : st.loginCommand;
-      setLocalError(`${label} ${st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : "يحتاج تسجيل دخول"}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+    const info = ENGINES.find((e) => e.id === engine);
+    const label = info?.label ?? engine;
+    if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
+      const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
+      const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
+      setLocalError(`${label} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      return;
+    }
+    if (info?.requiresReady && st?.state !== "ready") {
+      setLocalError(`${label} غير جاهز بعد. افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       return;
     }
     setLocalError(null);
@@ -94,7 +100,7 @@ export function App() {
             <button key={s.id} className={`session-item ${s.id === activeId ? "active" : ""}`} onClick={() => setActiveId(s.id)}>
               <span className="name">{folderName(s.cwd)}</span>
               <span className={`status ${lost[s.id] ? "error" : s.status}`}>{lost[s.id] ? "انقطعت" : STATUS_LABEL[s.status]}</span>
-              <span className="cost">{usd(s.usage.costUsd)}</span>
+              <span className="cost">{costLabel(s.usage.costUsd, s.engine)}</span>
             </button>
           ))}
         </nav>
@@ -176,7 +182,7 @@ export function SessionView(props: { session: SessionInfo; lost?: boolean; feed:
           {session.unsaved && <p className="unsaved-warning">تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).</p>}
         </div>
         <div className="session-header-end">
-          <UsageBar usage={session.usage} />
+          <UsageBar usage={session.usage} engine={session.engine} />
           <button className="ghost delete-session" disabled={busy && !props.lost} title={busy && !props.lost ? "أوقف الجلسة أولاً ثم احذفها" : "حذف الجلسة وسجلها"} onClick={props.onDelete}>
             حذف
           </button>
@@ -192,9 +198,9 @@ export function SessionView(props: { session: SessionInfo; lost?: boolean; feed:
           </div>
         )}
         {feed.map((item) => (
-          <FeedEntry key={item.key} item={item} sessionId={session.id} send={send} />
+          <FeedEntry key={item.key} item={item} sessionId={session.id} engine={session.engine} send={send} />
         ))}
-        {session.status === "running" && <div className="thinking">Claude يعمل…</div>}
+        {session.status === "running" && <div className="thinking">{ENGINES.find((e) => e.id === session.engine)?.label ?? "المحرّك"} يعمل…</div>}
         <div ref={endRef} />
       </section>
 
@@ -225,7 +231,7 @@ export function SessionView(props: { session: SessionInfo; lost?: boolean; feed:
   );
 }
 
-export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: string; send: Send }) {
+export function FeedEntry({ item, sessionId, engine = "claude-code", send }: { item: FeedItem; sessionId: string; engine?: Engine; send: Send }) {
   switch (item.kind) {
     case "user":
       return (
@@ -234,8 +240,9 @@ export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId
           {item.files?.length ? (
             <div className="msg-files">
               {item.files.map((f, i) => (
-                <span key={i} className="attach-chip static" dir="auto">
-                  📎 {f}
+                <span key={i} className={`attach-chip static ${f.missing ? "missing" : ""}`} dir="auto" title={f.missing ? "المرفق غير متوفر" : undefined}>
+                  📎 {f.name}
+                  {f.missing && <small className="attach-missing"> · المرفق غير متوفر</small>}
                 </span>
               ))}
             </div>
@@ -256,27 +263,34 @@ export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId
         </div>
       );
     case "turn":
-      return <div className="turn-sep">انتهى الدور · {usd(item.costUsd)}</div>;
+      return <div className="turn-sep">انتهى الدور · {costLabel(item.costUsd, engine)}</div>;
     case "error":
       return <div className="msg error">{item.text}</div>;
     case "notice":
       return <div className="msg notice">{item.text}</div>;
     case "edit": {
-      const cut = item.edit.truncated;
+      const files: EditFile[] = [item.edit, ...(item.edit.more ?? [])];
+      const single = files.length === 1;
       return (
         <ApprovalCard
           state={item.state}
-          title={(cut ? !cut.newFile : item.edit.before) ? "تعديل ملف" : "ملف جديد"}
-          subtitle={item.edit.filePath}
+          title={single ? editTitle(item.edit) : `تعديل ${num(files.length)} ملفات`}
+          subtitle={single ? filePathLabel(item.edit) : "طلب واحد: الموافقة أو الرفض يشمل كل الملفات"}
           onApprove={() => send({ type: "approve", sessionId, id: item.key })}
           onReject={(reason) => send({ type: "reject", sessionId, id: item.key, reason })}
         >
-          {cut ? (
-            <div className="edit-truncated">
-              التعديل كبير، فانحفظ ملخصه بس بدون المحتوى: <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> سطر (تقريبي).
-            </div>
+          {single ? (
+            <EditBody file={item.edit} />
           ) : (
-            <DiffView before={item.edit.before} after={item.edit.after} />
+            files.map((f, i) => (
+              <div key={i} className="edit-file">
+                <div className="edit-file-head">
+                  <strong>{editTitle(f)}</strong>
+                  <span className="card-sub" dir="auto">{filePathLabel(f)}</span>
+                </div>
+                <EditBody file={f} />
+              </div>
+            ))
           )}
         </ApprovalCard>
       );
@@ -296,6 +310,36 @@ export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId
         </ApprovalCard>
       );
   }
+}
+
+function editTitle(f: EditFile | PendingEdit): string {
+  if (f.tool === "Delete") return "حذف ملف";
+  if (f.movePath) return "نقل ملف";
+  if (f.raw !== undefined) return "تعديل ملف";
+  return (f.truncated ? !f.truncated.newFile : f.before) ? "تعديل ملف" : "ملف جديد";
+}
+
+const filePathLabel = (f: EditFile) => (f.movePath ? `${f.filePath} → ${f.movePath}` : f.filePath);
+
+/** محتوى ملف واحد في بطاقة التعديل: diff، أو ملخص لو مقطوع، أو التغيير الخام لو ما قدرنا نطبّقه */
+function EditBody({ file }: { file: EditFile }) {
+  const cut = file.truncated;
+  if (cut) {
+    return (
+      <div className="edit-truncated">
+        التعديل كبير، فانحفظ ملخصه بس بدون المحتوى: <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> سطر (تقريبي).
+      </div>
+    );
+  }
+  if (file.raw !== undefined) {
+    return (
+      <>
+        <div className="edit-raw-note">تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل ما تقرر.</div>
+        <pre className="tool-input" dir="ltr">{file.raw}</pre>
+      </>
+    );
+  }
+  return <DiffView before={file.before} after={file.after} />;
 }
 
 const BADGE_LABEL: Record<Decision, string> = { pending: "", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
@@ -345,10 +389,10 @@ function ApprovalCard(props: {
   );
 }
 
-export function UsageBar({ usage }: { usage: UsageTotals }) {
+export function UsageBar({ usage, engine = "claude-code" }: { usage: UsageTotals; engine?: Engine }) {
   return (
     <div className="usage">
-      <Stat label="التكلفة" value={usd(usage.costUsd)} strong />
+      <Stat label="التكلفة" value={costLabel(usage.costUsd, engine)} strong />
       <Stat label="مدخلات" value={num(usage.inputTokens)} />
       <Stat label="مخرجات" value={num(usage.outputTokens)} />
       <Stat label="من الكاش" value={num(usage.cacheReadTokens)} />
@@ -371,7 +415,8 @@ export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
   return (
     <div className="total-cost">
       <span>إجمالي الجلسات</span>
-      <strong>{usd(total)}</strong>
+      {/* كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: "ضمن اشتراكك" بدل "غير متوفر" */}
+      <strong>{total === undefined && sessions.every((s) => ENGINES.find((e) => e.id === s.engine)?.reportsCost === false) ? COST_SUBSCRIPTION : usd(total)}</strong>
       {missing > 0 && total !== undefined && (
         <small className="total-note">لا يشمل {num(missing)} {missing === 1 ? "جلسة" : "جلسات"} بدون تكلفة متوفرة</small>
       )}

@@ -1,9 +1,17 @@
-import type { SessionInfo } from "@kecode/shared";
+import { ENGINES, type Engine, type SessionInfo } from "@kecode/shared";
 
 export const COST_UNAVAILABLE = "غير متوفر";
+/** محرّك يعمل باشتراك المستخدم (مثل Codex بحساب ChatGPT): ما في تكلفة بالدولار تنعرض */
+export const COST_SUBSCRIPTION = "ضمن اشتراكك";
 
 /** التكلفة غير معرّفة = المحرّك لا يبلّغ عنها؛ نعرض "غير متوفر" لا $0.00 */
 export const usd = (n: number | undefined) => (n === undefined ? COST_UNAVAILABLE : `$${n.toFixed(n < 1 ? 4 : 2)}`);
+
+/** مثل usd، لكن لمحرّك ما يبلّغ عن التكلفة أصلاً (يعمل بالاشتراك) نكتب "ضمن اشتراكك" بدل "غير متوفر" */
+export function costLabel(n: number | undefined, engine: Engine): string {
+  if (n === undefined && ENGINES.find((e) => e.id === engine)?.reportsCost === false) return COST_SUBSCRIPTION;
+  return usd(n);
+}
 
 /** الإجمالي يجمع المتوفر فقط، ويعدّ الجلسات اللي ما بلّغت عن تكلفة */
 export function totalCost(sessions: SessionInfo[]): { total: number | undefined; missing: number } {

@@ -25,7 +25,8 @@ async function fetchToken(): Promise<string> {
 }
 
 export type FeedItem =
-  | { kind: "user"; key: string; text: string; files?: string[] }
+  /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
+  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
@@ -78,7 +79,7 @@ export function reducer(state: State, action: Action): State {
       if (state.lost[e.session.id]) return state;
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
-      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => f.name) });
+      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })) });
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text });
     case "history": {

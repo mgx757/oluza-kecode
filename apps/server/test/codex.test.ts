@@ -1,0 +1,347 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { emptyUsage, type ServerEvent } from "@kecode/shared";
+import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
+import { Logger, setLogger, type LogRecord } from "../src/log.js";
+import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
+
+// كل الاختبارات على عملية وهمية (fake-codex.mjs) تحاكي codex app-server برسائل مسجّلة من تشغيل حقيقي؛ ما في Codex حقيقي
+const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-codex", "fake-codex.mjs");
+
+let project: string;
+let tmp: string;
+let logDir: string;
+const sessions: Session[] = [];
+/** معرّفات العمليات الوهمية لكل اختبار؛ ننتظر موتها قبل حذف المجلدات (القتل في ويندوز غير متزامن) */
+const pidSources: (() => number[])[] = [];
+
+beforeEach(() => {
+  project = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-log-"));
+  writeFileSync(path.join(project, "a.txt"), "hello\nworld\nline3\n");
+  writeFileSync(path.join(project, "old.txt"), "remove me\n");
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  for (const s of sessions.splice(0)) s.close();
+  const pids = pidSources.splice(0).flatMap((f) => f());
+  await waitFor(() => pids.every((pid) => !alive(pid)), "انتهاء العمليات الوهمية");
+  setLogger(null);
+  // ويندوز ممكن يمسك المجلد لحظات بعد موت العملية (مثل فحص مكافح الفيروسات)؛ المجلد مؤقت فما نفشّل الاختبار بسببه
+  for (const d of [project, tmp, logDir]) await removeLater(d);
+});
+
+async function waitFor(cond: () => boolean, what = "الشرط") {
+  for (let i = 0; i < 250 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
+  if (!cond()) throw new Error(`ما تحقق: ${what}`);
+}
+
+const logRecords = () =>
+  readdirSync(logDir)
+    .flatMap((n) => readFileSync(path.join(logDir, n), "utf8").split("\n"))
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as LogRecord);
+
+type FakeLine = { pid?: number; apiKeyEnv?: string[]; in?: { id?: number | string; method?: string; params?: any; result?: any } };
+
+function setup(opts: { flags?: string[]; resumeId?: string } = {}) {
+  const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
+  const adapter = new CodexAdapter({ launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...(opts.flags ?? [])] }) });
+  const events: ServerEvent[] = [];
+  const restore = opts.resumeId
+    ? { v: 1, id: randomUUID(), engine: "codex" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const }
+    : undefined;
+  const session = new Session(project, (e) => events.push(e), "codex", adapter, { restore });
+  sessions.push(session);
+  const of = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
+  /** كل ما وصل للعملية الوهمية (من كل تشغيلاتها) بالترتيب */
+  const fake = (): FakeLine[] => (existsSync(fakeLog) ? readFileSync(fakeLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const received = () => fake().flatMap((l) => (l.in ? [l.in] : []));
+  const requests = (method: string) => received().filter((m) => m.method === method);
+  /** ردودنا على طلبات الموافقة (رسائل فيها result.decision) */
+  const decisions = () => received().filter((m) => m.result && "decision" in m.result).map((m) => m.result.decision as string);
+  const pids = () => fake().flatMap((l) => (l.pid ? [l.pid] : []));
+  pidSources.push(pids);
+  const status = () => session.info().status;
+  const idleAfterTurn = (n = 1) => waitFor(() => of("turn-done").length >= n && status() === "idle", `انتهاء الدور ${n}`);
+  return { adapter, session, events, of, fake, received, requests, decisions, pids, status, idleAfterTurn };
+}
+
+async function removeLater(dir: string) {
+  for (let i = 0; i < 30; i++) {
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+describe("CodexAdapter: دور كامل", () => {
+  it("نص وأداة ونهاية الدور، بالتوكنز وبدون تكلفة، وبوضع الأمان المطلوب", async () => {
+    process.env.OPENAI_API_KEY = "sk-test-should-not-pass-0000000000";
+    try {
+      const t = setup();
+      await t.session.send("scenario:text مرحبا");
+      await t.idleAfterTurn();
+      expect(t.of("assistant-text").map((e) => e.text)).toEqual(["سأشغّل أمراً.", "تم."]);
+      expect(t.of("tool-use")[0]).toMatchObject({ tool: "Shell", summary: "git status --short" });
+      const done = t.of("turn-done")[0];
+      // inputTokens عند codex يشمل الكاش: 1000 منها 500 من الكاش
+      expect(done.usage).toMatchObject({ inputTokens: 500, cacheReadTokens: 500, outputTokens: 50 });
+      expect(done.usage.costUsd).toBeUndefined();
+      expect(done.turnCostUsd).toBeUndefined();
+
+      const [init] = t.requests("initialize");
+      expect(init.params.capabilities).toEqual({ experimentalApi: false, requestAttestation: false });
+      const [start] = t.requests("thread/start");
+      // صندوق workspace-write وموافقة على كل شي، وبدون تغيير النموذج
+      expect(start.params).toEqual({ cwd: project, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+      expect(t.requests("account/read")[0].params).toEqual({ refreshToken: false });
+      expect(t.fake()[0].apiKeyEnv).toEqual([]);
+    } finally {
+      delete process.env.OPENAI_API_KEY;
+    }
+  });
+
+  it("حدث وطلب غير معروفين وسطر مو JSON: تتجاهل بدون ما تطيح، والطلب يُرد عليه بخطأ", async () => {
+    const t = setup();
+    await t.session.send("scenario:unknown");
+    await t.idleAfterTurn();
+    expect(t.of("assistant-text").at(-1)?.text).toBe("ما زلت شغّال.");
+    expect(t.of("error")).toEqual([]);
+    const reply = t.received().find((m) => m.id === 900 && !m.method) as { error?: { code: number } } | undefined;
+    expect(reply?.error?.code).toBe(-32601);
+    const recs = logRecords();
+    expect(recs.some((r) => r.level === "debug" && r.msg.startsWith("حدث غير معروف") && r.data?.method === "thread/fancyNewThing/updated")).toBe(true);
+    expect(recs.some((r) => r.msg.startsWith("سطر غير JSON"))).toBe(true);
+    expect(recs.some((r) => r.level === "warn" && r.msg === "تنبيه من Codex")).toBe(true);
+  });
+
+  it("دور فاشل: رسالة الخطأ من Codex تظهر للمستخدم والجلسة ترجع جاهزة", async () => {
+    const t = setup();
+    await t.session.send("scenario:fail");
+    await t.idleAfterTurn();
+    expect(t.of("error")[0].message).toContain("usage limit reached");
+  });
+});
+
+describe("CodexAdapter: موافقة الأوامر", () => {
+  it("طلب أمر يظهر بالأمر والمجلد، والموافقة توصل accept", async () => {
+    const t = setup();
+    await t.session.send("scenario:command");
+    await waitFor(() => t.of("tool-request").length === 1, "طلب الأمر");
+    const req = t.of("tool-request")[0].request;
+    expect(req.tool).toBe("Shell");
+    expect(req.input.command).toContain("git status --short");
+    expect(req.input.cwd).toBe(project);
+    expect(t.status()).toBe("awaiting-approval");
+    t.session.approve(req.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["accept"]);
+    expect(t.of("assistant-text").at(-1)?.text).toBe("نفّذت الأمر.");
+  });
+
+  it("رفض بسبب: السبب يوصل كرسالة مستخدم داخل نفس الدور قبل decline", async () => {
+    const t = setup();
+    await t.session.send("scenario:command");
+    await waitFor(() => t.of("tool-request").length === 1, "طلب الأمر");
+    t.session.reject(t.of("tool-request")[0].request.id, "استخدم git log بدلاً منه");
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    const msgs = t.received();
+    const steerAt = msgs.findIndex((m) => m.method === "turn/steer");
+    const declineAt = msgs.findIndex((m) => m.result?.decision === "decline");
+    expect(steerAt).toBeGreaterThanOrEqual(0);
+    expect(steerAt).toBeLessThan(declineAt);
+    expect(msgs[steerAt].params.input[0].text).toContain("استخدم git log بدلاً منه");
+    expect(msgs[steerAt].params.expectedTurnId).toBe("turn-1");
+    // codex استجاب للسبب
+    expect(t.of("assistant-text").at(-1)?.text).toContain("استخدم git log بدلاً منه");
+    expect(t.of("approval-resolved")[0]).toMatchObject({ approved: false });
+  });
+});
+
+describe("CodexAdapter: تعديل الملفات", () => {
+  it("الـ diff محسوب من الملف الحالي، والموافقة توصل accept ويتعدّل الملف", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:ok");
+    await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
+    const { edit } = t.of("edit-request")[0];
+    expect(edit).toMatchObject({ tool: "Edit", filePath: "a.txt", before: "hello\nworld\nline3\n", after: "hello\nkecode\nline3\n" });
+    expect(edit.more).toBeUndefined();
+    t.session.approve(edit.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["accept"]);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\nline3\n");
+  });
+
+  it("رفض تعديل بسبب: الملف ما يتغير والسبب يوصل", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:ok");
+    await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
+    t.session.reject(t.of("edit-request")[0].edit.id, "أبي سلام بدل kecode");
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.requests("turn/steer")[0].params.input[0].text).toContain("أبي سلام بدل kecode");
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
+    expect(t.of("assistant-text").at(-1)?.text).toContain("أبي سلام بدل kecode");
+  });
+
+  it("طلب واحد بعدة ملفات (من التسجيل الحقيقي): بطاقة وحدة فيها كل الملفات وقرار واحد", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:multi");
+    await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
+    const { edit } = t.of("edit-request")[0];
+    expect(edit).toMatchObject({ filePath: "a.txt", after: "hello\nkecode\nline3\n" });
+    expect(edit.more).toEqual([
+      { tool: "Write", filePath: "new.txt", before: "", after: "new file\n" },
+      { tool: "Delete", filePath: "old.txt", before: "remove me\n", after: "" },
+    ]);
+    t.session.approve(edit.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["accept"]);
+  });
+
+  it("ملف خارج المشروع في الطلب: يُرفض كاملاً تلقائياً بدون بطاقة", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:outside");
+    await t.idleAfterTurn();
+    expect(t.of("edit-request")).toEqual([]);
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.requests("turn/steer")[0].params.input[0].text).toContain("خارج مجلد المشروع");
+    expect(existsSync(path.join(project, "..", "outside-kecode.txt"))).toBe(false);
+  });
+
+  it("patch ما ينطبق: يُعرض خاماً وما يتوافق عليه تلقائياً", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:badpatch");
+    await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
+    const { edit } = t.of("edit-request")[0];
+    expect(edit).toMatchObject({ filePath: "a.txt", before: "", after: "", raw: "@@ -1 +1 @@\n-not in the file\n+y\n" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(t.decisions()).toEqual([]);
+    expect(t.status()).toBe("awaiting-approval");
+    t.session.reject(edit.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+  });
+});
+
+describe("CodexAdapter: موت العملية والإيقاف والاستئناف", () => {
+  it("موت العملية مع موافقة معلّقة: الحالة error والموافقة تنلغي، والرسالة الجاية تشغّلها وتستأنف", async () => {
+    const t = setup();
+    await t.session.send("scenario:die");
+    await waitFor(() => t.of("tool-request").length === 1, "طلب الأمر");
+    await waitFor(() => t.status() === "error", "حالة error");
+    const reqId = t.of("tool-request")[0].request.id;
+    expect(t.of("approval-resolved")).toEqual([expect.objectContaining({ id: reqId, approved: false, cancelled: true })]);
+    expect(t.of("error")[0].message).toContain("توقفت عملية Codex");
+    const [firstPid] = t.pids();
+    await waitFor(() => !alive(firstPid), "انتهاء العملية الأولى");
+
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn();
+    expect(t.pids()).toHaveLength(2);
+    // التشغيل الثاني يستأنف نفس الـ thread بدل ما يبدأ جديد
+    expect(t.requests("thread/start")).toHaveLength(1);
+    const reported = logRecords().find((r) => r.msg === "حُفظ معرّف جلسة المحرّك للاستئناف")?.data?.engineSessionId;
+    expect(reported).toBeTruthy();
+    expect(t.requests("thread/resume")[0].params).toMatchObject({ threadId: reported, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+    expect(t.of("assistant-text").at(-1)?.text).toBe("تم.");
+  });
+
+  it("الاستئناف بعد إعادة التشغيل يمرر معرّف thread، والاستخدام القديم ما ينحسب مرتين", async () => {
+    const t = setup({ resumeId: "01a13ef0-0000-7000-8000-resume00001" });
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn();
+    expect(t.requests("thread/start")).toEqual([]);
+    expect(t.requests("thread/resume")[0].params).toEqual({ threadId: "01a13ef0-0000-7000-8000-resume00001", cwd: project, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+    // مجاميع الـ thread القديمة (90000) خط أساس، وما يُحسب إلا الدور الجديد
+    expect(t.of("turn-done")[0].usage.inputTokens).toBeLessThan(90000);
+  });
+
+  it("thread ما لقاه codex: سطر توضيحي، thread جديد، والرسالة توصل له", async () => {
+    const t = setup({ resumeId: "missing-thread" });
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn();
+    expect(t.of("notice")[0].text).toBe(RESUME_FAILED_NOTICE);
+    expect(t.requests("thread/start")).toHaveLength(1);
+    expect(t.requests("turn/start")[0].params.input[0].text).toContain("scenario:text");
+  });
+
+  it("زر الإيقاف أثناء دور شغّال: turn/interrupt وتنتهي الجلسة جاهزة", async () => {
+    const t = setup();
+    await t.session.send("scenario:slow");
+    await waitFor(() => t.of("assistant-text").length === 1, "بداية الدور");
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.requests("turn/interrupt")[0].params).toEqual({ threadId: expect.any(String), turnId: "turn-1" });
+  });
+
+  it("الإيقاف وموافقة معلّقة: الرد cancel بدون سبب", async () => {
+    const t = setup();
+    await t.session.send("scenario:command");
+    await waitFor(() => t.of("tool-request").length === 1, "طلب الأمر");
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["cancel"]);
+    expect(t.requests("turn/steer")).toEqual([]);
+  });
+
+  it("إغلاق الجلسة يقتل العملية بمعرّفها", async () => {
+    const t = setup();
+    await t.session.send("scenario:slow");
+    await waitFor(() => t.pids().length === 1 && t.of("assistant-text").length === 1, "تشغيل العملية");
+    const [pid] = t.pids();
+    expect(alive(pid)).toBe(true);
+    t.session.close();
+    await waitFor(() => !alive(pid), "قتل العملية");
+    expect(logRecords().some((r) => r.msg === "أُنهيت عملية Codex وأبناؤها" && r.data?.pid === pid)).toBe(true);
+  });
+});
+
+describe("CodexAdapter: الدخول والإصدار ووضع الأمان", () => {
+  const failsWith = async (flags: string[], expected: string) => {
+    const t = setup({ flags });
+    await t.session.send("scenario:text");
+    await waitFor(() => t.status() === "error", "حالة error");
+    expect(t.of("error")[0].message).toContain(expected);
+    expect(t.requests("turn/start")).toEqual([]);
+    const [pid] = t.pids();
+    await waitFor(() => !alive(pid), "قتل العملية");
+  };
+
+  it("غير مسجّل دخول: خطأ عربي فيه الأمر", () => failsWith(["--no-login"], NEEDS_LOGIN_MESSAGE));
+  it("مسجّل بمفتاح API: يرفض", () => failsWith(["--api-key"], API_KEY_MESSAGE));
+  it("إصدار أقدم من المدعوم: يرفض", () => failsWith(["--old"], "أقل إصدار مدعوم"));
+  it("codex ما طبّق وضع الأمان: يوقف", () => failsWith(["--bad-policy"], POLICY_MESSAGE));
+});
+
+describe("السجل", () => {
+  it("ما فيه محتوى ملفات ولا بريد الحساب", async () => {
+    const t = setup();
+    await t.session.send("scenario:edit:ok");
+    await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
+    t.session.approve(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    const text = readdirSync(logDir).map((n) => readFileSync(path.join(logDir, n), "utf8")).join("");
+    expect(text).not.toContain("user@example.com");
+    expect(text).not.toContain("line3");
+    expect(text).toContain("Codex جاهز");
+  });
+});
