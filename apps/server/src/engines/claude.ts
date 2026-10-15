@@ -6,8 +6,7 @@ import {
   type SDKMessage,
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
-import { emptyUsage } from "@kecode/shared";
-import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
+import type { EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 /** طابور رسائل المستخدم: نغذّي به query() كمدخل متدفق، فتبقى جلسة واحدة حيّة عبر عدة رسائل */
 class PromptQueue implements AsyncIterable<SDKUserMessage> {
@@ -77,7 +76,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل، والقرار دائماً من المستخدم عبر Session */
   private canUseTool: CanUseTool = async (toolName, input, { signal }) => {
-    const decision = await this.host.requestApproval({ tool: toolName, input, signal });
+    const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, signal });
     return decision.approved
       ? { behavior: "allow", updatedInput: decision.input }
       : { behavior: "deny", message: decision.reason };
@@ -124,7 +123,7 @@ export class ClaudeAdapter implements EngineAdapter {
     }
 
     if (msg.type === "result") {
-      const usage = emptyUsage();
+      const usage: Required<EngineUsage> = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0 };
       for (const m of Object.values(msg.modelUsage ?? {})) {
         usage.inputTokens += m.inputTokens;
         usage.outputTokens += m.outputTokens;

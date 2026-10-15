@@ -1,4 +1,4 @@
-import type { Engine, UsageTotals } from "@kecode/shared";
+import type { Engine } from "@kecode/shared";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
 export interface SavedAttachment {
@@ -8,23 +8,50 @@ export interface SavedAttachment {
   path: string;
 }
 
-/** طلب إذن يرسله المحوّل قبل تنفيذ أي أداة تكتب أو تشغّل شيئاً */
-export interface ApprovalRequest {
-  /** اسم الأداة كما يسميها المحرّك؛ أدوات التعديل (EDIT_TOOLS) تظهر كطلب تعديل مع diff */
-  tool: string;
-  input: Record<string, unknown>;
-  /** يُطلق عند إلغاء الطلب من جهة المحرّك (مثلاً إيقاف الدور) */
-  signal: AbortSignal;
-}
+/**
+ * طلب إذن يرسله المحوّل قبل تنفيذ أي أداة تكتب أو تشغّل شيئاً.
+ * في الحالتين Session هو الذي يتحقق من المسار ويبني الـ diff، لا المحوّل.
+ */
+export type ApprovalRequest =
+  | {
+      kind: "tool";
+      /** اسم الأداة كما يسميها المحرّك؛ أدوات التعديل بصيغة Claude (EDIT_TOOLS) تظهر كطلب تعديل مع diff */
+      tool: string;
+      input: Record<string, unknown>;
+      /** يُطلق عند إلغاء الطلب من جهة المحرّك (مثلاً إيقاف الدور) */
+      signal: AbortSignal;
+    }
+  | {
+      /** تعديل ملف بصيغة موحّدة لمحرّكات تعطي المحتوى الناتج مباشرة (مثل Codex و Cursor ACP) */
+      kind: "edit";
+      /** مسار الملف، نسبي لمجلد المشروع أو مطلق داخله */
+      filePath: string;
+      /** محتوى الملف كاملاً بعد التعديل؛ Session يقرأ المحتوى الحالي بنفسه */
+      after: string;
+      signal: AbortSignal;
+    };
 
 /** قرار المستخدم. الرفض يحمل سبباً يعود للوكيل ليعدّل مساره */
 export type ApprovalDecision =
   | { approved: true; /** المدخلات النهائية للأداة (يقدر المستخدم يعدّلها مستقبلاً) */ input: Record<string, unknown> }
   | { approved: false; reason: string };
 
-/** نتيجة دور واحد؛ usage تراكمي على مستوى الجلسة، و Session يحسب منه تكلفة الدور */
+/**
+ * استخدام الجلسة كما يبلّغ عنه المحرّك، تراكمياً منذ بداية الجلسة.
+ * كل الحقول اختيارية: بعض المحرّكات ما تعطي التكلفة أو بعض أنواع التوكنات.
+ */
+export interface EngineUsage {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheCreationTokens?: number;
+  costUsd?: number;
+}
+
+/** نتيجة دور واحد؛ Session يحسب منها تكلفة الدور ويحدّث مجاميع الجلسة */
 export interface TurnResult {
-  usage: UsageTotals;
+  /** غير موجود = المحرّك ما بلّغ عن استخدام لهذا الدور، فتبقى المجاميع كما هي */
+  usage?: EngineUsage;
   /** الدور انتهى بخطأ من المحرّك (لا تنهار الجلسة، فقط يُبلَّغ المستخدم) */
   isError: boolean;
 }
@@ -42,7 +69,7 @@ export interface EngineHost {
    */
   requestApproval(req: ApprovalRequest): Promise<ApprovalDecision>;
   onTurnDone(result: TurnResult): void;
-  /** خطأ يوقف الجلسة (انقطاع المحرّك مثلاً) */
+  /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
   onError(message: string): void;
   /** انتهى تشغيل المحرّك (طبيعياً أو بخطأ)؛ ترفض الجلسة أي موافقات معلّقة */
   onEnded(): void;
@@ -55,7 +82,11 @@ export interface EngineStartOptions {
   uploadsDir: string;
 }
 
-/** الواجهة الموحّدة لكل المحرّكات (Claude Code، Codex، Cursor) */
+/**
+ * الواجهة الموحّدة لكل المحرّكات (Claude Code، Codex، Cursor).
+ * تناسب مكتبة داخل نفس العملية (Agent SDK) أو عملية جانبية تتكلم JSON-RPC:
+ * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
+ */
 export interface EngineAdapter {
   readonly id: Engine;
   /** يجهّز المحرّك لمجلد المشروع؛ يجوز تأجيل التشغيل الفعلي إلى أول رسالة */
@@ -64,6 +95,6 @@ export interface EngineAdapter {
   send(text: string, attachments: SavedAttachment[]): void;
   /** يوقف الدور الحالي دون إنهاء الجلسة */
   interrupt(): Promise<void>;
-  /** ينهي المحرّك ويحرر موارده */
+  /** ينهي المحرّك ويحرر موارده (ويقتل العملية الجانبية إن وجدت) */
   close(): void;
 }

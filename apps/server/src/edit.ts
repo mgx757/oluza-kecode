@@ -3,20 +3,26 @@ import path from "node:path";
 import type { PendingEdit } from "@kecode/shared";
 
 /**
- * نحسب الملف قبل وبعد التعديل حتى تعرضه الواجهة كـ diff.
- * منطق مشترك بين كل المحرّكات: يرفض أي مسار خارج مجلد المشروع.
+ * يحوّل المسار إلى مسار نسبي داخل مجلد المشروع، ويرفض أي مسار خارجه.
+ * منطق مشترك بين كل المحرّكات.
  */
+export function resolveInProject(cwd: string, file: string): { abs: string; rel: string } {
+  const abs = path.resolve(cwd, file);
+  const rel = path.relative(cwd, abs);
+  // نمنع عرض أو تعديل ملفات خارج مجلد المشروع
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("المسار خارج مجلد المشروع");
+  return { abs, rel };
+}
+
+/** نحسب الملف قبل وبعد التعديل حتى تعرضه الواجهة كـ diff (أدوات التعديل بصيغة Claude) */
 export async function buildEdit(
   cwd: string,
   id: string,
   tool: PendingEdit["tool"],
   input: Record<string, unknown>,
 ): Promise<PendingEdit> {
-  const filePath = path.resolve(cwd, String(input.file_path ?? ""));
-  const rel = path.relative(cwd, filePath);
-  // نمنع عرض أو تعديل ملفات خارج مجلد المشروع
-  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("المسار خارج مجلد المشروع");
-  const before = await readFile(filePath, "utf8").catch(() => "");
+  const { abs, rel } = resolveInProject(cwd, String(input.file_path ?? ""));
+  const before = await readFile(abs, "utf8").catch(() => "");
   let after = before;
 
   if (tool === "Write") {
@@ -36,4 +42,11 @@ export async function buildEdit(
     }
   }
   return { id, tool, filePath: rel, before, after };
+}
+
+/** نفس الشي لمحرّكات تعطي محتوى الملف الناتج مباشرة؛ المحتوى الحالي نقرأه بأنفسنا لا من المحرّك */
+export async function buildEditFromContent(cwd: string, id: string, file: string, after: string): Promise<PendingEdit> {
+  const { abs, rel } = resolveInProject(cwd, file);
+  const before = await readFile(abs, "utf8").catch(() => null);
+  return { id, tool: before === null ? "Write" : "Edit", filePath: rel, before: before ?? "", after };
 }

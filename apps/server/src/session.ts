@@ -15,7 +15,7 @@ import {
   type SessionStatus,
   type UsageTotals,
 } from "@kecode/shared";
-import { buildEdit } from "./edit.js";
+import { buildEdit, buildEditFromContent } from "./edit.js";
 import { createAdapter } from "./engines/index.js";
 import type { ApprovalDecision, EngineAdapter, EngineHost, SavedAttachment } from "./engines/types.js";
 
@@ -121,25 +121,30 @@ export class Session {
     onToolUse: (tool, summary) => this.emit({ type: "tool-use", sessionId: this.id, tool, summary }),
 
     /** كل أداة تحتاج إذن تمر من هنا؛ نوقفها حتى يضغط المستخدم موافقة أو رفض */
-    requestApproval: async ({ tool, input, signal }) => {
+    requestApproval: async (req) => {
       const id = randomUUID();
+      const input = req.kind === "tool" ? req.input : {};
       const decision = new Promise<ApprovalDecision>((resolve) => {
         this.waiters.set(id, { resolve, input });
-        signal.addEventListener("abort", () => {
+        req.signal.addEventListener("abort", () => {
           if (this.waiters.delete(id)) resolve({ approved: false, reason: "أُلغي الطلب." });
         });
       });
 
-      if ((EDIT_TOOLS as readonly string[]).includes(tool)) {
+      const isEdit = req.kind === "edit" || (EDIT_TOOLS as readonly string[]).includes(req.tool);
+      if (isEdit) {
         try {
-          const edit = await buildEdit(this.cwd, id, tool as PendingEdit["tool"], input);
+          const edit =
+            req.kind === "edit"
+              ? await buildEditFromContent(this.cwd, id, req.filePath, req.after)
+              : await buildEdit(this.cwd, id, req.tool as PendingEdit["tool"], req.input);
           this.emit({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
           this.waiters.delete(id);
           return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
         }
-      } else {
-        this.emit({ type: "tool-request", sessionId: this.id, request: { id, tool, input } });
+      } else if (req.kind === "tool") {
+        this.emit({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
       this.setStatus("awaiting-approval");
       return decision;
@@ -147,12 +152,13 @@ export class Session {
 
     onTurnDone: ({ usage, isError }) => {
       const prevCost = this.usage.costUsd;
-      this.usage = usage;
+      // القيم تراكمية من المحرّك؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة
+      if (usage) this.usage = { ...this.usage, ...definedOnly(usage) };
       this.emit({
         type: "turn-done",
         sessionId: this.id,
-        usage,
-        turnCostUsd: Math.max(0, usage.costUsd - prevCost),
+        usage: this.usage,
+        turnCostUsd: Math.max(0, this.usage.costUsd - prevCost),
       });
       if (isError) this.emit({ type: "error", sessionId: this.id, message: "انتهى الدور بخطأ." });
       this.setStatus("idle");
@@ -167,4 +173,9 @@ export class Session {
       for (const id of [...this.waiters.keys()]) this.reject(id, "انتهت الجلسة.");
     },
   };
+}
+
+/** نتجاهل الحقول غير المعرّفة حتى ما تمسح القيم السابقة عند الدمج */
+function definedOnly<T extends object>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
