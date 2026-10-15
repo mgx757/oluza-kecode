@@ -38,7 +38,8 @@ export type ApprovalDecision =
   | { approved: false; reason: string };
 
 /**
- * استخدام الجلسة كما يبلّغ عنه المحرّك، تراكمياً منذ بداية الجلسة.
+ * استخدام الجلسة كما يبلّغ عنه المحرّك، تراكمياً منذ start() على هذا المحوّل
+ * (إذا أعاد المحوّل تشغيل عمليته يجمع ما قبلها بنفسه). Session يضيف عليه ما انحفظ قبل إعادة تشغيل الخادم.
  * كل الحقول اختيارية: بعض المحرّكات ما تعطي التكلفة أو بعض أنواع التوكنات.
  */
 export interface EngineUsage {
@@ -74,6 +75,16 @@ export interface EngineHost {
   onError(message: string): void;
   /** انتهى تشغيل المحرّك (طبيعياً أو بخطأ)؛ ترفض الجلسة أي موافقات معلّقة */
   onEnded(): void;
+  /**
+   * معرّف جلسة المحرّك نفسه (session_id في Claude، thread/session في Codex وCursor).
+   * المحوّل يبلّغ عنه أول ما يعرفه وكل ما تغيّر؛ Session يحفظه ويرجّعه كـ resumeId بعد إعادة تشغيل الخادم.
+   */
+  onEngineSessionId(id: string): void;
+  /**
+   * تعذّر استئناف resumeId (المحرّك ما لقى جلسته)، فبدأ المحوّل جلسة جديدة في نفس المجلد
+   * وأعاد إرسال الرسالة المعلّقة. Session يكتب سطراً توضيحياً في السجل: ذاكرة المحرّك ضاعت لكن السجل باقٍ.
+   */
+  onResumeFailed(reason: string): void;
 }
 
 export interface EngineStartOptions {
@@ -83,6 +94,11 @@ export interface EngineStartOptions {
   uploadsDir: string;
   /** مسجّل مربوط بمصدر المحرّك (engine:…) وبمعرّف الجلسة؛ سجّل به كل خطأ ومخرجات stderr */
   log: ScopedLogger;
+  /**
+   * معرّف جلسة محرّك سابقة (من onEngineSessionId) نطلب استئنافها بذاكرتها عند أول تشغيل فعلي.
+   * إذا فشل الاستئناف يبدأ المحوّل جلسة جديدة ويستدعي host.onResumeFailed بدل ما يطيح.
+   */
+  resumeId?: string;
 }
 
 /**

@@ -99,6 +99,9 @@ button.reject { background: transparent; border-color: var(--border); color: var
 .session-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--panel); flex-wrap: wrap; }
 .session-header h2 { margin: 0; font-size: 17px; }
 .session-header .path { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.session-header-end { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.delete-session { color: var(--bad); font-size: 13px; }
+.unsaved-warning { margin: 4px 0 0; font-size: 12px; color: var(--bad); }
 
 .usage { display: flex; gap: 20px; }
 .stat { display: flex; flex-direction: column; align-items: flex-end; }
@@ -113,6 +116,7 @@ button.reject { background: transparent; border-color: var(--border); color: var
 .msg.user { background: var(--panel-2); border-radius: var(--radius); padding: 10px 14px; }
 .msg.assistant { padding-inline: 4px; }
 .msg.error { background: var(--bad-bg); color: var(--bad); border-radius: var(--radius); padding: 10px 14px; }
+.msg.notice { background: var(--panel-2); color: var(--warn); border-radius: var(--radius); padding: 8px 14px; font-size: 13px; }
 
 .tool-line { display: flex; gap: 10px; align-items: baseline; font-size: 13px; color: var(--muted); padding-inline: 4px; }
 .tool-name { font-family: var(--mono); font-weight: 500; color: var(--text); }
@@ -125,13 +129,14 @@ button.reject { background: transparent; border-color: var(--border); color: var
 /* بطاقة الموافقة */
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .card.pending { border-color: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 15%, transparent); }
-.card.rejected, .card.cancelled { opacity: .7; }
+.card.rejected, .card.cancelled, .card.restart { opacity: .7; }
 .card-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); gap: 12px; }
 .card-sub { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .badge { font-size: 12px; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
 .badge.approved { background: var(--ok-bg); color: var(--ok); }
 .badge.rejected { background: var(--bad-bg); color: var(--bad); }
-.badge.cancelled { background: var(--panel-2); color: var(--muted); }
+.badge.cancelled, .badge.restart { background: var(--panel-2); color: var(--muted); }
+.edit-truncated { padding: 10px 14px; font-size: 13px; color: var(--warn); }
 .card-actions { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
 .card-actions input { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .tool-input { margin: 0; padding: 12px 14px; font-size: 13px; overflow-x: auto; background: var(--panel-2); }

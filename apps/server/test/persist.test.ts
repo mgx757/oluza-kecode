@@ -1,0 +1,315 @@
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { Logger, setLogger, type LogRecord } from "../src/log.js";
+import { startServer, type ServerHandle } from "../src/server.js";
+import { INTERRUPTED_NOTICE, RESUME_FAILED_NOTICE, Session } from "../src/session.js";
+import { MAX_STORED_EDIT_BYTES, SessionStore, compactForStorage, lineDelta, sessionsDir } from "../src/store.js";
+import { FakeAdapter } from "./fake-adapter.js";
+
+// كل اختبار: مجلد بيانات مؤقت (KECODE_DATA_DIR)، ومجلد مشروع مؤقت، وسجل في مجلد مؤقت
+let dataDir: string;
+let projectDir: string;
+let logDir: string;
+const servers: ServerHandle[] = [];
+
+beforeEach(() => {
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-log-"));
+  process.env.KECODE_DATA_DIR = dataDir;
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop();
+  setLogger(null);
+  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true });
+});
+
+const logRecords = () =>
+  readdirSync(logDir)
+    .flatMap((n) => readFileSync(path.join(logDir, n), "utf8").split("\n"))
+    .filter(Boolean)
+    .map((l) => JSON.parse(l) as LogRecord);
+
+async function waitFor(cond: () => boolean) {
+  for (let i = 0; i < 150 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
+  expect(cond()).toBe(true);
+}
+
+/** خادم بمحرّك وهمي؛ adapters يجمع كل محوّل انبنى (للجلسات الجديدة والمستعادة) */
+async function boot() {
+  const adapters: FakeAdapter[] = [];
+  const h = await startServer({
+    port: 0,
+    host: "127.0.0.1",
+    checkEngines: async () => [],
+    createAdapter: () => {
+      const a = new FakeAdapter();
+      adapters.push(a);
+      return a;
+    },
+  });
+  servers.push(h);
+  return { h, adapters };
+}
+
+async function connect(h: ServerHandle) {
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
+  const got: ServerEvent[] = [];
+  ws.on("message", (m) => got.push(JSON.parse(m.toString())));
+  await new Promise((r) => ws.once("open", r));
+  await waitFor(() => got.some((e) => e.type === "sync"));
+  const send = (cmd: ClientCommand) => ws.send(JSON.stringify(cmd));
+  const of = <T extends ServerEvent["type"]>(t: T) => got.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
+  const history = async (sessionId: string) => {
+    const before = of("history").length;
+    send({ type: "load-history", sessionId });
+    await waitFor(() => of("history").length > before);
+    return of("history").at(-1)!.events;
+  };
+  return { ws, got, send, of, history };
+}
+
+async function stop(h: ServerHandle) {
+  await h.stop();
+  servers.splice(servers.indexOf(h), 1);
+}
+
+/** يبدأ جلسة في المجلد المؤقت ويرجع معرّفها */
+async function startSession(c: Awaited<ReturnType<typeof connect>>) {
+  c.send({ type: "start-session", cwd: projectDir });
+  await waitFor(() => c.of("session").length > 0);
+  return c.of("session")[0].session.id;
+}
+
+describe("حفظ الجلسات واستعادتها", () => {
+  it("جلسة تنحفظ، ويُعاد تشغيل الخادم، وترجع بنفس السجل والتكلفة ويُمرَّر resumeId", async () => {
+    const a = await boot();
+    const c1 = await connect(a.h);
+    const id = await startSession(c1);
+    c1.send({ type: "prompt", sessionId: id, text: "الرقم السري هو 7731" });
+    await waitFor(() => a.adapters[0].sent.length === 1);
+    const eng = a.adapters[0];
+    eng.host.onEngineSessionId("engine-session-1");
+    eng.host.onText("تمام، حفظته.");
+    eng.host.onTurnDone({ usage: { inputTokens: 100, outputTokens: 20, costUsd: 0.25 }, isError: false });
+    await waitFor(() => c1.of("turn-done").length === 1);
+    const firstHistory = await c1.history(id);
+    c1.ws.close();
+    await stop(a.h);
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    const restored = c2.of("session").find((e) => e.session.id === id)!.session;
+    expect(restored).toMatchObject({ status: "idle", cwd: projectDir, usage: { costUsd: 0.25, inputTokens: 100 } });
+    expect(c2.of("sync")[0].sessionIds).toEqual([id]);
+    // المحرّك ما يشتغل عند التحميل، لكن يعرف وش يستأنف
+    expect(b.adapters[0].sent).toEqual([]);
+    expect(b.adapters[0].options.resumeId).toBe("engine-session-1");
+
+    const events = await c2.history(id);
+    expect(events).toEqual(firstHistory);
+    expect(events.map((e) => e.type)).toEqual(["user-text", "assistant-text", "turn-done"]);
+    expect(events[0]).toMatchObject({ type: "user-text", text: "الرقم السري هو 7731" });
+
+    // المحوّل الجديد يبلّغ من الصفر؛ التكلفة تنضاف فوق المحفوظ
+    c2.send({ type: "prompt", sessionId: id, text: "وش الرقم؟" });
+    await waitFor(() => b.adapters[0].sent.length === 1);
+    b.adapters[0].host.onTurnDone({ usage: { inputTokens: 10, costUsd: 0.1 }, isError: false });
+    await waitFor(() => c2.of("turn-done").length === 1);
+    expect(c2.of("turn-done")[0].usage.costUsd).toBeCloseTo(0.35);
+    expect(c2.of("turn-done")[0].turnCostUsd).toBeCloseTo(0.1);
+    expect(c2.of("turn-done")[0].usage.inputTokens).toBe(110);
+
+    // الملفات داخل مجلد البيانات بس، ومجلد المشروع ما انكتب فيه شي، وما فيها رمز الاتصال
+    const dir = sessionsDir();
+    expect(dir.startsWith(dataDir)).toBe(true);
+    expect(readdirSync(dir).sort()).toEqual([`${id}.json`, `${id}.jsonl`]);
+    expect(readdirSync(projectDir)).toEqual([]);
+    for (const f of readdirSync(dir)) {
+      const text = readFileSync(path.join(dir, f), "utf8");
+      expect(text).not.toContain(a.h.token);
+      expect(text).not.toContain(b.h.token);
+      expect(text).not.toMatch(/kecode\.token/i);
+    }
+
+    // الحفظ والتحميل ظاهرين في السجل، والرقم ما يظهر في info
+    const recs = logRecords();
+    expect(recs.some((r) => r.msg === "حُفظت الجلسة على القرص")).toBe(true);
+    expect(recs.some((r) => r.msg === "حُمّلت الجلسات المحفوظة" && r.data?.count === 1)).toBe(true);
+    expect(recs.some((r) => r.msg === "استُعيدت جلسة محفوظة" && r.data?.resumable === true)).toBe(true);
+    expect(recs.filter((r) => r.level !== "debug").some((r) => JSON.stringify(r).includes("7731"))).toBe(false);
+  });
+
+  it("موافقة معلّقة ودور شغّال وقت الإيقاف: ترجع «أُلغي بسبب إعادة التشغيل» والدور منقطع", async () => {
+    const a = await boot();
+    const c1 = await connect(a.h);
+    const id = await startSession(c1);
+    c1.send({ type: "prompt", sessionId: id, text: "شغّل ls" });
+    await waitFor(() => a.adapters[0].sent.length === 1);
+    void a.adapters[0].host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "ls" }, signal: new AbortController().signal });
+    await waitFor(() => c1.of("tool-request").length === 1);
+    const reqId = c1.of("tool-request")[0].request.id;
+    c1.ws.close();
+    await stop(a.h);
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(c2.of("session").find((e) => e.session.id === id)!.session.status).toBe("idle");
+    const events = await c2.history(id);
+    expect(events.find((e) => e.type === "approval-resolved")).toEqual({ type: "approval-resolved", sessionId: id, id: reqId, approved: false, cancelled: true, restart: true });
+    expect(events.some((e) => e.type === "notice" && e.text === INTERRUPTED_NOTICE)).toBe(true);
+    expect(b.adapters[0].sent).toEqual([]);
+  });
+
+  it("الحذف يمسح الملفات، وحذف جلسة شغّالة يُرفض", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const id = await startSession(c);
+    c.send({ type: "prompt", sessionId: id, text: "مرحبا" });
+    await waitFor(() => c.of("session").some((e) => e.session.status === "running"));
+    const files = [`${id}.json`, `${id}.jsonl`].map((f) => path.join(sessionsDir(), f));
+    expect(files.every((f) => existsSync(f))).toBe(true);
+
+    c.send({ type: "delete-session", sessionId: id });
+    await waitFor(() => c.of("error").length === 1);
+    expect(c.of("error")[0]).toMatchObject({ sessionId: id, message: expect.stringContaining("أوقفها") });
+    expect(files.every((f) => existsSync(f))).toBe(true);
+    expect(c.of("session-deleted")).toEqual([]);
+  });
+
+  it("حذف جلسة متوقفة يمسح ملفاتها ويبلّغ الواجهة، وما ترجع بعد إعادة التشغيل", async () => {
+    const a = await boot();
+    const c = await connect(a.h);
+    const id = await startSession(c);
+    c.send({ type: "prompt", sessionId: id, text: "مرحبا" });
+    await waitFor(() => a.adapters[0].sent.length === 1);
+    a.adapters[0].host.onTurnDone({ isError: false });
+    await waitFor(() => c.of("turn-done").length === 1);
+
+    c.send({ type: "delete-session", sessionId: id });
+    await waitFor(() => c.of("session-deleted").length === 1);
+    expect(readdirSync(sessionsDir())).toEqual([]);
+    expect(logRecords().some((r) => r.msg === "حُذفت الجلسة وملفاتها")).toBe(true);
+    c.ws.close();
+    await stop(a.h);
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(c2.of("sync")[0].sessionIds).toEqual([]);
+  });
+
+  it("جلسة ملفها تالف ما ترجع (والواجهة تعرضها منقطعة)، والباقي يرجع", async () => {
+    const a = await boot();
+    const c = await connect(a.h);
+    const id1 = await startSession(c);
+    c.send({ type: "start-session", cwd: projectDir });
+    await waitFor(() => new Set(c.of("session").map((e) => e.session.id)).size === 2);
+    const id2 = c.of("session").map((e) => e.session.id).find((x) => x !== id1)!;
+    c.ws.close();
+    await stop(a.h);
+    writeFileSync(path.join(sessionsDir(), `${id2}.json`), "{نص تالف");
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(c2.of("sync")[0].sessionIds).toEqual([id1]);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "ملف جلسة تالف؛ تجاهلته")).toBe(true);
+    // ما نحذف شي تلقائياً
+    expect(existsSync(path.join(sessionsDir(), `${id2}.json`))).toBe(true);
+  });
+});
+
+describe("ملف سجل الجلسة", () => {
+  const ev = (text: string): HistoryEvent => ({ type: "assistant-text", sessionId: "11111111-2222-4333-8444-555555555555", text });
+
+  it("سطر أخير تالف يتجاهل مع warn، والباقي يحمّل، والكتابة بعده تبدأ سطر جديد", () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const id = "11111111-2222-4333-8444-555555555555";
+    const w = store.writer(id);
+    w.append(ev("أول"));
+    w.append(ev("ثاني"));
+    // الخادم طاح في نص كتابة سطر
+    appendFileSync(path.join(store.dir, `${id}.jsonl`), '{"ts":1,"type":"assistant-te');
+    expect(store.readEvents(id).map((e) => (e as { text: string }).text)).toEqual(["أول", "ثاني"]);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "سطر أخير تالف في سجل الجلسة؛ تجاهلته")).toBe(true);
+
+    // بعد إعادة التشغيل: كاتب جديد يكمل على نفس الملف بدون ما يلتصق بالسطر التالف
+    store.writer(id).append(ev("ثالث"));
+    expect(store.readEvents(id).map((e) => (e as { text: string }).text)).toEqual(["أول", "ثاني", "ثالث"]);
+  });
+
+  it("المعرّف لازم يكون UUID (ما نكتب أو نحذف خارج المجلد)", () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    expect(() => store.writer("../../evil")).toThrow();
+    expect(() => store.remove("..\\x")).toThrow();
+  });
+
+  it("تعديل كبير ينحفظ مقطوعاً مع العلامة وعدد الأسطر، والصغير كما هو", () => {
+    const small: HistoryEvent = { type: "edit-request", sessionId: "s", edit: { id: "e", tool: "Edit", filePath: "a.txt", before: "a\nb", after: "a\nc" } };
+    expect(compactForStorage(small)).toBe(small);
+    const before = Array.from({ length: 30000 }, (_, i) => `line ${i}`).join("\n");
+    const after = before.replace("line 5\n", "") + "\nnew 1\nnew 2";
+    expect(Buffer.byteLength(before) + Buffer.byteLength(after)).toBeGreaterThan(MAX_STORED_EDIT_BYTES);
+    const big = compactForStorage({ ...small, edit: { ...small.edit, before, after } }) as Extract<HistoryEvent, { type: "edit-request" }>;
+    expect(big.edit).toEqual({ id: "e", tool: "Edit", filePath: "a.txt", before: "", after: "", truncated: { added: 2, removed: 1, newFile: false } });
+    expect(lineDelta("", "x\ny")).toEqual({ added: 2, removed: 0 });
+  });
+
+  it("تعديل كبير عبر الجلسة: الواجهة تشوف المحتوى كاملاً، والسجل المحفوظ مقطوع", async () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const events: ServerEvent[] = [];
+    const adapter = new FakeAdapter();
+    const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, { store });
+    const content = "x\n".repeat(200_000);
+    void adapter.host.requestApproval({ kind: "tool", tool: "Write", input: { file_path: "big.txt", content }, signal: new AbortController().signal });
+    await waitFor(() => events.some((e) => e.type === "edit-request"));
+    const live = events.find((e): e is Extract<ServerEvent, { type: "edit-request" }> => e.type === "edit-request")!;
+    expect(live.edit.after).toBe(content);
+    const stored = s.history().find((e): e is Extract<HistoryEvent, { type: "edit-request" }> => e.type === "edit-request")!;
+    expect(stored.edit).toMatchObject({ filePath: "big.txt", before: "", after: "", truncated: { added: 200_000, removed: 0, newFile: true } });
+    s.close();
+  });
+});
+
+describe("فشل الكتابة والاستئناف", () => {
+  it("فشل الكتابة على القرص ما يطيّح الجلسة: error مرة وحدة وتنبيه للواجهة", async () => {
+    // مجلد الجلسات مكانه ملف عادي، فأي كتابة تفشل
+    const blocked = path.join(dataDir, "not-a-dir");
+    writeFileSync(blocked, "");
+    const store = new SessionStore(blocked);
+    const events: ServerEvent[] = [];
+    const adapter = new FakeAdapter();
+    const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, { store });
+    expect(s.info().unsaved).toBe(true);
+
+    await s.send("مرحبا");
+    adapter.host.onText("أهلاً");
+    adapter.host.onTurnDone({ usage: { costUsd: 0.01 }, isError: false });
+    expect(adapter.sent).toEqual(["مرحبا"]);
+    expect(events.some((e) => e.type === "assistant-text")).toBe(true);
+    expect(s.info()).toMatchObject({ status: "idle", unsaved: true });
+    const errors = logRecords().filter((r) => r.level === "error" && r.msg.startsWith("تعذّر حفظ الجلسة"));
+    expect(errors).toHaveLength(1);
+    s.close();
+  });
+
+  it("فشل الاستئناف: سطر توضيحي في السجل، warn، ومعرّف المحرّك القديم ينمسح", async () => {
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const events: ServerEvent[] = [];
+    const adapter = new FakeAdapter();
+    const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, { store });
+    adapter.host.onEngineSessionId("old-engine-id");
+    expect(store.listMeta()[0].engineSessionId).toBe("old-engine-id");
+
+    adapter.host.onResumeFailed("No conversation found with session ID: old-engine-id");
+    expect(events.find((e) => e.type === "notice")).toMatchObject({ text: RESUME_FAILED_NOTICE });
+    expect(s.history().some((e) => e.type === "notice" && e.text === RESUME_FAILED_NOTICE)).toBe(true);
+    expect(store.listMeta()[0].engineSessionId).toBeUndefined();
+    expect(logRecords().some((r) => r.level === "warn" && r.msg.startsWith("تعذّر استئناف جلسة المحرّك"))).toBe(true);
+    s.close();
+  });
+});

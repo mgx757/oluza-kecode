@@ -10,5 +10,6 @@ export default defineConfig({
       KECODE_DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "kecode-test-")),
       KECODE_LOG_CONSOLE: "0",
     },
+    setupFiles: ["test/setup.ts"],
   },
 });

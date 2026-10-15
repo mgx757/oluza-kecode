@@ -13,7 +13,7 @@ import { logsDir } from "./datadir.js";
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
-export type LogSource = "server" | "ws" | "session" | "check" | "ui" | `engine:${string}`;
+export type LogSource = "server" | "ws" | "session" | "store" | "check" | "ui" | `engine:${string}`;
 
 const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 export const isLogLevel = (s: unknown): s is LogLevel => typeof s === "string" && s in LEVELS;
@@ -376,11 +376,19 @@ export class ScopedLogger {
     this.put("debug", msg, { ...fields, data: { ...fields?.data, chars: text.length, preview } });
   }
 
-  /** مخرجات stderr من عملية جانبية: أسطر قليلة مقطوعة، بمستوى warn افتراضياً */
-  stderr(chunk: string, fields?: LogFields, level: LogLevel = "warn") {
+  /**
+   * مخرجات stderr من عملية جانبية: أسطر قليلة مقطوعة، بمستوى warn افتراضياً.
+   * level ممكن تكون دالة تقرر لكل سطر (مثلاً debug للعادي وwarn لما يبان إنه خطأ).
+   */
+  stderr(chunk: string, fields?: LogFields, level: LogLevel | ((line: string) => LogLevel) = "warn") {
+    const levelOf = typeof level === "function" ? level : () => level;
     const lines = chunk.split(/\r?\n/).filter((l) => l.trim());
-    for (const l of lines.slice(0, STDERR_MAX_LINES)) this.put(level, "stderr من العملية الجانبية", { ...fields, data: { ...fields?.data, line: clip(l, STDERR_LINE_CHARS) } });
-    if (lines.length > STDERR_MAX_LINES) this.put(level, `(+${lines.length - STDERR_MAX_LINES} أسطر stderr أخرى لم تُكتب)`, fields);
+    for (const l of lines.slice(0, STDERR_MAX_LINES)) this.put(levelOf(l), "stderr من العملية الجانبية", { ...fields, data: { ...fields?.data, line: clip(l, STDERR_LINE_CHARS) } });
+    if (lines.length > STDERR_MAX_LINES) {
+      // سطر الملخص بأعلى مستوى بين الأسطر اللي ما انكتبت
+      const top = lines.slice(STDERR_MAX_LINES).map(levelOf).reduce((a, b) => (LEVELS[b] > LEVELS[a] ? b : a), "debug" as LogLevel);
+      this.put(top, `(+${lines.length - STDERR_MAX_LINES} أسطر stderr أخرى لم تُكتب)`, fields);
+    }
   }
 
   child(source: LogSource, base: Pick<LogFields, "sessionId" | "engine"> = {}) {

@@ -31,21 +31,27 @@ export type FeedItem =
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
   | { kind: "turn"; key: string; costUsd?: number }
-  | { kind: "error"; key: string; text: string };
+  | { kind: "error"; key: string; text: string }
+  | { kind: "notice"; key: string; text: string };
 
-/** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه) */
-export type Decision = "pending" | "approved" | "rejected" | "cancelled";
+/** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
+export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
 
 export interface State {
   sessions: Record<string, SessionInfo>;
   feeds: Record<string, FeedItem[]>;
-  /** جلسات ضاعت بإعادة تشغيل الخادم: نعرضها منقطعة ونعطّل الإرسال فيها */
+  /** جلسات ما رجعت من الخادم بعد إعادة تشغيله (ملفها انحذف أو تالف): نعرضها منقطعة ونعطّل الإرسال فيها */
   lost: Record<string, true>;
+  /** جلسات وصل سجلها من الخادم (history)؛ غيرها نطلب سجلها لما تنفتح */
+  loaded: Record<string, true>;
 }
 
 export const LOST_MESSAGE = "انقطعت الجلسة بسبب إعادة تشغيل الخادم";
 
-export type Action = { type: "event"; event: ServerEvent } | { type: "local-user"; sessionId: string; text: string; files?: string[] };
+export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loaded: {} });
+
+/** forget = إزالة جلسة منقطعة من الواجهة فقط (ما لها وجود في الخادم أصلاً) */
+export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; sessionId: string };
 
 let seq = 0;
 const key = () => `k${++seq}`;
@@ -54,14 +60,35 @@ function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
 }
 
+function without<T>(rec: Record<string, T>, id: string): Record<string, T> {
+  const { [id]: _gone, ...rest } = rec;
+  return rest;
+}
+
+function remove(state: State, id: string): State {
+  return { sessions: without(state.sessions, id), feeds: without(state.feeds, id), lost: without(state.lost, id), loaded: without(state.loaded, id) };
+}
+
 export function reducer(state: State, action: Action): State {
-  if (action.type === "local-user") return push(state, action.sessionId, { kind: "user", key: key(), text: action.text, files: action.files });
+  if (action.type === "forget") return remove(state, action.sessionId);
 
   const e = action.event;
   switch (e.type) {
     case "session":
       if (state.lost[e.session.id]) return state;
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
+    case "user-text":
+      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => f.name) });
+    case "notice":
+      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text });
+    case "history": {
+      // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
+      let replay = emptyState();
+      for (const ev of e.events) replay = reducer(replay, { type: "event", event: ev });
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: replay.feeds[e.sessionId] ?? [] }, loaded: { ...state.loaded, [e.sessionId]: true } };
+    }
+    case "session-deleted":
+      return remove(state, e.sessionId);
     case "assistant-text":
       return push(state, e.sessionId, { kind: "assistant", key: key(), text: e.text });
     case "tool-use":
@@ -75,7 +102,7 @@ export function reducer(state: State, action: Action): State {
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         (it.kind === "edit" || it.kind === "request") && it.key === e.id
-          ? { ...it, state: (e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision }
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -91,8 +118,9 @@ export function reducer(state: State, action: Action): State {
       // الجلسات التي تعرفها الواجهة وما رجعت من الخادم: الخادم أُعيد تشغيله وضاعت
       const alive = new Set(e.sessionIds);
       const gone = Object.keys(state.sessions).filter((id) => !alive.has(id) && !state.lost[id]);
-      if (!gone.length) return state;
-      let next: State = { ...state, lost: { ...state.lost }, sessions: { ...state.sessions }, feeds: { ...state.feeds } };
+      // اتصال جديد: ممكن فاتتنا أحداث وقت الانقطاع، فنعيد طلب سجل أي جلسة تنفتح
+      if (!gone.length) return { ...state, loaded: {} };
+      let next: State = { ...state, loaded: {}, lost: { ...state.lost }, sessions: { ...state.sessions }, feeds: { ...state.feeds } };
       for (const id of gone) {
         next.lost[id] = true;
         // نوقف مؤشر "يعمل…" ونقفل الموافقات المعلّقة (ما عاد في أحد ينتظر قرارها)
@@ -109,7 +137,7 @@ export function reducer(state: State, action: Action): State {
 }
 
 export function useServer() {
-  const [state, dispatch] = useReducer(reducer, { sessions: {}, feeds: {}, lost: {} });
+  const [state, dispatch] = useReducer(reducer, undefined, emptyState);
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
@@ -118,6 +146,8 @@ export function useServer() {
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
+  /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
+  const requested = useRef(new Set<string>());
 
   useEffect(() => {
     let stopped = false;
@@ -156,6 +186,7 @@ export function useServer() {
           setChecking(false);
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt });
         }
+        if (event.type === "sync") requested.current.clear();
         dispatch({ type: "event", event });
       };
     };
@@ -170,12 +201,30 @@ export function useServer() {
   const send = useCallback((cmd: ClientCommand) => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
     if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return;
-    if (cmd.type === "prompt")
-      dispatch({ type: "local-user", sessionId: cmd.sessionId, text: cmd.text, files: cmd.attachments?.map((a) => a.name) });
+    // رسالة المستخدم ما نضيفها محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     wsRef.current?.send(JSON.stringify(cmd));
   }, []);
 
-  return { ...state, connected, lastError, dirListing, engines, checking, send };
+  /** يطلب سجل الجلسة مرة واحدة لكل اتصال */
+  const loadHistory = useCallback(
+    (sessionId: string) => {
+      if (lostRef.current[sessionId] || requested.current.has(sessionId)) return;
+      requested.current.add(sessionId);
+      send({ type: "load-history", sessionId });
+    },
+    [send],
+  );
+
+  /** الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم مع ملفاتها (ويرفض لو كانت تعمل) */
+  const deleteSession = useCallback(
+    (sessionId: string) => {
+      if (lostRef.current[sessionId]) dispatch({ type: "forget", sessionId });
+      else send({ type: "delete-session", sessionId });
+    },
+    [send],
+  );
+
+  return { ...state, connected, lastError, dirListing, engines, checking, send, loadHistory, deleteSession };
 }

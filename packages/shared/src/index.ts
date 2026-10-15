@@ -10,6 +10,11 @@ export interface PendingEdit {
   before: string;
   /** المحتوى بعد تطبيق التعديل */
   after: string;
+  /**
+   * موجود فقط في السجل المحفوظ لما يكون التعديل أكبر من حد الحفظ: before وafter فارغين،
+   * ونحفظ عدد الأسطر المضافة والمحذوفة (تقريبي) بدل المحتوى
+   */
+  truncated?: { added: number; removed: number; newFile: boolean };
 }
 
 /** طلب إذن لأداة غير تعديل الملفات (مثل Bash) */
@@ -89,6 +94,18 @@ export interface SessionInfo {
   engine: Engine;
   status: SessionStatus;
   usage: UsageTotals;
+  /** بالملي ثانية */
+  createdAt: number;
+  /** آخر حدث في الجلسة بالملي ثانية؛ القائمة الجانبية مرتبة به */
+  lastActivity: number;
+  /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
+  unsaved?: boolean;
+}
+
+/** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
+export interface FileRef {
+  name: string;
+  path: string;
 }
 
 /** رسائل الخادم → الواجهة */
@@ -98,11 +115,19 @@ export type ServerEvent =
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
-  /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean }
+  /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
+  | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
+  /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
   | { type: "error"; sessionId?: string; message: string }
+  /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
+  | { type: "notice"; sessionId: string; text: string }
+  /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
+  | { type: "history"; sessionId: string; events: HistoryEvent[] }
+  /** انحذفت الجلسة وملفاتها */
+  | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
   | { type: "sync"; sessionIds: string[] }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
@@ -119,10 +144,32 @@ export type ClientCommand =
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   | { type: "interrupt"; sessionId: string }
+  /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
+  | { type: "load-history"; sessionId: string }
+  /** يحذف الجلسة وملفاتها من القرص؛ يُرفض إذا كانت الجلسة تعمل */
+  | { type: "delete-session"; sessionId: string }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+
+/** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
+export type HistoryEvent = Extract<
+  ServerEvent,
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "approval-resolved" | "turn-done" | "error" | "notice" }
+> & { sessionId: string };
+
+export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
+  "user-text",
+  "assistant-text",
+  "tool-use",
+  "edit-request",
+  "tool-request",
+  "approval-resolved",
+  "turn-done",
+  "error",
+  "notice",
+];
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 

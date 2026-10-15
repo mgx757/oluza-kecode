@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent, type SessionInfo } from "@kecode/shared";
-import { LOST_MESSAGE, reducer, type State } from "../src/useServer";
+import { LOST_MESSAGE, emptyState, reducer, type State } from "../src/useServer";
 
-const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({ id, cwd: "C:\tmp\p", engine: "claude-code", status, usage: emptyUsage() });
+const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({ id, cwd: "C:\tmp\p", engine: "claude-code", status, usage: emptyUsage(), createdAt: 0, lastActivity: 0 });
 const ev = (event: ServerEvent) => ({ type: "event" as const, event });
 
 function withSessions(): State {
-  let s: State = { sessions: {}, feeds: {}, lost: {} };
+  let s: State = emptyState();
   s = reducer(s, ev({ type: "session", session: session("a", "running") }));
   s = reducer(s, ev({ type: "session", session: session("b", "idle") }));
   s = reducer(s, ev({ type: "tool-request", sessionId: "a", request: { id: "r1", tool: "Bash", input: {} } }));

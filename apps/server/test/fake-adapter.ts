@@ -4,12 +4,14 @@ import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } f
 export class FakeAdapter implements EngineAdapter {
   readonly id = "claude-code" as const;
   host!: EngineHost;
+  options!: EngineStartOptions;
   sent: string[] = [];
   closed = false;
 
   constructor(readonly reportsCost = true) {}
 
-  start(_options: EngineStartOptions, host: EngineHost) {
+  start(options: EngineStartOptions, host: EngineHost) {
+    this.options = options;
     this.host = host;
   }
   send(text: string, _attachments: SavedAttachment[]) {

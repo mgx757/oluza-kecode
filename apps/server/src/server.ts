@@ -3,12 +3,14 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type ServerEvent } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines } from "./engines/check.js";
+import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { Session } from "./session.js";
+import { SessionStore } from "./store.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -30,6 +32,10 @@ export interface ServerOptions {
   tokenFile?: string;
   /** حد الرسالة الواحدة بالبايت؛ الافتراضي يناسب حد المرفقات، ويُغيَّر في الاختبارات فقط */
   maxPayload?: number;
+  /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
+  sessionsDir?: string;
+  /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
+  createAdapter?: (engine: Engine) => EngineAdapter;
 }
 
 export interface ServerHandle {
@@ -55,10 +61,13 @@ export async function startServer({
   token = generateToken(),
   tokenFile,
   maxPayload = MAX_MESSAGE_BYTES,
+  sessionsDir,
+  createAdapter = realCreateAdapter,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
   const sessions = new Map<string, Session>();
+  const store = new SessionStore(sessionsDir);
   let connSeq = 0;
   const clients = new Set<WebSocket>();
 
@@ -78,6 +87,19 @@ export async function startServer({
     checkLog.error("فشل فحص المحرّكات عند التشغيل", { err });
     return null;
   });
+
+  // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
+  // الجلسة المستعادة حالتها idle، والمحرّك ما يشتغل إلا برسالة جديدة. ما نحذف أي جلسة تلقائياً.
+  const saved = store.listMeta();
+  for (const meta of saved) {
+    try {
+      const s = new Session(meta.cwd, (e) => broadcast(e), meta.engine, createAdapter(meta.engine), { store, restore: meta });
+      sessions.set(s.id, s);
+    } catch (err) {
+      log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
+    }
+  }
+  log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -185,8 +207,8 @@ export async function startServer({
       if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
       const cwd = path.resolve(cmd.cwd);
       if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`المجلد غير موجود: ${cwd}`);
-      // Session ترمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم
-      const s = new Session(cwd, broadcast, engine);
+      // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم
+      const s = new Session(cwd, broadcast, engine, createAdapter(engine), { store });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -203,6 +225,14 @@ export async function startServer({
         return s.reject(cmd.id, cmd.reason);
       case "interrupt":
         return void s.interrupt();
+      case "load-history":
+        // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
+        return reply({ type: "history", sessionId: s.id, events: s.history() });
+      case "delete-session":
+        // يرمي إذا الجلسة تعمل؛ الخطأ يرجع للواجهة برسالة عربية
+        s.delete();
+        sessions.delete(s.id);
+        return broadcast({ type: "session-deleted", sessionId: s.id });
     }
   }
 

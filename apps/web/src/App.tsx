@@ -21,21 +21,28 @@ const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 type Send = ReturnType<typeof useServer>["send"];
 
 export function App() {
-  const { sessions, feeds, lost, connected, lastError, dirListing, engines, checking, send } = useServer();
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, send, loadHistory, deleteSession } = useServer();
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
   // من فتح متصفح المجلدات: الشريط الجانبي يعبّي الحقل، والجلسة تفتح جلسة جديدة في المجلد المختار
   const [picker, setPicker] = useState<null | "sidebar" | "session">(null);
-  const list = Object.values(sessions);
+  // الأحدث نشاطاً أولاً
+  const list = Object.values(sessions).sort((a, b) => b.lastActivity - a.lastActivity);
   const active = activeId ? sessions[activeId] : undefined;
 
-  // نفتح أحدث جلسة تلقائياً عند إنشائها
+  // نفتح أحدث جلسة تلقائياً عند إنشائها (وعند الاتصال: آخر جلسة انشأت)
   const count = useRef(0);
   useEffect(() => {
-    if (list.length > count.current) setActiveId(list[list.length - 1].id);
+    if (list.length > count.current) setActiveId(list.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
     count.current = list.length;
   }, [list.length]);
+
+  // سجل الجلسة يُحمّل من الخادم لما تنفتح (وبعد كل إعادة اتصال)
+  const needsHistory = connected && !!active && !loaded[active.id];
+  useEffect(() => {
+    if (needsHistory && activeId) loadHistory(activeId);
+  }, [needsHistory, activeId, loadHistory]);
 
   const startSession = (dir: string, engine: Engine = "claude-code") => {
     const d = dir.trim();
@@ -107,6 +114,9 @@ export function App() {
             checking={checking}
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(active.cwd, engine)}
+            onDelete={() => {
+              if (window.confirm(`حذف جلسة «${folderName(active.cwd)}» نهائياً؟ بينمسح سجلها من القرص، وملفات المشروع ما تتأثر.`)) deleteSession(active.id);
+            }}
           />
         ) : (
           <div className="empty">
@@ -143,7 +153,7 @@ export function App() {
   );
 }
 
-export function SessionView(props: { session: SessionInfo; lost?: boolean; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
+export function SessionView(props: { session: SessionInfo; lost?: boolean; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void; onDelete: () => void }) {
   const { session, feed, send } = props;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
@@ -163,8 +173,14 @@ export function SessionView(props: { session: SessionInfo; lost?: boolean; feed:
           <span className="path" dir="ltr">
             {session.cwd}
           </span>
+          {session.unsaved && <p className="unsaved-warning">تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).</p>}
         </div>
-        <UsageBar usage={session.usage} />
+        <div className="session-header-end">
+          <UsageBar usage={session.usage} />
+          <button className="ghost delete-session" disabled={busy && !props.lost} title={busy && !props.lost ? "أوقف الجلسة أولاً ثم احذفها" : "حذف الجلسة وسجلها"} onClick={props.onDelete}>
+            حذف
+          </button>
+        </div>
       </header>
 
       <section className="feed">
@@ -243,18 +259,28 @@ export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId
       return <div className="turn-sep">انتهى الدور · {usd(item.costUsd)}</div>;
     case "error":
       return <div className="msg error">{item.text}</div>;
-    case "edit":
+    case "notice":
+      return <div className="msg notice">{item.text}</div>;
+    case "edit": {
+      const cut = item.edit.truncated;
       return (
         <ApprovalCard
           state={item.state}
-          title={item.edit.before ? "تعديل ملف" : "ملف جديد"}
+          title={(cut ? !cut.newFile : item.edit.before) ? "تعديل ملف" : "ملف جديد"}
           subtitle={item.edit.filePath}
           onApprove={() => send({ type: "approve", sessionId, id: item.key })}
           onReject={(reason) => send({ type: "reject", sessionId, id: item.key, reason })}
         >
-          <DiffView before={item.edit.before} after={item.edit.after} />
+          {cut ? (
+            <div className="edit-truncated">
+              التعديل كبير، فانحفظ ملخصه بس بدون المحتوى: <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> سطر (تقريبي).
+            </div>
+          ) : (
+            <DiffView before={item.edit.before} after={item.edit.after} />
+          )}
         </ApprovalCard>
       );
+    }
     case "request":
       return (
         <ApprovalCard
@@ -272,7 +298,7 @@ export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId
   }
 }
 
-const BADGE_LABEL: Record<Decision, string> = { pending: "", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي" };
+const BADGE_LABEL: Record<Decision, string> = { pending: "", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
 
 function ApprovalCard(props: {
   state: Decision;
