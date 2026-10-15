@@ -1,7 +1,10 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import net from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import type { ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
 import { startServer } from "../src/server.js";
 
 const canListen = (port: number) =>
@@ -9,6 +12,19 @@ const canListen = (port: number) =>
     const s = net.createServer();
     s.once("error", () => resolve(false));
     s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
+  });
+
+/** يفتح اتصالاً مع الرمز المعطى (بدون بروتوكولات لو token غير معرّف) */
+const open = (port: number, token?: string, origin?: string) =>
+  new WebSocket(`ws://127.0.0.1:${port}`, token === undefined ? [] : [WS_PROTOCOL, WS_TOKEN_PREFIX + token], origin ? { origin } : undefined);
+
+/** يرجع "open" أو رمز HTTP للرفض في المصافحة */
+const outcome = (ws: WebSocket, got: ServerEvent[] = []) =>
+  new Promise<"open" | number>((resolve) => {
+    ws.on("message", (m) => got.push(JSON.parse(m.toString())));
+    ws.once("open", () => resolve("open"));
+    ws.once("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+    ws.once("error", () => {});
   });
 
 async function waitFor(cond: () => boolean) {
@@ -23,7 +39,7 @@ describe("startServer", () => {
     expect(await canListen(h.port)).toBe(false);
 
     // اتصال مفتوح لا يمنع الإغلاق
-    const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
+    const ws = open(h.port, h.token);
     await new Promise((r) => ws.once("open", r));
 
     await h.stop();
@@ -38,7 +54,7 @@ describe("startServer", () => {
       host: "127.0.0.1",
       checkEngines: async () => [{ engine: "claude-code", state: "ready", version: `1.0.${++calls}` }],
     });
-    const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
+    const ws = open(h.port, h.token);
     const got: ServerEvent[] = [];
     ws.on("message", (m) => got.push(JSON.parse(m.toString())));
     await new Promise((r) => ws.once("open", r));
@@ -56,7 +72,7 @@ describe("startServer", () => {
       host: "127.0.0.1",
       checkEngines: async () => [{ engine: "claude-code", state: "not-installed", installCommand: "install-claude" }],
     });
-    const ws = new WebSocket(`ws://127.0.0.1:${h.port}`);
+    const ws = open(h.port, h.token);
     const got: ServerEvent[] = [];
     ws.on("message", (m) => got.push(JSON.parse(m.toString())));
     await new Promise((r) => ws.once("open", r));
@@ -67,5 +83,93 @@ describe("startServer", () => {
     expect(err.message).toContain("install-claude");
     expect(got.some((e) => e.type === "session")).toBe(false);
     await h.stop();
+  });
+});
+
+describe("رمز الاتصال", () => {
+  const ready = [{ engine: "claude-code" as const, state: "ready" as const, version: "1.0.0" }];
+  const start = (extra = {}) => startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => ready, ...extra });
+
+  it("يولّد رمز عشوائي قوي مختلف في كل تشغيل", async () => {
+    const a = await start();
+    const b = await start();
+    expect(a.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.token).not.toBe(b.token);
+    await a.stop();
+    await b.stop();
+  });
+
+  it("يقبل token مُمرَّر ويرجّعه", async () => {
+    const h = await start({ token: "abc123" });
+    expect(h.token).toBe("abc123");
+    await h.stop();
+  });
+
+  it("اتصال بدون رمز يُرفض ولا يوصله أي حدث", async () => {
+    const h = await start();
+    const got: ServerEvent[] = [];
+    expect(await outcome(open(h.port), got)).toBe(401);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(got).toEqual([]);
+    await h.stop();
+  });
+
+  it("رمز غلط يُرفض (وبروتوكول ثابت بدون رمز يُرفض)", async () => {
+    const h = await start();
+    expect(await outcome(open(h.port, "wrong"))).toBe(401);
+    const almost = h.token.slice(0, -1) + (h.token.endsWith("0") ? "1" : "0");
+    expect(await outcome(open(h.port, almost))).toBe(401);
+    expect(await outcome(new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL]))).toBe(401);
+    await h.stop();
+  });
+
+  it("رمز صحيح يتصل ويوصله حدث الجلسات وحالة المحرّكات", async () => {
+    const h = await start();
+    const got: ServerEvent[] = [];
+    const ws = open(h.port, h.token);
+    expect(await outcome(ws, got)).toBe("open");
+    expect(ws.protocol).toBe(WS_PROTOCOL); // الخادم ما يرجّع الرمز في الاستجابة
+    await waitFor(() => got.some((e) => e.type === "engines-status"));
+    ws.send(JSON.stringify({ type: "start-session", cwd: process.cwd() }));
+    await waitFor(() => got.some((e) => e.type === "session"));
+    await h.stop();
+  });
+
+  it("رمز صحيح مع Origin غريب يُرفض (طبقة Origin باقية)", async () => {
+    const h = await start();
+    expect(await outcome(open(h.port, h.token, "https://evil.example"))).toBe(401);
+    expect(await outcome(open(h.port, h.token, "http://localhost:5317"))).toBe("open");
+    await h.stop();
+  });
+
+  it("رسالة أكبر من الحد تُرفض ويُقطع الاتصال", async () => {
+    const h = await start({ maxPayload: 1024 });
+    const ws = open(h.port, h.token);
+    expect(await outcome(ws)).toBe("open");
+    const closed = new Promise<number>((r) => ws.once("close", (code) => r(code)));
+    ws.send("x".repeat(2048));
+    expect(await closed).toBe(1009);
+    await h.stop();
+  });
+
+  it("stop() يحذف ملف الرمز، ولا يحذف رمز نسخة أحدث", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
+    const tokenFile = path.join(dir, "sub", "dev-token");
+    try {
+      const h = await start({ tokenFile });
+      expect(readFileSync(tokenFile, "utf8")).toBe(h.token);
+      await h.stop();
+      expect(existsSync(tokenFile)).toBe(false);
+
+      // إعادة تشغيل: النسخة الجديدة كتبت رمزها قبل ما تنتهي القديمة من الإغلاق
+      const old = await start({ tokenFile, token: "old-token" });
+      const fresh = await start({ tokenFile, token: "new-token" });
+      await old.stop();
+      expect(readFileSync(tokenFile, "utf8")).toBe("new-token");
+      await fresh.stop();
+      expect(existsSync(tokenFile)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ClientCommand, EngineStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { DEV_TOKEN_PATH, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, EngineStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -9,6 +9,19 @@ export interface EnginesInfo {
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
 const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
+
+/**
+ * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
+ * وفي وضع التطوير نجيبه من middleware حق Vite. نجيبه من جديد مع كل محاولة اتصال
+ * لأن إعادة تشغيل الخادم تغيّر الرمز.
+ */
+async function fetchToken(): Promise<string> {
+  const injected = (window as { kecode?: { token?: string } }).kecode?.token;
+  if (injected) return injected;
+  const res = await fetch(DEV_TOKEN_PATH, { cache: "no-store" });
+  if (!res.ok) throw new Error(`تعذّر جلب رمز الاتصال (${res.status})`);
+  return ((await res.json()) as { token: string }).token;
+}
 
 export type FeedItem =
   | { kind: "user"; key: string; text: string; files?: string[] }
@@ -86,8 +99,18 @@ export function useServer() {
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
-    const connect = () => {
-      const ws = new WebSocket(WS_URL);
+    const connect = async () => {
+      let token: string;
+      try {
+        token = await fetchToken();
+      } catch {
+        // الخادم يعيد التشغيل أو لسا ما كتب الرمز؛ نحاول مرة ثانية
+        if (!stopped) retry = setTimeout(connect, 1500);
+        return;
+      }
+      if (stopped) return;
+      // الرمز في Sec-WebSocket-Protocol مو في الرابط، لأن الروابط تنحفظ في السجلات
+      const ws = new WebSocket(WS_URL, [WS_PROTOCOL, WS_TOKEN_PREFIX + token]);
       wsRef.current = ws;
       ws.onopen = () => setConnected(true);
       ws.onclose = () => {
@@ -105,7 +128,7 @@ export function useServer() {
         dispatch({ type: "event", event });
       };
     };
-    connect();
+    void connect();
     return () => {
       stopped = true;
       clearTimeout(retry);

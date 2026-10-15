@@ -1,3 +1,4 @@
+import { defaultTokenFile } from "./auth.js";
 import { startServer } from "./server.js";
 
 const PORT = Number(process.env.KECODE_PORT ?? 4317);
@@ -9,8 +10,11 @@ process.on("uncaughtException", (err) => console.error("Kecode: خطأ غير م
 process.on("unhandledRejection", (err) => console.error("Kecode: وعد مرفوض:", err));
 
 try {
-  const server = await startServer({ port: PORT, host: HOST });
+  // في التشغيل المستقل (pnpm dev) نكتب الرمز في ملف خاص بالمستخدم لتقرأه واجهة Vite؛ ما نطبع الرمز نفسه
+  const tokenFile = defaultTokenFile();
+  const server = await startServer({ port: PORT, host: HOST, tokenFile });
   console.log(`Kecode: الخادم يعمل على ws://${server.host}:${server.port}`);
+  console.log(`Kecode: رمز الاتصال محفوظ في ${tokenFile}`);
 
   const shutdown = () => {
     // لو علق الإغلاق (اتصال ما انقطع) ننهي العملية بعد ثانية

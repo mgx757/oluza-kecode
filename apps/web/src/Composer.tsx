@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, MAX_ATTACHMENT_BYTES, type Attachment, type Engine, type EngineState, type EngineStatus } from "@kecode/shared";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type Attachment, type Engine, type EngineState, type EngineStatus } from "@kecode/shared";
 import type { EnginesInfo } from "./useServer";
 import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconStop } from "./icons";
 
@@ -108,8 +108,15 @@ export function Composer(props: {
       if (f.size > MAX_ATTACHMENT_BYTES) tooBig.push(f.name);
       else ok.push({ id: `${f.name}-${f.size}-${f.lastModified}-${Math.random()}`, file: f });
     }
-    setFiles((cur) => [...cur, ...ok]);
-    setNotice(tooBig.length ? `تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join("، ")}` : null);
+    // حد عدد المرفقات يضمن أن الرسالة ما تتجاوز حد الخادم (MAX_MESSAGE_BYTES)
+    const room = Math.max(0, MAX_ATTACHMENTS - files.length);
+    const dropped = ok.length - room;
+    setFiles((cur) => [...cur, ...ok.slice(0, room)]);
+    const notes = [
+      tooBig.length ? `تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join("، ")}` : "",
+      dropped > 0 ? `الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الرسالة` : "",
+    ].filter(Boolean);
+    setNotice(notes.length ? notes.join(" — ") : null);
   };
 
   const submit = async () => {

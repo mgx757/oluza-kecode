@@ -63,6 +63,19 @@ export interface Attachment {
 /** حد حجم الملف الواحد المرفوع */
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
+/** أقصى عدد مرفقات في الرسالة الواحدة */
+export const MAX_ATTACHMENTS = 4;
+
+/** حد الرسالة الواحدة على WebSocket: أقصى مرفقات بعد ترميز base64 (×4/3) + هامش للنص والـ JSON */
+export const MAX_MESSAGE_BYTES = Math.ceil((MAX_ATTACHMENTS * MAX_ATTACHMENT_BYTES * 4) / 3) + 1024 * 1024;
+
+/** مسار الواجهة في وضع التطوير اللي يقدّم رمز الاتصال (Vite middleware) */
+export const DEV_TOKEN_PATH = "/__kecode/token";
+
+/** بروتوكول فرعي ثابت يختاره الخادم؛ والرمز نفسه يُرسل كبروتوكول ثاني بهذه البادئة */
+export const WS_PROTOCOL = "kecode.v1";
+export const WS_TOKEN_PREFIX = "kecode.token.";
+
 export interface DirEntry {
   name: string;
   path: string;
