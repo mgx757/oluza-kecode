@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { ENGINES, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@kecode/shared";
 import { listDir } from "./dirs.js";
 import { Session } from "./session.js";
 
@@ -90,10 +90,8 @@ async function handle(cmd: ClientCommand, reply: (e: ServerEvent) => void) {
   if (cmd.type === "start-session") {
     const cwd = path.resolve(cmd.cwd);
     if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`المجلد غير موجود: ${cwd}`);
-    const engine = cmd.engine ?? "claude-code";
-    const info = ENGINES.find((e) => e.id === engine);
-    if (!info?.available) throw new Error(`المحرّك ${info?.label ?? engine} غير مدعوم بعد`);
-    const s = new Session(cwd, broadcast, engine);
+    // Session ترمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم
+    const s = new Session(cwd, broadcast, cmd.engine ?? "claude-code");
     sessions.set(s.id, s);
     broadcast({ type: "session", session: s.info() });
     return;
