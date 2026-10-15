@@ -85,8 +85,9 @@ button.reject { background: transparent; border-color: var(--border); color: var
 .status.awaiting-approval { color: var(--warn); font-weight: 500; }
 .status.error { color: var(--bad); }
 
-.total-cost { display: flex; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; font-size: 13px; color: var(--muted); }
+.total-cost { display: flex; flex-wrap: wrap; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 12px; font-size: 13px; color: var(--muted); }
 .total-cost strong { color: var(--text); font-family: var(--mono); }
+.total-note { flex-basis: 100%; font-size: 11px; margin-top: 4px; }
 
 /* المنطقة الرئيسية */
 .main { display: flex; flex-direction: column; min-width: 0; height: 100%; }
@@ -124,12 +125,13 @@ button.reject { background: transparent; border-color: var(--border); color: var
 /* بطاقة الموافقة */
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .card.pending { border-color: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 15%, transparent); }
-.card.rejected { opacity: .7; }
+.card.rejected, .card.cancelled { opacity: .7; }
 .card-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); gap: 12px; }
 .card-sub { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); }
 .badge { font-size: 12px; padding: 2px 10px; border-radius: 99px; white-space: nowrap; }
 .badge.approved { background: var(--ok-bg); color: var(--ok); }
 .badge.rejected { background: var(--bad-bg); color: var(--bad); }
+.badge.cancelled { background: var(--panel-2); color: var(--muted); }
 .card-actions { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--panel-2); }
 .card-actions input { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
 .tool-input { margin: 0; padding: 12px 14px; font-size: 13px; overflow-x: auto; background: var(--panel-2); }

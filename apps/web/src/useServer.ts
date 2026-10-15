@@ -11,10 +11,11 @@ export type FeedItem =
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
-  | { kind: "turn"; key: string; costUsd: number }
+  | { kind: "turn"; key: string; costUsd?: number }
   | { kind: "error"; key: string; text: string };
 
-export type Decision = "pending" | "approved" | "rejected";
+/** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه) */
+export type Decision = "pending" | "approved" | "rejected" | "cancelled";
 
 interface State {
   sessions: Record<string, SessionInfo>;
@@ -50,7 +51,7 @@ function reducer(state: State, action: Action): State {
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         (it.kind === "edit" || it.kind === "request") && it.key === e.id
-          ? { ...it, state: (e.approved ? "approved" : "rejected") as Decision }
+          ? { ...it, state: (e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };

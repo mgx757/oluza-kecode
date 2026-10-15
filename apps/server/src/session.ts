@@ -33,7 +33,7 @@ interface Waiter {
 export class Session {
   readonly id = randomUUID();
   private status: SessionStatus = "idle";
-  private usage: UsageTotals = emptyUsage();
+  private usage: UsageTotals;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
 
@@ -44,9 +44,12 @@ export class Session {
     readonly cwd: string,
     private emit: Emit,
     readonly engine: Engine = "claude-code",
+    // يرمي createAdapter خطأ عربي إذا كان المحرّك غير مدعوم، قبل ما تُسجَّل الجلسة؛ والمحوّل يُحقن للاختبارات
+    adapter: EngineAdapter = createAdapter(engine),
   ) {
-    // يرمي خطأ عربي إذا كان المحرّك غير مدعوم، قبل ما تُسجَّل الجلسة
-    this.adapter = createAdapter(engine);
+    this.adapter = adapter;
+    // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
+    this.usage = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.adapter.start({ cwd, uploadsDir: this.uploadsDir }, this.host);
   }
 
@@ -100,6 +103,15 @@ export class Session {
     this.afterDecision(id, false);
   }
 
+  /** تنهي كل الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى) */
+  private cancelAll(reason: string) {
+    for (const [id, w] of [...this.waiters]) {
+      this.waiters.delete(id);
+      w.resolve({ approved: false, reason });
+      this.emit({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
+    }
+  }
+
   async interrupt() {
     for (const id of [...this.waiters.keys()]) this.reject(id, "أوقف المستخدم التنفيذ.");
     await this.adapter.interrupt();
@@ -107,6 +119,7 @@ export class Session {
 
   close() {
     this.adapter.close();
+    this.cancelAll("انتهت الجلسة.");
   }
 
   private afterDecision(id: string, approved: boolean) {
@@ -122,12 +135,20 @@ export class Session {
 
     /** كل أداة تحتاج إذن تمر من هنا؛ نوقفها حتى يضغط المستخدم موافقة أو رفض */
     requestApproval: async (req) => {
+      if (req.signal.aborted) return { approved: false, reason: "أُلغي الطلب." };
       const id = randomUUID();
       const input = req.kind === "tool" ? req.input : {};
+      // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
+      let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
         this.waiters.set(id, { resolve, input });
+        // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
-          if (this.waiters.delete(id)) resolve({ approved: false, reason: "أُلغي الطلب." });
+          if (!this.waiters.delete(id)) return;
+          resolve({ approved: false, reason: "أُلغي الطلب." });
+          if (!announced) return;
+          this.emit({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
+          this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
         });
       });
 
@@ -138,12 +159,16 @@ export class Session {
             req.kind === "edit"
               ? await buildEditFromContent(this.cwd, id, req.filePath, req.after)
               : await buildEdit(this.cwd, id, req.tool as PendingEdit["tool"], req.input);
+          // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
+          if (!this.waiters.has(id)) return decision;
+          announced = true;
           this.emit({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
           this.waiters.delete(id);
           return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
         }
       } else if (req.kind === "tool") {
+        announced = true;
         this.emit({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
       this.setStatus("awaiting-approval");
@@ -151,14 +176,16 @@ export class Session {
     },
 
     onTurnDone: ({ usage, isError }) => {
-      const prevCost = this.usage.costUsd;
+      const prevCost = this.usage.costUsd ?? 0;
       // القيم تراكمية من المحرّك؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة
       if (usage) this.usage = { ...this.usage, ...definedOnly(usage) };
+      const { costUsd } = this.usage;
       this.emit({
         type: "turn-done",
         sessionId: this.id,
         usage: this.usage,
-        turnCostUsd: Math.max(0, this.usage.costUsd - prevCost),
+        // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
+        turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
       });
       if (isError) this.emit({ type: "error", sessionId: this.id, message: "انتهى الدور بخطأ." });
       this.setStatus("idle");
@@ -170,7 +197,9 @@ export class Session {
     },
 
     onEnded: () => {
-      for (const id of [...this.waiters.keys()]) this.reject(id, "انتهت الجلسة.");
+      // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
+      this.cancelAll("انتهت الجلسة.");
+      if (this.status !== "error") this.setStatus("idle");
     },
   };
 }

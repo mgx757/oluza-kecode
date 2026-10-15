@@ -4,6 +4,7 @@ import { Composer } from "./Composer";
 import { DiffView } from "./DiffView";
 import { FolderPicker } from "./FolderPicker";
 import { IconFolder } from "./icons";
+import { totalCost, usd } from "./cost";
 import { RichText } from "./RichText";
 import { useServer, type Decision, type FeedItem } from "./useServer";
 
@@ -14,7 +15,6 @@ const STATUS_LABEL: Record<SessionInfo["status"], string> = {
   error: "خطأ",
 };
 
-const usd = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;
 const num = (n: number) => n.toLocaleString("en-US");
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
@@ -130,7 +130,7 @@ export function App() {
   );
 }
 
-function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
+export function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send; onPickFolder: () => void; onPickEngine: (e: Engine) => void }) {
   const { session, feed, send } = props;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
@@ -192,7 +192,7 @@ function SessionView(props: { session: SessionInfo; feed: FeedItem[]; send: Send
   );
 }
 
-function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: string; send: Send }) {
+export function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: string; send: Send }) {
   switch (item.kind) {
     case "user":
       return (
@@ -255,6 +255,8 @@ function FeedEntry({ item, sessionId, send }: { item: FeedItem; sessionId: strin
   }
 }
 
+const BADGE_LABEL: Record<Decision, string> = { pending: "", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي" };
+
 function ApprovalCard(props: {
   state: Decision;
   title: string;
@@ -272,7 +274,7 @@ function ApprovalCard(props: {
           <strong>{props.title}</strong>
           {props.subtitle && <span className="card-sub" dir="auto">{props.subtitle}</span>}
         </div>
-        {props.state !== "pending" && <span className={`badge ${props.state}`}>{props.state === "approved" ? "تمت الموافقة" : "مرفوض"}</span>}
+        {props.state !== "pending" && <span className={`badge ${props.state}`}>{BADGE_LABEL[props.state]}</span>}
       </div>
       {props.children}
       {props.state === "pending" && (
@@ -300,7 +302,7 @@ function ApprovalCard(props: {
   );
 }
 
-function UsageBar({ usage }: { usage: UsageTotals }) {
+export function UsageBar({ usage }: { usage: UsageTotals }) {
   return (
     <div className="usage">
       <Stat label="التكلفة" value={usd(usage.costUsd)} strong />
@@ -320,13 +322,16 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
   );
 }
 
-function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
+export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
   if (!sessions.length) return null;
-  const total = sessions.reduce((a, s) => a + s.usage.costUsd, 0);
+  const { total, missing } = totalCost(sessions);
   return (
     <div className="total-cost">
       <span>إجمالي الجلسات</span>
       <strong>{usd(total)}</strong>
+      {missing > 0 && total !== undefined && (
+        <small className="total-note">لا يشمل {num(missing)} {missing === 1 ? "جلسة" : "جلسات"} بدون تكلفة متوفرة</small>
+      )}
     </div>
   );
 }

@@ -45,6 +45,7 @@ class PromptQueue implements AsyncIterable<SDKUserMessage> {
 /** محوّل Claude Code عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
   readonly id = "claude-code" as const;
+  readonly reportsCost = true;
   private prompts = new PromptQueue();
   private q: Query | null = null;
   private options!: EngineStartOptions;

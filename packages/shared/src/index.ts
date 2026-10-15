@@ -24,7 +24,8 @@ export interface UsageTotals {
   outputTokens: number;
   cacheReadTokens: number;
   cacheCreationTokens: number;
-  costUsd: number;
+  /** غير معرّف = المحرّك لا يبلّغ عن التكلفة (يختلف عن 0 اللي يعني مجاني فعلاً) */
+  costUsd?: number;
 }
 
 /** المحرّك اللي يشغّل الجلسة. حالياً Claude Code فقط، والباقي مخطط له */
@@ -68,8 +69,10 @@ export type ServerEvent =
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean }
-  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd: number }
+  /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean }
+  /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
+  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
   | { type: "error"; sessionId?: string; message: string }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string };
@@ -91,5 +94,4 @@ export const emptyUsage = (): UsageTotals => ({
   outputTokens: 0,
   cacheReadTokens: 0,
   cacheCreationTokens: 0,
-  costUsd: 0,
 });

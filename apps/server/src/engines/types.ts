@@ -89,6 +89,8 @@ export interface EngineStartOptions {
  */
 export interface EngineAdapter {
   readonly id: Engine;
+  /** المحرّك يبلّغ عن التكلفة؛ إذا false تبقى التكلفة غير متوفرة في الواجهة بدل ما تظهر 0 */
+  readonly reportsCost: boolean;
   /** يجهّز المحرّك لمجلد المشروع؛ يجوز تأجيل التشغيل الفعلي إلى أول رسالة */
   start(options: EngineStartOptions, host: EngineHost): void;
   /** يرسل رسالة المستخدم (ومعها المرفقات المحفوظة) ويبدأ دوراً جديداً */

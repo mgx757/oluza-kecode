@@ -4,7 +4,7 @@ import { IconClose, IconDrive, IconFolder, IconUp } from "./icons";
 
 /**
  * المتصفح ما يقدر يعطينا المسار الكامل لمجلد يختاره المستخدم (لأسباب أمنية)،
- * فنتصفح المجلدات من الخادم المحلي بدلاً من ذلك. في نسخة Tauri نستبدله بنافذة النظام.
+ * فنتصفح المجلدات من الخادم المحلي بدلاً من ذلك. في نسخة Electron نستبدله بنافذة النظام.
  */
 export function FolderPicker(props: {
   open: boolean;
