@@ -25,8 +25,9 @@ function load(): Record<string, string> {
 
 /** بديل لما ما نعرف أول رسالة (الجلسة ما انفتحت بعد، أو ما كتب شي): تاريخ بدايتها */
 export function fallbackTitle(s: SessionInfo): string {
-  const when = new Date(s.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
-  return `جلسة ${when}`;
+  const when = new Date(s.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  // عزل اتجاه التاريخ (LTR) حتى ما تنقلب أجزاؤه وسط الجملة العربية
+  return `جلسة ⁦${when}⁩`;
 }
 
 /**

@@ -315,7 +315,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .file-letter { width: 18px; text-align: center; font-weight: 600; color: var(--signal); flex: none; }
 .file-letter.added { color: var(--oluza); }
 .file-letter.deleted { color: var(--danger); }
-.path-end { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-size: 13px; }
+.path-end { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; }
 .file-list .path-end { color: var(--ink); }
 .file-diff { margin: 2px 0 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .shell-files .file-row-head { padding: 0 8px 0 0; }
@@ -428,7 +428,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .total-cost strong { color: var(--ink); }
 .total-note { flex-basis: 100%; }
 .settings h3 { font-size: 16px; font-weight: 600; }
-.modal.settings .engine-cards { grid-template-columns: 1fr; }
 
 .welcome { flex: 1; overflow-y: auto; display: flex; justify-content: center; padding: 72px 24px; }
 .welcome-in { width: 100%; max-width: 880px; display: flex; flex-direction: column; gap: 40px; height: fit-content; }
