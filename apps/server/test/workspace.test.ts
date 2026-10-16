@@ -446,12 +446,33 @@ describe("لقطة قبل وبعد أوامر shell", () => {
 
   it("أمر ما غيّر شي: ما في بطاقة", async () => {
     const { s, adapter, of } = directSession();
-    void adapter.host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "ls" }, callId: "c1", signal: new AbortController().signal });
+    void adapter.host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "node build.js" }, callId: "c1", signal: new AbortController().signal });
     await waitFor(() => of("tool-request").length === 1, "طلب الأمر");
     await s.approve(of("tool-request")[0].request.id);
     adapter.host.onToolDone("c1");
     await waitFor(() => logRecords().some((r) => r.msg === "مقارنة الملفات بعد أمر shell"), "المقارنة");
     expect(of("shell-changes")).toEqual([]);
+  });
+
+  it("مجلد مو git وأمر يقرأ بس (Test-Path، ls): ما في لقطة ولا بطاقة «تغييرات غير معروفة»", async () => {
+    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-plain-"));
+    try {
+      const events: ServerEvent[] = [];
+      const adapter = new FakeAdapter();
+      const s = new Session(plain, (e) => events.push(e), "claude-code", adapter, { workspace: { mode: "direct", originalDir: plain, git: false } });
+      sessions.push(s);
+      const reqs = () => events.filter((e): e is Extract<ServerEvent, { type: "tool-request" }> => e.type === "tool-request");
+      for (const [i, command] of ["Test-Path x.txt", "ls -la 2>/dev/null | head"].entries()) {
+        void adapter.host.requestApproval({ kind: "tool", tool: "PowerShell", input: { command }, callId: `r${i}`, signal: new AbortController().signal });
+        await waitFor(() => reqs().length === i + 1, "طلب الأمر");
+        await s.approve(reqs()[i].request.id);
+        adapter.host.onToolDone(`r${i}`);
+      }
+      await new Promise((r) => setTimeout(r, 50));
+      expect(events.filter((e) => e.type === "shell-changes")).toEqual([]);
+    } finally {
+      rmSync(plain, { recursive: true, force: true });
+    }
   });
 
   it("مجلد مو git: البطاقة تذكر إن المقارنة غير متوفرة", async () => {

@@ -8,6 +8,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
   emptyUsage,
+  isReadOnlyCommand,
   type AskQuestion,
   type Attachment,
   type ChangedFile,
@@ -359,7 +360,8 @@ export class Session {
     // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
     if (!w || w.questions) return;
     this.waiters.delete(id);
-    if (w.callId && isShell(w.tool)) await this.snapshotBefore(id, w);
+    // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
+    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, "approved");
     this.afterDecision(id, true);

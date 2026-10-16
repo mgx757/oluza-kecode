@@ -96,6 +96,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .textarea { height: auto; padding: 8px 12px; resize: vertical; }
 .input.grow { width: auto; }
 .field { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.check-row { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; cursor: pointer; }
+.check-row input { margin-top: 4px; flex: none; }
+.volume-row input[type="range"] { flex: 1; min-width: 0; accent-color: var(--oluza); }
 .field-label { font-size: 13px; color: var(--muted); padding: 0; margin-bottom: 2px; }
 .check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
 .check input, .choice input { accent-color: var(--oluza); margin: 4px 0 0; }
@@ -277,6 +280,18 @@ button:disabled { opacity: 0.45; cursor: default; }
 .edit-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); font-size: 14px; }
 .edit-foot .btn { height: 36px; }
 .edit-foot input { flex: 1; min-width: 160px; height: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.edit-card[tabindex]:focus { outline: none; }
+.edit-card[tabindex]:focus-visible, .edit-card[tabindex]:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--oluza) 55%, transparent); }
+.edit-card.danger.pending { border-color: var(--danger); }
+.risk-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; font-weight: 700; line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
+.risk-list { margin: 0; padding: 8px 14px; padding-inline-start: 32px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.btn.danger-solid { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
+.btn.danger-solid:hover { filter: brightness(1.08); }
+.quick-reasons { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }
+.kbd-hint { display: none; }
+.edit-card:focus-within .kbd-hint { display: inline; }
+.kbd-hint kbd { font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+.pending-nav { display: inline-flex; align-items: center; gap: 8px; margin-inline-start: auto; }
 .edit-file + .edit-file { border-top: 1px solid var(--line); }
 .edit-file-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
 /* بطاقة سؤال الوكيل */
@@ -321,6 +336,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* أمر الطرفية */
 .shell { display: flex; flex-direction: column; gap: 6px; }
 .shell.undone { opacity: 0.75; }
+.shell-compact { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shell-compact .shell-cmd { font-size: 12px; color: var(--muted); }
 .shell-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
 .shell-cmd { font-size: 13px; color: var(--ink); background: var(--raised); border-radius: 4px; padding: 1px 6px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-files { list-style: none; margin: 0; padding: 0; padding-inline-start: 24px; display: flex; flex-direction: column; }

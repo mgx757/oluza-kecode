@@ -456,7 +456,19 @@ const SHELL_NOTE: Record<Exclude<Extract<FeedItem, { kind: "shell" }>["note"], "
 };
 
 /** أمر الطرفية سطر خفيف: «شغّل <الأمر> وغيّر N ملفات» مع زر تراجع، وتحته الملفات */
-export function ShellCard({ item, onUndo, disabled }: { item: Extract<FeedItem, { kind: "shell" }>; onUndo: () => void; disabled?: boolean }) {
+export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<FeedItem, { kind: "shell" }>; onUndo: () => void; disabled?: boolean; compact?: boolean }) {
+  // نفس الشرح انعرض قبل في الجلسة (المجلد مو git): سطر صغير بس
+  if (item.note !== "changed" && compact) {
+    return (
+      <div className="shell-compact muted small-text">
+        <IconTerminal size={14} />
+        <code dir="ltr" className="shell-cmd" title={item.command}>
+          {item.command}
+        </code>
+        <span>· تغييراته غير معروفة</span>
+      </div>
+    );
+  }
   if (item.note !== "changed") {
     return (
       <div className="shell">

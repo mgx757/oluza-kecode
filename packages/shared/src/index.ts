@@ -404,6 +404,140 @@ export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 /** أدوات تشغّل أوامر shell (Claude: Bash وPowerShell، وCodex: Shell)؛ نأخذ لقطة قبلها وبعدها */
 export const SHELL_TOOLS = ["Bash", "PowerShell", "Shell"] as const;
 
+// ---------------------------------------------------------------- تحليل أوامر shell (تقريبي، للعرض فقط)
+// ما يعتمد عليه أي قرار أمني: الموافقة دائماً بيد المستخدم. الهدف تنبيهه (شارة خطر) وتخفيف الضجيج (أوامر القراءة).
+
+/** تحويل الإخراج للعدم (2>&1، ‎>$null، ‎>/dev/null، ‎>NUL) ما يكتب في ملف */
+const NULL_REDIRECT = /\d?>&\d|\d?>>?\s*(\$null|\/dev\/null|nul)(?=\s|$|[;|&)])/gi;
+
+/** أجزاء الأمر عند ; && || | والأسطر وفتح الأقواس (ما يحترم علامات التنصيص؛ تقريبي) */
+const segments = (cmd: string) =>
+  cmd
+    .split(/\r?\n|;|&&|\|\||\||\{|\(/)
+    .map((s) => s.trim().replace(/^(&|\.|sudo)\s+/i, ""))
+    .filter(Boolean);
+const firstWords = (seg: string) => seg.split(/\s+/).map((w) => w.toLowerCase());
+
+const READ_ONLY_COMMANDS = new Set([
+  "ls", "dir", "cat", "type", "head", "tail", "pwd", "echo", "grep", "rg", "wc", "which", "where", "where.exe", "stat", "du", "df", "tree", "less", "more", "file",
+  "test-path", "get-childitem", "gci", "get-content", "gc", "get-item", "gi", "get-itemproperty", "get-location", "gl", "resolve-path", "select-string", "sls",
+  "get-command", "gcm", "measure-object", "select-object", "sort-object", "where-object", "format-table", "format-list", "out-string", "write-output", "write-host",
+  "get-date", "get-filehash", "split-path", "join-path", "get-process",
+]);
+const READ_ONLY_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "describe", "shortlog", "grep"]);
+
+/** الأمر يقرأ بس (ls، cat، Test-Path، Get-ChildItem، git status…): ما يغيّر ملفات، فما نحتاج نقارن قبله وبعده */
+export function isReadOnlyCommand(command: string): boolean {
+  const cmd = command.replace(NULL_REDIRECT, " ");
+  // أي تحويل لملف أو تنفيذ أمر داخل أمر: مو قراءة مضمونة
+  if (!cmd.trim() || />|`|\$\(|<\(/.test(cmd)) return false;
+  return segments(cmd).every((seg) => {
+    const [w, sub = ""] = firstWords(seg);
+    if (w === "git") return READ_ONLY_GIT.has(sub);
+    if (w === "find") return !/\s-(delete|exec|execdir|ok|fprint)\b/i.test(seg);
+    return READ_ONLY_COMMANDS.has(w);
+  });
+}
+
+export type CommandRiskKind = "delete" | "overwrite" | "git" | "outside";
+export interface CommandRisk {
+  kind: CommandRiskKind;
+  /** وصف قصير بالعربي يظهر في شارة الخطر */
+  label: string;
+}
+
+const DELETE_FIRST = new Set(["rm", "rmdir", "rd", "del", "erase", "ri", "unlink", "shred", "remove-item", "clear-content", "clc"]);
+const DELETE_ANYWHERE = /\b(remove-item|clear-content)\b/i;
+const OVERWRITE_FIRST = new Set(["mv", "move", "move-item", "mi", "set-content", "out-file", "truncate", "dd"]);
+const OVERWRITE_ANYWHERE = /\b(set-content|out-file)\b/i;
+const GIT_RISKS: [RegExp, string][] = [
+  [/\bgit\s+reset\b[^;&|\n]*\s--hard\b/i, "git reset --hard"],
+  [/\bgit\s+push\b[^;&|\n]*\s(--force(-with-lease)?|-f)\b/i, "git push --force"],
+  [/\bgit\s+clean\b[^;&|\n]*\s-[a-z]*f/i, "git clean -f"],
+  [/\bgit\s+checkout\s+(--\s+)?\.(\s|$)/i, "git checkout ."],
+  [/\bgit\s+restore\b/i, "git restore"],
+  [/\bgit\s+branch\b[^;&|\n]*\s-D\b/, "git branch -D"],
+  [/\bgit\s+stash\s+(drop|clear)\b/i, "git stash drop"],
+];
+
+/** مسار مطلق موحّد (شرطات أمامية، بدون . و..، حروف صغيرة لمسارات ويندوز)؛ /c/x في Git Bash = C:/x */
+export function normalizePath(p: string, base = ""): string {
+  let s = p.replace(/\\/g, "/");
+  const bash = s.match(/^\/([a-zA-Z])(\/|$)/);
+  if (bash) s = `${bash[1]}:/${s.slice(3)}`;
+  const absolute = /^[a-zA-Z]:/.test(s) || s.startsWith("/");
+  if (!absolute && base) s = `${normalizePath(base)}/${s}`;
+  const win = /^[a-zA-Z]:/.test(s);
+  const head = win ? s.slice(0, 2) : s.startsWith("//") ? "/" : "";
+  const parts: string[] = [];
+  for (const part of s.slice(win ? 2 : 0).split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  const out = `${head}/${parts.join("/")}`;
+  return win ? out.toLowerCase() : out;
+}
+
+/** الجزء داخل المجلد (أو هو نفسه) */
+export function isInside(p: string, dir: string): boolean {
+  const a = normalizePath(p, dir);
+  const d = normalizePath(dir);
+  return a === d || a.startsWith(d.endsWith("/") ? d : `${d}/`);
+}
+
+/** المسارات المكتوبة في الأمر: المطلقة (C:\، ‎\\server، ‎/a/b، ‎~) والنسبية اللي تطلع لفوق (..) */
+function commandPaths(cmd: string): string[] {
+  const tokens = cmd.match(/"[^"]*"|'[^']*'|[^\s"';|&<>(){}]+/g) ?? [];
+  const out: string[] = [];
+  for (let t of tokens) {
+    t = t.replace(/^["']|["']$/g, "");
+    if (t.includes("://")) continue;
+    // -Path:C:\x أو --out=C:\x
+    const eq = t.match(/^-{1,2}[\w-]+[:=](.+)$/);
+    if (eq) t = eq[1];
+    if (/^(\$null|nul|\/dev\/null)$/i.test(t)) continue;
+    const isPath =
+      /^[a-zA-Z]:[\\/]/.test(t) ||
+      t.startsWith("\\\\") ||
+      /^~([\\/]|$)/.test(t) ||
+      (t.startsWith("/") && (t.indexOf("/", 1) > 0 || t.length >= 5)) ||
+      /^\.\.([\\/]|$)/.test(t);
+    if (isPath) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * مخاطر أمر shell قبل الموافقة: حذف، كتابة فوق ملفات، أوامر git تمسح شغلاً، أو مسار برا مجلد الجلسة (cwd).
+ * تقريبي وواسع عن قصد: الهدف شارة تنبّه المستخدم، مو منع.
+ */
+export function commandRisks(command: string, cwd: string): CommandRisk[] {
+  const risks: CommandRisk[] = [];
+  const add = (kind: CommandRiskKind, label: string) => {
+    if (!risks.some((r) => r.kind === kind && r.label === label)) risks.push({ kind, label });
+  };
+  const cmd = command.replace(NULL_REDIRECT, " ");
+  const segs = segments(cmd);
+  if (DELETE_ANYWHERE.test(cmd) || segs.some((s) => DELETE_FIRST.has(firstWords(s)[0])) || /\bfind\b[^;&|\n]*\s-delete\b/i.test(cmd)) add("delete", "يحذف ملفات");
+  if (
+    OVERWRITE_ANYWHERE.test(cmd) ||
+    segs.some((s) => OVERWRITE_FIRST.has(firstWords(s)[0])) ||
+    // تحويل لملف (‎>)، مو ‎>> ولا => ولا >= ولا ->
+    /(^|[^>\d&=-])>(?![>=])\s*[^\s&]/.test(cmd) ||
+    /\bsed\s+(-[a-z]*i|--in-place)\b/i.test(cmd) ||
+    /\b(copy-item|cp|copy)\b[^;&|\n]*\s-(force|f)\b/i.test(cmd)
+  )
+    add("overwrite", "يكتب فوق ملفات");
+  for (const [re, label] of GIT_RISKS) if (re.test(cmd)) add("git", label);
+  if (cwd) {
+    for (const p of commandPaths(cmd)) {
+      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار برا مجلد الجلسة: ${p}`);
+    }
+  }
+  return risks;
+}
+
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
 export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
 

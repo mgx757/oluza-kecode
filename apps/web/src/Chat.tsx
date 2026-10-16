@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ENGINES, isReadOnlyCommand, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
 import { buildBlocks, isReadTool, isSearchTool, summarizeTools, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, Logo } from "./icons";
+import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, Logo } from "./icons";
+import { cardShortcut, focusCard, requestCommand, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
@@ -109,39 +110,143 @@ function EditBody({ file }: { file: EditFile }) {
 
 const STATE_TEXT: Record<Decision, string> = { pending: "ينتظر موافقتك", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
 
-/** إطار بطاقة الموافقة (شكل كتلة كود): رأس، محتوى، ثم الموافقة والرفض داخل البطاقة */
+/** أسباب رفض جاهزة تحت حقل السبب: ضغطة وحدة ترفض بها */
+export const QUICK_REJECT_REASONS = ["مو هذا المطلوب", "اسألني قبل", "لا تحذف شي"];
+
+/** مكان البطاقة بين الطلبات المعلّقة في الجلسة (لزر «التالي») */
+export interface PendingNav {
+  index: number;
+  total: number;
+  nextKey: string;
+}
+
+/** «2 من 3 · التالي»: يظهر لما فيه أكثر من طلب معلّق في الجلسة */
+function NextPending({ nav }: { nav?: PendingNav }) {
+  if (!nav || nav.total < 2) return null;
+  return (
+    <span className="pending-nav">
+      <span className="muted small-text">
+        {num(nav.index + 1)} من {num(nav.total)}
+      </span>
+      <button type="button" className="btn small" onClick={() => focusCard(nav.nextKey)}>
+        التالي
+      </button>
+    </span>
+  );
+}
+
+/** البطاقة المعلّقة تاخذ التركيز لما توصل، بس لو المستخدم مو داخل شي ثاني (ما نسرق التركيز من مربع الكتابة) */
+function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boolean) {
+  useEffect(() => {
+    if (pending && (!document.activeElement || document.activeElement === document.body)) ref.current?.focus({ preventScroll: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
+ * إطار بطاقة الموافقة (شكل كتلة كود): رأس، محتوى، ثم الموافقة والرفض داخل البطاقة.
+ * البطاقة المحددة (فيها التركيز): Y موافقة وN رفض مع سبب. لو فيه مخاطر: شارة خطر، والرفض هو الزر الأساسي.
+ */
 function ApprovalFrame(props: {
+  cardKey: string;
   state: Decision;
   head: React.ReactNode;
   icon?: React.ReactNode;
   copyText?: string;
   worktree: boolean;
+  risks?: CommandRisk[];
+  nav?: PendingNav;
   onApprove: () => void;
   onReject: (reason?: string) => void;
   children: React.ReactNode;
 }) {
   const [reason, setReason] = useState("");
   const [askReason, setAskReason] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  const pending = props.state === "pending";
+  const danger = !!props.risks?.length;
+  useFocusWhenIdle(ref, pending);
   return (
-    <article className={`edit-card ${props.state}`}>
+    <article
+      ref={ref}
+      id={`card-${props.cardKey}`}
+      className={`edit-card ${props.state} ${danger ? "danger" : ""}`}
+      tabIndex={pending ? 0 : undefined}
+      aria-keyshortcuts={pending ? "Y N" : undefined}
+      onKeyDown={(e) => {
+        if (!pending || askReason) return;
+        const t = e.target as HTMLElement;
+        const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']") });
+        if (!action) return;
+        e.preventDefault();
+        if (action === "approve") props.onApprove();
+        else setAskReason(true);
+      }}
+    >
       <header className="edit-head">
         <span className="muted">{props.icon ?? <IconFile size={16} />}</span>
         {props.head}
+        {danger && (
+          <span className="risk-badge" title={props.risks!.map((r) => r.label).join("\n")}>
+            <IconWarn size={14} />
+            خطر
+          </span>
+        )}
         <span className={`edit-state ${props.state}`}>{STATE_TEXT[props.state]}</span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
       </header>
+      {danger && pending && (
+        <ul className="risk-list" aria-label="ليش هذا الأمر خطر">
+          {props.risks!.map((r) => (
+            <li key={r.kind + r.label} dir="auto">
+              {r.label}
+            </li>
+          ))}
+        </ul>
+      )}
       {props.children}
-      {props.state === "pending" && (
+      {pending && (
         <footer className="edit-foot">
           {askReason ? (
             <>
-              <input autoFocus aria-label="سبب الرفض (اختياري)" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="وش تبيه يسوي بدلاً من ذلك؟ (اختياري)" dir="auto" />
+              <input
+                autoFocus
+                aria-label="سبب الرفض (اختياري)"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") props.onReject(reason);
+                  else if (e.key === "Escape") {
+                    setAskReason(false);
+                    ref.current?.focus();
+                  }
+                }}
+                placeholder="وش تبيه يسوي بدلاً من ذلك؟ (اختياري)"
+                dir="auto"
+              />
               <button type="button" className="btn danger" onClick={() => props.onReject(reason)}>
                 رفض
               </button>
               <button type="button" className="btn" onClick={() => setAskReason(false)}>
                 رجوع
               </button>
+              <div className="quick-reasons" role="group" aria-label="أسباب جاهزة">
+                {QUICK_REJECT_REASONS.map((r) => (
+                  <button key={r} type="button" className="btn small" onClick={() => props.onReject(r)}>
+                    {r}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : danger ? (
+            <>
+              <button type="button" className="btn danger-solid" onClick={() => setAskReason(true)}>
+                رفض…
+              </button>
+              <button type="button" className="btn" onClick={props.onApprove}>
+                موافقة رغم الخطر
+              </button>
+              <KeyHint />
+              <NextPending nav={props.nav} />
             </>
           ) : (
             <>
@@ -151,7 +256,9 @@ function ApprovalFrame(props: {
               <button type="button" className="btn" onClick={() => setAskReason(true)}>
                 رفض مع سبب…
               </button>
-              {props.worktree && <span className="muted small-text push">في النسخة، مشروعك الأصلي ما يتغيّر</span>}
+              <KeyHint />
+              {props.worktree && !props.nav && <span className="muted small-text push">في النسخة، مشروعك الأصلي ما يتغيّر</span>}
+              <NextPending nav={props.nav} />
             </>
           )}
         </footer>
@@ -160,7 +267,16 @@ function ApprovalFrame(props: {
   );
 }
 
-function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: boolean; sessionId: string; send: Send }) {
+/** تلميح الاختصارات؛ يظهر بس والبطاقة محددة (CSS) */
+function KeyHint() {
+  return (
+    <span className="kbd-hint muted small-text" aria-hidden="true">
+      <kbd>Y</kbd> موافقة · <kbd>N</kbd> رفض
+    </span>
+  );
+}
+
+function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: boolean; sessionId: string; nav?: PendingNav; send: Send }) {
   const { item } = props;
   const files: EditFile[] = [item.edit, ...(item.edit.more ?? [])];
   const single = files.length === 1;
@@ -172,8 +288,10 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
   const copyText = single ? editCopyText(files[0]) : files.map((f) => `${filePathLabel(f)}\n${editCopyText(f)}`).join("\n\n");
   return (
     <ApprovalFrame
+      cardKey={item.key}
       state={item.state}
       worktree={props.worktree}
+      nav={props.nav}
       copyText={copyText}
       head={
         single ? (
@@ -217,14 +335,18 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
   );
 }
 
-function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; worktree: boolean; sessionId: string; send: Send }) {
+function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; worktree: boolean; sessionId: string; cwd: string; nav?: PendingNav; send: Send }) {
   const { item } = props;
-  const command = typeof item.request.input.command === "string" ? item.request.input.command : JSON.stringify(item.request.input, null, 2);
+  const command = requestCommand(item.request) ?? JSON.stringify(item.request.input, null, 2);
   const desc = String(item.request.input.description ?? "");
+  const risks = useMemo(() => requestRisks(item.request, props.cwd), [item.request, props.cwd]);
   return (
     <ApprovalFrame
+      cardKey={item.key}
       state={item.state}
       worktree={props.worktree}
+      risks={risks}
+      nav={props.nav}
       icon={<IconTerminal size={16} />}
       copyText={command}
       head={
@@ -253,9 +375,11 @@ const QUESTION_STATE_TEXT: Record<Decision, string> = { pending: "ينتظر إ�
  * بطاقة سؤال من الوكيل (AskUserQuestion): كل الأسئلة في بطاقة وحدة. سؤال واحد باختيار واحد يُرسل بضغطة الخيار،
  * وغيره (متعدد، أو أكثر من سؤال، أو إجابة أخرى) بزر «إرسال». بعد الإجابة تنقفل وتعلّم المختار.
  */
-function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; sessionId: string; send: Send }) {
+function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; sessionId: string; nav?: PendingNav; send: Send }) {
   const { item } = props;
   const pending = item.state === "pending";
+  const ref = useRef<HTMLElement>(null);
+  useFocusWhenIdle(ref, pending);
   const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
   const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
   const instant = item.questions.length === 1 && !item.questions[0].multiSelect;
@@ -272,7 +396,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   };
 
   return (
-    <article className={`edit-card q-card ${item.state}`}>
+    <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} className={`edit-card q-card ${item.state}`}>
       <header className="edit-head">
         <span className="muted">
           <IconInfo size={16} />
@@ -344,19 +468,25 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
           )}
         </fieldset>
       ))}
-      {pending && (!instant || drafts[0].other.trim()) && (
+      {pending && (!instant || drafts[0].other.trim() || (props.nav?.total ?? 0) > 1) && (
         <footer className="edit-foot">
-          <button type="button" className="btn primary" disabled={!ready} onClick={() => submit(drafts)}>
-            إرسال
-          </button>
+          {(!instant || drafts[0].other.trim()) && (
+            <button type="button" className="btn primary" disabled={!ready} onClick={() => submit(drafts)}>
+              إرسال
+            </button>
+          )}
           {!ready && item.questions.length > 1 && <span className="muted small-text">جاوب على كل الأسئلة</span>}
+          <NextPending nav={props.nav} />
         </footer>
       )}
     </article>
   );
 }
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; engine?: Engine; worktree?: boolean; send: Send }) {
+/** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
+export type ShellMode = "full" | "compact" | "hidden";
+
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; send: Send }) {
   const { item, sessionId, send } = props;
   const worktree = !!props.worktree;
   switch (item.kind) {
@@ -396,21 +526,50 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; engine?: E
     case "notice":
       return <div className="msg notice">{item.text}</div>;
     case "edit":
-      return <EditCard item={item} worktree={worktree} sessionId={sessionId} send={send} />;
+      return <EditCard item={item} worktree={worktree} sessionId={sessionId} nav={props.nav} send={send} />;
     case "install":
       return <InstallCard item={item} />;
     case "shell":
-      return <ShellCard item={item} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
+      if (props.shellMode === "hidden") return null;
+      return <ShellCard item={item} compact={props.shellMode === "compact"} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
     case "request":
-      return <RequestCard item={item} worktree={worktree} sessionId={sessionId} send={send} />;
+      return <RequestCard item={item} worktree={worktree} sessionId={sessionId} cwd={props.cwd ?? ""} nav={props.nav} send={send} />;
     case "question":
-      return <QuestionCard item={item} sessionId={sessionId} send={send} />;
+      return <QuestionCard item={item} sessionId={sessionId} nav={props.nav} send={send} />;
   }
 }
 
+/**
+ * عرض بطاقات أوامر shell في الجلسة: «تغييرات غير معروفة» لأمر يقرأ بس ما تنعرض (سجلات قديمة قبل ما يتجاوزها الخادم)،
+ * وبطاقة not-git الكاملة مرة وحدة في الجلسة وبعدها سطر صغير.
+ */
+export function shellModes(feed: FeedItem[]): Record<string, ShellMode> {
+  const out: Record<string, ShellMode> = {};
+  let notGitShown = false;
+  for (const it of feed) {
+    if (it.kind !== "shell" || it.note === "changed") continue;
+    if (isReadOnlyCommand(it.command)) out[it.key] = "hidden";
+    else if (it.note === "not-git") {
+      out[it.key] = notGitShown ? "compact" : "full";
+      notGitShown = true;
+    }
+  }
+  return out;
+}
+
+/** الطلبات المعلّقة بترتيبها في المحادثة: مكان كل وحدة والتالية بعدها (تلف للأولى) */
+export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
+  const keys = feed.filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending").map((it) => it.key);
+  const out: Record<string, PendingNav> = {};
+  keys.forEach((k, i) => (out[k] = { index: i, total: keys.length, nextKey: keys[(i + 1) % keys.length] }));
+  return out;
+}
+
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; engine: Engine; worktree: boolean; running: boolean; send: Send }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; send: Send }) {
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
+  const shells = useMemo(() => shellModes(props.feed), [props.feed]);
+  const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? "المحرّك";
   return (
     <>
@@ -427,7 +586,19 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; engine: Engin
             </div>
           );
         }
-        return <FeedEntry key={b.item.key} item={b.item} sessionId={props.sessionId} engine={props.engine} worktree={props.worktree} send={props.send} />;
+        return (
+          <FeedEntry
+            key={b.item.key}
+            item={b.item}
+            sessionId={props.sessionId}
+            cwd={props.cwd}
+            engine={props.engine}
+            worktree={props.worktree}
+            nav={navs[b.item.key]}
+            shellMode={shells[b.item.key]}
+            send={props.send}
+          />
+        );
       })}
       {props.running && (
         <div className="working" role="status">

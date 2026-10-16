@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ENGINES, type Engine, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { Composer } from "./Composer";
 import { Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
@@ -7,10 +8,12 @@ import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } fr
 import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { requestRisks } from "./risk";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason } from "./sessionUi";
 import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
+import { useAlerts } from "./useAlerts";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { ChangesPanel, DeleteDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
@@ -32,10 +35,16 @@ export function App() {
   const [deleting, setDeleting] = useState<SessionInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useTheme();
+  const [alerts, setAlertsState] = useState(loadAlertSettings);
+  const setAlerts = (a: AlertSettings) => {
+    setAlertsState(a);
+    saveAlertSettings(a);
+  };
   const titleOf = useSessionTitles(sessions, feeds);
   // الأحدث نشاطاً أولاً
   const list = Object.values(sessions).sort((a, b) => b.lastActivity - a.lastActivity);
   const active = activeId ? sessions[activeId] : undefined;
+  useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
 
   // نفتح أحدث جلسة تلقائياً عند إنشائها (وعند الاتصال: آخر جلسة انشأت)
   const count = useRef(0);
@@ -197,7 +206,17 @@ export function App() {
       )}
 
       {settingsOpen && (
-        <SettingsDialog sessions={list} engines={engines} checking={checking} theme={theme} onTheme={setTheme} onRecheck={() => send({ type: "check-engines" })} onClose={() => setSettingsOpen(false)} />
+        <SettingsDialog
+          sessions={list}
+          engines={engines}
+          checking={checking}
+          theme={theme}
+          onTheme={setTheme}
+          alerts={alerts}
+          onAlerts={setAlerts}
+          onRecheck={() => send({ type: "check-engines" })}
+          onClose={() => setSettingsOpen(false)}
+        />
       )}
 
       <FolderPicker
@@ -272,6 +291,9 @@ export function SessionView(props: {
   }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
+  // «موافقة على الكل» ما تشمل الأوامر الخطرة: كل وحدة منها تحتاج موافقة بقصد
+  const risky = pending.filter((p) => p.kind === "request" && requestRisks(p.request, session.cwd).length > 0);
+  const bulk = pending.filter((p) => !risky.includes(p));
   const installRunning = !!session.install?.running;
 
   return (
@@ -395,7 +417,7 @@ export function SessionView(props: {
                   <p>أي تعديل على الملفات أو أمر في الطرفية بيوقف وينتظر موافقتك.</p>
                 </div>
               )}
-              <Feed feed={feed} sessionId={session.id} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
+              <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
               <div ref={endRef} />
             </div>
           </div>
@@ -403,10 +425,15 @@ export function SessionView(props: {
           <footer className="composer">
             {pending.length > 1 && (
               <div className="bulk">
-                <span>{num(pending.length)} طلبات بانتظارك</span>
-                <button type="button" className="btn primary small" onClick={() => pending.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))}>
-                  موافقة على الكل
-                </button>
+                <span>
+                  {num(pending.length)} طلبات بانتظارك
+                  {risky.length > 0 && <small className="muted"> · {num(risky.length)} خطرة تحتاج موافقة لحالها</small>}
+                </span>
+                {bulk.length > 1 && (
+                  <button type="button" className="btn primary small" onClick={() => bulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))}>
+                    {risky.length ? `موافقة على ${num(bulk.length)} غير الخطرة` : "موافقة على الكل"}
+                  </button>
+                )}
               </div>
             )}
             <Composer
