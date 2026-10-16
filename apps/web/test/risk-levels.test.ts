@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { commandRisks, isReadRequest, riskLevel, type PendingTool } from "@kecode/shared";
 import { buildBlocks, readGroups } from "../src/chatModel";
 import { Feed, pendingNav } from "../src/Chat";
-import { requestRisks, splitBulk } from "../src/risk";
+import { cardShortcut, requestRisks, splitBulk } from "../src/risk";
 import type { FeedItem } from "../src/useServer";
 
 const CWD = "D:\\work\\proj";
@@ -95,6 +95,30 @@ describe("«موافقة على الكل»", () => {
     const { bulk, risky } = splitBulk(items, CWD);
     expect(bulk.map((i) => i.key)).toEqual(["a", "b", "c", "f"]);
     expect(risky.map((i) => i.key)).toEqual(["d", "e"]);
+  });
+});
+
+describe("اختصارات بطاقة الخطر", () => {
+  const k = (code: string, danger?: boolean) => cardShortcut({ code, ctrlKey: false, altKey: false, metaKey: false, editable: false, danger });
+
+  it("Y معطّل على الخطر ويشتغل على غيره، وN يشتغل في الحالتين", () => {
+    expect(k("KeyY", true)).toBeNull();
+    expect(k("KeyY", false)).toBe("approve");
+    expect(k("KeyY")).toBe("approve");
+    expect(k("KeyN", true)).toBe("reject");
+    expect(k("KeyN", false)).toBe("reject");
+  });
+
+  it("البطاقة: الخطر يعلن N فقط ويعرضه في التلميح، والعادية وخارج المشروع Y وN", () => {
+    const danger = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
+    expect(danger).toContain('aria-keyshortcuts="N"');
+    expect(danger).toContain("<kbd>N</kbd>");
+    expect(danger).not.toContain("<kbd>Y</kbd>");
+    for (const item of [req("r2", "PowerShell", { command: "npm test" }), req("r3", "Read", { file_path: `${OUT}\\a.ts` })]) {
+      const html = render([item]);
+      expect(html).toContain('aria-keyshortcuts="Y N"');
+      expect(html).toContain("<kbd>Y</kbd>");
+    }
   });
 });
 

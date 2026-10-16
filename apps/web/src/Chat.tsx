@@ -143,10 +143,10 @@ function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boo
 }
 
 /** Y/N على البطاقة المحددة؛ ما يشتغل داخل حقل كتابة */
-function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void, askReject: () => void) {
+function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void, askReject: () => void, danger = false) {
   if (!enabled) return;
   const t = e.target as HTMLElement;
-  const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']") });
+  const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']"), danger });
   if (!action) return;
   e.preventDefault();
   if (action === "approve") approve();
@@ -234,8 +234,8 @@ function ApprovalFrame(props: {
       id={`card-${props.cardKey}`}
       className={`edit-card ${props.state} ${danger ? "danger" : ""}`}
       tabIndex={pending ? 0 : undefined}
-      aria-keyshortcuts={pending ? "Y N" : undefined}
-      onKeyDown={(e) => onCardKey(e, pending && !askReason, props.onApprove, () => setAskReason(true))}
+      aria-keyshortcuts={pending ? (danger ? "N" : "Y N") : undefined}
+      onKeyDown={(e) => onCardKey(e, pending && !askReason, props.onApprove, () => setAskReason(true), danger)}
     >
       <header className="edit-head">
         <span className="muted">{props.icon ?? <IconFile size={16} />}</span>
@@ -278,7 +278,7 @@ function ApprovalFrame(props: {
               <button type="button" className="btn" onClick={props.onApprove}>
                 موافقة رغم الخطر
               </button>
-              <KeyHint />
+              <KeyHint approve={false} />
               <NextPending nav={props.nav} />
             </>
           ) : (
@@ -301,10 +301,15 @@ function ApprovalFrame(props: {
 }
 
 /** تلميح الاختصارات؛ يظهر بس والبطاقة محددة (CSS) */
-function KeyHint() {
+function KeyHint({ approve = true }: { approve?: boolean }) {
   return (
     <span className="kbd-hint muted small-text" aria-hidden="true">
-      <kbd>Y</kbd> موافقة · <kbd>N</kbd> رفض
+      {approve && (
+        <>
+          <kbd>Y</kbd> موافقة ·{" "}
+        </>
+      )}
+      <kbd>N</kbd> رفض
     </span>
   );
 }

@@ -37,10 +37,10 @@ export function splitBulk<T extends { kind: string; request?: PendingTool }>(pen
 }
 
 /** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض مع سبب. ما يشتغل داخل حقل كتابة ولا مع Ctrl/Alt/Meta */
-export function cardShortcut(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; editable: boolean }): "approve" | "reject" | null {
+export function cardShortcut(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; editable: boolean; /** بطاقة خطر (أحمر): Y معطّل، والموافقة بالزر فقط */ danger?: boolean }): "approve" | "reject" | null {
   if (e.editable || e.ctrlKey || e.altKey || e.metaKey) return null;
   // code مو key: يشتغل حتى والكيبورد عربي (Y = غ، N = ى)
-  if (e.code === "KeyY") return "approve";
+  if (e.code === "KeyY") return e.danger ? null : "approve";
   if (e.code === "KeyN") return "reject";
   return null;
 }
