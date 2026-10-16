@@ -281,7 +281,7 @@ export type ServerEvent =
   /** انحذفت الجلسة وملفاتها */
   | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
-  | { type: "sync"; sessionIds: string[] }
+  | { type: "sync"; sessionIds: string[]; /** اسم مستخدم النظام لعرضه في القائمة الجانبية */ username?: string }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */

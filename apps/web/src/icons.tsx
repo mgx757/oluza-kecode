@@ -1,57 +1,156 @@
-// أيقونات خطية بسيطة بنفس السماكة، تاخذ لونها من النص
+// أيقونات خطية بسيطة بنفس السماكة، تاخذ لونها من النص. الحجم من size أو من CSS
+type IconProps = { size?: number };
+
 const base = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-export const IconSend = () => (
-  <svg {...base} strokeWidth={2.2}>
-    <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
-  </svg>
-);
+function icon(paths: React.ReactNode, strokeWidth?: number) {
+  return function Icon({ size }: IconProps) {
+    return (
+      <svg {...base} {...(strokeWidth ? { strokeWidth } : {})} {...(size ? { width: size, height: size } : {})}>
+        {paths}
+      </svg>
+    );
+  };
+}
 
-export const IconStop = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <rect x="7" y="7" width="10" height="10" rx="2.2" fill="currentColor" />
-  </svg>
-);
+export const IconSend = icon(<path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />, 2.2);
 
-export const IconPaperclip = () => (
-  <svg {...base}>
-    <path d="m20.5 11.2-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6" />
-  </svg>
-);
+export function IconStop({ size }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" {...(size ? { width: size, height: size } : {})}>
+      <rect x="7" y="7" width="10" height="10" rx="2.2" fill="currentColor" />
+    </svg>
+  );
+}
 
-export const IconFolder = () => (
-  <svg {...base}>
-    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
-  </svg>
-);
-
-export const IconChevron = () => (
-  <svg {...base} strokeWidth={2.2}>
-    <path d="m7 10 5 5 5-5" />
-  </svg>
-);
-
-export const IconCheck = () => (
-  <svg {...base} strokeWidth={2.4}>
-    <path d="m5.5 12.5 4.2 4.2 8.8-9.2" />
-  </svg>
-);
-
-export const IconClose = () => (
-  <svg {...base} strokeWidth={2.2}>
-    <path d="M7 7l10 10M17 7 7 17" />
-  </svg>
-);
-
-export const IconUp = () => (
-  <svg {...base} strokeWidth={2.1}>
-    <path d="M12 18V6M7 11l5-5 5 5" />
-  </svg>
-);
-
-export const IconDrive = () => (
-  <svg {...base}>
+export const IconPaperclip = icon(<path d="m20.5 11.2-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6" />);
+export const IconFolder = icon(<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />);
+/** سهم لأسفل (قائمة منسدلة، أو عنصر مفتوح) */
+export const IconChevron = icon(<path d="m7 10 5 5 5-5" />, 2.2);
+/** سهم لليسار: عنصر مطوي في واجهة RTL (يفتح باتجاه الداخل) */
+export const IconChevronStart = icon(<path d="M15 6l-6 6 6 6" />, 2);
+export const IconCheck = icon(<path d="m5.5 12.5 4.2 4.2 8.8-9.2" />, 2.4);
+export const IconClose = icon(<path d="M7 7l10 10M17 7 7 17" />, 2.2);
+export const IconUp = icon(<path d="M12 18V6M7 11l5-5 5 5" />, 2.1);
+export const IconDrive = icon(
+  <>
     <rect x="3.5" y="6" width="17" height="12" rx="2.2" />
     <path d="M7.5 14.5h.01M11 14.5h5" />
-  </svg>
+  </>,
 );
+export const IconSearch = icon(
+  <>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </>,
+  2,
+);
+export const IconPlus = icon(<path d="M12 5v14M5 12h14" />, 2.4);
+export const IconInfo = icon(
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </>,
+  2,
+);
+export const IconSettings = icon(
+  <>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </>,
+  2,
+);
+/** طي القائمة الجانبية (السهم يشير للداخل) */
+export const IconSidebarCollapse = icon(
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M15 4v16" />
+    <path d="M8 10l2 2-2 2" />
+  </>,
+  2,
+);
+/** فتح القائمة الجانبية */
+export const IconSidebarExpand = icon(
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M15 4v16" />
+    <path d="M10 10l-2 2 2 2" />
+  </>,
+  2,
+);
+/** لوحة التغييرات (تفتح من جهة النهاية في RTL، أي اليسار) */
+export const IconPanel = icon(
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M9 4v16" />
+  </>,
+  2,
+);
+export const IconFile = icon(
+  <>
+    <path d="M4 4h10l6 6v10H4z" />
+    <path d="M14 4v6h6" />
+  </>,
+  2,
+);
+export const IconTerminal = icon(<path d="M4 17l6-5-6-5M12 19h8" />, 2);
+export const IconBranch = icon(
+  <>
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="6" cy="18" r="2" />
+    <circle cx="18" cy="8" r="2" />
+    <path d="M6 8v8M18 10c0 4-6 3-10 6" />
+  </>,
+  2,
+);
+export const IconMerge = icon(
+  <>
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="6" cy="18" r="2" />
+    <circle cx="18" cy="12" r="2" />
+    <path d="M6 8v8M8 6c6 0 8 2 8 6" />
+  </>,
+  2,
+);
+export const IconTrash = icon(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 2);
+export const IconCopy = icon(
+  <>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+  </>,
+  2,
+);
+export const IconRetry = icon(
+  <>
+    <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+    <path d="M20 4v5h-5" />
+  </>,
+  2,
+);
+export const IconWarn = icon(
+  <>
+    <path d="M12 3l9 16H3z" />
+    <path d="M12 10v4M12 17v.5" />
+  </>,
+  2,
+);
+
+/** شعار الحلقة؛ ألوانه من متغيرات --brand-* (لا ألوان ثابتة هنا) */
+export function Logo({ size = 24, label }: { size?: number; label?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      <path className="logo-ring" d="M54 32 A22 22 0 1 1 35.82 10.33" fill="none" strokeWidth="8" strokeLinecap="round" />
+      <circle className="logo-dot" cx="48.85" cy="17.86" r="5" />
+    </svg>
+  );
+}
+
+/** مربع الشعار على خلفيته الداكنة الثابتة (هوية العلامة) */
+export function LogoTile({ size, label }: { size: 36 | 40 | 96; label?: string }) {
+  const inner = size === 96 ? 56 : size === 40 ? 26 : 24;
+  return (
+    <span className={`logo-tile s${size}`}>
+      <Logo size={inner} label={label} />
+    </span>
+  );
+}

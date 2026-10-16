@@ -182,6 +182,8 @@ export function useServer() {
   const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
+  /** اسم مستخدم النظام (من رسالة sync الأولى) */
+  const [username, setUsername] = useState<string | undefined>();
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
@@ -230,7 +232,10 @@ export function useServer() {
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
-        if (event.type === "sync") requested.current.clear();
+        if (event.type === "sync") {
+          requested.current.clear();
+          if (event.username) setUsername(event.username);
+        }
         dispatch({ type: "event", event });
       };
     };
@@ -288,6 +293,7 @@ export function useServer() {
     result,
     clearResult: () => setResult(null),
     undoConfirm,
+    username,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
     loadHistory,

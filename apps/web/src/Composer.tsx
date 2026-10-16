@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type Attachment, type Engine, type EngineState, type EngineStatus } from "@kecode/shared";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type Attachment, type Engine } from "@kecode/shared";
 import type { EnginesInfo } from "./useServer";
+import { CopyButton, STATE_LABEL, hintFor } from "./EngineUi";
 import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconStop } from "./icons";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -10,46 +11,6 @@ const formatSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n
 interface Pending {
   id: string;
   file: File;
-}
-
-const STATE_LABEL: Record<EngineState, string> = {
-  ready: "جاهز",
-  "not-installed": "غير مثبّت",
-  "needs-login": "يحتاج تسجيل دخول",
-  unsupported: "إصدار غير مدعوم",
-  unknown: "غير معروف",
-  error: "تعذّر الفحص",
-};
-
-/** أمر الطرفية المناسب للحالة: التثبيت إذا غير مثبّت، وتسجيل الدخول إذا يحتاج أو غير معروف */
-function hintFor(s: EngineStatus): { title: string; command?: string } | null {
-  if (s.state === "ready") return null;
-  if (s.state === "not-installed") return { title: "للتثبيت، شغّل في الطرفية:", command: s.installCommand };
-  if (s.state === "needs-login") return { title: "لتسجيل الدخول، شغّل في الطرفية:", command: s.loginCommand };
-  if (s.state === "unsupported") return { title: `${s.message ?? "إصدار غير مدعوم."} للتحديث، شغّل في الطرفية:`, command: s.installCommand };
-  if (s.state === "unknown") return { title: s.message ?? "الحالة غير معروفة.", command: s.loginCommand };
-  return { title: s.message ?? "حدث خطأ أثناء الفحص." };
-}
-
-function CopyButton({ text }: { text: string }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button
-      type="button"
-      className="copy-btn"
-      onClick={() => {
-        void navigator.clipboard
-          .writeText(text)
-          .then(() => {
-            setDone(true);
-            setTimeout(() => setDone(false), 1500);
-          })
-          .catch(() => {});
-      }}
-    >
-      {done ? "تم النسخ" : "نسخ"}
-    </button>
-  );
 }
 
 function readBase64(file: File): Promise<string> {
@@ -170,7 +131,7 @@ export function Composer(props: {
                 {file.name}
               </span>
               <span className="attach-size" dir="ltr">{formatSize(file.size)}</span>
-              <button className="chip-x" aria-label={`إزالة ${file.name}`} onClick={() => setFiles((cur) => cur.filter((f) => f.id !== id))}>
+              <button type="button" className="chip-x" aria-label={`إزالة ${file.name}`} onClick={() => setFiles((cur) => cur.filter((f) => f.id !== id))}>
                 <IconClose />
               </button>
             </span>
@@ -180,6 +141,7 @@ export function Composer(props: {
 
       <textarea
         ref={inputRef}
+        aria-label="رسالتك"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onPaste={(e) => {
@@ -189,7 +151,7 @@ export function Composer(props: {
           }
         }}
         disabled={props.disabled}
-        placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : "اكتب طلبك…"}
+        placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : "اكتب طلبك…  ·  Enter للإرسال  ·  Shift+Enter لسطر جديد"}
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
         rows={2}
@@ -201,98 +163,96 @@ export function Composer(props: {
         }}
       />
 
-      {notice && <div className="composer-notice">{notice}</div>}
+      {notice && <div className="composer-notice" role="alert">{notice}</div>}
 
       <div className="composer-bar">
-        <span className="composer-hint">Enter للإرسال · Shift+Enter لسطر جديد</span>
+        <button type="button" className="icon-btn outline" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
+          <IconPaperclip />
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
 
-        <div className="composer-actions">
-          <div className="engine-menu" ref={menuRef}>
-            <button className="tool-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title="المحرّك">
-              <span>{engineLabel}</span>
-              <IconChevron />
-            </button>
-            {menuOpen && (
-              <div className="menu engine-list" role="menu">
-                {ENGINES.map((e) => {
-                  const st = props.engines?.statuses.find((x) => x.engine === e.id);
-                  const hint = st ? hintFor(st) : null;
-                  // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
-                  const selectable = e.available && (!e.requiresReady || st?.state === "ready");
-                  return (
-                    <div key={e.id} className="engine-row">
-                      <button
-                        role="menuitemradio"
-                        aria-checked={e.id === props.engine}
-                        className="menu-item"
-                        disabled={!selectable}
-                        onClick={() => {
-                          setMenuOpen(false);
-                          if (e.id !== props.engine) props.onPickEngine(e.id);
-                        }}
-                      >
-                        <span className="menu-check">{e.id === props.engine && <IconCheck />}</span>
-                        <span className="menu-label">{e.label}</span>
-                        {st && <span className={`state-badge ${st.state}`}>{STATE_LABEL[st.state]}</span>}
-                        {!e.available && <span className="soon">قريباً</span>}
-                      </button>
-                      {st?.version && (
-                        <div className="engine-version" dir="ltr">
-                          v{st.version}
-                        </div>
-                      )}
-                      {hint && (
-                        <div className="engine-hint">
-                          <span>{hint.title}</span>
-                          {hint.command && (
-                            <div className="cmd-row">
-                              <code dir="ltr">{hint.command}</code>
-                              <CopyButton text={hint.command} />
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-                <div className="engine-foot">
-                  <button type="button" className="recheck" disabled={props.checking} onClick={props.onRecheck}>
-                    {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
-                  </button>
-                </div>
+        <button type="button" className="tool-btn" onClick={props.onPickFolder} title={`مجلد المشروع: ${props.cwd}`}>
+          <IconFolder />
+          <bdi dir="ltr" className="folder-name mono">{folderName(props.cwd)}</bdi>
+        </button>
+
+        <div className="engine-menu" ref={menuRef}>
+          <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title="المحرّك">
+            <span>{engineLabel}</span>
+            <IconChevron />
+          </button>
+          {menuOpen && (
+            <div className="menu engine-list" role="menu">
+              {ENGINES.map((e) => {
+                const st = props.engines?.statuses.find((x) => x.engine === e.id);
+                const hint = st ? hintFor(st) : null;
+                // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
+                const selectable = e.available && (!e.requiresReady || st?.state === "ready");
+                return (
+                  <div key={e.id} className="engine-row">
+                    <button
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={e.id === props.engine}
+                      className="menu-item"
+                      disabled={!selectable}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (e.id !== props.engine) props.onPickEngine(e.id);
+                      }}
+                    >
+                      <span className="menu-check">{e.id === props.engine && <IconCheck />}</span>
+                      <span className="menu-label">{e.label}</span>
+                      {st && <span className={`state-badge ${st.state}`}>{STATE_LABEL[st.state]}</span>}
+                      {!e.available && <span className="soon">قريباً</span>}
+                    </button>
+                    {st?.version && (
+                      <div className="engine-version" dir="ltr">
+                        v{st.version}
+                      </div>
+                    )}
+                    {hint && (
+                      <div className="engine-hint">
+                        <span>{hint.title}</span>
+                        {hint.command && (
+                          <div className="cmd-row">
+                            <code dir="ltr">{hint.command}</code>
+                            <CopyButton text={hint.command} />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <div className="engine-foot">
+                <button type="button" className="btn small" disabled={props.checking} onClick={props.onRecheck}>
+                  {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
+                </button>
               </div>
-            )}
-          </div>
-
-          <button className="tool-btn folder-btn" onClick={props.onPickFolder} title={`مجلد المشروع: ${props.cwd}`}>
-            <IconFolder />
-            <span className="folder-name">{folderName(props.cwd)}</span>
-          </button>
-
-          <button className="icon-btn ghost-icon" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
-            <IconPaperclip />
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              addFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-
-          {showStop ? (
-            <button className="icon-btn stop" title="إيقاف" aria-label="إيقاف" onClick={props.onStop}>
-              <IconStop />
-            </button>
-          ) : (
-            <button className="icon-btn send" title="إرسال" aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
-              <IconSend />
-            </button>
+            </div>
           )}
         </div>
+
+        {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
+        {showStop ? (
+          <button type="button" className="round-btn stop push" title="إيقاف" aria-label="إيقاف" onClick={props.onStop}>
+            <IconStop size={16} />
+          </button>
+        ) : (
+          <button type="button" className="round-btn send push" title="إرسال" aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
+            <IconSend size={20} />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,51 @@
+import { ENGINES, type SessionInfo } from "@kecode/shared";
+
+export const num = (n: number) => n.toLocaleString("en-US");
+
+/** نسخة الجلسة موجودة وشغّالة */
+export const activeWorktree = (s: SessionInfo) => s.workspace?.mode === "worktree" && s.workspace.state === "active" && !s.workspace.missing;
+
+/** سبب إن الجلسة ما تقبل رسائل (نسختها انتهت أو انحذفت) */
+export function unusableReason(s: SessionInfo): string | null {
+  const ws = s.workspace;
+  if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+  if (ws?.mode === "worktree" && ws.state === "merged") return "انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.";
+  if (ws?.mode === "worktree" && ws.state === "discarded") return "انتهت الجلسة: حُذفت نسختها. افتح جلسة جديدة للمتابعة.";
+  return null;
+}
+
+/** run = يعمل، wait = ينتظر موافقة، idle = جاهز/منتهية، err = خطأ أو انقطاع */
+export type StatusKind = "run" | "wait" | "idle" | "err";
+
+export function sessionStatus(s: SessionInfo, lost: boolean): { label: string; kind: StatusKind } {
+  if (lost) return { label: "انقطعت", kind: "err" };
+  if (s.workspace?.missing) return { label: "النسخة مفقودة", kind: "err" };
+  if (unusableReason(s)) return { label: "انتهت", kind: "idle" };
+  switch (s.status) {
+    case "running":
+      return { label: "يعمل", kind: "run" };
+    case "awaiting-approval":
+      return { label: "ينتظر موافقتك", kind: "wait" };
+    case "error":
+      return { label: "خطأ", kind: "err" };
+    default:
+      return { label: "جاهز", kind: "idle" };
+  }
+}
+
+export const engineName = (id: string) => ENGINES.find((e) => e.id === id)?.label ?? id;
+
+export function lsGet(k: string): string | null {
+  try {
+    return localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+}
+export function lsSet(k: string, v: string) {
+  try {
+    localStorage.setItem(k, v);
+  } catch {
+    /* المتصفح يمنع التخزين */
+  }
+}

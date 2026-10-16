@@ -43,34 +43,53 @@ function buildRows(before: string, after: string): Row[] {
   return out;
 }
 
+/** عدد الأسطر المضافة والمحذوفة */
+export function diffCounts(before: string, after: string): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const part of diffLines(before, after)) {
+    const n = part.value.replace(/\n$/, "").split("\n").length;
+    if (part.added) added += n;
+    else if (part.removed) removed += n;
+  }
+  return { added, removed };
+}
+
+/** الفرق كنص (+ و− في بداية الأسطر) للنسخ */
+export function diffText(before: string, after: string): string {
+  return buildRows(before, after)
+    .map((r) => (r.type === "gap" ? `⋯ ${r.text}` : `${r.type === "add" ? "+" : r.type === "del" ? "-" : " "} ${r.text}`))
+    .join("\n");
+}
+
+/** رقم السطر: الجديد للمضاف والسياق، والقديم للمحذوف */
 export function DiffView({ before, after }: { before: string; after: string }) {
   const rows = useMemo(() => buildRows(before, after), [before, after]);
-  const added = rows.filter((r) => r.type === "add").length;
-  const removed = rows.filter((r) => r.type === "del").length;
-
   return (
-    <div className="diff">
-      <div className="diff-stats" dir="ltr">
-        <span className="plus">+{added}</span>
-        <span className="minus">−{removed}</span>
-      </div>
-      {/* الكود دائماً من اليسار لليمين حتى داخل واجهة عربية */}
-      <div className="diff-body" dir="ltr">
-        {rows.map((r, i) =>
-          r.type === "gap" ? (
-            <div key={i} className="diff-gap" dir="rtl">
-              ⋯ {r.text}
-            </div>
-          ) : (
-            <div key={i} className={`diff-row ${r.type}`}>
-              <span className="ln">{r.oldNo ?? ""}</span>
-              <span className="ln">{r.newNo ?? ""}</span>
-              <span className="sign">{r.type === "add" ? "+" : r.type === "del" ? "−" : " "}</span>
-              <code>{r.text || " "}</code>
-            </div>
-          ),
-        )}
-      </div>
+    // الكود دائماً من اليسار لليمين حتى داخل واجهة عربية
+    <div className="diff-body" dir="ltr">
+      {rows.map((r, i) =>
+        r.type === "gap" ? (
+          <div key={i} className="diff-gap" dir="rtl">
+            ⋯ {r.text}
+          </div>
+        ) : (
+          <div key={i} className={`diff-row ${r.type}`}>
+            <span className="ln">{r.type === "del" ? r.oldNo : r.newNo}</span>
+            <span className="sign">{r.type === "add" ? "+" : r.type === "del" ? "−" : " "}</span>
+            <code>{r.text || " "}</code>
+          </div>
+        ),
+      )}
     </div>
+  );
+}
+
+/** +N −M بأرقام غربية وباتجاه LTR */
+export function DiffStats({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span className="diff-stats" dir="ltr">
+      <span className="plus">+{added}</span> <span className="minus">−{removed}</span>
+    </span>
   );
 }

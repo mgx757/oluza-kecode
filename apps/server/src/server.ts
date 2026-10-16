@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
@@ -55,6 +56,16 @@ export interface ServerHandle {
 }
 
 const MAX_RETRIES = 20;
+
+/** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
+function osUsername(): { username?: string } {
+  try {
+    const username = os.userInfo().username;
+    return username ? { username } : {};
+  } catch {
+    return {};
+  }
+}
 
 /**
  * يشغّل الخادم ويرجع عند بدء الاستماع. ما يلمس process (لا exit ولا signals)،
@@ -157,7 +168,7 @@ export async function startServer({
     });
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()] } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], ...osUsername() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
