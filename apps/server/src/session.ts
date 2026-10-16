@@ -11,6 +11,7 @@ import {
   type ChangedFile,
   type Engine,
   type HistoryEvent,
+  type InstallInfo,
   type ServerEvent,
   type SessionInfo,
   type SessionStatus,
@@ -19,6 +20,7 @@ import {
 } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
+import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
@@ -74,6 +76,14 @@ export interface SessionOptions {
   id?: string;
   /** أين تشتغل الجلسة الجديدة؛ بدونه: مباشرة في cwd بدون لقطات git */
   workspace?: WorkspaceInfo;
+  /** سطر توضيحي يُكتب في سجل الجلسة الجديدة عند إنشائها (مثل: الملفات اللي نُسخت للنسخة) */
+  notice?: string;
+}
+
+/** تأكيد التراجع عن أمر shell: ملفات البطاقة، واللي تغيّر منها بعد الأمر */
+export interface UndoPreview {
+  files: string[];
+  changed: string[];
 }
 
 /**
@@ -109,6 +119,8 @@ export class Session {
   private repo: Promise<RepoLocation | null> | null = null;
   /** عملية على النسخة (دمج أو حذف) شغّالة */
   private workspaceBusy = false;
+  /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
+  private installProc: RunningProc | null = null;
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -158,15 +170,26 @@ export class Session {
     } else this.log.info("بدأت الجلسة", { data: { cwd, mode: this.workspace.mode, branch: this.workspace.branch, git: this.workspace.git } });
     this.saveMeta();
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
+    if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
     this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId }, this.host);
   }
 
+  /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
+  private installInfo(): InstallInfo | undefined {
+    if (!this.hasActiveWorktree || !this.workspace.worktreePath) return undefined;
+    const plan = detectInstall(this.workspace.worktreePath, this.cwd);
+    if (!plan) return undefined;
+    return { manager: plan.manager, command: plan.command, dir: plan.dir, ...(this.installProc ? { running: true } : {}) };
+  }
+
   info(): SessionInfo {
+    const install = this.installInfo();
     return {
       id: this.id,
       cwd: this.cwd,
       workspace: { ...this.workspace },
+      ...(install ? { install } : {}),
       engine: this.engine,
       status: this.status,
       usage: this.usage,
@@ -369,6 +392,7 @@ export class Session {
       this.writer = null;
       this.log.info("انتهت الجلسة");
     }
+    this.installProc?.stop();
     this.adapter.close();
     this.cancelAll("انتهت الجلسة.");
   }
@@ -429,8 +453,8 @@ export class Session {
     }
   }
 
-  /** «تراجع»: يرجّع ملفات البطاقة لحالة ما قبل الأمر، داخل مجلد الجلسة فقط (النسخة، أو المجلد الأصلي في العمل المباشر) */
-  async undoShell(id: string) {
+  /** لقطات بطاقة الأمر (من الذاكرة أو من السجل بعد إعادة التشغيل)؛ يرمي لو التراجع غير ممكن */
+  private undoTrees(id: string): { before: string; after: string } {
     const blocked = this.unusable;
     if (blocked) throw new Error(blocked);
     let trees = this.shellTrees.get(id);
@@ -444,17 +468,85 @@ export class Session {
     }
     if (!trees) throw new Error("ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.");
     if (done) throw new Error("تم التراجع عن هذا الأمر من قبل.");
+    return trees;
+  }
+
+  /**
+   * ملفات البطاقة، واللي منها تغيّر بعد الأمر (الوكيل أو المستخدم عدّلها): نأخذ لقطة الحين ونقارنها بلقطة «بعد الأمر».
+   * التراجع يرجّع الملف لحالة «قبل الأمر»، فأي تعديل جديد عليه بيضيع؛ لهذا يُعرض للمستخدم قبل التراجع.
+   */
+  private async undoState(id: string): Promise<{ trees: { before: string; after: string }; loc: RepoLocation; preview: UndoPreview }> {
+    const trees = this.undoTrees(id);
     const loc = await this.repoLocation();
     if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
+    let drift: Set<string>;
+    let card: Awaited<ReturnType<typeof diffTrees>>;
+    try {
+      card = await diffTrees(loc, trees.before, trees.after);
+      const now = await takeSnapshot(this.cwd, 30_000);
+      drift = new Set((await diffTrees(loc, trees.after, now)).map((c) => c.repoPath));
+    } catch (err) {
+      // ما نتراجع بدون ما نتأكد إن ملفاتك ما تتمسح
+      throw new Error(`تعذّر التحقق من حالة الملفات قبل التراجع: ${(err as Error).message}`);
+    }
+    return { trees, loc, preview: { files: card.map((c) => c.path), changed: card.filter((c) => drift.has(c.repoPath)).map((c) => c.path) } };
+  }
+
+  /** يجهّز تأكيد «تراجع» للواجهة بدون ما يغيّر شي */
+  async undoPreview(id: string): Promise<UndoPreview> {
+    return (await this.undoState(id)).preview;
+  }
+
+  /**
+   * «تراجع»: يرجّع ملفات البطاقة لحالة ما قبل الأمر، داخل مجلد الجلسة فقط (النسخة، أو المجلد الأصلي في العمل المباشر).
+   * acknowledged = الملفات اللي تغيّرت بعد الأمر وشافها المستخدم في التأكيد؛ لو فيه ملف تغيّر وما هو فيها
+   * ما نتراجع ونرجع التأكيد الجديد (null = تم التراجع، أو فشل ونُشر السبب).
+   */
+  async undoShell(id: string, acknowledged: string[] = []): Promise<UndoPreview | null> {
+    const { trees, loc, preview } = await this.undoState(id);
+    if (preview.changed.some((p) => !acknowledged.includes(p))) return preview;
     try {
       const n = await restoreChanges(loc, trees.before, trees.after);
       this.undone.add(id);
-      this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n } });
+      this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n, changedAfter: preview.changed.length } });
       this.publish({ type: "shell-undone", sessionId: this.id, id, ok: true, message: `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالة ما قبل الأمر.` });
     } catch (err) {
       this.log.warn("تعذّر التراجع عن تغييرات أمر shell", { err });
       this.publish({ type: "shell-undone", sessionId: this.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
     }
+    return null;
+  }
+
+  // ---------------------------------------------------------------- تثبيت الحزم
+
+  /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
+  async installPackages(): Promise<void> {
+    if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+    this.guardWorkspaceOp();
+    const plan = this.workspace.worktreePath ? detectInstall(this.workspace.worktreePath, this.cwd) : null;
+    if (!plan) throw new Error("ما لقيت ملف lock في النسخة (pnpm-lock.yaml أو package-lock.json أو yarn.lock أو bun.lockb).");
+    this.log.info("بدأ تثبيت الحزم بطلب المستخدم", { data: { command: plan.command, dir: plan.dir } });
+    const started = Date.now();
+    const proc = runProcess(plan.manager, plan.args, plan.absDir);
+    this.installProc = proc;
+    this.emitLive({ type: "session", session: this.info() });
+    const r = await proc.done;
+    this.installProc = null;
+    const ok = r.kind === "done" && r.code === 0;
+    const message =
+      ok ? "اكتمل التثبيت بنجاح."
+      : r.kind === "timeout" ? "تجاوز التثبيت المهلة (10 دقائق) فأوقفته."
+      : r.kind === "stopped" ? "أُوقف التثبيت."
+      : r.kind === "done" ? `فشل التثبيت (الكود ${r.code}).`
+      : (r.message ?? "تعذّر تشغيل التثبيت.");
+    this.log[ok ? "info" : "warn"]("انتهى تثبيت الحزم", { data: { command: plan.command, result: r.kind, code: r.code, ms: Date.now() - started } });
+    this.publish({ type: "install-result", sessionId: this.id, command: plan.command, ok, ...(r.code !== undefined ? { code: r.code } : {}), output: r.output, message });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** يوقف التثبيت الشغّال (العملية وأبناءها) */
+  stopInstall() {
+    this.installProc?.stop();
   }
 
   // ---------------------------------------------------------------- نسخة الجلسة
@@ -470,6 +562,7 @@ export class Session {
   private guardWorkspaceOp() {
     if (this.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
     if (this.workspaceBusy) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
     if (!this.hasActiveWorktree) throw new Error(this.unusable ?? "الجلسة ما لها نسخة مستقلة.");
   }
 

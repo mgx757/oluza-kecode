@@ -10,10 +10,11 @@ import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem 
 import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
+import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
-import { createWorktree, inspectFolder } from "./workspace.js";
+import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -215,6 +216,25 @@ export async function startServer({
       return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
     }
 
+    if (cmd.type === "set-project-config") {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      const loc = await locateRepo(dir).catch(() => null);
+      if (!loc) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
+      let error: string | undefined;
+      try {
+        writeProjectConfig(loc.top, cmd.copyFiles);
+      } catch (err) {
+        // النمط المرفوض (.. أو مسار مطلق...) يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
+        if (!(err instanceof ProjectConfigError)) throw err;
+        error = err.message;
+        log.warn("رُفض إعداد المشروع", { data: { reason: err.message } });
+      }
+      const info = await inspectFolder(dir, await currentGitProblem());
+      if (error && info.copy) info.copy.error = error;
+      return reply({ type: "folder-info", info });
+    }
+
     if (cmd.type === "start-session") {
       const engine = cmd.engine ?? "claude-code";
       // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
@@ -239,16 +259,24 @@ export async function startServer({
       const id = randomUUID();
       let cwd = dir;
       let workspace: WorkspaceInfo;
+      let notice: string | undefined;
       if (isolation === "worktree") {
+        // وافق المستخدم في نافذة البدء على نسخ ملفات (مثل .env) وهذا المشروع ما له إعداد: نحفظها كإعداد قبل إنشاء النسخة.
+        // الأنماط المرفوضة ترمي هنا قبل ما تنشأ أي نسخة. مشروع له إعداد قبل ما نغيّره من هنا (التعديل من set-project-config)
+        if (Array.isArray(cmd.copyFiles) && cmd.copyFiles.length) {
+          const loc = await locateRepo(dir);
+          if (loc && !readProjectConfig(loc.top)) writeProjectConfig(loc.top, cmd.copyFiles);
+        }
         const created = await createWorktree(dir, id.slice(0, 8));
         cwd = created.cwd;
         workspace = created.workspace;
+        notice = describeCopy(created.copy) ?? undefined;
         log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
       } else {
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, broadcast, engine, adapter, { store, id, workspace });
+      const s = new Session(cwd, broadcast, engine, adapter, { store, id, workspace, notice });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -280,15 +308,28 @@ export async function startServer({
           const r = await s.merge(String(cmd.message ?? ""));
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
         } catch (err) {
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message });
+          // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها
+          const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
+          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
         }
       case "discard-workspace": {
         const r = await s.discard(cmd.confirmFiles);
         if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "discard", files: r.needConfirm });
         return reply({ type: "workspace-result", sessionId: s.id, action: "discard", ok: true, message: r.message });
       }
-      case "undo-shell":
-        return s.undoShell(String(cmd.id ?? ""));
+      case "undo-shell": {
+        const id = String(cmd.id ?? "");
+        // بدون acknowledged: نجهّز التأكيد فقط (فيه الملفات اللي تغيّرت بعد الأمر)؛ معها: نتراجع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
+        const ack = Array.isArray(cmd.acknowledged) ? cmd.acknowledged.filter((x): x is string => typeof x === "string") : undefined;
+        const preview = ack === undefined ? await s.undoPreview(id) : await s.undoShell(id, ack);
+        if (preview) reply({ type: "shell-undo-confirm", sessionId: s.id, id, ...preview });
+        return;
+      }
+      case "install-packages":
+        // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
+        return s.installPackages();
+      case "stop-install":
+        return s.stopInstall();
       case "delete-session":
         // نسخة الجلسة لسا موجودة: لازم المستخدم يختار تبقى أو تنحذف (والحذف بنفس تأكيد «حذف النسخة»)
         if (s.hasActiveWorktree) {

@@ -13,7 +13,7 @@ import { logsDir } from "./datadir.js";
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
-export type LogSource = "server" | "ws" | "session" | "store" | "check" | "ui" | `engine:${string}`;
+export type LogSource = "server" | "ws" | "session" | "store" | "check" | "project" | "ui" | `engine:${string}`;
 
 const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 export const isLogLevel = (s: unknown): s is LogLevel => typeof s === "string" && s in LEVELS;

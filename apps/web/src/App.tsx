@@ -7,7 +7,7 @@ import { IconFolder } from "./icons";
 import { COST_SUBSCRIPTION, costLabel, totalCost, usd } from "./cost";
 import { RichText } from "./RichText";
 import { useServer, type ChangesInfo, type Decision, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
-import { ChangesPanel, DeleteDialog, MergeDialog, ShellCard, StartDialog } from "./Workspace";
+import { ChangesPanel, DeleteDialog, InstallCard, MergeDialog, ShellCard, StartDialog, UndoDialog } from "./Workspace";
 
 const STATUS_LABEL: Record<SessionInfo["status"], string> = {
   idle: "جاهز",
@@ -35,7 +35,7 @@ type Send = ReturnType<typeof useServer>["send"];
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, send, loadHistory, deleteSession } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, send, loadHistory, deleteSession } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
@@ -186,9 +186,22 @@ export function App() {
           info={folderInfo}
           git={engines?.git}
           onClose={() => setStarting(null)}
-          onStart={(isolation) => {
-            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation });
+          onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
+          onStart={(isolation, copyFiles) => {
+            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}) });
             setStarting(null);
+          }}
+        />
+      )}
+
+      {undoConfirm && (
+        <UndoDialog
+          confirm={undoConfirm}
+          onClose={server.clearUndoConfirm}
+          onConfirm={() => {
+            // الخادم يتأكد مرة ثانية: لو تغيّر ملف جديد بعد هذا التأكيد يرجّع تأكيداً جديداً بدل ما يتراجع
+            send({ type: "undo-shell", sessionId: undoConfirm.sessionId, id: undoConfirm.id, acknowledged: undoConfirm.changed });
+            server.clearUndoConfirm();
           }}
         />
       )}
@@ -299,6 +312,25 @@ export function SessionView(props: {
         </div>
         <div className="session-header-end">
           <UsageBar usage={session.usage} engine={session.engine} />
+          {worktree && session.install && (
+            <div className="install-box">
+              <bdi dir="ltr" className="install-cmd" title="الأمر اللي بينشغّل داخل النسخة">
+                {session.install.command}
+              </bdi>
+              {session.install.running ? (
+                <>
+                  <span className="ws-muted">جاري التثبيت…</span>
+                  <button className="ghost small" onClick={() => send({ type: "stop-install", sessionId: session.id })}>
+                    إيقاف
+                  </button>
+                </>
+              ) : (
+                <button className="ghost small" disabled={busy} title={busy ? "أوقف الجلسة أولاً" : "يشغّل الأمر داخل نسخة الجلسة (يشغّل سكربتات الحزم مثل postinstall)"} onClick={() => send({ type: "install-packages", sessionId: session.id })}>
+                  تثبيت الحزم
+                </button>
+              )}
+            </div>
+          )}
           {worktree && (
             <>
               <button className={`ghost small ${showChanges ? "on" : ""}`} onClick={() => setShowChanges((v) => !v)}>
@@ -306,8 +338,8 @@ export function SessionView(props: {
               </button>
               <button
                 className="approve small"
-                disabled={busy}
-                title={busy ? "أوقف الجلسة أولاً" : "commit في النسخة ثم دمج في الفرع الأصلي"}
+                disabled={busy || !!session.install?.running}
+                title={busy ? "أوقف الجلسة أولاً" : session.install?.running ? "تثبيت الحزم شغّال" : "commit في النسخة ثم دمج في الفرع الأصلي"}
                 onClick={() => {
                   requestChanges();
                   setMerging(true);
@@ -317,8 +349,8 @@ export function SessionView(props: {
               </button>
               <button
                 className="ghost small delete-session"
-                disabled={busy}
-                title={busy ? "أوقف الجلسة أولاً" : "حذف النسخة وفرعها"}
+                disabled={busy || !!session.install?.running}
+                title={busy ? "أوقف الجلسة أولاً" : session.install?.running ? "تثبيت الحزم شغّال" : "حذف النسخة وفرعها"}
                 onClick={() => {
                   if (window.confirm(`حذف نسخة الجلسة (المجلد والفرع ${ws.branch})؟ المجلد الأصلي ما يتأثر.`)) send({ type: "discard-workspace", sessionId: session.id });
                 }}
@@ -464,6 +496,8 @@ export function FeedEntry({ item, sessionId, engine = "claude-code", send }: { i
         </ApprovalCard>
       );
     }
+    case "install":
+      return <InstallCard item={item} />;
     case "shell":
       return <ShellCard item={item} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
     case "request":

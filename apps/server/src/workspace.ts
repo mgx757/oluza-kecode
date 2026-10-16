@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ChangedFile, FolderInfo, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
+import { copyConfiguredFiles, copyInfo, type CopyResult } from "./projects.js";
 import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation } from "./snapshot.js";
 
 /**
@@ -10,7 +11,7 @@ import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation
  *   المكان: <مجلد البيانات>/worktrees/<معرّف قصير>/<اسم المستودع>  (خارج المشروع، فما تشوفها أدواته ولا وكلاؤه)
  *   الفرع:  kecode/<معرّف قصير>  من HEAD الحالي للمجلد الأصلي
  *
- * على المجلد الأصلي ما نشغّل إلا أوامر قراءة، وwortree add/remove، وmerge بشروطه (المجلد نظيف وعلى نفس الفرع)،
+ * على المجلد الأصلي ما نشغّل إلا أوامر قراءة، وwortree add/remove، وmerge بشروطه (ما فيه تعديلات على ملفات متتبَّعة وعلى نفس الفرع)،
  * وmerge --abort لو صار تعارض. ما في reset ولا clean ولا checkout ولا push ولا أي force.
  */
 
@@ -27,6 +28,52 @@ async function dirtyCount(dir: string): Promise<number> {
   // في -z: سطر الإعادة تسمية يتبعه المسار القديم كعنصر مستقل؛ نعد الأسطر اللي تبدأ برمز حالة
   return splitZ(out.stdout).filter((l) => /^[ MADRCTU?!]{2} /.test(l)).length;
 }
+
+/** مسارات الملفات المتتبَّعة اللي فيها تعديل أو staged (غير المتتبَّعة ما تُحسب) */
+async function trackedChanges(dir: string): Promise<string[]> {
+  const out = await git(["status", "--porcelain=v1", "-z", "--untracked-files=no", "--ignore-submodules=none"], { cwd: dir, timeoutMs: 60_000 });
+  const parts = splitZ(out.stdout);
+  const paths: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const m = /^([ MADRCTU?!]{2}) (.*)$/s.exec(parts[i]);
+    if (!m) continue;
+    paths.push(m[2]);
+    // إعادة التسمية والنسخ: المسار القديم يجي بعدها كعنصر مستقل
+    if (/[RC]/.test(m[1])) i++;
+  }
+  return paths;
+}
+
+/** حالة المجلد الكاملة (مع غير المتتبَّع) للمقارنة قبل الدمج وبعده */
+async function fullStatus(dir: string): Promise<string> {
+  return (await git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=none"], { cwd: dir, timeoutMs: 60_000 })).stdout.toString("utf8");
+}
+
+/** أسماء الملفات غير المتتبَّعة اللي git رفض الدمج عشانها، من مخرجات الخطأ (بيئة C فالنص ثابت) */
+export function parseOverwriteList(stderr: string): string[] {
+  const lines = stderr.split(/\r?\n/);
+  const start = lines.findIndex((l) => /untracked working tree files? would be overwritten by merge/i.test(l));
+  if (start < 0) return [];
+  const names: string[] = [];
+  for (const l of lines.slice(start + 1)) {
+    if (!l.startsWith("\t")) break;
+    names.push(l.slice(1));
+  }
+  return names;
+}
+
+/**
+ * الملفات غير المتتبَّعة في المجلد الأصلي اللي الفرع بيكتب فوقها (يضيف ملفاً بنفس المسار).
+ * حساب مسبق بدون لمس شي؛ المرجع الأخير رفض git نفسه (parseOverwriteList).
+ */
+async function overwriteCandidates(top: string, baseBranch: string, branch: string): Promise<string[]> {
+  const added = splitZ((await git(["diff", "--name-only", "-z", "--diff-filter=A", `refs/heads/${baseBranch}...refs/heads/${branch}`], { cwd: top, allowFail: true, timeoutMs: 60_000 })).stdout);
+  if (!added.length) return [];
+  const untracked = new Set(splitZ((await git(["ls-files", "-z", "-o", "--exclude-standard"], { cwd: top, allowFail: true, timeoutMs: 60_000 })).stdout));
+  return added.filter((f) => untracked.has(f));
+}
+
+const listLines = (names: string[]) => names.slice(0, 10).map((n) => `• ${n}`).join("\n") + (names.length > 10 ? `\n… و${names.length - 10} غيرها` : "");
 
 /** الفرع الحالي، أو null لو HEAD منفصل */
 async function currentBranch(dir: string): Promise<string | null> {
@@ -51,7 +98,7 @@ export async function inspectFolder(dir: string, gitProblem?: string): Promise<F
   }
   if (!loc) return { path: dir, git: false, reason: "المجلد مو مستودع git." };
   if (!(await headCommit(dir))) return { path: dir, git: false, reason: "المستودع ما فيه أي commit بعد، فما نقدر ننشئ نسخة منه." };
-  return { path: dir, git: true, branch: await currentBranch(dir), dirtyFiles: await dirtyCount(loc.top) };
+  return { path: dir, git: true, branch: await currentBranch(dir), dirtyFiles: await dirtyCount(loc.top), copy: await copyInfo(loc.top) };
 }
 
 /** اسم مجلد آمن من اسم المستودع (يظهر للمحرّك كاسم المشروع) */
@@ -64,7 +111,7 @@ const safeName = (top: string) => {
  * ينشئ نسخة للجلسة. shortId = 8 حروف hex. يرجع معلومات النسخة ومجلد الجلسة داخلها
  * (لو المستخدم اختار مجلداً فرعياً في المستودع، الجلسة تشتغل في نفس المجلد الفرعي داخل النسخة).
  */
-export async function createWorktree(dir: string, shortId: string): Promise<{ workspace: WorkspaceInfo; cwd: string }> {
+export async function createWorktree(dir: string, shortId: string): Promise<{ workspace: WorkspaceInfo; cwd: string; copy: CopyResult }> {
   const loc = await locateRepo(dir);
   if (!loc) throw new WorkspaceError("المجلد مو مستودع git.");
   const base = await headCommit(dir);
@@ -77,7 +124,10 @@ export async function createWorktree(dir: string, shortId: string): Promise<{ wo
   if (exists.code === 0) throw new WorkspaceError(`الفرع ${branch} موجود من قبل؛ جرّب مرة ثانية.`);
   const baseBranch = await currentBranch(dir);
   await git(["worktree", "add", "-b", branch, "--", worktreePath, base], { cwd: loc.top, timeoutMs: LONG_MS });
+  // ملفات المشروع المتجاهلة اللي طلبها المستخدم (مثل .env): ما تجي مع الـ commit فننسخها من الأصل
+  const copy = await copyConfiguredFiles(loc.top, worktreePath);
   return {
+    copy,
     workspace: { mode: "worktree", originalDir: dir, git: true, worktreePath, branch, baseCommit: base, baseBranch, state: "active" },
     // resolve يشيل الشرطة الأخيرة من البادئة (sub/)
     cwd: path.resolve(worktreePath, loc.prefix || "."),
@@ -124,11 +174,22 @@ export async function unmergedCount(ws: WorkspaceInfo): Promise<number> {
 
 /**
  * «حفظ ودمج». بالترتيب، ونوقف عند أول شرط ما تحقق بدون ما نغيّر المجلد الأصلي:
- *   1. المجلد الأصلي على نفس الفرع اللي بدأت منه الجلسة، ونظيف (بدون تعديلات ولا ملفات غير متتبَّعة)
+ *   1. المجلد الأصلي على نفس الفرع اللي بدأت منه الجلسة، وبدون تعديلات على ملفات متتبَّعة (ولا staged)؛
+ *      الملفات غير المتتبَّعة ما توقف الدمج، إلا لو الدمج بيكتب فوق واحد منها (نرفض ونعرض أسماءها)
  *   2. commit في النسخة لكل التغييرات (لو فيه) برسالة المستخدم
- *   3. merge في المجلد الأصلي؛ لو فشل وفيه دمج معلّق: merge --abort ونتأكد إن HEAD والملفات رجعت زي ما كانت
+ *   3. merge في المجلد الأصلي؛ لو فشل وفيه دمج معلّق: merge --abort ونتأكد إن HEAD وحالة الملفات رجعت زي ما كانت
  * حذف النسخة بعد النجاح خطوة منفصلة (removeMergedWorktree) بعد ما يتوقف المحرّك.
  */
+/** الدمج انرفض قبل ما يغيّر شي؛ files = أسماء الملفات اللي منعته (للعرض) */
+export class MergeRefused extends WorkspaceError {
+  constructor(
+    message: string,
+    readonly files: string[] = [],
+  ) {
+    super(message);
+  }
+}
+
 export async function mergeWorktree(ws: WorkspaceInfo, message: string): Promise<{ merged: boolean; message: string; commits: number }> {
   const { worktreePath, branch, originalDir } = checked(ws);
   const msg = message.replace(/\r\n/g, "\n").trim();
@@ -143,8 +204,15 @@ export async function mergeWorktree(ws: WorkspaceInfo, message: string): Promise
   if (now !== baseBranch) {
     throw new WorkspaceError(`المجلد الأصلي الحين على ${now ? `الفرع ${now}` : "HEAD منفصل"}، والجلسة بدأت من ${baseBranch}. ارجع للفرع ${baseBranch} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.`);
   }
-  const dirty = await dirtyCount(top);
-  if (dirty) throw new WorkspaceError(`المجلد الأصلي فيه ${dirty} ${dirty === 1 ? "ملف معدّل أو غير محفوظ" : "ملفات معدّلة أو غير محفوظة"}. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا والمجلد نظيف.`);
+  // الملفات غير المتتبَّعة ما توقف الدمج (git نفسه يرفض لو بيكتب فوق واحد منها)؛ المعدّلة والـ staged توقفه
+  const tracked = await trackedChanges(top);
+  if (tracked.length) {
+    throw new MergeRefused(
+      `المجلد الأصلي فيه ${tracked.length} ${tracked.length === 1 ? "ملف متتبَّع معدّل أو staged" : "ملفات متتبَّعة معدّلة أو staged"}. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).
+${listLines(tracked)}`,
+      tracked,
+    );
+  }
 
   // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)
   await git(["add", "-A"], { cwd: worktreePath, timeoutMs: LONG_MS });
@@ -155,15 +223,26 @@ export async function mergeWorktree(ws: WorkspaceInfo, message: string): Promise
   const commits = Number(await gitText(["rev-list", "--count", `refs/heads/${baseBranch}..refs/heads/${branch}`], { cwd: top, timeoutMs: 60_000 }));
   if (!commits) return { merged: false, commits: 0, message: "ما فيه تغييرات للدمج: النسخة مطابقة للفرع الأصلي." };
 
+  // غير المتتبَّع اللي بيندهس: نكتشفه قبل الدمج، فالمجلد الأصلي ما يتلمس أصلاً
+  const clobber = await overwriteCandidates(top, baseBranch, branch);
+  if (clobber.length) throw overwriteRefused(clobber, branch);
+
   const before = await headCommit(top);
-  const merge = await git(["merge", "--no-edit", `refs/heads/${branch}`], { cwd: top, allowFail: true, timeoutMs: LONG_MS });
+  const statusBefore = await fullStatus(top);
+  // LC_ALL=C: نص أخطاء git ثابت فنقدر نقرأ أسماء الملفات منه؛ quotepath=false: أسماء غير ASCII تطلع كما هي
+  const merge = await git(["-c", "core.quotepath=false", "merge", "--no-edit", `refs/heads/${branch}`], { cwd: top, env: { LC_ALL: "C", LANGUAGE: "C" }, allowFail: true, timeoutMs: LONG_MS });
   if (merge.code !== 0) {
     const conflicted = splitZ((await git(["diff", "--name-only", "-z", "--diff-filter=U"], { cwd: top, allowFail: true, timeoutMs: 60_000 })).stdout);
     const pending = await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd: top, allowFail: true, timeoutMs: 10_000 });
     if (pending.code === 0) await git(["merge", "--abort"], { cwd: top, timeoutMs: LONG_MS });
     const after = await headCommit(top);
-    const clean = (await dirtyCount(top)) === 0;
-    const restored = after === before && clean;
+    // «زي ما كان» = نفس HEAD ونفس حالة الملفات (بما فيها غير المتتبَّعة اللي كانت موجودة قبل الدمج)
+    const restored = after === before && (await fullStatus(top)) === statusBefore;
+    const refused = parseOverwriteList(merge.stderr);
+    if (refused.length) {
+      if (!restored) throw new WorkspaceError(`رفض git الدمج لأنه بيكتب فوق ${refused.length} ملف غير متتبَّع، لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.\n${listLines(refused)}`);
+      throw overwriteRefused(refused, branch);
+    }
     const list = conflicted.slice(0, 10).join("، ");
     const why = conflicted.length ? `فيه تعارض في ${conflicted.length} ${conflicted.length === 1 ? "ملف" : "ملفات"}: ${list}` : `رفض git الدمج: ${merge.stderr.trim().split(/\r?\n/).slice(0, 3).join(" / ")}`;
     throw new WorkspaceError(
@@ -174,6 +253,13 @@ export async function mergeWorktree(ws: WorkspaceInfo, message: string): Promise
   }
 
   return { merged: true, commits, message: `حُفظت التغييرات ودُمجت في الفرع ${baseBranch} (${commits} commit).` };
+}
+
+function overwriteRefused(files: string[], branch: string): MergeRefused {
+  return new MergeRefused(
+    `ما تم الدمج: الدمج بيكتب فوق ${files.length === 1 ? "ملف غير متتبَّع عندك" : "ملفات غير متتبَّعة عندك"} في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل ${files.length === 1 ? "هذا الملف" : "هذي الملفات"} أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع ${branch} والنسخة باقية).\n${listLines(files)}`,
+    files,
+  );
 }
 
 /**

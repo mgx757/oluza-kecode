@@ -17,6 +17,7 @@ export interface ChangesInfo {
 
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
+export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -44,6 +45,8 @@ export type FeedItem =
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
+  /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
+  | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   | { kind: "turn"; key: string; costUsd?: number }
   | { kind: "error"; key: string; text: string }
   | { kind: "notice"; key: string; text: string };
@@ -120,6 +123,8 @@ export function reducer(state: State, action: Action): State {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) => (it.kind === "shell" && it.key === `shell-${e.id}` ? { ...it, undo: { ok: e.ok, message: e.message } } : it));
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
     }
+    case "install-result":
+      return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         (it.kind === "edit" || it.kind === "request") && it.key === e.id
@@ -157,6 +162,7 @@ export function reducer(state: State, action: Action): State {
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
+    case "shell-undo-confirm":
       return state;
   }
 }
@@ -174,6 +180,8 @@ export function useServer() {
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
   /** آخر نتيجة «حفظ ودمج» أو «حذف النسخة» */
   const [result, setResult] = useState<WorkspaceResult | null>(null);
+  /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
+  const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
@@ -221,6 +229,7 @@ export function useServer() {
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
+        if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "sync") requested.current.clear();
         dispatch({ type: "event", event });
       };
@@ -278,6 +287,8 @@ export function useServer() {
     clearConfirm: () => setConfirm(null),
     result,
     clearResult: () => setResult(null),
+    undoConfirm,
+    clearUndoConfirm: () => setUndoConfirm(null),
     send,
     loadHistory,
     deleteSession,

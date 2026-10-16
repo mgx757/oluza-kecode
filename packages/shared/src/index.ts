@@ -175,6 +175,39 @@ export interface FolderInfo {
   branch?: string | null;
   /** عدد الملفات المعدّلة أو غير المتتبَّعة في المستودع (ما تنتقل لنسخة الجلسة) */
   dirtyFiles?: number;
+  /** إعداد «ملفات تنسخ للنسخة» لهذا المشروع (فقط لو git وفيه commit) */
+  copy?: CopyInfo;
+}
+
+/** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
+export interface CopyInfo {
+  /** للمشروع إعداد محفوظ (حتى لو قائمته فاضية) */
+  configured: boolean;
+  /** الأنماط المحفوظة (نسبة لجذر المستودع) */
+  patterns: string[];
+  /** الملفات الموجودة الحين اللي تطابق الأنماط وبتنتقل للنسخة */
+  files: string[];
+  /** ملفات .env* موجودة وما لها إعداد: اقتراح للمستخدم (يظهر فقط لو configured = false) */
+  suggested: string[];
+  /** سبب رفض آخر حفظ للأنماط */
+  error?: string;
+}
+
+/** أقصى عدد أنماط في إعداد المشروع */
+export const MAX_COPY_PATTERNS = 50;
+
+/** مدير الحزم اللي يحدده ملف lock في النسخة */
+export type PackageManager = "pnpm" | "npm" | "yarn" | "bun";
+
+/** تثبيت الحزم في نسخة الجلسة: يظهر زره لو فيها ملف lock؛ ما ينشغّل إلا بضغطة المستخدم */
+export interface InstallInfo {
+  manager: PackageManager;
+  /** الأمر اللي بينشغّل بالضبط (يظهر للمستخدم قبل الضغط) */
+  command: string;
+  /** مجلد التثبيت نسبةً لجذر النسخة ("." = الجذر) */
+  dir: string;
+  /** التثبيت شغّال الحين */
+  running?: boolean;
 }
 
 export interface SessionInfo {
@@ -182,6 +215,8 @@ export interface SessionInfo {
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
   workspace: WorkspaceInfo;
+  /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
+  install?: InstallInfo;
   engine: Engine;
   status: SessionStatus;
   usage: UsageTotals;
@@ -225,6 +260,13 @@ export type ServerEvent =
     }
   /** نتيجة زر التراجع عن تغييرات أمر shell */
   | { type: "shell-undone"; sessionId: string; id: string; ok: boolean; message?: string }
+  /**
+   * تأكيد التراجع (للطالب فقط): files = كل ملفات البطاقة، وchanged = اللي تغيّرت بعد الأمر (الوكيل أو المستخدم عدّلها)
+   * والتراجع بيمسح تغييراتها الجديدة. الواجهة تعيد undo-shell مع acknowledged = changed بعد موافقة المستخدم.
+   */
+  | { type: "shell-undo-confirm"; sessionId: string; id: string; files: string[]; changed: string[] }
+  /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
+  | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
   /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
@@ -254,12 +296,21 @@ export type ServerEvent =
    */
   | { type: "workspace-confirm"; sessionId: string; action: "discard" | "delete"; files: number }
   /** نتيجة «حفظ ودمج» أو «حذف النسخة» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge" | "discard"; ok: boolean; message: string };
+  | { type: "workspace-result"; sessionId: string; action: "merge" | "discard"; ok: boolean; message: string; files?: string[] };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
-  /** isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation }
+  /**
+   * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
+   * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
+   */
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[] }
+  /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
+  | { type: "set-project-config"; path: string; copyFiles: string[] }
+  /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
+  | { type: "install-packages"; sessionId: string }
+  /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
+  | { type: "stop-install"; sessionId: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -268,8 +319,12 @@ export type ClientCommand =
   | { type: "merge-workspace"; sessionId: string; message: string }
   /** «حذف النسخة»؛ confirmFiles = عدد الملفات غير المدموجة اللي أكّدها المستخدم (بعد workspace-confirm) */
   | { type: "discard-workspace"; sessionId: string; confirmFiles?: number }
-  /** يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes)؛ الواجهة تأخذ التأكيد قبل الإرسال */
-  | { type: "undo-shell"; sessionId: string; id: string }
+  /**
+   * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
+   * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.
+   * مع acknowledged (الملفات اللي شافها المستخدم في التأكيد): يتراجع، ولو تغيّر ملف ثاني من بعدها يرد تأكيد جديد.
+   */
+  | { type: "undo-shell"; sessionId: string; id: string; acknowledged?: string[] }
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[] }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
@@ -291,7 +346,7 @@ export type ClientCommand =
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "shell-changes" | "shell-undone" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -302,6 +357,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "tool-request",
   "shell-changes",
   "shell-undone",
+  "install-result",
   "approval-resolved",
   "turn-done",
   "error",

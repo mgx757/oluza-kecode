@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ENGINES, type ChangedFile, type Engine, type FolderInfo, type GitStatus, type Isolation, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ChangedFile, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type SessionInfo } from "@kecode/shared";
 import { DiffView } from "./DiffView";
 import { IconClose } from "./icons";
-import type { ChangesInfo, FeedItem } from "./useServer";
+import type { ChangesInfo, FeedItem, UndoConfirm } from "./useServer";
 
 const num = (n: number) => n.toLocaleString("en-US");
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -32,14 +32,122 @@ function Modal(props: { title: string; onClose: () => void; children: React.Reac
   );
 }
 
+/** «ملفات تنسخ للنسخة»: اقتراح لمشروع بدون إعداد، أو الملفات المضبوطة مع رابط تعديل */
+function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: boolean) => void; onSave: (patterns: string[]) => void }) {
+  const { copy } = props;
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [draft, setDraft] = useState(copy.patterns.join("\n"));
+  // رد الخادم بعد الحفظ: نقفل المحرّر لو انقبلت الأنماط، ونخليه مفتوح مع السبب لو انرفضت
+  useEffect(() => {
+    if (!saving) {
+      if (!editing) setDraft(copy.patterns.join("\n"));
+      return;
+    }
+    setSaving(false);
+    setEditing(!!copy.error);
+  }, [copy]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const editor = editing ? (
+    <div className="copy-editor">
+      <label className="ws-label" htmlFor="copy-patterns">
+        الأنماط (نمط في كل سطر، نسبةً لجذر المشروع)
+      </label>
+      <textarea id="copy-patterns" className="ws-textarea" dir="ltr" rows={4} value={draft} placeholder={".env\n.env.local\n**/.env"} onChange={(e) => setDraft(e.target.value)} />
+      <small className="ws-muted">
+        * أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات Kecode، مو داخل مشروعك.
+      </small>
+      {copy.error && <p className="form-error">{copy.error}</p>}
+      <div className="modal-actions">
+        <button className="ghost small" onClick={() => { setEditing(false); setDraft(copy.patterns.join("\n")); }}>
+          إلغاء
+        </button>
+        <button
+          className="primary small"
+          disabled={saving}
+          onClick={() => {
+            setSaving(true);
+            props.onSave(draft.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+          }}
+        >
+          {saving ? "جاري الحفظ…" : "حفظ"}
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  if (copy.configured) {
+    return (
+      <div className="copy-box">
+        <strong>ملفات تنسخ للنسخة</strong>
+        {copy.files.length ? (
+          <ul className="copy-list" dir="ltr">
+            {copy.files.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+        ) : (
+          <small className="ws-muted">{copy.patterns.length ? "ما لقيت ملفات تطابق الأنماط الحين." : "ما فيه ملفات مضبوطة للنسخ."}</small>
+        )}
+        {!editing && (
+          <button className="link-btn" onClick={() => setEditing(true)}>
+            تعديل الإعداد
+          </button>
+        )}
+        {editor}
+        {copy.error && !editing && <p className="form-error">{copy.error}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="copy-box">
+      {copy.suggested.length > 0 ? (
+        <>
+          <label className="copy-check">
+            <input type="checkbox" checked={props.copyNow} onChange={(e) => props.onCopyNow(e.target.checked)} />
+            <span>
+              <strong>انسخ هالملفات للنسخة؟</strong>
+              <small className="ws-muted">نسخة الجلسة تبدأ من آخر commit، فملفات مثل .env ما تنتقل معها وما يقدر الوكيل يشغّل المشروع بدونها.</small>
+            </span>
+          </label>
+          <ul className="copy-list" dir="ltr">
+            {copy.suggested.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <p className="ws-warn">هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات Kecode، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.</p>
+        </>
+      ) : (
+        <small className="ws-muted">ما لقيت ملفات .env* غير محفوظة في git لنسخها.</small>
+      )}
+      {!editing && (
+        <button className="link-btn" onClick={() => setEditing(true)}>
+          ضبط ملفات تنسخ للنسخة…
+        </button>
+      )}
+      {editor}
+    </div>
+  );
+}
+
 /** نافذة بدء الجلسة: المجلد والمحرّك، ونسخة مستقلة (الافتراضي) أو العمل مباشرة في المجلد */
-export function StartDialog(props: { dir: string; engine: Engine; info: FolderInfo | null; git?: GitStatus; onStart: (isolation: Isolation) => void; onClose: () => void }) {
+export function StartDialog(props: {
+  dir: string;
+  engine: Engine;
+  info: FolderInfo | null;
+  git?: GitStatus;
+  onStart: (isolation: Isolation, copyFiles?: string[]) => void;
+  onSaveCopy: (patterns: string[]) => void;
+  onClose: () => void;
+}) {
   const { info } = props;
   const [isolation, setIsolation] = useState<Isolation>("worktree");
+  /** وافق على نسخ الملفات المقترحة (افتراضياً لا: هذا نسخ أسرار) */
+  const [copyNow, setCopyNow] = useState(false);
   // المجلد مو git: العمل المباشر هو الخيار الوحيد
   useEffect(() => {
     if (info) setIsolation(info.git ? "worktree" : "direct");
-  }, [info]);
+  }, [info?.git]); // eslint-disable-line react-hooks/exhaustive-deps
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
   return (
     <Modal title="جلسة جديدة" onClose={props.onClose}>
@@ -83,6 +191,7 @@ export function StartDialog(props: { dir: string; engine: Engine; info: FolderIn
               </p>
             )}
             {info.git && !info.branch && isolation === "worktree" && <p className="ws-warn">المجلد على HEAD منفصل (بدون فرع)، فما راح يكون فيه «دمج» تلقائي؛ الفرع يبقى لك تدمجه بنفسك.</p>}
+            {info.git && isolation === "worktree" && info.copy && <CopySection copy={info.copy} copyNow={copyNow} onCopyNow={setCopyNow} onSave={props.onSaveCopy} />}
           </>
         )}
       </div>
@@ -92,7 +201,11 @@ export function StartDialog(props: { dir: string; engine: Engine; info: FolderIn
           <button className="ghost" onClick={props.onClose}>
             إلغاء
           </button>
-          <button className="primary" disabled={!info} onClick={() => props.onStart(isolation)}>
+          <button
+            className="primary"
+            disabled={!info}
+            onClick={() => props.onStart(isolation, isolation === "worktree" && copyNow && info?.copy && !info.copy.configured ? info.copy.suggested : undefined)}
+          >
             ابدأ الجلسة
           </button>
         </div>
@@ -171,7 +284,7 @@ export function MergeDialog(props: { session: SessionInfo; changes?: ChangesInfo
           بنسوي commit لكل تغييرات النسخة في الفرع <bdi dir="ltr">{ws.branch}</bdi>، ثم ندمجه في <bdi dir="ltr">{ws.baseBranch}</bdi> داخل المجلد الأصلي.
         </p>
         <p className="ws-muted">
-          الدمج ما يصير إلا والمجلد الأصلي نظيف وعلى نفس الفرع. لو صار تعارض نلغي الدمج والمجلد الأصلي يرجع زي ما كان. بعد الدمج تنحذف النسخة وتنتهي الجلسة.
+          الدمج ما يصير إلا والمجلد الأصلي على نفس الفرع وبدون تعديلات على ملفاتك المتتبَّعة (الملفات الجديدة غير المتتبَّعة ما تمنعه، إلا لو الدمج بيكتب فوق واحد منها: نرفض ونوريك أسماءها). لو صار تعارض نلغي الدمج والمجلد الأصلي يرجع زي ما كان. بعد الدمج تنحذف النسخة وتنتهي الجلسة.
         </p>
         {files ? <p>{files.length ? `${num(files.length)} ${filesWord(files.length)} تغيّرت.` : "ما فيه تغييرات غير محفوظة في النسخة."}</p> : <p className="ws-muted">جاري حساب التغييرات…</p>}
         <label className="ws-label" htmlFor="commit-msg">
@@ -279,17 +392,72 @@ export function ShellCard({ item, onUndo, disabled }: { item: Extract<FeedItem, 
         {item.undo && !item.undo.ok && <small className="error-text">{item.undo.message}</small>}
         {undone && item.undo?.message && <small className="ws-muted">{item.undo.message}</small>}
         {!undone && (
-          <button
-            className="reject small"
-            disabled={disabled}
-            onClick={() => {
-              if (window.confirm(`ترجيع ${num(item.files.length)} ${filesWord(item.files.length)} لحالتها قبل هذا الأمر؟ المعدّل والمحذوف يرجع، والجديد ينحذف. أي تعديل صار عليها بعد الأمر بيضيع.`)) onUndo();
-            }}
-          >
+          <button className="reject small" disabled={disabled} title="يفتح تأكيداً فيه الملفات اللي بترجع" onClick={onUndo}>
             تراجع
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** تأكيد التراجع عن أمر: كل الملفات، وتحذير على اللي تغيّرت بعد الأمر (التراجع بيمسح تغييراتها الجديدة) */
+export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void; onClose: () => void }) {
+  const { files, changed } = props.confirm;
+  const changedSet = new Set(changed);
+  return (
+    <Modal title="التراجع عن الأمر" onClose={props.onClose}>
+      <div className="ws-body">
+        <p>
+          ترجيع {num(files.length)} {filesWord(files.length)} لحالتها قبل هذا الأمر: المعدّل والمحذوف يرجع، والجديد ينحذف.
+        </p>
+        {changed.length > 0 && (
+          <p className="ws-warn">
+            انتبه: {num(changed.length)} {filesWord(changed.length)} من هذي <strong>تغيّرت بعد الأمر</strong> (الوكيل أو أنت عدّلتها)، والتراجع بيمسح التغييرات الجديدة.
+          </p>
+        )}
+        <ul className="undo-list">
+          {files.map((f) => (
+            <li key={f} className={changedSet.has(f) ? "changed" : ""}>
+              <bdi dir="ltr">{f}</bdi>
+              {changedSet.has(f) && <small className="ws-warn-text"> هذا الملف تغيّر بعد الأمر، والتراجع بيمسح التغييرات الجديدة</small>}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="modal-foot">
+        <span />
+        <div className="modal-actions">
+          <button className="ghost" onClick={props.onClose}>
+            إلغاء
+          </button>
+          <button className="reject" onClick={props.onConfirm}>
+            {changed.length ? "تراجع وامسح التغييرات الجديدة" : "تراجع"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** نتيجة «تثبيت الحزم»: النجاح أو الفشل، والمخرجات مقطوعة (آخر جزء) */
+export function InstallCard({ item }: { item: Extract<FeedItem, { kind: "install" }> }) {
+  return (
+    <div className={`card install-card ${item.ok ? "ok" : "bad"}`}>
+      <div className="card-head">
+        <div>
+          <strong>{item.ok ? "تم تثبيت الحزم" : "فشل تثبيت الحزم"}</strong>
+          <span className="card-sub" dir="ltr">{item.command}</span>
+        </div>
+        <span className={`badge ${item.ok ? "approved" : "rejected"}`}>{item.ok ? "نجاح" : "فشل"}</span>
+      </div>
+      {item.message && <div className="edit-truncated">{item.message}</div>}
+      {item.output && (
+        <details open={!item.ok}>
+          <summary className="ws-muted">المخرجات (آخر جزء)</summary>
+          <pre className="tool-input install-output" dir="ltr">{item.output}</pre>
+        </details>
+      )}
     </div>
   );
 }
