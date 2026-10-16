@@ -3,14 +3,17 @@ import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { randomUUID } from "node:crypto";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
-import { checkEngines as realCheckEngines } from "./engines/check.js";
+import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { Session } from "./session.js";
+import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -26,6 +29,8 @@ export interface ServerOptions {
   host: string;
   /** فاحص المحرّكات؛ يُستبدل في الاختبارات حتى لا تشتغل أدوات حقيقية */
   checkEngines?: () => Promise<EngineStatus[]>;
+  /** فاحص git (مثبّت والإصدار)؛ يُستبدل في الاختبارات */
+  checkGit?: () => Promise<GitStatus>;
   /** رمز الاتصال؛ إذا ما انمرر يُولَّد رمز عشوائي جديد (في Electron تمرره العملية الرئيسية للواجهة عبر preload) */
   token?: string;
   /** إذا انمرر يُكتب الرمز في هذا الملف (لوضع التطوير) ويُحذف عند stop() */
@@ -58,6 +63,7 @@ export async function startServer({
   port,
   host,
   checkEngines = realCheckEngines,
+  checkGit = realCheckGit,
   token = generateToken(),
   tokenFile,
   maxPayload = MAX_MESSAGE_BYTES,
@@ -79,10 +85,15 @@ export async function startServer({
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
   let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
+  // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   const runEngineCheck = () =>
-    (inflight ??= checkEngines()
-      .then((statuses) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now() }))
+    (inflight ??= Promise.all([checkEngines(), checkGit()])
+      .then(([statuses, git]) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now(), git }))
       .finally(() => (inflight = null)));
+  const currentGitProblem = async () => {
+    await initialCheck;
+    return gitProblem(enginesEvent?.git) ?? (enginesEvent ? undefined : "تعذّر فحص git.");
+  };
   const initialCheck = runEngineCheck().catch((err) => {
     checkLog.error("فشل فحص المحرّكات عند التشغيل", { err });
     return null;
@@ -198,6 +209,12 @@ export async function startServer({
       return broadcast(await runEngineCheck());
     }
 
+    if (cmd.type === "inspect-folder") {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
+      return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
+    }
+
     if (cmd.type === "start-session") {
       const engine = cmd.engine ?? "claude-code";
       // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
@@ -209,10 +226,29 @@ export async function startServer({
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);
       if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
-      const cwd = path.resolve(cmd.cwd);
-      if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`المجلد غير موجود: ${cwd}`);
-      // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم
-      const s = new Session(cwd, broadcast, engine, createAdapter(engine), { store });
+      const dir = path.resolve(cmd.cwd);
+      if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
+      const adapter = createAdapter(engine);
+      const problem = await currentGitProblem();
+      const folder = await inspectFolder(dir, problem);
+      // الافتراضي: نسخة مستقلة لو المجلد مستودع git
+      const isolation = cmd.isolation ?? (folder.git ? "worktree" : "direct");
+      if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
+      const id = randomUUID();
+      let cwd = dir;
+      let workspace: WorkspaceInfo;
+      if (isolation === "worktree") {
+        const created = await createWorktree(dir, id.slice(0, 8));
+        cwd = created.cwd;
+        workspace = created.workspace;
+        log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
+      } else {
+        // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
+        workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
+      }
+      const s = new Session(cwd, broadcast, engine, adapter, { store, id, workspace });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -232,7 +268,36 @@ export async function startServer({
       case "load-history":
         // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
         return reply({ type: "history", sessionId: s.id, events: s.history() });
+      case "get-changes":
+        try {
+          return reply({ type: "workspace-changes", sessionId: s.id, files: await s.changes() });
+        } catch (err) {
+          log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
+          return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
+        }
+      case "merge-workspace":
+        try {
+          const r = await s.merge(String(cmd.message ?? ""));
+          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
+        } catch (err) {
+          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message });
+        }
+      case "discard-workspace": {
+        const r = await s.discard(cmd.confirmFiles);
+        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "discard", files: r.needConfirm });
+        return reply({ type: "workspace-result", sessionId: s.id, action: "discard", ok: true, message: r.message });
+      }
+      case "undo-shell":
+        return s.undoShell(String(cmd.id ?? ""));
       case "delete-session":
+        // نسخة الجلسة لسا موجودة: لازم المستخدم يختار تبقى أو تنحذف (والحذف بنفس تأكيد «حذف النسخة»)
+        if (s.hasActiveWorktree) {
+          if (cmd.worktree !== "keep" && cmd.worktree !== "discard") throw new Error("الجلسة لها نسخة (worktree) موجودة؛ اختر هل تبقى النسخة أو تنحذف معها.");
+          if (cmd.worktree === "discard") {
+            const r = await s.discard(cmd.confirmFiles);
+            if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
+          } else log.info("حذف الجلسة مع إبقاء نسختها", { sessionId: s.id, data: { worktree: s.info().workspace.worktreePath, branch: s.info().workspace.branch } });
+        }
         // يرمي إذا الجلسة تعمل؛ الخطأ يرجع للواجهة برسالة عربية
         s.delete();
         sessions.delete(s.id);

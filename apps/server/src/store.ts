@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 
@@ -40,6 +40,11 @@ export interface SessionMeta {
   engineSessionId?: string;
   /** آخر حالة معروفة؛ running أو awaiting-approval عند التحميل = الخادم توقف والدور شغّال */
   status: SessionStatus;
+  /**
+   * أين تشتغل الجلسة (النسخة: المسار والفرع ونقطة البداية والمجلد الأصلي). جلسات قديمة بدونه = مباشرة في cwd.
+   * missing ما ينحفظ: يُحسب عند التحميل.
+   */
+  workspace?: WorkspaceInfo;
 }
 
 /** سطر في ملف السجل: الحدث بدون sessionId (موجود في اسم الملف) مع وقت الكتابة */
@@ -47,6 +52,12 @@ type StoredLine = Omit<HistoryEvent, "sessionId"> & { ts: number };
 
 /** يحوّل التعديل الكبير إلى ملخص: اسم الملف وعدد الأسطر المضافة والمحذوفة، مع علامة إنه مقطوع */
 export function compactForStorage(event: HistoryEvent): HistoryEvent {
+  if (event.type === "shell-changes") {
+    const bytes = event.files.reduce((n, f) => n + Buffer.byteLength(f.before) + Buffer.byteLength(f.after), 0);
+    if (bytes <= MAX_STORED_EDIT_BYTES) return event;
+    // التراجع ما يعتمد على المحتوى المحفوظ (يقرأ من git)، فنحفظ الأسماء والحالات بس
+    return { ...event, files: event.files.map((f) => ({ ...f, before: "", after: "", truncated: true })) };
+  }
   if (event.type !== "edit-request") return event;
   // الحد على الطلب كله (كل ملفاته)، والتغيير الخام يُحسب مع المحتوى
   const files = [event.edit, ...(event.edit.more ?? [])];

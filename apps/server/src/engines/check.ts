@@ -1,7 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { Engine, EngineStatus } from "@kecode/shared";
+import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 
@@ -211,6 +211,33 @@ function logResult(s: EngineStatus) {
   if (s.state === "error" || s.state === "unsupported") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
   else log.info("نتيجة فحص المحرّك", { engine: s.engine, data });
 }
+
+/**
+ * يفحص git (مثبّت والإصدار)؛ بدونه أو بإصدار أقدم من MIN_GIT_VERSION تتعطل نسخ الجلسات ولقطات الأوامر
+ * وتشتغل الجلسات مباشرة في المجلد. لا يرمي أبداً.
+ */
+export async function checkGit(run: Runner = realRunner): Promise<GitStatus> {
+  let status: GitStatus;
+  try {
+    const r = await run("git", ["--version"]);
+    if (r.kind === "not-found") status = { installed: false, message: "git غير مثبّت على هذا الجهاز، فنسخة الجلسة المستقلة (worktree) ولقطات الأوامر معطّلة. ثبّته من https://git-scm.com ثم اضغط «إعادة الفحص»." };
+    else if (r.kind !== "done" || r.code !== 0) status = { installed: false, message: "تعذّر تشغيل git --version، فنسخة الجلسة المستقلة معطّلة." };
+    else {
+      const version = parseVersion(r.stdout);
+      if (!version || compareVersions(version, MIN_GIT_VERSION) < 0) {
+        status = { installed: true, version, message: `إصدار git ${version ?? "غير معروف"} أقدم من أقل إصدار مدعوم (${MIN_GIT_VERSION})، فنسخة الجلسة المستقلة معطّلة. حدّث git ثم اضغط «إعادة الفحص».` };
+      } else status = { installed: true, version };
+    }
+  } catch (err) {
+    status = { installed: false, message: `تعذّر فحص git: ${(err as Error).message}` };
+  }
+  if (status.message) log.warn("نتيجة فحص git", { data: { installed: status.installed, version: status.version } });
+  else log.info("نتيجة فحص git", { data: { version: status.version } });
+  return status;
+}
+
+/** git جاهز للنسخ واللقطات؛ وإلا يرجع السبب */
+export const gitProblem = (s: GitStatus | null | undefined): string | undefined => (s && (!s.installed || s.message) ? s.message ?? "git غير متوفر." : undefined);
 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {

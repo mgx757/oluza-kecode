@@ -2,7 +2,7 @@
 // والرسائل مبنية من قوالب مسجّلة من تشغيل حقيقي لـ codex 0.162.1 (recorded-0.162.1.json، بعد إخفاء المحتوى الحساس).
 //
 // usage: node fake-codex.mjs <log.jsonl> [--no-login] [--api-key] [--old] [--bad-policy]
-// السيناريو يتحدد من نص رسالة المستخدم: "scenario:<name>" (text | command | edit:ok | edit:multi | edit:outside |
+// السيناريو يتحدد من نص رسالة المستخدم: "scenario:<name>" (text | command | command:write | edit:ok | edit:multi | edit:outside |
 // edit:badpatch | unknown | die | slow | fail). كل رسالة تصل تنكتب في ملف السجل حتى تتحقق منها الاختبارات.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -102,7 +102,7 @@ async function runScenario(text) {
     agentText("تم.");
     return complete();
   }
-  if (scenario === "command" || scenario === "die") {
+  if (scenario === "command" || scenario === "command:write" || scenario === "die") {
     notify("commandStarted");
     const answer = serverRequest("commandRequest");
     if (scenario === "die") {
@@ -119,6 +119,15 @@ async function runScenario(text) {
       return complete();
     }
     usage();
+    if (scenario === "command:write") {
+      // الأمر يعدّل ملفاً (مثل Set-Content في PowerShell) ثم ينتهي بـ item/completed لنفس العنصر
+      writeFileSync(path.join(cwd, "a.txt"), "hello\nfrom shell\n");
+      const done = tpl("commandStarted");
+      done.method = "item/completed";
+      Object.assign(done.params, { threadId, turnId: currentTurn });
+      done.params.item.status = "completed";
+      send(done);
+    }
     agentText("نفّذت الأمر.");
     return complete();
   }

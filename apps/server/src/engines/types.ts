@@ -34,6 +34,12 @@ export type ApprovalRequest =
       /** اسم الأداة كما يسميها المحرّك؛ أدوات التعديل بصيغة Claude (EDIT_TOOLS) تظهر كطلب تعديل مع diff */
       tool: string;
       input: Record<string, unknown>;
+      /**
+       * معرّف استدعاء الأداة عند المحرّك (tool_use_id في Claude، itemId في Codex).
+       * نفس المعرّف يرجع في host.onToolDone لما تنتهي الأداة، فيربط Session الموافقة بنهاية التنفيذ
+       * (مثلاً لقطة الملفات قبل أمر shell وبعده).
+       */
+      callId?: string;
       /** يُطلق عند إلغاء الطلب من جهة المحرّك (مثلاً إيقاف الدور) */
       signal: AbortSignal;
     }
@@ -87,6 +93,11 @@ export interface EngineHost {
    * ويرسل الطلب للواجهة؛ المحوّل لا يكتب أي شيء قبل أن تُحل هذه الوعدة بالموافقة.
    */
   requestApproval(req: ApprovalRequest): Promise<ApprovalDecision>;
+  /**
+   * انتهى تنفيذ أداة (نجحت أو فشلت أو انرفضت). callId نفس المعرّف في ApprovalRequest.callId،
+   * ويُستدعى من الحدث الرسمي للمحرّك (tool_result في Claude، item/completed في Codex). معرّف ما نعرفه يُتجاهل.
+   */
+  onToolDone(callId: string): void;
   onTurnDone(result: TurnResult): void;
   /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
   onError(message: string): void;

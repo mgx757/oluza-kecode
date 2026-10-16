@@ -6,7 +6,8 @@ import { FolderPicker } from "./FolderPicker";
 import { IconFolder } from "./icons";
 import { COST_SUBSCRIPTION, costLabel, totalCost, usd } from "./cost";
 import { RichText } from "./RichText";
-import { useServer, type Decision, type EnginesInfo, type FeedItem } from "./useServer";
+import { useServer, type ChangesInfo, type Decision, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
+import { ChangesPanel, DeleteDialog, MergeDialog, ShellCard, StartDialog } from "./Workspace";
 
 const STATUS_LABEL: Record<SessionInfo["status"], string> = {
   idle: "جاهز",
@@ -17,16 +18,33 @@ const STATUS_LABEL: Record<SessionInfo["status"], string> = {
 
 const num = (n: number) => n.toLocaleString("en-US");
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
+/** المجلد اللي اختاره المستخدم (مو مسار النسخة داخل مجلد البيانات) */
+const projectDir = (s: SessionInfo) => s.workspace?.originalDir ?? s.cwd;
+/** نسخة الجلسة موجودة وشغّالة */
+const activeWorktree = (s: SessionInfo) => s.workspace?.mode === "worktree" && s.workspace.state === "active" && !s.workspace.missing;
+/** سبب إن الجلسة ما تقبل رسائل (نسختها انتهت أو انحذفت) */
+function unusableReason(s: SessionInfo): string | null {
+  const ws = s.workspace;
+  if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+  if (ws?.mode === "worktree" && ws.state === "merged") return "انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.";
+  if (ws?.mode === "worktree" && ws.state === "discarded") return "انتهت الجلسة: حُذفت نسختها. افتح جلسة جديدة للمتابعة.";
+  return null;
+}
 
 type Send = ReturnType<typeof useServer>["send"];
 
 export function App() {
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, send, loadHistory, deleteSession } = useServer();
+  const server = useServer();
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, send, loadHistory, deleteSession } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [cwd, setCwd] = useState(() => localStorageGet("kecode.cwd") ?? "");
   // من فتح متصفح المجلدات: الشريط الجانبي يعبّي الحقل، والجلسة تفتح جلسة جديدة في المجلد المختار
   const [picker, setPicker] = useState<null | "sidebar" | "session">(null);
+  /** نافذة بدء الجلسة (بعد فحص المجلد) */
+  const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
+  /** جلسة نسألها وش نسوي بنسختها قبل الحذف */
+  const [deleting, setDeleting] = useState<SessionInfo | null>(null);
   // الأحدث نشاطاً أولاً
   const list = Object.values(sessions).sort((a, b) => b.lastActivity - a.lastActivity);
   const active = activeId ? sessions[activeId] : undefined;
@@ -64,8 +82,23 @@ export function App() {
     setLocalError(null);
     setCwd(d);
     localStorageSet("kecode.cwd", d);
-    send({ type: "start-session", cwd: d, engine });
+    // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
+    setStarting({ dir: d, engine });
+    send({ type: "inspect-folder", path: d });
   };
+
+  // الخادم يطلب تأكيداً ثانياً: فيه ملفات ما اندمجت بتنحذف مع النسخة
+  useEffect(() => {
+    if (!confirm) return;
+    server.clearConfirm();
+    const s = sessions[confirm.sessionId];
+    const ok = window.confirm(
+      `انتبه: نسخة الجلسة فيها ${num(confirm.files)} ${confirm.files === 1 ? "ملف تغيّر وما اندمج" : "ملفات تغيّرت وما اندمجت"}${s ? ` (الفرع ${s.workspace.branch})` : ""}. بتنحذف نهائياً ولا يمكن استرجاعها. متأكد؟`,
+    );
+    if (!ok) return;
+    if (confirm.action === "discard") send({ type: "discard-workspace", sessionId: confirm.sessionId, confirmFiles: confirm.files });
+    else deleteSession(confirm.sessionId, "discard", confirm.files);
+  }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="app">
@@ -98,8 +131,11 @@ export function App() {
         <nav className="session-list">
           {list.map((s) => (
             <button key={s.id} className={`session-item ${s.id === activeId ? "active" : ""}`} onClick={() => setActiveId(s.id)}>
-              <span className="name">{folderName(s.cwd)}</span>
-              <span className={`status ${lost[s.id] ? "error" : s.status}`}>{lost[s.id] ? "انقطعت" : STATUS_LABEL[s.status]}</span>
+              <span className="name">{folderName(projectDir(s))}</span>
+              <span className={`status ${lost[s.id] || s.workspace?.missing ? "error" : s.status}`}>
+                {lost[s.id] ? "انقطعت" : s.workspace?.missing ? "النسخة مفقودة" : unusableReason(s) ? "انتهت" : STATUS_LABEL[s.status]}
+                {s.workspace?.mode === "worktree" && s.workspace.branch && <bdi dir="ltr" className="branch-chip">{s.workspace.branch}</bdi>}
+              </span>
               <span className="cost">{costLabel(s.usage.costUsd, s.engine)}</span>
             </button>
           ))}
@@ -118,10 +154,14 @@ export function App() {
             send={send}
             engines={engines}
             checking={checking}
+            changes={changes[active.id]}
+            result={result?.sessionId === active.id ? result : null}
+            onClearResult={server.clearResult}
             onPickFolder={() => setPicker("session")}
-            onPickEngine={(engine) => startSession(active.cwd, engine)}
+            onPickEngine={(engine) => startSession(projectDir(active), engine)}
             onDelete={() => {
-              if (window.confirm(`حذف جلسة «${folderName(active.cwd)}» نهائياً؟ بينمسح سجلها من القرص، وملفات المشروع ما تتأثر.`)) deleteSession(active.id);
+              if (activeWorktree(active) && !lost[active.id]) return setDeleting(active);
+              if (window.confirm(`حذف جلسة «${folderName(projectDir(active))}» نهائياً؟ بينمسح سجلها من القرص، وملفات المشروع ما تتأثر.`)) deleteSession(active.id);
             }}
           />
         ) : (
@@ -139,9 +179,38 @@ export function App() {
         )}
       </main>
 
+      {starting && (
+        <StartDialog
+          dir={starting.dir}
+          engine={starting.engine}
+          info={folderInfo}
+          git={engines?.git}
+          onClose={() => setStarting(null)}
+          onStart={(isolation) => {
+            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation });
+            setStarting(null);
+          }}
+        />
+      )}
+
+      {deleting && (
+        <DeleteDialog
+          session={deleting}
+          onClose={() => setDeleting(null)}
+          onKeep={() => {
+            deleteSession(deleting.id, "keep");
+            setDeleting(null);
+          }}
+          onDiscard={() => {
+            deleteSession(deleting.id, "discard");
+            setDeleting(null);
+          }}
+        />
+      )}
+
       <FolderPicker
         open={picker !== null}
-        initialPath={picker === "session" ? active?.cwd : cwd}
+        initialPath={picker === "session" && active ? projectDir(active) : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
         chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : "اختيار هذا المجلد"}
@@ -159,35 +228,134 @@ export function App() {
   );
 }
 
-export function SessionView(props: { session: SessionInfo; lost?: boolean; feed: FeedItem[]; send: Send; engines: EnginesInfo | null; checking: boolean; onPickFolder: () => void; onPickEngine: (e: Engine) => void; onDelete: () => void }) {
+export function SessionView(props: {
+  session: SessionInfo;
+  lost?: boolean;
+  feed: FeedItem[];
+  send: Send;
+  engines: EnginesInfo | null;
+  checking: boolean;
+  changes?: ChangesInfo;
+  result?: WorkspaceResult | null;
+  onClearResult?: () => void;
+  onPickFolder: () => void;
+  onPickEngine: (e: Engine) => void;
+  onDelete: () => void;
+}) {
   const { session, feed, send } = props;
+  const ws = session.workspace;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = session.status === "running" || session.status === "awaiting-approval";
+  const unusable = unusableReason(session);
+  const worktree = activeWorktree(session) && !props.lost;
+  const [showChanges, setShowChanges] = useState(false);
+  const [merging, setMerging] = useState(false);
+  /** طلبنا تغييرات ولسا ما وصل الرد */
+  const [askedAt, setAskedAt] = useState(0);
+  const loadingChanges = askedAt > (props.changes?.at ?? 0);
+  const requestChanges = () => {
+    setAskedAt(Date.now());
+    send({ type: "get-changes", sessionId: session.id });
+  };
+  const turns = feed.filter((f) => f.kind === "turn" || f.kind === "shell").length;
 
   useEffect(() => {
     // أقواس المعقوفة مهمة: كروم الحديث يرجّع Promise من scrollIntoView، وReact يعامل أي قيمة راجعة كدالة تنظيف
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [feed.length]);
 
+  // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات
+  useEffect(() => {
+    if (showChanges && worktree) requestChanges();
+  }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
 
   return (
     <>
       <header className="session-header">
-        <div>
-          <h2>{folderName(session.cwd)}</h2>
-          <span className="path" dir="ltr">
-            {session.cwd}
-          </span>
+        <div className="session-title">
+          <h2>{folderName(ws?.originalDir ?? session.cwd)}</h2>
+          {ws?.mode === "worktree" ? (
+            <div className="ws-meta">
+              <span className="branch-chip" dir="ltr">{ws.branch}</span>
+              <span className="ws-muted">
+                نسخة مستقلة من <bdi dir="ltr">{ws.baseBranch ?? "HEAD منفصل"}</bdi> في
+              </span>
+              <span className="path" dir="ltr" title={`النسخة: ${session.cwd}`}>
+                {ws.originalDir}
+              </span>
+            </div>
+          ) : (
+            <div className="ws-meta">
+              <span className="path" dir="ltr">
+                {session.cwd}
+              </span>
+              <span className="ws-muted">{ws?.git ? "· مباشرة في المجلد" : "· مباشرة في المجلد (مو مستودع git: العزل والتراجع غير متوفرين)"}</span>
+            </div>
+          )}
           {session.unsaved && <p className="unsaved-warning">تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).</p>}
+          {unusable && <p className="unsaved-warning">{unusable}</p>}
         </div>
         <div className="session-header-end">
           <UsageBar usage={session.usage} engine={session.engine} />
+          {worktree && (
+            <>
+              <button className={`ghost small ${showChanges ? "on" : ""}`} onClick={() => setShowChanges((v) => !v)}>
+                التغييرات
+              </button>
+              <button
+                className="approve small"
+                disabled={busy}
+                title={busy ? "أوقف الجلسة أولاً" : "commit في النسخة ثم دمج في الفرع الأصلي"}
+                onClick={() => {
+                  requestChanges();
+                  setMerging(true);
+                }}
+              >
+                حفظ ودمج
+              </button>
+              <button
+                className="ghost small delete-session"
+                disabled={busy}
+                title={busy ? "أوقف الجلسة أولاً" : "حذف النسخة وفرعها"}
+                onClick={() => {
+                  if (window.confirm(`حذف نسخة الجلسة (المجلد والفرع ${ws.branch})؟ المجلد الأصلي ما يتأثر.`)) send({ type: "discard-workspace", sessionId: session.id });
+                }}
+              >
+                حذف النسخة
+              </button>
+            </>
+          )}
           <button className="ghost delete-session" disabled={busy && !props.lost} title={busy && !props.lost ? "أوقف الجلسة أولاً ثم احذفها" : "حذف الجلسة وسجلها"} onClick={props.onDelete}>
             حذف
           </button>
         </div>
       </header>
+
+      {props.result && (
+        <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`}>
+          <span>{props.result.message}</span>
+          <button className="icon-btn ghost-icon" aria-label="إغلاق" onClick={props.onClearResult}>
+            ×
+          </button>
+        </div>
+      )}
+
+      {showChanges && worktree && <ChangesPanel changes={props.changes} loading={loadingChanges} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
+
+      {merging && worktree && (
+        <MergeDialog
+          session={session}
+          changes={loadingChanges ? undefined : props.changes}
+          onClose={() => setMerging(false)}
+          onMerge={(message) => {
+            setMerging(false);
+            props.onClearResult?.();
+            send({ type: "merge-workspace", sessionId: session.id, message });
+          }}
+        />
+      )}
 
       <section className="feed">
         {feed.length === 0 && (
@@ -215,8 +383,9 @@ export function SessionView(props: { session: SessionInfo; lost?: boolean; feed:
         )}
         <Composer
           busy={busy}
-          disabled={props.lost}
-          cwd={session.cwd}
+          disabled={props.lost || !!unusable}
+          disabledHint={unusable ?? undefined}
+          cwd={ws?.originalDir ?? session.cwd}
           engine={session.engine}
           onSend={(text, attachments) => send({ type: "prompt", sessionId: session.id, text, attachments })}
           onStop={() => send({ type: "interrupt", sessionId: session.id })}
@@ -295,6 +464,8 @@ export function FeedEntry({ item, sessionId, engine = "claude-code", send }: { i
         </ApprovalCard>
       );
     }
+    case "shell":
+      return <ShellCard item={item} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
     case "request":
       return (
         <ApprovalCard

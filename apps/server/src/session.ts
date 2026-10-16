@@ -5,20 +5,25 @@ import path from "node:path";
 import {
   EDIT_TOOLS,
   MAX_ATTACHMENT_BYTES,
+  SHELL_TOOLS,
   emptyUsage,
   type Attachment,
+  type ChangedFile,
   type Engine,
   type HistoryEvent,
   type ServerEvent,
   type SessionInfo,
   type SessionStatus,
   type UsageTotals,
+  type WorkspaceInfo,
 } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
+import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
+import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
@@ -29,7 +34,24 @@ interface Waiter {
   /** للسجل فقط: اسم الأداة والملف، بدون أي مدخلات أخرى (قد تحوي أوامر أو محتوى) */
   tool: string;
   file?: string;
+  /** معرّف استدعاء الأداة عند المحرّك (يرجع في onToolDone) */
+  callId?: string;
 }
+
+/** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
+interface ShellRun {
+  /** معرّف طلب الموافقة (يصير معرّف بطاقة التغييرات) */
+  id: string;
+  command: string;
+  before?: string;
+  skip?: { note: "slow" | "not-git" | "failed"; message?: string };
+}
+
+const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
+
+/** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
+export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت أو حُذفت نسختها). افتح جلسة جديدة للمتابعة.";
 
 /** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
 function targetFile(input: Record<string, unknown>): string | undefined {
@@ -48,6 +70,10 @@ export interface SessionOptions {
   store?: SessionStore;
   /** جلسة محفوظة نستعيدها: نفس المعرّف والتكلفة ومعرّف جلسة المحرّك، وحالتها idle */
   restore?: SessionMeta;
+  /** معرّف الجلسة الجديدة (لو انحجز قبلها، مثلاً لتسمية فرع النسخة) */
+  id?: string;
+  /** أين تشتغل الجلسة الجديدة؛ بدونه: مباشرة في cwd بدون لقطات git */
+  workspace?: WorkspaceInfo;
 }
 
 /**
@@ -74,6 +100,15 @@ export class Session {
   /** فشلت آخر كتابة على القرص */
   private unsaved = false;
   private closed = false;
+  private workspace: WorkspaceInfo;
+  /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
+  private shellRuns = new Map<string, ShellRun>();
+  /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
+  private shellTrees = new Map<string, { before: string; after: string }>();
+  private undone = new Set<string>();
+  private repo: Promise<RepoLocation | null> | null = null;
+  /** عملية على النسخة (دمج أو حذف) شغّالة */
+  private workspaceBusy = false;
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -90,7 +125,10 @@ export class Session {
     options: SessionOptions = {},
   ) {
     const saved = options.restore;
-    this.id = saved?.id ?? randomUUID();
+    this.id = saved?.id ?? options.id ?? randomUUID();
+    // جلسات محفوظة قبل ميزة النسخ ما فيها workspace: كانت تشتغل مباشرة في cwd
+    this.workspace = { ...(saved?.workspace ?? options.workspace ?? { mode: "direct", originalDir: cwd, git: false }) };
+    delete this.workspace.missing;
     this.uploadsDir = uploadsDirFor(this.id);
     this.adapter = adapter;
     this.log = scope("session", { sessionId: this.id, engine });
@@ -106,14 +144,18 @@ export class Session {
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
     this.usage = { ...this.usageBase };
 
+    if (worktreeMissing(this.workspace)) {
+      this.workspace.missing = true;
+      this.log.warn("نسخة الجلسة مفقودة (انحذفت من برا)؛ الجلسة تنعرض وما تشتغل", { data: { worktree: this.workspace.worktreePath } });
+    }
     if (saved) {
-      this.log.info("استُعيدت جلسة محفوظة", { data: { cwd, resumable: !!saved.engineSessionId } });
+      this.log.info("استُعيدت جلسة محفوظة", { data: { cwd, resumable: !!saved.engineSessionId, mode: this.workspace.mode } });
       // الخادم توقف والدور شغّال: نكتب إنه انقطع، والجلسة ترجع idle وما يشتغل المحرّك إلا برسالة جديدة
       if (saved.status === "running" || saved.status === "awaiting-approval") {
         this.log.info("كان فيها دور شغّال وقت توقف الخادم؛ انعرض إنه انقطع");
         this.persist({ type: "notice", sessionId: this.id, text: INTERRUPTED_NOTICE });
       }
-    } else this.log.info("بدأت الجلسة", { data: { cwd } });
+    } else this.log.info("بدأت الجلسة", { data: { cwd, mode: this.workspace.mode, branch: this.workspace.branch, git: this.workspace.git } });
     this.saveMeta();
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
 
@@ -124,6 +166,7 @@ export class Session {
     return {
       id: this.id,
       cwd: this.cwd,
+      workspace: { ...this.workspace },
       engine: this.engine,
       status: this.status,
       usage: this.usage,
@@ -131,6 +174,18 @@ export class Session {
       lastActivity: this.lastActivity,
       ...(this.unsaved ? { unsaved: true } : {}),
     };
+  }
+
+  /** نسخة الجلسة موجودة وشغّالة (مو مدموجة ولا محذوفة ولا مفقودة) */
+  get hasActiveWorktree() {
+    return this.workspace.mode === "worktree" && this.workspace.state === "active" && !this.workspace.missing;
+  }
+
+  /** الجلسة ما تقبل رسائل: نسختها انتهت أو انحذفت من برا */
+  private get unusable(): string | null {
+    if (this.workspace.missing) return WORKSPACE_MISSING_MESSAGE;
+    if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_ENDED_MESSAGE;
+    return null;
   }
 
   /** الجلسة تعمل أو تنتظر موافقة: ما تنحذف حتى تتوقف */
@@ -149,6 +204,7 @@ export class Session {
       usage: this.usage,
       engineSessionId: this.engineSessionId,
       status: this.status,
+      workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
     };
   }
 
@@ -203,6 +259,8 @@ export class Session {
   }
 
   async send(text: string, attachments: Attachment[] = []) {
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
@@ -259,10 +317,12 @@ export class Session {
     this.log.info("حُذفت الجلسة وملفاتها");
   }
 
-  approve(id: string) {
+  /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
+  async approve(id: string) {
     const w = this.waiters.get(id);
     if (!w) return;
     this.waiters.delete(id);
+    if (w.callId && isShell(w.tool)) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, "approved");
     this.afterDecision(id, true);
@@ -318,6 +378,154 @@ export class Session {
     this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
   }
 
+  // ---------------------------------------------------------------- لقطات أوامر shell
+
+  /** مكان المستودع (يُحسب مرة لكل جلسة) */
+  private repoLocation() {
+    return (this.repo ??= locateRepo(this.cwd).catch(() => null));
+  }
+
+  /** لقطة قبل الأمر؛ أي مشكلة تُسجَّل وتتحول لسبب يظهر في البطاقة، وما توقف الأمر */
+  private async snapshotBefore(id: string, w: Waiter) {
+    const callId = w.callId!;
+    // نفس الاستدعاء ممكن يطلب أكثر من موافقة (مثل أوامر فرعية في Codex): اللقطة الأولى هي الأساس
+    if (this.shellRuns.has(callId)) return;
+    const command = String(w.input.command ?? "");
+    if (!this.workspace.git) return void this.shellRuns.set(callId, { id, command, skip: { note: "not-git" } });
+    const started = Date.now();
+    try {
+      const before = await takeSnapshot(this.cwd);
+      this.shellRuns.set(callId, { id, command, before });
+      this.log.debug("لقطة قبل أمر shell", { data: { ms: Date.now() - started } });
+    } catch (err) {
+      const slow = err instanceof SnapshotTimeout;
+      this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
+      this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message } });
+    }
+  }
+
+  /** الأمر انتهى: لقطة ثانية ومقارنة، وبطاقة لو فيه ملفات تغيّرت */
+  private async snapshotAfter(callId: string) {
+    const run = this.shellRuns.get(callId);
+    if (!run) return;
+    this.shellRuns.delete(callId);
+    const base = { type: "shell-changes" as const, sessionId: this.id, id: run.id, command: clip(run.command, 2000) };
+    if (run.skip) return this.publish({ ...base, note: run.skip.note, files: [], ...(run.skip.message ? { message: run.skip.message } : {}) });
+    const started = Date.now();
+    try {
+      const after = await takeSnapshot(this.cwd);
+      const loc = await this.repoLocation();
+      if (!loc) throw new Error("المجلد ما عاد مستودع git");
+      const changes = await diffTrees(loc, run.before!, after);
+      this.log.info("مقارنة الملفات بعد أمر shell", { data: { files: changes.length, ms: Date.now() - started } });
+      if (!changes.length) return;
+      const files = await describeChanges(loc, changes);
+      this.shellTrees.set(run.id, { before: run.before!, after });
+      this.publish({ ...base, note: "changed", files, trees: { before: run.before!, after } });
+    } catch (err) {
+      const slow = err instanceof SnapshotTimeout;
+      this.log.warn(slow ? "اللقطة بعد الأمر تجاوزت 5 ثواني؛ تجاوزت المقارنة" : "تعذّرت مقارنة الملفات بعد أمر shell", { err: slow ? undefined : err });
+      this.publish({ ...base, note: slow ? "slow" : "failed", files: [], ...(slow ? {} : { message: (err as Error).message }) });
+    }
+  }
+
+  /** «تراجع»: يرجّع ملفات البطاقة لحالة ما قبل الأمر، داخل مجلد الجلسة فقط (النسخة، أو المجلد الأصلي في العمل المباشر) */
+  async undoShell(id: string) {
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    let trees = this.shellTrees.get(id);
+    let done = this.undone.has(id);
+    if (!trees || !done) {
+      // بعد إعادة التشغيل: من السجل المحفوظ
+      for (const e of this.store?.readEvents(this.id) ?? []) {
+        if (e.type === "shell-changes" && e.id === id && e.trees) trees ??= e.trees;
+        if (e.type === "shell-undone" && e.id === id && e.ok) done = true;
+      }
+    }
+    if (!trees) throw new Error("ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.");
+    if (done) throw new Error("تم التراجع عن هذا الأمر من قبل.");
+    const loc = await this.repoLocation();
+    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
+    try {
+      const n = await restoreChanges(loc, trees.before, trees.after);
+      this.undone.add(id);
+      this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n } });
+      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: true, message: `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالة ما قبل الأمر.` });
+    } catch (err) {
+      this.log.warn("تعذّر التراجع عن تغييرات أمر shell", { err });
+      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
+    }
+  }
+
+  // ---------------------------------------------------------------- نسخة الجلسة
+
+  /** لوحة التغييرات: كل ما تغيّر في النسخة مقارنة بنقطة البداية */
+  async changes(): Promise<ChangedFile[]> {
+    if (this.workspace.mode !== "worktree") throw new Error("لوحة التغييرات متوفرة لجلسات النسخة المستقلة (worktree) فقط.");
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    return (await workspaceChanges(this.workspace, this.cwd)).files;
+  }
+
+  private guardWorkspaceOp() {
+    if (this.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
+    if (this.workspaceBusy) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (!this.hasActiveWorktree) throw new Error(this.unusable ?? "الجلسة ما لها نسخة مستقلة.");
+  }
+
+  /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
+  async merge(message: string): Promise<{ ok: boolean; message: string }> {
+    this.guardWorkspaceOp();
+    this.workspaceBusy = true;
+    try {
+      const r = await mergeWorktree(this.workspace, message);
+      this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
+      if (!r.merged) return { ok: false, message: r.message };
+      // الدمج تم: نوقف المحرّك (عمليته ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
+      this.adapter.close();
+      const problem = await removeMergedWorktree(this.workspace);
+      if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
+      const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
+      this.endWorkspace("merged", text);
+      return { ok: true, message: text };
+    } catch (err) {
+      this.log.warn("تعذّر الحفظ والدمج", { err });
+      throw err;
+    } finally {
+      this.workspaceBusy = false;
+    }
+  }
+
+  /**
+   * «حذف النسخة». لو فيه ملفات تغيّرت وما اندمجت، لازم confirmFiles = عددها بالضبط (تأكيد ثاني صريح)،
+   * وإلا يرجع needConfirm بالعدد بدون ما يحذف شي.
+   */
+  async discard(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true; message: string }> {
+    this.guardWorkspaceOp();
+    this.workspaceBusy = true;
+    try {
+      const pending = await unmergedCount(this.workspace);
+      if (pending > 0 && confirmFiles !== pending) return { needConfirm: pending };
+      this.adapter.close();
+      await discardWorktree(this.workspace);
+      const message = pending ? `حُذفت نسخة الجلسة وفرعها مع ${pending} ${pending === 1 ? "ملف" : "ملفات"} ما اندمجت.` : "حُذفت نسخة الجلسة وفرعها.";
+      this.log.info("حُذفت نسخة الجلسة", { data: { files: pending, branch: this.workspace.branch } });
+      this.endWorkspace("discarded", message);
+      return { ok: true, message };
+    } finally {
+      this.workspaceBusy = false;
+    }
+  }
+
+  /** النسخة انتهت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
+  private endWorkspace(state: "merged" | "discarded", message: string) {
+    this.adapter.close();
+    this.workspace.state = state;
+    this.publish({ type: "notice", sessionId: this.id, text: message });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
   /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
   private host: EngineHost = {
     onText: (text) => {
@@ -340,10 +548,11 @@ export class Session {
       // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
       const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
       const files = req.kind === "edit" ? req.files.length : undefined;
+      const callId = req.kind === "tool" ? req.callId : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file });
+        this.waiters.set(id, { resolve, input, tool, file, callId });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -378,6 +587,11 @@ export class Session {
       }
       this.setStatus("awaiting-approval");
       return decision;
+    },
+
+    onToolDone: (callId) => {
+      if (this.closed || !this.shellRuns.has(callId)) return;
+      void this.snapshotAfter(callId);
     },
 
     onTurnDone: ({ usage, isError, errorMessage }) => {

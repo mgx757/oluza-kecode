@@ -22,6 +22,8 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
       }
       yield { type: "system", subtype: "init", session_id: "new-engine-id" };
       yield { type: "assistant", session_id: "new-engine-id", message: { content: [{ type: "text", text: "أهلاً" }] } };
+      // نتيجة أداة كما يرسلها SDK للنموذج: نهاية تنفيذها
+      yield { type: "user", session_id: "new-engine-id", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }] } };
       yield { type: "result", subtype: "success", is_error: false, session_id: "new-engine-id", modelUsage: {}, total_cost_usd: 0.02 };
       await new Promise(() => {}); // العملية تبقى حيّة بانتظار الرسالة الجاية
     })();
@@ -37,6 +39,7 @@ function fakeHost() {
     onText: (t) => calls.push(`text:${t}`),
     onToolUse: () => {},
     requestApproval: async () => ({ approved: false, reason: "x" }),
+    onToolDone: (id) => calls.push(`done:${id}`),
     onTurnDone: (r) => calls.push(`turn:${r.usage?.costUsd}`),
     onError: (m) => calls.push(`error:${m}`),
     onEnded: () => calls.push("ended"),
@@ -65,7 +68,7 @@ describe("ClaudeAdapter: الاستئناف", () => {
     expect(sdk.calls[1].options.resume).toBeUndefined();
     expect(sdk.calls[1].received).toEqual(["وش الرقم؟"]);
     // ما في onEnded ولا onError ولا دور منتهي للمحاولة الفاشلة
-    expect(calls).toEqual(["resume-failed", "id:new-engine-id", "text:أهلاً", "turn:0.02"]);
+    expect(calls).toEqual(["resume-failed", "id:new-engine-id", "text:أهلاً", "done:toolu_1", "turn:0.02"]);
     // ما نستخدم أي وضع "اسمح بالكل"
     expect(sdk.calls.every((c) => c.options.permissionMode === "default")).toBe(true);
     a.close();

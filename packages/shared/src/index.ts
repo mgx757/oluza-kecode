@@ -86,6 +86,17 @@ export interface EngineStatus {
   loginCommand?: string;
 }
 
+/** حالة git على الجهاز؛ بدونه نسخة الجلسة (worktree) ولقطات الأوامر ما تشتغل */
+export interface GitStatus {
+  installed: boolean;
+  version?: string;
+  /** سبب المشكلة بالعربي */
+  message?: string;
+}
+
+/** أقل إصدار git ندعمه (git worktree remove ومسارات --git-path) */
+export const MIN_GIT_VERSION = "2.20.0";
+
 /** ملف يرفعه المستخدم مع رسالته؛ المحتوى base64 لأن القناة JSON */
 export interface Attachment {
   name: string;
@@ -116,9 +127,61 @@ export interface DirEntry {
 
 export type SessionStatus = "idle" | "running" | "awaiting-approval" | "error";
 
+/** worktree = نسخة git مستقلة للجلسة (الافتراضي في مستودع git)؛ direct = العمل مباشرة في المجلد */
+export type Isolation = "worktree" | "direct";
+
+/** أين تشتغل الجلسة فعلياً */
+export interface WorkspaceInfo {
+  mode: Isolation;
+  /** المجلد اللي اختاره المستخدم */
+  originalDir: string;
+  /** المجلد مستودع git (في direct: هل لقطات الأوامر والتراجع متوفرة) */
+  git: boolean;
+  /** worktree فقط: مسار النسخة داخل مجلد البيانات */
+  worktreePath?: string;
+  /** worktree فقط: فرع الجلسة kecode/<معرّف قصير> */
+  branch?: string;
+  /** worktree فقط: الـ commit اللي بدأت منه الجلسة */
+  baseCommit?: string;
+  /** worktree فقط: الفرع اللي كان مفتوح في المجلد الأصلي (null = HEAD منفصل، ما يُدمج) */
+  baseBranch?: string | null;
+  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت؛ discarded = حُذفت */
+  state?: "active" | "merged" | "discarded";
+  /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
+  missing?: boolean;
+}
+
+/** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
+export interface ChangedFile {
+  /** مسار نسبي لمجلد الجلسة */
+  path: string;
+  status: "added" | "modified" | "deleted";
+  before: string;
+  after: string;
+  /** ملف ثنائي: ما نعرض محتواه */
+  binary?: boolean;
+  /** المحتوى أكبر من حد العرض: before/after فارغين */
+  truncated?: boolean;
+}
+
+/** فحص مجلد قبل بدء جلسة فيه (رد على inspect-folder) */
+export interface FolderInfo {
+  path: string;
+  /** المجلد داخل مستودع git له commit واحد على الأقل */
+  git: boolean;
+  /** سبب عدم توفر worktree (مثلاً ما فيه commit بعد، أو git غير مثبّت) */
+  reason?: string;
+  /** الفرع الحالي (null = HEAD منفصل) */
+  branch?: string | null;
+  /** عدد الملفات المعدّلة أو غير المتتبَّعة في المستودع (ما تنتقل لنسخة الجلسة) */
+  dirtyFiles?: number;
+}
+
 export interface SessionInfo {
   id: string;
+  /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
+  workspace: WorkspaceInfo;
   engine: Engine;
   status: SessionStatus;
   usage: UsageTotals;
@@ -145,6 +208,23 @@ export type ServerEvent =
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
+  /**
+   * نتيجة مقارنة لقطتين قبل وبعد أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة).
+   * note: changed = فيه ملفات تغيّرت؛ slow = اللقطة تجاوزت المهلة فتُجووزت المقارنة؛ not-git = المجلد مو مستودع git؛ failed = تعذّرت المقارنة
+   */
+  | {
+      type: "shell-changes";
+      sessionId: string;
+      id: string;
+      command: string;
+      note: "changed" | "slow" | "not-git" | "failed";
+      files: ChangedFile[];
+      message?: string;
+      /** معرّفا اللقطتين في git (للتراجع من الخادم حتى بعد إعادة تشغيله؛ الواجهة ما تحتاجهم) */
+      trees?: { before: string; after: string };
+    }
+  /** نتيجة زر التراجع عن تغييرات أمر shell */
+  | { type: "shell-undone"; sessionId: string; id: string; ok: boolean; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
   /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
@@ -161,13 +241,35 @@ export type ServerEvent =
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
   | { type: "sync"; sessionIds: string[] }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
-  | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number }
+  | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
-  | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string };
+  | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
+  /** رد على inspect-folder (للطالب فقط) */
+  | { type: "folder-info"; info: FolderInfo }
+  /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
+  | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
+  /**
+   * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
+   * action: discard = «حذف النسخة»، delete = حذف الجلسة مع نسختها
+   */
+  | { type: "workspace-confirm"; sessionId: string; action: "discard" | "delete"; files: number }
+  /** نتيجة «حفظ ودمج» أو «حذف النسخة» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
+  | { type: "workspace-result"; sessionId: string; action: "merge" | "discard"; ok: boolean; message: string };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
-  | { type: "start-session"; cwd: string; engine?: Engine }
+  /** isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct */
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation }
+  /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
+  | { type: "inspect-folder"; path: string }
+  /** يطلب لوحة التغييرات؛ الرد workspace-changes */
+  | { type: "get-changes"; sessionId: string }
+  /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
+  | { type: "merge-workspace"; sessionId: string; message: string }
+  /** «حذف النسخة»؛ confirmFiles = عدد الملفات غير المدموجة اللي أكّدها المستخدم (بعد workspace-confirm) */
+  | { type: "discard-workspace"; sessionId: string; confirmFiles?: number }
+  /** يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes)؛ الواجهة تأخذ التأكيد قبل الإرسال */
+  | { type: "undo-shell"; sessionId: string; id: string }
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[] }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
@@ -176,8 +278,11 @@ export type ClientCommand =
   | { type: "interrupt"; sessionId: string }
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
-  /** يحذف الجلسة وملفاتها من القرص؛ يُرفض إذا كانت الجلسة تعمل */
-  | { type: "delete-session"; sessionId: string }
+  /**
+   * يحذف الجلسة وملفاتها من القرص؛ يُرفض إذا كانت الجلسة تعمل.
+   * لو نسختها (worktree) لسا موجودة لازم worktree: keep = تبقى النسخة وفرعها، discard = تنحذف (بنفس تأكيد «حذف النسخة»)
+   */
+  | { type: "delete-session"; sessionId: string; worktree?: "keep" | "discard"; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
@@ -186,7 +291,7 @@ export type ClientCommand =
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "shell-changes" | "shell-undone" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -195,6 +300,8 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "tool-use",
   "edit-request",
   "tool-request",
+  "shell-changes",
+  "shell-undone",
   "approval-resolved",
   "turn-done",
   "error",
@@ -202,6 +309,12 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
 ];
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
+
+/** أدوات تشغّل أوامر shell (Claude: Bash وPowerShell، وCodex: Shell)؛ نأخذ لقطة قبلها وبعدها */
+export const SHELL_TOOLS = ["Bash", "PowerShell", "Shell"] as const;
+
+/** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
+export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
 
 export const emptyUsage = (): UsageTotals => ({
   inputTokens: 0,

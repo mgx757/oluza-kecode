@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { emptyState, reducer, type State } from "../src/useServer";
 
-const session = (id: string, costUsd = 0.5): SessionInfo => ({ id, cwd: "C:\\tmp\\p", engine: "claude-code", status: "idle", usage: { ...emptyUsage(), costUsd }, createdAt: 1, lastActivity: 2 });
+const session = (id: string, costUsd = 0.5): SessionInfo => ({ id, cwd: "C:\\tmp\\p", workspace: { mode: "direct", originalDir: "C:\\tmp\\p", git: true }, engine: "claude-code", status: "idle", usage: { ...emptyUsage(), costUsd }, createdAt: 1, lastActivity: 2 });
 const ev = (event: ServerEvent) => ({ type: "event" as const, event });
 
 describe("سجل الجلسة المحفوظ", () => {
@@ -43,6 +43,27 @@ describe("سجل الجلسة المحفوظ", () => {
     s = reducer(s, ev({ type: "sync", sessionIds: ["a"] }));
     expect(s.loaded).toEqual({});
     expect(s.lost).toEqual({});
+  });
+
+  it("بطاقة تغييرات أمر shell ونتيجة التراجع ترجع من السجل، بمفتاح مختلف عن بطاقة الطلب", () => {
+    let s: State = reducer(emptyState(), ev({ type: "session", session: session("a") }));
+    s = reducer(
+      s,
+      ev({
+        type: "history",
+        sessionId: "a",
+        events: [
+          { type: "tool-request", sessionId: "a", request: { id: "r1", tool: "Shell", input: { command: "Set-Content a.txt x" } } },
+          { type: "approval-resolved", sessionId: "a", id: "r1", approved: true },
+          { type: "shell-changes", sessionId: "a", id: "r1", command: "Set-Content a.txt x", note: "changed", files: [{ path: "a.txt", status: "modified", before: "a\n", after: "x\n" }], trees: { before: "b".repeat(40), after: "c".repeat(40) } },
+          { type: "shell-undone", sessionId: "a", id: "r1", ok: true, message: "رجّعت 1 ملف" },
+        ],
+      }),
+    );
+    const feed = s.feeds.a;
+    expect(feed.map((i) => i.kind)).toEqual(["request", "shell"]);
+    expect(feed[0]).toMatchObject({ key: "r1", state: "approved" });
+    expect(feed[1]).toMatchObject({ key: "shell-r1", note: "changed", files: [{ path: "a.txt" }], undo: { ok: true } });
   });
 
   it("session-deleted يشيل الجلسة، وforget يشيل المنقطعة محلياً", () => {

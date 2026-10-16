@@ -63,8 +63,10 @@ function readBase64(file: File): Promise<string> {
 
 export function Composer(props: {
   busy: boolean;
-  /** الجلسة انقطعت (إعادة تشغيل الخادم): لا إرسال ولا إرفاق */
+  /** الجلسة انقطعت (إعادة تشغيل الخادم) أو انتهت نسختها: لا إرسال ولا إرفاق */
   disabled?: boolean;
+  /** النص التوضيحي في الحقل لما يكون معطّلاً */
+  disabledHint?: string;
   cwd: string;
   engine: Engine;
   onSend: (text: string, attachments: Attachment[]) => void;
@@ -187,7 +189,7 @@ export function Composer(props: {
           }
         }}
         disabled={props.disabled}
-        placeholder={props.disabled ? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة." : "اكتب طلبك…"}
+        placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : "اكتب طلبك…"}
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
         rows={2}

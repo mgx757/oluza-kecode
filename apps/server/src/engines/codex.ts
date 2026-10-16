@@ -486,6 +486,8 @@ export class CodexAdapter implements EngineAdapter {
   private onItemCompleted(item: ThreadItem) {
     if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
+    // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
+    if (item.type === "commandExecution" || item.type === "fileChange") this.host.onToolDone(item.id);
   }
 
   private onUsage({ turnId, tokenUsage }: ThreadTokenUsageUpdatedNotification) {
@@ -524,6 +526,7 @@ export class CodexAdapter implements EngineAdapter {
       tool: "Shell",
       // الأمر الفعلي كما سيُنفَّذ (مو الملخّص)، حتى يعرف المستخدم بالضبط على وش يوافق
       input: { command: p.command ?? "", cwd, description },
+      callId: p.itemId,
       signal,
     }));
   }

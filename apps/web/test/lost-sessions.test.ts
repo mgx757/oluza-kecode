@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { LOST_MESSAGE, emptyState, reducer, type State } from "../src/useServer";
 
-const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({ id, cwd: "C:\tmp\p", engine: "claude-code", status, usage: emptyUsage(), createdAt: 0, lastActivity: 0 });
+const session = (id: string, status: SessionInfo["status"]): SessionInfo => ({ id, cwd: "C:\tmp\p", workspace: { mode: "direct", originalDir: "C:\tmp\p", git: false }, engine: "claude-code", status, usage: emptyUsage(), createdAt: 0, lastActivity: 0 });
 const ev = (event: ServerEvent) => ({ type: "event" as const, event });
 
 function withSessions(): State {

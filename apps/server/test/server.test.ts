@@ -27,6 +27,9 @@ const outcome = (ws: WebSocket, got: ServerEvent[] = []) =>
     ws.once("error", () => {});
   });
 
+/** مجلد مشروع مؤقت (مو مستودع git): ما نبدأ أي جلسة في مجلد Kecode نفسه */
+const tempProject = () => mkdtempSync(path.join(os.tmpdir(), "kecode-server-proj-"));
+
 async function waitFor(cond: () => boolean) {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
   expect(cond()).toBe(true);
@@ -76,7 +79,7 @@ describe("startServer", () => {
     const got: ServerEvent[] = [];
     ws.on("message", (m) => got.push(JSON.parse(m.toString())));
     await new Promise((r) => ws.once("open", r));
-    ws.send(JSON.stringify({ type: "start-session", cwd: process.cwd() }));
+    ws.send(JSON.stringify({ type: "start-session", cwd: tempProject() }));
     await waitFor(() => got.some((e) => e.type === "error"));
     const err = got.find((e): e is Extract<ServerEvent, { type: "error" }> => e.type === "error")!;
     expect(err.message).toContain("غير مثبّت");
@@ -130,7 +133,7 @@ describe("رمز الاتصال", () => {
     expect(await outcome(ws, got)).toBe("open");
     expect(ws.protocol).toBe(WS_PROTOCOL); // الخادم ما يرجّع الرمز في الاستجابة
     await waitFor(() => got.some((e) => e.type === "engines-status"));
-    ws.send(JSON.stringify({ type: "start-session", cwd: process.cwd() }));
+    ws.send(JSON.stringify({ type: "start-session", cwd: tempProject() }));
     await waitFor(() => got.some((e) => e.type === "session"));
     await h.stop();
   });

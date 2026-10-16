@@ -110,8 +110,8 @@ export class ClaudeAdapter implements EngineAdapter {
   }
 
   /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل، والقرار دائماً من المستخدم عبر Session */
-  private canUseTool: CanUseTool = async (toolName, input, { signal }) => {
-    const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, signal });
+  private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
+    const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
     return decision.approved
       ? { behavior: "allow", updatedInput: decision.input }
       : { behavior: "deny", message: decision.reason };
@@ -198,6 +198,14 @@ export class ClaudeAdapter implements EngineAdapter {
         } else if (block.type === "tool_use") {
           this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
         }
+      }
+      return null;
+    }
+
+    // نتيجة الأداة ترجع للنموذج كرسالة user فيها tool_result بنفس tool_use_id: هذي نهاية تنفيذها
+    if (msg.type === "user" && Array.isArray(msg.message.content)) {
+      for (const block of msg.message.content) {
+        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id);
       }
       return null;
     }

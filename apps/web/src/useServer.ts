@@ -1,11 +1,22 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { DEV_TOKEN_PATH, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, EngineStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { DEV_TOKEN_PATH, WS_PROTOCOL, WS_TOKEN_PREFIX, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
   checkedAt: number;
+  git?: GitStatus;
 }
+
+/** آخر رد على get-changes لكل جلسة */
+export interface ChangesInfo {
+  files: ChangedFile[];
+  error?: string;
+  at: number;
+}
+
+export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
+export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -31,6 +42,8 @@ export type FeedItem =
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
+  | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
   | { kind: "turn"; key: string; costUsd?: number }
   | { kind: "error"; key: string; text: string }
   | { kind: "notice"; key: string; text: string };
@@ -100,6 +113,13 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending" });
     case "tool-request":
       return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending" });
+    case "shell-changes":
+      // مفتاح مختلف عن بطاقة الطلب نفسها (نفس المعرّف)
+      return push(state, e.sessionId, { kind: "shell", key: `shell-${e.id}`, command: e.command, note: e.note, files: e.files, ...(e.message ? { message: e.message } : {}) });
+    case "shell-undone": {
+      const feed = (state.feeds[e.sessionId] ?? []).map((it) => (it.kind === "shell" && it.key === `shell-${e.id}` ? { ...it, undo: { ok: e.ok, message: e.message } } : it));
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
+    }
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         (it.kind === "edit" || it.kind === "request") && it.key === e.id
@@ -133,6 +153,10 @@ export function reducer(state: State, action: Action): State {
     }
     case "dir-listing":
     case "engines-status":
+    case "folder-info":
+    case "workspace-changes":
+    case "workspace-confirm":
+    case "workspace-result":
       return state;
   }
 }
@@ -144,6 +168,12 @@ export function useServer() {
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
+  const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
+  /** آخر طلب تأكيد ثاني من الخادم (حذف نسخة فيها تغييرات ما اندمجت) */
+  const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
+  /** آخر نتيجة «حفظ ودمج» أو «حذف النسخة» */
+  const [result, setResult] = useState<WorkspaceResult | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
@@ -185,8 +215,12 @@ export function useServer() {
         if (event.type === "dir-listing") return setDirListing(event);
         if (event.type === "engines-status") {
           setChecking(false);
-          return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt });
+          return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
+        if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
+        if (event.type === "workspace-confirm") return setConfirm(event);
+        if (event.type === "workspace-result") return setResult(event);
         if (event.type === "sync") requested.current.clear();
         dispatch({ type: "event", event });
       };
@@ -205,6 +239,7 @@ export function useServer() {
     // رسالة المستخدم ما نضيفها محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
+    if (cmd.type === "inspect-folder") setFolderInfo(null);
     wsRef.current?.send(JSON.stringify(cmd));
   }, []);
 
@@ -218,14 +253,33 @@ export function useServer() {
     [send],
   );
 
-  /** الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم مع ملفاتها (ويرفض لو كانت تعمل) */
+  /**
+   * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم مع ملفاتها (ويرفض لو كانت تعمل).
+   * worktree: وش نسوي بنسخة الجلسة لو لسا موجودة
+   */
   const deleteSession = useCallback(
-    (sessionId: string) => {
+    (sessionId: string, worktree?: "keep" | "discard", confirmFiles?: number) => {
       if (lostRef.current[sessionId]) dispatch({ type: "forget", sessionId });
-      else send({ type: "delete-session", sessionId });
+      else send({ type: "delete-session", sessionId, ...(worktree ? { worktree } : {}), ...(confirmFiles !== undefined ? { confirmFiles } : {}) });
     },
     [send],
   );
 
-  return { ...state, connected, lastError, dirListing, engines, checking, send, loadHistory, deleteSession };
+  return {
+    ...state,
+    connected,
+    lastError,
+    dirListing,
+    engines,
+    checking,
+    folderInfo,
+    changes,
+    confirm,
+    clearConfirm: () => setConfirm(null),
+    result,
+    clearResult: () => setResult(null),
+    send,
+    loadHistory,
+    deleteSession,
+  };
 }
