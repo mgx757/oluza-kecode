@@ -1,4 +1,4 @@
-import type { Engine } from "@kecode/shared";
+import type { Engine, ModelChoice } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
@@ -79,6 +79,8 @@ export interface TurnResult {
   isError: boolean;
   /** رسالة الخطأ بالعربي لما isError (تظهر بدل الرسالة العامة) */
   errorMessage?: string;
+  /** النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة)، لو المحرّك يبلّغ عنها */
+  models?: string[];
 }
 
 /**
@@ -113,6 +115,8 @@ export interface EngineHost {
    * وأعاد إرسال الرسالة المعلّقة. Session يكتب سطراً توضيحياً في السجل: ذاكرة المحرّك ضاعت لكن السجل باقٍ.
    */
   onResumeFailed(reason: string): void;
+  /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
+  onModels?(models: ModelChoice[]): void;
 }
 
 export interface EngineStartOptions {
@@ -127,6 +131,8 @@ export interface EngineStartOptions {
    * إذا فشل الاستئناف يبدأ المحوّل جلسة جديدة ويستدعي host.onResumeFailed بدل ما يطيح.
    */
   resumeId?: string;
+  /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
+  model?: string;
 }
 
 /**
@@ -146,4 +152,9 @@ export interface EngineAdapter {
   interrupt(): Promise<void>;
   /** ينهي المحرّك ويحرر موارده (ويقتل العملية الجانبية إن وجدت) */
   close(): void;
+  /**
+   * يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة (undefined = الافتراضي).
+   * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
+   */
+  setModel?(model: string | undefined): void;
 }

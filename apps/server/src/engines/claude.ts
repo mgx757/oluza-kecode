@@ -79,6 +79,16 @@ export class ClaudeAdapter implements EngineAdapter {
   /** الاستخدام في SDK تراكمي لكل عملية؛ نجمع العمليات السابقة حتى يبقى تراكمياً منذ start() */
   private carried = zeroUsage();
   private current = zeroUsage();
+  /** النموذج للرسائل الجاية (undefined = الافتراضي) */
+  private model: string | undefined;
+  /** تغيّر النموذج والعملية شغّالة: يُطبَّق بـ setModel قبل الرسالة الجاية */
+  private modelPending = false;
+  /** setModel جارٍ: الرسائل تنتظره حتى ما تروح بالنموذج القديم */
+  private gate: Promise<void> | null = null;
+  /** آخر modelUsage (تراكمي داخل العملية) لكل نموذج: نعرف منه أي نموذج اشتغل في كل دور */
+  private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
+  /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
+  private static modelsFetched = false;
   private get log() {
     return this.options.log;
   }
@@ -87,6 +97,13 @@ export class ClaudeAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
     this.resumeId = options.resumeId;
+    this.model = options.model;
+  }
+
+  /** يطبّق من الرسالة الجاية: العملية الشغّالة تاخذ setModel قبلها، والجديدة تبدأ بالنموذج في خياراتها */
+  setModel(model: string | undefined) {
+    this.model = model;
+    this.modelPending = !!this.q;
   }
 
   send(text: string, attachments: SavedAttachment[]) {
@@ -96,8 +113,19 @@ export class ClaudeAdapter implements EngineAdapter {
       body = `${text}\n\nأرفق المستخدم هذه الملفات (اقرأها بأداة Read):\n${list}`;
     }
     if (!this.q) this.launch();
+    else if (this.modelPending) {
+      this.modelPending = false;
+      const model = this.model;
+      this.gate = this.q.setModel(model).then(
+        () => this.log.info("تغيّر النموذج", { data: { model: model ?? "default" } }),
+        (err) => this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } }),
+      );
+    }
     this.unanswered.push(body);
-    this.prompts.push(body);
+    if (this.gate) {
+      const queue = this.prompts;
+      this.gate = this.gate.then(() => queue.push(body));
+    } else this.prompts.push(body);
   }
 
   async interrupt() {
@@ -121,10 +149,13 @@ export class ClaudeAdapter implements EngineAdapter {
     mkdirSync(this.options.uploadsDir, { recursive: true });
     const resume = this.resumeId;
     this.resuming = !!resume;
+    this.modelPending = false;
+    this.lastModelUsage = {};
     this.q = query({
       prompt: this.prompts,
       options: {
         cwd: this.options.cwd,
+        ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
         permissionMode: "default",
         canUseTool: this.canUseTool,
@@ -157,6 +188,7 @@ export class ClaudeAdapter implements EngineAdapter {
       this.current = zeroUsage();
       // الطابور القديم انتهى مع الاستعلام؛ نجهّز طابوراً جديداً حتى تعمل الرسالة التالية
       this.prompts = new PromptQueue();
+      this.gate = null;
       if (resumeFailed) {
         q.close();
         this.restartFresh(resumeFailed);
@@ -187,6 +219,7 @@ export class ClaudeAdapter implements EngineAdapter {
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
       this.reportSessionId(msg.session_id);
+      this.fetchModels();
       return null;
     }
 
@@ -218,18 +251,47 @@ export class ClaudeAdapter implements EngineAdapter {
       this.reportSessionId(msg.session_id);
       this.unanswered.shift();
       const usage = zeroUsage();
-      for (const m of Object.values(msg.modelUsage ?? {})) {
+      // modelUsage تراكمي داخل العملية ولكل نموذج تكلفته بسعره (حسب الوثائق: الحقل الصحيح للتكلفة).
+      // النموذج اللي زادت أرقامه عن الدور السابق هو اللي اشتغل في هذا الدور
+      const ran: string[] = [];
+      const next: typeof this.lastModelUsage = {};
+      const perModel = Object.entries(msg.modelUsage ?? {});
+      for (const [key, m] of perModel) {
         usage.inputTokens += m.inputTokens;
         usage.outputTokens += m.outputTokens;
         usage.cacheReadTokens += m.cacheReadInputTokens;
         usage.cacheCreationTokens += m.cacheCreationInputTokens;
+        usage.costUsd += m.costUSD ?? 0;
+        const tokens = m.inputTokens + m.outputTokens + m.cacheReadInputTokens + m.cacheCreationInputTokens;
+        const prev = this.lastModelUsage[key];
+        if (!prev || tokens > prev.tokens || (m.costUSD ?? 0) > prev.cost) ran.push(m.canonicalModel ?? key);
+        next[key] = { cost: m.costUSD ?? 0, tokens };
       }
+      this.lastModelUsage = next;
+      // نتيجة بدون تفصيل لكل نموذج (مثل نتائج الخطأ المبكر): نرجع للمجموع العام
+      if (!perModel.length) usage.costUsd = msg.total_cost_usd;
       // القيم تراكمية داخل العملية الواحدة؛ نضيف عليها ما قبلها من عمليات
-      usage.costUsd = msg.total_cost_usd;
       this.current = usage;
-      this.host.onTurnDone({ usage: sumUsage(this.carried, this.current), isError: !!msg.is_error });
+      this.host.onTurnDone({ usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
     }
     return null;
+  }
+
+  /** قائمة النماذج من SDK (تحتاج عملية شغّالة)؛ مرة وحدة لكل تشغيل خادم، والفشل ما يأثر على الجلسة */
+  private fetchModels() {
+    const q = this.q;
+    if (ClaudeAdapter.modelsFetched || !q || typeof q.supportedModels !== "function") return;
+    ClaudeAdapter.modelsFetched = true;
+    q.supportedModels().then(
+      (list) => {
+        const models = list.filter((m) => m.value).map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}), ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}) }));
+        if (models.length) this.host.onModels?.(models);
+      },
+      (err) => {
+        ClaudeAdapter.modelsFetched = false;
+        this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err });
+      },
+    );
   }
 
   private reportSessionId(id: string | undefined) {

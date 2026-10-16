@@ -12,7 +12,7 @@ import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engine
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
-import { Session } from "./session.js";
+import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
@@ -93,6 +93,13 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
   };
+  /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
+  const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
+  /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
+  const sessionEmit = (event: ServerEvent) => {
+    if (event.type === "models") modelsEvents.set(event.engine, event);
+    broadcast(event);
+  };
 
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
@@ -116,7 +123,7 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, (e) => broadcast(e), meta.engine, createAdapter(meta.engine), { store, restore: meta });
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta });
       sessions.set(s.id, s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
@@ -169,6 +176,7 @@ export async function startServer({
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
     ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], ...osUsername() } satisfies ServerEvent));
+    for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -260,6 +268,8 @@ export async function startServer({
       const dir = path.resolve(cmd.cwd);
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
+      const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
       const problem = await currentGitProblem();
@@ -287,7 +297,7 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, broadcast, engine, adapter, { store, id, workspace, notice });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -304,6 +314,8 @@ export async function startServer({
         return s.reject(cmd.id, cmd.reason);
       case "answer":
         return s.answer(cmd.id, cmd.answers);
+      case "set-model":
+        return s.setModel(cmd.model);
       case "interrupt":
         return void s.interrupt();
       case "load-history":

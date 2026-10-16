@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, type Engine, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, modelLabel, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { Composer } from "./Composer";
 import { Feed } from "./Chat";
@@ -8,6 +8,7 @@ import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } fr
 import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
+import { lastModel, rememberModel } from "./models";
 import { requestRisks } from "./risk";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason } from "./sessionUi";
 import { folderName, projectDir } from "./sidebarModel";
@@ -23,7 +24,7 @@ type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, username, send, loadHistory, deleteSession } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, username, models, send, loadHistory, deleteSession } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -31,6 +32,8 @@ export function App() {
   const [picker, setPicker] = useState<PickerMode | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
+  /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
+  const [startModel, setStartModel] = useState(lastModel);
   /** جلسة نسألها وش نسوي بنسختها قبل الحذف */
   const [deleting, setDeleting] = useState<SessionInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -79,6 +82,8 @@ export function App() {
     setLocalError(null);
     setCwd(d);
     lsSet("kecode.cwd", d);
+    // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
+    if (!starting) setStartModel(lastModel());
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
@@ -146,6 +151,7 @@ export function App() {
             onClearResult={server.clearResult}
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(projectDir(active), engine)}
+            models={models}
           />
         ) : (
           <Welcome
@@ -170,9 +176,14 @@ export function App() {
           onClose={() => setStarting(null)}
           onPickFolder={() => setPicker("dialog")}
           onPickEngine={(engine) => startSession(starting.dir, engine)}
+          model={startModel}
+          models={models}
+          onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
           onStart={(isolation, copyFiles) => {
-            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}) });
+            const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
+            if (withModel) rememberModel(startModel);
+            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) });
             setStarting(null);
           }}
         />
@@ -257,9 +268,11 @@ export function SessionView(props: {
   onClearResult?: () => void;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
+  models: ModelChoice[];
 }) {
   const { session, feed, send } = props;
   const ws = session.workspace;
+  const supportsModels = !!ENGINES.find((e) => e.id === session.engine)?.models;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = isBusy(session.status);
   const unusable = unusableReason(session);
@@ -314,9 +327,10 @@ export function SessionView(props: {
             <h1>{props.title}</h1>
           </nav>
           <div className="badges">
-            <span className="pill engine">
+            <span className="pill engine" title={supportsModels ? "النموذج للرسائل الجاية" : undefined}>
               <i aria-hidden="true" />
               {engineName(session.engine)}
+              {supportsModels && <span className="pill-model"> · {modelLabel(session.model, props.models)}</span>}
             </span>
             {ws?.mode === "worktree" && (
               <span className="pill branch" title={ws.originalDir}>
@@ -449,6 +463,9 @@ export function SessionView(props: {
               engines={props.engines}
               checking={props.checking}
               onRecheck={() => send({ type: "check-engines" })}
+              model={session.model}
+              models={props.models}
+              onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
             />
           </footer>
         </section>

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -49,7 +49,8 @@ export type FeedItem =
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
-  | { kind: "turn"; key: string; costUsd?: number }
+  /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
+  | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
   | { kind: "error"; key: string; text: string }
   | { kind: "notice"; key: string; text: string };
 
@@ -143,7 +144,7 @@ export function reducer(state: State, action: Action): State {
     case "turn-done": {
       const s = state.sessions[e.sessionId];
       const next = s ? { ...state, sessions: { ...state.sessions, [e.sessionId]: { ...s, usage: e.usage } } } : state;
-      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd });
+      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}) });
     }
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
@@ -170,6 +171,7 @@ export function reducer(state: State, action: Action): State {
     case "workspace-confirm":
     case "workspace-result":
     case "shell-undo-confirm":
+    case "models":
       return state;
   }
 }
@@ -191,6 +193,8 @@ export function useServer() {
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   const [username, setUsername] = useState<string | undefined>();
+  /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
+  const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
@@ -239,6 +243,7 @@ export function useServer() {
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
+        if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
           if (event.username) setUsername(event.username);
@@ -301,6 +306,7 @@ export function useServer() {
     clearResult: () => setResult(null),
     undoConfirm,
     username,
+    models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
     loadHistory,

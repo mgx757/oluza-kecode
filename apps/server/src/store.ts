@@ -38,6 +38,8 @@ export interface SessionMeta {
   usage: UsageTotals;
   /** معرّف جلسة المحرّك للاستئناف بعد إعادة التشغيل */
   engineSessionId?: string;
+  /** النموذج المختار (بدونه = الافتراضي) */
+  model?: string;
   /** آخر حالة معروفة؛ running أو awaiting-approval عند التحميل = الخادم توقف والدور شغّال */
   status: SessionStatus;
   /**

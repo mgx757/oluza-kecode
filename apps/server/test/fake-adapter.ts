@@ -7,6 +7,8 @@ export class FakeAdapter implements EngineAdapter {
   options!: EngineStartOptions;
   sent: string[] = [];
   closed = false;
+  /** كل استدعاءات setModel (undefined = الافتراضي) */
+  models: (string | undefined)[] = [];
 
   constructor(readonly reportsCost = true) {}
 
@@ -16,6 +18,9 @@ export class FakeAdapter implements EngineAdapter {
   }
   send(text: string, _attachments: SavedAttachment[]) {
     this.sent.push(text);
+  }
+  setModel(model: string | undefined) {
+    this.models.push(model);
   }
   async interrupt() {}
   close() {

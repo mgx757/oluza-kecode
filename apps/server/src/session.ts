@@ -4,7 +4,9 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   ASK_TOOL,
+  DEFAULT_MODEL,
   EDIT_TOOLS,
+  MODEL_ID,
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
   emptyUsage,
@@ -84,6 +86,15 @@ export interface SessionOptions {
   workspace?: WorkspaceInfo;
   /** سطر توضيحي يُكتب في سجل الجلسة الجديدة عند إنشائها (مثل: الملفات اللي نُسخت للنسخة) */
   notice?: string;
+  /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
+  model?: string;
+}
+
+/** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
+export function normalizeModel(model: unknown): string | undefined {
+  if (model === undefined || model === null || model === "" || model === DEFAULT_MODEL) return undefined;
+  if (typeof model !== "string" || !MODEL_ID.test(model)) throw new Error("اسم النموذج غير صالح.");
+  return model;
 }
 
 /** تأكيد التراجع عن أمر shell: ملفات البطاقة، واللي تغيّر منها بعد الأمر */
@@ -106,6 +117,8 @@ export class Session {
   private readonly createdAt: number;
   private lastActivity: number;
   private engineSessionId: string | undefined;
+  /** النموذج للرسائل الجاية (undefined = الافتراضي) */
+  private model: string | undefined;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
   private readonly log: ScopedLogger;
@@ -157,6 +170,7 @@ export class Session {
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
+    this.model = saved ? saved.model : normalizeModel(options.model);
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -178,7 +192,7 @@ export class Session {
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
-    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId }, this.host);
+    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}) }, this.host);
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
@@ -197,6 +211,7 @@ export class Session {
       workspace: { ...this.workspace },
       ...(install ? { install } : {}),
       engine: this.engine,
+      ...(this.model ? { model: this.model } : {}),
       status: this.status,
       usage: this.usage,
       createdAt: this.createdAt,
@@ -239,6 +254,7 @@ export class Session {
       lastActivity: this.lastActivity,
       usage: this.usage,
       engineSessionId: this.engineSessionId,
+      ...(this.model ? { model: this.model } : {}),
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
     };
@@ -306,6 +322,18 @@ export class Session {
     this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
     this.adapter.send(text, saved);
     this.setStatus("running");
+  }
+
+  /** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
+  setModel(model: unknown) {
+    if (!this.adapter.setModel) throw new Error("تغيير النموذج غير مدعوم لهذا المحرّك بعد.");
+    const next = normalizeModel(model);
+    if (next === this.model) return;
+    this.model = next;
+    this.adapter.setModel(next);
+    this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
   }
 
   private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
@@ -723,7 +751,7 @@ export class Session {
       void this.snapshotAfter(callId);
     },
 
-    onTurnDone: ({ usage, isError, errorMessage }) => {
+    onTurnDone: ({ usage, isError, errorMessage, models }) => {
       if (this.closed) return;
       const prevCost = this.usage.costUsd ?? 0;
       // القيم تراكمية من المحوّل؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة، ونضيفها فوق المحفوظ من قبل
@@ -736,6 +764,7 @@ export class Session {
         usage: this.usage,
         // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
         turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
+        ...(models?.length ? { models } : {}),
       });
       this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
       if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
@@ -763,6 +792,10 @@ export class Session {
       // المعرّف UUID من المحرّك وليس سراً؛ يفيد لمتابعة الاستئناف في السجل
       this.log.info("حُفظ معرّف جلسة المحرّك للاستئناف", { data: { engineSessionId: id } });
       this.saveMeta();
+    },
+
+    onModels: (models) => {
+      if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
     },
 
     onResumeFailed: (reason) => {

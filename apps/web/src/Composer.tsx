@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type Attachment, type Engine } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type ModelChoice } from "@kecode/shared";
+import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { CopyButton, STATE_LABEL, hintFor } from "./EngineUi";
 import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconStop } from "./icons";
@@ -22,6 +23,46 @@ function readBase64(file: File): Promise<string> {
   });
 }
 
+/** إغلاق قائمة منسدلة عند الضغط خارجها أو Escape */
+function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) close();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** قائمة النماذج: الاسم ووصفه، وعلامة على الحالي */
+export function ModelMenu(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void }) {
+  const known = props.models.some((m) => m.value === props.current);
+  // نموذج محفوظ ما هو في القائمة (معرّف كامل مثلاً): يظهر أول القائمة حتى يبان إنه المختار
+  const list = known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models];
+  return (
+    <div className="menu engine-list model-list" role="menu" aria-label="النموذج">
+      {list.map((m) => (
+        <button key={m.value} type="button" role="menuitemradio" aria-checked={m.value === props.current} className="menu-item" onClick={() => props.onPick(m.value)}>
+          <span className="menu-check">{m.value === props.current && <IconCheck />}</span>
+          <span className="menu-label">
+            {m.label}
+            {m.description && <small className="muted model-desc">{m.description}</small>}
+          </span>
+        </button>
+      ))}
+      <div className="engine-foot muted small-text">يطبّق من الرسالة الجاية</div>
+    </div>
+  );
+}
+
 export function Composer(props: {
   busy: boolean;
   /** الجلسة انقطعت (إعادة تشغيل الخادم) أو انتهت نسختها: لا إرسال ولا إرفاق */
@@ -37,35 +78,38 @@ export function Composer(props: {
   engines: EnginesInfo | null;
   checking: boolean;
   onRecheck: () => void;
+  /** نموذج الجلسة (بدون قيمة = الافتراضي) */
+  model?: string;
+  models: ModelChoice[];
+  /** يطبّق من الرسالة الجاية (default = الافتراضي) */
+  onPickModel: (model: string) => void;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const modelRef = useRef<HTMLDivElement>(null);
 
   const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled;
-  const engineLabel = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
+  const engineInfo = ENGINES.find((e) => e.id === props.engine);
+  const engineLabel = engineInfo?.label ?? props.engine;
+  // Codex ما يدعم اختيار النموذج بعد: الزر ما يظهر
+  const modelSupported = !!engineInfo?.models;
+  const current = props.model || DEFAULT_MODEL;
 
-  // إغلاق القائمة عند الضغط خارجها أو Escape
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
-    };
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [menuOpen]);
+  useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
+  useDismiss(modelRef, modelOpen, () => setModelOpen(false));
+
+  const pickModel = (m: string) => {
+    setModelOpen(false);
+    rememberModel(m);
+    if (m !== current) props.onPickModel(m);
+  };
 
   const addFiles = (list: FileList | null) => {
     if (!list?.length) return;
@@ -88,6 +132,17 @@ export function Composer(props: {
 
   const submit = async () => {
     if (!canSend) return;
+    // /model ما يروح للوكيل: بدون اسم يفتح القائمة، وباسم يطبّقه مثل الاختيار منها
+    const cmd = parseModelCommand(text, props.models);
+    if (cmd) {
+      if (!modelSupported) return setNotice(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`);
+      setText("");
+      setNotice(null);
+      if (cmd.kind === "open") setModelOpen(true);
+      else if (cmd.kind === "set") pickModel(cmd.model);
+      else setNotice(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`);
+      return;
+    }
     setSending(true);
     try {
       const attachments = await Promise.all(
@@ -242,6 +297,16 @@ export function Composer(props: {
             </div>
           )}
         </div>
+
+        {modelSupported && (
+          <div className="engine-menu" ref={modelRef}>
+            <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => setModelOpen((v) => !v)} title="النموذج (يطبّق من الرسالة الجاية) · أو اكتب /model">
+              <span>{modelLabel(current, props.models)}</span>
+              <IconChevron />
+            </button>
+            {modelOpen && <ModelMenu models={props.models} current={current} onPick={pickModel} />}
+          </div>
+        )}
 
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (

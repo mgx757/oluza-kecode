@@ -199,6 +199,39 @@ describe("حفظ الجلسات واستعادتها", () => {
     expect(events.some((e) => e.type === "notice" && e.text === INTERRUPTED_NOTICE)).toBe(true);
   });
 
+  it("النموذج: يبدأ بالمختار، يتغيّر بـ set-model، ويرجع بعد إعادة التشغيل؛ وقائمة النماذج تنرسل للاتصالات الجديدة", async () => {
+    const a = await boot();
+    const c1 = await connect(a.h);
+    c1.send({ type: "start-session", cwd: projectDir, model: "sonnet" });
+    await waitFor(() => c1.of("session").length > 0);
+    const id = c1.of("session")[0].session.id;
+    expect(c1.of("session")[0].session.model).toBe("sonnet");
+    expect(a.adapters[0].options.model).toBe("sonnet");
+
+    c1.send({ type: "set-model", sessionId: id, model: "haiku" });
+    await waitFor(() => c1.of("session").at(-1)!.session.model === "haiku");
+    expect(a.adapters[0].models).toEqual(["haiku"]);
+    c1.send({ type: "set-model", sessionId: id, model: "مو نموذج!" });
+    await waitFor(() => c1.of("error").length === 1);
+    expect(c1.of("error")[0].message).toContain("اسم النموذج غير صالح");
+
+    a.adapters[0].host.onModels?.([{ value: "haiku", label: "Haiku" }]);
+    await waitFor(() => c1.of("models").length === 1);
+    const late = await connect(a.h);
+    expect(late.of("models")).toEqual([{ type: "models", engine: "claude-code", models: [{ value: "haiku", label: "Haiku" }] }]);
+    c1.ws.close();
+    late.ws.close();
+    await stop(a.h);
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(c2.of("session").find((e) => e.session.id === id)!.session.model).toBe("haiku");
+    expect(b.adapters[0].options.model).toBe("haiku");
+    c2.send({ type: "set-model", sessionId: id, model: "default" });
+    await waitFor(() => c2.of("session").filter((e) => e.session.id === id).length > 1);
+    expect(c2.of("session").at(-1)!.session.model).toBeUndefined();
+  });
+
   it("الحذف يمسح الملفات، وحذف جلسة شغّالة يُرفض", async () => {
     const { h } = await boot();
     const c = await connect(h);

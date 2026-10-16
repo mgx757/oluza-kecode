@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type SessionInfo } from "@kecode/shared";
+import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
@@ -141,9 +141,15 @@ export function StartDialog(props: {
   onSaveCopy: (patterns: string[]) => void;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
+  /** نموذج الجلسة (للمحرّكات اللي تدعم اختياره) */
+  model: string;
+  models: ModelChoice[];
+  onPickModel: (m: string) => void;
   onClose: () => void;
 }) {
   const { info } = props;
+  const engineModels = !!ENGINES.find((e) => e.id === props.engine)?.models;
+  const modelOptions = props.models.some((m) => m.value === props.model) ? props.models : [{ value: props.model, label: modelLabel(props.model, props.models) }, ...props.models];
   const [isolation, setIsolation] = useState<Isolation>("worktree");
   /** وافق على نسخ الملفات المقترحة (افتراضياً لا: هذا نسخ أسرار) */
   const [copyNow, setCopyNow] = useState(false);
@@ -195,6 +201,22 @@ export function StartDialog(props: {
             })}
           </div>
         </fieldset>
+
+        {engineModels && (
+          <div className="field">
+            <label className="field-label" htmlFor="ns-model">
+              النموذج
+            </label>
+            <select id="ns-model" className="input" value={props.model} onChange={(e) => props.onPickModel(e.target.value)}>
+              {modelOptions.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.description ? `${m.label} — ${m.description}` : m.label}
+                </option>
+              ))}
+            </select>
+            <span className="muted small-text">تقدر تغيّره بعدين من مربع الكتابة أو بكتابة /model</span>
+          </div>
+        )}
 
         {info && (
           <>

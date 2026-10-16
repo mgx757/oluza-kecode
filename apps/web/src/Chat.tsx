@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, isReadOnlyCommand, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
+import { ENGINES, isReadOnlyCommand, modelLabel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
 import { buildBlocks, isReadTool, isSearchTool, summarizeTools, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
@@ -580,6 +580,11 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             <div key={b.item.key} className="turn-actions">
               {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
               {b.reply && <CopyIconButton text={b.reply} label="نسخ الرد" />}
+              {b.item.models?.length ? (
+                <span className="muted small-text" title="النموذج اللي اشتغل فعلاً في هذا الرد">
+                  {b.item.models.map((m) => modelLabel(m)).join(" + ")} ·
+                </span>
+              ) : null}
               <span className="mono muted small-text" dir="ltr" title={usdFull(b.item.costUsd)}>
                 {costLabel(b.item.costUsd, props.engine)}
               </span>

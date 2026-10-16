@@ -85,13 +85,51 @@ export interface EngineInfo {
   reportsCost: boolean;
   /** ما يُختار إلا لما فحص المحرّكات يقول جاهز (مثلاً لأن بروتوكوله تجريبي ومرتبط بإصدار) */
   requiresReady?: boolean;
+  /** يدعم اختيار النموذج وتغييره أثناء الجلسة */
+  models?: boolean;
 }
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true },
+  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true, models: true },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
+
+/** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
+export interface ModelChoice {
+  /** القيمة اللي تنرسل للمحرّك (اسم مختصر مثل sonnet، أو معرّف كامل) */
+  value: string;
+  label: string;
+  description?: string;
+  /** المعرّف الكامل اللي تشير له القيمة (مثل claude-sonnet-5)، لربط اسم النموذج في التكلفة بالاسم المعروض */
+  resolved?: string;
+}
+
+/** «الافتراضي» = ما نحدد نموذجاً ويستخدم المحرّك افتراضيه */
+export const DEFAULT_MODEL = "default";
+
+/** قبل ما يشتغل المحرّك أول مرة ما نعرف قائمته، فنعرض هذي */
+export const FALLBACK_MODELS: ModelChoice[] = [
+  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude Code" },
+  { value: "sonnet", label: "Sonnet" },
+  { value: "opus", label: "Opus" },
+  { value: "haiku", label: "Haiku" },
+  { value: "fable", label: "Fable" },
+];
+
+/** شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]) */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:\-[\]]{0,99}$/;
+
+/** اسم مقروء لمعرّف نموذج: من القائمة، أو من شكل المعرّف (claude-opus-4-7 ← Opus 4.7) */
+export function modelLabel(model: string | undefined, list: ModelChoice[] = FALLBACK_MODELS): string {
+  const m = model || DEFAULT_MODEL;
+  const lower = m.toLowerCase();
+  const hit = list.find((c) => c.value.toLowerCase() === lower || c.resolved?.toLowerCase() === lower) ?? FALLBACK_MODELS.find((c) => c.value === lower);
+  if (hit) return hit.label;
+  const parts = lower.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[.*\])?$/);
+  if (parts) return `${parts[1][0].toUpperCase()}${parts[1].slice(1)} ${parts[2]}${parts[3] ? `.${parts[3]}` : ""}`;
+  return m;
+}
 
 /** حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم */
 export type EngineState = "ready" | "not-installed" | "needs-login" | "unsupported" | "unknown" | "error";
@@ -242,6 +280,8 @@ export interface SessionInfo {
   /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
   install?: InstallInfo;
   engine: Engine;
+  /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
+  model?: string;
   status: SessionStatus;
   usage: UsageTotals;
   /** بالملي ثانية */
@@ -300,8 +340,10 @@ export type ServerEvent =
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
   | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
-  /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
-  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
+  /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
+  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
+  /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
+  | { type: "models"; engine: Engine; models: ModelChoice[] }
   | { type: "error"; sessionId?: string; message: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
   | { type: "notice"; sessionId: string; text: string }
@@ -333,7 +375,9 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[] }
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
+  /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
+  | { type: "set-model"; sessionId: string; model: string }
   /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
   | { type: "set-project-config"; path: string; copyFiles: string[] }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
