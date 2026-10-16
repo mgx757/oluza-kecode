@@ -4,7 +4,7 @@ import { Composer } from "./Composer";
 import { Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } from "./icons";
-import { costLabel } from "./cost";
+import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { activeWorktree, engineName, lsGet, lsSet, num, unusableReason } from "./sessionUi";
@@ -209,7 +209,14 @@ export function App() {
         onClose={() => setPicker(null)}
         onChoose={(path) => {
           if (picker === "session") startSession(path, active?.engine);
-          else if (picker === "dialog") startSession(path, starting?.engine);
+          else if (picker === "dialog" && starting) {
+            // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)
+            const d = path.trim();
+            setCwd(d);
+            lsSet("kecode.cwd", d);
+            setStarting({ ...starting, dir: d });
+            send({ type: "inspect-folder", path: d });
+          }
           else startSession(path);
           setPicker(null);
         }}
@@ -430,7 +437,7 @@ export function UsageBar({ usage, engine = "claude-code" }: { usage: UsageTotals
   const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return (
     <dl className="usage" aria-label="استهلاك الجلسة" dir="ltr" title={`من الكاش: ${num(usage.cacheReadTokens)} · مدخلات: ${num(usage.inputTokens)} · مخرجات: ${num(usage.outputTokens)}`}>
-      <div className="usage-cost">
+      <div className="usage-cost" title={usdFull(usage.costUsd)}>
         <dt className="sr-only">التكلفة</dt>
         <dd>{costLabel(usage.costUsd, engine)}</dd>
       </div>

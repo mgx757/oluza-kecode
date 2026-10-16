@@ -1,6 +1,6 @@
 import { ENGINES, type SessionInfo } from "@kecode/shared";
 import { EngineCards } from "./EngineUi";
-import { COST_SUBSCRIPTION, totalCost, usd } from "./cost";
+import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
 import { Modal } from "./Modal";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
@@ -14,7 +14,7 @@ export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
   return (
     <div className="total-cost">
       <span>إجمالي الجلسات</span>
-      <strong className="mono" dir="ltr">
+      <strong className="mono" dir="ltr" title={usdFull(total)}>
         {subscription ? COST_SUBSCRIPTION : usd(total)}
       </strong>
       {missing > 0 && total !== undefined && (

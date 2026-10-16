@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { costLabel } from "./cost";
+import { costLabel, usdFull } from "./cost";
 import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, LogoTile } from "./icons";
 import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
@@ -329,7 +329,7 @@ export function Sidebar(props: {
                       <li key={s.id} className={`sb-session ${active ? "active" : ""}`}>
                         <button type="button" className="sb-session-main" aria-current={active ? "true" : undefined} onClick={() => props.onSelect(s.id)}>
                           <span className="sb-s-title">{title}</span>
-                          <span className="mono muted sb-s-cost" dir="ltr">
+                          <span className="mono muted sb-s-cost" dir="ltr" title={usdFull(s.usage.costUsd)}>
                             {costLabel(s.usage.costUsd, s.engine)}
                           </span>
                           <span className={`sb-s-status ${st.kind}`}>

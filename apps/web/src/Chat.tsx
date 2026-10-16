@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { ENGINES, type ClientCommand, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
 import { buildBlocks, isReadTool, isSearchTool, summarizeTools, type ToolItem } from "./chatModel";
-import { costLabel } from "./cost";
+import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconPaperclip, IconSearch, IconTerminal, Logo } from "./icons";
 import { RichText } from "./RichText";
@@ -309,7 +309,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; engine: Engin
             <div key={b.item.key} className="turn-actions">
               {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
               {b.reply && <CopyIconButton text={b.reply} label="نسخ الرد" />}
-              <span className="mono muted small-text" dir="ltr">
+              <span className="mono muted small-text" dir="ltr" title={usdFull(b.item.costUsd)}>
                 {costLabel(b.item.costUsd, props.engine)}
               </span>
             </div>
