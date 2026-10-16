@@ -43,6 +43,9 @@ export function detectInstall(worktreeRoot: string, cwd: string): InstallPlan | 
     for (const lock of LOCKS) {
       if (!existsSync(path.join(dir, lock.file))) continue;
       let args = lock.args;
+      // pnpm يدوّر على pnpm-workspace.yaml في المجلدات الأعلى (حتى برا النسخة، مثل مجلد المستخدم) ويثبّت مشروعاً غريباً.
+      // لو جذر النسخة ما فيه ملف workspace نعزله؛ الـ monorepo ملفه في الجذر فيثبّت عادي
+      if (lock.manager === "pnpm" && !existsSync(path.join(path.resolve(worktreeRoot), "pnpm-workspace.yaml"))) args = [...args, "--ignore-workspace"];
       // yarn الحديث (berry) يسمّي الخيار --immutable
       if (lock.manager === "yarn" && existsSync(path.join(dir, ".yarnrc.yml"))) args = ["install", "--immutable"];
       return { manager: lock.manager, command: [lock.manager, ...args].join(" "), dir: rel || ".", args, absDir: dir };

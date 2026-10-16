@@ -345,7 +345,7 @@ describe("تثبيت الحزم بزر", () => {
     try {
       expect(detectInstall(dir, dir)).toBeNull();
       const cases: [string, string][] = [
-        ["pnpm-lock.yaml", "pnpm install --frozen-lockfile"],
+        ["pnpm-lock.yaml", "pnpm install --frozen-lockfile --ignore-workspace"],
         ["package-lock.json", "npm ci"],
         ["yarn.lock", "yarn install --frozen-lockfile"],
         ["bun.lockb", "bun install --frozen-lockfile"],
@@ -364,7 +364,7 @@ describe("تثبيت الحزم بزر", () => {
       const sub = path.join(dir, "p-root-sub");
       mkdirSync(sub);
       writeFileSync(path.join(dir, "pnpm-lock.yaml"), "");
-      expect(detectInstall(dir, sub)).toMatchObject({ command: "pnpm install --frozen-lockfile", dir: "." });
+      expect(detectInstall(dir, sub)).toMatchObject({ command: "pnpm install --frozen-lockfile --ignore-workspace", dir: "." });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -374,7 +374,7 @@ describe("تثبيت الحزم بزر", () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
-    expect(c.session(s.id).install).toMatchObject({ manager: "pnpm", command: "pnpm install --frozen-lockfile", dir: "." });
+    expect(c.session(s.id).install).toMatchObject({ manager: "pnpm", command: "pnpm install --frozen-lockfile --ignore-workspace", dir: "." });
 
     // دور كامل وانتظار: لا شي ينشغّل من نفسه
     adapters[0].host.onTurnDone({ usage: {}, isError: false });
@@ -383,14 +383,14 @@ describe("تثبيت الحزم بزر", () => {
     expect(c.of("install-result")).toEqual([]);
 
     const r = await c.ask({ type: "install-packages", sessionId: s.id }, "install-result");
-    expect(r).toMatchObject({ ok: true, code: 0, command: "pnpm install --frozen-lockfile" });
+    expect(r).toMatchObject({ ok: true, code: 0, command: "pnpm install --frozen-lockfile --ignore-workspace" });
     expect(r.output).toContain("Progress: done");
     // رموز الألوان انشالت
     expect(r.output).not.toContain("\u001b");
     // اشتغل داخل النسخة (مو المجلد الأصلي)، بالوسائط الثابتة، وstdin مغلق، وبدون npm_*/pnpm_* الموروثة
     const ran = JSON.parse(readFileSync(path.join(s.cwd, "installed.json"), "utf8"));
     expect(path.resolve(ran.cwd).toLowerCase()).toBe(path.resolve(s.cwd).toLowerCase());
-    expect(ran.args).toEqual(["install", "--frozen-lockfile"]);
+    expect(ran.args).toEqual(["install", "--frozen-lockfile", "--ignore-workspace"]);
     expect(ran.stdin).toBe("0");
     expect(ran.ci).toBe("true");
     expect(ran.npmVars).toEqual([]);
@@ -404,6 +404,35 @@ describe("تثبيت الحزم بزر", () => {
     // السجل (log) فيه النتيجة بدون المخرجات
     expect(logRecords().some((x) => x.msg === "انتهى تثبيت الحزم")).toBe(true);
     expect(logText()).not.toContain("Progress: done");
+  });
+
+  it("مشروع بدون workspace داخل مجلد أبوه فيه workspace: --ignore-workspace فما يطلع له", async () => {
+    // النسخ تحت <مجلد البيانات>/worktrees، فهذا workspace غريب فوقها (مثل pnpm-workspace.yaml في مجلد المستخدم)
+    writeFileSync(path.join(dataDir, "pnpm-workspace.yaml"), "packages: ['**']\n");
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    expect(existsSync(path.join(s.cwd, "pnpm-workspace.yaml"))).toBe(false);
+    expect(c.session(s.id).install?.command).toBe("pnpm install --frozen-lockfile --ignore-workspace");
+    const r = await c.ask({ type: "install-packages", sessionId: s.id }, "install-result");
+    expect(r.ok).toBe(true);
+    const ran = JSON.parse(readFileSync(path.join(s.cwd, "installed.json"), "utf8"));
+    expect(ran.args).toContain("--ignore-workspace");
+  });
+
+  it("monorepo (pnpm-workspace.yaml في جذره): يثبّت عادي بدون --ignore-workspace", async () => {
+    writeFileSync(path.join(dataDir, "pnpm-workspace.yaml"), "packages: ['**']\n");
+    writeFileSync(path.join(repo, "pnpm-workspace.yaml"), "packages:\n  - apps/*\n");
+    sh(repo, "add", "-A");
+    sh(repo, "commit", "-q", "-m", "monorepo");
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    expect(c.session(s.id).install?.command).toBe("pnpm install --frozen-lockfile");
+    const r = await c.ask({ type: "install-packages", sessionId: s.id }, "install-result");
+    expect(r.ok).toBe(true);
+    const ran = JSON.parse(readFileSync(path.join(s.cwd, "installed.json"), "utf8"));
+    expect(ran.args).toEqual(["install", "--frozen-lockfile"]);
   });
 
   it("فشل التثبيت: النتيجة فشل مع كود الخروج، والمخرجات مقطوعة على آخر جزء", async () => {
