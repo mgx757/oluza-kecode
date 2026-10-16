@@ -1,19 +1,52 @@
+import { isReadRequest } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 
 export type ToolItem = Extract<FeedItem, { kind: "tool" }>;
 type TurnItem = Extract<FeedItem, { kind: "turn" }>;
+export type RequestItem = Extract<FeedItem, { kind: "request" }>;
 
-/** عنصر عرض في المحادثة: عنصر عادي، أو خطوات أدوات متتالية مجمّعة، أو نهاية دور مع نص الرد (للنسخ) */
+/** عنصر عرض في المحادثة: عنصر عادي، أو خطوات أدوات متتالية مجمّعة، أو طلبات قراءة متتالية في بطاقة وحدة، أو نهاية دور مع نص الرد (للنسخ) */
 export type Block =
   | { kind: "item"; item: FeedItem }
   | { kind: "tools"; key: string; items: ToolItem[] }
+  /** key = مفتاح أول طلب (يصير id البطاقة) */
+  | { kind: "reads"; key: string; items: RequestItem[] }
   | { kind: "turn"; item: TurnItem; reply: string };
 
-/** يجمّع خطوات الأدوات المتتالية في كتلة وحدة، ويربط كل نهاية دور بنص ردود المساعد فيه */
+const isReadItem = (it: FeedItem): it is RequestItem => it.kind === "request" && isReadRequest(it.request.tool, it.request.input);
+
+/** مفاتيح الطلبات اللي تنعرض مجمّعة: أول طلب في كل مجموعة قراءة (2 أو أكثر) → كل مفاتيحها */
+export function readGroups(feed: FeedItem[]): Map<string, string[]> {
+  const groups = new Map<string, string[]>();
+  let run: RequestItem[] = [];
+  const flush = () => {
+    if (run.length > 1) groups.set(run[0].key, run.map((r) => r.key));
+    run = [];
+  };
+  for (const it of feed) {
+    if (isReadItem(it)) run.push(it);
+    // خطوات الأدوات تتخلل الطلبات المتوازية؛ أي شي ثاني يقطع المجموعة
+    else if (it.kind !== "tool") flush();
+  }
+  flush();
+  return groups;
+}
+
+/** يجمّع خطوات الأدوات المتتالية في كتلة وحدة، وطلبات القراءة المتتالية (بنفس الدور) في بطاقة وحدة، ويربط كل نهاية دور بنص ردود المساعد فيه */
 export function buildBlocks(feed: FeedItem[]): Block[] {
   const out: Block[] = [];
   let reply: string[] = [];
+  const groups = readGroups(feed);
+  const grouped = new Map<string, string>();
+  for (const [first, keys] of groups) for (const k of keys) grouped.set(k, first);
   for (const item of feed) {
+    if (item.kind === "request" && grouped.has(item.key)) {
+      const first = grouped.get(item.key)!;
+      const last = out.find((b): b is Extract<Block, { kind: "reads" }> => b.kind === "reads" && b.key === first);
+      if (last) last.items.push(item);
+      else out.push({ kind: "reads", key: first, items: [item] });
+      continue;
+    }
     if (item.kind === "tool") {
       const last = out[out.length - 1];
       if (last?.kind === "tools") last.items.push(item);

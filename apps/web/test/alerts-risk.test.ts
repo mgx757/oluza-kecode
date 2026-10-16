@@ -37,7 +37,7 @@ describe("كشف الأوامر الخطرة", () => {
   });
 
   it("الوصف يذكر أمر git بالضبط", () => {
-    expect(commandRisks("git reset --hard", CWD)).toEqual([{ kind: "git", label: "git reset --hard" }]);
+    expect(commandRisks("git reset --hard", CWD)).toEqual([{ kind: "git", level: "danger", label: "git reset --hard" }]);
     expect(commandRisks("git push origin main --force", CWD)[0].label).toBe("git push --force");
   });
 

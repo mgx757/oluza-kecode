@@ -9,7 +9,7 @@ import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
-import { requestRisks } from "./risk";
+import { splitBulk } from "./risk";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason } from "./sessionUi";
 import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
@@ -304,9 +304,7 @@ export function SessionView(props: {
   }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
-  // «موافقة على الكل» ما تشمل الأوامر الخطرة: كل وحدة منها تحتاج موافقة بقصد
-  const risky = pending.filter((p) => p.kind === "request" && requestRisks(p.request, session.cwd).length > 0);
-  const bulk = pending.filter((p) => !risky.includes(p));
+  const { bulk, risky } = splitBulk(pending, session.cwd);
   const installRunning = !!session.install?.running;
 
   return (

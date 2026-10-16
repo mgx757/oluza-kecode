@@ -285,6 +285,20 @@ button:disabled { opacity: 0.45; cursor: default; }
 .edit-card.danger.pending { border-color: var(--danger); }
 .risk-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; font-weight: 700; line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .risk-list { margin: 0; padding: 8px 14px; padding-inline-start: 32px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.risk-badge.outside { flex: 0 1 auto; min-width: 0; color: var(--signal); background: color-mix(in srgb, var(--signal) 14%, transparent); }
+.risk-badge.outside > svg { flex: none; }
+.risk-path { min-width: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.reads-list { list-style: none; margin: 0; padding: 0; }
+.reads-row + .reads-row { border-top: 1px solid var(--line); }
+.reads-row.rejected, .reads-row.cancelled, .reads-row.restart { opacity: 0.7; }
+.reads-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 14px; border: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.reads-head:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.reads-head svg { flex: none; color: var(--muted); }
+.reads-tool { flex: none; color: var(--muted); }
+.reads-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reads-out { flex: none; font-size: 11px; font-weight: 600; color: var(--signal); }
+.reads-head .edit-state { flex: none; }
+.reads-detail .edit-foot { border-top: 0; padding-top: 0; }
 .btn.danger-solid { background: var(--danger); color: #fff; border-color: transparent; font-weight: 600; }
 .btn.danger-solid:hover { filter: brightness(1.08); }
 .quick-reasons { display: flex; flex-wrap: wrap; gap: 6px; flex-basis: 100%; }

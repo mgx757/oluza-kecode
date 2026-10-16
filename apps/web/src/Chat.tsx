@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, isReadOnlyCommand, modelLabel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
-import { buildBlocks, isReadTool, isSearchTool, summarizeTools, type ToolItem } from "./chatModel";
+import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
+import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, Logo } from "./icons";
-import { cardShortcut, focusCard, requestCommand, requestRisks } from "./risk";
+import { cardShortcut, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
@@ -142,6 +142,68 @@ function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boo
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
+/** Y/N على البطاقة المحددة؛ ما يشتغل داخل حقل كتابة */
+function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void, askReject: () => void) {
+  if (!enabled) return;
+  const t = e.target as HTMLElement;
+  const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']") });
+  if (!action) return;
+  e.preventDefault();
+  if (action === "approve") approve();
+  else askReject();
+}
+
+/** حقل سبب الرفض مع أسباب جاهزة (Enter يرفض، Escape يرجع) */
+function RejectForm(props: { onReject: (reason?: string) => void; onBack: () => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <>
+      <input
+        autoFocus
+        aria-label="سبب الرفض (اختياري)"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") props.onReject(reason);
+          else if (e.key === "Escape") props.onBack();
+        }}
+        placeholder="وش تبيه يسوي بدلاً من ذلك؟ (اختياري)"
+        dir="auto"
+      />
+      <button type="button" className="btn danger" onClick={() => props.onReject(reason)}>
+        رفض
+      </button>
+      <button type="button" className="btn" onClick={props.onBack}>
+        رجوع
+      </button>
+      <div className="quick-reasons" role="group" aria-label="أسباب جاهزة">
+        {QUICK_REJECT_REASONS.map((r) => (
+          <button key={r} type="button" className="btn small" onClick={() => props.onReject(r)}>
+            {r}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** تنبيه «خارج المشروع» (لون signal، مو أحمر): المسار في الشارة، وباقي المسارات في الـ title */
+function OutsideBadge({ paths }: { paths: string[] }) {
+  const first = paths[0];
+  return (
+    <span className="risk-badge outside" title={paths.length ? `خارج مجلد الجلسة:\n${paths.join("\n")}` : "خارج مجلد الجلسة"}>
+      <IconInfo size={14} />
+      <span>خارج المشروع</span>
+      {first && (
+        <bdi dir="ltr" className="mono risk-path">
+          {first}
+        </bdi>
+      )}
+      {paths.length > 1 && <span>+{num(paths.length - 1)}</span>}
+    </span>
+  );
+}
+
 /**
  * إطار بطاقة الموافقة (شكل كتلة كود): رأس، محتوى، ثم الموافقة والرفض داخل البطاقة.
  * البطاقة المحددة (فيها التركيز): Y موافقة وN رفض مع سبب. لو فيه مخاطر: شارة خطر، والرفض هو الزر الأساسي.
@@ -159,11 +221,12 @@ function ApprovalFrame(props: {
   onReject: (reason?: string) => void;
   children: React.ReactNode;
 }) {
-  const [reason, setReason] = useState("");
   const [askReason, setAskReason] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const pending = props.state === "pending";
-  const danger = !!props.risks?.length;
+  const level = riskLevel(props.risks ?? []);
+  const danger = level === "danger";
+  const outsidePaths = level === "outside" ? props.risks!.flatMap((r) => (r.path ? [r.path] : [])) : [];
   useFocusWhenIdle(ref, pending);
   return (
     <article
@@ -172,15 +235,7 @@ function ApprovalFrame(props: {
       className={`edit-card ${props.state} ${danger ? "danger" : ""}`}
       tabIndex={pending ? 0 : undefined}
       aria-keyshortcuts={pending ? "Y N" : undefined}
-      onKeyDown={(e) => {
-        if (!pending || askReason) return;
-        const t = e.target as HTMLElement;
-        const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']") });
-        if (!action) return;
-        e.preventDefault();
-        if (action === "approve") props.onApprove();
-        else setAskReason(true);
-      }}
+      onKeyDown={(e) => onCardKey(e, pending && !askReason, props.onApprove, () => setAskReason(true))}
     >
       <header className="edit-head">
         <span className="muted">{props.icon ?? <IconFile size={16} />}</span>
@@ -191,6 +246,7 @@ function ApprovalFrame(props: {
             خطر
           </span>
         )}
+        {level === "outside" && <OutsideBadge paths={outsidePaths} />}
         <span className={`edit-state ${props.state}`}>{STATE_TEXT[props.state]}</span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
       </header>
@@ -207,36 +263,13 @@ function ApprovalFrame(props: {
       {pending && (
         <footer className="edit-foot">
           {askReason ? (
-            <>
-              <input
-                autoFocus
-                aria-label="سبب الرفض (اختياري)"
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") props.onReject(reason);
-                  else if (e.key === "Escape") {
-                    setAskReason(false);
-                    ref.current?.focus();
-                  }
-                }}
-                placeholder="وش تبيه يسوي بدلاً من ذلك؟ (اختياري)"
-                dir="auto"
-              />
-              <button type="button" className="btn danger" onClick={() => props.onReject(reason)}>
-                رفض
-              </button>
-              <button type="button" className="btn" onClick={() => setAskReason(false)}>
-                رجوع
-              </button>
-              <div className="quick-reasons" role="group" aria-label="أسباب جاهزة">
-                {QUICK_REJECT_REASONS.map((r) => (
-                  <button key={r} type="button" className="btn small" onClick={() => props.onReject(r)}>
-                    {r}
-                  </button>
-                ))}
-              </div>
-            </>
+            <RejectForm
+              onReject={props.onReject}
+              onBack={() => {
+                setAskReason(false);
+                ref.current?.focus();
+              }}
+            />
           ) : danger ? (
             <>
               <button type="button" className="btn danger-solid" onClick={() => setAskReason(true)}>
@@ -366,6 +399,115 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
         {command}
       </pre>
     </ApprovalFrame>
+  );
+}
+
+/** هدف طلب قراءة بكلمات قصيرة: المسار، أو النمط، أو الأمر */
+function readTarget(r: RequestItem["request"]): string {
+  const v = requestPath(r) ?? (typeof r.input.pattern === "string" ? r.input.pattern : null) ?? requestCommand(r) ?? "";
+  return v;
+}
+
+/**
+ * طلبات قراءة متتالية في نفس الدور (Read/Grep/Glob/LS وأوامر القراءة) في بطاقة وحدة:
+ * قائمة الطلبات مع «موافقة على الكل» و«رفض»، وكل طلب يتفتح لحاله (تفاصيله وموافقته ورفضه).
+ */
+function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string; nav?: PendingNav; send: Send }) {
+  const { items } = props;
+  const firstKey = items[0].key;
+  const pendingItems = items.filter((i) => i.state === "pending");
+  const pending = pendingItems.length > 0;
+  const [open, setOpen] = useState<string | null>(null);
+  const [askReason, setAskReason] = useState(false);
+  const ref = useRef<HTMLElement>(null);
+  useFocusWhenIdle(ref, pending);
+  const risks = useMemo(() => items.map((i) => requestRisks(i.request, props.cwd)), [items, props.cwd]);
+  const outside = risks.filter((r) => riskLevel(r) === "outside").length;
+
+  const approve = (list: RequestItem[]) => list.forEach((i) => props.send({ type: "approve", sessionId: props.sessionId, id: i.key }));
+  const reject = (list: RequestItem[], reason?: string) => list.forEach((i) => props.send({ type: "reject", sessionId: props.sessionId, id: i.key, reason }));
+  const approveAll = () => approve(pendingItems);
+
+  const agg: Decision = pending ? "pending" : items.every((i) => i.state === "approved") ? "approved" : items.every((i) => i.state === "rejected") ? "rejected" : "cancelled";
+  const label = pending ? `${num(pendingItems.length)} من ${num(items.length)} تنتظر` : agg === "approved" ? "تمت الموافقة" : agg === "rejected" ? "مرفوض" : "انحسمت";
+
+  return (
+    <article ref={ref} id={`card-${firstKey}`} className={`edit-card reads ${agg}`} tabIndex={pending ? 0 : undefined} aria-keyshortcuts={pending ? "Y N" : undefined} onKeyDown={(e) => onCardKey(e, pending && !askReason, approveAll, () => setAskReason(true))}>
+      <header className="edit-head">
+        <span className="muted">
+          <IconSearch size={16} />
+        </span>
+        <strong className="edit-path">{num(items.length)} طلبات قراءة</strong>
+        {outside > 0 && (
+          <span className="risk-badge outside" title="بعض الطلبات على مسارات برا مجلد الجلسة">
+            <IconInfo size={14} />
+            <span>خارج المشروع{outside < items.length ? ` (${num(outside)})` : ""}</span>
+          </span>
+        )}
+        <span className={`edit-state ${agg}`}>{label}</span>
+      </header>
+      <ul className="reads-list">
+        {items.map((it, i) => {
+          const isOpen = open === it.key;
+          const target = readTarget(it.request);
+          const paths = risks[i].flatMap((r) => (r.path ? [r.path] : []));
+          return (
+            <li key={it.key} className={`reads-row ${it.state}`}>
+              <button type="button" className="reads-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.key)}>
+                {isOpen ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
+                <span className="mono reads-tool">{it.request.tool}</span>
+                <bdi dir="ltr" className="mono reads-target">
+                  {target}
+                </bdi>
+                {paths.length > 0 && riskLevel(risks[i]) === "outside" && <span className="reads-out">خارج المشروع</span>}
+                {it.state !== "pending" && <span className={`edit-state ${it.state}`}>{STATE_TEXT[it.state]}</span>}
+              </button>
+              {isOpen && (
+                <div className="reads-detail">
+                  <pre className="tool-input" dir="ltr">
+                    {requestCommand(it.request) ?? JSON.stringify(it.request.input, null, 2)}
+                  </pre>
+                  {it.state === "pending" && (
+                    <div className="edit-foot">
+                      <button type="button" className="btn primary small" onClick={() => approve([it])}>
+                        موافقة
+                      </button>
+                      <button type="button" className="btn small" onClick={() => reject([it])}>
+                        رفض
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {pending && (
+        <footer className="edit-foot">
+          {askReason ? (
+            <RejectForm
+              onReject={(r) => reject(pendingItems, r)}
+              onBack={() => {
+                setAskReason(false);
+                ref.current?.focus();
+              }}
+            />
+          ) : (
+            <>
+              <button type="button" className="btn primary" onClick={approveAll}>
+                موافقة على الكل{pendingItems.length < items.length ? ` (${num(pendingItems.length)})` : ""}
+              </button>
+              <button type="button" className="btn" onClick={() => setAskReason(true)}>
+                رفض…
+              </button>
+              <KeyHint />
+              <NextPending nav={props.nav} />
+            </>
+          )}
+        </footer>
+      )}
+    </article>
   );
 }
 
@@ -559,7 +701,15 @@ export function shellModes(feed: FeedItem[]): Record<string, ShellMode> {
 
 /** الطلبات المعلّقة بترتيبها في المحادثة: مكان كل وحدة والتالية بعدها (تلف للأولى) */
 export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
-  const keys = feed.filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending").map((it) => it.key);
+  // طلبات القراءة المجمّعة بطاقة وحدة: تنحسب مرة، ومفتاحها مفتاح أول طلب فيها
+  const groupOf = new Map<string, string>();
+  for (const [first, members] of readGroups(feed)) for (const k of members) groupOf.set(k, first);
+  const keys: string[] = [];
+  for (const it of feed) {
+    if (!((it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending")) continue;
+    const k = groupOf.get(it.key) ?? it.key;
+    if (!keys.includes(k)) keys.push(k);
+  }
   const out: Record<string, PendingNav> = {};
   keys.forEach((k, i) => (out[k] = { index: i, total: keys.length, nextKey: keys[(i + 1) % keys.length] }));
   return out;
@@ -591,6 +741,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             </div>
           );
         }
+        if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} nav={navs[b.key]} send={props.send} />;
         return (
           <FeedEntry
             key={b.item.key}

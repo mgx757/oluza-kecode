@@ -484,10 +484,30 @@ export function isReadOnlyCommand(command: string): boolean {
 }
 
 export type CommandRiskKind = "delete" | "overwrite" | "git" | "outside";
+/** danger = حذف أو كتابة فوق ملفات أو git هدّام (أو أي كتابة برا المجلد)؛ outside = قراءة بس برا مجلد الجلسة (تنبيه، مو خطر) */
+export type RiskLevel = "danger" | "outside";
 export interface CommandRisk {
   kind: CommandRiskKind;
+  level: RiskLevel;
   /** وصف قصير بالعربي يظهر في شارة الخطر */
   label: string;
+  /** المسار برا مجلد الجلسة (لما kind = outside) */
+  path?: string;
+}
+
+/** أعلى مستوى في قائمة مخاطر: خطر، أو خارج المشروع فقط، أو null بدون مخاطر */
+export function riskLevel(risks: readonly CommandRisk[]): RiskLevel | null {
+  if (risks.some((r) => r.level === "danger")) return "danger";
+  return risks.length ? "outside" : null;
+}
+
+/** أدوات قراءة بس (Claude): على مسار برا المجلد تنبيه «خارج المشروع» مو خطر */
+export const READ_REQUEST_TOOLS = ["Read", "Grep", "Glob", "LS", "NotebookRead"] as const;
+
+/** طلب أداة يقرأ بس: أداة قراءة، أو أمر طرفية للقراءة (ls، Test-Path، git status…) */
+export function isReadRequest(tool: string, input: Record<string, unknown>): boolean {
+  if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return true;
+  return (SHELL_TOOLS as readonly string[]).includes(tool) && typeof input.command === "string" && isReadOnlyCommand(input.command);
 }
 
 const DELETE_FIRST = new Set(["rm", "rmdir", "rd", "del", "erase", "ri", "unlink", "shred", "remove-item", "clear-content", "clc"]);
@@ -558,8 +578,8 @@ function commandPaths(cmd: string): string[] {
  */
 export function commandRisks(command: string, cwd: string): CommandRisk[] {
   const risks: CommandRisk[] = [];
-  const add = (kind: CommandRiskKind, label: string) => {
-    if (!risks.some((r) => r.kind === kind && r.label === label)) risks.push({ kind, label });
+  const add = (kind: CommandRiskKind, label: string, level: RiskLevel = "danger", path?: string) => {
+    if (!risks.some((r) => r.kind === kind && r.label === label)) risks.push({ kind, level, label, ...(path ? { path } : {}) });
   };
   const cmd = command.replace(NULL_REDIRECT, " ");
   const segs = segments(cmd);
@@ -575,8 +595,10 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
     add("overwrite", "يكتب فوق ملفات");
   for (const [re, label] of GIT_RISKS) if (re.test(cmd)) add("git", label);
   if (cwd) {
+    // أمر قراءة بس على مسار برا المجلد = تنبيه «خارج المشروع»؛ أي أمر ثاني (يكتب أو يشغّل شي) برا المجلد = خطر
+    const level: RiskLevel = isReadOnlyCommand(command) ? "outside" : "danger";
     for (const p of commandPaths(cmd)) {
-      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار برا مجلد الجلسة: ${p}`);
+      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار برا مجلد الجلسة: ${p}`, level, p);
     }
   }
   return risks;
