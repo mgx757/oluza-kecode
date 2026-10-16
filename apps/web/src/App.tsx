@@ -7,7 +7,7 @@ import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } fr
 import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
-import { activeWorktree, engineName, lsGet, lsSet, num, unusableReason } from "./sessionUi";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason } from "./sessionUi";
 import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
@@ -242,7 +242,7 @@ export function SessionView(props: {
   const { session, feed, send } = props;
   const ws = session.workspace;
   const endRef = useRef<HTMLDivElement>(null);
-  const busy = session.status === "running" || session.status === "awaiting-approval";
+  const busy = isBusy(session.status);
   const unusable = unusableReason(session);
   const worktree = activeWorktree(session) && !props.lost;
   // اللوحة مفتوحة افتراضياً (حسب التصميم) وتنحفظ حالتها

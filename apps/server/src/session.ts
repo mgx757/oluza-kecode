@@ -3,10 +3,12 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  ASK_TOOL,
   EDIT_TOOLS,
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
   emptyUsage,
+  type AskQuestion,
   type Attachment,
   type ChangedFile,
   type Engine,
@@ -23,6 +25,7 @@ import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
+import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
@@ -38,6 +41,8 @@ interface Waiter {
   file?: string;
   /** معرّف استدعاء الأداة عند المحرّك (يرجع في onToolDone) */
   callId?: string;
+  /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
+  questions?: AskQuestion[];
 }
 
 /** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
@@ -163,7 +168,7 @@ export class Session {
     if (saved) {
       this.log.info("استُعيدت جلسة محفوظة", { data: { cwd, resumable: !!saved.engineSessionId, mode: this.workspace.mode } });
       // الخادم توقف والدور شغّال: نكتب إنه انقطع، والجلسة ترجع idle وما يشتغل المحرّك إلا برسالة جديدة
-      if (saved.status === "running" || saved.status === "awaiting-approval") {
+      if (saved.status === "running" || saved.status === "awaiting-approval" || saved.status === "awaiting-answer") {
         this.log.info("كان فيها دور شغّال وقت توقف الخادم؛ انعرض إنه انقطع");
         this.persist({ type: "notice", sessionId: this.id, text: INTERRUPTED_NOTICE });
       }
@@ -211,9 +216,16 @@ export class Session {
     return null;
   }
 
-  /** الجلسة تعمل أو تنتظر موافقة: ما تنحذف حتى تتوقف */
+  /** الجلسة تعمل أو تنتظر موافقة أو جواباً: ما تنحذف حتى تتوقف */
   get busy() {
-    return this.status === "running" || this.status === "awaiting-approval";
+    return this.status === "running" || this.status === "awaiting-approval" || this.status === "awaiting-answer";
+  }
+
+  /** الحالة وقت الدور الشغّال حسب المعلّق: سؤال يتقدّم على الموافقة لأنه يحتاج كتابة من المستخدم */
+  private waitingStatus(): SessionStatus {
+    const all = [...this.waiters.values()];
+    if (all.some((w) => w.questions)) return "awaiting-answer";
+    return all.length ? "awaiting-approval" : "running";
   }
 
   private meta(): SessionMeta {
@@ -322,6 +334,7 @@ export class Session {
     for (const e of events) {
       if (e.type === "edit-request") open.add(e.edit.id);
       else if (e.type === "tool-request") open.add(e.request.id);
+      else if (e.type === "question-request") open.add(e.id);
       else if (e.type === "approval-resolved") open.delete(e.id);
     }
     for (const id of open) {
@@ -343,7 +356,8 @@ export class Session {
   /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
   async approve(id: string) {
     const w = this.waiters.get(id);
-    if (!w) return;
+    // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
+    if (!w || w.questions) return;
     this.waiters.delete(id);
     if (w.callId && isShell(w.tool)) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
@@ -363,7 +377,22 @@ export class Session {
     this.afterDecision(id, false);
   }
 
-  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled") {
+  /**
+   * جواب المستخدم على AskUserQuestion: يرجع للمحرّك كمدخلات الأداة نفسها مع answers
+   * (صيغة SDK: updatedInput.answers = نص السؤال ← الجواب). جواب ناقص يرمي ويبقى السؤال معلّقاً.
+   */
+  answer(id: string, answers: unknown) {
+    const w = this.waiters.get(id);
+    if (!w?.questions) return;
+    const clean = checkAnswers(w.questions, answers);
+    this.waiters.delete(id);
+    w.resolve({ approved: true, input: { ...w.input, answers: clean } });
+    // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)
+    this.logDecision(w, "answered");
+    this.afterDecision(id, true, clean);
+  }
+
+  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled" | "answered") {
     this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
@@ -397,9 +426,9 @@ export class Session {
     this.cancelAll("انتهت الجلسة.");
   }
 
-  private afterDecision(id: string, approved: boolean) {
-    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved });
-    this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
+  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
+    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}) });
+    this.setStatus(this.waitingStatus());
   }
 
   // ---------------------------------------------------------------- لقطات أوامر shell
@@ -642,10 +671,12 @@ export class Session {
       const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
       const files = req.kind === "edit" ? req.files.length : undefined;
       const callId = req.kind === "tool" ? req.callId : undefined;
+      // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
+      const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId });
+        this.waiters.set(id, { resolve, input, tool, file, callId, questions });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -654,7 +685,7 @@ export class Session {
           this.logDecision({ resolve, input, tool, file }, "cancelled");
           if (!announced) return;
           this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
-          this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
+          this.setStatus(this.waitingStatus());
         });
       });
 
@@ -674,11 +705,14 @@ export class Session {
           this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
           return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
         }
+      } else if (questions) {
+        announced = true;
+        this.publish({ type: "question-request", sessionId: this.id, id, questions });
       } else if (req.kind === "tool") {
         announced = true;
         this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
-      this.setStatus("awaiting-approval");
+      this.setStatus(this.waitingStatus());
       return decision;
     },
 

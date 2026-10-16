@@ -1,4 +1,4 @@
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type SessionInfo, type SessionStatus } from "@kecode/shared";
 
 export const num = (n: number) => n.toLocaleString("en-US");
 
@@ -14,7 +14,10 @@ export function unusableReason(s: SessionInfo): string | null {
   return null;
 }
 
-/** run = يعمل، wait = ينتظر موافقة، idle = جاهز/منتهية، err = خطأ أو انقطاع */
+/** الدور شغّال: يعمل أو ينتظر موافقة أو جواب */
+export const isBusy = (status: SessionStatus) => status === "running" || status === "awaiting-approval" || status === "awaiting-answer";
+
+/** run = يعمل، wait = ينتظر موافقة أو جواب، idle = جاهز/منتهية، err = خطأ أو انقطاع */
 export type StatusKind = "run" | "wait" | "idle" | "err";
 
 export function sessionStatus(s: SessionInfo, lost: boolean): { label: string; kind: StatusKind } {
@@ -26,6 +29,8 @@ export function sessionStatus(s: SessionInfo, lost: boolean): { label: string; k
       return { label: "يعمل", kind: "run" };
     case "awaiting-approval":
       return { label: "ينتظر موافقتك", kind: "wait" };
+    case "awaiting-answer":
+      return { label: "ينتظر إجابتك", kind: "wait" };
     case "error":
       return { label: "خطأ", kind: "err" };
     default:

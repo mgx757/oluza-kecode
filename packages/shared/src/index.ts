@@ -41,6 +41,29 @@ export interface PendingTool {
   input: Record<string, unknown>;
 }
 
+/** أداة Claude اللي يسأل بها الوكيل المستخدم؛ تظهر كبطاقة سؤال بدل بطاقة موافقة */
+export const ASK_TOOL = "AskUserQuestion";
+
+export interface QuestionOption {
+  label: string;
+  description: string;
+}
+
+/** سؤال واحد من AskUserQuestion (من 1 إلى 4 في البطاقة) */
+export interface AskQuestion {
+  question: string;
+  /** شارة قصيرة فوق السؤال */
+  header: string;
+  options: QuestionOption[];
+  multiSelect: boolean;
+}
+
+/** فاصل الخيارات في جواب الاختيار المتعدد (صيغة SDK: نص واحد مفصول بفواصل) */
+export const MULTI_ANSWER_SEPARATOR = ", ";
+
+/** حد طول الجواب الواحد (الإجابة الحرة) */
+export const MAX_ANSWER_CHARS = 4000;
+
 export interface UsageTotals {
   inputTokens: number;
   outputTokens: number;
@@ -125,7 +148,8 @@ export interface DirEntry {
   path: string;
 }
 
-export type SessionStatus = "idle" | "running" | "awaiting-approval" | "error";
+/** awaiting-answer = الوكيل سأل سؤالاً (AskUserQuestion) وينتظر جواب المستخدم */
+export type SessionStatus = "idle" | "running" | "awaiting-approval" | "awaiting-answer" | "error";
 
 /** worktree = نسخة git مستقلة للجلسة (الافتراضي في مستودع git)؛ direct = العمل مباشرة في المجلد */
 export type Isolation = "worktree" | "direct";
@@ -243,6 +267,8 @@ export type ServerEvent =
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
+  /** الوكيل يسأل المستخدم (AskUserQuestion)؛ الجواب يرجع بأمر answer، والنتيجة approval-resolved فيه answers */
+  | { type: "question-request"; sessionId: string; id: string; questions: AskQuestion[] }
   /**
    * نتيجة مقارنة لقطتين قبل وبعد أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة).
    * note: changed = فيه ملفات تغيّرت؛ slow = اللقطة تجاوزت المهلة فتُجووزت المقارنة؛ not-git = المجلد مو مستودع git؛ failed = تعذّرت المقارنة
@@ -269,8 +295,11 @@ export type ServerEvent =
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
-  /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean }
+  /**
+   * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
+   * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
+   */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
   | { type: "error"; sessionId?: string; message: string }
@@ -330,6 +359,11 @@ export type ClientCommand =
   | { type: "list-dir"; path?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
+  /**
+   * جواب question-request: لكل سؤال (بنصه) جواب غير فارغ. اختيار واحد = label الخيار،
+   * متعدد = labels مفصولة بـ MULTI_ANSWER_SEPARATOR، وإجابة أخرى = النص الحر نفسه
+   */
+  | { type: "answer"; sessionId: string; id: string; answers: Record<string, string> }
   | { type: "interrupt"; sessionId: string }
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
@@ -346,7 +380,7 @@ export type ClientCommand =
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -355,6 +389,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "tool-use",
   "edit-request",
   "tool-request",
+  "question-request",
   "shell-changes",
   "shell-undone",
   "install-result",

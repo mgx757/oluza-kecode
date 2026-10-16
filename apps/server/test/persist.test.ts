@@ -166,6 +166,39 @@ describe("حفظ الجلسات واستعادتها", () => {
     expect(b.adapters[0].sent).toEqual([]);
   });
 
+  it("سؤال AskUserQuestion: الجواب ينحفظ ويرجع بعد إعادة التشغيل، والسؤال المعلّق يرجع «أُلغي بسبب إعادة التشغيل»", async () => {
+    const input = { questions: [{ question: "أي لغة؟", header: "اللغة", multiSelect: false, options: [{ label: "TS", description: "" }, { label: "Go", description: "" }] }] };
+    const a = await boot();
+    const c1 = await connect(a.h);
+    const id = await startSession(c1);
+    c1.send({ type: "prompt", sessionId: id, text: "اسألني" });
+    await waitFor(() => a.adapters[0].sent.length === 1);
+    const eng = a.adapters[0];
+    const first = eng.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input, signal: new AbortController().signal });
+    await waitFor(() => c1.of("question-request").length === 1);
+    expect(c1.of("session").at(-1)!.session.status).toBe("awaiting-answer");
+    c1.send({ type: "answer", sessionId: id, id: c1.of("question-request")[0].id, answers: { "أي لغة؟": "Go" } });
+    expect(await first).toEqual({ approved: true, input: { ...input, answers: { "أي لغة؟": "Go" } } });
+    // سؤال ثاني يبقى معلّقاً وقت الإيقاف
+    void eng.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input, signal: new AbortController().signal });
+    await waitFor(() => c1.of("question-request").length === 2);
+    const [q1, q2] = c1.of("question-request").map((e) => e.id);
+    c1.ws.close();
+    await stop(a.h);
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(c2.of("session").find((e) => e.session.id === id)!.session.status).toBe("idle");
+    const events = await c2.history(id);
+    expect(events.filter((e) => e.type === "question-request").map((e) => e.id)).toEqual([q1, q2]);
+    const resolved = events.filter((e) => e.type === "approval-resolved");
+    expect(resolved).toEqual([
+      { type: "approval-resolved", sessionId: id, id: q1, approved: true, answers: { "أي لغة؟": "Go" } },
+      { type: "approval-resolved", sessionId: id, id: q2, approved: false, cancelled: true, restart: true },
+    ]);
+    expect(events.some((e) => e.type === "notice" && e.text === INTERRUPTED_NOTICE)).toBe(true);
+  });
+
   it("الحذف يمسح الملفات، وحذف جلسة شغّالة يُرفض", async () => {
     const { h } = await boot();
     const c = await connect(h);

@@ -3,7 +3,8 @@ import { ENGINES, type ClientCommand, type EditFile, type Engine, type PendingEd
 import { buildBlocks, isReadTool, isSearchTool, summarizeTools, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconPaperclip, IconSearch, IconTerminal, Logo } from "./icons";
+import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, Logo } from "./icons";
+import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
 import type { Decision, FeedItem } from "./useServer";
@@ -246,6 +247,115 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   );
 }
 
+const QUESTION_STATE_TEXT: Record<Decision, string> = { pending: "ينتظر إجابتك", approved: "تمت الإجابة", rejected: "لم تُجب", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
+
+/**
+ * بطاقة سؤال من الوكيل (AskUserQuestion): كل الأسئلة في بطاقة وحدة. سؤال واحد باختيار واحد يُرسل بضغطة الخيار،
+ * وغيره (متعدد، أو أكثر من سؤال، أو إجابة أخرى) بزر «إرسال». بعد الإجابة تنقفل وتعلّم المختار.
+ */
+function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; sessionId: string; send: Send }) {
+  const { item } = props;
+  const pending = item.state === "pending";
+  const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
+  const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
+  const instant = item.questions.length === 1 && !item.questions[0].multiSelect;
+  const ready = buildAnswers(item.questions, drafts);
+
+  const submit = (ds: Draft[]) => {
+    const answers = buildAnswers(item.questions, ds);
+    if (answers) props.send({ type: "answer", sessionId: props.sessionId, id: item.key, answers });
+  };
+  const update = (qi: number, next: Draft, send = false) => {
+    const all = drafts.map((d, i) => (i === qi ? next : d));
+    setDrafts(all);
+    if (send) submit(all);
+  };
+
+  return (
+    <article className={`edit-card q-card ${item.state}`}>
+      <header className="edit-head">
+        <span className="muted">
+          <IconInfo size={16} />
+        </span>
+        <strong className="edit-path">{item.questions.length > 1 ? `${num(item.questions.length)} أسئلة من الوكيل` : "سؤال من الوكيل"}</strong>
+        <span className={`edit-state ${item.state}`}>{QUESTION_STATE_TEXT[item.state]}</span>
+      </header>
+      {item.questions.map((q, qi) => (
+        <fieldset key={qi} className="q-block" disabled={!pending}>
+          <legend className="q-legend">
+            {q.header && (
+              <span className="q-chip" dir="auto">
+                {q.header}
+              </span>
+            )}
+            <span className="q-text" dir="auto">
+              {q.question}
+            </span>
+          </legend>
+          {q.multiSelect && pending && <span className="muted small-text">تقدر تختار أكثر من خيار</span>}
+          <div className="q-options">
+            {q.options.map((o) => {
+              const on = shown[qi].chosen.includes(o.label);
+              const text = (
+                <span className="q-opt-text">
+                  <strong dir="auto">{o.label}</strong>
+                  {o.description && (
+                    <small className="muted" dir="auto">
+                      {o.description}
+                    </small>
+                  )}
+                </span>
+              );
+              return q.multiSelect ? (
+                <label key={o.label} className={`q-option ${on ? "on" : ""}`}>
+                  <input type="checkbox" checked={on} onChange={() => update(qi, toggleOption(q, drafts[qi], o.label))} />
+                  {text}
+                </label>
+              ) : (
+                <button key={o.label} type="button" className={`q-option ${on ? "on" : ""}`} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
+                  {on && <IconCheck size={16} />}
+                  {text}
+                </button>
+              );
+            })}
+          </div>
+          {pending ? (
+            <input
+              className="q-other"
+              aria-label={`إجابة أخرى: ${q.question}`}
+              placeholder="إجابة أخرى…"
+              dir="auto"
+              value={drafts[qi].other}
+              onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && ready) {
+                  e.preventDefault();
+                  submit(drafts);
+                }
+              }}
+            />
+          ) : (
+            shown[qi].other && (
+              <p className="q-other-answer">
+                <span className="muted">إجابة أخرى: </span>
+                <span dir="auto">{shown[qi].other}</span>
+              </p>
+            )
+          )}
+        </fieldset>
+      ))}
+      {pending && (!instant || drafts[0].other.trim()) && (
+        <footer className="edit-foot">
+          <button type="button" className="btn primary" disabled={!ready} onClick={() => submit(drafts)}>
+            إرسال
+          </button>
+          {!ready && item.questions.length > 1 && <span className="muted small-text">جاوب على كل الأسئلة</span>}
+        </footer>
+      )}
+    </article>
+  );
+}
+
 export function FeedEntry(props: { item: FeedItem; sessionId: string; engine?: Engine; worktree?: boolean; send: Send }) {
   const { item, sessionId, send } = props;
   const worktree = !!props.worktree;
@@ -293,6 +403,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; engine?: E
       return <ShellCard item={item} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
     case "request":
       return <RequestCard item={item} worktree={worktree} sessionId={sessionId} send={send} />;
+    case "question":
+      return <QuestionCard item={item} sessionId={sessionId} send={send} />;
   }
 }
 

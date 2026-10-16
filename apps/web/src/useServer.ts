@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { DEV_TOKEN_PATH, WS_PROTOCOL, WS_TOKEN_PREFIX, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -43,6 +43,8 @@ export type FeedItem =
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
+  | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
@@ -72,6 +74,9 @@ export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; s
 
 let seq = 0;
 const key = () => `k${++seq}`;
+
+/** بطاقة تنتظر قرار المستخدم (موافقة أو جواب) */
+const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | "request" | "question" }> => it.kind === "edit" || it.kind === "request" || it.kind === "question";
 
 function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
@@ -109,13 +114,15 @@ export function reducer(state: State, action: Action): State {
     case "assistant-text":
       return push(state, e.sessionId, { kind: "assistant", key: key(), text: e.text });
     case "tool-use":
-      // أدوات التعديل تظهر كبطاقة diff مستقلة، فلا نكررها
-      if (["Edit", "MultiEdit", "Write"].includes(e.tool)) return state;
+      // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
+      if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;
       return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary });
     case "edit-request":
       return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending" });
     case "tool-request":
       return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending" });
+    case "question-request":
+      return push(state, e.sessionId, { kind: "question", key: e.id, questions: e.questions, state: "pending" });
     case "shell-changes":
       // مفتاح مختلف عن بطاقة الطلب نفسها (نفس المعرّف)
       return push(state, e.sessionId, { kind: "shell", key: `shell-${e.id}`, command: e.command, note: e.note, files: e.files, ...(e.message ? { message: e.message } : {}) });
@@ -127,8 +134,8 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
-        (it.kind === "edit" || it.kind === "request") && it.key === e.id
-          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision }
+        isDecisionItem(it) && it.key === e.id
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}) }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -151,7 +158,7 @@ export function reducer(state: State, action: Action): State {
         next.lost[id] = true;
         // نوقف مؤشر "يعمل…" ونقفل الموافقات المعلّقة (ما عاد في أحد ينتظر قرارها)
         next.sessions[id] = { ...state.sessions[id], status: "idle" };
-        const feed = (state.feeds[id] ?? []).map((it) => ((it.kind === "edit" || it.kind === "request") && it.state === "pending" ? { ...it, state: "cancelled" as Decision } : it));
+        const feed = (state.feeds[id] ?? []).map((it) => (isDecisionItem(it) && it.state === "pending" ? { ...it, state: "cancelled" as Decision } : it));
         next.feeds[id] = [...feed, { kind: "error", key: key(), text: LOST_MESSAGE }];
       }
       return next;

@@ -302,6 +302,8 @@ export async function startServer({
         return s.approve(cmd.id);
       case "reject":
         return s.reject(cmd.id, cmd.reason);
+      case "answer":
+        return s.answer(cmd.id, cmd.answers);
       case "interrupt":
         return void s.interrupt();
       case "load-history":

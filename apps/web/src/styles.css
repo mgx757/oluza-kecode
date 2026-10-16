@@ -279,6 +279,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .edit-foot input { flex: 1; min-width: 160px; height: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
 .edit-file + .edit-file { border-top: 1px solid var(--line); }
 .edit-file-head { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
+/* بطاقة سؤال الوكيل */
+.q-block { border: 0; margin: 0; padding: 12px 14px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.q-block + .q-block { border-top: 1px solid var(--line); }
+.q-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0; font-size: 14px; line-height: 22px; color: var(--ink); }
+.q-chip { font-size: 11px; font-weight: 600; line-height: 18px; padding: 1px 8px; border-radius: 999px; background: var(--soft); color: var(--oluza); white-space: nowrap; }
+.q-text { font-weight: 600; }
+.q-options { display: flex; flex-direction: column; gap: 6px; }
+.q-option { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.q-option:hover:not(:disabled) { border-color: var(--oluza); }
+.q-option.on { border-color: var(--oluza); background: var(--soft); }
+.q-option svg { flex: none; margin-top: 2px; color: var(--oluza); }
+.q-option input { margin-top: 3px; flex: none; }
+.q-block:disabled .q-option { cursor: default; }
+.q-block:disabled .q-option:not(.on) { opacity: 0.6; }
+.q-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.q-opt-text small { font-size: 12px; line-height: 18px; }
+.q-other { height: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--ink); font: inherit; }
+.q-other-answer { margin: 0; font-size: 13px; }
 .card-note { padding: 10px 14px; font-size: 13px; color: var(--signal); }
 .card-note.muted { color: var(--muted); }
 .tool-input { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 22px; overflow-x: auto; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }

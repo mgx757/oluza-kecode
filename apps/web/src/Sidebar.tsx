@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { costLabel, usdFull } from "./cost";
 import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, LogoTile } from "./icons";
-import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
+import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
 
 const COLLAPSED_KEY = "kecode.sidebar.collapsed";
@@ -324,7 +324,7 @@ export function Sidebar(props: {
                     const st = sessionStatus(s, !!props.lost[s.id]);
                     const active = s.id === props.activeId;
                     const title = props.titleOf(s);
-                    const busy = (s.status === "running" || s.status === "awaiting-approval") && !props.lost[s.id];
+                    const busy = isBusy(s.status) && !props.lost[s.id];
                     return (
                       <li key={s.id} className={`sb-session ${active ? "active" : ""}`}>
                         <button type="button" className="sb-session-main" aria-current={active ? "true" : undefined} onClick={() => props.onSelect(s.id)}>
