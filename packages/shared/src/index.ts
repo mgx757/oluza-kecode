@@ -292,6 +292,8 @@ export interface SessionInfo {
   unsaved?: boolean;
   /** «حفظ ودمج» أو «حذف النسخة» شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
   workspaceOp?: WorkspaceOp;
+  /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
+  restored?: boolean;
 }
 
 export type WorkspaceOp = "merging" | "discarding";

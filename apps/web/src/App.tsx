@@ -342,6 +342,11 @@ export function SessionView(props: {
               {engineName(session.engine)}
               {supportsModels && <span className="pill-model"> · {modelLabel(session.model, props.models)}</span>}
             </span>
+            {session.restored && (
+              <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
+                مستعادة
+              </span>
+            )}
             {ws?.mode === "worktree" && (
               <span className="pill branch" title={ws.originalDir}>
                 <IconBranch size={13} />

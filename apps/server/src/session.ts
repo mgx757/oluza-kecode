@@ -130,6 +130,8 @@ export class Session {
   /** فشلت آخر كتابة على القرص */
   private unsaved = false;
   private closed = false;
+  /** أُعيد بناؤها من سجلها بعد تلف ملفها الوصفي */
+  private restored: boolean;
   private workspace: WorkspaceInfo;
   /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
   private shellRuns = new Map<string, ShellRun>();
@@ -171,6 +173,7 @@ export class Session {
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
+    this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
@@ -219,6 +222,7 @@ export class Session {
       lastActivity: this.lastActivity,
       ...(this.unsaved ? { unsaved: true } : {}),
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
+      ...(this.restored ? { restored: true } : {}),
     };
   }
 
@@ -266,6 +270,7 @@ export class Session {
       ...(this.model ? { model: this.model } : {}),
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
+      ...(this.restored ? { restored: true } : {}),
     };
   }
 

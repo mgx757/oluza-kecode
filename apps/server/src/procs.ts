@@ -1,6 +1,7 @@
 import { execFile, execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 
@@ -49,9 +50,7 @@ function readRecords(): ProcRecord[] {
 function writeRecords(records: ProcRecord[]) {
   try {
     mkdirSync(userDataDir(), { recursive: true });
-    const tmp = `${file()}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(records));
-    renameSync(tmp, file());
+    atomicWriteFileSync(file(), JSON.stringify(records));
   } catch (err) {
     // السجل مساعد فقط؛ فشله ما يوقف تشغيل المحرّك
     log.warn("تعذّر حفظ سجل العمليات", { err });

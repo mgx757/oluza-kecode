@@ -1,13 +1,16 @@
-import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 
 /**
  * حفظ الجلسات على القرص، داخل مجلد البيانات (مو داخل مجلد المشروع):
  *
- *   sessions/<id>.json   البيانات الوصفية: ملف صغير يُعاد كتابته كاملاً (كتابة لملف مؤقت ثم rename)
+ *   sessions/<id>.json   البيانات الوصفية: ملف صغير يُعاد كتابته كاملاً (ملف مؤقت ثم fsync ثم rename)
+ *   sessions/<id>.json.bak  نسخة من الحقول الثابتة (المجلد والمحرّك والنسخة…) تنكتب لما تتغير فقط؛
+ *                        لو تلف الملف الوصفي نعيد بناء الجلسة من النسخة وسجل الأحداث بدل ما نخفيها
  *   sessions/<id>.jsonl  سجل الأحداث: سطر JSON لكل حدث، إضافة فقط بدون إعادة كتابة
  *
  * ليش ملفين بدل أول سطر في السجل؟ آخر نشاط والتكلفة ومعرّف جلسة المحرّك تتغير مع كل دور،
@@ -47,7 +50,12 @@ export interface SessionMeta {
    * missing ما ينحفظ: يُحسب عند التحميل.
    */
   workspace?: WorkspaceInfo;
+  /** الملف الوصفي كان تالفاً فأُعيد بناؤه من سجل الجلسة؛ الواجهة تعرض علامة «مستعادة» */
+  restored?: boolean;
 }
+
+export const RESTORED_NOTICE =
+  "استُعيدت هذه الجلسة من سجلها بعد ما تلف ملف بياناتها الوصفية. المجلد والمحرّك والنسخة كما كانت، والتكلفة محسوبة من آخر دور مسجّل في السجل.";
 
 /** سطر في ملف السجل: الحدث بدون sessionId (موجود في اسم الملف) مع وقت الكتابة */
 type StoredLine = Omit<HistoryEvent, "sessionId"> & { ts: number };
@@ -132,7 +140,11 @@ export class SessionStore {
     return path.join(this.dir, `${id}.${ext}`);
   }
 
-  /** البيانات الوصفية لكل الجلسات المحفوظة. الملف التالف أو الناقص يُتجاهل مع warn، ولا يُحذف */
+  /**
+   * البيانات الوصفية لكل الجلسات المحفوظة. الملف الوصفي التالف أو المفقود (وسجل الجلسة موجود) ما يخفي الجلسة:
+   * نعيد بناءها من النسخة الاحتياطية للحقول الثابتة وسجل الأحداث ونعلّمها restored. وما نحذف أي ملف.
+   * لو ما لقينا مجلد الجلسة ولا محرّكها في أي مكان ما نقدر نبنيها، فتُتجاهل مع warn.
+   */
   listMeta(): SessionMeta[] {
     let names: string[];
     try {
@@ -141,18 +153,95 @@ export class SessionStore {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.error("تعذّر قراءة مجلد الجلسات", { err, data: { dir: this.dir } });
       return [];
     }
-    const out: SessionMeta[] = [];
+    const ids = new Set<string>();
     for (const n of names) {
-      if (!n.endsWith(".json")) continue;
+      const m = n.match(/^(.+)\.(json|jsonl)$/);
+      if (m && SESSION_ID.test(m[1])) ids.add(m[1]);
+      else if (n.endsWith(".json")) log.warn("ملف جلسة تالف؛ تجاهلته", { data: { file: n, reason: "اسم الملف مو معرّف جلسة" } });
+    }
+    const out: SessionMeta[] = [];
+    for (const id of ids) {
+      let parsed: unknown;
       try {
-        const meta = JSON.parse(readFileSync(path.join(this.dir, n), "utf8")) as unknown;
-        if (!isMeta(meta) || `${meta.id}.json` !== n) throw new Error("بيانات وصفية ناقصة أو غير متطابقة");
-        out.push(meta);
+        parsed = JSON.parse(readFileSync(this.file(id, "json"), "utf8"));
+        if (!isMeta(parsed) || parsed.id !== id) throw new Error("بيانات وصفية ناقصة أو غير متطابقة");
+        out.push(parsed);
       } catch (err) {
-        log.warn("ملف جلسة تالف؛ تجاهلته", { err, data: { file: n } });
+        const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+        const meta = this.recover(id, parsed, missing ? "الملف الوصفي مفقود" : "الملف الوصفي تالف", err);
+        if (meta) out.push(meta);
       }
     }
     return out;
+  }
+
+  private readValidMeta(file: string, id: string): SessionMeta | null {
+    try {
+      const x = JSON.parse(readFileSync(file, "utf8")) as unknown;
+      return isMeta(x) && x.id === id ? x : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** يعيد بناء الملف الوصفي من النسخة الاحتياطية (أو ما تبقى من الملف التالف) وسجل الأحداث؛ null لو ما نقدر */
+  private recover(id: string, parsed: unknown, why: string, err: unknown): SessionMeta | null {
+    const logFile = this.file(id, "jsonl");
+    const metaFile = this.file(id, "json");
+    // الحقول الثابتة: من النسخة الاحتياطية، وإلا مما يمكن إنقاذه من الملف التالف نفسه
+    const backup = this.readValidMeta(`${metaFile}.bak`, id);
+    let base: Partial<SessionMeta> | null = backup;
+    if (!base) {
+      const p = parsed as Partial<SessionMeta> | null;
+      if (p && typeof p === "object" && typeof p.cwd === "string" && ENGINES.some((e) => e.id === p.engine)) base = p;
+    }
+    if (!base || !base.cwd || !base.engine) {
+      log.warn("ملف جلسة تالف؛ تجاهلته", { sessionId: id, err, data: { file: `${id}.json`, why, recoverable: false } });
+      return null;
+    }
+
+    const stored = this.readStored(id);
+    let mtime = 0;
+    try {
+      mtime = statSync(logFile).mtimeMs;
+    } catch {
+      /* ما فيه سجل: الجلسة تنبني بدون أحداث */
+    }
+    const lastTurn = [...stored].reverse().find((l) => l.event.type === "turn-done")?.event;
+    const last = stored.at(-1)?.event;
+    const createdAt = typeof base.createdAt === "number" ? base.createdAt : stored[0]?.ts || mtime || Date.now();
+    const meta: SessionMeta = {
+      v: META_VERSION,
+      id,
+      engine: base.engine,
+      cwd: base.cwd,
+      createdAt,
+      lastActivity: stored.at(-1)?.ts || (typeof base.lastActivity === "number" ? base.lastActivity : createdAt),
+      // التكلفة التراكمية من آخر دور مسجّل؛ أي دور بعده ما انكتبت نهايته (ضاعت تكلفته)
+      usage: lastTurn?.type === "turn-done" ? lastTurn.usage : base.usage && typeof base.usage === "object" ? base.usage : emptyUsage(),
+      ...(base.engineSessionId ? { engineSessionId: base.engineSessionId } : {}),
+      ...(base.model ? { model: base.model } : {}),
+      // آخر حدث مو نهاية دور = الخادم توقف في نصه (Session يكتب إنه انقطع)
+      status: last && last.type !== "turn-done" && last.type !== "error" && last.type !== "notice" ? "running" : "idle",
+      ...(base.workspace ? { workspace: base.workspace } : {}),
+      restored: true,
+    };
+
+    // الأصل التالف يبقى بجانبه للفحص بدل ما نكتب فوقه
+    try {
+      renameSync(metaFile, `${metaFile}.corrupt`);
+    } catch {
+      /* مفقود أصلاً */
+    }
+    try {
+      const w = this.writer(id);
+      w.append({ type: "notice", sessionId: id, text: RESTORED_NOTICE });
+      w.writeMeta(meta);
+    } catch (e) {
+      log.error("أُعيد بناء الجلسة لكن تعذّر حفظها على القرص", { sessionId: id, err: e });
+    }
+    log.warn("أُعيد بناء جلسة من سجلها", { sessionId: id, err, data: { why, events: stored.length, fromBackup: !!backup } });
+    return meta;
   }
 
   /**
@@ -160,6 +249,10 @@ export class SessionStore {
    * ملف غير موجود = جلسة ما فيها أحداث بعد.
    */
   readEvents(id: string): HistoryEvent[] {
+    return this.readStored(id).map((l) => l.event);
+  }
+
+  private readStored(id: string): { event: HistoryEvent; ts: number }[] {
     let text: string;
     try {
       text = readFileSync(this.file(id, "jsonl"), "utf8");
@@ -168,13 +261,13 @@ export class SessionStore {
       throw err;
     }
     const lines = text.split("\n");
-    const out: HistoryEvent[] = [];
+    const out: { event: HistoryEvent; ts: number }[] = [];
     lines.forEach((raw, i) => {
       if (!raw.trim()) return;
       try {
-        const { ts: _ts, ...rest } = JSON.parse(raw) as StoredLine;
+        const { ts, ...rest } = JSON.parse(raw) as StoredLine;
         if (!HISTORY_EVENT_TYPES.includes(rest.type)) throw new Error(`نوع حدث غير معروف`);
-        out.push({ ...rest, sessionId: id } as HistoryEvent);
+        out.push({ event: { ...rest, sessionId: id } as HistoryEvent, ts: typeof ts === "number" ? ts : 0 });
       } catch {
         const last = lines.slice(i + 1).every((l) => !l.trim());
         log.warn(last ? "سطر أخير تالف في سجل الجلسة؛ تجاهلته" : "سطر تالف في سجل الجلسة؛ تجاهلته", { sessionId: id, data: { line: i + 1, bytes: raw.length } });
@@ -192,6 +285,8 @@ export class SessionStore {
   remove(id: string) {
     rmSync(this.file(id, "jsonl"), { force: true });
     rmSync(this.file(id, "json"), { force: true });
+    rmSync(`${this.file(id, "json")}.bak`, { force: true });
+    rmSync(`${this.file(id, "json")}.corrupt`, { force: true });
   }
 }
 
@@ -215,12 +310,24 @@ export class SessionWriter {
     this.needsNewline = false;
   }
 
+  /** آخر حقول ثابتة كتبناها في النسخة الاحتياطية (null = ما كتبنا في هذا التشغيل) */
+  private staticSig: string | null = null;
+
   writeMeta(meta: SessionMeta) {
     mkdirSync(this.dir, { recursive: true });
-    const tmp = `${this.metaFile}.tmp`;
-    writeFileSync(tmp, JSON.stringify({ ...meta, v: META_VERSION }));
-    // rename يستبدل الملف دفعة وحدة: لو طاح الخادم هنا يبقى القديم سليماً
-    renameSync(tmp, this.metaFile);
+    const json = JSON.stringify({ ...meta, v: META_VERSION });
+    // مؤقت ثم fsync ثم rename (مع إعادة المحاولة على ويندوز): لو طاح الخادم أو انقطعت الكهرباء يبقى ملف سليم، قديم أو جديد
+    atomicWriteFileSync(this.metaFile, json);
+    // الحقول اللي ما تتغير مع كل دور (المجلد والمحرّك والنسخة…): نسخة احتياطية تكفي لإعادة بناء الجلسة من سجلها
+    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.workspace]);
+    if (sig === this.staticSig) return;
+    try {
+      atomicWriteFileSync(`${this.metaFile}.bak`, json);
+      this.staticSig = sig;
+    } catch (err) {
+      // النسخة الاحتياطية مساعدة؛ فشلها ما يعني إن حفظ الجلسة فشل، ونعيد المحاولة مع الكتابة الجاية
+      log.warn("تعذّر حفظ النسخة الاحتياطية للبيانات الوصفية", { err, data: { file: path.basename(this.metaFile) } });
+    }
   }
 }
 

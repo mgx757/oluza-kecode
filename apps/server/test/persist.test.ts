@@ -128,7 +128,8 @@ describe("حفظ الجلسات واستعادتها", () => {
     // الملفات داخل مجلد البيانات بس، ومجلد المشروع ما انكتب فيه شي، وما فيها رمز الاتصال
     const dir = sessionsDir();
     expect(dir.startsWith(dataDir)).toBe(true);
-    expect(readdirSync(dir).sort()).toEqual([`${id}.json`, `${id}.jsonl`]);
+    // .bak = نسخة الحقول الثابتة لإعادة بناء الجلسة لو تلف الملف الوصفي
+    expect(readdirSync(dir).sort()).toEqual([`${id}.json`, `${id}.json.bak`, `${id}.jsonl`]);
     expect(readdirSync(projectDir)).toEqual([]);
     for (const f of readdirSync(dir)) {
       const text = readFileSync(path.join(dir, f), "utf8");
@@ -269,23 +270,68 @@ describe("حفظ الجلسات واستعادتها", () => {
     expect(c2.of("sync")[0].sessionIds).toEqual([]);
   });
 
-  it("جلسة ملفها تالف ما ترجع (والواجهة تعرضها منقطعة)، والباقي يرجع", async () => {
+  /** جلستان محفوظتان: الثانية فيها محادثة ودور منتهي بتكلفة، ثم الخادم يتوقف */
+  async function twoSavedSessions() {
     const a = await boot();
     const c = await connect(a.h);
     const id1 = await startSession(c);
     c.send({ type: "start-session", cwd: projectDir });
     await waitFor(() => new Set(c.of("session").map((e) => e.session.id)).size === 2);
     const id2 = c.of("session").map((e) => e.session.id).find((x) => x !== id1)!;
+    c.send({ type: "prompt", sessionId: id2, text: "سؤال قبل التلف" });
+    await waitFor(() => a.adapters[1].sent.length === 1);
+    a.adapters[1].host.onTurnDone({ usage: { inputTokens: 40, costUsd: 0.25 }, isError: false });
+    await waitFor(() => c.of("turn-done").length === 1);
     c.ws.close();
     await stop(a.h);
+    return { id1, id2 };
+  }
+
+  it("ملف وصفي تالف: الجلسة ما تختفي، تنبني من النسخة وسجلها وتنعلّم «مستعادة»، والأصل التالف يبقى للفحص", async () => {
+    const { id1, id2 } = await twoSavedSessions();
     writeFileSync(path.join(sessionsDir(), `${id2}.json`), "{نص تالف");
 
     const b = await boot();
     const c2 = await connect(b.h);
+    expect([...c2.of("sync")[0].sessionIds].sort()).toEqual([id1, id2].sort());
+    const s = c2.of("session").map((e) => e.session).find((x) => x.id === id2)!;
+    expect(s).toMatchObject({ restored: true, cwd: projectDir, engine: "claude-code" });
+    expect(s.usage.costUsd).toBeCloseTo(0.25);
+    expect(c2.of("session").map((e) => e.session).find((x) => x.id === id1)!.restored).toBeUndefined();
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "أُعيد بناء جلسة من سجلها")).toBe(true);
+    // الأصل التالف محفوظ بجانبه، والملف الوصفي الجديد سليم وفيه العلامة
+    expect(readFileSync(path.join(sessionsDir(), `${id2}.json.corrupt`), "utf8")).toBe("{نص تالف");
+    expect(JSON.parse(readFileSync(path.join(sessionsDir(), `${id2}.json`), "utf8"))).toMatchObject({ id: id2, restored: true });
+
+    // السجل كامل مع سطر يشرح الاستعادة، وبعد تشغيل ثالث تبقى العلامة
+    c2.send({ type: "load-history", sessionId: id2 });
+    await waitFor(() => c2.of("history").length === 1);
+    const events = c2.of("history")[0].events;
+    expect(events.some((e) => e.type === "user-text" && e.text === "سؤال قبل التلف")).toBe(true);
+    expect(events.some((e) => e.type === "notice" && e.text.includes("استُعيدت هذه الجلسة"))).toBe(true);
+    c2.ws.close();
+    await stop(b.h);
+    const c3 = await connect((await boot()).h);
+    expect(c3.of("session").map((e) => e.session).find((x) => x.id === id2)!.restored).toBe(true);
+  });
+
+  it("ملف وصفي مفقود تماماً (والسجل موجود): نفس الاستعادة", async () => {
+    const { id2 } = await twoSavedSessions();
+    rmSync(path.join(sessionsDir(), `${id2}.json`));
+    const c2 = await connect((await boot()).h);
+    expect(c2.of("session").map((e) => e.session).find((x) => x.id === id2)).toMatchObject({ restored: true, cwd: projectDir });
+  });
+
+  it("تالف وبدون نسخة احتياطية ولا شي يُنقذ منه (ما نعرف المجلد ولا المحرّك): تُتجاهل مع warn، وما يُحذف شي", async () => {
+    const { id1, id2 } = await twoSavedSessions();
+    writeFileSync(path.join(sessionsDir(), `${id2}.json`), "{نص تالف");
+    rmSync(path.join(sessionsDir(), `${id2}.json.bak`));
+
+    const c2 = await connect((await boot()).h);
     expect(c2.of("sync")[0].sessionIds).toEqual([id1]);
     expect(logRecords().some((r) => r.level === "warn" && r.msg === "ملف جلسة تالف؛ تجاهلته")).toBe(true);
-    // ما نحذف شي تلقائياً
     expect(existsSync(path.join(sessionsDir(), `${id2}.json`))).toBe(true);
+    expect(existsSync(path.join(sessionsDir(), `${id2}.jsonl`))).toBe(true);
   });
 });
 

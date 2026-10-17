@@ -60,6 +60,11 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<button[^>]*class="btn primary merge"[^>]*disabled=""/);
   });
 
+  it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في الشريط العلوي، وغيرها بدونها", () => {
+    expect(render(session({ restored: true }))).toMatch(/<span class="pill restored"[^>]*>\s*مستعادة\s*<\/span>/);
+    expect(render(session())).not.toContain("مستعادة");
+  });
+
   it("بدون عملية: كل شي مفتوح", () => {
     const html = render(session());
     expect(html).not.toContain("جاري الدمج");
