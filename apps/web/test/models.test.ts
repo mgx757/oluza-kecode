@@ -62,7 +62,7 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
       busy: false,
       cwd: "C:\\p",
       engine,
-      onSend: () => {},
+      onSend: async () => {},
       onStop: () => {},
       onPickFolder: () => {},
       onPickEngine: () => {},

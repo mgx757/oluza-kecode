@@ -289,6 +289,32 @@ describe("حفظ ودمج", () => {
   });
 });
 
+describe("تأكيد استلام الرسالة (prompt-ack)", () => {
+  it("المرسل يوصله prompt-ack بنفس clientId بعد ما توصل الرسالة للمحرّك، والنوافذ الثانية لا", async () => {
+    const { h, adapters } = await boot();
+    const c = await connect(h);
+    const other = await connect(h);
+    const s = await startIn(c, repo);
+    const ack = await c.ask({ type: "prompt", sessionId: s.id, text: "مرحبا", clientId: "m1" }, "prompt-ack");
+    expect(ack).toEqual({ type: "prompt-ack", sessionId: s.id, clientId: "m1" });
+    expect(adapters[0].sent).toContain("مرحبا");
+    await waitFor(() => other.of("user-text").length > 0, "الرسالة في النافذة الثانية");
+    expect(other.of("prompt-ack")).toEqual([]);
+  });
+
+  it("الرسالة المرفوضة: error فيه clientId وما فيه ack", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
+    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
+    const err = await c.ask({ type: "prompt", sessionId: s.id, text: "كمّل", clientId: "m2" }, "error");
+    expect(err).toMatchObject({ sessionId: s.id, clientId: "m2" });
+    expect(c.of("prompt-ack")).toEqual([]);
+    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
+  });
+});
+
 describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
   it("رسالة أثناء «حفظ ودمج»: تنرفض بخطأ واضح وما توصل للمحرّك، والحالة تنبث للواجهة", async () => {
     const { h, adapters } = await boot();

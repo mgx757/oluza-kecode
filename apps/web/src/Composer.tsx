@@ -69,9 +69,12 @@ export function Composer(props: {
   disabled?: boolean;
   /** النص التوضيحي في الحقل لما يكون معطّلاً */
   disabledHint?: string;
+  /** الاتصال بالخادم مقطوع: الكتابة مسموحة والإرسال معطّل حتى يرجع */
+  offline?: boolean;
   cwd: string;
   engine: Engine;
-  onSend: (text: string, attachments: Attachment[]) => void;
+  /** ينحل بعد ما يأكّد الخادم استلام الرسالة؛ النص ما ينمسح قبلها، والرفض يبقيه مع رسالة الخطأ */
+  onSend: (text: string, attachments: Attachment[]) => Promise<void>;
   onStop: () => void;
   onPickFolder: () => void;
   onPickEngine: (engine: Engine) => void;
@@ -95,7 +98,7 @@ export function Composer(props: {
   const menuRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLDivElement>(null);
 
-  const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled;
+  const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
   const engineLabel = engineInfo?.label ?? props.engine;
   // Codex ما يدعم اختيار النموذج بعد: الزر ما يظهر
@@ -145,15 +148,23 @@ export function Composer(props: {
     }
     setSending(true);
     try {
-      const attachments = await Promise.all(
-        files.map(async ({ file }) => ({ name: file.name, mime: file.type || "application/octet-stream", dataBase64: await readBase64(file) })),
-      );
-      props.onSend(text.trim() || "شوف الملفات المرفقة.", attachments);
+      let attachments: Attachment[];
+      try {
+        attachments = await Promise.all(
+          files.map(async ({ file }) => ({ name: file.name, mime: file.type || "application/octet-stream", dataBase64: await readBase64(file) })),
+        );
+      } catch (err) {
+        return setNotice(`تعذّر قراءة ملف: ${(err as Error).message}`);
+      }
+      try {
+        await props.onSend(text.trim() || "شوف الملفات المرفقة.", attachments);
+      } catch (err) {
+        // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
+        return setNotice((err as Error).message);
+      }
       setText("");
       setFiles([]);
       setNotice(null);
-    } catch (err) {
-      setNotice(`تعذّر قراءة ملف: ${(err as Error).message}`);
     } finally {
       setSending(false);
       inputRef.current?.focus();
@@ -206,6 +217,8 @@ export function Composer(props: {
           }
         }}
         disabled={props.disabled}
+        // ننتظر تأكيد الخادم: النص ينمسح بعده، فما نخلي يتعدّل في النص
+        readOnly={sending}
         placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : "اكتب طلبك…  ·  Enter للإرسال  ·  Shift+Enter لسطر جديد"}
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
@@ -310,11 +323,11 @@ export function Composer(props: {
 
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (
-          <button type="button" className="round-btn stop push" title="إيقاف" aria-label="إيقاف" onClick={props.onStop}>
+          <button type="button" className="round-btn stop push" title={props.offline ? "غير متصل" : "إيقاف"} aria-label="إيقاف" disabled={props.offline} onClick={props.onStop}>
             <IconStop size={16} />
           </button>
         ) : (
-          <button type="button" className="round-btn send push" title="إرسال" aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
+          <button type="button" className="round-btn send push" title={props.offline ? "غير متصل" : "إرسال"} aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
             <IconSend size={20} />
           </button>
         )}

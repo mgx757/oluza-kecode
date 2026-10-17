@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, modelLabel, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, modelLabel, type Attachment, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
+import { OFFLINE_MESSAGE } from "./promptAck";
 import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } from "./icons";
 import { costLabel, usdFull } from "./cost";
 import { SettingsDialog } from "./Settings";
@@ -144,6 +145,8 @@ export function App() {
             lost={!!lost[active.id]}
             feed={feeds[active.id] ?? []}
             send={send}
+            sendPrompt={server.sendPrompt}
+            connected={connected}
             engines={engines}
             checking={checking}
             changes={changes[active.id]}
@@ -261,6 +264,10 @@ export function SessionView(props: {
   lost?: boolean;
   feed: FeedItem[];
   send: Send;
+  /** رسالة المستخدم: ينحل بعد تأكيد الخادم */
+  sendPrompt: (sessionId: string, text: string, attachments: Attachment[]) => Promise<void>;
+  /** الاتصال بالخادم مفتوح؛ غير كذا الإرسال والموافقات معطّلة */
+  connected: boolean;
   engines: EnginesInfo | null;
   checking: boolean;
   changes?: ChangesInfo;
@@ -278,7 +285,9 @@ export function SessionView(props: {
   const unusable = unusableReason(session);
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
-  const lock = workspaceOp;
+  const offline = !props.connected;
+  // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
+  const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;
   // اللوحة مفتوحة افتراضياً (حسب التصميم) وتنحفظ حالتها
   const [showChanges, setShowChangesState] = useState(() => lsGet("kecode.panel") !== "0");
@@ -362,8 +371,8 @@ export function SessionView(props: {
                   type="button"
                   className="icon-btn"
                   aria-label="حذف النسخة"
-                  disabled={busy || installRunning || !!workspaceOp}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : workspaceOp ?? "حذف النسخة وفرعها"}
+                  disabled={busy || installRunning || !!lock}
+                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "حذف النسخة وفرعها"}
                   onClick={() => {
                     if (window.confirm(`حذف نسخة الجلسة (المجلد والفرع ${ws.branch})؟ المجلد الأصلي ما يتأثر.`)) send({ type: "discard-workspace", sessionId: session.id });
                   }}
@@ -373,8 +382,8 @@ export function SessionView(props: {
                 <button
                   type="button"
                   className="btn primary merge"
-                  disabled={busy || installRunning || !!workspaceOp}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : workspaceOp ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
+                  disabled={busy || installRunning || !!lock}
+                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
                   onClick={() => {
                     requestChanges();
                     setMerging(true);
@@ -399,9 +408,9 @@ export function SessionView(props: {
           {unusable}
         </p>
       )}
-      {workspaceOp && (
+      {lock && (
         <p className="notice-bar" role="status">
-          {workspaceOp}
+          {lock}
         </p>
       )}
       {props.result && (
@@ -462,9 +471,10 @@ export function SessionView(props: {
               busy={busy}
               disabled={props.lost || !!unusable || !!workspaceOp}
               disabledHint={unusable ?? workspaceOp ?? undefined}
+              offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
               engine={session.engine}
-              onSend={(text, attachments) => send({ type: "prompt", sessionId: session.id, text, attachments })}
+              onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               onPickEngine={props.onPickEngine}

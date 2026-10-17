@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -172,6 +173,7 @@ export function reducer(state: State, action: Action): State {
     case "workspace-result":
     case "shell-undo-confirm":
     case "models":
+    case "prompt-ack":
       return state;
   }
 }
@@ -200,6 +202,8 @@ export function useServer() {
   lostRef.current = state.lost;
   /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
   const requested = useRef(new Set<string>());
+  /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
+  const prompts = useRef(new PromptTracker());
 
   useEffect(() => {
     let stopped = false;
@@ -228,10 +232,13 @@ export function useServer() {
       ws.onclose = () => {
         setConnected(false);
         setClientLogSink(null);
+        prompts.current.disconnected();
         if (!stopped) retry = setTimeout(connect, 1500);
       };
       ws.onmessage = (m) => {
         const event = JSON.parse(m.data) as ServerEvent;
+        // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
+        if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
         if (event.type === "dir-listing") return setDirListing(event);
         if (event.type === "engines-status") {
@@ -259,14 +266,24 @@ export function useServer() {
     };
   }, []);
 
-  const send = useCallback((cmd: ClientCommand) => {
+  /** false = ما انرسل (الجلسة منقطعة أو الاتصال مو مفتوح) */
+  const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
-    if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return;
-    // رسالة المستخدم ما نضيفها محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
+    if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
+    if (!sendIfOpen(wsRef.current, cmd)) return false;
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
-    wsRef.current?.send(JSON.stringify(cmd));
+    return true;
+  }, []);
+
+  /**
+   * رسالة المستخدم: ينحل بعد ما يأكّد الخادم استلامها، ويُرفض برسالة عربية غير كذا (والنص يبقى في المربع).
+   * ما نضيفها للمحادثة محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
+   */
+  const sendPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
+    if (lostRef.current[sessionId]) return Promise.reject(new Error(NOT_SENT_MESSAGE));
+    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments });
   }, []);
 
   /** يطلب سجل الجلسة مرة واحدة لكل اتصال */
@@ -309,6 +326,7 @@ export function useServer() {
     models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
+    sendPrompt,
     loadHistory,
     deleteSession,
   };

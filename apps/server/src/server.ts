@@ -198,7 +198,8 @@ export async function startServer({
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
-        reply({ type: "error", sessionId, message: (err as Error).message });
+        const clientId = command.type === "prompt" && typeof command.clientId === "string" ? command.clientId : undefined;
+        reply({ type: "error", sessionId, message: (err as Error).message, ...(clientId ? { clientId } : {}) });
       });
     });
     ws.on("close", (code) => {
@@ -307,7 +308,10 @@ export async function startServer({
     if (!s) throw new Error("الجلسة غير موجودة");
     switch (cmd.type) {
       case "prompt":
-        return s.send(cmd.text, cmd.attachments);
+        await s.send(cmd.text, cmd.attachments);
+        // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
+        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
+        return;
       case "approve":
         return s.approve(cmd.id);
       case "reject":
