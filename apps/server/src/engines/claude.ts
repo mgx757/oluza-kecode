@@ -7,6 +7,7 @@ import {
   type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
 import { stderrLevel } from "../log.js";
+import { loadProjectInstructions } from "./instructions.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
@@ -151,6 +152,7 @@ export class ClaudeAdapter implements EngineAdapter {
     this.resuming = !!resume;
     this.modelPending = false;
     this.lastModelUsage = {};
+    const instructions = loadProjectInstructions(this.options.cwd);
     this.q = query({
       prompt: this.prompts,
       options: {
@@ -159,7 +161,12 @@ export class ClaudeAdapter implements EngineAdapter {
         additionalDirectories: [this.options.uploadsDir],
         permissionMode: "default",
         canUseTool: this.canUseTool,
-        settingSources: ["user", "project", "local"],
+        // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
+        // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
+        settingSources: ["user"],
+        // بدون "project" ما يتحمّل CLAUDE.md، فنقرأه بأنفسنا. التعليمات الافتراضية في SDK فاضية
+        // (systemPrompt غير محدد = "")، فنصّ التعليمات هنا إضافة عليها فقط
+        ...(instructions ? { systemPrompt: instructions } : {}),
         // الخيار الرسمي في SDK: يحمّل محادثة الجلسة المحددة بنفس المعرّف (forkSession غير مفعّل)
         ...(resume ? { resume } : {}),
         // مخرجات stderr من عملية Claude الجانبية: debug لأنها ممكن تحوي جزءاً من المحادثة، وwarn لما تبان خطأ
