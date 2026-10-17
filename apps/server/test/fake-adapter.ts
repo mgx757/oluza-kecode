@@ -1,3 +1,4 @@
+import type { EngineCommand, PlanLimit } from "@kecode/shared";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 
 /** محرّك وهمي للاختبارات: نحرّك host يدوياً بدون أي اتصال بنموذج */
@@ -21,6 +22,19 @@ export class FakeAdapter implements EngineAdapter {
   }
   setModel(model: string | undefined) {
     this.models.push(model);
+  }
+  /** أوامر المحرّك للاختبار؛ commandsError = المحرّك يفشل في الرد */
+  commandList: EngineCommand[] = [];
+  commandsError: string | null = null;
+  commandsCalls = 0;
+  async commands() {
+    this.commandsCalls++;
+    if (this.commandsError) throw new Error(this.commandsError);
+    return this.commandList;
+  }
+  plan: { subscription: string | null; limits: PlanLimit[] } | null = null;
+  async planUsage() {
+    return this.plan;
   }
   async interrupt() {}
   /** خيارات كل استدعاء close()، ومدة انتظاره (تحاكي محرّك يأخذ وقتاً يخرج لحاله) */

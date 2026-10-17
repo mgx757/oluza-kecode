@@ -20,7 +20,8 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
     sdk.spawnCwds.push(options.cwd);
     const child = options.spawnClaudeCodeProcess({ command: process.execPath, args: ["-e", sdk.script], cwd: options.cwd, env: process.env, signal: new AbortController().signal });
     child.stdout!.once("data", (d) => {
-      const firstLine = String(d).trim();
+      // أول سطر بس: سطرين قريبين من بعض ممكن يوصلون في دفعة وحدة
+      const firstLine = String(d).split(/\r?\n/)[0].trim();
       sdk.children.push({ child, grandchild: Number(firstLine) || undefined, firstLine });
     });
     const gen = (async function* () {

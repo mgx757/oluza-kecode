@@ -45,6 +45,8 @@ export const IconSearch = icon(
   </>,
   2,
 );
+/** زر الأوامر: شرطة مائلة */
+export const IconSlash = icon(<path d="M16 4 8 20" />, 2.2);
 export const IconPlus = icon(<path d="M12 5v14M5 12h14" />, 2.4);
 export const IconInfo = icon(
   <>

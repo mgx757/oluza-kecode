@@ -9,8 +9,10 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
+import type { EngineCommand } from "@kecode/shared";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
+import { planLimits, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
@@ -111,6 +113,9 @@ export class ClaudeAdapter implements EngineAdapter {
   private gate: Promise<void> | null = null;
   /** آخر modelUsage (تراكمي داخل العملية) لكل نموذج: نعرف منه أي نموذج اشتغل في كل دور */
   private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
+  /** آخر قائمة أوامر خام من SDK، وأوامر الطرفية اللي بلّغ عنها init: نعيد بناء القائمة لما يتغير أحدهما */
+  private rawCommands: RawCommand[] = [];
+  private terminalOnly: string[] = [];
   /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
   private static modelsFetched = false;
   private get log() {
@@ -154,6 +159,30 @@ export class ClaudeAdapter implements EngineAdapter {
 
   async interrupt() {
     await this.q?.interrupt();
+  }
+
+  /** عملية Claude الخاملة (بدون رسالة): تكفي لسؤال SDK عن الأوامر وحدود الخطة؛ تبقى شغّالة وتستقبل أول رسالة عادي */
+  private warm(): Query | null {
+    if (!this.q) this.launch();
+    return this.q;
+  }
+
+  /** أوامر Claude وسكلزه (يشمل سكلز المستخدم والمشروع)؛ SDK يردّ قبل أول رسالة */
+  async commands(): Promise<EngineCommand[]> {
+    const q = this.warm();
+    if (!q || typeof q.supportedCommands !== "function") return [];
+    this.rawCommands = await q.supportedCommands();
+    return toEngineCommands(this.rawCommands, this.terminalOnly);
+  }
+
+  /** حدود خطة الاشتراك (API تجريبي في SDK؛ فشله ما يكسر شي). null = ما تنطبق (مفتاح API مثلاً) */
+  async planUsage() {
+    const q = this.warm();
+    const fn = (q as unknown as { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: (o: { skipBehaviors: boolean }) => Promise<{ subscription_type: string | null; rate_limits_available: boolean; rate_limits: Record<string, unknown> | null }> } | null)?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
+    if (!q || typeof fn !== "function") return null;
+    const r = await fn.call(q, { skipBehaviors: true });
+    if (!r.rate_limits_available) return null;
+    return { subscription: r.subscription_type, limits: planLimits(r.rate_limits) };
   }
 
   /**
@@ -292,8 +321,21 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** يرجع سبب فشل الاستئناف إذا كانت هذه الرسالة رد "ما لقيت الجلسة"، وإلا null */
   private handle(msg: SDKMessage): string | null {
+    // سكل جديد انكتشف أثناء الجلسة: القائمة الجديدة تحل محل القديمة
+    if (msg.type === "system" && msg.subtype === "commands_changed") {
+      this.rawCommands = msg.commands;
+      this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+      return null;
+    }
+
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
+      // init يحدد أوامر الطرفية بدقة (ما كانت معروفة قبل أول رسالة)
+      const terminal = msg.terminal_slash_commands ?? [];
+      if (terminal.length && terminal.join() !== this.terminalOnly.join()) {
+        this.terminalOnly = terminal;
+        if (this.rawCommands.length) this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+      }
       this.reportSessionId(msg.session_id);
       this.fetchModels();
       return null;

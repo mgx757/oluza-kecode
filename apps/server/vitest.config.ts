@@ -11,5 +11,7 @@ export default defineConfig({
       KECODE_LOG_CONSOLE: "0",
     },
     setupFiles: ["test/setup.ts"],
+    // اختبارات git وworktree تأخذ 1-3 ثواني لحالها على ويندوز، وتتضاعف لما تشتغل ملفات الاختبار بالتوازي؛ 5 ثواني الافتراضية تقطّعها عشوائياً
+    testTimeout: 20_000,
   },
 });

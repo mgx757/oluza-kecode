@@ -96,6 +96,43 @@ export const ENGINES: EngineInfo[] = [
 ];
 
 /** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
+/** أمر أو سكل يقبله محرّك الجلسة (يُرسل له كنص /الاسم) */
+export interface EngineCommand {
+  /** بدون / */
+  name: string;
+  description: string;
+  /** مثل "<file>" أو "[low|high]" */
+  argumentHint?: string;
+  aliases?: string[];
+}
+
+/** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
+export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
+
+export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; aliases?: string[] }[] = [
+  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", aliases: ["new", "reset"] },
+  { name: "model", description: "اختيار النموذج للرسائل الجاية" },
+  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", aliases: ["cost", "stats"] },
+  { name: "settings", description: "فتح الإعدادات" },
+  { name: "help", description: "كل الأوامر مع وصفها" },
+];
+
+/** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
+export interface UsageWindow {
+  /** غير معرّف = المحرّك ما يبلّغ عن التكلفة */
+  costUsd?: number;
+  tokens: number;
+  turns: number;
+}
+
+/** حد من حدود خطة الاشتراك (نسبة الاستخدام ووقت التصفير) */
+export interface PlanLimit {
+  label: string;
+  /** 0-100 */
+  utilization: number | null;
+  resetsAt: string | null;
+}
+
 export interface ModelChoice {
   /** القيمة اللي تنرسل للمحرّك (اسم مختصر مثل sonnet، أو معرّف كامل) */
   value: string;
@@ -195,6 +232,8 @@ export type Isolation = "worktree" | "direct";
 /** أين تشتغل الجلسة فعلياً */
 export interface WorkspaceInfo {
   mode: Isolation;
+  /** عدد الجلسات الثانية النشطة على نفس النسخة (بعد /clear)؛ لا ينحفظ، الخادم يحسبه عند البث */
+  sharedBy?: number;
   /** المجلد اللي اختاره المستخدم */
   originalDir: string;
   /** المجلد مستودع git (في direct: هل لقطات الأوامر والتراجع متوفرة) */
@@ -350,6 +389,10 @@ export type ServerEvent =
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
   | { type: "models"; engine: Engine; models: ModelChoice[] }
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */
+  | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
+  /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
+  | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
   | { type: "error"; sessionId?: string; message: string; clientId?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
@@ -387,6 +430,12 @@ export type ClientCommand =
   | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
+  | { type: "get-commands"; sessionId: string }
+  /** يطلب الاستهلاك اليوم والأسبوع وحدود الخطة؛ الرد usage-report */
+  | { type: "get-usage"; sessionId: string }
+  /** /clear: جلسة جديدة بنفس المجلد وبنفس النسخة لو الجلسة نسخة مستقلة؛ القديمة تبقى */
+  | { type: "clear-session"; sessionId: string }
   /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
   | { type: "set-project-config"; path: string; copyFiles: string[] }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */

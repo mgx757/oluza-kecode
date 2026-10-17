@@ -15,8 +15,10 @@ import {
   type Attachment,
   type ChangedFile,
   type Engine,
+  type EngineCommand,
   type HistoryEvent,
   type InstallInfo,
+  type PlanLimit,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -31,7 +33,7 @@ import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
-import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
+import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
@@ -71,6 +73,12 @@ function targetFile(input: Record<string, unknown>): string | undefined {
   return typeof f === "string" ? f : undefined;
 }
 
+/** ينتظر الوعد حتى مهلة؛ بعدها يرمي رسالة عربية (الوعد الأصلي يكمل وحده) */
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer));
+}
+
 /** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
 export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
 /** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
@@ -90,6 +98,8 @@ export interface SessionOptions {
   notice?: string;
   /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
   model?: string;
+  /** الجلسات الثانية الموجودة (الخادم يعطينا قائمتها): نعرف منها مين يشاركنا نفس النسخة بعد /clear */
+  siblings?: (self: Session) => Session[];
 }
 
 /** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
@@ -142,6 +152,9 @@ export class Session {
   private repo: Promise<RepoLocation | null> | null = null;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
+  /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
+  private commandsCache: EngineCommand[] = [];
+  private readonly siblings: (self: Session) => Session[];
   /** الحذف بدأ وتوقف الوكيل لكن النسخة ما انحذفت: الجلسة مقفلة لين يتكرر الحذف */
   private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
@@ -168,6 +181,7 @@ export class Session {
     delete this.workspace.missing;
     this.uploadsDir = uploadsDirFor(this.id);
     this.adapter = adapter;
+    this.siblings = options.siblings ?? (() => []);
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -215,7 +229,7 @@ export class Session {
     return {
       id: this.id,
       cwd: this.cwd,
-      workspace: { ...this.workspace },
+      workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
@@ -247,6 +261,25 @@ export class Session {
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;
+  }
+
+  /** جلسات ثانية نشطة على نفس النسخة (بعد /clear): النسخة ما تنحذف ولا تندمج وهي مستخدمة */
+  private sharers(): Session[] {
+    const wt = this.workspace.worktreePath;
+    if (!wt || !this.hasActiveWorktree) return [];
+    return this.siblings(this).filter((o) => o !== this && !o.closed && o.hasActiveWorktree && o.workspace.worktreePath === wt);
+  }
+
+  /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
+  workspaceForClear(): WorkspaceInfo {
+    if (this.workspace.mode === "worktree" && !this.hasActiveWorktree) throw new Error(this.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
+    const { missing: _m, sharedBy: _s, ...ws } = this.workspace;
+    return ws;
+  }
+
+  /** النموذج المختار للرسائل الجاية (undefined = الافتراضي) */
+  get currentModel(): string | undefined {
+    return this.model;
   }
 
   /** الجلسة تعمل أو تنتظر موافقة أو جواباً: ما تنحذف حتى تتوقف */
@@ -357,6 +390,29 @@ export class Session {
     this.emitLive({ type: "session", session: this.info() });
   }
 
+  /** آخر قائمة أوامر عرفناها (بدون سؤال المحرّك) */
+  get cachedCommands(): EngineCommand[] {
+    return this.commandsCache;
+  }
+
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (قد يشغّل عملية المحرّك الخاملة)؛ الجلسة المنتهية ترجع آخر قائمة */
+  async loadCommands(): Promise<EngineCommand[]> {
+    if (!this.adapter.commands || this.closed || this.unusable) return this.commandsCache;
+    this.commandsCache = await withTimeout(this.adapter.commands(), 30_000, "المحرّك ما رد بقائمة الأوامر");
+    return this.commandsCache;
+  }
+
+  /** حدود خطة الاشتراك لو المحرّك يعطيها (null = ما تنطبق) */
+  async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
+    if (!this.adapter.planUsage || this.closed || this.unusable) return null;
+    return withTimeout(this.adapter.planUsage(), 15_000, "المحرّك ما رد بحدود الخطة");
+  }
+
+  /** أدوار الجلسة المنتهية من سجلها على القرص (للاستهلاك اليوم والأسبوع) */
+  turnLog(): TurnRecord[] {
+    return this.store?.turnLog(this.id) ?? [];
+  }
+
   private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
     if (!attachments.length) return [];
     mkdirSync(this.uploadsDir, { recursive: true });
@@ -405,10 +461,12 @@ export class Session {
     const ws = this.workspace;
     const hasWorktree = ws.mode === "worktree" && ws.state === "active";
     let pending = 0;
+    // نسخة يشاركنا فيها جلسة ثانية (بعد /clear): تبقى لها، وما فيه شي بيضيع بحذفنا
+    const shared = hasWorktree && this.sharers().length > 0;
     // القفل من أول لحظة: رسالة تدخل أثناء عدّ الملفات كانت تشتغل في نسخة بتنحذف
     this.setWorkspaceOp("deleting");
     try {
-      if (hasWorktree && !ws.missing) {
+      if (hasWorktree && !ws.missing && !shared) {
         pending = await unmergedCount(ws);
         if (pending > 0 && confirmFiles !== pending) {
           this.setWorkspaceOp(null);
@@ -417,7 +475,7 @@ export class Session {
       }
       // الوكيل وعملياته لازم تموت قبل حذف النسخة (عمليته ماسكة مجلدها)
       await this.close();
-      if (hasWorktree) {
+      if (hasWorktree && !shared) {
         try {
           await discardWorktree(ws);
         } catch (err) {
@@ -700,6 +758,8 @@ export class Session {
 
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
+    const others = this.sharers().length;
+    if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
     this.setWorkspaceOp("merging");
     try {
       const r = await mergeWorktree(this.workspace, message);
@@ -847,6 +907,11 @@ export class Session {
 
     onModels: (models) => {
       if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
+    },
+
+    onCommands: (commands) => {
+      this.commandsCache = commands;
+      this.emitLive({ type: "commands", sessionId: this.id, commands });
     },
 
     onResumeFailed: (reason) => {

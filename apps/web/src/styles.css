@@ -510,3 +510,32 @@ button:disabled { opacity: 0.45; cursor: default; }
   .panel { max-width: none; flex-basis: 100%; }
   .folder-name { max-width: 90px; }
 }
+
+/* ===== قائمة الأوامر (/) ===== */
+.composer-box { position: relative; }
+.cmd-menu { position: absolute; inset-inline: 0; bottom: calc(100% + 8px); max-height: min(340px, 50vh); overflow-y: auto; padding: 6px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); box-shadow: var(--shadow); z-index: 20; cursor: default; }
+.cmd-group { padding: 8px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.cmd-item { width: 100%; display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: 4px 10px; padding: 7px 10px; border: 0; border-radius: 10px; background: transparent; color: var(--ink); text-align: start; font-size: 14px; line-height: 1.5; }
+.cmd-item.active { background: var(--surface); outline: 1px solid var(--line); }
+.cmd-name { color: var(--oluza); font-weight: 600; }
+.cmd-hint { font-size: 12px; }
+.cmd-desc { font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.cmd-empty, .cmd-foot { margin: 0; padding: 8px 10px; font-size: 13px; }
+.cmd-btn-wrap { display: flex; }
+
+/* ===== نوافذ /help و/usage ===== */
+.cmd-help h3, .usage-dialog h3 { margin: 16px 0 6px; font-size: 14px; }
+.cmd-help-list { margin: 0; display: grid; gap: 4px; }
+.cmd-help-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.cmd-help-row dt { color: var(--oluza); font-weight: 600; overflow-wrap: anywhere; }
+.cmd-help-row dd { margin: 0; font-size: 13px; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.usage-table th, .usage-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: start; font-weight: 400; }
+.usage-table thead th { color: var(--muted); font-size: 12px; font-weight: 600; }
+.usage-table tbody th { font-weight: 500; }
+.usage-table td { white-space: nowrap; }
+.plan-limits { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.plan-limits li { display: grid; grid-template-columns: 1fr minmax(80px, 140px) 44px; gap: 4px 12px; align-items: center; }
+.plan-limits li small { grid-column: 1 / -1; margin-top: -2px; }
+.plan-bar { height: 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.plan-bar > i { display: block; height: 100%; background: var(--oluza); }

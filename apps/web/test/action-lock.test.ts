@@ -27,7 +27,7 @@ const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 
 const render = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, onDelete: () => {}, models: [] }),
+    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, onDelete: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, models: [] }),
   );
 
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
@@ -53,7 +53,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
   it("الاتصال مقطوع: شريط «غير متصل»، والإرسال والموافقات والإجابة معطّلة، والكتابة مسموحة", () => {
     const html = render(session({ status: "idle" }), false);
     expect(html).toContain(`<p class="notice-bar" role="status">${OFFLINE_MESSAGE}</p>`);
-    expect(html).toMatch(/<button[^>]*class="round-btn send push"[^>]*disabled=""/);
+    expect(html).toMatch(/<button[^>]*class="round-btn send"[^>]*disabled=""/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(buttons(html, "موافقة")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);

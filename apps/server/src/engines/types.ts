@@ -1,4 +1,4 @@
-import type { Engine, ModelChoice } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
@@ -122,6 +122,8 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
+  /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
+  onCommands?(commands: EngineCommand[]): void;
 }
 
 export interface EngineStartOptions {
@@ -165,4 +167,11 @@ export interface EngineAdapter {
    * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
    */
   setModel?(model: string | undefined): void;
+  /**
+   * أوامر المحرّك وسكلزه الصالحة للإرسال كنص من الواجهة (بدون أوامر الطرفية). قد تشغّل عملية المحرّك الخاملة
+   * إن ما اشتغلت (بدون ما ترسل شي للنموذج). غير موجودة = المحرّك ما يعطي قائمة.
+   */
+  commands?(): Promise<EngineCommand[]>;
+  /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
+  planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

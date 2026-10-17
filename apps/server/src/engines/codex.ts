@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
+import type { EngineCommand } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { trackProcess } from "../procs.js";
@@ -22,6 +23,9 @@ import type { ItemCompletedNotification } from "./codex-protocol/v2/ItemComplete
 import type { ItemStartedNotification } from "./codex-protocol/v2/ItemStartedNotification.js";
 import type { ServerRequestResolvedNotification } from "./codex-protocol/v2/ServerRequestResolvedNotification.js";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.js";
+import type { SkillsListParams } from "./codex-protocol/v2/SkillsListParams.js";
+import type { SkillsListResponse } from "./codex-protocol/v2/SkillsListResponse.js";
+import type { ThreadCompactStartParams } from "./codex-protocol/v2/ThreadCompactStartParams.js";
 import type { ThreadResumeParams } from "./codex-protocol/v2/ThreadResumeParams.js";
 import type { ThreadResumeResponse } from "./codex-protocol/v2/ThreadResumeResponse.js";
 import type { ThreadStartParams } from "./codex-protocol/v2/ThreadStartParams.js";
@@ -143,6 +147,10 @@ export class CodexAdapter implements EngineAdapter {
   private fileChanges = new Map<string, FileUpdateChange[]>();
   /** طلبات موافقة معلّقة عند المستخدم؛ نلغيها لو codex حلّها بنفسه أو ماتت العملية */
   private approvals = new Map<string, AbortController>();
+  /** سكلز Codex (الاسم ← مساره) من skills/list؛ يحوّل /الاسم في الرسالة لعنصر skill بدل نص */
+  private skills = new Map<string, string>();
+  /** طلبنا thread/compact/start: الدور اللي يبدأه Codex لحاله (مو من turn/start) نعتبره دورنا */
+  private compacting = false;
   /** المستخدم ضغط إيقاف: أي رفض بعدها يُرسل cancel بدل decline وبدون سبب */
   private stopping = false;
   /** آخر رسالة خطأ من codex في الدور الحالي (تظهر لو فشل الدور) */
@@ -169,13 +177,71 @@ export class CodexAdapter implements EngineAdapter {
   }
 
   send(text: string, attachments: SavedAttachment[]) {
-    const input = buildInput(text, attachments);
+    // /compact أمر للـ thread نفسه (thread/compact/start) مو نص للنموذج
+    if (/^\/compact\s*$/i.test(text.trim())) return void this.compact();
+    const input = buildInput(text, attachments, this.skills);
     if (!this.proc) {
       this.queued.push(input);
       void this.launch();
     } else if (!this.ready || this.turnStarting) this.queued.push(input);
     else if (this.turnId) void this.steer(input);
     else void this.startTurn(input);
+  }
+
+  /** أوامر Codex الثابتة: اللي يدعمها app-server فعلاً في البروتوكول المولّد (thread/compact/start) */
+  static readonly COMPACT: EngineCommand = { name: "compact", description: "تلخيص المحادثة لتوفير السياق" };
+
+  /** ينتظر جاهزية العملية (initialize والحساب والـ thread)؛ false لو فشل التشغيل أو انتهت المهلة */
+  private async awaitReady(ms = 20_000): Promise<boolean> {
+    if (!this.proc) void this.launch();
+    const until = Date.now() + ms;
+    while (!this.ready && this.proc && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    return this.ready;
+  }
+
+  /** /compact وسكلز Codex (skills/list)؛ فشل الجلب يرجّع الأمر الثابت بس */
+  async commands(): Promise<EngineCommand[]> {
+    const out: EngineCommand[] = [CodexAdapter.COMPACT];
+    if (!(await this.awaitReady()) || !this.rpc) return out;
+    try {
+      const res = await this.rpc.request<SkillsListResponse>("skills/list", { cwds: [this.options.cwd] } satisfies SkillsListParams);
+      this.skills.clear();
+      for (const entry of res.data) {
+        for (const s of entry.skills) {
+          if (!s.enabled || this.skills.has(s.name) || s.name === CodexAdapter.COMPACT.name) continue;
+          this.skills.set(s.name, s.path);
+          out.push({ name: s.name, description: s.interface?.shortDescription ?? s.shortDescription ?? s.description });
+        }
+      }
+    } catch (err) {
+      this.log.warn("تعذّر جلب سكلز Codex", { err });
+    }
+    return out;
+  }
+
+  /** /compact: Codex يبدأ دوراً لحاله لتلخيص الـ thread؛ نبلّغ Session بنهايته مثل أي دور */
+  private async compact() {
+    if (!(await this.awaitReady()) || !this.rpc || !this.threadId) return void this.host.onTurnDone({ isError: true, errorMessage: "تعذّر بدء التلخيص: Codex مو جاهز." });
+    if (this.turnId || this.turnStarting) return void this.host.onTurnDone({ isError: true, errorMessage: "ما يمدي التلخيص والدور شغّال؛ انتظره يخلص." });
+    const gen = this.generation;
+    this.compacting = true;
+    this.stopping = false;
+    this.lastError = null;
+    try {
+      await this.rpc.request("thread/compact/start", { threadId: this.threadId } satisfies ThreadCompactStartParams);
+    } catch (err) {
+      this.compacting = false;
+      if (gen !== this.generation) return;
+      this.log.error("تعذّر بدء تلخيص Codex", { err });
+      return void this.host.onTurnDone({ isError: true, errorMessage: `تعذّر التلخيص في Codex: ${clip((err as Error).message, 300)}` });
+    }
+    // لو Codex ما بدأ دوراً خلال لحظات (ما فيه شي يُلخَّص) ما نعلّق الجلسة على "يعمل"
+    setTimeout(() => {
+      if (gen === this.generation && this.compacting && !this.turnId) {
+        this.compacting = false;
+        this.host.onTurnDone({ isError: false });
+      }
+    }, 5000).unref();
   }
 
   async interrupt() {
@@ -328,6 +394,7 @@ export class CodexAdapter implements EngineAdapter {
     this.turnStarting = false;
     this.stopping = false;
     this.ourTurns.clear();
+    this.compacting = false;
     this.fileChanges.clear();
     this.baseline = null;
     this.carried = sumUsage(this.carried, this.current);
@@ -397,6 +464,7 @@ export class CodexAdapter implements EngineAdapter {
   private onTurnCompleted({ turn }: TurnCompletedNotification) {
     if (!this.ourTurns.has(turn.id)) return this.log.debug("نهاية دور ما بدأناه؛ تجاهلتها");
     if (this.turnId === turn.id) this.turnId = null;
+    this.compacting = false;
     const failed = turn.status === "failed";
     const interrupted = turn.status === "interrupted";
     this.log.info("انتهى دور Codex", { data: { status: turn.status, durationMs: turn.durationMs ?? undefined } });
@@ -425,7 +493,7 @@ export class CodexAdapter implements EngineAdapter {
       case "turn/started": {
         const { turn } = params as TurnStartedNotification;
         // الدور اللي بدأناه للتو (الحدث ممكن يسبق رد turn/start)
-        if (this.turnStarting || this.ourTurns.has(turn.id)) {
+        if (this.turnStarting || this.compacting || this.ourTurns.has(turn.id)) {
           this.ourTurns.add(turn.id);
           this.turnId = turn.id;
         }
@@ -585,7 +653,18 @@ export class CodexAdapter implements EngineAdapter {
 }
 
 /** نص الرسالة مع المرفقات: الصور كـ localImage، والباقي مسارات يقرأها Codex بنفسه */
-function buildInput(text: string, attachments: SavedAttachment[]): UserInput[] {
+/** /اسم-سكل [نص]: عنصر skill مع نص يحمل الإشارة له ($اسم) مثل ما تسوي واجهة Codex؛ غير كذا null (نص عادي) */
+function skillInput(text: string, skills: Map<string, string>): UserInput[] | null {
+  const m = text.match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
+  const path = m && skills.get(m[1]);
+  if (!m || !path) return null;
+  const rest = m[2]?.trim();
+  return [{ type: "text", text: rest ? `$${m[1]} ${rest}` : `$${m[1]}`, text_elements: [] }, { type: "skill", name: m[1], path }];
+}
+
+function buildInput(text: string, attachments: SavedAttachment[], skills: Map<string, string> = new Map()): UserInput[] {
+  const asSkill = skillInput(text.trim(), skills);
+  if (asSkill) return asSkill;
   const images = attachments.filter((a) => a.mime.startsWith("image/"));
   const others = attachments.filter((a) => !a.mime.startsWith("image/"));
   let body = text;

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, modelLabel, type Attachment, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
+import { buildMenu } from "./commands";
+import { HelpDialog, UsageDialog } from "./CommandDialogs";
 import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
@@ -16,7 +18,7 @@ import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
-import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
+import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
 
@@ -175,6 +177,11 @@ export function App() {
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(projectDir(active), engine)}
             onDelete={() => requestDelete(active)}
+            sessions={list}
+            commands={server.commands[active.id]}
+            fetchCommands={server.fetchCommands}
+            usage={server.usage[active.id]}
+            onOpenSettings={() => setSettingsOpen(true)}
             models={models}
           />
         ) : (
@@ -317,6 +324,14 @@ export function SessionView(props: {
   onPickEngine: (e: Engine) => void;
   /** سلة الشريط العلوي: حذف الجلسة (نافذة التأكيد عند المستدعي) */
   onDelete: () => void;
+  /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
+  sessions: SessionInfo[];
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
+  commands?: EngineCommand[];
+  fetchCommands: (sessionId: string) => Promise<EngineCommand[]>;
+  /** آخر تقرير /usage لهذي الجلسة */
+  usage?: UsageReport;
+  onOpenSettings: () => void;
   models: ModelChoice[];
 }) {
   const { session, feed, send } = props;
@@ -338,6 +353,22 @@ export function SessionView(props: {
     lsSet("kecode.panel", v ? "1" : "0");
   };
   const [merging, setMerging] = useState(false);
+  /** نوافذ أوامر Kecode: /usage و/help */
+  const [showUsage, setShowUsage] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
+  /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
+  const kecodeCommand = (name: "clear" | "usage" | "settings" | "help") => {
+    if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
+    if (name === "settings") return props.onOpenSettings();
+    if (name === "usage") {
+      send({ type: "get-usage", sessionId: session.id });
+      return setShowUsage(true);
+    }
+    // /help: القائمة الكاملة، ونحدّث أوامر المحرّك لو ما انجابت
+    void props.fetchCommands(session.id).catch(() => {});
+    setShowHelp(true);
+  };
   /** طلبنا تغييرات ولسا ما وصل الرد */
   const [askedAt, setAskedAt] = useState(0);
   const loadingChanges = askedAt > (props.changes?.at ?? 0);
@@ -473,6 +504,9 @@ export function SessionView(props: {
         />
       )}
 
+      {showUsage && <UsageDialog session={session} sessions={props.sessions} report={props.usage} onClose={() => setShowUsage(false)} />}
+      {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
+
       <div className="work">
         <section aria-label="المحادثة" className="chat">
           <div className="chat-scroll">
@@ -522,6 +556,9 @@ export function SessionView(props: {
               model={session.model}
               models={props.models}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
+              commands={props.commands}
+              loadCommands={() => props.fetchCommands(session.id)}
+              onKecodeCommand={kecodeCommand}
             />
           </footer>
         </section>

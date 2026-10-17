@@ -15,6 +15,7 @@ import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
@@ -88,6 +89,13 @@ export async function startServer({
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
   const sessions = new Map<string, Session>();
+  /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
+  const siblings = () => [...sessions.values()];
+  /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
+  const refreshSharers = (worktreePath: string | undefined) => {
+    if (!worktreePath) return;
+    for (const o of sessions.values()) if (o.info().workspace.worktreePath === worktreePath) broadcast({ type: "session", session: o.info() });
+  };
   const store = new SessionStore(sessionsDir);
   let connSeq = 0;
   const clients = new Set<WebSocket>();
@@ -126,7 +134,7 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta });
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings });
       sessions.set(s.id, s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
@@ -301,7 +309,7 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -323,6 +331,36 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "get-commands":
+        try {
+          return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
+        } catch (err) {
+          log.warn("تعذّر جلب أوامر المحرّك", { sessionId: s.id, err });
+          return reply({ type: "commands", sessionId: s.id, commands: s.cachedCommands, error: (err as Error).message });
+        }
+      case "get-usage": {
+        // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
+        const { today, week } = aggregateTurns([...sessions.values()].map((x) => x.turnLog()));
+        reply({ type: "usage-report", sessionId: s.id, today, week });
+        try {
+          const plan = await s.planUsage();
+          if (plan) reply({ type: "usage-report", sessionId: s.id, today, week, plan });
+        } catch (err) {
+          log.warn("تعذّر جلب حدود الخطة", { sessionId: s.id, err });
+          reply({ type: "usage-report", sessionId: s.id, today, week, planError: (err as Error).message });
+        }
+        return;
+      }
+      case "clear-session": {
+        // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
+        const workspace = s.workspaceForClear();
+        const adapter = createAdapter(s.engine);
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        sessions.set(fresh.id, fresh);
+        broadcast({ type: "session", session: fresh.info() });
+        refreshSharers(workspace.worktreePath);
+        return;
+      }
       case "interrupt":
         return void s.interrupt();
       case "load-history":
@@ -362,7 +400,9 @@ export async function startServer({
         const r = await s.delete(cmd.confirmFiles);
         if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
         sessions.delete(s.id);
-        return broadcast({ type: "session-deleted", sessionId: s.id });
+        broadcast({ type: "session-deleted", sessionId: s.id });
+        refreshSharers(s.info().workspace.worktreePath);
+        return;
       }
     }
   }

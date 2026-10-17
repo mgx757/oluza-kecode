@@ -231,6 +231,34 @@ async function onRequest(msg) {
       }
       return;
     }
+    case "skills/list": {
+      log({ skillsList: params });
+      if (has("--no-skills")) return send({ id, error: { code: -32601, message: "unknown method skills/list" } });
+      return respond(id, {
+        data: [
+          {
+            cwd,
+            skills: [
+              { name: "oluza-remap", description: "خريطة المشروع", shortDescription: "خريطة مختصرة", path: "/skills/oluza-remap/SKILL.md", scope: "user", enabled: true, pluginId: null },
+              { name: "off-skill", description: "معطّل", path: "/skills/off/SKILL.md", scope: "user", enabled: false, pluginId: null },
+            ],
+            errors: [],
+          },
+        ],
+      });
+    }
+    case "thread/compact/start": {
+      log({ compact: params });
+      respond(id, {});
+      // Codex يبدأ دوراً لحاله لتلخيص الـ thread ثم ينهيه
+      currentTurn = `turn-${++turnSeq}`;
+      const started = tpl("turnStarted");
+      started.params.threadId = threadId;
+      Object.assign(started.params.turn, { id: currentTurn, rootTurnId: currentTurn });
+      send(started);
+      await sleep(50);
+      return complete();
+    }
     default:
       return send({ id, error: { code: -32601, message: `unknown method ${method}` } });
   }

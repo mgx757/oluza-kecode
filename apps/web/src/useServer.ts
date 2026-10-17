@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
 export interface EnginesInfo {
@@ -19,6 +19,8 @@ export interface ChangesInfo {
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
+/** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
+export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -174,6 +176,8 @@ export function reducer(state: State, action: Action): State {
     case "shell-undo-confirm":
     case "models":
     case "prompt-ack":
+    case "commands":
+    case "usage-report":
       return state;
   }
 }
@@ -197,6 +201,12 @@ export function useServer() {
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   const [username, setUsername] = useState<string | undefined>();
+  /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
+  const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
+  /** آخر تقرير /usage لكل جلسة */
+  const [usage, setUsage] = useState<Record<string, UsageReport>>({});
+  /** طلبات get-commands اللي تنتظر ردها */
+  const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
@@ -258,6 +268,14 @@ export function useServer() {
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
+        if (event.type === "commands") {
+          setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
+          const waiting = commandWaiters.current.get(event.sessionId);
+          commandWaiters.current.delete(event.sessionId);
+          for (const w of waiting ?? []) w({ commands: event.commands, ...(event.error ? { error: event.error } : {}) });
+          return;
+        }
+        if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
@@ -308,6 +326,29 @@ export function useServer() {
   );
 
   /**
+   * يطلب أوامر المحرّك لهذي الجلسة (يشغّل المحرّك لو ما اشتغل بعد)؛ ينحل بالقائمة، ويُرفض لو ما ردّ الخادم أو فشل المحرّك وما عندنا قائمة.
+   */
+  const fetchCommands = useCallback(
+    (sessionId: string): Promise<EngineCommand[]> =>
+      new Promise((resolve, reject) => {
+        if (lostRef.current[sessionId] || !send({ type: "get-commands", sessionId })) return reject(new Error("غير متصل بالخادم."));
+        const timer = setTimeout(() => {
+          const list = commandWaiters.current.get(sessionId)?.filter((w) => w !== waiter);
+          if (list?.length) commandWaiters.current.set(sessionId, list);
+          else commandWaiters.current.delete(sessionId);
+          reject(new Error("الخادم ما رد بقائمة الأوامر."));
+        }, 40_000);
+        const waiter = (r: { commands: EngineCommand[]; error?: string }) => {
+          clearTimeout(timer);
+          if (r.error && !r.commands.length) reject(new Error(r.error));
+          else resolve(r.commands);
+        };
+        commandWaiters.current.set(sessionId, [...(commandWaiters.current.get(sessionId) ?? []), waiter]);
+      }),
+    [send],
+  );
+
+  /**
    * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم (الوكيل والنسخة والملفات).
    * تختفي من القائمة فوراً (deleting)، وترجع لو الخادم طلب تأكيداً أو فشل الحذف
    */
@@ -342,5 +383,8 @@ export function useServer() {
     loadHistory,
     deleteSession,
     deleting,
+    commands,
+    fetchCommands,
+    usage,
   };
 }

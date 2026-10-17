@@ -94,3 +94,30 @@ describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: �
     expect(reply, reply).toMatch(/Is a git repository:\s*false/i);
   }, 180_000);
 });
+
+// قائمة الأوامر من Claude الحقيقي (initialize فقط: ما ينرسل شي للنموذج ولا تنصرف تكلفة)
+describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: قائمة الأوامر قبل أول رسالة", () => {
+  it("commands() ترجع compact وسكلز المستخدم، وبدون أوامر الطرفية وأوامر Kecode والداخلية", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-live-cmds-"));
+    const host: EngineHost = {
+      onText: () => {},
+      onToolUse: () => {},
+      requestApproval: async () => ({ approved: false, reason: "x" }),
+      onToolDone: () => {},
+      onTurnDone: () => {},
+      onError: () => {},
+      onEnded: () => {},
+      onEngineSessionId: () => {},
+      onResumeFailed: () => {},
+    };
+    const a = new ClaudeAdapter();
+    a.start({ cwd: dir, uploadsDir: path.join(dir, "uploads"), log: scope("engine:claude") }, host);
+    const list = await a.commands();
+    await a.close();
+    const names = list.map((c) => c.name);
+    expect(names).toContain("compact");
+    for (const hidden of ["config", "doctor", "clear", "model", "usage", "help", "settings"]) expect(names, hidden).not.toContain(hidden);
+    expect(names.some((n) => n.startsWith("__"))).toBe(false);
+    expect(list.find((c) => c.name === "compact")?.description).toBeTruthy();
+  }, 60_000);
+});
