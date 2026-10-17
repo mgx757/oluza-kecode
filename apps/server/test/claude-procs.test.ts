@@ -1,19 +1,28 @@
 import type { ChildProcess } from "node:child_process";
+import { mkdtempSync, realpathSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
 
 // SDK وهمي: يشغّل "عملية Claude" حقيقية عبر خيار spawnClaudeCodeProcess اللي يمرره المحوّل،
-// وclose() فيه يسوي مثل SDK الحقيقي: يقفل stdin (EOF) ويترك العملية تخرج لحالها
+// وclose() فيه يسوي مثل SDK الحقيقي: يقفل stdin (EOF) ويترك العملية تخرج لحالها.
+// مثل SDK الحقيقي (0.3.x) cwd اللي يوصل لـ spawnClaudeCodeProcess هو options.cwd حق query()
 const sdk = vi.hoisted(() => ({
   script: "",
-  children: [] as { child: ChildProcess; grandchild?: number }[],
+  children: [] as { child: ChildProcess; grandchild?: number; firstLine: string }[],
+  spawnCwds: [] as (string | undefined)[],
 }));
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
-  query: ({ options }: { options: { spawnClaudeCodeProcess: (o: unknown) => ChildProcess } }) => {
-    const child = options.spawnClaudeCodeProcess({ command: process.execPath, args: ["-e", sdk.script], cwd: process.cwd(), env: process.env, signal: new AbortController().signal });
-    child.stdout!.once("data", (d) => sdk.children.push({ child, grandchild: Number(String(d).trim()) || undefined }));
+  query: ({ options }: { options: { cwd?: string; spawnClaudeCodeProcess: (o: unknown) => ChildProcess } }) => {
+    sdk.spawnCwds.push(options.cwd);
+    const child = options.spawnClaudeCodeProcess({ command: process.execPath, args: ["-e", sdk.script], cwd: options.cwd, env: process.env, signal: new AbortController().signal });
+    child.stdout!.once("data", (d) => {
+      const firstLine = String(d).trim();
+      sdk.children.push({ child, grandchild: Number(firstLine) || undefined, firstLine });
+    });
     const gen = (async function* () {
       await new Promise(() => {});
     })();
@@ -59,11 +68,11 @@ async function waitFor(cond: () => boolean, what: string) {
 }
 
 /** محوّل بجلسة شغّالة (عملية انشغّلت وطبعت أول سطر) */
-async function running(script: string) {
+async function running(script: string, cwd = process.cwd()) {
   sdk.script = script;
   const before = sdk.children.length;
   const a = new ClaudeAdapter();
-  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+  a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
   a.send("مرحبا", []);
   await waitFor(() => sdk.children.length === before + 1, "تشغيل العملية");
   return { a, ...sdk.children[before] };
@@ -106,8 +115,20 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
     await Promise.all([one.a.close({ deadline }), two.a.close({ deadline })]);
     const elapsed = Date.now() - t0;
     expect(elapsed).toBeGreaterThanOrEqual(650);
-    expect(elapsed).toBeLessThan(1300); // لو كانت لكل جلسة لحالها ≈ 1400
+    // الموعد المشترك (700) هو اللي يحكم مو مهلة كل جلسة الافتراضية (2000)؛ الباقي وقت taskkill ويطول تحت الضغط.
+    // أن الخادم يعطي كل الجلسات نفس الموعد: persist.test.ts
+    expect(elapsed).toBeLessThan(CLOSE_GRACE_MS - 100);
     await waitFor(() => [one, two].every((s) => !alive(s.child.pid!) && !alive(s.grandchild!)), "موت العمليتين");
+  }, 30_000);
+
+  it("عملية Claude تنشغّل في مجلد الجلسة، مو مجلد خادم Kecode (منه يحسب Claude Code معلومات البيئة وحالة git)", async () => {
+    const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-cwd-")));
+    expect(dir).not.toBe(process.cwd());
+    const { a, child, firstLine } = await running(`console.log(process.cwd()); ${QUIET}`, dir);
+    expect(sdk.spawnCwds.at(-1)).toBe(dir);
+    expect(realpathSync(firstLine)).toBe(dir);
+    await a.close();
+    await waitFor(() => !alive(child.pid!), "خروج العملية");
   }, 30_000);
 
   it("بدون عملية شغّالة: close() ينتهي فوراً", async () => {

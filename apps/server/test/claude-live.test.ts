@@ -60,3 +60,37 @@ describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: �
     for (const name of ["session-start", "prompt-submit", "pre-tool"]) expect(existsSync(marker(name))).toBe(false);
   }, 180_000);
 });
+
+// Claude Code يحسب معلومات البيئة (المجلد، وهل هو مستودع git) من مجلد عمليته؛ لازم يكون مجلد الجلسة مو مجلد الخادم.
+// ملاحظة: Claude Code يعتبر المجلد مستودعاً لو فيه مدخل .git (حتى لو مجلد فاضي تالف)، فنستخدم مجلداً بدون .git أصلاً
+describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: معلومات البيئة من مجلد الجلسة", () => {
+  it("Primary working directory = مجلد الجلسة، وIs a git repository = false لمجلد بدون git", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-live-env-"));
+    let reply = "";
+    let finish!: () => void;
+    const done = new Promise<void>((r) => (finish = r));
+    const host: EngineHost = {
+      onText: (t) => (reply += t),
+      onToolUse: () => {},
+      requestApproval: async () => ({ approved: false, reason: "رفض في الاختبار" }),
+      onToolDone: () => {},
+      onTurnDone: () => finish(),
+      onError: (m) => {
+        reply += `error:${m}`;
+        finish();
+      },
+      onEnded: () => finish(),
+      onEngineSessionId: () => {},
+      onResumeFailed: () => {},
+    };
+    const a = new ClaudeAdapter();
+    a.start({ cwd: dir, uploadsDir: path.join(dir, "uploads"), log: scope("engine:claude") }, host);
+    a.send("Without using any tools, copy these two lines from your environment info exactly as written there: the 'Primary working directory:' line and the 'Is a git repository:' line. Output only those two lines.", []);
+    await done;
+    await a.close();
+
+    const norm = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+    expect(norm(reply), reply).toContain(norm(path.basename(dir)));
+    expect(reply, reply).toMatch(/Is a git repository:\s*false/i);
+  }, 180_000);
+});
