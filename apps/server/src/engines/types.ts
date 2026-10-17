@@ -1,4 +1,4 @@
-import type { Engine } from "@kecode/shared";
+import type { Engine, ModelChoice } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
@@ -28,6 +28,11 @@ export type EditProposal = {
  * طلب إذن يرسله المحوّل قبل تنفيذ أي أداة تكتب أو تشغّل شيئاً.
  * في الحالتين Session هو الذي يتحقق من المسار ويبني الـ diff، لا المحوّل.
  */
+export interface CloseOptions {
+  /** موعد نهائي (Date.now()) للإغلاق الهادئ؛ يشترك فيه كل الجلسات عند إطفاء الخادم */
+  deadline?: number;
+}
+
 export type ApprovalRequest =
   | {
       kind: "tool";
@@ -79,6 +84,8 @@ export interface TurnResult {
   isError: boolean;
   /** رسالة الخطأ بالعربي لما isError (تظهر بدل الرسالة العامة) */
   errorMessage?: string;
+  /** النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة)، لو المحرّك يبلّغ عنها */
+  models?: string[];
 }
 
 /**
@@ -113,6 +120,8 @@ export interface EngineHost {
    * وأعاد إرسال الرسالة المعلّقة. Session يكتب سطراً توضيحياً في السجل: ذاكرة المحرّك ضاعت لكن السجل باقٍ.
    */
   onResumeFailed(reason: string): void;
+  /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
+  onModels?(models: ModelChoice[]): void;
 }
 
 export interface EngineStartOptions {
@@ -127,6 +136,8 @@ export interface EngineStartOptions {
    * إذا فشل الاستئناف يبدأ المحوّل جلسة جديدة ويستدعي host.onResumeFailed بدل ما يطيح.
    */
   resumeId?: string;
+  /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
+  model?: string;
 }
 
 /**
@@ -144,6 +155,14 @@ export interface EngineAdapter {
   send(text: string, attachments: SavedAttachment[]): void;
   /** يوقف الدور الحالي دون إنهاء الجلسة */
   interrupt(): Promise<void>;
-  /** ينهي المحرّك ويحرر موارده (ويقتل العملية الجانبية إن وجدت) */
-  close(): void;
+  /**
+   * ينهي المحرّك ويحرر موارده (ويقتل العملية الجانبية إن وجدت). محوّل يعطي العملية فرصة تخرج بهدوء
+   * يرجع وعداً ينتهي بعد خروجها أو قتلها؛ من يحتاج العملية ميتة (حذف مجلدها) ينتظره.
+   */
+  close(opts?: CloseOptions): void | Promise<void>;
+  /**
+   * يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة (undefined = الافتراضي).
+   * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
+   */
+  setModel?(model: string | undefined): void;
 }

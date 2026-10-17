@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { InstallInfo, PackageManager } from "@kecode/shared";
 import { killTree, resolveCommand } from "./engines/check.js";
+import { trackProcess } from "./procs.js";
 
 /**
  * «تثبيت الحزم» في نسخة الجلسة. ما ينشغّل تلقائياً أبداً: الواجهة تعرض زراً بالأمر، وينشغّل لما المستخدم يضغط.
@@ -141,6 +142,8 @@ export function runProcess(command: string, args: readonly string[], cwd: string
           stdio: ["ignore", "pipe", "pipe"],
         });
 
+    // يتسجّل في سجل العمليات: لو الخادم مات والتثبيت شغّال، التشغيل التالي ينظّفه
+    trackProcess(child, resolved);
     let out = "";
     let settled = false;
     let reason: "timeout" | "stopped" | null = null;

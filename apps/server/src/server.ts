@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
@@ -11,7 +12,7 @@ import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engine
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
-import { Session } from "./session.js";
+import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
@@ -56,6 +57,19 @@ export interface ServerHandle {
 
 const MAX_RETRIES = 20;
 
+/** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
+export const SHUTDOWN_GRACE_MS = 2000;
+
+/** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
+function osUsername(): { username?: string } {
+  try {
+    const username = os.userInfo().username;
+    return username ? { username } : {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * يشغّل الخادم ويرجع عند بدء الاستماع. ما يلمس process (لا exit ولا signals)،
  * فيصلح للتشغيل داخل العملية الرئيسية في Electron؛ الأخطاء تُرمى للمستدعي.
@@ -82,6 +96,13 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
   };
+  /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
+  const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
+  /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
+  const sessionEmit = (event: ServerEvent) => {
+    if (event.type === "models") modelsEvents.set(event.engine, event);
+    broadcast(event);
+  };
 
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
@@ -105,7 +126,7 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, (e) => broadcast(e), meta.engine, createAdapter(meta.engine), { store, restore: meta });
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta });
       sessions.set(s.id, s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
@@ -157,7 +178,8 @@ export async function startServer({
     });
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()] } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], ...osUsername() } satisfies ServerEvent));
+    for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -179,7 +201,8 @@ export async function startServer({
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
-        reply({ type: "error", sessionId, message: (err as Error).message });
+        const clientId = command.type === "prompt" && typeof command.clientId === "string" ? command.clientId : undefined;
+        reply({ type: "error", sessionId, message: (err as Error).message, ...(clientId ? { clientId } : {}) });
       });
     });
     ws.on("close", (code) => {
@@ -249,6 +272,8 @@ export async function startServer({
       const dir = path.resolve(cmd.cwd);
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
+      const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
       const problem = await currentGitProblem();
@@ -276,7 +301,7 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, broadcast, engine, adapter, { store, id, workspace, notice });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model });
       sessions.set(s.id, s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -286,11 +311,18 @@ export async function startServer({
     if (!s) throw new Error("الجلسة غير موجودة");
     switch (cmd.type) {
       case "prompt":
-        return s.send(cmd.text, cmd.attachments);
+        await s.send(cmd.text, cmd.attachments);
+        // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
+        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
+        return;
       case "approve":
         return s.approve(cmd.id);
       case "reject":
         return s.reject(cmd.id, cmd.reason);
+      case "answer":
+        return s.answer(cmd.id, cmd.answers);
+      case "set-model":
+        return s.setModel(cmd.model);
       case "interrupt":
         return void s.interrupt();
       case "load-history":
@@ -364,14 +396,17 @@ export async function startServer({
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
-      for (const s of sessions.values()) s.close();
+      // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
+      const deadline = Date.now() + SHUTDOWN_GRACE_MS;
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })));
       sessions.clear();
       for (const ws of clients) ws.terminate();
       clients.clear();
       wss.close();
-      http.close(() => resolve());
+      const httpClosed = new Promise<void>((r) => http.close(() => r()));
       // اتصالات HTTP الخاملة (keep-alive) تمنع الإغلاق، فنقطعها
       http.closeAllConnections();
+      void Promise.all([closing, httpClosed]).then(() => resolve());
     }));
 
   return { port: actualPort, host, token, stop };

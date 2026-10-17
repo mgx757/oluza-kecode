@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { DEV_TOKEN_PATH, WS_PROTOCOL, WS_TOKEN_PREFIX, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -43,11 +44,14 @@ export type FeedItem =
   | { kind: "tool"; key: string; tool: string; summary: string }
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
   | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
+  | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
-  | { kind: "turn"; key: string; costUsd?: number }
+  /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
+  | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
   | { kind: "error"; key: string; text: string }
   | { kind: "notice"; key: string; text: string };
 
@@ -72,6 +76,9 @@ export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; s
 
 let seq = 0;
 const key = () => `k${++seq}`;
+
+/** بطاقة تنتظر قرار المستخدم (موافقة أو جواب) */
+const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | "request" | "question" }> => it.kind === "edit" || it.kind === "request" || it.kind === "question";
 
 function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
@@ -109,13 +116,15 @@ export function reducer(state: State, action: Action): State {
     case "assistant-text":
       return push(state, e.sessionId, { kind: "assistant", key: key(), text: e.text });
     case "tool-use":
-      // أدوات التعديل تظهر كبطاقة diff مستقلة، فلا نكررها
-      if (["Edit", "MultiEdit", "Write"].includes(e.tool)) return state;
+      // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
+      if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;
       return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary });
     case "edit-request":
       return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending" });
     case "tool-request":
       return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending" });
+    case "question-request":
+      return push(state, e.sessionId, { kind: "question", key: e.id, questions: e.questions, state: "pending" });
     case "shell-changes":
       // مفتاح مختلف عن بطاقة الطلب نفسها (نفس المعرّف)
       return push(state, e.sessionId, { kind: "shell", key: `shell-${e.id}`, command: e.command, note: e.note, files: e.files, ...(e.message ? { message: e.message } : {}) });
@@ -127,8 +136,8 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
-        (it.kind === "edit" || it.kind === "request") && it.key === e.id
-          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision }
+        isDecisionItem(it) && it.key === e.id
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}) }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -136,7 +145,7 @@ export function reducer(state: State, action: Action): State {
     case "turn-done": {
       const s = state.sessions[e.sessionId];
       const next = s ? { ...state, sessions: { ...state.sessions, [e.sessionId]: { ...s, usage: e.usage } } } : state;
-      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd });
+      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}) });
     }
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
@@ -151,7 +160,7 @@ export function reducer(state: State, action: Action): State {
         next.lost[id] = true;
         // نوقف مؤشر "يعمل…" ونقفل الموافقات المعلّقة (ما عاد في أحد ينتظر قرارها)
         next.sessions[id] = { ...state.sessions[id], status: "idle" };
-        const feed = (state.feeds[id] ?? []).map((it) => ((it.kind === "edit" || it.kind === "request") && it.state === "pending" ? { ...it, state: "cancelled" as Decision } : it));
+        const feed = (state.feeds[id] ?? []).map((it) => (isDecisionItem(it) && it.state === "pending" ? { ...it, state: "cancelled" as Decision } : it));
         next.feeds[id] = [...feed, { kind: "error", key: key(), text: LOST_MESSAGE }];
       }
       return next;
@@ -163,6 +172,8 @@ export function reducer(state: State, action: Action): State {
     case "workspace-confirm":
     case "workspace-result":
     case "shell-undo-confirm":
+    case "models":
+    case "prompt-ack":
       return state;
   }
 }
@@ -182,11 +193,17 @@ export function useServer() {
   const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
+  /** اسم مستخدم النظام (من رسالة sync الأولى) */
+  const [username, setUsername] = useState<string | undefined>();
+  /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
+  const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
   /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
   const requested = useRef(new Set<string>());
+  /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
+  const prompts = useRef(new PromptTracker());
 
   useEffect(() => {
     let stopped = false;
@@ -215,10 +232,13 @@ export function useServer() {
       ws.onclose = () => {
         setConnected(false);
         setClientLogSink(null);
+        prompts.current.disconnected();
         if (!stopped) retry = setTimeout(connect, 1500);
       };
       ws.onmessage = (m) => {
         const event = JSON.parse(m.data) as ServerEvent;
+        // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
+        if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
         if (event.type === "dir-listing") return setDirListing(event);
         if (event.type === "engines-status") {
@@ -230,7 +250,11 @@ export function useServer() {
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
-        if (event.type === "sync") requested.current.clear();
+        if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
+        if (event.type === "sync") {
+          requested.current.clear();
+          if (event.username) setUsername(event.username);
+        }
         dispatch({ type: "event", event });
       };
     };
@@ -242,14 +266,24 @@ export function useServer() {
     };
   }, []);
 
-  const send = useCallback((cmd: ClientCommand) => {
+  /** false = ما انرسل (الجلسة منقطعة أو الاتصال مو مفتوح) */
+  const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
-    if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return;
-    // رسالة المستخدم ما نضيفها محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
+    if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
+    if (!sendIfOpen(wsRef.current, cmd)) return false;
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
-    wsRef.current?.send(JSON.stringify(cmd));
+    return true;
+  }, []);
+
+  /**
+   * رسالة المستخدم: ينحل بعد ما يأكّد الخادم استلامها، ويُرفض برسالة عربية غير كذا (والنص يبقى في المربع).
+   * ما نضيفها للمحادثة محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
+   */
+  const sendPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
+    if (lostRef.current[sessionId]) return Promise.reject(new Error(NOT_SENT_MESSAGE));
+    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments });
   }, []);
 
   /** يطلب سجل الجلسة مرة واحدة لكل اتصال */
@@ -288,8 +322,11 @@ export function useServer() {
     result,
     clearResult: () => setResult(null),
     undoConfirm,
+    username,
+    models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
+    sendPrompt,
     loadHistory,
     deleteSession,
   };

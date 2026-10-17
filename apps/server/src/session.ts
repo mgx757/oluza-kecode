@@ -3,10 +3,15 @@ import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  ASK_TOOL,
+  DEFAULT_MODEL,
   EDIT_TOOLS,
+  MODEL_ID,
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
   emptyUsage,
+  isReadOnlyCommand,
+  type AskQuestion,
   type Attachment,
   type ChangedFile,
   type Engine,
@@ -14,6 +19,7 @@ import {
   type InstallInfo,
   type ServerEvent,
   type SessionInfo,
+  type WorkspaceOp,
   type SessionStatus,
   type UsageTotals,
   type WorkspaceInfo,
@@ -23,10 +29,11 @@ import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
+import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
 
@@ -38,6 +45,8 @@ interface Waiter {
   file?: string;
   /** معرّف استدعاء الأداة عند المحرّك (يرجع في onToolDone) */
   callId?: string;
+  /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
+  questions?: AskQuestion[];
 }
 
 /** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
@@ -78,6 +87,15 @@ export interface SessionOptions {
   workspace?: WorkspaceInfo;
   /** سطر توضيحي يُكتب في سجل الجلسة الجديدة عند إنشائها (مثل: الملفات اللي نُسخت للنسخة) */
   notice?: string;
+  /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
+  model?: string;
+}
+
+/** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
+export function normalizeModel(model: unknown): string | undefined {
+  if (model === undefined || model === null || model === "" || model === DEFAULT_MODEL) return undefined;
+  if (typeof model !== "string" || !MODEL_ID.test(model)) throw new Error("اسم النموذج غير صالح.");
+  return model;
 }
 
 /** تأكيد التراجع عن أمر shell: ملفات البطاقة، واللي تغيّر منها بعد الأمر */
@@ -100,6 +118,8 @@ export class Session {
   private readonly createdAt: number;
   private lastActivity: number;
   private engineSessionId: string | undefined;
+  /** النموذج للرسائل الجاية (undefined = الافتراضي) */
+  private model: string | undefined;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
   private readonly log: ScopedLogger;
@@ -110,6 +130,8 @@ export class Session {
   /** فشلت آخر كتابة على القرص */
   private unsaved = false;
   private closed = false;
+  /** أُعيد بناؤها من سجلها بعد تلف ملفها الوصفي */
+  private restored: boolean;
   private workspace: WorkspaceInfo;
   /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
   private shellRuns = new Map<string, ShellRun>();
@@ -117,8 +139,8 @@ export class Session {
   private shellTrees = new Map<string, { before: string; after: string }>();
   private undone = new Set<string>();
   private repo: Promise<RepoLocation | null> | null = null;
-  /** عملية على النسخة (دمج أو حذف) شغّالة */
-  private workspaceBusy = false;
+  /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
+  private workspaceOp: WorkspaceOp | null = null;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
 
@@ -151,6 +173,8 @@ export class Session {
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
+    this.restored = !!saved?.restored;
+    this.model = saved ? saved.model : normalizeModel(options.model);
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -163,7 +187,7 @@ export class Session {
     if (saved) {
       this.log.info("استُعيدت جلسة محفوظة", { data: { cwd, resumable: !!saved.engineSessionId, mode: this.workspace.mode } });
       // الخادم توقف والدور شغّال: نكتب إنه انقطع، والجلسة ترجع idle وما يشتغل المحرّك إلا برسالة جديدة
-      if (saved.status === "running" || saved.status === "awaiting-approval") {
+      if (saved.status === "running" || saved.status === "awaiting-approval" || saved.status === "awaiting-answer") {
         this.log.info("كان فيها دور شغّال وقت توقف الخادم؛ انعرض إنه انقطع");
         this.persist({ type: "notice", sessionId: this.id, text: INTERRUPTED_NOTICE });
       }
@@ -172,7 +196,7 @@ export class Session {
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
-    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId }, this.host);
+    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}) }, this.host);
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
@@ -191,11 +215,14 @@ export class Session {
       workspace: { ...this.workspace },
       ...(install ? { install } : {}),
       engine: this.engine,
+      ...(this.model ? { model: this.model } : {}),
       status: this.status,
       usage: this.usage,
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       ...(this.unsaved ? { unsaved: true } : {}),
+      ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
+      ...(this.restored ? { restored: true } : {}),
     };
   }
 
@@ -211,9 +238,23 @@ export class Session {
     return null;
   }
 
-  /** الجلسة تعمل أو تنتظر موافقة: ما تنحذف حتى تتوقف */
+  /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
+  private get workspaceOpBlock(): string | null {
+    if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "discarding") return "جاري حذف النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    return null;
+  }
+
+  /** الجلسة تعمل أو تنتظر موافقة أو جواباً: ما تنحذف حتى تتوقف */
   get busy() {
-    return this.status === "running" || this.status === "awaiting-approval";
+    return this.status === "running" || this.status === "awaiting-approval" || this.status === "awaiting-answer";
+  }
+
+  /** الحالة وقت الدور الشغّال حسب المعلّق: سؤال يتقدّم على الموافقة لأنه يحتاج كتابة من المستخدم */
+  private waitingStatus(): SessionStatus {
+    const all = [...this.waiters.values()];
+    if (all.some((w) => w.questions)) return "awaiting-answer";
+    return all.length ? "awaiting-approval" : "running";
   }
 
   private meta(): SessionMeta {
@@ -226,8 +267,10 @@ export class Session {
       lastActivity: this.lastActivity,
       usage: this.usage,
       engineSessionId: this.engineSessionId,
+      ...(this.model ? { model: this.model } : {}),
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
+      ...(this.restored ? { restored: true } : {}),
     };
   }
 
@@ -282,17 +325,32 @@ export class Session {
   }
 
   async send(text: string, attachments: Attachment[] = []) {
-    const blocked = this.unusable;
+    const blocked = this.unusable ?? this.workspaceOpBlock;
     if (blocked) throw new Error(blocked);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
     const saved = await this.saveAttachments(attachments);
+    // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
+    const late = this.unusable ?? this.workspaceOpBlock;
+    if (late) throw new Error(late);
     // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
     const files = saved.map(({ name, path }) => ({ name, path }));
     this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
     this.adapter.send(text, saved);
     this.setStatus("running");
+  }
+
+  /** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
+  setModel(model: unknown) {
+    if (!this.adapter.setModel) throw new Error("تغيير النموذج غير مدعوم لهذا المحرّك بعد.");
+    const next = normalizeModel(model);
+    if (next === this.model) return;
+    this.model = next;
+    this.adapter.setModel(next);
+    this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
   }
 
   private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
@@ -322,6 +380,7 @@ export class Session {
     for (const e of events) {
       if (e.type === "edit-request") open.add(e.edit.id);
       else if (e.type === "tool-request") open.add(e.request.id);
+      else if (e.type === "question-request") open.add(e.id);
       else if (e.type === "approval-resolved") open.delete(e.id);
     }
     for (const id of open) {
@@ -343,9 +402,11 @@ export class Session {
   /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
   async approve(id: string) {
     const w = this.waiters.get(id);
-    if (!w) return;
+    // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
+    if (!w || w.questions) return;
     this.waiters.delete(id);
-    if (w.callId && isShell(w.tool)) await this.snapshotBefore(id, w);
+    // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
+    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, "approved");
     this.afterDecision(id, true);
@@ -363,7 +424,22 @@ export class Session {
     this.afterDecision(id, false);
   }
 
-  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled") {
+  /**
+   * جواب المستخدم على AskUserQuestion: يرجع للمحرّك كمدخلات الأداة نفسها مع answers
+   * (صيغة SDK: updatedInput.answers = نص السؤال ← الجواب). جواب ناقص يرمي ويبقى السؤال معلّقاً.
+   */
+  answer(id: string, answers: unknown) {
+    const w = this.waiters.get(id);
+    if (!w?.questions) return;
+    const clean = checkAnswers(w.questions, answers);
+    this.waiters.delete(id);
+    w.resolve({ approved: true, input: { ...w.input, answers: clean } });
+    // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)
+    this.logDecision(w, "answered");
+    this.afterDecision(id, true, clean);
+  }
+
+  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled" | "answered") {
     this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
@@ -386,20 +462,22 @@ export class Session {
    * يقفل الجلسة (إيقاف الخادم أو الحذف). بعدها ما نكتب على القرص ولا نبث: الحالة والموافقات المعلّقة
    * تبقى في الملف كما هي، فعند التحميل التالي تنعرض "انقطع" و"أُلغي بسبب إعادة التشغيل".
    */
-  close() {
+  close(opts?: CloseOptions): Promise<void> {
     if (!this.closed) {
       this.closed = true;
       this.writer = null;
       this.log.info("انتهت الجلسة");
     }
     this.installProc?.stop();
-    this.adapter.close();
+    const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
+    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل؛ فشله ما يفشل الإغلاق
+    return Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
   }
 
-  private afterDecision(id: string, approved: boolean) {
-    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved });
-    this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
+  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
+    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}) });
+    this.setStatus(this.waitingStatus());
   }
 
   // ---------------------------------------------------------------- لقطات أوامر shell
@@ -561,21 +639,27 @@ export class Session {
 
   private guardWorkspaceOp() {
     if (this.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
-    if (this.workspaceBusy) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
     if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
     if (!this.hasActiveWorktree) throw new Error(this.unusable ?? "الجلسة ما لها نسخة مستقلة.");
   }
 
   /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
+  /** يعلّم بداية عملية على النسخة أو نهايتها ويبثها، فتقفل الواجهة الإرسال والموافقات طول العملية */
+  private setWorkspaceOp(op: WorkspaceOp | null) {
+    this.workspaceOp = op;
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
-    this.workspaceBusy = true;
+    this.setWorkspaceOp("merging");
     try {
       const r = await mergeWorktree(this.workspace, message);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
       if (!r.merged) return { ok: false, message: r.message };
-      // الدمج تم: نوقف المحرّك (عمليته ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
-      this.adapter.close();
+      // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
+      await this.adapter.close();
       const problem = await removeMergedWorktree(this.workspace);
       if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
       const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
@@ -585,7 +669,7 @@ export class Session {
       this.log.warn("تعذّر الحفظ والدمج", { err });
       throw err;
     } finally {
-      this.workspaceBusy = false;
+      this.setWorkspaceOp(null);
     }
   }
 
@@ -595,18 +679,18 @@ export class Session {
    */
   async discard(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true; message: string }> {
     this.guardWorkspaceOp();
-    this.workspaceBusy = true;
+    this.setWorkspaceOp("discarding");
     try {
       const pending = await unmergedCount(this.workspace);
       if (pending > 0 && confirmFiles !== pending) return { needConfirm: pending };
-      this.adapter.close();
+      await this.adapter.close();
       await discardWorktree(this.workspace);
       const message = pending ? `حُذفت نسخة الجلسة وفرعها مع ${pending} ${pending === 1 ? "ملف" : "ملفات"} ما اندمجت.` : "حُذفت نسخة الجلسة وفرعها.";
       this.log.info("حُذفت نسخة الجلسة", { data: { files: pending, branch: this.workspace.branch } });
       this.endWorkspace("discarded", message);
       return { ok: true, message };
     } finally {
-      this.workspaceBusy = false;
+      this.setWorkspaceOp(null);
     }
   }
 
@@ -642,10 +726,12 @@ export class Session {
       const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
       const files = req.kind === "edit" ? req.files.length : undefined;
       const callId = req.kind === "tool" ? req.callId : undefined;
+      // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
+      const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId });
+        this.waiters.set(id, { resolve, input, tool, file, callId, questions });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -654,7 +740,7 @@ export class Session {
           this.logDecision({ resolve, input, tool, file }, "cancelled");
           if (!announced) return;
           this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
-          this.setStatus(this.waiters.size ? "awaiting-approval" : "running");
+          this.setStatus(this.waitingStatus());
         });
       });
 
@@ -674,11 +760,14 @@ export class Session {
           this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
           return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
         }
+      } else if (questions) {
+        announced = true;
+        this.publish({ type: "question-request", sessionId: this.id, id, questions });
       } else if (req.kind === "tool") {
         announced = true;
         this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
-      this.setStatus("awaiting-approval");
+      this.setStatus(this.waitingStatus());
       return decision;
     },
 
@@ -687,7 +776,7 @@ export class Session {
       void this.snapshotAfter(callId);
     },
 
-    onTurnDone: ({ usage, isError, errorMessage }) => {
+    onTurnDone: ({ usage, isError, errorMessage, models }) => {
       if (this.closed) return;
       const prevCost = this.usage.costUsd ?? 0;
       // القيم تراكمية من المحوّل؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة، ونضيفها فوق المحفوظ من قبل
@@ -700,6 +789,7 @@ export class Session {
         usage: this.usage,
         // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
         turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
+        ...(models?.length ? { models } : {}),
       });
       this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
       if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
@@ -727,6 +817,10 @@ export class Session {
       // المعرّف UUID من المحرّك وليس سراً؛ يفيد لمتابعة الاستئناف في السجل
       this.log.info("حُفظ معرّف جلسة المحرّك للاستئناف", { data: { engineSessionId: id } });
       this.saveMeta();
+    },
+
+    onModels: (models) => {
+      if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
     },
 
     onResumeFailed: (reason) => {

@@ -89,7 +89,8 @@ describe("سجل الاتصالات", () => {
     ws.on("message", (m) => got.push(JSON.parse(m.toString())));
     await outcome(ws);
     await waitFor(() => got.some((e) => e.type === "sync"));
-    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [] });
+    // username: اسم مستخدم النظام لعرضه في الواجهة
+    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [], username: os.userInfo().username });
   });
 });
 

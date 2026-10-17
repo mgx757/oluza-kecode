@@ -1,0 +1,194 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { commandRisks, isReadRequest, riskLevel, type PendingTool } from "@kecode/shared";
+import { buildBlocks, readGroups } from "../src/chatModel";
+import { Feed, pendingNav } from "../src/Chat";
+import { cardShortcut, requestRisks, splitBulk } from "../src/risk";
+import type { FeedItem } from "../src/useServer";
+
+const CWD = "D:\\work\\proj";
+const OUT = "D:\\other\\repo";
+const tool = (name: string, input: Record<string, unknown>): PendingTool => ({ id: "r", tool: name, input });
+const level = (name: string, input: Record<string, unknown>) => riskLevel(requestRisks(tool(name, input), CWD));
+
+describe("تصنيف المخاطر: خطر أو خارج المشروع", () => {
+  it("قراءة داخل المجلد: بدون شارة", () => {
+    expect(level("Read", { file_path: `${CWD}\\src\\a.ts` })).toBeNull();
+    expect(level("Grep", { pattern: "x", path: `${CWD}\\src` })).toBeNull();
+    expect(level("PowerShell", { command: `Get-Content ${CWD}\\a.txt` })).toBeNull();
+    expect(level("Bash", { command: "ls -la" })).toBeNull();
+  });
+
+  it("قراءة برا المجلد (Read وGrep وGlob وLS وأوامر القراءة): «خارج المشروع» مع المسار، مو خطر", () => {
+    for (const [name, input] of [
+      ["Read", { file_path: `${OUT}\\a.ts` }],
+      ["Grep", { pattern: "x", path: OUT }],
+      ["Glob", { pattern: "*.ts", path: OUT }],
+      ["LS", { path: OUT }],
+      ["PowerShell", { command: `Get-ChildItem ${OUT}` }],
+      ["Bash", { command: `cat ${OUT}\\a.txt | head` }],
+      ["Bash", { command: "cat ../secret.txt" }],
+      ["PowerShell", { command: "Test-Path C:\\Windows" }],
+    ] as const) {
+      const risks = requestRisks(tool(name, input), CWD);
+      expect(riskLevel(risks), `${name} ${JSON.stringify(input)}`).toBe("outside");
+      expect(risks.every((r) => r.level === "outside" && r.kind === "outside")).toBe(true);
+    }
+    expect(requestRisks(tool("Grep", { pattern: "x", path: OUT }), CWD)[0].path).toBe(OUT);
+    expect(commandRisks("ls ..\\..\\other", CWD)[0]).toMatchObject({ level: "outside", path: "..\\..\\other" });
+  });
+
+  it("كتابة برا المجلد: خطر", () => {
+    expect(level("PowerShell", { command: `Set-Content ${OUT}\\a.txt 1` })).toBe("danger");
+    expect(level("Bash", { command: `echo x > ${OUT}\\a.txt` })).toBe("danger");
+    expect(level("Bash", { command: `cp a.txt ${OUT}\\a.txt` })).toBe("danger");
+    expect(level("PowerShell", { command: `node ${OUT}\\build.js` })).toBe("danger");
+    expect(level("NotebookEdit", { notebook_path: `${OUT}\\n.ipynb` })).toBe("danger");
+    expect(level("Write", { file_path: `${OUT}\\n.txt` })).toBe("danger");
+  });
+
+  it("حذف: خطر داخل المجلد وبرا", () => {
+    expect(level("Bash", { command: "rm -rf dist" })).toBe("danger");
+    expect(level("PowerShell", { command: "Remove-Item -Recurse build" })).toBe("danger");
+    expect(level("PowerShell", { command: `Remove-Item -Recurse ${OUT}\\build` })).toBe("danger");
+    // الحذف برا يطلع خطر حتى مع مسار «خارج»: ما يتنزل لمستوى التنبيه
+    expect(riskLevel(commandRisks(`rm -rf ${OUT}\\x`, CWD))).toBe("danger");
+  });
+
+  it("git الهدّام وكتابة فوق ملفات: خطر", () => {
+    expect(level("Bash", { command: "git push --force" })).toBe("danger");
+    expect(level("Bash", { command: "git reset --hard HEAD~1" })).toBe("danger");
+    expect(level("Bash", { command: "echo x > a.txt" })).toBe("danger");
+  });
+
+  it("riskLevel: خطر يغلب «خارج المشروع»", () => {
+    expect(riskLevel([])).toBeNull();
+    expect(riskLevel([{ kind: "outside", level: "outside", label: "x" }])).toBe("outside");
+    expect(riskLevel([{ kind: "outside", level: "outside", label: "x" }, { kind: "delete", level: "danger", label: "y" }])).toBe("danger");
+  });
+
+  it("isReadRequest", () => {
+    expect(isReadRequest("Grep", {})).toBe(true);
+    expect(isReadRequest("PowerShell", { command: "Get-ChildItem" })).toBe(true);
+    expect(isReadRequest("PowerShell", { command: "Remove-Item x" })).toBe(false);
+    expect(isReadRequest("NotebookEdit", { notebook_path: "x" })).toBe(false);
+    expect(isReadRequest("Bash", {})).toBe(false);
+  });
+});
+
+const req = (key: string, name: string, input: Record<string, unknown>, state: "pending" | "approved" | "rejected" = "pending"): FeedItem => ({ kind: "request", key, request: { id: key, tool: name, input }, state });
+const grep = (key: string, state: "pending" | "approved" | "rejected" = "pending") => req(key, "Grep", { pattern: "x", path: OUT }, state);
+const render = (feed: FeedItem[], sent: unknown[] = []) =>
+  renderToStaticMarkup(createElement(Feed, { feed, sessionId: "s", cwd: CWD, engine: "claude-code", worktree: false, running: false, send: (c) => sent.push(c) }));
+
+describe("«موافقة على الكل»", () => {
+  it("تشمل «خارج المشروع» والعادي، وتستثني الخطر (حذف وكتابة برا)", () => {
+    const items = [
+      req("a", "Read", { file_path: `${OUT}\\a.ts` }),
+      req("b", "PowerShell", { command: `Get-ChildItem ${OUT}` }),
+      req("c", "PowerShell", { command: "npm test" }),
+      req("d", "PowerShell", { command: "Remove-Item -Recurse build" }),
+      req("e", "Bash", { command: `echo x > ${OUT}\\a.txt` }),
+      { kind: "edit", key: "f" } as unknown as FeedItem,
+    ] as Extract<FeedItem, { kind: "request" }>[];
+    const { bulk, risky } = splitBulk(items, CWD);
+    expect(bulk.map((i) => i.key)).toEqual(["a", "b", "c", "f"]);
+    expect(risky.map((i) => i.key)).toEqual(["d", "e"]);
+  });
+});
+
+describe("اختصارات بطاقة الخطر", () => {
+  const k = (code: string, danger?: boolean) => cardShortcut({ code, ctrlKey: false, altKey: false, metaKey: false, editable: false, danger });
+
+  it("Y معطّل على الخطر ويشتغل على غيره، وN يشتغل في الحالتين", () => {
+    expect(k("KeyY", true)).toBeNull();
+    expect(k("KeyY", false)).toBe("approve");
+    expect(k("KeyY")).toBe("approve");
+    expect(k("KeyN", true)).toBe("reject");
+    expect(k("KeyN", false)).toBe("reject");
+  });
+
+  it("البطاقة: الخطر يعلن N فقط ويعرضه في التلميح، والعادية وخارج المشروع Y وN", () => {
+    const danger = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
+    expect(danger).toContain('aria-keyshortcuts="N"');
+    expect(danger).toContain("<kbd>N</kbd>");
+    expect(danger).not.toContain("<kbd>Y</kbd>");
+    for (const item of [req("r2", "PowerShell", { command: "npm test" }), req("r3", "Read", { file_path: `${OUT}\\a.ts` })]) {
+      const html = render([item]);
+      expect(html).toContain('aria-keyshortcuts="Y N"');
+      expect(html).toContain("<kbd>Y</kbd>");
+    }
+  });
+});
+
+describe("بطاقة خارج المشروع", () => {
+  it("شارة بلون signal فيها المسار، وزر الموافقة هو الأساسي، وفيها اختصار Y/N، وما فيها شارة خطر", () => {
+    const html = render([req("r1", "Read", { file_path: `${OUT}\\a.ts` })]);
+    expect(html).toContain('class="risk-badge outside"');
+    expect(html).toContain("خارج المشروع");
+    expect(html).toContain(`${OUT}\\a.ts`);
+    expect(html).toContain('class="btn primary"');
+    expect(html).not.toContain("btn danger-solid");
+    expect(html).not.toContain('class="risk-badge"');
+    expect(html).toContain('aria-keyshortcuts="Y N"');
+  });
+
+  it("الخطر يبقى أحمر والرفض هو الأساسي", () => {
+    const html = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
+    expect(html).toContain('class="risk-badge"');
+    expect(html).toContain("btn danger-solid");
+    expect(html).not.toContain("risk-badge outside");
+  });
+});
+
+describe("تجميع طلبات القراءة", () => {
+  const feed: FeedItem[] = [
+    { kind: "user", key: "u", text: "ابحث" },
+    { kind: "tool", key: "t1", tool: "Grep", summary: "" },
+    { kind: "tool", key: "t2", tool: "Read", summary: "" },
+    grep("g1"),
+    req("g2", "Read", { file_path: `${OUT}\\a.ts` }),
+    req("g3", "PowerShell", { command: `Get-ChildItem ${OUT}` }),
+    req("w", "PowerShell", { command: "Remove-Item x" }),
+    grep("g4"),
+  ];
+
+  it("طلبات قراءة متتالية (حتى وخطوات الأدوات بينها) = بطاقة وحدة، والأمر الخطر وطلب القراءة المنفرد خارجها", () => {
+    expect([...readGroups(feed)]).toEqual([["g1", ["g1", "g2", "g3"]]]);
+    const blocks = buildBlocks(feed);
+    expect(blocks.map((b) => b.kind)).toEqual(["item", "tools", "reads", "item", "item"]);
+    const reads = blocks.find((b) => b.kind === "reads")!;
+    expect(reads.kind === "reads" && reads.items.map((i) => i.key)).toEqual(["g1", "g2", "g3"]);
+  });
+
+  it("البطاقة المجمّعة: قائمة الطلبات، موافقة على الكل ورفض، والموافقة الأساسية", () => {
+    const html = render(feed.slice(0, 5));
+    expect(html).toContain("2 طلبات قراءة");
+    expect(html).toContain('id="card-g1"');
+    expect(html).not.toContain('id="card-g2"');
+    expect(html.match(/class="reads-row/g)).toHaveLength(2);
+    expect(html).toContain("موافقة على الكل");
+    expect(html).toContain(">رفض…<");
+    expect(html).toContain('class="btn primary"');
+    expect(html).toContain("خارج المشروع");
+    expect(html).toContain('aria-keyshortcuts="Y N"');
+  });
+
+  it("طلب واحد ما يتجمّع، وبعد الحسم تبقى المجموعة بحالتها", () => {
+    expect(readGroups([grep("a")]).size).toBe(0);
+    const done = render([grep("a", "approved"), grep("b", "approved")]);
+    expect(done).toContain("تمت الموافقة");
+    expect(done).not.toContain("موافقة على الكل");
+    const mixed = render([grep("a", "approved"), grep("b")]);
+    expect(mixed).toContain("1 من 2 تنتظر");
+    expect(mixed).toContain("موافقة على الكل (1)");
+  });
+
+  it("المجموعة تنحسب طلباً واحداً في «التالي»", () => {
+    const navs = pendingNav([grep("g1"), grep("g2"), req("w", "PowerShell", { command: "node a.js" })]);
+    expect(navs.g1).toEqual({ index: 0, total: 2, nextKey: "w" });
+    expect(navs.g2).toBeUndefined();
+    expect(navs.w).toEqual({ index: 1, total: 2, nextKey: "g1" });
+  });
+});

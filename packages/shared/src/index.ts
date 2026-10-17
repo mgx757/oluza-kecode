@@ -41,6 +41,29 @@ export interface PendingTool {
   input: Record<string, unknown>;
 }
 
+/** أداة Claude اللي يسأل بها الوكيل المستخدم؛ تظهر كبطاقة سؤال بدل بطاقة موافقة */
+export const ASK_TOOL = "AskUserQuestion";
+
+export interface QuestionOption {
+  label: string;
+  description: string;
+}
+
+/** سؤال واحد من AskUserQuestion (من 1 إلى 4 في البطاقة) */
+export interface AskQuestion {
+  question: string;
+  /** شارة قصيرة فوق السؤال */
+  header: string;
+  options: QuestionOption[];
+  multiSelect: boolean;
+}
+
+/** فاصل الخيارات في جواب الاختيار المتعدد (صيغة SDK: نص واحد مفصول بفواصل) */
+export const MULTI_ANSWER_SEPARATOR = ", ";
+
+/** حد طول الجواب الواحد (الإجابة الحرة) */
+export const MAX_ANSWER_CHARS = 4000;
+
 export interface UsageTotals {
   inputTokens: number;
   outputTokens: number;
@@ -62,13 +85,51 @@ export interface EngineInfo {
   reportsCost: boolean;
   /** ما يُختار إلا لما فحص المحرّكات يقول جاهز (مثلاً لأن بروتوكوله تجريبي ومرتبط بإصدار) */
   requiresReady?: boolean;
+  /** يدعم اختيار النموذج وتغييره أثناء الجلسة */
+  models?: boolean;
 }
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true },
+  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true, models: true },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
+
+/** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
+export interface ModelChoice {
+  /** القيمة اللي تنرسل للمحرّك (اسم مختصر مثل sonnet، أو معرّف كامل) */
+  value: string;
+  label: string;
+  description?: string;
+  /** المعرّف الكامل اللي تشير له القيمة (مثل claude-sonnet-5)، لربط اسم النموذج في التكلفة بالاسم المعروض */
+  resolved?: string;
+}
+
+/** «الافتراضي» = ما نحدد نموذجاً ويستخدم المحرّك افتراضيه */
+export const DEFAULT_MODEL = "default";
+
+/** قبل ما يشتغل المحرّك أول مرة ما نعرف قائمته، فنعرض هذي */
+export const FALLBACK_MODELS: ModelChoice[] = [
+  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude Code" },
+  { value: "sonnet", label: "Sonnet" },
+  { value: "opus", label: "Opus" },
+  { value: "haiku", label: "Haiku" },
+  { value: "fable", label: "Fable" },
+];
+
+/** شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]) */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:\-[\]]{0,99}$/;
+
+/** اسم مقروء لمعرّف نموذج: من القائمة، أو من شكل المعرّف (claude-opus-4-7 ← Opus 4.7) */
+export function modelLabel(model: string | undefined, list: ModelChoice[] = FALLBACK_MODELS): string {
+  const m = model || DEFAULT_MODEL;
+  const lower = m.toLowerCase();
+  const hit = list.find((c) => c.value.toLowerCase() === lower || c.resolved?.toLowerCase() === lower) ?? FALLBACK_MODELS.find((c) => c.value === lower);
+  if (hit) return hit.label;
+  const parts = lower.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(\[.*\])?$/);
+  if (parts) return `${parts[1][0].toUpperCase()}${parts[1].slice(1)} ${parts[2]}${parts[3] ? `.${parts[3]}` : ""}`;
+  return m;
+}
 
 /** حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم */
 export type EngineState = "ready" | "not-installed" | "needs-login" | "unsupported" | "unknown" | "error";
@@ -125,7 +186,8 @@ export interface DirEntry {
   path: string;
 }
 
-export type SessionStatus = "idle" | "running" | "awaiting-approval" | "error";
+/** awaiting-answer = الوكيل سأل سؤالاً (AskUserQuestion) وينتظر جواب المستخدم */
+export type SessionStatus = "idle" | "running" | "awaiting-approval" | "awaiting-answer" | "error";
 
 /** worktree = نسخة git مستقلة للجلسة (الافتراضي في مستودع git)؛ direct = العمل مباشرة في المجلد */
 export type Isolation = "worktree" | "direct";
@@ -218,6 +280,8 @@ export interface SessionInfo {
   /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
   install?: InstallInfo;
   engine: Engine;
+  /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
+  model?: string;
   status: SessionStatus;
   usage: UsageTotals;
   /** بالملي ثانية */
@@ -226,7 +290,13 @@ export interface SessionInfo {
   lastActivity: number;
   /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
   unsaved?: boolean;
+  /** «حفظ ودمج» أو «حذف النسخة» شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
+  workspaceOp?: WorkspaceOp;
+  /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
+  restored?: boolean;
 }
+
+export type WorkspaceOp = "merging" | "discarding";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -243,6 +313,8 @@ export type ServerEvent =
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
+  /** الوكيل يسأل المستخدم (AskUserQuestion)؛ الجواب يرجع بأمر answer، والنتيجة approval-resolved فيه answers */
+  | { type: "question-request"; sessionId: string; id: string; questions: AskQuestion[] }
   /**
    * نتيجة مقارنة لقطتين قبل وبعد أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة).
    * note: changed = فيه ملفات تغيّرت؛ slow = اللقطة تجاوزت المهلة فتُجووزت المقارنة؛ not-git = المجلد مو مستودع git؛ failed = تعذّرت المقارنة
@@ -269,11 +341,19 @@ export type ServerEvent =
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
-  /** cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean }
-  /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة */
-  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number }
-  | { type: "error"; sessionId?: string; message: string }
+  /**
+   * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
+   * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
+   */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
+  /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
+  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
+  /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
+  | { type: "models"; engine: Engine; models: ModelChoice[] }
+  /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
+  | { type: "error"; sessionId?: string; message: string; clientId?: string }
+  /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
+  | { type: "prompt-ack"; sessionId: string; clientId: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
   | { type: "notice"; sessionId: string; text: string }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
@@ -281,7 +361,7 @@ export type ServerEvent =
   /** انحذفت الجلسة وملفاتها */
   | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
-  | { type: "sync"; sessionIds: string[] }
+  | { type: "sync"; sessionIds: string[]; /** اسم مستخدم النظام لعرضه في القائمة الجانبية */ username?: string }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
@@ -304,7 +384,9 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[] }
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
+  /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
+  | { type: "set-model"; sessionId: string; model: string }
   /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
   | { type: "set-project-config"; path: string; copyFiles: string[] }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
@@ -325,11 +407,17 @@ export type ClientCommand =
    * مع acknowledged (الملفات اللي شافها المستخدم في التأكيد): يتراجع، ولو تغيّر ملف ثاني من بعدها يرد تأكيد جديد.
    */
   | { type: "undo-shell"; sessionId: string; id: string; acknowledged?: string[] }
-  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[] }
+  /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
+  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
+  /**
+   * جواب question-request: لكل سؤال (بنصه) جواب غير فارغ. اختيار واحد = label الخيار،
+   * متعدد = labels مفصولة بـ MULTI_ANSWER_SEPARATOR، وإجابة أخرى = النص الحر نفسه
+   */
+  | { type: "answer"; sessionId: string; id: string; answers: Record<string, string> }
   | { type: "interrupt"; sessionId: string }
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
@@ -346,7 +434,7 @@ export type ClientCommand =
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -355,6 +443,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "tool-use",
   "edit-request",
   "tool-request",
+  "question-request",
   "shell-changes",
   "shell-undone",
   "install-result",
@@ -368,6 +457,162 @@ export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 
 /** أدوات تشغّل أوامر shell (Claude: Bash وPowerShell، وCodex: Shell)؛ نأخذ لقطة قبلها وبعدها */
 export const SHELL_TOOLS = ["Bash", "PowerShell", "Shell"] as const;
+
+// ---------------------------------------------------------------- تحليل أوامر shell (تقريبي، للعرض فقط)
+// ما يعتمد عليه أي قرار أمني: الموافقة دائماً بيد المستخدم. الهدف تنبيهه (شارة خطر) وتخفيف الضجيج (أوامر القراءة).
+
+/** تحويل الإخراج للعدم (2>&1، ‎>$null، ‎>/dev/null، ‎>NUL) ما يكتب في ملف */
+const NULL_REDIRECT = /\d?>&\d|\d?>>?\s*(\$null|\/dev\/null|nul)(?=\s|$|[;|&)])/gi;
+
+/** أجزاء الأمر عند ; && || | والأسطر وفتح الأقواس (ما يحترم علامات التنصيص؛ تقريبي) */
+const segments = (cmd: string) =>
+  cmd
+    .split(/\r?\n|;|&&|\|\||\||\{|\(/)
+    .map((s) => s.trim().replace(/^(&|\.|sudo)\s+/i, ""))
+    .filter(Boolean);
+const firstWords = (seg: string) => seg.split(/\s+/).map((w) => w.toLowerCase());
+
+const READ_ONLY_COMMANDS = new Set([
+  "ls", "dir", "cat", "type", "head", "tail", "pwd", "echo", "grep", "rg", "wc", "which", "where", "where.exe", "stat", "du", "df", "tree", "less", "more", "file",
+  "test-path", "get-childitem", "gci", "get-content", "gc", "get-item", "gi", "get-itemproperty", "get-location", "gl", "resolve-path", "select-string", "sls",
+  "get-command", "gcm", "measure-object", "select-object", "sort-object", "where-object", "format-table", "format-list", "out-string", "write-output", "write-host",
+  "get-date", "get-filehash", "split-path", "join-path", "get-process",
+]);
+const READ_ONLY_GIT = new Set(["status", "log", "diff", "show", "rev-parse", "ls-files", "blame", "describe", "shortlog", "grep"]);
+
+/** الأمر يقرأ بس (ls، cat، Test-Path، Get-ChildItem، git status…): ما يغيّر ملفات، فما نحتاج نقارن قبله وبعده */
+export function isReadOnlyCommand(command: string): boolean {
+  const cmd = command.replace(NULL_REDIRECT, " ");
+  // أي تحويل لملف أو تنفيذ أمر داخل أمر: مو قراءة مضمونة
+  if (!cmd.trim() || />|`|\$\(|<\(/.test(cmd)) return false;
+  return segments(cmd).every((seg) => {
+    const [w, sub = ""] = firstWords(seg);
+    if (w === "git") return READ_ONLY_GIT.has(sub);
+    if (w === "find") return !/\s-(delete|exec|execdir|ok|fprint)\b/i.test(seg);
+    return READ_ONLY_COMMANDS.has(w);
+  });
+}
+
+export type CommandRiskKind = "delete" | "overwrite" | "git" | "outside";
+/** danger = حذف أو كتابة فوق ملفات أو git هدّام (أو أي كتابة برا المجلد)؛ outside = قراءة بس برا مجلد الجلسة (تنبيه، مو خطر) */
+export type RiskLevel = "danger" | "outside";
+export interface CommandRisk {
+  kind: CommandRiskKind;
+  level: RiskLevel;
+  /** وصف قصير بالعربي يظهر في شارة الخطر */
+  label: string;
+  /** المسار برا مجلد الجلسة (لما kind = outside) */
+  path?: string;
+}
+
+/** أعلى مستوى في قائمة مخاطر: خطر، أو خارج المشروع فقط، أو null بدون مخاطر */
+export function riskLevel(risks: readonly CommandRisk[]): RiskLevel | null {
+  if (risks.some((r) => r.level === "danger")) return "danger";
+  return risks.length ? "outside" : null;
+}
+
+/** أدوات قراءة بس (Claude): على مسار برا المجلد تنبيه «خارج المشروع» مو خطر */
+export const READ_REQUEST_TOOLS = ["Read", "Grep", "Glob", "LS", "NotebookRead"] as const;
+
+/** طلب أداة يقرأ بس: أداة قراءة، أو أمر طرفية للقراءة (ls، Test-Path، git status…) */
+export function isReadRequest(tool: string, input: Record<string, unknown>): boolean {
+  if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return true;
+  return (SHELL_TOOLS as readonly string[]).includes(tool) && typeof input.command === "string" && isReadOnlyCommand(input.command);
+}
+
+const DELETE_FIRST = new Set(["rm", "rmdir", "rd", "del", "erase", "ri", "unlink", "shred", "remove-item", "clear-content", "clc"]);
+const DELETE_ANYWHERE = /\b(remove-item|clear-content)\b/i;
+const OVERWRITE_FIRST = new Set(["mv", "move", "move-item", "mi", "set-content", "out-file", "truncate", "dd"]);
+const OVERWRITE_ANYWHERE = /\b(set-content|out-file)\b/i;
+const GIT_RISKS: [RegExp, string][] = [
+  [/\bgit\s+reset\b[^;&|\n]*\s--hard\b/i, "git reset --hard"],
+  [/\bgit\s+push\b[^;&|\n]*\s(--force(-with-lease)?|-f)\b/i, "git push --force"],
+  [/\bgit\s+clean\b[^;&|\n]*\s-[a-z]*f/i, "git clean -f"],
+  [/\bgit\s+checkout\s+(--\s+)?\.(\s|$)/i, "git checkout ."],
+  [/\bgit\s+restore\b/i, "git restore"],
+  [/\bgit\s+branch\b[^;&|\n]*\s-D\b/, "git branch -D"],
+  [/\bgit\s+stash\s+(drop|clear)\b/i, "git stash drop"],
+];
+
+/** مسار مطلق موحّد (شرطات أمامية، بدون . و..، حروف صغيرة لمسارات ويندوز)؛ /c/x في Git Bash = C:/x */
+export function normalizePath(p: string, base = ""): string {
+  let s = p.replace(/\\/g, "/");
+  const bash = s.match(/^\/([a-zA-Z])(\/|$)/);
+  if (bash) s = `${bash[1]}:/${s.slice(3)}`;
+  const absolute = /^[a-zA-Z]:/.test(s) || s.startsWith("/");
+  if (!absolute && base) s = `${normalizePath(base)}/${s}`;
+  const win = /^[a-zA-Z]:/.test(s);
+  const head = win ? s.slice(0, 2) : s.startsWith("//") ? "/" : "";
+  const parts: string[] = [];
+  for (const part of s.slice(win ? 2 : 0).split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  const out = `${head}/${parts.join("/")}`;
+  return win ? out.toLowerCase() : out;
+}
+
+/** الجزء داخل المجلد (أو هو نفسه) */
+export function isInside(p: string, dir: string): boolean {
+  const a = normalizePath(p, dir);
+  const d = normalizePath(dir);
+  return a === d || a.startsWith(d.endsWith("/") ? d : `${d}/`);
+}
+
+/** المسارات المكتوبة في الأمر: المطلقة (C:\، ‎\\server، ‎/a/b، ‎~) والنسبية اللي تطلع لفوق (..) */
+function commandPaths(cmd: string): string[] {
+  const tokens = cmd.match(/"[^"]*"|'[^']*'|[^\s"';|&<>(){}]+/g) ?? [];
+  const out: string[] = [];
+  for (let t of tokens) {
+    t = t.replace(/^["']|["']$/g, "");
+    if (t.includes("://")) continue;
+    // -Path:C:\x أو --out=C:\x
+    const eq = t.match(/^-{1,2}[\w-]+[:=](.+)$/);
+    if (eq) t = eq[1];
+    if (/^(\$null|nul|\/dev\/null)$/i.test(t)) continue;
+    const isPath =
+      /^[a-zA-Z]:[\\/]/.test(t) ||
+      t.startsWith("\\\\") ||
+      /^~([\\/]|$)/.test(t) ||
+      (t.startsWith("/") && (t.indexOf("/", 1) > 0 || t.length >= 5)) ||
+      /^\.\.([\\/]|$)/.test(t);
+    if (isPath) out.push(t);
+  }
+  return out;
+}
+
+/**
+ * مخاطر أمر shell قبل الموافقة: حذف، كتابة فوق ملفات، أوامر git تمسح شغلاً، أو مسار برا مجلد الجلسة (cwd).
+ * تقريبي وواسع عن قصد: الهدف شارة تنبّه المستخدم، مو منع.
+ */
+export function commandRisks(command: string, cwd: string): CommandRisk[] {
+  const risks: CommandRisk[] = [];
+  const add = (kind: CommandRiskKind, label: string, level: RiskLevel = "danger", path?: string) => {
+    if (!risks.some((r) => r.kind === kind && r.label === label)) risks.push({ kind, level, label, ...(path ? { path } : {}) });
+  };
+  const cmd = command.replace(NULL_REDIRECT, " ");
+  const segs = segments(cmd);
+  if (DELETE_ANYWHERE.test(cmd) || segs.some((s) => DELETE_FIRST.has(firstWords(s)[0])) || /\bfind\b[^;&|\n]*\s-delete\b/i.test(cmd)) add("delete", "يحذف ملفات");
+  if (
+    OVERWRITE_ANYWHERE.test(cmd) ||
+    segs.some((s) => OVERWRITE_FIRST.has(firstWords(s)[0])) ||
+    // تحويل لملف (‎>)، مو ‎>> ولا => ولا >= ولا ->
+    /(^|[^>\d&=-])>(?![>=])\s*[^\s&]/.test(cmd) ||
+    /\bsed\s+(-[a-z]*i|--in-place)\b/i.test(cmd) ||
+    /\b(copy-item|cp|copy)\b[^;&|\n]*\s-(force|f)\b/i.test(cmd)
+  )
+    add("overwrite", "يكتب فوق ملفات");
+  for (const [re, label] of GIT_RISKS) if (re.test(cmd)) add("git", label);
+  if (cwd) {
+    // أمر قراءة بس على مسار برا المجلد = تنبيه «خارج المشروع»؛ أي أمر ثاني (يكتب أو يشغّل شي) برا المجلد = خطر
+    const level: RiskLevel = isReadOnlyCommand(command) ? "outside" : "danger";
+    for (const p of commandPaths(cmd)) {
+      if (p.startsWith("~") || !isInside(p, cwd)) add("outside", `مسار برا مجلد الجلسة: ${p}`, level, p);
+    }
+  }
+  return risks;
+}
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
 export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;

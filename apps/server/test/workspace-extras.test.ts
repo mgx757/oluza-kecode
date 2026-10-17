@@ -181,7 +181,8 @@ describe("ملفات تنسخ للنسخة", () => {
     const notice = c.of("history").at(-1)!.events.find((e) => e.type === "notice");
     expect(notice).toMatchObject({ text: expect.stringContaining(".env") });
     expect(JSON.stringify(c.of("history").at(-1)!.events)).not.toContain(SECRET);
-  });
+    // نسختان (worktree) وخادم: ≈ 3 ثواني لحاله على ويندوز، و5 ثواني الافتراضية ما تكفي مع باقي الاختبارات
+  }, 20_000);
 
   it("أنماط glob: **/.env* لكل المجلدات، والملفات المتتبَّعة ما تُنسخ (موجودة أصلاً)", async () => {
     writeProjectConfig(repo, ["**/.env"]);

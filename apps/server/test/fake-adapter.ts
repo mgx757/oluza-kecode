@@ -1,4 +1,4 @@
-import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 
 /** محرّك وهمي للاختبارات: نحرّك host يدوياً بدون أي اتصال بنموذج */
 export class FakeAdapter implements EngineAdapter {
@@ -7,6 +7,8 @@ export class FakeAdapter implements EngineAdapter {
   options!: EngineStartOptions;
   sent: string[] = [];
   closed = false;
+  /** كل استدعاءات setModel (undefined = الافتراضي) */
+  models: (string | undefined)[] = [];
 
   constructor(readonly reportsCost = true) {}
 
@@ -17,8 +19,16 @@ export class FakeAdapter implements EngineAdapter {
   send(text: string, _attachments: SavedAttachment[]) {
     this.sent.push(text);
   }
+  setModel(model: string | undefined) {
+    this.models.push(model);
+  }
   async interrupt() {}
-  close() {
+  /** خيارات كل استدعاء close()، ومدة انتظاره (تحاكي محرّك يأخذ وقتاً يخرج لحاله) */
+  closeOpts: (CloseOptions | undefined)[] = [];
+  closeDelayMs = 0;
+  close(opts?: CloseOptions) {
     this.closed = true;
+    this.closeOpts.push(opts);
+    return this.closeDelayMs ? new Promise<void>((r) => setTimeout(r, this.closeDelayMs)) : undefined;
   }
 }

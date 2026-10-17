@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
+import { trackProcess } from "../procs.js";
 import { codexLaunchSpec, RpcConnection, type LaunchSpec } from "./codex-rpc.js";
 import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 import type { RequestId } from "./codex-protocol/RequestId.js";
@@ -227,6 +228,7 @@ export class CodexAdapter implements EngineAdapter {
       detached: process.platform !== "win32",
     });
     this.proc = child;
+    trackProcess(child, spec.file);
     const rpc = new RpcConnection(
       child,
       {
