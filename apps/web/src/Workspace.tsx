@@ -4,7 +4,7 @@ import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
 import { Modal } from "./Modal";
-import { num } from "./sessionUi";
+import { activeWorktree, num } from "./sessionUi";
 import type { ChangesInfo, EnginesInfo, FeedItem, UndoConfirm } from "./useServer";
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -442,29 +442,62 @@ export function MergeDialog(props: { session: SessionInfo; changes?: ChangesInfo
   );
 }
 
-/** حذف جلسة نسختها لسا موجودة: نبقي النسخة أو نحذفها معها */
-export function DeleteDialog(props: { session: SessionInfo; onKeep: () => void; onDiscard: () => void; onClose: () => void }) {
-  const ws = props.session.workspace;
+/**
+ * حذف الجلسة (من الشريط العلوي أو القائمة الجانبية): تأكيد واحد. جلسة نسخة مستقلة فيها ملفات ما اندمجت:
+ * نعرضها بأسمائها وتأكيد الحذف صريح (يرجع للخادم بالعدد نفسه)، مع خيار «حفظ ودمج أولًا».
+ * count = العدد اللي أكّده الخادم لو سبق وطلب تأكيداً (هو المرجع، وقائمة الملفات قد تكون أقصر لجلسة داخل مجلد فرعي)
+ */
+export function DeleteSessionDialog(props: { session: SessionInfo; title: string; files?: ChangedFile[]; loading: boolean; count?: number; onDelete: (confirmFiles?: number) => void; onMerge: () => void; onClose: () => void }) {
+  const worktree = activeWorktree(props.session);
+  const count = props.count ?? (props.loading ? 0 : props.files?.length ?? 0);
+  const files = props.files ?? [];
+  const pending = count > 0;
+  // نسخة مستقلة ولسا نحسب التعديلات: ما نسمح بحذف قبل ما نعرف وش بيضيع
+  const checking = worktree && props.loading && props.count === undefined;
   return (
     <Modal title="حذف الجلسة" onClose={props.onClose}>
       <div className="modal-body">
-        <p>
-          سجل الجلسة بينحذف. نسختها (worktree) لسا موجودة على الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>: وش نسوي فيها؟
-        </p>
-        <p className="muted">«إبقاء النسخة» يخلي المجلد والفرع زي ما هم (تقدر تدمجه بنفسك لاحقاً). «حذف النسخة» يحذفهم، ولو فيه تغييرات ما اندمجت بنسألك مرة ثانية.</p>
-        <bdi dir="ltr" className="mono small-text">
-          {ws.worktreePath}
-        </bdi>
+        {pending ? (
+          <>
+            <p>
+              <strong>
+                فيه {num(count)} {count === 1 ? "ملف ما اندمج" : "ملفات ما اندمجت"}، بتضيع لو حذفت.
+              </strong>
+            </p>
+            {files.length > 0 && (
+              <ul className="delete-files" aria-label="الملفات اللي ما اندمجت">
+                {files.map((f) => (
+                  <li key={f.path}>
+                    <span className={`file-letter ${f.status}`} title={STATUS_NAME[f.status]}>
+                      {STATUS_LETTER[f.status]}
+                    </span>
+                    <bdi dir="ltr" className="mono">
+                      {f.path}
+                    </bdi>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted">«حفظ ودمج أولًا» يدمجها في فرعك الأصلي، وبعدها تقدر تحذف الجلسة.</p>
+          </>
+        ) : (
+          <>
+            <p>تحذف هذي الجلسة «{props.title}»؟</p>
+            <p className="muted">{checking ? "جاري فحص التعديلات اللي ما اندمجت…" : worktree ? "بنوقف الوكيل، وتنحذف نسختها وفرعها وسجلها ومرفقاتها. المجلد الأصلي ما يتأثر." : "بنوقف الوكيل، وينحذف سجل الجلسة ومرفقاتها. ملفات المشروع ما تتأثر."}</p>
+          </>
+        )}
       </div>
       <footer className="modal-foot">
         <button type="button" className="btn" onClick={props.onClose}>
           إلغاء
         </button>
-        <button type="button" className="btn" onClick={props.onKeep}>
-          حذف الجلسة وإبقاء النسخة
-        </button>
-        <button type="button" className="btn danger" onClick={props.onDiscard}>
-          حذف الجلسة والنسخة
+        {pending && (
+          <button type="button" className="btn" onClick={props.onMerge}>
+            حفظ ودمج أولًا
+          </button>
+        )}
+        <button type="button" className="btn danger-solid" disabled={checking} onClick={() => props.onDelete(pending ? count : undefined)}>
+          {pending ? "احذف نهائيًا" : "حذف"}
         </button>
       </footer>
     </Modal>

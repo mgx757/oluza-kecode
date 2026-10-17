@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { costLabel, usdFull } from "./cost";
 import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, LogoTile } from "./icons";
-import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
+import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
 
 const COLLAPSED_KEY = "kecode.sidebar.collapsed";
@@ -324,7 +324,6 @@ export function Sidebar(props: {
                     const st = sessionStatus(s, !!props.lost[s.id]);
                     const active = s.id === props.activeId;
                     const title = props.titleOf(s);
-                    const busy = isBusy(s.status) && !props.lost[s.id];
                     return (
                       <li key={s.id} className={`sb-session ${active ? "active" : ""}`}>
                         <button type="button" className="sb-session-main" aria-current={active ? "true" : undefined} onClick={() => props.onSelect(s.id)}>
@@ -341,8 +340,8 @@ export function Sidebar(props: {
                           type="button"
                           className="icon-btn small sb-s-del"
                           aria-label={`حذف الجلسة: ${title}`}
-                          disabled={busy}
-                          title={busy ? "أوقف الجلسة أولاً ثم احذفها" : "حذف الجلسة وسجلها"}
+                          disabled={!!s.workspaceOp}
+                          title={s.workspaceOp ? "فيه عملية شغّالة على الجلسة" : "حذف الجلسة"}
                           onClick={() => props.onDeleteSession(s)}
                         >
                           <IconTrash size={16} />

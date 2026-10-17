@@ -344,11 +344,6 @@ export async function startServer({
           const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
         }
-      case "discard-workspace": {
-        const r = await s.discard(cmd.confirmFiles);
-        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "discard", files: r.needConfirm });
-        return reply({ type: "workspace-result", sessionId: s.id, action: "discard", ok: true, message: r.message });
-      }
       case "undo-shell": {
         const id = String(cmd.id ?? "");
         // بدون acknowledged: نجهّز التأكيد فقط (فيه الملفات اللي تغيّرت بعد الأمر)؛ معها: نتراجع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
@@ -362,19 +357,13 @@ export async function startServer({
         return s.installPackages();
       case "stop-install":
         return s.stopInstall();
-      case "delete-session":
-        // نسخة الجلسة لسا موجودة: لازم المستخدم يختار تبقى أو تنحذف (والحذف بنفس تأكيد «حذف النسخة»)
-        if (s.hasActiveWorktree) {
-          if (cmd.worktree !== "keep" && cmd.worktree !== "discard") throw new Error("الجلسة لها نسخة (worktree) موجودة؛ اختر هل تبقى النسخة أو تنحذف معها.");
-          if (cmd.worktree === "discard") {
-            const r = await s.discard(cmd.confirmFiles);
-            if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
-          } else log.info("حذف الجلسة مع إبقاء نسختها", { sessionId: s.id, data: { worktree: s.info().workspace.worktreePath, branch: s.info().workspace.branch } });
-        }
-        // يرمي إذا الجلسة تعمل؛ الخطأ يرجع للواجهة برسالة عربية
-        s.delete();
+      case "delete-session": {
+        // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
+        const r = await s.delete(cmd.confirmFiles);
+        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
         sessions.delete(s.id);
         return broadcast({ type: "session-deleted", sessionId: s.id });
+      }
     }
   }
 

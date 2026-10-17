@@ -187,9 +187,11 @@ export function useServer() {
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
-  /** آخر طلب تأكيد ثاني من الخادم (حذف نسخة فيها تغييرات ما اندمجت) */
+  /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
+  const [deleting, setDeleting] = useState<Record<string, true>>({});
+  /** آخر طلب تأكيد ثاني من الخادم (حذف جلسة نسختها فيها تغييرات ما اندمجت) */
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
-  /** آخر نتيجة «حفظ ودمج» أو «حذف النسخة» */
+  /** آخر نتيجة «حفظ ودمج» */
   const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
@@ -200,6 +202,8 @@ export function useServer() {
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
+  const deletingRef = useRef(deleting);
+  deletingRef.current = deleting;
   /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
   const requested = useRef(new Set<string>());
   /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
@@ -240,6 +244,13 @@ export function useServer() {
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
+        // الحذف ما تم (خطأ أو طلب تأكيد): ترجع الجلسة للقائمة. وبعد الحذف ما عاد فيه شي ننتظره
+        if ((event.type === "error" || event.type === "workspace-confirm" || event.type === "session-deleted") && event.sessionId) {
+          const id = event.sessionId;
+          // خطأ الحذف يظهر في الشريط العلوي (خطأ رسالة عادية يظهر في المحادثة بس)
+          if (event.type === "error" && deletingRef.current[id]) setLastError(event.message);
+          setDeleting((d) => (d[id] ? without(d, id) : d));
+        }
         if (event.type === "dir-listing") return setDirListing(event);
         if (event.type === "engines-status") {
           setChecking(false);
@@ -297,13 +308,14 @@ export function useServer() {
   );
 
   /**
-   * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم مع ملفاتها (ويرفض لو كانت تعمل).
-   * worktree: وش نسوي بنسخة الجلسة لو لسا موجودة
+   * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم (الوكيل والنسخة والملفات).
+   * تختفي من القائمة فوراً (deleting)، وترجع لو الخادم طلب تأكيداً أو فشل الحذف
    */
   const deleteSession = useCallback(
-    (sessionId: string, worktree?: "keep" | "discard", confirmFiles?: number) => {
-      if (lostRef.current[sessionId]) dispatch({ type: "forget", sessionId });
-      else send({ type: "delete-session", sessionId, ...(worktree ? { worktree } : {}), ...(confirmFiles !== undefined ? { confirmFiles } : {}) });
+    (sessionId: string, confirmFiles?: number) => {
+      if (lostRef.current[sessionId]) return dispatch({ type: "forget", sessionId });
+      if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) })) return setLastError("غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال.");
+      setDeleting((d) => ({ ...d, [sessionId]: true }));
     },
     [send],
   );
@@ -329,5 +341,6 @@ export function useServer() {
     sendPrompt,
     loadHistory,
     deleteSession,
+    deleting,
   };
 }

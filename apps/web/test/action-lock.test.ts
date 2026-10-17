@@ -27,7 +27,7 @@ const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 
 const render = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, models: [] }),
+    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, onDelete: () => {}, models: [] }),
   );
 
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
@@ -44,9 +44,9 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<button[^>]*class="btn primary merge"[^>]*disabled=""/);
   });
 
-  it("جاري حذف النسخة: نفس القفل بنصّه", () => {
-    const html = render(session({ workspaceOp: "discarding" }));
-    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف النسخة…"/);
+  it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
+    const html = render(session({ workspaceOp: "deleting" }));
+    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف الجلسة…"/);
     expect(buttons(html, "موافقة")).toEqual([true]);
   });
 

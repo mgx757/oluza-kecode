@@ -207,8 +207,8 @@ export interface WorkspaceInfo {
   baseCommit?: string;
   /** worktree فقط: الفرع اللي كان مفتوح في المجلد الأصلي (null = HEAD منفصل، ما يُدمج) */
   baseBranch?: string | null;
-  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت؛ discarded = حُذفت */
-  state?: "active" | "merged" | "discarded";
+  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت (حذف الجلسة يحذف النسخة معها، فما فيه حالة «محذوفة») */
+  state?: "active" | "merged";
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
 }
@@ -290,13 +290,13 @@ export interface SessionInfo {
   lastActivity: number;
   /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
   unsaved?: boolean;
-  /** «حفظ ودمج» أو «حذف النسخة» شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
+  /** «حفظ ودمج» أو حذف الجلسة شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
 }
 
-export type WorkspaceOp = "merging" | "discarding";
+export type WorkspaceOp = "merging" | "deleting";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -372,11 +372,11 @@ export type ServerEvent =
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
    * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
-   * action: discard = «حذف النسخة»، delete = حذف الجلسة مع نسختها
+   * action: delete = حذف الجلسة مع نسختها
    */
-  | { type: "workspace-confirm"; sessionId: string; action: "discard" | "delete"; files: number }
-  /** نتيجة «حفظ ودمج» أو «حذف النسخة» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge" | "discard"; ok: boolean; message: string; files?: string[] };
+  | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
+  /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
+  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -399,8 +399,6 @@ export type ClientCommand =
   | { type: "get-changes"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   | { type: "merge-workspace"; sessionId: string; message: string }
-  /** «حذف النسخة»؛ confirmFiles = عدد الملفات غير المدموجة اللي أكّدها المستخدم (بعد workspace-confirm) */
-  | { type: "discard-workspace"; sessionId: string; confirmFiles?: number }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
    * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.
@@ -422,10 +420,10 @@ export type ClientCommand =
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
   /**
-   * يحذف الجلسة وملفاتها من القرص؛ يُرفض إذا كانت الجلسة تعمل.
-   * لو نسختها (worktree) لسا موجودة لازم worktree: keep = تبقى النسخة وفرعها، discard = تنحذف (بنفس تأكيد «حذف النسخة»)
+   * يحذف الجلسة كلها: يوقف الوكيل ويقتل عملياته، ويحذف النسخة (worktree) وفرعها لو موجودة، ثم ملفات الجلسة (الوصف والسجل والمرفقات).
+   * لو في النسخة ملفات ما اندمجت يرد workspace-confirm بعددها، والحذف ما يتم إلا بإعادة الأمر مع confirmFiles = العدد نفسه.
    */
-  | { type: "delete-session"; sessionId: string; worktree?: "keep" | "discard"; confirmFiles?: number }
+  | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */

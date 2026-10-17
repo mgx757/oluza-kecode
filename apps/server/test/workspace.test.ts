@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -337,86 +337,140 @@ describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
     expect(c.session(s.id).workspaceOp).toBeUndefined();
   });
 
-  it("رسالة أثناء «حذف النسخة»: تنرفض، وبعد ما يرجع طلب التأكيد تنفك الحالة", async () => {
+  it("رسالة أثناء حذف الجلسة: تنرفض، وبعد ما يرجع طلب التأكيد تنفك الحالة", async () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     writeFileSync(path.join(s.cwd, "added.txt"), "new\n");
     const errors = c.of("error").length;
 
-    c.send({ type: "discard-workspace", sessionId: s.id });
+    c.send({ type: "delete-session", sessionId: s.id });
     c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
     await waitFor(() => c.of("workspace-confirm").length > 0, "طلب التأكيد");
     await waitFor(() => c.of("error").length > errors, "رفض الرسالة");
 
-    expect(c.of("error").at(-1)!.message).toContain("جاري حذف النسخة");
     expect(adapters[0].sent).toEqual([]);
-    expect(c.of("session").some((e) => e.session.id === s.id && e.session.workspaceOp === "discarding")).toBe(true);
-    // انتظر طلب التأكيد: النسخة باقية والجلسة ترجع تقبل رسائل
+    // طلب التأكيد ما لمس شي: النسخة باقية والجلسة ترجع تقبل رسائل
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
     await waitFor(() => c.session(s.id).workspaceOp === undefined, "انتهاء العملية");
     c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
     await waitFor(() => adapters[0].sent.includes("كمّل"), "وصول الرسالة بعد العملية");
-  });
+  }, 20_000);
 });
 
-describe("حذف النسخة", () => {
-  it("تغييرات غير مدموجة: يحتاج تأكيداً ثانياً بعدد الملفات، وبعده تنحذف النسخة والفرع", async () => {
-    const { h } = await boot();
+describe("حذف الجلسة", () => {
+  const sessionFiles = (id: string) => [`${id}.json`, `${id}.jsonl`].map((f) => path.join(dataDir, "sessions", f));
+  const uploads = (id: string) => path.join(dataDir, "uploads", id);
+
+  it("تغييرات غير مدموجة: يحتاج تأكيداً بعدد الملفات، وبعده تنحذف النسخة والفرع وملفات الجلسة كلها", async () => {
+    const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
+    mkdirSync(uploads(s.id), { recursive: true });
+    writeFileSync(path.join(uploads(s.id), "x.png"), "x");
     writeFileSync(path.join(s.cwd, "a.txt"), "changed\n");
     writeFileSync(path.join(s.cwd, "b.txt"), "new\n");
+    c.send({ type: "prompt", sessionId: s.id, text: "سجّل" });
+    await waitFor(() => sessionFiles(s.id).every((f) => existsSync(f)), "ملفات الجلسة");
+    await waitFor(() => adapters[0].sent.length === 1, "وصول الرسالة");
+    adapters[0].host.onTurnDone({ isError: false });
+    await waitFor(() => c.session(s.id).status === "idle", "انتهاء الدور");
 
-    const ask1 = await c.ask({ type: "discard-workspace", sessionId: s.id }, "workspace-confirm");
-    expect(ask1).toMatchObject({ action: "discard", files: 2 });
+    const ask1 = await c.ask({ type: "delete-session", sessionId: s.id }, "workspace-confirm");
+    expect(ask1).toMatchObject({ action: "delete", files: 2 });
+    // طلب التأكيد ما حذف شي ولا أوقف الوكيل
     expect(existsSync(s.workspace.worktreePath!)).toBe(true);
+    expect(sessionFiles(s.id).every((f) => existsSync(f))).toBe(true);
+    expect(adapters[0].closed).toBe(false);
     // عدد غلط = ما تأكّد على نفس الشي
-    const ask2 = await c.ask({ type: "discard-workspace", sessionId: s.id, confirmFiles: 1 }, "workspace-confirm");
+    const ask2 = await c.ask({ type: "delete-session", sessionId: s.id, confirmFiles: 1 }, "workspace-confirm");
     expect(ask2.files).toBe(2);
     expect(existsSync(s.workspace.worktreePath!)).toBe(true);
 
-    const done = await c.ask({ type: "discard-workspace", sessionId: s.id, confirmFiles: 2 }, "workspace-result");
-    expect(done).toMatchObject({ action: "discard", ok: true });
+    c.send({ type: "delete-session", sessionId: s.id, confirmFiles: 2 });
+    await waitFor(() => c.of("session-deleted").length === 1, "حذف الجلسة");
+    expect(adapters[0].closed).toBe(true);
+    // ما يبقى شي: لا worktree ولا فرع ولا ملفات جلسة ولا مرفقات
     expect(existsSync(s.workspace.worktreePath!)).toBe(false);
     expect(branches(repo)).toEqual(["main"]);
     expect(sh(repo, "worktree", "list", "--porcelain")).not.toContain(s.workspace.branch!);
-    expect(c.session(s.id).workspace.state).toBe("discarded");
+    expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
+    expect(existsSync(uploads(s.id))).toBe(false);
     // المجلد الأصلي ما تأثر
     expect(status(repo)).toBe("");
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nworld\n");
-  });
+  }, 20_000);
 
-  it("بدون تغييرات: تنحذف مباشرة", async () => {
+  it("بدون تعديلات: تنحذف مباشرة بدون تأكيد، ومعها النسخة والفرع", async () => {
     const { h } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
-    const done = await c.ask({ type: "discard-workspace", sessionId: s.id }, "workspace-result");
-    expect(done.ok).toBe(true);
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => c.of("session-deleted").length === 1, "حذف الجلسة");
+    expect(c.of("workspace-confirm")).toEqual([]);
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+    expect(branches(repo)).toEqual(["main"]);
+    expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
+  });
+
+  it("جلسة شغّالة: يوقف الوكيل بدل ما يرفض، ويحذف كل شي", async () => {
+    const { h, adapters } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    c.send({ type: "prompt", sessionId: s.id, text: "اشتغل" });
+    await waitFor(() => adapters[0].sent.length === 1, "وصول الرسالة");
+    await waitFor(() => c.session(s.id).status === "running", "تشغيل");
+
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => c.of("session-deleted").length === 1, "حذف الجلسة الشغّالة");
+    expect(adapters[0].closed).toBe(true);
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+    expect(branches(repo)).toEqual(["main"]);
+    expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
+  });
+
+  it("جلسة مجلد مباشر (بدون نسخة): تنحذف ملفاتها والمجلد ما يتأثر", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    c.send({ type: "start-session", cwd: repo, engine: "claude-code", isolation: "direct" });
+    await waitFor(() => c.of("session").length > 0, "الجلسة");
+    const id = c.of("session")[0].session.id;
+    writeFileSync(path.join(repo, "mine.txt"), "mine\n");
+    c.send({ type: "delete-session", sessionId: id });
+    await waitFor(() => c.of("session-deleted").length === 1, "حذف الجلسة");
+    expect(c.of("workspace-confirm")).toEqual([]);
+    expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
+    expect(readFileSync(path.join(repo, "mine.txt"), "utf8")).toBe("mine\n");
     expect(branches(repo)).toEqual(["main"]);
   });
 
-  it("حذف الجلسة والنسخة موجودة: يسأل وش نسوي فيها؛ keep تبقيها، وdiscard بنفس التأكيد", async () => {
-    const { h } = await boot();
+  it("فشل حذف النسخة: الجلسة تبقى (ملفاتها ما انحذفت) ومقفلة، وإعادة الحذف تكمّل", async () => {
+    const { h, adapters } = await boot();
     const c = await connect(h);
-    const a = await startIn(c, repo);
-    c.send({ type: "delete-session", sessionId: a.id });
-    await waitFor(() => c.of("error").length > 0, "سؤال النسخة");
-    expect(c.of("error").at(-1)!.message).toContain("اختر");
+    const s = await startIn(c, repo);
+    c.send({ type: "prompt", sessionId: s.id, text: "سجّل" });
+    await waitFor(() => sessionFiles(s.id).every((f) => existsSync(f)), "ملفات الجلسة");
+    // نخرّب مسار المستودع الأصلي مؤقتاً حتى يفشل git worktree remove
+    const moved = `${repo}-moved`;
+    renameSync(repo, moved);
+    const errors = c.of("error").length;
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => c.of("error").length > errors, "خطأ الحذف");
+    expect(c.of("session-deleted")).toEqual([]);
+    expect(sessionFiles(s.id).every((f) => existsSync(f))).toBe(true);
+    expect(c.session(s.id).workspaceOp).toBeUndefined();
+    // الجلسة مقفلة: ما تقبل رسائل لوكيل ميت
+    c.send({ type: "prompt", sessionId: s.id, text: "هلا" });
+    await waitFor(() => c.of("error").length > errors + 1, "رفض الرسالة");
+    expect(adapters[0].sent).toEqual(["سجّل"]);
 
-    c.send({ type: "delete-session", sessionId: a.id, worktree: "keep" });
-    await waitFor(() => c.of("session-deleted").length === 1, "حذف الجلسة");
-    expect(existsSync(a.workspace.worktreePath!)).toBe(true);
-    expect(branches(repo)).toContain(a.workspace.branch);
-
-    const b = await startIn(c, repo);
-    writeFileSync(path.join(b.cwd, "x.txt"), "x\n");
-    const confirm = await c.ask({ type: "delete-session", sessionId: b.id, worktree: "discard" }, "workspace-confirm");
-    expect(confirm).toMatchObject({ action: "delete", files: 1 });
-    c.send({ type: "delete-session", sessionId: b.id, worktree: "discard", confirmFiles: 1 });
-    await waitFor(() => c.of("session-deleted").length === 2, "حذف الجلسة الثانية");
-    expect(existsSync(b.workspace.worktreePath!)).toBe(false);
-    expect(branches(repo)).not.toContain(b.workspace.branch);
-  });
+    renameSync(moved, repo);
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => c.of("session-deleted").length === 1, "إعادة الحذف");
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+    expect(branches(repo)).toEqual(["main"]);
+    expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
+  }, 20_000);
 });
 
 describe("حفظ معلومات النسخة", () => {
