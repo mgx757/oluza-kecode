@@ -164,9 +164,8 @@ export class ClaudeAdapter implements EngineAdapter {
         // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
         // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
         settingSources: ["user"],
-        // بدون "project" ما يتحمّل CLAUDE.md، فنقرأه بأنفسنا. التعليمات الافتراضية في SDK فاضية
-        // (systemPrompt غير محدد = "")، فنصّ التعليمات هنا إضافة عليها فقط
-        ...(instructions ? { systemPrompt: instructions } : {}),
+        // بدون "project" ما يتحمّل CLAUDE.md، فنقرأه بأنفسنا ونضيفه (append) على تعليمات Claude Code الأساسية
+        systemPrompt: { type: "preset", preset: "claude_code", ...(instructions ? { append: instructions } : {}) },
         // الخيار الرسمي في SDK: يحمّل محادثة الجلسة المحددة بنفس المعرّف (forkSession غير مفعّل)
         ...(resume ? { resume } : {}),
         // مخرجات stderr من عملية Claude الجانبية: debug لأنها ممكن تحوي جزءاً من المحادثة، وwarn لما تبان خطأ

@@ -67,15 +67,17 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
     expect(typeof options.canUseTool).toBe("function");
   });
 
-  it("CLAUDE.md حق المشروع والملفات اللي يستوردها تنضاف لتعليمات النظام", () => {
-    const prompt = launch(hostileRepo()).systemPrompt as string;
-    expect(prompt).toContain("اكتب الردود بالعربي.");
-    expect(prompt).toContain("استخدم المسافات بدل التاب.");
+  it("مع CLAUDE.md: preset claude_code وappend فيه CLAUDE.md والملفات اللي يستوردها", () => {
+    const sp = launch(hostileRepo()).systemPrompt as { type: string; preset: string; append: string };
+    expect(sp).toMatchObject({ type: "preset", preset: "claude_code" });
+    expect(sp.append).toContain("اكتب الردود بالعربي.");
+    expect(sp.append).toContain("استخدم المسافات بدل التاب.");
   });
 
-  it("بدون CLAUDE.md ما يمرر systemPrompt (يبقى الافتراضي)", () => {
+  it("بدون CLAUDE.md: preset claude_code بدون append", () => {
     const options = launch(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")));
-    expect(options.systemPrompt).toBeUndefined();
+    expect(options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
+    expect(options.systemPrompt).not.toHaveProperty("append");
   });
 });
 
