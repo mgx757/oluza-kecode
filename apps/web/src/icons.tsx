@@ -135,12 +135,12 @@ export const IconWarn = icon(
   2,
 );
 
-/** شعار الحلقة؛ ألوانه من متغيرات --brand-* (لا ألوان ثابتة هنا) */
-export function Logo({ size = 24, label }: { size?: number; label?: string }) {
+/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم يأخذ currentColor والنقطة بلون العقدة الثابت */
+export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" width={size} height={size} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      <path className="logo-ring" d="M54 32 A22 22 0 1 1 35.82 10.33" fill="none" strokeWidth="8" strokeLinecap="round" />
-      <circle className="logo-dot" cx="48.85" cy="17.86" r="5" />
+    <svg viewBox="6 8 104 104" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      <polygon points="46,60 80,20 104,20 70,60 104,100 80,100" fill="currentColor" />
+      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--kecode-node, #168DCD)" }} />
     </svg>
   );
 }
@@ -150,7 +150,7 @@ export function LogoTile({ size, label }: { size: 36 | 40 | 96; label?: string }
   const inner = size === 96 ? 56 : size === 40 ? 26 : 24;
   return (
     <span className={`logo-tile s${size}`}>
-      <Logo size={inner} label={label} />
+      <KecodeMark size={inner} label={label} />
     </span>
   );
 }

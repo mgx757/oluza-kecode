@@ -3,7 +3,7 @@ import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, 
 import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, Logo } from "./icons";
+import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardShortcut, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -764,7 +764,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
-            <Logo size={20} />
+            <KecodeMark size={20} />
           </span>
           <span>{label} يعمل…</span>
         </div>
