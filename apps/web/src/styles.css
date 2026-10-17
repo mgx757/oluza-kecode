@@ -17,7 +17,6 @@
   --shadow: 0 12px 32px rgb(0 0 0 / 0.35);
   /* هوية الشعار ثابتة في الوضعين */
   --brand-bg: #0b0b0f;
-  --kecode-node: #168dcd;
   --font: "IBM Plex Sans Arabic", "Space Grotesk", Tahoma, sans-serif;
   --font-brand: "Space Grotesk", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
@@ -122,7 +121,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .rail-about { position: relative; }
 .avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--soft); color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
 
-.logo-tile { flex: none; color: #fff; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-bg); }
+.logo-tile { --kecode-dot: #2ee6c8; flex: none; color: #fff; display: inline-flex; align-items: center; justify-content: center; background: var(--brand-bg); }
 .logo-tile.s36 { width: 36px; height: 36px; border-radius: 10px; }
 .logo-tile.s40 { width: 40px; height: 40px; border-radius: 10px; }
 .logo-tile.s96 { width: 96px; height: 96px; border-radius: 24px; }
@@ -257,7 +256,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .working { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
 .working-logo { display: inline-flex; color: var(--ink); }
-.working-logo .kecode-dot { animation: kecode-pulse 1.8s ease-in-out infinite; }
+.working-logo .kecode-dot { animation: kecode-pulse 1.4s ease-in-out infinite; }
 @keyframes kecode-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
 @media (prefers-reduced-motion: reduce) { .working-logo .kecode-dot { animation: none; } }
 

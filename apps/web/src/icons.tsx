@@ -135,12 +135,12 @@ export const IconWarn = icon(
   2,
 );
 
-/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم يأخذ currentColor والنقطة بلون العقدة الثابت */
+/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم يأخذ currentColor والنقطة var(--oluza) (وداخل مربع الشعار #2EE6C8 عبر --kecode-dot) */
 export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg viewBox="6 8 104 104" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
       <polygon points="46,60 80,20 104,20 70,60 104,100 80,100" fill="currentColor" />
-      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--kecode-node, #168DCD)" }} />
+      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--kecode-dot, var(--oluza))" }} />
     </svg>
   );
 }
