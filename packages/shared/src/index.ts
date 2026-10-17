@@ -290,7 +290,11 @@ export interface SessionInfo {
   lastActivity: number;
   /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
   unsaved?: boolean;
+  /** «حفظ ودمج» أو «حذف النسخة» شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
+  workspaceOp?: WorkspaceOp;
 }
+
+export type WorkspaceOp = "merging" | "discarding";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {

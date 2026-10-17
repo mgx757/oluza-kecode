@@ -289,6 +289,50 @@ describe("حفظ ودمج", () => {
   });
 });
 
+describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
+  it("رسالة أثناء «حفظ ودمج»: تنرفض بخطأ واضح وما توصل للمحرّك، والحالة تنبث للواجهة", async () => {
+    const { h, adapters } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
+    const errors = c.of("error").length;
+
+    // ورا بعض على نفس الاتصال: الخادم يبدأ الدمج قبل ما يوصل للرسالة
+    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
+    c.send({ type: "prompt", sessionId: s.id, text: "وأضف اختبار لهذا" });
+    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
+    await waitFor(() => c.of("error").length > errors, "رفض الرسالة");
+
+    expect(c.of("workspace-result").at(-1)).toMatchObject({ action: "merge", ok: true });
+    expect(c.of("error").at(-1)!.message).toContain("جاري حفظ ودمج النسخة");
+    expect(adapters[0].sent).not.toContain("وأضف اختبار لهذا");
+    const ops = c.of("session").filter((e) => e.session.id === s.id).map((e) => e.session.workspaceOp);
+    expect(ops).toContain("merging");
+    expect(c.session(s.id).workspaceOp).toBeUndefined();
+  });
+
+  it("رسالة أثناء «حذف النسخة»: تنرفض، وبعد ما يرجع طلب التأكيد تنفك الحالة", async () => {
+    const { h, adapters } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    writeFileSync(path.join(s.cwd, "added.txt"), "new\n");
+    const errors = c.of("error").length;
+
+    c.send({ type: "discard-workspace", sessionId: s.id });
+    c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
+    await waitFor(() => c.of("workspace-confirm").length > 0, "طلب التأكيد");
+    await waitFor(() => c.of("error").length > errors, "رفض الرسالة");
+
+    expect(c.of("error").at(-1)!.message).toContain("جاري حذف النسخة");
+    expect(adapters[0].sent).toEqual([]);
+    expect(c.of("session").some((e) => e.session.id === s.id && e.session.workspaceOp === "discarding")).toBe(true);
+    // انتظر طلب التأكيد: النسخة باقية والجلسة ترجع تقبل رسائل
+    await waitFor(() => c.session(s.id).workspaceOp === undefined, "انتهاء العملية");
+    c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
+    await waitFor(() => adapters[0].sent.includes("كمّل"), "وصول الرسالة بعد العملية");
+  });
+});
+
 describe("حذف النسخة", () => {
   it("تغييرات غير مدموجة: يحتاج تأكيداً ثانياً بعدد الملفات، وبعده تنحذف النسخة والفرع", async () => {
     const { h } = await boot();

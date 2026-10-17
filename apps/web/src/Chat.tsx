@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
 import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
@@ -12,6 +12,16 @@ import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 
 type Send = (cmd: ClientCommand) => void;
+
+/**
+ * سبب قفل أزرار الموافقة والرفض والإجابة (دمج أو حذف شغّال، أو الاتصال مقطوع)؛ null = مفتوحة.
+ * الضغطة وقت القفل كانت تضيع بصمت، فنعطّل الزر ونعرض السبب بدلها
+ */
+export const ActionLock = createContext<string | null>(null);
+
+function LockNote({ lock }: { lock: string | null }) {
+  return lock ? <span className="muted small-text" role="status">{lock}</span> : null;
+}
 
 /** زر أيقونة ينسخ نصاً؛ يتحول لعلامة صح لحظة بعد النسخ */
 export function CopyIconButton({ text, label = "نسخ" }: { text: string; label?: string }) {
@@ -156,6 +166,7 @@ function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void
 /** حقل سبب الرفض مع أسباب جاهزة (Enter يرفض، Escape يرجع) */
 function RejectForm(props: { onReject: (reason?: string) => void; onBack: () => void }) {
   const [reason, setReason] = useState("");
+  const lock = useContext(ActionLock);
   return (
     <>
       <input
@@ -164,13 +175,13 @@ function RejectForm(props: { onReject: (reason?: string) => void; onBack: () => 
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") props.onReject(reason);
+          if (e.key === "Enter" && !lock) props.onReject(reason);
           else if (e.key === "Escape") props.onBack();
         }}
         placeholder="وش تبيه يسوي بدلاً من ذلك؟ (اختياري)"
         dir="auto"
       />
-      <button type="button" className="btn danger" onClick={() => props.onReject(reason)}>
+      <button type="button" className="btn danger" disabled={!!lock} onClick={() => props.onReject(reason)}>
         رفض
       </button>
       <button type="button" className="btn" onClick={props.onBack}>
@@ -178,11 +189,12 @@ function RejectForm(props: { onReject: (reason?: string) => void; onBack: () => 
       </button>
       <div className="quick-reasons" role="group" aria-label="أسباب جاهزة">
         {QUICK_REJECT_REASONS.map((r) => (
-          <button key={r} type="button" className="btn small" onClick={() => props.onReject(r)}>
+          <button key={r} type="button" className="btn small" disabled={!!lock} onClick={() => props.onReject(r)}>
             {r}
           </button>
         ))}
       </div>
+      <LockNote lock={lock} />
     </>
   );
 }
@@ -223,6 +235,7 @@ function ApprovalFrame(props: {
 }) {
   const [askReason, setAskReason] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  const lock = useContext(ActionLock);
   const pending = props.state === "pending";
   const level = riskLevel(props.risks ?? []);
   const danger = level === "danger";
@@ -235,7 +248,7 @@ function ApprovalFrame(props: {
       className={`edit-card ${props.state} ${danger ? "danger" : ""}`}
       tabIndex={pending ? 0 : undefined}
       aria-keyshortcuts={pending ? (danger ? "N" : "Y N") : undefined}
-      onKeyDown={(e) => onCardKey(e, pending && !askReason, props.onApprove, () => setAskReason(true), danger)}
+      onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, props.onApprove, () => setAskReason(true), danger)}
     >
       <header className="edit-head">
         <span className="muted">{props.icon ?? <IconFile size={16} />}</span>
@@ -272,24 +285,24 @@ function ApprovalFrame(props: {
             />
           ) : danger ? (
             <>
-              <button type="button" className="btn danger-solid" onClick={() => setAskReason(true)}>
+              <button type="button" className="btn danger-solid" disabled={!!lock} onClick={() => setAskReason(true)}>
                 رفض…
               </button>
-              <button type="button" className="btn" onClick={props.onApprove}>
+              <button type="button" className="btn" disabled={!!lock} onClick={props.onApprove}>
                 موافقة رغم الخطر
               </button>
-              <KeyHint approve={false} />
+              {lock ? <LockNote lock={lock} /> : <KeyHint approve={false} />}
               <NextPending nav={props.nav} />
             </>
           ) : (
             <>
-              <button type="button" className="btn primary" onClick={props.onApprove}>
+              <button type="button" className="btn primary" disabled={!!lock} onClick={props.onApprove}>
                 موافقة
               </button>
-              <button type="button" className="btn" onClick={() => setAskReason(true)}>
+              <button type="button" className="btn" disabled={!!lock} onClick={() => setAskReason(true)}>
                 رفض مع سبب…
               </button>
-              <KeyHint />
+              {lock ? <LockNote lock={lock} /> : <KeyHint />}
               {props.worktree && !props.nav && <span className="muted small-text push">في النسخة، مشروعك الأصلي ما يتغيّر</span>}
               <NextPending nav={props.nav} />
             </>
@@ -425,6 +438,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const [open, setOpen] = useState<string | null>(null);
   const [askReason, setAskReason] = useState(false);
   const ref = useRef<HTMLElement>(null);
+  const lock = useContext(ActionLock);
   useFocusWhenIdle(ref, pending);
   const risks = useMemo(() => items.map((i) => requestRisks(i.request, props.cwd)), [items, props.cwd]);
   const outside = risks.filter((r) => riskLevel(r) === "outside").length;
@@ -437,7 +451,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const label = pending ? `${num(pendingItems.length)} من ${num(items.length)} تنتظر` : agg === "approved" ? "تمت الموافقة" : agg === "rejected" ? "مرفوض" : "انحسمت";
 
   return (
-    <article ref={ref} id={`card-${firstKey}`} className={`edit-card reads ${agg}`} tabIndex={pending ? 0 : undefined} aria-keyshortcuts={pending ? "Y N" : undefined} onKeyDown={(e) => onCardKey(e, pending && !askReason, approveAll, () => setAskReason(true))}>
+    <article ref={ref} id={`card-${firstKey}`} className={`edit-card reads ${agg}`} tabIndex={pending ? 0 : undefined} aria-keyshortcuts={pending ? "Y N" : undefined} onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, approveAll, () => setAskReason(true))}>
       <header className="edit-head">
         <span className="muted">
           <IconSearch size={16} />
@@ -474,10 +488,10 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   </pre>
                   {it.state === "pending" && (
                     <div className="edit-foot">
-                      <button type="button" className="btn primary small" onClick={() => approve([it])}>
+                      <button type="button" className="btn primary small" disabled={!!lock} onClick={() => approve([it])}>
                         موافقة
                       </button>
-                      <button type="button" className="btn small" onClick={() => reject([it])}>
+                      <button type="button" className="btn small" disabled={!!lock} onClick={() => reject([it])}>
                         رفض
                       </button>
                     </div>
@@ -500,13 +514,13 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
             />
           ) : (
             <>
-              <button type="button" className="btn primary" onClick={approveAll}>
+              <button type="button" className="btn primary" disabled={!!lock} onClick={approveAll}>
                 موافقة على الكل{pendingItems.length < items.length ? ` (${num(pendingItems.length)})` : ""}
               </button>
-              <button type="button" className="btn" onClick={() => setAskReason(true)}>
+              <button type="button" className="btn" disabled={!!lock} onClick={() => setAskReason(true)}>
                 رفض…
               </button>
-              <KeyHint />
+              {lock ? <LockNote lock={lock} /> : <KeyHint />}
               <NextPending nav={props.nav} />
             </>
           )}
@@ -526,6 +540,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const { item } = props;
   const pending = item.state === "pending";
   const ref = useRef<HTMLElement>(null);
+  const lock = useContext(ActionLock);
   useFocusWhenIdle(ref, pending);
   const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
   const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
@@ -534,7 +549,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 
   const submit = (ds: Draft[]) => {
     const answers = buildAnswers(item.questions, ds);
-    if (answers) props.send({ type: "answer", sessionId: props.sessionId, id: item.key, answers });
+    if (answers && !lock) props.send({ type: "answer", sessionId: props.sessionId, id: item.key, answers });
   };
   const update = (qi: number, next: Draft, send = false) => {
     const all = drafts.map((d, i) => (i === qi ? next : d));
@@ -552,7 +567,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         <span className={`edit-state ${item.state}`}>{QUESTION_STATE_TEXT[item.state]}</span>
       </header>
       {item.questions.map((q, qi) => (
-        <fieldset key={qi} className="q-block" disabled={!pending}>
+        <fieldset key={qi} className="q-block" disabled={!pending || !!lock}>
           <legend className="q-legend">
             {q.header && (
               <span className="q-chip" dir="auto">
@@ -615,13 +630,14 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
           )}
         </fieldset>
       ))}
-      {pending && (!instant || drafts[0].other.trim() || (props.nav?.total ?? 0) > 1) && (
+      {pending && (!instant || drafts[0].other.trim() || (props.nav?.total ?? 0) > 1 || lock) && (
         <footer className="edit-foot">
           {(!instant || drafts[0].other.trim()) && (
-            <button type="button" className="btn primary" disabled={!ready} onClick={() => submit(drafts)}>
+            <button type="button" className="btn primary" disabled={!ready || !!lock} onClick={() => submit(drafts)}>
               إرسال
             </button>
           )}
+          <LockNote lock={lock} />
           {!ready && item.questions.length > 1 && <span className="muted small-text">جاوب على كل الأسئلة</span>}
           <NextPending nav={props.nav} />
         </footer>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ENGINES, modelLabel, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { Composer } from "./Composer";
-import { Feed } from "./Chat";
+import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } from "./icons";
 import { costLabel, usdFull } from "./cost";
@@ -10,7 +10,7 @@ import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason } from "./sessionUi";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
@@ -276,6 +276,9 @@ export function SessionView(props: {
   const endRef = useRef<HTMLDivElement>(null);
   const busy = isBusy(session.status);
   const unusable = unusableReason(session);
+  // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
+  const workspaceOp = workspaceOpLabel(session);
+  const lock = workspaceOp;
   const worktree = activeWorktree(session) && !props.lost;
   // اللوحة مفتوحة افتراضياً (حسب التصميم) وتنحفظ حالتها
   const [showChanges, setShowChangesState] = useState(() => lsGet("kecode.panel") !== "0");
@@ -359,8 +362,8 @@ export function SessionView(props: {
                   type="button"
                   className="icon-btn"
                   aria-label="حذف النسخة"
-                  disabled={busy || installRunning}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : "حذف النسخة وفرعها"}
+                  disabled={busy || installRunning || !!workspaceOp}
+                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : workspaceOp ?? "حذف النسخة وفرعها"}
                   onClick={() => {
                     if (window.confirm(`حذف نسخة الجلسة (المجلد والفرع ${ws.branch})؟ المجلد الأصلي ما يتأثر.`)) send({ type: "discard-workspace", sessionId: session.id });
                   }}
@@ -370,8 +373,8 @@ export function SessionView(props: {
                 <button
                   type="button"
                   className="btn primary merge"
-                  disabled={busy || installRunning}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : "commit في النسخة ثم دمج في الفرع الأصلي"}
+                  disabled={busy || installRunning || !!workspaceOp}
+                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : workspaceOp ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
                   onClick={() => {
                     requestChanges();
                     setMerging(true);
@@ -394,6 +397,11 @@ export function SessionView(props: {
       {unusable && (
         <p className="notice-bar" role="alert">
           {unusable}
+        </p>
+      )}
+      {workspaceOp && (
+        <p className="notice-bar" role="status">
+          {workspaceOp}
         </p>
       )}
       {props.result && (
@@ -429,7 +437,9 @@ export function SessionView(props: {
                   <p>أي تعديل على الملفات أو أمر في الطرفية بيوقف وينتظر موافقتك.</p>
                 </div>
               )}
-              <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
+              <ActionLock.Provider value={lock}>
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
+              </ActionLock.Provider>
               <div ref={endRef} />
             </div>
           </div>
@@ -442,7 +452,7 @@ export function SessionView(props: {
                   {risky.length > 0 && <small className="muted"> · {num(risky.length)} خطرة تحتاج موافقة لحالها</small>}
                 </span>
                 {bulk.length > 1 && (
-                  <button type="button" className="btn primary small" onClick={() => bulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))}>
+                  <button type="button" className="btn primary small" disabled={!!lock} title={lock ?? undefined} onClick={() => bulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))}>
                     {risky.length ? `موافقة على ${num(bulk.length)} غير الخطرة` : "موافقة على الكل"}
                   </button>
                 )}
@@ -450,8 +460,8 @@ export function SessionView(props: {
             )}
             <Composer
               busy={busy}
-              disabled={props.lost || !!unusable}
-              disabledHint={unusable ?? undefined}
+              disabled={props.lost || !!unusable || !!workspaceOp}
+              disabledHint={unusable ?? workspaceOp ?? undefined}
               cwd={ws?.originalDir ?? session.cwd}
               engine={session.engine}
               onSend={(text, attachments) => send({ type: "prompt", sessionId: session.id, text, attachments })}

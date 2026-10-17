@@ -19,6 +19,7 @@ import {
   type InstallInfo,
   type ServerEvent,
   type SessionInfo,
+  type WorkspaceOp,
   type SessionStatus,
   type UsageTotals,
   type WorkspaceInfo,
@@ -136,8 +137,8 @@ export class Session {
   private shellTrees = new Map<string, { before: string; after: string }>();
   private undone = new Set<string>();
   private repo: Promise<RepoLocation | null> | null = null;
-  /** عملية على النسخة (دمج أو حذف) شغّالة */
-  private workspaceBusy = false;
+  /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
+  private workspaceOp: WorkspaceOp | null = null;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
 
@@ -217,6 +218,7 @@ export class Session {
       createdAt: this.createdAt,
       lastActivity: this.lastActivity,
       ...(this.unsaved ? { unsaved: true } : {}),
+      ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
     };
   }
 
@@ -229,6 +231,13 @@ export class Session {
   private get unusable(): string | null {
     if (this.workspace.missing) return WORKSPACE_MISSING_MESSAGE;
     if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_ENDED_MESSAGE;
+    return null;
+  }
+
+  /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
+  private get workspaceOpBlock(): string | null {
+    if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "discarding") return "جاري حذف النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     return null;
   }
 
@@ -311,12 +320,15 @@ export class Session {
   }
 
   async send(text: string, attachments: Attachment[] = []) {
-    const blocked = this.unusable;
+    const blocked = this.unusable ?? this.workspaceOpBlock;
     if (blocked) throw new Error(blocked);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
     const saved = await this.saveAttachments(attachments);
+    // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
+    const late = this.unusable ?? this.workspaceOpBlock;
+    if (late) throw new Error(late);
     // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
     const files = saved.map(({ name, path }) => ({ name, path }));
     this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
@@ -620,15 +632,21 @@ export class Session {
 
   private guardWorkspaceOp() {
     if (this.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
-    if (this.workspaceBusy) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
     if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
     if (!this.hasActiveWorktree) throw new Error(this.unusable ?? "الجلسة ما لها نسخة مستقلة.");
   }
 
   /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
+  /** يعلّم بداية عملية على النسخة أو نهايتها ويبثها، فتقفل الواجهة الإرسال والموافقات طول العملية */
+  private setWorkspaceOp(op: WorkspaceOp | null) {
+    this.workspaceOp = op;
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
-    this.workspaceBusy = true;
+    this.setWorkspaceOp("merging");
     try {
       const r = await mergeWorktree(this.workspace, message);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
@@ -644,7 +662,7 @@ export class Session {
       this.log.warn("تعذّر الحفظ والدمج", { err });
       throw err;
     } finally {
-      this.workspaceBusy = false;
+      this.setWorkspaceOp(null);
     }
   }
 
@@ -654,7 +672,7 @@ export class Session {
    */
   async discard(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true; message: string }> {
     this.guardWorkspaceOp();
-    this.workspaceBusy = true;
+    this.setWorkspaceOp("discarding");
     try {
       const pending = await unmergedCount(this.workspace);
       if (pending > 0 && confirmFiles !== pending) return { needConfirm: pending };
@@ -665,7 +683,7 @@ export class Session {
       this.endWorkspace("discarded", message);
       return { ok: true, message };
     } finally {
-      this.workspaceBusy = false;
+      this.setWorkspaceOp(null);
     }
   }
 

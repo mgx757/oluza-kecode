@@ -14,6 +14,13 @@ export function unusableReason(s: SessionInfo): string | null {
   return null;
 }
 
+/** «حفظ ودمج» أو «حذف النسخة» شغّال: الكتابة والموافقات مقفلة حتى يخلص */
+export function workspaceOpLabel(s: SessionInfo): string | null {
+  if (s.workspaceOp === "merging") return "جاري الدمج…";
+  if (s.workspaceOp === "discarding") return "جاري حذف النسخة…";
+  return null;
+}
+
 /** الدور شغّال: يعمل أو ينتظر موافقة أو جواب */
 export const isBusy = (status: SessionStatus) => status === "running" || status === "awaiting-approval" || status === "awaiting-answer";
 
