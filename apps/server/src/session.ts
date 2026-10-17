@@ -33,7 +33,7 @@ import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
 
@@ -462,15 +462,17 @@ export class Session {
    * يقفل الجلسة (إيقاف الخادم أو الحذف). بعدها ما نكتب على القرص ولا نبث: الحالة والموافقات المعلّقة
    * تبقى في الملف كما هي، فعند التحميل التالي تنعرض "انقطع" و"أُلغي بسبب إعادة التشغيل".
    */
-  close() {
+  close(opts?: CloseOptions): Promise<void> {
     if (!this.closed) {
       this.closed = true;
       this.writer = null;
       this.log.info("انتهت الجلسة");
     }
     this.installProc?.stop();
-    this.adapter.close();
+    const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
+    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل؛ فشله ما يفشل الإغلاق
+    return Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
   }
 
   private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
@@ -656,8 +658,8 @@ export class Session {
       const r = await mergeWorktree(this.workspace, message);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
       if (!r.merged) return { ok: false, message: r.message };
-      // الدمج تم: نوقف المحرّك (عمليته ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
-      this.adapter.close();
+      // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
+      await this.adapter.close();
       const problem = await removeMergedWorktree(this.workspace);
       if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
       const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
@@ -681,7 +683,7 @@ export class Session {
     try {
       const pending = await unmergedCount(this.workspace);
       if (pending > 0 && confirmFiles !== pending) return { needConfirm: pending };
-      this.adapter.close();
+      await this.adapter.close();
       await discardWorktree(this.workspace);
       const message = pending ? `حُذفت نسخة الجلسة وفرعها مع ${pending} ${pending === 1 ? "ملف" : "ملفات"} ما اندمجت.` : "حُذفت نسخة الجلسة وفرعها.";
       this.log.info("حُذفت نسخة الجلسة", { data: { files: pending, branch: this.workspace.branch } });

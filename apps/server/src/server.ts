@@ -57,6 +57,9 @@ export interface ServerHandle {
 
 const MAX_RETRIES = 20;
 
+/** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
+export const SHUTDOWN_GRACE_MS = 2000;
+
 /** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
 function osUsername(): { username?: string } {
   try {
@@ -393,14 +396,17 @@ export async function startServer({
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
-      for (const s of sessions.values()) s.close();
+      // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
+      const deadline = Date.now() + SHUTDOWN_GRACE_MS;
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })));
       sessions.clear();
       for (const ws of clients) ws.terminate();
       clients.clear();
       wss.close();
-      http.close(() => resolve());
+      const httpClosed = new Promise<void>((r) => http.close(() => r()));
       // اتصالات HTTP الخاملة (keep-alive) تمنع الإغلاق، فنقطعها
       http.closeAllConnections();
+      void Promise.all([closing, httpClosed]).then(() => resolve());
     }));
 
   return { port: actualPort, host, token, stop };

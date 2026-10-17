@@ -335,6 +335,31 @@ describe("حفظ الجلسات واستعادتها", () => {
   });
 });
 
+describe("إطفاء الخادم", () => {
+  it("كل الجلسات تاخذ نفس الموعد النهائي (مهلة إجمالية وحدة)، والإطفاء ينتظر إغلاقها", async () => {
+    const a = await boot();
+    const c = await connect(a.h);
+    await startSession(c);
+    c.send({ type: "start-session", cwd: projectDir });
+    await waitFor(() => new Set(c.of("session").map((e) => e.session.id)).size === 2);
+    for (const ad of a.adapters) ad.closeDelayMs = 300;
+
+    const t0 = Date.now();
+    await a.h.stop();
+    servers.splice(servers.indexOf(a.h), 1);
+    const elapsed = Date.now() - t0;
+
+    const deadlines = a.adapters.map((ad) => ad.closeOpts[0]?.deadline);
+    expect(deadlines[0]).toBeTypeOf("number");
+    expect(deadlines[1]).toBe(deadlines[0]);
+    expect(deadlines[0]! - t0).toBeGreaterThan(1500);
+    expect(deadlines[0]! - t0).toBeLessThanOrEqual(2100);
+    // ينتظر الإغلاق (300 مللي ثانية) لكن بالتوازي: مو 600
+    expect(elapsed).toBeGreaterThanOrEqual(280);
+    expect(elapsed).toBeLessThan(580);
+  });
+});
+
 describe("المرفقات", () => {
   it("تنحفظ في مجلد الجلسة داخل مجلد البيانات، وتنحذف مع حذف الجلسة", async () => {
     const store = new SessionStore(path.join(dataDir, "sessions"));

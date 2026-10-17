@@ -12,7 +12,7 @@ import {
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { loadProjectInstructions } from "./instructions.js";
-import type { EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
 
@@ -66,6 +66,21 @@ const sumUsage = (a: Usage, b: Usage): Usage => ({
   costUsd: a.costUsd + b.costUsd,
 });
 
+/** مهلة خروج عملية Claude لحالها بعد الإغلاق قبل ما نقتل شجرتها */
+export const CLOSE_GRACE_MS = 2000;
+
+/** ينتظر خروج العملية حتى الموعد (Date.now())؛ لو ما خرجت يقتل شجرتها وينتظر القتل. يرجع true لو خرجت بهدوء */
+async function waitOrKill(exited: Promise<void>, until: number, pid: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const quiet = await Promise.race([
+    exited.then(() => true),
+    new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, until - Date.now())))),
+  ]);
+  clearTimeout(timer);
+  if (!quiet) await killProcessTree(pid);
+  return quiet;
+}
+
 /** محوّل Claude Code عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
   readonly id = "claude-code" as const;
@@ -74,6 +89,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private q: Query | null = null;
   /** عملية Claude الجانبية الشغّالة؛ نقتل شجرتها كاملة (أدوات Bash وخوادم MCP أبناؤها) عند الإغلاق */
   private pid: number | undefined;
+  /** ينحل لما تخرج عملية Claude الحالية (بأي طريقة) */
+  private exited: Promise<void> | undefined;
   private options!: EngineStartOptions;
   private host!: EngineHost;
   /** الجلسة اللي نستأنفها في التشغيل القادم؛ تتحدث بآخر session_id حتى لو طاحت العملية نكمل بنفس الذاكرة */
@@ -139,16 +156,25 @@ export class ClaudeAdapter implements EngineAdapter {
     await this.q?.interrupt();
   }
 
-  close() {
+  /**
+   * إغلاق هادئ ثم قتل: نوقف المدخل (EOF) ونقفل الـ query بالطريقة العادية، وننتظر لين تخرج العملية لحالها
+   * (حتى CLOSE_GRACE_MS، أو opts.deadline لو أقرب: إطفاء الخادم يعطي كل الجلسات مهلة مشتركة وحدة).
+   * لو ما خرجت نقتل شجرتها كاملة (أدوات Bash وخوادم MCP أبناؤها؛ q.close() لحاله يقتل الأولى فقط).
+   * الوعد ينتهي بعد خروج العملية أو قتلها؛ لا يُرفض أبداً.
+   */
+  close(opts: CloseOptions = {}): Promise<void> {
     this.prompts.close();
     this.q?.close();
-    // q.close() يقتل العملية الأولى فقط (على ويندوز SIGTERM بدون /T)؛ الأبناء كانوا يبقون يتامى ماسكين المنافذ والمجلد
     const pid = this.pid;
+    const exited = this.exited;
     this.pid = undefined;
-    if (pid) {
-      void killProcessTree(pid);
-      this.log.info("أُنهيت عملية Claude وأبناؤها", { data: { pid } });
-    }
+    this.exited = undefined;
+    if (!pid || !exited) return Promise.resolve();
+    const until = Math.min(opts.deadline ?? Infinity, Date.now() + CLOSE_GRACE_MS);
+    return waitOrKill(exited, until, pid).then((quiet) => {
+      if (quiet) this.log.info("خرجت عملية Claude بهدوء", { data: { pid } });
+      else this.log.info("ما خرجت عملية Claude خلال المهلة؛ أُنهيت هي وأبناؤها", { data: { pid, graceMs: CLOSE_GRACE_MS } });
+    });
   }
 
   /**
@@ -165,13 +191,17 @@ export class ClaudeAdapter implements EngineAdapter {
       detached: process.platform !== "win32",
     });
     this.pid = child.pid;
+    this.exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
     trackProcess(child, o.command);
     // التشغيل الافتراضي في SDK هو اللي كان يوصّل stderr لخيار stderr؛ مع التشغيل المخصص نوصّله بأنفسنا (وبدونه يمتلئ الأنبوب)
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (d: string) => this.log.stderr(d, undefined, stderrLevel));
     // انتهت العملية: نقتل أي أبناء بقوا (خارج ويندوز مجموعتها تبقى ما دام فيها أحد حي)
     child.once("exit", () => {
-      if (this.pid === child.pid) this.pid = undefined;
+      if (this.pid === child.pid) {
+        this.pid = undefined;
+        this.exited = undefined;
+      }
       if (child.pid && process.platform !== "win32") void killProcessTree(child.pid);
     });
     return child;
