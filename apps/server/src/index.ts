@@ -1,5 +1,6 @@
 import { defaultTokenFile } from "./auth.js";
 import { getLogger, scope } from "./log.js";
+import { cleanupStaleProcesses, killTrackedProcesses, once } from "./procs.js";
 import { startServer } from "./server.js";
 
 // أول شي: نُنشئ المسجّل (يحذف السجلات القديمة) ونعرّف المستخدم بمكان ملف السجل
@@ -16,19 +17,29 @@ process.on("uncaughtException", (err) => log.error("خطأ غير متوقع (un
 process.on("unhandledRejection", (err) => log.error("وعد مرفوض بدون معالجة (unhandledRejection)", { err }));
 
 try {
+  // عمليات (Claude/Codex/تثبيت) بقيت شغّالة من تشغيل سابق مات بدون تنظيف: نقتلها قبل ما نفتح المنفذ
+  await cleanupStaleProcesses().catch((err) => log.warn("تعذّر تنظيف عمليات التشغيل السابق", { err }));
   // في التشغيل المستقل (pnpm dev) نكتب الرمز في ملف خاص بالمستخدم لتقرأه واجهة Vite؛ ما نطبع الرمز نفسه
   const tokenFile = defaultTokenFile();
   const server = await startServer({ port: PORT, host: HOST, tokenFile });
   console.log(`Kecode: رمز الاتصال محفوظ في ${tokenFile}`);
 
+  // الإغلاق مرة وحدة مهما تكررت الإشارات: نوقف الخادم (يقفل الجلسات)، ثم نقتل أي عملية محرّك بقيت وننتظر taskkill
+  const stopAll = once(async () => {
+    await server.stop().catch((err) => log.error("تعذّر إيقاف الخادم بشكل منظّم", { err }));
+    await killTrackedProcesses().catch((err) => log.error("تعذّر قتل عمليات المحرّكات", { err }));
+  });
   const shutdown = (signal: string) => {
     log.info("وصلت إشارة إيقاف", { data: { signal } });
-    // لو علق الإغلاق (اتصال ما انقطع) ننهي العملية بعد ثانية
-    setTimeout(() => process.exit(0), 1000).unref();
-    void server.stop().then(() => process.exit(0));
+    // لو علق الإغلاق (اتصال ما انقطع) ننهي العملية بعد 5 ثواني؛ مهلة أطول من قبل لأن taskkill يحتاج وقتاً
+    // (وما يفوت شي: process 'exit' يقتل المتبقي بشكل متزامن)
+    setTimeout(() => process.exit(0), 5000).unref();
+    void stopAll().then(() => process.exit(0));
   };
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  // SIGHUP: إغلاق نافذة الطرفية؛ SIGBREAK: Ctrl+Break وإغلاق النافذة على ويندوز.
+  // tsx watch على غير ويندوز يرسل SIGTERM عند إعادة التشغيل؛ على ويندوز يقتل العملية قتلاً مباشراً
+  // فما نقدر نلتقطه، والتنظيف يصير في التشغيل التالي من سجل العمليات (cleanupStaleProcesses)
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] as const) process.on(sig, () => shutdown(sig));
 } catch (err) {
   const code = (err as NodeJS.ErrnoException).code;
   if (code === "EADDRINUSE" || code === "EACCES") {

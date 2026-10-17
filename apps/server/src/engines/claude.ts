@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import {
   query,
@@ -5,8 +6,11 @@ import {
   type Query,
   type SDKMessage,
   type SDKUserMessage,
+  type SpawnedProcess,
+  type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import { stderrLevel } from "../log.js";
+import { killProcessTree, trackProcess } from "../procs.js";
 import { loadProjectInstructions } from "./instructions.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
@@ -68,6 +72,8 @@ export class ClaudeAdapter implements EngineAdapter {
   readonly reportsCost = true;
   private prompts = new PromptQueue();
   private q: Query | null = null;
+  /** عملية Claude الجانبية الشغّالة؛ نقتل شجرتها كاملة (أدوات Bash وخوادم MCP أبناؤها) عند الإغلاق */
+  private pid: number | undefined;
   private options!: EngineStartOptions;
   private host!: EngineHost;
   /** الجلسة اللي نستأنفها في التشغيل القادم؛ تتحدث بآخر session_id حتى لو طاحت العملية نكمل بنفس الذاكرة */
@@ -136,7 +142,40 @@ export class ClaudeAdapter implements EngineAdapter {
   close() {
     this.prompts.close();
     this.q?.close();
+    // q.close() يقتل العملية الأولى فقط (على ويندوز SIGTERM بدون /T)؛ الأبناء كانوا يبقون يتامى ماسكين المنافذ والمجلد
+    const pid = this.pid;
+    this.pid = undefined;
+    if (pid) {
+      void killProcessTree(pid);
+      this.log.info("أُنهيت عملية Claude وأبناؤها", { data: { pid } });
+    }
   }
+
+  /**
+   * نشغّل العملية بأنفسنا (بدل التشغيل الافتراضي في SDK) حتى نعرف معرّفها: نسجّله ونقتل شجرتها عند الإغلاق.
+   * نفس خيارات التشغيل الافتراضي، مع detached خارج ويندوز عشان تصير قائد مجموعة تُقتل كلها بـ kill(-pid)
+   */
+  private spawnClaude = (o: SpawnOptions): SpawnedProcess => {
+    const child = spawn(o.command, o.args, {
+      cwd: o.cwd,
+      env: o.env,
+      signal: o.signal,
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      detached: process.platform !== "win32",
+    });
+    this.pid = child.pid;
+    trackProcess(child, o.command);
+    // التشغيل الافتراضي في SDK هو اللي كان يوصّل stderr لخيار stderr؛ مع التشغيل المخصص نوصّله بأنفسنا (وبدونه يمتلئ الأنبوب)
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (d: string) => this.log.stderr(d, undefined, stderrLevel));
+    // انتهت العملية: نقتل أي أبناء بقوا (خارج ويندوز مجموعتها تبقى ما دام فيها أحد حي)
+    child.once("exit", () => {
+      if (this.pid === child.pid) this.pid = undefined;
+      if (child.pid && process.platform !== "win32") void killProcessTree(child.pid);
+    });
+    return child;
+  };
 
   /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل، والقرار دائماً من المستخدم عبر Session */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
@@ -161,6 +200,7 @@ export class ClaudeAdapter implements EngineAdapter {
         additionalDirectories: [this.options.uploadsDir],
         permissionMode: "default",
         canUseTool: this.canUseTool,
+        spawnClaudeCodeProcess: this.spawnClaude,
         // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
         // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
         settingSources: ["user"],
