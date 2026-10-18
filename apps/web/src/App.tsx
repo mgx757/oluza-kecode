@@ -7,8 +7,7 @@ import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
-import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } from "./icons";
-import { costLabel, usdFull } from "./cost";
+import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel } from "./icons";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
@@ -62,10 +61,14 @@ export function App() {
   const active = activeId ? list.find((s) => s.id === activeId) : undefined;
   useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
 
-  // نفتح أحدث جلسة تلقائياً عند إنشائها (وعند الاتصال: آخر جلسة انشأت)
+  // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
+  const startedAt = useRef(0);
   useEffect(() => {
-    if (total > count.current) setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
+    if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
+      startedAt.current = 0;
+      setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
+    }
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -117,7 +120,7 @@ export function App() {
     setDeleteFor(s);
   }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** أي سلة (الشريط العلوي أو القائمة الجانبية) = حذف الجلسة، بعد نافذة تأكيد */
+  /** «حذف» من قائمة الجلسة في القائمة الجانبية = حذف الجلسة، بعد نافذة تأكيد */
   const requestDelete = (s: SessionInfo) => {
     setDeleteCount(undefined);
     setDeleteFor(s);
@@ -176,7 +179,6 @@ export function App() {
             onClearResult={server.clearResult}
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(projectDir(active), engine)}
-            onDelete={() => requestDelete(active)}
             sessions={list}
             commands={server.commands[active.id]}
             fetchCommands={server.fetchCommands}
@@ -214,6 +216,7 @@ export function App() {
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
+            startedAt.current = Date.now();
             send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) });
             setStarting(null);
           }}
@@ -322,8 +325,6 @@ export function SessionView(props: {
   onClearResult?: () => void;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
-  /** سلة الشريط العلوي: حذف الجلسة (نافذة التأكيد عند المستدعي) */
-  onDelete: () => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
   sessions: SessionInfo[];
   /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
@@ -410,10 +411,9 @@ export function SessionView(props: {
             <h1>{props.title}</h1>
           </nav>
           <div className="badges">
-            <span className="pill engine" title={supportsModels ? "النموذج للرسائل الجاية" : undefined}>
+            <span className="pill engine">
               <i aria-hidden="true" />
               {engineName(session.engine)}
-              {supportsModels && <span className="pill-model"> · {modelLabel(session.model, props.models)}</span>}
             </span>
             {session.restored && (
               <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
@@ -437,17 +437,19 @@ export function SessionView(props: {
 
         {/* يسار: الاستهلاك ثم الإجراءات */}
         <div className="topbar-end">
-          <UsageBar usage={session.usage} engine={session.engine} />
-          <span className="vsep" aria-hidden="true" />
+          {supportsModels && (
+            <span className="pill model" title="النموذج للرسائل الجاية">
+              {modelLabel(session.model, props.models)}
+            </span>
+          )}
+          <UsageBar usage={session.usage} />
+          {worktree && <span className="vsep" aria-hidden="true" />}
           <div className="topbar-actions">
             {worktree && (
               <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
                 <IconPanel size={18} />
               </button>
             )}
-            <button type="button" className="icon-btn" aria-label="حذف الجلسة" disabled={!!workspaceOp} title={workspaceOp ?? "حذف الجلسة"} onClick={props.onDelete}>
-              <IconTrash size={18} />
-            </button>
             {worktree && (
               <button
                 type="button"
@@ -513,9 +515,7 @@ export function SessionView(props: {
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
-                  <strong>الجلسة جاهزة</strong>
-                  <p>اكتب طلبك في المربع تحت، مثلاً: «اشرح لي هيكل هذا المشروع» أو «أضف اختبار للدالة X».</p>
-                  <p>أي تعديل على الملفات أو أمر في الطرفية بيوقف وينتظر موافقتك.</p>
+                  <strong>من أين نبدأ الآن؟</strong>
                 </div>
               )}
               <ActionLock.Provider value={lock}>
@@ -569,16 +569,11 @@ export function SessionView(props: {
   );
 }
 
-/** مربع الاستهلاك: التكلفة │ ↑ مدخلات ↓ مخرجات (التسميات لقارئ الشاشة فقط) */
-export function UsageBar({ usage, engine = "claude-code" }: { usage: UsageTotals; engine?: Engine }) {
+/** مربع الاستهلاك: ↑ مدخلات ↓ مخرجات (التسميات لقارئ الشاشة فقط). التكلفة تبقى في الحالة وتظهر في /usage والإعدادات */
+export function UsageBar({ usage }: { usage: UsageTotals }) {
   const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return (
     <dl className="usage" aria-label="استهلاك الجلسة" dir="ltr" title={`من الكاش: ${num(usage.cacheReadTokens)} · مدخلات: ${num(usage.inputTokens)} · مخرجات: ${num(usage.outputTokens)}`}>
-      <div className="usage-cost" title={usdFull(usage.costUsd)}>
-        <dt className="sr-only">التكلفة</dt>
-        <dd>{costLabel(usage.costUsd, engine)}</dd>
-      </div>
-      <span className="vsep short" aria-hidden="true" />
       <div className="usage-tok">
         <dt className="sr-only">مدخلات</dt>
         <span aria-hidden="true">↑</span>

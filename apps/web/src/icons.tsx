@@ -114,6 +114,14 @@ export const IconMerge = icon(
   </>,
   2,
 );
+export const IconMore = icon(
+  <>
+    <circle cx="12" cy="5.5" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="18.5" r="1.4" fill="currentColor" />
+  </>,
+  2,
+);
 export const IconTrash = icon(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 2);
 export const IconCopy = icon(
   <>

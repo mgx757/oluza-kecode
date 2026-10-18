@@ -332,7 +332,7 @@ export function Composer(props: {
       {notice && <div className="composer-notice" role="alert">{notice}</div>}
 
       <div className="composer-bar">
-        <button type="button" className="icon-btn outline" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
+        <button type="button" className="tool-btn icon-only" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
           <IconPaperclip />
         </button>
         <input
@@ -420,10 +420,10 @@ export function Composer(props: {
         )}
 
         {/* الأوامر: / */}
-        <div className="cmd-btn-wrap push" ref={cmdRef}>
+        <div className="cmd-btn-wrap" ref={cmdRef}>
           <button
             type="button"
-            className={`icon-btn outline ${cmdBtn ? "on" : ""}`}
+            className={`tool-btn icon-only ${cmdBtn ? "on" : ""}`}
             aria-label="الأوامر"
             aria-haspopup="listbox"
             aria-expanded={cmdOpen}
