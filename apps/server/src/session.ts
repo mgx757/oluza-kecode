@@ -790,12 +790,14 @@ export class Session {
     if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
     this.setWorkspaceOp("merging");
     try {
+      // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
+      // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
+      await this.releaseWorkspace();
       const r = await mergeWorktree(this.workspace, message);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
       if (!r.merged) return { ok: false, message: r.message };
       // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
       await this.adapter.close();
-      await this.releaseWorkspace();
       const problem = await removeMergedWorktree(this.workspace);
       if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
       const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;

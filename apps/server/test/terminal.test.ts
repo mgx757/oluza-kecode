@@ -316,6 +316,35 @@ describe("الطرفية المدمجة", () => {
     expect(Object.values(env).some((v) => v.includes(h.token))).toBe(false);
   });
 
+  it("حفظ ودمج: الطرفيات تنقفل قبل الـ commit (ما يعدّل أمر فيها ملفات النسخة وسط الدمج)", async () => {
+    const ptys: FakePty[] = [];
+    /** عدد commits النسخة لحظة قتل كل طرفية */
+    const commitsAtKill: number[] = [];
+    let wt = "";
+    const h = await boot((_f, _a, o) => {
+      const p = new FakePty(o);
+      const kill = p.kill.bind(p);
+      p.kill = () => {
+        commitsAtKill.push(Number(sh(wt, "rev-list", "--count", "HEAD")));
+        kill();
+      };
+      ptys.push(p);
+      return p;
+    });
+    const c = await connect(h);
+    const s = await startIn(c, repo, "worktree");
+    wt = s.cwd;
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nchanged\n");
+    const id = await openTerminal(c, s.id);
+    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
+    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
+    expect(c.of("workspace-result")[0].ok).toBe(true);
+    expect(c.of("terminal-exit").some((e) => e.terminalId === id)).toBe(true);
+    // انقتلت والنسخة لسا على commit البداية (قبل commit الدمج)
+    expect(commitsAtKill).toEqual([1]);
+    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
+  }, 20_000);
+
   it("الجلسة المحذوفة ما تنفتح لها طرفية", async () => {
     const h = await boot(() => {
       throw new Error("ما لازم تنفتح");
