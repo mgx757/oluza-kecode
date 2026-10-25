@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
 import {
@@ -14,6 +14,7 @@ import {
   claudeKeyEnv,
   claudeKeySettings,
   isAnthropicUrl,
+  testAnthropicKey,
   type ClaudeLaunch,
   type SecretStore,
   type SettingsSources,
@@ -279,6 +280,44 @@ describe("بيئة عملية Claude والتنقية", () => {
 
   it("claudeKeySettings: إخفاء الأسرار عن أوامر الوكيل في طبقة --settings، فإعدادات المستخدم ما تقدر تلغيه", () => {
     expect(claudeKeySettings().env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+  });
+});
+
+describe("اختبار المفتاح (GET /v1/models)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  /** fetch وهمي يسجّل الطلب ويرد بالرمز المعطى (أو يرمي) */
+  const stub = (reply: number | Error) => {
+    const seen: { url: string; init: RequestInit }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      seen.push({ url, init });
+      if (reply instanceof Error) throw reply;
+      return new Response(null, { status: reply });
+    });
+    return seen;
+  };
+
+  it("ما يتبع إعادة التوجيه (redirect: error)، ويرسل المفتاح لـ api.anthropic.com بس", async () => {
+    const seen = stub(200);
+    expect((await testAnthropicKey(KEY)).result).toBe("valid");
+    expect(seen).toHaveLength(1);
+    expect(new URL(seen[0].url).host).toBe("api.anthropic.com");
+    expect(seen[0].init.redirect).toBe("error");
+    expect((seen[0].init.headers as Record<string, string>)["x-api-key"]).toBe(KEY);
+  });
+
+  it("الرموز: 401/403 غير صالح، وغيرها أو فشل الاتصال (ومنه رفض التوجيه) تعذّر الاتصال؛ والرسالة ما فيها المفتاح", async () => {
+    for (const [reply, result] of [
+      [401, "invalid"],
+      [403, "invalid"],
+      [500, "unreachable"],
+      [302, "unreachable"],
+      [new TypeError("fetch failed: redirect mode is set to error"), "unreachable"],
+    ] as const) {
+      stub(reply);
+      const r = await testAnthropicKey(KEY);
+      expect(r.result).toBe(result);
+      expect(r.message).not.toContain(KEY.slice(7, 30));
+    }
   });
 });
 

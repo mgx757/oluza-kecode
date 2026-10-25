@@ -73,6 +73,8 @@ export const testAnthropicKey: KeyTester = async (key) => {
     const res = await fetch("https://api.anthropic.com/v1/models?limit=1", {
       method: "GET",
       headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      // إعادة التوجيه ترسل x-api-key للعنوان الجديد: نرفضها (fetch يرمي، فتطلع «تعذّر الاتصال»)
+      redirect: "error",
       signal: ctrl.signal,
     });
     if (res.ok) return { result: "valid", message: "المفتاح صالح." };
