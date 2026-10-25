@@ -9,11 +9,11 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import type { EngineCommand } from "@kecode/shared";
+import { engineToolName, terminalOnlyMessage, type EngineCommand } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
-import { planLimits, toEngineCommands, type RawCommand } from "./claude-commands.js";
+import { planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
@@ -148,6 +148,14 @@ export class ClaudeAdapter implements EngineAdapter {
   blocked(): string | null {
     const a = this.auth?.();
     return a?.mode === "apiKey" && !a.key ? NO_KEY_MESSAGE : null;
+  }
+
+  /** أوامر الطرفية (/login و/logout و/config…، ومعها اللي بلّغ عنها init) ما تنرسل كنص: نفس منع الواجهة */
+  rejectInput(text: string): string | null {
+    const m = text.trim().match(/^\/([A-Za-z0-9_:.-]+)(?:\s|$)/);
+    if (!m) return null;
+    const name = m[1].toLowerCase();
+    return TERMINAL_ONLY.includes(name) || this.terminalOnly.some((t) => t.replace(/^\//, "").toLowerCase() === name) ? terminalOnlyMessage(engineToolName(this.id)) : null;
   }
 
   /** طريقة المفتاح: سبب يمنع تشغيل عملية جديدة لأن المفتاح ممكن يروح لغير Anthropic؛ العملية الشغّالة انفحصت قبل تشغيلها */

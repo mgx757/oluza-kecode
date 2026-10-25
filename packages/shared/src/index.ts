@@ -103,6 +103,9 @@ export const engineToolName = (id: string) => {
   return e?.toolLabel ?? e?.label ?? id;
 };
 
+/** رسالة رفض أمر يحتاج طرفية الأداة نفسها (مثل /config و/login)؛ toolName من engineToolName */
+export const terminalOnlyMessage = (toolName: string) => `هذا الأمر يحتاج طرفية ${toolName} نفسها.`;
+
 /** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
 /** أمر أو سكل يقبله محرّك الجلسة (يُرسل له كنص /الاسم) */
 export interface EngineCommand {

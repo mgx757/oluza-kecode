@@ -1,6 +1,8 @@
-import { KECODE_COMMANDS, type EngineCommand, type KecodeCommandName } from "@kecode/shared";
+import { KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName } from "@kecode/shared";
 
 export type { KecodeCommandName };
+// نفس رسالة الخادم (يرفض هذي الأوامر بعد)
+export { terminalOnlyMessage };
 
 /** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص */
 export type CommandGroup = "kecode" | "engine";
@@ -13,9 +15,6 @@ export interface MenuCommand {
   argumentHint?: string;
   aliases?: string[];
 }
-
-/** رسالة الأمر اللي ما هو في قائمة المحرّك (أوامر الطرفية مثل /config و/doctor) */
-export const terminalOnlyMessage = (engineLabel: string) => `هذا الأمر يحتاج طرفية ${engineLabel} نفسها.`;
 
 /** قائمة القائمة المنسدلة: أوامر Kecode أولاً ثم أوامر المحرّك وسكلزه */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {

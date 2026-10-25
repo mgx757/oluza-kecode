@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { terminalOnlyMessage } from "@kecode/shared";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
@@ -38,6 +39,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
 }));
 
 const { ClaudeAdapter } = await import("../src/engines/claude.js");
+const { Session } = await import("../src/session.js");
 
 const raw = (name: string, extra: Partial<RawCommand> = {}): RawCommand => ({ name, description: `وصف ${name}`, argumentHint: "", ...extra });
 
@@ -164,6 +166,32 @@ describe("ClaudeAdapter: الأوامر", () => {
 
     sdk.push!({ type: "system", subtype: "commands_changed", session_id: "s1", commands: [raw("compact"), raw("new-skill"), raw("rename")] });
     await vi.waitFor(() => expect(pushed.at(-1)).toEqual(["compact", "new-skill"]));
+    await a.close();
+  });
+
+  it("الخادم يمنع أوامر الطرفية (/login و/logout و/config…) حتى لو وصلت من غير الواجهة، ونفس رسالة الواجهة", async () => {
+    sdk.queries = 0;
+    const events: { type: string }[] = [];
+    const a = adapter(host());
+    const s = new Session(process.cwd(), (e) => events.push(e), "claude-code", a);
+    for (const cmd of ["/logout", "/LOGIN", "  /config theme", "/doctor"]) {
+      await expect(s.send(cmd)).rejects.toThrow(terminalOnlyMessage("Claude Code"));
+    }
+    // ما انكتبت الرسالة ولا اشتغلت عملية Claude
+    expect(events.some((e) => e.type === "user-text")).toBe(false);
+    expect(sdk.queries).toBe(0);
+    // غير أوامر الطرفية تمر: أوامر عادية، ومسارات مثل /usr/bin، ونص فيه / بالنص
+    for (const ok of ["/compact", "/usr/bin/ls", "شوف /logout في الكود"]) expect(a.rejectInput(ok)).toBeNull();
+    s.close();
+  });
+
+  it("أوامر الطرفية اللي بلّغ عنها init تنمنع بعد في الخادم", async () => {
+    sdk.list = [raw("compact"), raw("rename")];
+    const a = adapter(host());
+    await a.commands();
+    expect(a.rejectInput("/rename x")).toBeNull();
+    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"] });
+    await vi.waitFor(() => expect(a.rejectInput("/rename x")).toBe(terminalOnlyMessage("Claude Code")));
     await a.close();
   });
 

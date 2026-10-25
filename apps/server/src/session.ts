@@ -383,7 +383,7 @@ export class Session {
 
   async send(text: string, attachments: Attachment[] = []) {
     // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
-    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? null;
+    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
     if (blocked) throw new Error(blocked);
     // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
     const problem = (await this.adapter.preflight?.()) ?? null;
