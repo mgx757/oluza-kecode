@@ -26,12 +26,25 @@ export interface SecretStore {
   delete(): void;
 }
 
-/** مخزن كلمات المرور حق النظام عبر @napi-rs/keyring؛ يتحمّل أول مرة نحتاجه حتى ما يطيح الخادم لو ملفه الأصلي ناقص */
-export function systemKeyStore(): SecretStore {
-  let entry: { getPassword(): string | null | undefined; setPassword(v: string): void; deletePassword(): boolean } | null = null;
+/** ما نحتاجه من مدخل @napi-rs/keyring (الواجهة المتزامنة) */
+export interface KeyringEntry {
+  getPassword(): string | null | undefined;
+  setPassword(v: string): void;
+  deletePassword(): boolean;
+}
+export type KeyringLoader = () => { Entry: new (service: string, account: string) => KeyringEntry };
+
+const loadKeyring: KeyringLoader = () => createRequire(import.meta.url)("@napi-rs/keyring") as typeof import("@napi-rs/keyring");
+
+/**
+ * مخزن كلمات المرور حق النظام عبر @napi-rs/keyring؛ يتحمّل أول مرة نحتاجه حتى ما يطيح الخادم لو ملفه الأصلي ناقص.
+ * load يُستبدل في الاختبارات بمكتبة وهمية
+ */
+export function systemKeyStore(load: KeyringLoader = loadKeyring): SecretStore {
+  let entry: KeyringEntry | null = null;
   const open = () => {
     if (entry) return entry;
-    const { Entry } = createRequire(import.meta.url)("@napi-rs/keyring") as typeof import("@napi-rs/keyring");
+    const { Entry } = load();
     entry = new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT);
     return entry;
   };
@@ -50,7 +63,7 @@ export function systemKeyStore(): SecretStore {
 }
 
 /** المخزن الافتراضي لما ما ينمرّر مخزن؛ الاختبارات تبدّله بمخزن في الذاكرة حتى ما تلمس مخزن كلمات المرور الحقيقي */
-let defaultStore: () => SecretStore = systemKeyStore;
+let defaultStore: () => SecretStore = () => systemKeyStore();
 export function setDefaultKeyStore(make: () => SecretStore) {
   defaultStore = make;
 }

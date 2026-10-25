@@ -15,6 +15,10 @@ import {
   claudeKeySettings,
   isAnthropicUrl,
   testAnthropicKey,
+  KEYRING_ACCOUNT,
+  KEYRING_SERVICE,
+  systemKeyStore,
+  type KeyringLoader,
   type ClaudeLaunch,
   type SecretStore,
   type SettingsSources,
@@ -280,6 +284,91 @@ describe("بيئة عملية Claude والتنقية", () => {
 
   it("claudeKeySettings: إخفاء الأسرار عن أوامر الوكيل في طبقة --settings، فإعدادات المستخدم ما تقدر تلغيه", () => {
     expect(claudeKeySettings().env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+  });
+});
+
+describe("قراءة مخزن كلمات المرور", () => {
+  const authWith = (store: SecretStore) => new ClaudeAuth({ store, file: path.join(dataDir, `store-${Math.random()}.json`) });
+
+  it("مفتاح محفوظ بصيغة صحيحة: محفوظ وآخر 4 أحرف بس، والطريقة تشوفه", () => {
+    const store = new MemoryStore();
+    store.value = KEY;
+    const a = authWith(store);
+    expect(a.info()).toEqual({ mode: "claudeLogin", keySaved: true, keyHint: KEY.slice(-4) });
+    expect(JSON.stringify(a.info())).not.toContain(KEY.slice(0, 20));
+    a.setMode("apiKey");
+    expect(a.launch()).toEqual({ mode: "apiKey", key: KEY });
+  });
+
+  it("قيمة تالفة في المخزن (مو بصيغة sk-ant-): تنتجاهل كأنها ما فيه مفتاح", () => {
+    const store = new MemoryStore();
+    store.value = "not a key";
+    const a = authWith(store);
+    a.setMode("apiKey");
+    expect(a.info().keySaved).toBe(false);
+    expect(a.launch()).toEqual({ mode: "apiKey", key: null });
+  });
+
+  it("المخزن ما يشتغل (قراءة أو حفظ أو حذف): سبب عربي، والخادم ما يطيح، والمفتاح ما يطلع في الرسالة", () => {
+    const broken: SecretStore = {
+      get: () => {
+        throw new Error("Secret Service not available");
+      },
+      set: () => {
+        throw new Error("access denied");
+      },
+      delete: () => {
+        throw new Error("access denied");
+      },
+    };
+    const a = authWith(broken);
+    expect(a.info().keySaved).toBe(false);
+    expect(a.info().storeError).toMatch(/تعذّر الوصول لمخزن كلمات المرور.*Secret Service/);
+    expect(() => a.saveKey(KEY)).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
+    try {
+      a.saveKey(KEY);
+    } catch (err) {
+      expect((err as Error).message).not.toContain(KEY.slice(7, 30));
+    }
+    expect(a.info().keySaved).toBe(false);
+    expect(() => a.deleteKey()).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
+  });
+
+  it("systemKeyStore: مدخل Kecode/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {
+    const made: string[] = [];
+    let value: string | null = null;
+    let deleteError: Error | null = null;
+    const load: KeyringLoader = () => ({
+      Entry: class {
+        constructor(service: string, account: string) {
+          made.push(`${service}/${account}`);
+        }
+        getPassword() {
+          return value;
+        }
+        setPassword(v: string) {
+          value = v;
+        }
+        deletePassword() {
+          if (deleteError) throw deleteError;
+          value = null;
+          return true;
+        }
+      },
+    });
+    const s = systemKeyStore(load);
+    // ما تتحمّل المكتبة قبل أول استخدام
+    expect(made).toEqual([]);
+    expect(s.get()).toBeNull();
+    s.set(KEY);
+    expect(s.get()).toBe(KEY);
+    expect(made).toEqual([`${KEYRING_SERVICE}/${KEYRING_ACCOUNT}`]);
+    s.delete();
+    expect(s.get()).toBeNull();
+    deleteError = new Error("No matching entry found in secure storage");
+    expect(() => s.delete()).not.toThrow();
+    deleteError = new Error("Platform secure storage failure");
+    expect(() => s.delete()).toThrow("Platform secure storage failure");
   });
 });
 
