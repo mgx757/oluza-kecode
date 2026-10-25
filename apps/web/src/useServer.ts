@@ -87,6 +87,19 @@ function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
 }
 
+/** يظهر لما ينقطع الاتصال وفيه حذف ما وصل تأكيده */
+export const DELETE_UNCONFIRMED_MESSAGE = "انقطع الاتصال قبل ما يأكّد الخادم حذف الجلسة، فرجّعناها للقائمة. لو بقت بعد ما يرجع الاتصال، احذفها مرة ثانية.";
+
+/**
+ * بعد إعادة الاتصال (sync): الجلسات اللي طلبنا حذفها وما وصل تأكيدها. اللي غابت عن الخادم انحذفت فعلاً
+ * (ننساها بدل ما تنعرض «ضاعت»)، واللي رجعت ما انحذفت وتبقى في القائمة.
+ */
+export function settleDeletes(unconfirmed: Record<string, true>, sessionIds: readonly string[]): { deleted: string[]; kept: string[] } {
+  const alive = new Set(sessionIds);
+  const ids = Object.keys(unconfirmed);
+  return { deleted: ids.filter((id) => !alive.has(id)), kept: ids.filter((id) => alive.has(id)) };
+}
+
 function without<T>(rec: Record<string, T>, id: string): Record<string, T> {
   const { [id]: _gone, ...rest } = rec;
   return rest;
@@ -226,6 +239,8 @@ export function useServer() {
   lostRef.current = state.lost;
   const deletingRef = useRef(deleting);
   deletingRef.current = deleting;
+  /** حذف طلبناه وانقطع الاتصال قبل تأكيده: نحسمه بأول sync بعد الرجوع */
+  const unconfirmedDeletes = useRef<Record<string, true>>({});
   /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
   const requested = useRef(new Set<string>());
   /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
@@ -259,6 +274,12 @@ export function useServer() {
         setConnected(false);
         setClientLogSink(null);
         prompts.current.disconnected();
+        // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
+        if (Object.keys(deletingRef.current).length) {
+          unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
+          setDeleting({});
+          setLastError(DELETE_UNCONFIRMED_MESSAGE);
+        }
         if (!stopped) retry = setTimeout(connect, 1500);
       };
       ws.onmessage = (m) => {
@@ -299,6 +320,12 @@ export function useServer() {
         if (event.type === "sync") {
           requested.current.clear();
           if (event.username) setUsername(event.username);
+          const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
+          unconfirmedDeletes.current = {};
+          dispatch({ type: "event", event });
+          // انحذفت فعلاً قبل الانقطاع: تختفي بدون «ضاعت بإعادة تشغيل الخادم»
+          for (const sessionId of deleted) dispatch({ type: "forget", sessionId });
+          return;
         }
         dispatch({ type: "event", event });
       };

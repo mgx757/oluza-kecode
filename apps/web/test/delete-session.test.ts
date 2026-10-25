@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, type ChangedFile, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { groupProjects } from "../src/sidebarModel";
-import { emptyState, reducer } from "../src/useServer";
+import { DELETE_UNCONFIRMED_MESSAGE, emptyState, reducer, settleDeletes } from "../src/useServer";
 import { DeleteSessionDialog } from "../src/Workspace";
 
 const session = (id: string, originalDir: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({
@@ -79,5 +79,29 @@ describe("بعد حذف الجلسة", () => {
 
     state = apply(state, { type: "session-deleted", sessionId: "b" });
     expect(groupProjects(Object.values(state.sessions)).map((p) => p.name)).toEqual(["site"]);
+  });
+});
+
+describe("حذف الجلسة مع انقطاع الاتصال", () => {
+  it("settleDeletes: اللي غابت عن الخادم انحذفت، واللي رجعت باقية", () => {
+    expect(settleDeletes({ a: true, b: true }, ["b", "c"])).toEqual({ deleted: ["a"], kept: ["b"] });
+    expect(settleDeletes({}, ["a"])).toEqual({ deleted: [], kept: [] });
+  });
+
+  it("الجلسة اللي انحذفت فعلاً قبل الانقطاع تختفي بعد sync بدون علامة «ضاعت»، والباقية ترجع عادي", () => {
+    let state = emptyState();
+    for (const id of ["a", "b"]) state = reducer(state, { type: "event", event: { type: "session", session: session(id, "D:\\p") } });
+    // نفس ترتيب useServer: sync ثم forget للي انحذفت
+    const sync: ServerEvent = { type: "sync", sessionIds: ["b"] };
+    const { deleted } = settleDeletes({ a: true, b: true }, sync.sessionIds);
+    state = reducer(state, { type: "event", event: sync });
+    for (const sessionId of deleted) state = reducer(state, { type: "forget", sessionId });
+    expect(Object.keys(state.sessions)).toEqual(["b"]);
+    expect(state.lost.a).toBeUndefined();
+    expect(state.lost.b).toBeUndefined();
+  });
+
+  it("رسالة واضحة إن الحذف ما تأكد", () => {
+    expect(DELETE_UNCONFIRMED_MESSAGE).toContain("قبل ما يأكّد الخادم");
   });
 });
