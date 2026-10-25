@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { ENGINES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -105,7 +105,7 @@ export function App() {
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
       const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
       const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
-      setLocalError(`${label} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      setLocalError(`${engineToolName(engine)} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       return;
     }
     if (info?.requiresReady && st?.state !== "ready") {

@@ -79,6 +79,8 @@ export type Engine = "claude-code" | "codex" | "cursor";
 export interface EngineInfo {
   id: Engine;
   label: string;
+  /** اسم الأداة نفسها لو يختلف عن label: يظهر بس في رسائل تثبيتها وتسجيل الدخول فيها (والأوامر اللي تحتاج طرفيتها) */
+  toolLabel?: string;
   /** له محوّل في الخادم */
   available: boolean;
   /** يبلّغ عن التكلفة بالدولار؛ غيره يعمل باشتراك المستخدم فتظهر التكلفة "ضمن اشتراكك" */
@@ -90,10 +92,16 @@ export interface EngineInfo {
 }
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true, models: true },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
+
+/** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */
+export const engineToolName = (id: string) => {
+  const e = ENGINES.find((x) => x.id === id);
+  return e?.toolLabel ?? e?.label ?? id;
+};
 
 /** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
 /** أمر أو سكل يقبله محرّك الجلسة (يُرسل له كنص /الاسم) */
@@ -147,7 +155,7 @@ export const DEFAULT_MODEL = "default";
 
 /** قبل ما يشتغل المحرّك أول مرة ما نعرف قائمته، فنعرض هذي */
 export const FALLBACK_MODELS: ModelChoice[] = [
-  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude Code" },
+  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude" },
   { value: "sonnet", label: "Sonnet" },
   { value: "opus", label: "Opus" },
   { value: "haiku", label: "Haiku" },

@@ -29,7 +29,7 @@ export function Welcome(props: {
           <h1>
             أهلاً بك في <bdi className="brand-name">Kecode</bdi>
           </h1>
-          <p>شغّل Claude Code وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
+          <p>شغّل Claude وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
           <button type="button" className="btn primary large" disabled={!props.connected} onClick={props.onNewSession}>
             <IconPlus size={18} />
             جلسة جديدة

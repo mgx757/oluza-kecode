@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
@@ -222,7 +222,7 @@ export function Composer(props: {
         setNotice(null);
         return runKecode(route.name);
       }
-      if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineLabel));
+      if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
       let attachments: Attachment[];
       try {
         attachments = await Promise.all(

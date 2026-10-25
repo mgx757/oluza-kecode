@@ -91,7 +91,7 @@ const LOGIN_SOURCE = "none";
 
 export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
 
-export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude Code). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في ~/.claude/settings.json). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
 
 /** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
