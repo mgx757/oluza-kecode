@@ -65,6 +65,8 @@ const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(to
 /** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
 export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
 const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.";
+/** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
+export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
 const DELETE_FAILED_MESSAGE = "تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.";
 
 /** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
@@ -253,7 +255,8 @@ export class Session {
   /** الجلسة ما تقبل رسائل: نسختها انتهت أو انحذفت من برا */
   private get unusable(): string | null {
     if (this.workspace.missing) return WORKSPACE_MISSING_MESSAGE;
-    if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_ENDED_MESSAGE;
+    if (this.workspace.mode === "worktree" && this.workspace.state === "merged") return WORKSPACE_ENDED_MESSAGE;
+    if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_GONE_MESSAGE;
     return null;
   }
 

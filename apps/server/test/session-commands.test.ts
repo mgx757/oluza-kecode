@@ -9,7 +9,7 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
-import { Session } from "../src/session.js";
+import { Session, WORKSPACE_GONE_MESSAGE } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
@@ -293,6 +293,14 @@ describe("/clear (clear-session)", () => {
     expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
     expect(existsSync(s.workspace.worktreePath!)).toBe(false);
   }, 20_000);
+
+  it("جلسة قديمة بحالة discarded («حذف النسخة» القديم): رسالة صحيحة بدل «حُفظت ودُمجت»", async () => {
+    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "kecode/gone", state: "discarded" as unknown as "active" };
+    const s = new Session(repo, () => {}, "claude-code", new FakeAdapter(), { workspace });
+    sessions.push(s);
+    await expect(s.send("مرحبا")).rejects.toThrow(WORKSPACE_GONE_MESSAGE);
+    await expect(s.send("مرحبا")).rejects.not.toThrow("دُمجت");
+  });
 
   it("نسخة انتهت (اندمجت): ما يمدي /clear عليها", async () => {
     const { h } = await boot();

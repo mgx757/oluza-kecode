@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, type ChangedFile, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { unusableReason } from "../src/sessionUi";
 import { groupProjects } from "../src/sidebarModel";
 import { DELETE_UNCONFIRMED_MESSAGE, emptyState, reducer, settleDeletes } from "../src/useServer";
 import { DeleteSessionDialog } from "../src/Workspace";
@@ -79,6 +80,17 @@ describe("بعد حذف الجلسة", () => {
 
     state = apply(state, { type: "session-deleted", sessionId: "b" });
     expect(groupProjects(Object.values(state.sessions)).map((p) => p.name)).toEqual(["site"]);
+  });
+});
+
+describe("سبب تعطّل الجلسة", () => {
+  it("اندمجت: «حُفظت ودُمجت»؛ حالة قديمة ثانية (discarded): انتهت نسختها بدون ذكر الدمج؛ النشطة: ما فيه سبب", () => {
+    const ws = (state: string) => session("a", "D:\\p", { workspace: { ...session("a", "D:\\p").workspace, state: state as "active" } });
+    expect(unusableReason(ws("merged"))).toContain("دُمجت");
+    const gone = unusableReason(ws("discarded"))!;
+    expect(gone).toContain("انتهت نسخة هذه الجلسة");
+    expect(gone).not.toContain("دُمجت");
+    expect(unusableReason(ws("active"))).toBeNull();
   });
 });
 
