@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconMore, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, LogoTile } from "./icons";
+import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconMore, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
 import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
 
@@ -195,7 +195,7 @@ export function Sidebar(props: {
   const about = aboutOpen && (
     <div ref={aboutRef} role="dialog" aria-label="حول Kecode" className={`about-card ${collapsed ? "rail" : ""}`}>
       <div className="row">
-        <LogoTile size={40} />
+        <KecodeIcon size={56} />
         <div className="about-title">
           <strong className="brand-name">Kecode</strong>
           <span className="mono muted" dir="ltr">
@@ -224,7 +224,7 @@ export function Sidebar(props: {
     return (
       <aside aria-label="القائمة الجانبية (مطوية)" className="sidebar rail">
         <span title={props.connected ? "متصل بالخادم" : "غير متصل"} className={`rail-logo ${props.connected ? "on" : "off"}`}>
-          <LogoTile size={36} label="Kecode" />
+          <KecodeMark size={28} label="Kecode" />
         </span>
         <button type="button" className="icon-btn" aria-label="فتح القائمة الجانبية" aria-expanded="false" onClick={() => setCollapsed(false)}>
           <IconSidebarExpand size={20} />
@@ -259,7 +259,7 @@ export function Sidebar(props: {
     <aside aria-label="القائمة الجانبية" className="sidebar">
       {/* 1 · الهوية */}
       <div className="sb-identity">
-        <LogoTile size={36} />
+        <KecodeMark size={28} />
         <div className="brand" dir="ltr">
           <span className="brand-name">Kecode</span>
           <span className="brand-by">by Oluza</span>

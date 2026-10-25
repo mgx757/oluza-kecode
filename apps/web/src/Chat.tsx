@@ -780,7 +780,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
-            <KecodeMark size={20} />
+            <KecodeMark size={16} />
           </span>
           <span>{label} يعمل…</span>
         </div>
