@@ -263,9 +263,9 @@ describe("تسجيل دخول Claude Code (claudeLogin)", () => {
   });
 
   it("applyClaudeAuth: المفتاح يحدد الجاهزية في طريقة المفتاح، والفحص الأصلي في طريقة الدخول", () => {
-    const withKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, keySaved: true }) };
-    const noKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, keySaved: false }) };
-    const login = { effectiveMode: () => "claudeLogin" as const, info: () => ({ mode: "claudeLogin" as const, keySaved: false }) };
+    const withKey = { info: () => ({ mode: "apiKey" as const, keySaved: true }) };
+    const noKey = { info: () => ({ mode: "apiKey" as const, keySaved: false }) };
+    const login = { info: () => ({ mode: "claudeLogin" as const, keySaved: false }) };
     const notInstalled: EngineStatus[] = [{ engine: "claude-code", state: "not-installed" }];
     expect(applyClaudeAuth(notInstalled, withKey)[0]).toEqual({ engine: "claude-code", state: "ready", auth: "apiKey" });
     expect(applyClaudeAuth(notInstalled, noKey)[0].state).toBe("needs-api-key");

@@ -131,6 +131,16 @@ describe("client-log", () => {
     await waitFor(() => logs().records.some((r) => r.msg === "رسالة JSON غير صالحة"));
     expect(ws.readyState).toBe(WebSocket.OPEN);
   });
+
+  it("JSON سليم بس مو أمر (null ورقم ونص وبدون type): تحذير بس، بدون خطأ غير معالج", async () => {
+    const h = await start();
+    const ws = connect(h.port, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
+    await outcome(ws);
+    for (const raw of ["null", "5", '"x"', "{}", '{"type":7}']) ws.send(raw);
+    await waitFor(() => logs().records.filter((r) => r.msg === "رسالة بدون أمر؛ تجاهلناها").length === 5);
+    expect(logs().records.some((r) => r.level === "error")).toBe(false);
+    expect(ws.readyState).toBe(WebSocket.OPEN);
+  });
 });
 
 describe("createRateLimiter", () => {

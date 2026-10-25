@@ -59,12 +59,12 @@ const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخ�
  * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
  * دخولها ما يهمّون، والجاهزية = المفتاح محفوظ. بتسجيل الدخول: نفس الفحص الحالي للأداة.
  */
-export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth, "effectiveMode" | "info">): EngineStatus[] {
-  const mode = auth.effectiveMode();
+export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth, "info">): EngineStatus[] {
+  const { mode, keySaved } = auth.info();
   return statuses.map((s) => {
     if (s.engine !== "claude-code") return s;
     if (mode === "claudeLogin") return { ...s, auth: mode };
-    return auth.info().keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
+    return keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
   });
 }
 
@@ -249,13 +249,18 @@ export async function startServer({
         wsLog.warn("رسالة JSON غير صالحة", { data: { conn, bytes: (raw as Buffer).length } });
         return;
       }
+      // JSON سليم بس مو أمر (null أو رقم أو نص أو بدون type): ما له معالج، فنتجاهله بتحذير بدل ما يرمي داخل المستمع
+      if (!cmd || typeof cmd !== "object" || typeof (cmd as { type?: unknown }).type !== "string") {
+        wsLog.warn("رسالة بدون أمر؛ تجاهلناها", { data: { conn, bytes: (raw as Buffer).length } });
+        return;
+      }
       if (cmd.type === "client-log") {
         if (uiLimit.allow()) writeClientLog(cmd);
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
-      if (typeof cmd?.type === "string" && cmd.type.startsWith("terminal-")) {
+      if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
         handleTerminal(t).catch((err) => {
@@ -381,7 +386,7 @@ export async function startServer({
       if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
       // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
-      if (engine === "claude-code" && auth.effectiveMode() === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
+      if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
       if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);

@@ -147,11 +147,6 @@ export class ClaudeAuth {
     }
   }
 
-  /** الطريقة المختارة */
-  effectiveMode(): ClaudeAuthMode {
-    return this.mode;
-  }
-
   info(): ClaudeAuthInfo {
     return {
       mode: this.mode,

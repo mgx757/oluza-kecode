@@ -199,10 +199,6 @@ export class TerminalManager {
     return t;
   }
 
-  sessionOf(id: string): string | undefined {
-    return this.terminals.get(id)?.sessionId;
-  }
-
   input(id: string, data: string) {
     this.get(id).pty.write(data);
   }
