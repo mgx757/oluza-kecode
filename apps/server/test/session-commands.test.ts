@@ -266,6 +266,34 @@ describe("/clear (clear-session)", () => {
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
   }, 20_000);
 
+  it("/clear أثناء حفظ ودمج النسخة: الخادم يرفضه، وما تنشأ جلسة على نسخة بتنحذف", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello merged");
+    const errors = c.of("error").length;
+    // ورا بعض في نفس اللحظة (مثل نافذتين): الدمج يقفل النسخة قبل ما يوصل /clear
+    c.send({ type: "merge-workspace", sessionId: s.id, message: "x" });
+    c.send({ type: "clear-session", sessionId: s.id });
+    await waitFor(() => c.of("error").length > errors && c.of("workspace-result").length > 0, "رفض /clear ونتيجة الدمج");
+    expect(c.of("error").at(-1)!.message).toContain("/clear");
+    expect(c.of("workspace-result").at(-1)!.ok).toBe(true);
+    expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
+  }, 20_000);
+
+  it("/clear أثناء حذف الجلسة: الخادم يرفضه، والنسخة تنحذف بدون جلسة يتيمة عليها", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    const errors = c.of("error").length;
+    c.send({ type: "delete-session", sessionId: s.id });
+    c.send({ type: "clear-session", sessionId: s.id });
+    await waitFor(() => c.of("error").length > errors && c.of("session-deleted").length === 1, "رفض /clear والحذف");
+    expect(c.of("error").at(-1)!.message).toContain("/clear");
+    expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+  }, 20_000);
+
   it("نسخة انتهت (اندمجت): ما يمدي /clear عليها", async () => {
     const { h } = await boot();
     const c = await connect(h);
