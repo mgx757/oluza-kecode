@@ -188,6 +188,17 @@ export class CodexAdapter implements EngineAdapter {
     else void this.startTurn(input);
   }
 
+  /**
+   * رسالة سكل (/اسم-سكل) تنرسل لـ Codex كعنصر skill بس، فالمرفقات معها كانت تضيع بصمت: نرفضها برسالة واضحة
+   * (الواجهة تبقي النص والمرفقات في مربع الكتابة)
+   */
+  rejectInput(text: string, attachments: number): string | null {
+    if (!attachments) return null;
+    const name = text.trim().match(/^\/([^\s/]+)(?:\s|$)/)?.[1];
+    if (!name || !this.skills.has(name)) return null;
+    return `سكل Codex (/${name}) ما ينرسل مع مرفقات. أرسل الأمر بدون مرفقات، وبعدها أرفق الملفات في رسالة ثانية.`;
+  }
+
   /** أوامر Codex الثابتة: اللي يدعمها app-server فعلاً في البروتوكول المولّد (thread/compact/start) */
   static readonly COMPACT: EngineCommand = { name: "compact", description: "تلخيص المحادثة لتوفير السياق" };
 

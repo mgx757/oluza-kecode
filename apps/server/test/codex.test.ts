@@ -376,6 +376,18 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
     ]);
   });
 
+  it("/اسم-سكل مع مرفقات: يُرفض برسالة واضحة بدل ما تضيع المرفقات؛ والنص العادي مع مرفقات يمر", async () => {
+    const t = setup();
+    await t.session.loadCommands();
+    const file = { name: "a.png", mime: "image/png", dataBase64: Buffer.from("png").toString("base64") };
+    await expect(t.session.send("/oluza-remap اشرح", [file])).rejects.toThrow("سكل Codex (/oluza-remap) ما ينرسل مع مرفقات");
+    // ما انكتبت الرسالة ولا انرسل دور
+    expect(t.of("user-text")).toEqual([]);
+    expect(t.requests("turn/start")).toEqual([]);
+    expect(t.adapter.rejectInput("/unknown-thing", 1)).toBeNull();
+    expect(t.adapter.rejectInput("/oluza-remap", 0)).toBeNull();
+  });
+
   it("اسم غير سكل: يبقى نصاً عادياً", async () => {
     const t = setup();
     await t.session.loadCommands();
