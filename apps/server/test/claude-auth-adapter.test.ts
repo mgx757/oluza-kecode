@@ -73,6 +73,9 @@ describe("ClaudeAdapter: طريقة الاتصال", () => {
     const env = sdk.calls[0].options.env as Record<string, string>;
     expect(env.ANTHROPIC_API_KEY).toBe(KEY);
     expect(env.PATH ?? env.Path).toBeTruthy();
+    // الأوامر اللي يشغّلها Claude (Bash والـ hooks وMCP) ما ترث المفتاح: في البيئة وفي طبقة --settings
+    expect(env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+    expect((sdk.calls[0].options.settings as { env: Record<string, string> }).env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
     expect(Object.values(process.env).some((v) => v?.includes(KEY))).toBe(false);
     a.close();
   });
@@ -118,6 +121,9 @@ describe("ClaudeAdapter: طريقة الاتصال", () => {
       expect("ANTHROPIC_API_KEY" in env).toBe(false);
       expect("ANTHROPIC_AUTH_TOKEN" in env).toBe(false);
       expect(env.PATH ?? env.Path).toBeTruthy();
+      // طريقة الدخول ما تغيّر بيئة أوامر الوكيل (الإخفاء لطريقة المفتاح بس)
+      expect("CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" in env).toBe(false);
+      expect("settings" in sdk.calls[0].options).toBe(false);
       expect(calls.some((c) => c.startsWith("error:"))).toBe(false);
       a.close();
     } finally {

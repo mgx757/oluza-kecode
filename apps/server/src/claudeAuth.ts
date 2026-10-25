@@ -191,14 +191,32 @@ export class ClaudeAuth {
 const AUTH_OVERRIDES = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|ANTHROPIC_PROFILE|ANTHROPIC_FEDERATION_RULE_ID|ANTHROPIC_ORGANIZATION_ID|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|CLAUDE_CODE_USE_FOUNDRY)$/i;
 
 /**
+ * توثيق Claude Code (env-vars، «What the subprocess environment scrub removes»): العمليات اللي يشغّلها Claude
+ * (Bash والـ hooks وخوادم MCP) ترث بيئته، إلا مع هذا المتغيّر = 1: يشيل منها المفتاح وأي متغيّر شكله سر،
+ * وClaude نفسه يحتفظ بالمفتاح لطلباته. يحتاج v2.1.251 أو أحدث (SDK فيه 2.1.299).
+ */
+export const SUBPROCESS_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
+
+/**
  * بيئة عملية Claude في طريقة المفتاح: نسخة من بيئة الخادم بدون أي مصدر مصادقة ثاني (توثيق Claude Code:
- * مزوّد سحابي وANTHROPIC_AUTH_TOKEN يتقدّمون على ANTHROPIC_API_KEY)، وفيها المفتاح. process.env نفسه ما يتغيّر.
+ * مزوّد سحابي وANTHROPIC_AUTH_TOKEN يتقدّمون على ANTHROPIC_API_KEY)، وفيها المفتاح، والأوامر اللي يشغّلها الوكيل
+ * ما تشوفه (SUBPROCESS_SCRUB). process.env نفسه ما يتغيّر.
  */
 export function claudeKeyEnv(source: NodeJS.ProcessEnv, key: string): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
   for (const [k, v] of Object.entries(source)) if (!AUTH_OVERRIDES.test(k)) env[k] = v;
   env.ANTHROPIC_API_KEY = key;
+  env[SUBPROCESS_SCRUB] = "1";
   return env;
+}
+
+/**
+ * إعدادات طبقة --settings (خيار settings في SDK) لطريقة المفتاح. توثيق Claude Code (settings، «Settings precedence»):
+ * env في ملف إعدادات يغلب بيئة العملية، و--settings يغلب إعدادات المستخدم والمشروع (ما يغلبه إلا managed).
+ * فنكرر هنا اللي لازم يثبت حتى لو ~/.claude/settings.json فيه قيمة ثانية.
+ */
+export function claudeKeySettings(): { env: Record<string, string> } {
+  return { env: { [SUBPROCESS_SCRUB]: "1" } };
 }
 
 /** متغيرات مفاتيح تتقدّم على تسجيل الدخول؛ نشيلها في طريقة تسجيل الدخول حتى لو معرّفة في النظام */

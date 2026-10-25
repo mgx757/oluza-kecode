@@ -88,6 +88,9 @@ export type KeyTestState = { result: ClaudeKeyTest; message: string } | null;
 
 const KEY_TEST_LABEL: Record<ClaudeKeyTest, string> = { valid: "صالح", invalid: "غير صالح", unreachable: "تعذّر الاتصال" };
 
+/** طريقة المفتاح تخفي الأسرار عن أوامر الوكيل (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB في الخادم) */
+export const SCRUB_NOTE = "في هذا الوضع، تُخفى المتغيّرات السرية عن الأوامر التي يشغّلها الوكيل، فقد تحتاج تشغيل أوامر مثل npm publish من الطرفية بنفسك.";
+
 /**
  * قسم Claude: طريقة الاتصال (لو تسجيل الدخول متاح في الخادم)، ومفتاح API.
  * المفتاح يروح للخادم مرة وحدة عند الحفظ وينمسح من الحقل؛ الواجهة ما تخزّنه ولا يرجع لها (آخر 4 أحرف بس)
@@ -155,6 +158,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
               حفظ المفتاح
             </button>
           </form>
+          <p className="muted small-text">{SCRUB_NOTE}</p>
           <div className="row">
             <button
               type="button"

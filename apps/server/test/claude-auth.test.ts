@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
-import { ClaudeAuth, NO_KEY_MESSAGE, claudeKeyEnv, type ClaudeLaunch, type SecretStore } from "../src/claudeAuth.js";
+import { ClaudeAuth, NO_KEY_MESSAGE, claudeKeyEnv, claudeKeySettings, type ClaudeLaunch, type SecretStore } from "../src/claudeAuth.js";
 import type { AdapterDeps } from "../src/engines/index.js";
 import { Logger, redactSecrets, setLogger } from "../src/log.js";
 import { applyClaudeAuth, startServer, type ServerHandle } from "../src/server.js";
@@ -259,8 +259,13 @@ describe("بيئة عملية Claude والتنقية", () => {
   it("claudeKeyEnv: المفتاح فقط، بدون مصادر مصادقة تتقدّم عليه، وبدون لمس المصدر", () => {
     const source = { PATH: "/bin", ANTHROPIC_API_KEY: "old", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy", HOME: "/h" };
     const env = claudeKeyEnv(source, KEY);
-    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY });
+    // والأوامر اللي يشغّلها الوكيل ما تشوف المفتاح (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)
+    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" });
     expect(source.ANTHROPIC_API_KEY).toBe("old");
+  });
+
+  it("claudeKeySettings: إخفاء الأسرار عن أوامر الوكيل في طبقة --settings، فإعدادات المستخدم ما تقدر تلغيه", () => {
+    expect(claudeKeySettings().env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
   });
 
   it("التنقية تمسح أي مفتاح sk-ant- حتى المقطوع", () => {

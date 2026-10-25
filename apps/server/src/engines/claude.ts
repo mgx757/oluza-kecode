@@ -10,7 +10,7 @@ import {
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { EngineCommand } from "@kecode/shared";
-import { claudeKeyEnv, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
+import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { planLimits, toEngineCommands, type RawCommand } from "./claude-commands.js";
@@ -292,7 +292,7 @@ export class ClaudeAdapter implements EngineAdapter {
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
         ...(auth?.mode === "apiKey" && auth.key
-          ? { env: claudeKeyEnv(process.env, auth.key) }
+          ? { env: claudeKeyEnv(process.env, auth.key), settings: claudeKeySettings() }
           : auth?.mode === "claudeLogin"
             ? { env: claudeLoginEnv(process.env) }
             : {}),
