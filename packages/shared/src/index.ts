@@ -404,7 +404,14 @@ export type ServerEvent =
   /** انحذفت الجلسة وملفاتها */
   | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
-  | { type: "sync"; sessionIds: string[]; /** اسم مستخدم النظام لعرضه في القائمة الجانبية */ username?: string }
+  | {
+      type: "sync";
+      sessionIds: string[];
+      /** اسم مستخدم النظام لعرضه في القائمة الجانبية */
+      username?: string;
+      /** الطرفيات الحيّة (بعد إعادة إرسالها)؛ أي طرفية تعرفها الواجهة وغائبة هنا انتهت (مثلاً بإعادة تشغيل الخادم) */
+      terminalIds?: string[];
+    }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
@@ -419,7 +426,15 @@ export type ServerEvent =
    */
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] };
+  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] }
+  /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
+  | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }
+  /** مخرجات الطرفية مجمّعة (كل ~16ms) */
+  | { type: "terminal-output"; terminalId: string; data: string }
+  /** انتهت الصدفة؛ code = كود الخروج (null لو انقتلت بدون كود) */
+  | { type: "terminal-exit"; terminalId: string; code: number | null }
+  /** رفض أمر طرفية (للطالب فقط) */
+  | { type: "terminal-error"; message: string; sessionId?: string; terminalId?: string };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -475,8 +490,53 @@ export type ClientCommand =
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
+  /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
+  | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
+  /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
+  | { type: "terminal-input"; terminalId: string; data: string }
+  | { type: "terminal-resize"; terminalId: string; cols: number; rows: number }
+  /** يقفل الطرفية ويقتل الصدفة وكل عملياتها الفرعية */
+  | { type: "terminal-close"; terminalId: string }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+
+/** أقصى عدد طرفيات مفتوحة لكل جلسة */
+export const MAX_TERMINALS_PER_SESSION = 4;
+/** حد رسالة الإدخال الواحدة للطرفية (لصق نص طويل يتقسّم في الواجهة) */
+export const MAX_TERMINAL_INPUT_CHARS = 64 * 1024;
+/** حدود حجم الطرفية (أعمدة وصفوف) */
+export const TERMINAL_COLS = { min: 2, max: 500 } as const;
+export const TERMINAL_ROWS = { min: 1, max: 300 } as const;
+
+/** أوامر الطرفية من الواجهة */
+export type TerminalCommand = Extract<ClientCommand, { type: `terminal-${string}` }>;
+
+const isSize = (v: unknown, r: { min: number; max: number }) => typeof v === "number" && Number.isInteger(v) && v >= r.min && v <= r.max;
+const isId = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 100;
+
+/** يتحقق من أمر طرفية وصل من الواجهة؛ يرجع سبب الرفض بالعربي أو null لو سليم */
+export function checkTerminalCommand(cmd: { type: string } & Record<string, unknown>): string | null {
+  switch (cmd.type) {
+    case "terminal-open":
+      if (!isId(cmd.sessionId)) return "معرّف الجلسة غير صالح.";
+      if ("cwd" in cmd || "path" in cmd) return "الطرفية تنفتح في مجلد الجلسة فقط؛ ما يُقبل مسار من الواجهة.";
+      if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
+      return null;
+    case "terminal-input":
+      if (!isId(cmd.terminalId)) return "معرّف الطرفية غير صالح.";
+      if (typeof cmd.data !== "string") return "مدخلات الطرفية غير صالحة.";
+      if (cmd.data.length > MAX_TERMINAL_INPUT_CHARS) return "المدخلات أكبر من الحد المسموح للرسالة الواحدة.";
+      return null;
+    case "terminal-resize":
+      if (!isId(cmd.terminalId)) return "معرّف الطرفية غير صالح.";
+      if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
+      return null;
+    case "terminal-close":
+      return isId(cmd.terminalId) ? null : "معرّف الطرفية غير صالح.";
+    default:
+      return "أمر طرفية غير معروف.";
+  }
+}
 
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<

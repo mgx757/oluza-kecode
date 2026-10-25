@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconMore, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
+import { inTerminal } from "./keys";
 import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
 
@@ -26,7 +27,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !inTerminal(e.target)) close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -151,7 +152,8 @@ export function Sidebar(props: {
   // Ctrl+K يركّز البحث (ويفتح القائمة لو كانت مطوية)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      // داخل الطرفية Ctrl+K للصدفة (مسح السطر)، مو للبحث
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !inTerminal(e.target)) {
         e.preventDefault();
         if (collapsed) expandAnd("search");
         else searchRef.current?.focus();

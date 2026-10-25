@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { ENGINES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
@@ -7,7 +7,8 @@ import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
-import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel } from "./icons";
+import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { isTerminalToggle } from "./keys";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
@@ -19,6 +20,9 @@ import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
+
+// xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
+const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
@@ -354,6 +358,21 @@ export function SessionView(props: {
     lsSet("kecode.panel", v ? "1" : "0");
   };
   const [merging, setMerging] = useState(false);
+  /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
+  const [showTerminal, setShowTerminal] = useState(false);
+  const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
+  const terminalUnavailable = !!props.lost || !!unusable;
+  useEffect(() => {
+    // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
+    const onKey = (e: KeyboardEvent) => {
+      if (!isTerminalToggle(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShowTerminal((v) => (v ? false : !terminalUnavailable));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [terminalUnavailable]);
   /** نوافذ أوامر Kecode: /usage و/help */
   const [showUsage, setShowUsage] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -445,6 +464,18 @@ export function SessionView(props: {
           <UsageBar usage={session.usage} />
           {worktree && <span className="vsep" aria-hidden="true" />}
           <div className="topbar-actions">
+            <button
+              type="button"
+              className={`icon-btn ${showTerminal ? "on" : ""}`}
+              aria-label="الطرفية"
+              aria-expanded={showTerminal}
+              aria-keyshortcuts="Control+`"
+              disabled={terminalUnavailable && !showTerminal}
+              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
+              onClick={() => setShowTerminal(!showTerminal)}
+            >
+              <IconTerminal size={18} />
+            </button>
             {worktree && (
               <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
                 <IconPanel size={18} />
@@ -561,6 +592,11 @@ export function SessionView(props: {
               onKecodeCommand={kecodeCommand}
             />
           </footer>
+          {showTerminal && (
+            <Suspense fallback={<div className="term-panel term-loading">جاري تحميل الطرفية…</div>}>
+              <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} />
+            </Suspense>
+          )}
         </section>
 
         {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}

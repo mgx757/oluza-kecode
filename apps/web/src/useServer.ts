@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
 export interface EnginesInfo {
@@ -178,6 +179,11 @@ export function reducer(state: State, action: Action): State {
     case "prompt-ack":
     case "commands":
     case "usage-report":
+    // الطرفيات خارج الـ reducer (terminalStore)
+    case "terminal-opened":
+    case "terminal-output":
+    case "terminal-exit":
+    case "terminal-error":
       return state;
   }
 }
@@ -251,6 +257,8 @@ export function useServer() {
       };
       ws.onmessage = (m) => {
         const event = JSON.parse(m.data) as ServerEvent;
+        // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
+        if (terminalStore.handle(event)) return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);

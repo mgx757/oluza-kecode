@@ -90,7 +90,7 @@ describe("سجل الاتصالات", () => {
     await outcome(ws);
     await waitFor(() => got.some((e) => e.type === "sync"));
     // username: اسم مستخدم النظام لعرضه في الواجهة
-    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [], username: os.userInfo().username });
+    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [], terminalIds: [], username: os.userInfo().username });
   });
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { CopyButton, STATE_LABEL, hintFor } from "./EngineUi";
@@ -33,7 +34,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !inTerminal(e.target)) close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);

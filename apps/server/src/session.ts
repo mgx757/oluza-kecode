@@ -159,6 +159,8 @@ export class Session {
   private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
+  /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
+  private releasers: (() => Promise<void>)[] = [];
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -268,6 +270,21 @@ export class Session {
     const wt = this.workspace.worktreePath;
     if (!wt || !this.hasActiveWorktree) return [];
     return this.siblings(this).filter((o) => o !== this && !o.closed && o.hasActiveWorktree && o.workspace.worktreePath === wt);
+  }
+
+  /** يسجّل عملية تنقفل مع الجلسة، وقبل حذف نسختها أو حذفها بعد الدمج */
+  onRelease(fn: () => Promise<void>) {
+    this.releasers.push(fn);
+  }
+
+  private async releaseWorkspace() {
+    await Promise.all(this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية ماسكة مجلد الجلسة", { err }))));
+  }
+
+  /** سبب منع فتح طرفية لهذي الجلسة (null = مسموح) */
+  get terminalBlock(): string | null {
+    if (this.closed) return "انتهت الجلسة.";
+    return this.unusable ?? this.workspaceOpBlock;
   }
 
   /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
@@ -576,8 +593,9 @@ export class Session {
     this.installProc?.stop();
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
-    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل؛ فشله ما يفشل الإغلاق
-    return Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
+    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
   private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
@@ -767,6 +785,7 @@ export class Session {
       if (!r.merged) return { ok: false, message: r.message };
       // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
       await this.adapter.close();
+      await this.releaseWorkspace();
       const problem = await removeMergedWorktree(this.workspace);
       if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
       const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
@@ -15,6 +15,7 @@ import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
@@ -44,6 +45,8 @@ export interface ServerOptions {
   sessionsDir?: string;
   /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
   createAdapter?: (engine: Engine) => EngineAdapter;
+  /** يشغّل pty الطرفية؛ يُستبدل في الاختبارات */
+  spawnPty?: SpawnPty;
 }
 
 export interface ServerHandle {
@@ -85,6 +88,7 @@ export async function startServer({
   maxPayload = MAX_MESSAGE_BYTES,
   sessionsDir,
   createAdapter = realCreateAdapter,
+  spawnPty,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -97,6 +101,13 @@ export async function startServer({
     for (const o of sessions.values()) if (o.info().workspace.worktreePath === worktreePath) broadcast({ type: "session", session: o.info() });
   };
   const store = new SessionStore(sessionsDir);
+  // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
+  const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
+  /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
+  const addSession = (s: Session) => {
+    sessions.set(s.id, s);
+    s.onRelease(() => terminals.closeSession(s.id));
+  };
   let connSeq = 0;
   const clients = new Set<WebSocket>();
 
@@ -135,7 +146,7 @@ export async function startServer({
   for (const meta of saved) {
     try {
       const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings });
-      sessions.set(s.id, s);
+      addSession(s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
     }
@@ -186,7 +197,9 @@ export async function startServer({
     });
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], ...osUsername() } satisfies ServerEvent));
+    // الطرفيات الحيّة ومخرجاتها المحفوظة قبل sync، فالواجهة تعرف بعده أي طرفية عندها انتهت
+    terminals.replay((e) => ws.send(JSON.stringify(e)));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
@@ -204,8 +217,17 @@ export async function startServer({
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
-      const command = cmd;
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+      if (typeof cmd?.type === "string" && cmd.type.startsWith("terminal-")) {
+        // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
+        const t = cmd as TerminalCommand;
+        handleTerminal(t).catch((err) => {
+          log.warn("رُفض أمر طرفية", { data: { command: t.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "terminal-error", message: (err as Error).message, ...("sessionId" in t && typeof t.sessionId === "string" ? { sessionId: t.sessionId } : {}), ...("terminalId" in t && typeof t.terminalId === "string" ? { terminalId: t.terminalId } : {}) });
+        });
+        return;
+      }
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -229,7 +251,29 @@ export async function startServer({
     uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" }>, reply: (e: ServerEvent) => void) {
+  async function handleTerminal(cmd: TerminalCommand) {
+    const problem = checkTerminalCommand(cmd as TerminalCommand & Record<string, unknown>);
+    if (problem) throw new Error(problem);
+    switch (cmd.type) {
+      case "terminal-open": {
+        const s = sessions.get(cmd.sessionId);
+        if (!s) throw new Error("الجلسة غير موجودة");
+        const blocked = s.terminalBlock;
+        if (blocked) throw new Error(blocked);
+        // المجلد من الجلسة نفسها: مسار النسخة (worktree) أو المجلد المباشر
+        terminals.open(s.id, s.cwd, cmd.cols, cmd.rows);
+        return;
+      }
+      case "terminal-input":
+        return terminals.input(cmd.terminalId, cmd.data);
+      case "terminal-resize":
+        return terminals.resize(cmd.terminalId, cmd.cols, cmd.rows);
+      case "terminal-close":
+        return terminals.close(cmd.terminalId);
+    }
+  }
+
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -310,7 +354,7 @@ export async function startServer({
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
       const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
-      sessions.set(s.id, s);
+      addSession(s);
       broadcast({ type: "session", session: s.info() });
       return;
     }
@@ -356,7 +400,7 @@ export async function startServer({
         const workspace = s.workspaceForClear();
         const adapter = createAdapter(s.engine);
         const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
-        sessions.set(fresh.id, fresh);
+        addSession(fresh);
         broadcast({ type: "session", session: fresh.info() });
         refreshSharers(workspace.worktreePath);
         return;
@@ -427,7 +471,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
       sessions.clear();
       for (const ws of clients) ws.terminate();
       clients.clear();
