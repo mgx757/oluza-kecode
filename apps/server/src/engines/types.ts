@@ -143,7 +143,7 @@ export interface EngineStartOptions {
 }
 
 /**
- * الواجهة الموحّدة لكل المحرّكات (Claude Code، Codex، Cursor).
+ * الواجهة الموحّدة لكل المحرّكات (Claude، Codex، Cursor).
  * تناسب مكتبة داخل نفس العملية (Agent SDK) أو عملية جانبية تتكلم JSON-RPC:
  * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
  */
@@ -155,6 +155,11 @@ export interface EngineAdapter {
   start(options: EngineStartOptions, host: EngineHost): void;
   /** يرسل رسالة المستخدم (ومعها المرفقات المحفوظة) ويبدأ دوراً جديداً */
   send(text: string, attachments: SavedAttachment[]): void;
+  /**
+   * سبب يمنع تشغيل المحرّك الحين (مثلاً Claude بطريقة المفتاح وما فيه مفتاح محفوظ)؛ null = جاهز.
+   * الجلسة تسأله قبل ما تقبل الرسالة، فترفضها برسالة واضحة بدل ما تنكتب وما تشتغل
+   */
+  blocked?(): string | null;
   /** يوقف الدور الحالي دون إنهاء الجلسة */
   interrupt(): Promise<void>;
   /**

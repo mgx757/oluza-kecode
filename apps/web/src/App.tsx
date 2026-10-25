@@ -9,6 +9,7 @@ import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
+import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
@@ -49,6 +50,8 @@ export function App() {
   /** «حفظ ودمج أولاً» من نافذة الحذف */
   const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
+  useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
   const [theme, setTheme] = useTheme();
   const [alerts, setAlertsState] = useState(loadAlertSettings);
   const setAlerts = (a: AlertSettings) => {
@@ -94,6 +97,11 @@ export function App() {
     const st = engines?.statuses.find((x) => x.engine === engine);
     const info = ENGINES.find((e) => e.id === engine);
     const label = info?.label ?? engine;
+    if (st?.state === "needs-api-key") {
+      setLocalError(`${label} يحتاج مفتاح API. أدخل المفتاح في الإعدادات.`);
+      setSettingsOpen(true);
+      return;
+    }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
       const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
       const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
@@ -283,6 +291,11 @@ export function App() {
           alerts={alerts}
           onAlerts={setAlerts}
           onRecheck={() => send({ type: "check-engines" })}
+          claudeAuth={server.claudeAuth}
+          keyTest={server.keyTest}
+          onClearKeyTest={server.clearKeyTest}
+          connected={connected}
+          send={send}
           onClose={() => setSettingsOpen(false)}
         />
       )}

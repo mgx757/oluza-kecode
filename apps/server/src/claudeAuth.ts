@@ -1,0 +1,218 @@
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { ANTHROPIC_KEY_PATTERN, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@kecode/shared";
+import { atomicWriteFileSync } from "./atomic.js";
+import { userDataDir } from "./datadir.js";
+import { getLogger, scope } from "./log.js";
+
+/**
+ * طريقة اتصال Kecode بـ Claude. القواعد:
+ * - الافتراضي «مفتاح API». تسجيل دخول Claude Code (claudeLogin) ما يتاح إلا لو الخادم شغّال بـ KECODE_ALLOW_SUBSCRIPTION=1.
+ * - المفتاح ينحفظ في مخزن كلمات المرور حق النظام فقط (Windows Credential Manager، Keychain في ماك، Secret Service في لينكس).
+ *   ما يُكتب في ملف ولا سجل، وما يرجع للواجهة (آخر 4 أحرف بس)، وما يدخل process.env: ينمرّر لعملية Claude وحدها عبر env حق SDK.
+ */
+
+const log = scope("server");
+
+/** مكان المفتاح في مخزن كلمات المرور */
+export const KEYRING_SERVICE = "Kecode";
+export const KEYRING_ACCOUNT = "anthropic-api-key";
+
+/** مخزن سر واحد (يُستبدل في الاختبارات بمخزن في الذاكرة) */
+export interface SecretStore {
+  get(): string | null;
+  set(value: string): void;
+  delete(): void;
+}
+
+/** مخزن كلمات المرور حق النظام عبر @napi-rs/keyring؛ يتحمّل أول مرة نحتاجه حتى ما يطيح الخادم لو ملفه الأصلي ناقص */
+export function systemKeyStore(): SecretStore {
+  let entry: { getPassword(): string | null | undefined; setPassword(v: string): void; deletePassword(): boolean } | null = null;
+  const open = () => {
+    if (entry) return entry;
+    const { Entry } = createRequire(import.meta.url)("@napi-rs/keyring") as typeof import("@napi-rs/keyring");
+    entry = new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT);
+    return entry;
+  };
+  return {
+    get: () => open().getPassword() ?? null,
+    set: (v) => open().setPassword(v),
+    delete: () => {
+      try {
+        open().deletePassword();
+      } catch (err) {
+        // ما فيه مفتاح أصلاً: الحذف نجح فعلياً
+        if (!/no (matching )?entry|not found/i.test((err as Error).message)) throw err;
+      }
+    },
+  };
+}
+
+/** المخزن الافتراضي لما ما ينمرّر مخزن؛ الاختبارات تبدّله بمخزن في الذاكرة حتى ما تلمس مخزن كلمات المرور الحقيقي */
+let defaultStore: () => SecretStore = systemKeyStore;
+export function setDefaultKeyStore(make: () => SecretStore) {
+  defaultStore = make;
+}
+
+/** ما تحتاجه عملية Claude لتشتغل: المفتاح (لو الطريقة apiKey) أو تسجيل الدخول الموجود */
+export type ClaudeLaunch = { mode: "apiKey"; key: string | null } | { mode: "claudeLogin" };
+
+export const NO_KEY_MESSAGE = "ما فيه مفتاح API محفوظ لـ Claude. افتح الإعدادات وأدخل المفتاح، أو اختر طريقة اتصال ثانية.";
+
+/** نص خطأ المخزن بدون أي تفاصيل حساسة */
+const storeProblem = (err: unknown) => `تعذّر الوصول لمخزن كلمات المرور في النظام: ${String((err as Error)?.message ?? err).slice(0, 200)}`;
+
+/** نداء GET /v1/models (مجاني) للتأكد من المفتاح */
+export type KeyTester = (key: string) => Promise<{ result: ClaudeKeyTest; message: string }>;
+
+export const testAnthropicKey: KeyTester = async (key) => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15_000);
+  try {
+    const res = await fetch("https://api.anthropic.com/v1/models?limit=1", {
+      method: "GET",
+      headers: { "x-api-key": key, "anthropic-version": "2023-06-01" },
+      signal: ctrl.signal,
+    });
+    if (res.ok) return { result: "valid", message: "المفتاح صالح." };
+    if (res.status === 401 || res.status === 403) return { result: "invalid", message: "المفتاح غير صالح أو ما له صلاحية (رفضه Anthropic)." };
+    return { result: "unreachable", message: `ما قدرنا نتأكد: ردّ Anthropic بالرمز ${res.status}. جرّب بعد شوي.` };
+  } catch {
+    return { result: "unreachable", message: "تعذّر الاتصال بـ Anthropic. تأكد من الإنترنت وجرّب مرة ثانية." };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+export interface ClaudeAuthOptions {
+  store?: SecretStore;
+  /** claudeLogin متاح؛ الافتراضي من KECODE_ALLOW_SUBSCRIPTION=1 */
+  allowSubscription?: boolean;
+  /** ملف حفظ الطريقة (بدون أي سر)؛ الافتراضي claude-auth.json في مجلد البيانات */
+  file?: string;
+  tester?: KeyTester;
+}
+
+export class ClaudeAuth {
+  readonly allowSubscription: boolean;
+  private readonly store: SecretStore;
+  private readonly file: string;
+  private readonly tester: KeyTester;
+  private mode: ClaudeAuthMode;
+  private key: string | null = null;
+  private storeError: string | undefined;
+
+  constructor(opts: ClaudeAuthOptions = {}) {
+    this.allowSubscription = opts.allowSubscription ?? process.env.KECODE_ALLOW_SUBSCRIPTION === "1";
+    this.store = opts.store ?? defaultStore();
+    this.file = opts.file ?? path.join(userDataDir(), "claude-auth.json");
+    this.tester = opts.tester ?? testAnthropicKey;
+    this.mode = this.readMode();
+    try {
+      const k = this.store.get();
+      this.key = k && ANTHROPIC_KEY_PATTERN.test(k) ? k : null;
+    } catch (err) {
+      this.storeError = storeProblem(err);
+      log.warn("تعذّر قراءة مفتاح Claude من مخزن كلمات المرور", { data: { reason: this.storeError } });
+    }
+    // المفتاح لو تسرّب داخل أي نص في السجل ينمسح حرفياً
+    if (this.key) getLogger().addSecret(this.key);
+    log.info("إعداد Claude", { data: { mode: this.effectiveMode(), allowSubscription: this.allowSubscription, keySaved: !!this.key } });
+  }
+
+  private readMode(): ClaudeAuthMode {
+    try {
+      if (!existsSync(this.file)) return "apiKey";
+      const raw = JSON.parse(readFileSync(this.file, "utf8")) as { mode?: unknown };
+      return raw.mode === "claudeLogin" ? "claudeLogin" : "apiKey";
+    } catch {
+      return "apiKey";
+    }
+  }
+
+  /** الطريقة الفعلية: claudeLogin المحفوظ ما ينطبق في خادم ما يسمح به */
+  effectiveMode(): ClaudeAuthMode {
+    return this.mode === "claudeLogin" && this.allowSubscription ? "claudeLogin" : "apiKey";
+  }
+
+  info(): ClaudeAuthInfo {
+    return {
+      mode: this.effectiveMode(),
+      allowSubscription: this.allowSubscription,
+      keySaved: !!this.key,
+      ...(this.key ? { keyHint: this.key.slice(-4) } : {}),
+      ...(this.storeError ? { storeError: this.storeError } : {}),
+    };
+  }
+
+  setMode(mode: unknown) {
+    if (mode !== "apiKey" && mode !== "claudeLogin") throw new Error("طريقة الاتصال غير معروفة.");
+    if (mode === "claudeLogin" && !this.allowSubscription) throw new Error("تسجيل دخول Claude Code غير متاح في هذه النسخة؛ استخدم مفتاح API.");
+    this.mode = mode;
+    mkdirSync(path.dirname(this.file), { recursive: true });
+    atomicWriteFileSync(this.file, JSON.stringify({ mode }));
+    log.info("تغيّرت طريقة الاتصال بـ Claude", { data: { mode } });
+  }
+
+  saveKey(key: unknown) {
+    const k = typeof key === "string" ? key.trim() : "";
+    // رسالة الرفض ما فيها المفتاح ولا جزء منه
+    if (!ANTHROPIC_KEY_PATTERN.test(k)) throw new Error("صيغة المفتاح غير صحيحة: مفتاح Anthropic يبدأ بـ sk-ant- وبدون مسافات.");
+    getLogger().addSecret(k);
+    try {
+      this.store.set(k);
+    } catch (err) {
+      throw new Error(storeProblem(err));
+    }
+    this.key = k;
+    this.storeError = undefined;
+    log.info("انحفظ مفتاح Claude في مخزن كلمات المرور");
+  }
+
+  deleteKey() {
+    try {
+      this.store.delete();
+    } catch (err) {
+      throw new Error(storeProblem(err));
+    }
+    this.key = null;
+    log.info("انحذف مفتاح Claude من مخزن كلمات المرور");
+  }
+
+  async testKey(): Promise<{ result: ClaudeKeyTest; message: string }> {
+    if (!this.key) return { result: "invalid", message: "ما فيه مفتاح محفوظ." };
+    const r = await this.tester(this.key);
+    log.info("اختبار مفتاح Claude", { data: { result: r.result } });
+    return r;
+  }
+
+  /** لعملية Claude فقط (env حق SDK)؛ لا تمرره لأي مكان ثاني */
+  launch(): ClaudeLaunch {
+    return this.effectiveMode() === "claudeLogin" ? { mode: "claudeLogin" } : { mode: "apiKey", key: this.key };
+  }
+}
+
+/** متغيرات تتقدّم على ANTHROPIC_API_KEY (أو توجّه الطلبات لمكان ثاني) فنشيلها في طريقة المفتاح */
+const AUTH_OVERRIDES = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_BASE_URL|ANTHROPIC_PROFILE|ANTHROPIC_FEDERATION_RULE_ID|ANTHROPIC_ORGANIZATION_ID|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|CLAUDE_CODE_USE_FOUNDRY)$/i;
+
+/**
+ * بيئة عملية Claude في طريقة المفتاح: نسخة من بيئة الخادم بدون أي مصدر مصادقة ثاني (توثيق Claude Code:
+ * مزوّد سحابي وANTHROPIC_AUTH_TOKEN يتقدّمون على ANTHROPIC_API_KEY)، وفيها المفتاح. process.env نفسه ما يتغيّر.
+ */
+export function claudeKeyEnv(source: NodeJS.ProcessEnv, key: string): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(source)) if (!AUTH_OVERRIDES.test(k)) env[k] = v;
+  env.ANTHROPIC_API_KEY = key;
+  return env;
+}
+
+/** متغيرات مفاتيح تتقدّم على تسجيل الدخول؛ نشيلها في طريقة تسجيل الدخول حتى لو معرّفة في النظام */
+const LOGIN_OVERRIDES = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/i;
+
+/** بيئة عملية Claude في طريقة تسجيل الدخول: نسخة من بيئة الخادم بدون مفاتيح، فيستخدم Claude تسجيل الدخول فعلاً */
+export function claudeLoginEnv(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(source)) if (!LOGIN_OVERRIDES.test(k)) env[k] = v;
+  return env;
+}

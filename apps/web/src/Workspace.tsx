@@ -123,7 +123,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
 function engineChoice(e: (typeof ENGINES)[number], engines: EnginesInfo | null) {
   const st = engines?.statuses.find((x) => x.engine === e.id);
   if (!e.available) return { selectable: false, sub: "قريباً" };
-  const blocked = st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported";
+  const blocked = st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "needs-api-key" || st?.state === "unsupported";
   // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
   const selectable = !blocked && (!e.requiresReady || st?.state === "ready");
   if (!st) return { selectable, sub: "جاري الفحص…" };

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
@@ -83,7 +83,120 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
   );
 }
 
-/** نافذة الإعدادات: المظهر، التنبيهات، المحرّكات، وإجمالي التكلفة */
+export type ClaudeAuthState = { info: ClaudeAuthInfo; error?: string; at: number } | null;
+export type KeyTestState = { result: ClaudeKeyTest; message: string } | null;
+
+const KEY_TEST_LABEL: Record<ClaudeKeyTest, string> = { valid: "صالح", invalid: "غير صالح", unreachable: "تعذّر الاتصال" };
+
+/**
+ * قسم Claude: طريقة الاتصال (لو تسجيل الدخول متاح في الخادم)، ومفتاح API.
+ * المفتاح يروح للخادم مرة وحدة عند الحفظ وينمسح من الحقل؛ الواجهة ما تخزّنه ولا يرجع لها (آخر 4 أحرف بس)
+ */
+export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestState; onClearKeyTest: () => void; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+  const [key, setKey] = useState("");
+  const [sentAt, setSentAt] = useState(0);
+  // ننتظر نتيجة اختبار طلبناه: تنتهي أول ما توصل النتيجة
+  const [waitingTest, setWaitingTest] = useState(false);
+  const testing = waitingTest && !props.keyTest;
+  const info = props.auth?.info;
+  // الخطأ يخص آخر أمر أرسلناه من هنا
+  const error = props.auth?.error && props.auth.at >= sentAt ? props.auth.error : null;
+  const offline = !props.connected;
+  if (!info) return null;
+  const run = (cmd: ClientCommand) => {
+    setSentAt(Date.now());
+    props.onClearKeyTest();
+    return props.send(cmd);
+  };
+  const apiKey = info.mode === "apiKey";
+  return (
+    <section aria-labelledby="set-claude" className="field">
+      <h3 id="set-claude">Claude</h3>
+      {info.allowSubscription && (
+        <div className="seg" role="radiogroup" aria-label="طريقة الاتصال بـ Claude">
+          {(["apiKey", "claudeLogin"] as const).map((m) => (
+            <label key={m} className={info.mode === m ? "on" : ""}>
+              <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
+              {m === "apiKey" ? "مفتاح API" : "تسجيل دخول Claude Code"}
+            </label>
+          ))}
+        </div>
+      )}
+      {apiKey ? (
+        <>
+          {info.keySaved ? (
+            <p className="key-saved">
+              المفتاح: <span className="mono" dir="ltr">محفوظ ••••{info.keyHint}</span>
+            </p>
+          ) : (
+            <p className="muted small-text">ما فيه مفتاح محفوظ. أنشئ مفتاحاً من Claude Console والصقه هنا.</p>
+          )}
+          <form
+            className="row key-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!key.trim()) return;
+              if (run({ type: "save-claude-key", key: key.trim() })) setKey("");
+            }}
+          >
+            <label htmlFor="set-claude-key" className="sr-only">
+              مفتاح API
+            </label>
+            <input
+              id="set-claude-key"
+              className="input mono grow"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              dir="ltr"
+              placeholder={info.keySaved ? "مفتاح جديد بدل المحفوظ" : "sk-ant-…"}
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+            <button type="submit" className="btn small primary" disabled={offline || !key.trim()}>
+              حفظ المفتاح
+            </button>
+          </form>
+          <div className="row">
+            <button
+              type="button"
+              className="btn small"
+              disabled={offline || !info.keySaved || testing}
+              onClick={() => {
+                if (run({ type: "test-claude-key" })) setWaitingTest(true);
+              }}
+            >
+              {testing ? "جاري الاختبار…" : "اختبار المفتاح"}
+            </button>
+            <button type="button" className="btn small danger" disabled={offline || !info.keySaved} onClick={() => run({ type: "delete-claude-key" })}>
+              حذف المفتاح
+            </button>
+            {props.keyTest && (
+              <span className={`key-test ${props.keyTest.result}`} role="status">
+                {KEY_TEST_LABEL[props.keyTest.result]}: {props.keyTest.message}
+              </span>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="muted small-text">يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      {info.storeError && (
+        <p className="form-error" role="alert">
+          {info.storeError}
+        </p>
+      )}
+      <p className="muted small-text">المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.</p>
+    </section>
+  );
+}
+
+/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المحرّكات، وإجمالي التكلفة */
 export function SettingsDialog(props: {
   sessions: SessionInfo[];
   engines: EnginesInfo | null;
@@ -93,6 +206,11 @@ export function SettingsDialog(props: {
   alerts: AlertSettings;
   onAlerts: (a: AlertSettings) => void;
   onRecheck: () => void;
+  claudeAuth: ClaudeAuthState;
+  keyTest: KeyTestState;
+  onClearKeyTest: () => void;
+  connected: boolean;
+  send: (cmd: ClientCommand) => boolean;
   onClose: () => void;
 }) {
   return (
@@ -112,6 +230,8 @@ export function SettingsDialog(props: {
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
 
+        <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+
         <section aria-labelledby="set-eng" className="field">
           <div className="row">
             <h3 id="set-eng">المحرّكات</h3>
@@ -119,7 +239,7 @@ export function SettingsDialog(props: {
               {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
             </button>
           </div>
-          <EngineCards engines={props.engines} />
+          <EngineCards engines={props.engines} inSettings />
         </section>
 
         <section aria-labelledby="set-cost" className="field">

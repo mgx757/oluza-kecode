@@ -168,8 +168,36 @@ export function modelLabel(model: string | undefined, list: ModelChoice[] = FALL
   return m;
 }
 
-/** حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم */
-export type EngineState = "ready" | "not-installed" | "needs-login" | "unsupported" | "unknown" | "error";
+/**
+ * حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم،
+ * needs-api-key = Claude بطريقة «مفتاح API» وما فيه مفتاح محفوظ
+ */
+export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api-key" | "unsupported" | "unknown" | "error";
+
+/**
+ * طريقة اتصال Kecode بـ Claude:
+ * apiKey = مفتاح API يدخله المستخدم (الافتراضي)؛ claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز
+ * (ما يتاح إلا لو الخادم شغّال بـ KECODE_ALLOW_SUBSCRIPTION=1)
+ */
+export type ClaudeAuthMode = "apiKey" | "claudeLogin";
+
+/** حالة إعداد Claude كما تراها الواجهة: المفتاح نفسه ما يرجع أبداً، بس آخر 4 أحرف */
+export interface ClaudeAuthInfo {
+  mode: ClaudeAuthMode;
+  /** claudeLogin متاح في هذا الخادم */
+  allowSubscription: boolean;
+  keySaved: boolean;
+  /** آخر 4 أحرف من المفتاح المحفوظ */
+  keyHint?: string;
+  /** مخزن كلمات المرور في النظام ما اشتغل (السبب بالعربي) */
+  storeError?: string;
+}
+
+/** نتيجة «اختبار المفتاح» */
+export type ClaudeKeyTest = "valid" | "invalid" | "unreachable";
+
+/** شكل مفتاح Anthropic المقبول (بدون مسافات، وطول معقول) */
+export const ANTHROPIC_KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,300}$/;
 
 export interface EngineStatus {
   engine: Engine;
@@ -182,6 +210,8 @@ export interface EngineStatus {
   installCommand?: string;
   /** أمر تسجيل الدخول الرسمي للطرفية، يظهر لما يلزم دخول أو تكون الحالة غير معروفة */
   loginCommand?: string;
+  /** Claude فقط: طريقة الاتصال اللي انفحصت بها الحالة */
+  auth?: ClaudeAuthMode;
 }
 
 /** حالة git على الجهاز؛ بدونه نسخة الجلسة (worktree) ولقطات الأوامر ما تشتغل */
@@ -434,7 +464,11 @@ export type ServerEvent =
   /** انتهت الصدفة؛ code = كود الخروج (null لو انقتلت بدون كود) */
   | { type: "terminal-exit"; terminalId: string; code: number | null }
   /** رفض أمر طرفية (للطالب فقط) */
-  | { type: "terminal-error"; message: string; sessionId?: string; terminalId?: string };
+  | { type: "terminal-error"; message: string; sessionId?: string; terminalId?: string }
+  /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
+  | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
+  /** نتيجة «اختبار المفتاح» (للطالب فقط) */
+  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -497,6 +531,13 @@ export type ClientCommand =
   | { type: "terminal-resize"; terminalId: string; cols: number; rows: number }
   /** يقفل الطرفية ويقتل الصدفة وكل عملياتها الفرعية */
   | { type: "terminal-close"; terminalId: string }
+  /** يغيّر طريقة الاتصال بـ Claude؛ claudeLogin ينرفض لو الخادم بدون KECODE_ALLOW_SUBSCRIPTION=1 */
+  | { type: "set-claude-auth"; mode: ClaudeAuthMode }
+  /** يحفظ مفتاح API في مخزن كلمات المرور حق النظام؛ الرد claude-auth بدون المفتاح */
+  | { type: "save-claude-key"; key: string }
+  | { type: "delete-claude-key" }
+  /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
+  | { type: "test-claude-key" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
 

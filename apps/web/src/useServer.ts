@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -179,6 +179,8 @@ export function reducer(state: State, action: Action): State {
     case "prompt-ack":
     case "commands":
     case "usage-report":
+    case "claude-auth":
+    case "claude-key-test":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
     case "terminal-output":
@@ -211,6 +213,10 @@ export function useServer() {
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
+  /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
+  const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
+  /** نتيجة آخر «اختبار المفتاح» */
+  const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
   /** طلبات get-commands اللي تنتظر ردها */
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
@@ -284,6 +290,8 @@ export function useServer() {
           return;
         }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
+        if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
@@ -394,5 +402,8 @@ export function useServer() {
     commands,
     fetchCommands,
     usage,
+    claudeAuth,
+    keyTest,
+    clearKeyTest: () => setKeyTest(null),
   };
 }

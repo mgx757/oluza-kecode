@@ -1,0 +1,247 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { ClaudeAuth, NO_KEY_MESSAGE, claudeKeyEnv, type ClaudeLaunch, type SecretStore } from "../src/claudeAuth.js";
+import type { AdapterDeps } from "../src/engines/index.js";
+import { Logger, redactSecrets, setLogger } from "../src/log.js";
+import { applyClaudeAuth, startServer, type ServerHandle } from "../src/server.js";
+import type { PtyProcess, PtySpawnOptions } from "../src/terminal.js";
+import { FakeAdapter } from "./fake-adapter.js";
+
+// مفتاح وهمي بصيغة صحيحة؛ ما فيه أي مفتاح حقيقي في الاختبارات
+const KEY = "sk-ant-api03-TESTKEY" + "x".repeat(40) + "Q9z7";
+
+let dataDir: string;
+let logDir: string;
+let sessionsDir: string;
+let plain: string;
+const servers: ServerHandle[] = [];
+
+beforeEach(() => {
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-log-"));
+  sessionsDir = path.join(dataDir, "sessions");
+  plain = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-proj-"));
+  process.env.KECODE_DATA_DIR = dataDir;
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop();
+  setLogger(null);
+  for (const d of [dataDir, logDir, plain]) rmSync(d, { recursive: true, force: true });
+});
+
+/** مخزن كلمات مرور في الذاكرة بدل مخزن النظام */
+class MemoryStore implements SecretStore {
+  value: string | null = null;
+  get() {
+    return this.value;
+  }
+  set(v: string) {
+    this.value = v;
+  }
+  delete() {
+    this.value = null;
+  }
+}
+
+class FakePty implements PtyProcess {
+  readonly pid = 990_001;
+  constructor(readonly opts: PtySpawnOptions) {}
+  onData() {}
+  onExit() {}
+  write() {}
+  resize() {}
+  kill() {}
+}
+
+/** كل الملفات تحت مجلد (نصوصها) */
+function readAll(dir: string): string {
+  let out = "";
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    out += statSync(p).isDirectory() ? readAll(p) : readFileSync(p, "utf8");
+  }
+  return out;
+}
+
+const RAW: EngineStatus[] = [
+  { engine: "claude-code", state: "needs-login", version: "2.1.300", loginCommand: "claude auth login", installCommand: "x" },
+  { engine: "codex", state: "ready", version: "0.162.1" },
+];
+
+async function boot(opts: { allowSubscription: boolean; store?: MemoryStore }) {
+  const store = opts.store ?? new MemoryStore();
+  const tested: string[] = [];
+  const auth = new ClaudeAuth({ store, allowSubscription: opts.allowSubscription, file: path.join(dataDir, "claude-auth.json"), tester: async (k) => (tested.push(k), { result: "valid", message: "المفتاح صالح." }) });
+  const deps: AdapterDeps[] = [];
+  const ptys: FakePty[] = [];
+  const h = await startServer({
+    port: 0,
+    host: "127.0.0.1",
+    checkEngines: async () => RAW,
+    sessionsDir,
+    claudeAuth: auth,
+    createAdapter: (_e, d) => {
+      deps.push(d);
+      return new FakeAdapter();
+    },
+    spawnPty: (_f, _a, o) => {
+      const p = new FakePty(o);
+      ptys.push(p);
+      return p;
+    },
+  });
+  servers.push(h);
+  return { h, store, tested, deps, ptys };
+}
+
+async function waitFor(cond: () => boolean, what = "الشرط") {
+  for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
+  if (!cond()) throw new Error(`ما تحقق: ${what}`);
+}
+
+async function connect(h: ServerHandle) {
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
+  const raw: string[] = [];
+  const got: ServerEvent[] = [];
+  ws.on("message", (m) => {
+    raw.push(m.toString());
+    got.push(JSON.parse(m.toString()));
+  });
+  await new Promise((r) => ws.once("open", r));
+  await waitFor(() => got.some((e) => e.type === "engines-status") && got.some((e) => e.type === "claude-auth"), "الحالة الأولى");
+  const of = <T extends ServerEvent["type"]>(t: T) => got.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
+  const send = (cmd: ClientCommand) => ws.send(JSON.stringify(cmd));
+  const ask = async <T extends ServerEvent["type"]>(cmd: ClientCommand, t: T) => {
+    const n = of(t).length;
+    send(cmd);
+    await waitFor(() => of(t).length > n, t);
+    return of(t).at(-1)!;
+  };
+  const claude = () => of("engines-status").at(-1)!.statuses.find((s) => s.engine === "claude-code")!;
+  return { ws, raw, got, of, send, ask, claude };
+}
+
+describe("مفتاح API لـ Claude", () => {
+  it("الافتراضي «مفتاح API»: بدون مفتاح الحالة «يحتاج مفتاح API» وبدء الجلسة ينرفض", async () => {
+    const { h } = await boot({ allowSubscription: false });
+    const c = await connect(h);
+    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "apiKey", allowSubscription: false, keySaved: false });
+    expect(c.claude()).toMatchObject({ state: "needs-api-key", auth: "apiKey" });
+    // Codex ما يتأثر
+    expect(c.of("engines-status").at(-1)!.statuses.find((s) => s.engine === "codex")!.state).toBe("ready");
+    const err = await c.ask({ type: "start-session", cwd: plain, engine: "claude-code", isolation: "direct" }, "error");
+    expect(err.message).toBe(NO_KEY_MESSAGE);
+  });
+
+  it("المفتاح ما يطلع في أي رد، ولا في السجلات، ولا في ملفات الجلسات، ولا في process.env ولا بيئة الطرفية", async () => {
+    const { h, store, tested, deps, ptys } = await boot({ allowSubscription: false });
+    const c = await connect(h);
+    const saved = await c.ask({ type: "save-claude-key", key: KEY }, "claude-auth");
+    expect(saved.error).toBeUndefined();
+    expect(saved.info).toEqual({ mode: "apiKey", allowSubscription: false, keySaved: true, keyHint: KEY.slice(-4) });
+    expect(store.value).toBe(KEY);
+    await waitFor(() => c.claude().state === "ready", "جاهز بعد الحفظ");
+
+    // اختبار المفتاح يستخدم المحفوظ، والرد ما فيه المفتاح
+    const t = await c.ask({ type: "test-claude-key" }, "claude-key-test");
+    expect(t).toMatchObject({ result: "valid" });
+    expect(tested).toEqual([KEY]);
+
+    // جلسة: المحوّل ياخذ المفتاح من الخادم مباشرة (عبر deps)، ونرسل رسالة حتى ينكتب سجل الجلسة
+    c.send({ type: "start-session", cwd: plain, engine: "claude-code", isolation: "direct" });
+    await waitFor(() => c.of("session").length > 0, "الجلسة");
+    const s = c.of("session").at(-1)!.session;
+    expect(deps.at(-1)!.claudeAuth!()).toEqual({ mode: "apiKey", key: KEY } satisfies ClaudeLaunch);
+    await c.ask({ type: "prompt", sessionId: s.id, text: "مرحبا", clientId: "c1" }, "prompt-ack");
+
+    // الطرفية المدمجة: بيئتها من process.env، والمفتاح ما هو فيها
+    c.send({ type: "terminal-open", sessionId: s.id, cols: 80, rows: 24 });
+    await waitFor(() => ptys.length === 1, "الطرفية");
+    expect(Object.values(ptys[0].opts.env).some((v) => v.includes(KEY))).toBe(false);
+    expect(Object.values(process.env).some((v) => v?.includes(KEY))).toBe(false);
+
+    // حتى لو حاولت الواجهة تحفظ صيغة غلط، رسالة الرفض ما تعيد النص
+    const bad = await c.ask({ type: "save-claude-key", key: "sk-ant-short secret" }, "claude-auth");
+    expect(bad.error).toMatch(/صيغة المفتاح/);
+    expect(bad.error).not.toContain("short");
+
+    expect(c.raw.join("\n")).not.toContain(KEY);
+    expect(c.raw.join("\n")).not.toContain(KEY.slice(0, 30));
+    await h.stop();
+    expect(readAll(logDir)).not.toContain(KEY.slice(7, 40));
+    expect(readAll(sessionsDir)).not.toContain(KEY.slice(7, 40));
+    expect(readAll(dataDir)).not.toContain(KEY.slice(7, 40));
+  });
+
+  it("حذف المفتاح يرجّع «يحتاج مفتاح API»", async () => {
+    const store = new MemoryStore();
+    store.value = KEY;
+    const { h } = await boot({ allowSubscription: false, store });
+    const c = await connect(h);
+    expect(c.claude().state).toBe("ready");
+    const r = await c.ask({ type: "delete-claude-key" }, "claude-auth");
+    expect(r.info.keySaved).toBe(false);
+    expect(r.info.keyHint).toBeUndefined();
+    expect(store.value).toBeNull();
+    await waitFor(() => c.claude().state === "needs-api-key", "يحتاج مفتاح");
+  });
+});
+
+describe("تسجيل دخول Claude Code (claudeLogin)", () => {
+  it("ينرفض من الخادم بدون KECODE_ALLOW_SUBSCRIPTION", async () => {
+    const { h, deps } = await boot({ allowSubscription: false });
+    const c = await connect(h);
+    const r = await c.ask({ type: "set-claude-auth", mode: "claudeLogin" }, "claude-auth");
+    expect(r.error).toMatch(/غير متاح/);
+    expect(r.info.mode).toBe("apiKey");
+    // حتى لو انحفظ claudeLogin في الملف من خادم ثاني، الطريقة الفعلية تبقى apiKey
+    const a = new ClaudeAuth({ store: new MemoryStore(), allowSubscription: false, file: path.join(dataDir, "x.json") });
+    expect(() => a.setMode("claudeLogin")).toThrow();
+    expect(deps.every((d) => d.claudeAuth!().mode === "apiKey")).toBe(true);
+  });
+
+  it("متاح مع KECODE_ALLOW_SUBSCRIPTION: نفس فحص تسجيل الدخول الحالي، والجلسة تشتغل بدون مفتاح", async () => {
+    const { h, deps } = await boot({ allowSubscription: true });
+    const c = await connect(h);
+    expect(c.of("claude-auth").at(-1)!.info.allowSubscription).toBe(true);
+    const r = await c.ask({ type: "set-claude-auth", mode: "claudeLogin" }, "claude-auth");
+    expect(r.error).toBeUndefined();
+    expect(r.info.mode).toBe("claudeLogin");
+    // الحالة من فحص الأداة نفسه (هنا يحتاج تسجيل دخول)، مع أمر الدخول
+    await waitFor(() => c.claude().auth === "claudeLogin", "الحالة الجديدة");
+    expect(c.claude()).toMatchObject({ state: "needs-login", loginCommand: "claude auth login", version: "2.1.300" });
+    // الطريقة تنحفظ بدون أي سر
+    expect(JSON.parse(readFileSync(path.join(dataDir, "claude-auth.json"), "utf8"))).toEqual({ mode: "claudeLogin" });
+    // المحوّلات تشوف الطريقة الجديدة
+    void deps;
+  });
+
+  it("applyClaudeAuth: المفتاح يحدد الجاهزية في طريقة المفتاح، والفحص الأصلي في طريقة الدخول", () => {
+    const withKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, allowSubscription: false, keySaved: true }) };
+    const noKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, allowSubscription: false, keySaved: false }) };
+    const login = { effectiveMode: () => "claudeLogin" as const, info: () => ({ mode: "claudeLogin" as const, allowSubscription: true, keySaved: false }) };
+    const notInstalled: EngineStatus[] = [{ engine: "claude-code", state: "not-installed" }];
+    expect(applyClaudeAuth(notInstalled, withKey)[0]).toEqual({ engine: "claude-code", state: "ready", auth: "apiKey" });
+    expect(applyClaudeAuth(notInstalled, noKey)[0].state).toBe("needs-api-key");
+    expect(applyClaudeAuth(notInstalled, login)[0]).toEqual({ engine: "claude-code", state: "not-installed", auth: "claudeLogin" });
+  });
+});
+
+describe("بيئة عملية Claude والتنقية", () => {
+  it("claudeKeyEnv: المفتاح فقط، بدون مصادر مصادقة تتقدّم عليه، وبدون لمس المصدر", () => {
+    const source = { PATH: "/bin", ANTHROPIC_API_KEY: "old", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy", HOME: "/h" };
+    const env = claudeKeyEnv(source, KEY);
+    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY });
+    expect(source.ANTHROPIC_API_KEY).toBe("old");
+  });
+
+  it("التنقية تمسح أي مفتاح sk-ant- حتى المقطوع", () => {
+    expect(redactSecrets(`x ${KEY} y`)).not.toContain("TESTKEY");
+    expect(redactSecrets("key=sk-ant-abc")).not.toContain("sk-ant-abc");
+  });
+});

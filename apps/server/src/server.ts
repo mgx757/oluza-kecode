@@ -8,7 +8,8 @@ import { randomUUID } from "node:crypto";
 import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
-import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
+import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
+import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
@@ -44,9 +45,27 @@ export interface ServerOptions {
   /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
   sessionsDir?: string;
   /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
-  createAdapter?: (engine: Engine) => EngineAdapter;
+  createAdapter?: (engine: Engine, deps: AdapterDeps) => EngineAdapter;
   /** يشغّل pty الطرفية؛ يُستبدل في الاختبارات */
   spawnPty?: SpawnPty;
+  /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
+  claudeAuth?: ClaudeAuth;
+}
+
+/** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
+const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
+
+/**
+ * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
+ * دخولها ما يهمّون، والجاهزية = المفتاح محفوظ. بتسجيل الدخول: نفس الفحص الحالي للأداة.
+ */
+export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth, "effectiveMode" | "info">): EngineStatus[] {
+  const mode = auth.effectiveMode();
+  return statuses.map((s) => {
+    if (s.engine !== "claude-code") return s;
+    if (mode === "claudeLogin") return { ...s, auth: mode };
+    return auth.info().keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
+  });
 }
 
 export interface ServerHandle {
@@ -87,11 +106,15 @@ export async function startServer({
   tokenFile,
   maxPayload = MAX_MESSAGE_BYTES,
   sessionsDir,
-  createAdapter = realCreateAdapter,
+  createAdapter: buildAdapter = realCreateAdapter,
   spawnPty,
+  claudeAuth,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
+  const auth = claudeAuth ?? new ClaudeAuth();
+  /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
+  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch() });
   const sessions = new Map<string, Session>();
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
@@ -126,11 +149,23 @@ export async function startServer({
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
   let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
+  /** نتيجة الفحص الخام؛ حالة Claude تنحسب منها حسب طريقة الاتصال، وتتحدّث لما يتغيّر المفتاح أو الطريقة بدون فحص جديد */
+  let rawStatuses: EngineStatus[] = [];
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   const runEngineCheck = () =>
     (inflight ??= Promise.all([checkEngines(), checkGit()])
-      .then(([statuses, git]) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now(), git }))
+      .then(([statuses, git]) => {
+        rawStatuses = statuses;
+        return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
+      })
       .finally(() => (inflight = null)));
+  /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
+  const refreshClaudeStatus = () => {
+    broadcast({ type: "claude-auth", info: auth.info() });
+    if (!enginesEvent) return;
+    enginesEvent = { ...enginesEvent, statuses: applyClaudeAuth(rawStatuses, auth) };
+    broadcast(enginesEvent);
+  };
   const currentGitProblem = async () => {
     await initialCheck;
     return gitProblem(enginesEvent?.git) ?? (enginesEvent ? undefined : "تعذّر فحص git.");
@@ -201,6 +236,8 @@ export async function startServer({
     terminals.replay((e) => ws.send(JSON.stringify(e)));
     ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
+    // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
+    ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -227,7 +264,15 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" } | TerminalCommand>;
+      if (cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد؛ الرفض يرجع للطالب بالسبب
+        handleClaudeAuth(cmd, reply).catch((err) => {
+          log.warn("رُفض أمر إعداد Claude", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "claude-auth", info: auth.info(), error: (err as Error).message });
+        });
+        return;
+      }
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -249,6 +294,24 @@ export async function startServer({
     const message = clip(cmd.message, UI_MAX_MESSAGE);
     const stack = typeof cmd.stack === "string" ? clip(cmd.stack, UI_MAX_STACK) : undefined;
     uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
+  }
+
+  async function handleClaudeAuth(cmd: Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" }>, reply: (e: ServerEvent) => void) {
+    switch (cmd.type) {
+      case "set-claude-auth":
+        auth.setMode(cmd.mode);
+        return refreshClaudeStatus();
+      case "save-claude-key":
+        auth.saveKey(cmd.key);
+        return refreshClaudeStatus();
+      case "delete-claude-key":
+        auth.deleteKey();
+        return refreshClaudeStatus();
+      case "test-claude-key": {
+        const r = await auth.testKey();
+        return reply({ type: "claude-key-test", ...r });
+      }
+    }
   }
 
   async function handleTerminal(cmd: TerminalCommand) {
@@ -273,7 +336,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -317,6 +380,8 @@ export async function startServer({
       const status = enginesEvent?.statuses.find((x) => x.engine === engine);
       if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
+      // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
+      if (engine === "claude-code" && auth.effectiveMode() === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
       if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);

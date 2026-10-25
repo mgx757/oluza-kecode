@@ -10,6 +10,7 @@ import {
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import type { EngineCommand } from "@kecode/shared";
+import { claudeKeyEnv, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { planLimits, toEngineCommands, type RawCommand } from "./claude-commands.js";
@@ -83,7 +84,16 @@ async function waitOrKill(exited: Promise<void>, until: number, pid: number): Pr
   return quiet;
 }
 
-/** محوّل Claude Code عبر Claude Agent SDK */
+/** المصدر اللي يبلّغ عنه init لما المفتاح جاي من env (ANTHROPIC_API_KEY) */
+const API_KEY_SOURCE = "ANTHROPIC_API_KEY";
+/** المصدر اللي يبلّغ عنه init لما الاتصال بتسجيل دخول claude.ai (بدون أي مفتاح) */
+const LOGIN_SOURCE = "none";
+
+export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
+
+export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude Code). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+
+/** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
   readonly id = "claude-code" as const;
   readonly reportsCost = true;
@@ -118,8 +128,22 @@ export class ClaudeAdapter implements EngineAdapter {
   private terminalOnly: string[] = [];
   /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
   private static modelsFetched = false;
+  /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
+  private authMode: ClaudeLaunch["mode"] | undefined;
   private get log() {
     return this.options.log;
+  }
+
+  /**
+   * auth: طريقة الاتصال الحالية (تُقرأ عند كل تشغيل للعملية). بدونها (الاختبارات القديمة) تشتغل العملية ببيئة الخادم
+   * كما هي وبدون فحص مصدر المصادقة.
+   */
+  constructor(private readonly auth?: () => ClaudeLaunch) {}
+
+  /** سبب يمنع تشغيل Claude الحين (طريقة المفتاح بدون مفتاح محفوظ) */
+  blocked(): string | null {
+    const a = this.auth?.();
+    return a?.mode === "apiKey" && !a.key ? NO_KEY_MESSAGE : null;
   }
 
   start(options: EngineStartOptions, host: EngineHost) {
@@ -163,7 +187,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** عملية Claude الخاملة (بدون رسالة): تكفي لسؤال SDK عن الأوامر وحدود الخطة؛ تبقى شغّالة وتستقبل أول رسالة عادي */
   private warm(): Query | null {
-    if (!this.q) this.launch();
+    if (!this.q && !this.blocked()) this.launch();
     return this.q;
   }
 
@@ -245,6 +269,13 @@ export class ClaudeAdapter implements EngineAdapter {
   };
 
   private launch() {
+    // المفتاح للعملية هذي بس (env حق SDK يستبدل بيئتها كاملة)؛ process.env حق الخادم ما يتغيّر
+    const auth = this.auth?.();
+    if (auth?.mode === "apiKey" && !auth.key) {
+      this.host.onError(NO_KEY_MESSAGE);
+      return;
+    }
+    this.authMode = auth?.mode;
     mkdirSync(this.options.uploadsDir, { recursive: true });
     const resume = this.resumeId;
     this.resuming = !!resume;
@@ -260,6 +291,11 @@ export class ClaudeAdapter implements EngineAdapter {
         permissionMode: "default",
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
+        ...(auth?.mode === "apiKey" && auth.key
+          ? { env: claudeKeyEnv(process.env, auth.key) }
+          : auth?.mode === "claudeLogin"
+            ? { env: claudeLoginEnv(process.env) }
+            : {}),
         // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
         // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
         settingSources: ["user"],
@@ -330,6 +366,17 @@ export class ClaudeAdapter implements EngineAdapter {
 
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
+      // مصدر المصادقة فقط (اسم المصدر، بدون أي قيمة سرية)
+      const source = (msg as { apiKeySource?: string }).apiKeySource ?? "unknown";
+      if (this.authMode) this.log.info("مصدر مصادقة Claude", { data: { mode: this.authMode, apiKeySource: source } });
+      const expected = this.authMode === "apiKey" ? API_KEY_SOURCE : this.authMode === "claudeLogin" ? LOGIN_SOURCE : null;
+      if (expected && source !== expected) {
+        this.log.warn("مصدر المصادقة غير المتوقع لطريقة الاتصال؛ أُوقفت العملية", { data: { mode: this.authMode, apiKeySource: source } });
+        this.host.onError(this.authMode === "apiKey" ? AUTH_MISMATCH_MESSAGE : LOGIN_MISMATCH_MESSAGE);
+        this.unanswered = [];
+        this.q?.close();
+        return null;
+      }
       // init يحدد أوامر الطرفية بدقة (ما كانت معروفة قبل أول رسالة)
       const terminal = msg.terminal_slash_commands ?? [];
       if (terminal.length && terminal.join() !== this.terminalOnly.join()) {

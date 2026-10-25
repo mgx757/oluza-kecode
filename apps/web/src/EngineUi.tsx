@@ -6,14 +6,33 @@ export const STATE_LABEL: Record<EngineState, string> = {
   ready: "جاهز",
   "not-installed": "غير مثبّت",
   "needs-login": "يحتاج تسجيل دخول",
+  "needs-api-key": "يحتاج مفتاح API",
   unsupported: "إصدار غير مدعوم",
   unknown: "غير معروف",
   error: "تعذّر الفحص",
 };
 
-/** أمر الطرفية المناسب للحالة: التثبيت إذا غير مثبّت، وتسجيل الدخول إذا يحتاج أو غير معروف */
-export function hintFor(s: EngineStatus): { title: string; command?: string } | null {
+/** طلب فتح الإعدادات من أي مكان (بطاقات المحرّكات وقائمة المحرّك)؛ App يستمع له */
+const OPEN_SETTINGS = "kecode:open-settings";
+export const openSettings = () => window.dispatchEvent(new Event(OPEN_SETTINGS));
+export function onOpenSettingsRequest(fn: () => void): () => void {
+  window.addEventListener(OPEN_SETTINGS, fn);
+  return () => window.removeEventListener(OPEN_SETTINGS, fn);
+}
+
+/** زر «فتح الإعدادات» لحالة «يحتاج مفتاح API» */
+export function OpenSettingsButton() {
+  return (
+    <button type="button" className="btn small" onClick={openSettings}>
+      فتح الإعدادات
+    </button>
+  );
+}
+
+/** أمر الطرفية المناسب للحالة: التثبيت إذا غير مثبّت، وتسجيل الدخول إذا يحتاج أو غير معروف؛ settings = زر يفتح الإعدادات */
+export function hintFor(s: EngineStatus): { title: string; command?: string; settings?: boolean } | null {
   if (s.state === "ready") return null;
+  if (s.state === "needs-api-key") return { title: s.message ?? "أدخل مفتاح API من الإعدادات.", settings: true };
   if (s.state === "not-installed") return { title: "للتثبيت، شغّل في الطرفية:", command: s.installCommand };
   if (s.state === "needs-login") return { title: "لتسجيل الدخول، شغّل في الطرفية:", command: s.loginCommand };
   if (s.state === "unsupported") return { title: `${s.message ?? "إصدار غير مدعوم."} للتحديث، شغّل في الطرفية:`, command: s.installCommand };
@@ -42,8 +61,8 @@ export function CopyButton({ text }: { text: string }) {
   );
 }
 
-/** بطاقات المحرّكات وحالتها (شاشة الترحيب والإعدادات) */
-export function EngineCards({ engines }: { engines: EnginesInfo | null }) {
+/** بطاقات المحرّكات وحالتها (شاشة الترحيب والإعدادات)؛ inSettings = داخل الإعدادات نفسها، فما نعرض زر فتحها */
+export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | null; inSettings?: boolean }) {
   return (
     <div className="engine-cards">
       {ENGINES.map((e) => {
@@ -72,6 +91,7 @@ export function EngineCards({ engines }: { engines: EnginesInfo | null }) {
                     <CopyButton text={hint.command} />
                   </div>
                 )}
+                {hint.settings && !inSettings && <OpenSettingsButton />}
               </div>
             )}
           </div>

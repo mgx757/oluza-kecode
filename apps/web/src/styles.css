@@ -379,6 +379,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 .composer { padding: 12px 24px 16px; flex: none; }
 .composer > * { max-width: 768px; margin-inline: auto; }
 
+/* ===== إعداد Claude (مفتاح API) ===== */
+.key-saved { margin: 0; font-size: 14px; }
+.key-row { gap: 8px; }
+.key-test { font-size: 13px; }
+.key-test.valid { color: var(--oluza); }
+.key-test.invalid { color: var(--danger); }
+.key-test.unreachable { color: var(--signal); }
+.state-badge.needs-api-key { color: var(--signal); }
+
 /* ===== لوحة الطرفية (أسفل عمود المحادثة) ===== */
 .term-panel { flex: none; position: relative; display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); background: var(--raised); }
 .term-resize { position: absolute; inset-inline: 0; top: -4px; height: 8px; cursor: ns-resize; z-index: 2; }

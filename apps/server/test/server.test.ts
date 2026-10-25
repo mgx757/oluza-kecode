@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { ClaudeAuth } from "../src/claudeAuth.js";
 import { startServer } from "../src/server.js";
 
 const canListen = (port: number) =>
@@ -69,10 +70,14 @@ describe("startServer", () => {
     await h.stop();
   });
 
-  it("start-session يُرفض برسالة عربية لما Claude غير مثبّت", async () => {
+  it("start-session يُرفض برسالة عربية لما Claude غير مثبّت (طريقة تسجيل الدخول)", async () => {
+    // التثبيت يهم طريقة تسجيل الدخول فقط؛ طريقة المفتاح تستخدم Claude المضمّن في SDK
+    const claudeAuth = new ClaudeAuth({ allowSubscription: true, file: path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-auth-")), "claude-auth.json") });
+    claudeAuth.setMode("claudeLogin");
     const h = await startServer({
       port: 0,
       host: "127.0.0.1",
+      claudeAuth,
       checkEngines: async () => [{ engine: "claude-code", state: "not-installed", installCommand: "install-claude" }],
     });
     const ws = open(h.port, h.token);

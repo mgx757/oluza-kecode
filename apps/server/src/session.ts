@@ -379,7 +379,8 @@ export class Session {
   }
 
   async send(text: string, attachments: Attachment[] = []) {
-    const blocked = this.unusable ?? this.workspaceOpBlock;
+    // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
+    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? null;
     if (blocked) throw new Error(blocked);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });

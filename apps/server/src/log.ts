@@ -58,7 +58,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** أنماط مفاتيح معروفة الصيغة */
 const KNOWN_KEYS: RegExp[] = [
-  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, // sk-ant-api03-…، sk-proj-…
+  /sk-ant-[A-Za-z0-9_-]+/g, // مفتاح Anthropic بأي طول (حتى المقطوع)
+  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, // sk-proj-…
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,

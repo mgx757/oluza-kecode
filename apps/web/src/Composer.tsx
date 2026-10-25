@@ -5,7 +5,7 @@ import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
-import { CopyButton, STATE_LABEL, hintFor } from "./EngineUi";
+import { CopyButton, OpenSettingsButton, STATE_LABEL, hintFor } from "./EngineUi";
 import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop } from "./icons";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -396,6 +396,7 @@ export function Composer(props: {
                             <CopyButton text={hint.command} />
                           </div>
                         )}
+                        {hint.settings && <OpenSettingsButton />}
                       </div>
                     )}
                   </div>
