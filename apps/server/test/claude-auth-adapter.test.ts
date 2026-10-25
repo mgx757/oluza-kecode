@@ -94,6 +94,41 @@ describe("ClaudeAdapter: طريقة الاتصال", () => {
     a.close();
   });
 
+  it("مفتاح API: العنوان مثبّت على api.anthropic.com في طبقة --settings (تغلب إعدادات المستخدم)", async () => {
+    sdk.calls.length = 0;
+    sdk.source = "ANTHROPIC_API_KEY";
+    const { host, calls } = fakeHost();
+    const a = new ClaudeAdapter(() => ({ mode: "apiKey", key: KEY }), async () => null);
+    start(a, host);
+    expect(await a.preflight()).toBeNull();
+    a.send("مرحبا", []);
+    await waitFor(() => calls.includes("turn"));
+    expect((sdk.calls[0].options.settings as { env: Record<string, string> }).env.ANTHROPIC_BASE_URL).toBe("https://api.anthropic.com");
+    a.close();
+  });
+
+  it("مفتاح API والإعدادات المُدارة فيها عنوان ثاني: preflight يرجع السبب، والأوامر ما تشغّل عملية", async () => {
+    sdk.calls.length = 0;
+    const { host } = fakeHost();
+    const seen: string[] = [];
+    const a = new ClaudeAdapter(
+      () => ({ mode: "apiKey", key: KEY }),
+      async (cwd) => (seen.push(cwd), "عنوان غير Anthropic"),
+    );
+    start(a, host);
+    expect(await a.preflight()).toBe("عنوان غير Anthropic");
+    expect(seen).toEqual([process.cwd()]);
+    await expect(a.commands()).rejects.toThrow("عنوان غير Anthropic");
+    expect(await a.planUsage()).toBeNull();
+    expect(sdk.calls).toHaveLength(0);
+  });
+
+  it("تسجيل الدخول: فحص العنوان ما يشتغل (المفتاح ما ينمرّر أصلاً)", async () => {
+    const a = new ClaudeAdapter(() => ({ mode: "claudeLogin" }), async () => "ما لازم ينادى");
+    start(a, fakeHost().host);
+    expect(await a.preflight()).toBeNull();
+  });
+
   it("مفتاح API بدون مفتاح محفوظ: blocked يرجع السبب وما تشتغل أي عملية", () => {
     sdk.calls.length = 0;
     const { host } = fakeHost();

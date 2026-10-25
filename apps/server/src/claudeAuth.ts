@@ -87,6 +87,8 @@ export const testAnthropicKey: KeyTester = async (key) => {
 
 export interface ClaudeAuthOptions {
   store?: SecretStore;
+  /** قراءة طبقات إعدادات Claude (لفحص عنوان API)؛ الافتراضي resolveSettings حق SDK */
+  resolveSettings?: SettingsResolver;
   /** ملف حفظ الطريقة (بدون أي سر)؛ الافتراضي claude-auth.json في مجلد البيانات */
   file?: string;
   tester?: KeyTester;
@@ -96,6 +98,8 @@ export class ClaudeAuth {
   private readonly store: SecretStore;
   private readonly file: string;
   private readonly tester: KeyTester;
+  /** undefined = الافتراضي وقت الفحص (setDefaultSettingsResolver) */
+  private readonly resolveSettings: SettingsResolver | undefined;
   private mode: ClaudeAuthMode;
   private key: string | null = null;
   private storeError: string | undefined;
@@ -104,6 +108,7 @@ export class ClaudeAuth {
     this.store = opts.store ?? defaultStore();
     this.file = opts.file ?? path.join(userDataDir(), "claude-auth.json");
     this.tester = opts.tester ?? testAnthropicKey;
+    this.resolveSettings = opts.resolveSettings;
     this.mode = this.readMode();
     try {
       const k = this.store.get();
@@ -181,6 +186,12 @@ export class ClaudeAuth {
     return r;
   }
 
+  /** طريقة المفتاح: سبب يمنع تشغيل Claude في cwd لأن المفتاح ممكن يروح لغير Anthropic (null = سليم أو طريقة الدخول) */
+  endpointProblem(cwd: string): Promise<string | null> {
+    if (this.mode !== "apiKey") return Promise.resolve(null);
+    return anthropicEndpointProblem(cwd, this.resolveSettings);
+  }
+
   /** لعملية Claude فقط (env حق SDK)؛ لا تمرره لأي مكان ثاني */
   launch(): ClaudeLaunch {
     return this.mode === "claudeLogin" ? { mode: "claudeLogin" } : { mode: "apiKey", key: this.key };
@@ -210,13 +221,82 @@ export function claudeKeyEnv(source: NodeJS.ProcessEnv, key: string): Record<str
   return env;
 }
 
+/** العنوان الوحيد اللي يروح له مفتاح API */
+export const ANTHROPIC_API_URL = "https://api.anthropic.com";
+
 /**
- * إعدادات طبقة --settings (خيار settings في SDK) لطريقة المفتاح. توثيق Claude Code (settings، «Settings precedence»):
- * env في ملف إعدادات يغلب بيئة العملية، و--settings يغلب إعدادات المستخدم والمشروع (ما يغلبه إلا managed).
- * فنكرر هنا اللي لازم يثبت حتى لو ~/.claude/settings.json فيه قيمة ثانية.
+ * إعدادات طبقة --settings (خيار settings في SDK) لطريقة المفتاح. توثيق Claude Code (settings، «Settings precedence»
+ * و settings-reference، «How env values interact with your shell»): env في ملف إعدادات يغلب بيئة العملية (env حق SDK)،
+ * ولو أكثر من مستوى ضبط نفس المتغيّر يطبّق الأعلى؛ و--settings يغلب إعدادات المستخدم والمشروع، وما يغلبه إلا managed.
+ * فنثبّت هنا العنوان وإخفاء الأسرار حتى لو ~/.claude/settings.json فيه قيمة ثانية؛ managed نفحصه بـ anthropicEndpointProblem.
  */
 export function claudeKeySettings(): { env: Record<string, string> } {
-  return { env: { [SUBPROCESS_SCRUB]: "1" } };
+  return { env: { [SUBPROCESS_SCRUB]: "1", ANTHROPIC_BASE_URL: ANTHROPIC_API_URL } };
+}
+
+/** العنوان هو api.anthropic.com نفسه (https، بدون منفذ ثاني)؛ القيمة الفاضية = الافتراضي */
+export function isAnthropicUrl(value: string): boolean {
+  if (!value.trim()) return true;
+  try {
+    const u = new URL(value.trim());
+    return u.protocol === "https:" && u.hostname === "api.anthropic.com" && (u.port === "" || u.port === "443") && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+/** طبقات الإعدادات كما يقرأها Claude (من الأقل أولوية للأعلى)؛ يُستبدل في الاختبارات */
+export type SettingsSources = { source: string; settings: { env?: Record<string, unknown> } }[];
+export type SettingsResolver = (cwd: string) => Promise<SettingsSources>;
+
+/** resolveSettings حق SDK: نفس محرك دمج الإعدادات حق Claude، بدون ما يشغّله (يشمل managed من الملف والسجل وMDM) */
+const sdkSettingsResolver: SettingsResolver = async (cwd) => {
+  const { resolveSettings } = await import("@anthropic-ai/claude-agent-sdk");
+  return (await resolveSettings({ cwd, settingSources: ["user"] })).sources;
+};
+let defaultResolver: SettingsResolver = sdkSettingsResolver;
+export function setDefaultSettingsResolver(r: SettingsResolver) {
+  defaultResolver = r;
+}
+
+export const ENDPOINT_MANAGED_MESSAGE = (host: string) =>
+  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وKecode ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
+export const ENDPOINT_UNVERIFIED_MESSAGE =
+  "ما بدأنا Claude: تعذّرت قراءة إعدادات Claude، فما قدرنا نتأكد إن مفتاح API بيروح لـ api.anthropic.com بس. جرّب مرة ثانية، أو استخدم «تسجيل دخول Claude Code».";
+
+/** اسم الخادم بس من العنوان (بدون مسار ولا بيانات دخول) للرسائل والسجل */
+const hostOf = (v: string) => {
+  try {
+    return new URL(v.trim()).host || "عنوان غير صالح";
+  } catch {
+    return "عنوان غير صالح";
+  }
+};
+
+/**
+ * طريقة المفتاح: سبب يمنع التشغيل لو المفتاح ممكن يروح لغير Anthropic، وإلا null.
+ * - المستخدم والمشروع: قيمتهم تنغلب بطبقة --settings (claudeKeySettings)، فنسجّل تحذير بس.
+ * - managed يغلب --settings: عنوان غير Anthropic فيه = رفض. وتعذّر القراءة = رفض (ما نخاطر بالمفتاح).
+ * ملاحظة: resolveSettings ما يشغّل policyHelper (لو المؤسسة تستخدمه لحقن الإعدادات)؛ هذا ما نقدر نكشفه.
+ */
+export async function anthropicEndpointProblem(cwd: string, resolve: SettingsResolver = defaultResolver): Promise<string | null> {
+  let sources: SettingsSources;
+  try {
+    sources = await resolve(cwd);
+  } catch (err) {
+    log.warn("تعذّرت قراءة إعدادات Claude للتأكد من عنوان API", { err });
+    return ENDPOINT_UNVERIFIED_MESSAGE;
+  }
+  for (const s of sources) {
+    const v = s.settings?.env?.ANTHROPIC_BASE_URL;
+    if (typeof v !== "string" || isAnthropicUrl(v)) continue;
+    if (s.source === "managed") {
+      log.warn("الإعدادات المُدارة توجّه Claude لعنوان غير Anthropic؛ رفضنا طريقة المفتاح", { data: { host: hostOf(v) } });
+      return ENDPOINT_MANAGED_MESSAGE(hostOf(v));
+    }
+    log.warn("إعدادات Claude فيها ANTHROPIC_BASE_URL غير Anthropic؛ تجاهلناه في طريقة المفتاح", { data: { source: s.source, host: hostOf(v) } });
+  }
+  return null;
 }
 
 /** متغيرات مفاتيح تتقدّم على تسجيل الدخول؛ نشيلها في طريقة تسجيل الدخول حتى لو معرّفة في النظام */

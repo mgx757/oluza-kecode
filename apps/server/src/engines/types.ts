@@ -160,6 +160,8 @@ export interface EngineAdapter {
    * الجلسة تسأله قبل ما تقبل الرسالة، فترفضها برسالة واضحة بدل ما تنكتب وما تشتغل
    */
   blocked?(): string | null;
+  /** مثل blocked بس يحتاج فحص غير متزامن (مثلاً قراءة إعدادات المحرّك)؛ الجلسة تنتظره قبل ما تقبل الرسالة */
+  preflight?(): Promise<string | null>;
   /** يوقف الدور الحالي دون إنهاء الجلسة */
   interrupt(): Promise<void>;
   /**

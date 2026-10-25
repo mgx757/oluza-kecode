@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { setDefaultKeyStore } from "../src/claudeAuth.js";
+import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
 
 // كل ملف اختبار له مجلد بيانات مستقل: الجلسات المحفوظة في ملف ما تظهر في خادم ملف ثاني يشتغل بالتوازي
 process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
@@ -16,3 +16,6 @@ setDefaultKeyStore(() => {
     delete: () => void (value = null),
   };
 });
+
+// ولا تقرأ إعدادات Claude الحقيقية على الجهاز (فحص عنوان API): بدون أي طبقة إعدادات
+setDefaultSettingsResolver(async () => []);

@@ -138,12 +138,22 @@ export class ClaudeAdapter implements EngineAdapter {
    * auth: طريقة الاتصال الحالية (تُقرأ عند كل تشغيل للعملية). بدونها (الاختبارات القديمة) تشتغل العملية ببيئة الخادم
    * كما هي وبدون فحص مصدر المصادقة.
    */
-  constructor(private readonly auth?: () => ClaudeLaunch) {}
+  constructor(
+    private readonly auth?: () => ClaudeLaunch,
+    /** طريقة المفتاح: يتأكد إن المفتاح ما يروح إلا لـ api.anthropic.com (الإعدادات المُدارة تغلب --settings) */
+    private readonly endpoint?: (cwd: string) => Promise<string | null>,
+  ) {}
 
   /** سبب يمنع تشغيل Claude الحين (طريقة المفتاح بدون مفتاح محفوظ) */
   blocked(): string | null {
     const a = this.auth?.();
     return a?.mode === "apiKey" && !a.key ? NO_KEY_MESSAGE : null;
+  }
+
+  /** طريقة المفتاح: سبب يمنع تشغيل عملية جديدة لأن المفتاح ممكن يروح لغير Anthropic؛ العملية الشغّالة انفحصت قبل تشغيلها */
+  async preflight(): Promise<string | null> {
+    if (this.q || this.auth?.().mode !== "apiKey" || !this.endpoint) return null;
+    return this.endpoint(this.options.cwd);
   }
 
   start(options: EngineStartOptions, host: EngineHost) {
@@ -193,6 +203,8 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** أوامر Claude وسكلزه (يشمل سكلز المستخدم والمشروع)؛ SDK يردّ قبل أول رسالة */
   async commands(): Promise<EngineCommand[]> {
+    const problem = await this.preflight();
+    if (problem) throw new Error(problem);
     const q = this.warm();
     if (!q || typeof q.supportedCommands !== "function") return [];
     this.rawCommands = await q.supportedCommands();
@@ -201,6 +213,7 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** حدود خطة الاشتراك (API تجريبي في SDK؛ فشله ما يكسر شي). null = ما تنطبق (مفتاح API مثلاً) */
   async planUsage() {
+    if (await this.preflight()) return null;
     const q = this.warm();
     const fn = (q as unknown as { usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET?: (o: { skipBehaviors: boolean }) => Promise<{ subscription_type: string | null; rate_limits_available: boolean; rate_limits: Record<string, unknown> | null }> } | null)?.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET;
     if (!q || typeof fn !== "function") return null;

@@ -114,7 +114,7 @@ export async function startServer({
   getLogger().addSecret(token);
   const auth = claudeAuth ?? new ClaudeAuth();
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
-  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch() });
+  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
@@ -388,6 +388,11 @@ export async function startServer({
       if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       const dir = path.resolve(cmd.cwd);
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
+      if (engine === "claude-code") {
+        const endpoint = await auth.endpointProblem(dir);
+        if (endpoint) throw new Error(endpoint);
+      }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
       const model = info?.models ? normalizeModel(cmd.model) : undefined;

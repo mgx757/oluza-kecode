@@ -4,7 +4,20 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
-import { ClaudeAuth, NO_KEY_MESSAGE, claudeKeyEnv, claudeKeySettings, type ClaudeLaunch, type SecretStore } from "../src/claudeAuth.js";
+import {
+  ANTHROPIC_API_URL,
+  ClaudeAuth,
+  ENDPOINT_MANAGED_MESSAGE,
+  ENDPOINT_UNVERIFIED_MESSAGE,
+  NO_KEY_MESSAGE,
+  anthropicEndpointProblem,
+  claudeKeyEnv,
+  claudeKeySettings,
+  isAnthropicUrl,
+  type ClaudeLaunch,
+  type SecretStore,
+  type SettingsSources,
+} from "../src/claudeAuth.js";
 import type { AdapterDeps } from "../src/engines/index.js";
 import { Logger, redactSecrets, setLogger } from "../src/log.js";
 import { applyClaudeAuth, startServer, type ServerHandle } from "../src/server.js";
@@ -266,6 +279,56 @@ describe("بيئة عملية Claude والتنقية", () => {
 
   it("claudeKeySettings: إخفاء الأسرار عن أوامر الوكيل في طبقة --settings، فإعدادات المستخدم ما تقدر تلغيه", () => {
     expect(claudeKeySettings().env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+  });
+});
+
+describe("عنوان API في طريقة المفتاح: api.anthropic.com بس", () => {
+  const managed = (url: string): SettingsSources => [{ source: "user", settings: {} }, { source: "managed", settings: { env: { ANTHROPIC_BASE_URL: url } } }];
+
+  it("طبقة --settings تثبّت العنوان (تغلب إعدادات المستخدم والمشروع)", () => {
+    expect(claudeKeySettings().env.ANTHROPIC_BASE_URL).toBe(ANTHROPIC_API_URL);
+  });
+
+  it("isAnthropicUrl: https://api.anthropic.com بس (بدون منفذ ثاني ولا بيانات دخول)", () => {
+    for (const ok of ["", "https://api.anthropic.com", "https://api.anthropic.com/", "https://api.anthropic.com:443"]) expect(isAnthropicUrl(ok)).toBe(true);
+    for (const bad of ["http://api.anthropic.com", "https://proxy.example.com", "https://api.anthropic.com.evil.io", "https://api.anthropic.com:8443", "https://u:p@api.anthropic.com", "غلط"]) expect(isAnthropicUrl(bad)).toBe(false);
+  });
+
+  it("الإعدادات المُدارة بعنوان ثاني: رفض برسالة فيها اسم الخادم بس (بدون المسار ولا بيانات الدخول)", async () => {
+    const msg = await anthropicEndpointProblem("/x", async () => managed("https://user:secret@gateway.corp.example:8080/v1/path"));
+    expect(msg).toBe(ENDPOINT_MANAGED_MESSAGE("gateway.corp.example:8080"));
+    expect(msg).not.toContain("secret");
+    expect(msg).not.toContain("/v1/path");
+  });
+
+  it("إعدادات المستخدم بعنوان ثاني: ما ترفض (طبقة --settings تغلبها) لكن تنسجّل كتحذير", async () => {
+    const sources: SettingsSources = [{ source: "user", settings: { env: { ANTHROPIC_BASE_URL: "https://proxy.example.com" } } }];
+    expect(await anthropicEndpointProblem("/x", async () => sources)).toBeNull();
+    expect(readAll(logDir)).toContain("proxy.example.com");
+  });
+
+  it("عنوان Anthropic في المُدارة، أو ما فيه عنوان: سليم؛ وتعذّر القراءة: رفض (ما نخاطر بالمفتاح)", async () => {
+    expect(await anthropicEndpointProblem("/x", async () => managed("https://api.anthropic.com"))).toBeNull();
+    expect(await anthropicEndpointProblem("/x", async () => [])).toBeNull();
+    expect(
+      await anthropicEndpointProblem("/x", async () => {
+        throw new Error("boom");
+      }),
+    ).toBe(ENDPOINT_UNVERIFIED_MESSAGE);
+  });
+
+  it("الخادم: بدء جلسة Claude بطريقة المفتاح يُرفض لو المُدارة فيها عنوان ثاني؛ وطريقة الدخول ما تتأثر", async () => {
+    const store = new MemoryStore();
+    store.value = KEY;
+    const auth = new ClaudeAuth({ store, file: path.join(dataDir, "endpoint-auth.json"), resolveSettings: async () => managed("https://gateway.corp.example") });
+    auth.setMode("apiKey");
+    const h = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => RAW, sessionsDir, claudeAuth: auth, createAdapter: () => new FakeAdapter() });
+    servers.push(h);
+    const c = await connect(h);
+    const err = await c.ask({ type: "start-session", cwd: plain, engine: "claude-code", isolation: "direct" }, "error");
+    expect(err.message).toBe(ENDPOINT_MANAGED_MESSAGE("gateway.corp.example"));
+    expect(c.of("session")).toHaveLength(0);
+    expect(await new ClaudeAuth({ store, file: path.join(dataDir, "endpoint-login.json"), resolveSettings: async () => managed("https://gateway.corp.example") }).endpointProblem(plain)).toBeNull();
   });
 
   it("التنقية تمسح أي مفتاح sk-ant- حتى المقطوع", () => {

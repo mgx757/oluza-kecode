@@ -382,6 +382,9 @@ export class Session {
     // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
     const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? null;
     if (blocked) throw new Error(blocked);
+    // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
+    const problem = (await this.adapter.preflight?.()) ?? null;
+    if (problem) throw new Error(problem);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);

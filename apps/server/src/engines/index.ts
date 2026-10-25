@@ -10,13 +10,15 @@ export type { EngineAdapter, EngineHost } from "./types.js";
 export interface AdapterDeps {
   /** طريقة الاتصال بـ Claude الحالية (المفتاح أو تسجيل الدخول)؛ تُقرأ عند كل تشغيل لعملية Claude */
   claudeAuth?: () => ClaudeLaunch;
+  /** طريقة المفتاح: سبب يمنع تشغيل Claude في المجلد لأن المفتاح ممكن يروح لغير Anthropic (null = سليم) */
+  claudeEndpoint?: (cwd: string) => Promise<string | null>;
 }
 
 /** يبني محوّل المحرّك المطلوب، أو يرمي خطأ عربي واضح إذا لم يكن مدعوماً */
 export function createAdapter(engine: Engine, deps: AdapterDeps = {}): EngineAdapter {
   const info = ENGINES.find((e) => e.id === engine);
   if (!info) throw new Error(`المحرّك غير معروف: ${String(engine)}`);
-  if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth);
+  if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth, deps.claudeEndpoint);
   if (engine === "codex" && info.available) return new CodexAdapter();
   throw new Error(`المحرّك ${info.label} غير مدعوم بعد`);
 }
