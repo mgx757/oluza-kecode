@@ -52,8 +52,6 @@ function pipeLines(stream, out, prefix) {
 for (const app of apps) {
   const child = spawn(process.execPath, [path.join(root, app.cwd, app.script), ...app.args], {
     cwd: path.join(root, app.cwd),
-    // التطوير فقط: يتيح «تسجيل دخول Claude Code» كطريقة اتصال. أي نسخة توزَّع ما فيها هذا المتغيّر، فالمتاح مفتاح API بس
-    env: app.name === "server" ? { ...process.env, KECODE_ALLOW_SUBSCRIPTION: "1" } : process.env,
     stdio: ["ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
     windowsHide: true,

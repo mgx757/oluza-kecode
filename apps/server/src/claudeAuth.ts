@@ -8,7 +8,7 @@ import { getLogger, scope } from "./log.js";
 
 /**
  * طريقة اتصال Kecode بـ Claude. القواعد:
- * - الافتراضي «مفتاح API». تسجيل دخول Claude Code (claudeLogin) ما يتاح إلا لو الخادم شغّال بـ KECODE_ALLOW_SUBSCRIPTION=1.
+ * - الافتراضي تسجيل دخول Claude Code الموجود على الجهاز (claudeLogin)، و«مفتاح API» خيار في الإعدادات.
  * - المفتاح ينحفظ في مخزن كلمات المرور حق النظام فقط (Windows Credential Manager، Keychain في ماك، Secret Service في لينكس).
  *   ما يُكتب في ملف ولا سجل، وما يرجع للواجهة (آخر 4 أحرف بس)، وما يدخل process.env: ينمرّر لعملية Claude وحدها عبر env حق SDK.
  */
@@ -87,15 +87,12 @@ export const testAnthropicKey: KeyTester = async (key) => {
 
 export interface ClaudeAuthOptions {
   store?: SecretStore;
-  /** claudeLogin متاح؛ الافتراضي من KECODE_ALLOW_SUBSCRIPTION=1 */
-  allowSubscription?: boolean;
   /** ملف حفظ الطريقة (بدون أي سر)؛ الافتراضي claude-auth.json في مجلد البيانات */
   file?: string;
   tester?: KeyTester;
 }
 
 export class ClaudeAuth {
-  readonly allowSubscription: boolean;
   private readonly store: SecretStore;
   private readonly file: string;
   private readonly tester: KeyTester;
@@ -104,7 +101,6 @@ export class ClaudeAuth {
   private storeError: string | undefined;
 
   constructor(opts: ClaudeAuthOptions = {}) {
-    this.allowSubscription = opts.allowSubscription ?? process.env.KECODE_ALLOW_SUBSCRIPTION === "1";
     this.store = opts.store ?? defaultStore();
     this.file = opts.file ?? path.join(userDataDir(), "claude-auth.json");
     this.tester = opts.tester ?? testAnthropicKey;
@@ -118,28 +114,27 @@ export class ClaudeAuth {
     }
     // المفتاح لو تسرّب داخل أي نص في السجل ينمسح حرفياً
     if (this.key) getLogger().addSecret(this.key);
-    log.info("إعداد Claude", { data: { mode: this.effectiveMode(), allowSubscription: this.allowSubscription, keySaved: !!this.key } });
+    log.info("إعداد Claude", { data: { mode: this.mode, keySaved: !!this.key } });
   }
 
   private readMode(): ClaudeAuthMode {
     try {
-      if (!existsSync(this.file)) return "apiKey";
+      if (!existsSync(this.file)) return "claudeLogin";
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as { mode?: unknown };
-      return raw.mode === "claudeLogin" ? "claudeLogin" : "apiKey";
+      return raw.mode === "apiKey" ? "apiKey" : "claudeLogin";
     } catch {
-      return "apiKey";
+      return "claudeLogin";
     }
   }
 
-  /** الطريقة الفعلية: claudeLogin المحفوظ ما ينطبق في خادم ما يسمح به */
+  /** الطريقة المختارة */
   effectiveMode(): ClaudeAuthMode {
-    return this.mode === "claudeLogin" && this.allowSubscription ? "claudeLogin" : "apiKey";
+    return this.mode;
   }
 
   info(): ClaudeAuthInfo {
     return {
-      mode: this.effectiveMode(),
-      allowSubscription: this.allowSubscription,
+      mode: this.mode,
       keySaved: !!this.key,
       ...(this.key ? { keyHint: this.key.slice(-4) } : {}),
       ...(this.storeError ? { storeError: this.storeError } : {}),
@@ -148,7 +143,6 @@ export class ClaudeAuth {
 
   setMode(mode: unknown) {
     if (mode !== "apiKey" && mode !== "claudeLogin") throw new Error("طريقة الاتصال غير معروفة.");
-    if (mode === "claudeLogin" && !this.allowSubscription) throw new Error("تسجيل دخول Claude Code غير متاح في هذه النسخة؛ استخدم مفتاح API.");
     this.mode = mode;
     mkdirSync(path.dirname(this.file), { recursive: true });
     atomicWriteFileSync(this.file, JSON.stringify({ mode }));
@@ -189,7 +183,7 @@ export class ClaudeAuth {
 
   /** لعملية Claude فقط (env حق SDK)؛ لا تمرره لأي مكان ثاني */
   launch(): ClaudeLaunch {
-    return this.effectiveMode() === "claudeLogin" ? { mode: "claudeLogin" } : { mode: "apiKey", key: this.key };
+    return this.mode === "claudeLogin" ? { mode: "claudeLogin" } : { mode: "apiKey", key: this.key };
   }
 }
 

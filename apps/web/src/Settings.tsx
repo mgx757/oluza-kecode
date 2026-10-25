@@ -112,16 +112,14 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   return (
     <section aria-labelledby="set-claude" className="field">
       <h3 id="set-claude">Claude</h3>
-      {info.allowSubscription && (
-        <div className="seg" role="radiogroup" aria-label="طريقة الاتصال بـ Claude">
-          {(["apiKey", "claudeLogin"] as const).map((m) => (
-            <label key={m} className={info.mode === m ? "on" : ""}>
-              <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
-              {m === "apiKey" ? "مفتاح API" : "تسجيل دخول Claude Code"}
-            </label>
-          ))}
-        </div>
-      )}
+      <div className="seg" role="radiogroup" aria-label="طريقة الاتصال بـ Claude">
+        {(["claudeLogin", "apiKey"] as const).map((m) => (
+          <label key={m} className={info.mode === m ? "on" : ""}>
+            <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
+            {m === "apiKey" ? "مفتاح API" : "تسجيل دخول Claude Code"}
+          </label>
+        ))}
+      </div>
       {apiKey ? (
         <>
           {info.keySaved ? (

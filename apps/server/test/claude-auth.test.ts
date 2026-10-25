@@ -1,9 +1,9 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
 import { ClaudeAuth, NO_KEY_MESSAGE, claudeKeyEnv, type ClaudeLaunch, type SecretStore } from "../src/claudeAuth.js";
 import type { AdapterDeps } from "../src/engines/index.js";
 import { Logger, redactSecrets, setLogger } from "../src/log.js";
@@ -73,10 +73,14 @@ const RAW: EngineStatus[] = [
   { engine: "codex", state: "ready", version: "0.162.1" },
 ];
 
-async function boot(opts: { allowSubscription: boolean; store?: MemoryStore }) {
+let bootN = 0;
+/** خادم بملف طريقة مستقل؛ mode = طريقة نختارها قبل التشغيل (بدونها = الافتراضي) */
+async function boot(opts: { store?: MemoryStore; mode?: ClaudeAuthMode } = {}) {
   const store = opts.store ?? new MemoryStore();
   const tested: string[] = [];
-  const auth = new ClaudeAuth({ store, allowSubscription: opts.allowSubscription, file: path.join(dataDir, "claude-auth.json"), tester: async (k) => (tested.push(k), { result: "valid", message: "المفتاح صالح." }) });
+  const file = path.join(dataDir, `claude-auth-${++bootN}.json`);
+  const auth = new ClaudeAuth({ store, file, tester: async (k) => (tested.push(k), { result: "valid", message: "المفتاح صالح." }) });
+  if (opts.mode) auth.setMode(opts.mode);
   const deps: AdapterDeps[] = [];
   const ptys: FakePty[] = [];
   const h = await startServer({
@@ -96,7 +100,7 @@ async function boot(opts: { allowSubscription: boolean; store?: MemoryStore }) {
     },
   });
   servers.push(h);
-  return { h, store, tested, deps, ptys };
+  return { h, store, tested, deps, ptys, file };
 }
 
 async function waitFor(cond: () => boolean, what = "الشرط") {
@@ -127,10 +131,10 @@ async function connect(h: ServerHandle) {
 }
 
 describe("مفتاح API لـ Claude", () => {
-  it("الافتراضي «مفتاح API»: بدون مفتاح الحالة «يحتاج مفتاح API» وبدء الجلسة ينرفض", async () => {
-    const { h } = await boot({ allowSubscription: false });
+  it("طريقة المفتاح بدون مفتاح: الحالة «يحتاج مفتاح API» وبدء الجلسة ينرفض", async () => {
+    const { h } = await boot({ mode: "apiKey" });
     const c = await connect(h);
-    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "apiKey", allowSubscription: false, keySaved: false });
+    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "apiKey", keySaved: false });
     expect(c.claude()).toMatchObject({ state: "needs-api-key", auth: "apiKey" });
     // Codex ما يتأثر
     expect(c.of("engines-status").at(-1)!.statuses.find((s) => s.engine === "codex")!.state).toBe("ready");
@@ -139,11 +143,11 @@ describe("مفتاح API لـ Claude", () => {
   });
 
   it("المفتاح ما يطلع في أي رد، ولا في السجلات، ولا في ملفات الجلسات، ولا في process.env ولا بيئة الطرفية", async () => {
-    const { h, store, tested, deps, ptys } = await boot({ allowSubscription: false });
+    const { h, store, tested, deps, ptys } = await boot({ mode: "apiKey" });
     const c = await connect(h);
     const saved = await c.ask({ type: "save-claude-key", key: KEY }, "claude-auth");
     expect(saved.error).toBeUndefined();
-    expect(saved.info).toEqual({ mode: "apiKey", allowSubscription: false, keySaved: true, keyHint: KEY.slice(-4) });
+    expect(saved.info).toEqual({ mode: "apiKey", keySaved: true, keyHint: KEY.slice(-4) });
     expect(store.value).toBe(KEY);
     await waitFor(() => c.claude().state === "ready", "جاهز بعد الحفظ");
 
@@ -181,7 +185,7 @@ describe("مفتاح API لـ Claude", () => {
   it("حذف المفتاح يرجّع «يحتاج مفتاح API»", async () => {
     const store = new MemoryStore();
     store.value = KEY;
-    const { h } = await boot({ allowSubscription: false, store });
+    const { h } = await boot({ mode: "apiKey", store });
     const c = await connect(h);
     expect(c.claude().state).toBe("ready");
     const r = await c.ask({ type: "delete-claude-key" }, "claude-auth");
@@ -193,38 +197,57 @@ describe("مفتاح API لـ Claude", () => {
 });
 
 describe("تسجيل دخول Claude Code (claudeLogin)", () => {
-  it("ينرفض من الخادم بدون KECODE_ALLOW_SUBSCRIPTION", async () => {
-    const { h, deps } = await boot({ allowSubscription: false });
+  it("هو الافتراضي بدون أي متغيّر بيئة: نفس فحص تسجيل الدخول الحالي، مع أمر الدخول", async () => {
+    const { h, file } = await boot();
     const c = await connect(h);
-    const r = await c.ask({ type: "set-claude-auth", mode: "claudeLogin" }, "claude-auth");
-    expect(r.error).toMatch(/غير متاح/);
-    expect(r.info.mode).toBe("apiKey");
-    // حتى لو انحفظ claudeLogin في الملف من خادم ثاني، الطريقة الفعلية تبقى apiKey
-    const a = new ClaudeAuth({ store: new MemoryStore(), allowSubscription: false, file: path.join(dataDir, "x.json") });
-    expect(() => a.setMode("claudeLogin")).toThrow();
-    expect(deps.every((d) => d.claudeAuth!().mode === "apiKey")).toBe(true);
+    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "claudeLogin", keySaved: false });
+    // الحالة من فحص الأداة نفسه (هنا يحتاج تسجيل دخول)، والمفتاح ما له دخل
+    expect(c.claude()).toMatchObject({ state: "needs-login", auth: "claudeLogin", loginCommand: "claude auth login", version: "2.1.300" });
+    // ما انكتب ملف: الافتراضي ما يحتاج حفظ
+    expect(existsSync(file)).toBe(false);
   });
 
-  it("متاح مع KECODE_ALLOW_SUBSCRIPTION: نفس فحص تسجيل الدخول الحالي، والجلسة تشتغل بدون مفتاح", async () => {
-    const { h, deps } = await boot({ allowSubscription: true });
+  it("التبديل بين الطريقتين يشتغل في الاتجاهين، وينحفظ بدون أي سر، والمحوّل يشوف الطريقة الجديدة", async () => {
+    const store = new MemoryStore();
+    store.value = KEY;
+    const { h, deps, file } = await boot({ store });
     const c = await connect(h);
-    expect(c.of("claude-auth").at(-1)!.info.allowSubscription).toBe(true);
-    const r = await c.ask({ type: "set-claude-auth", mode: "claudeLogin" }, "claude-auth");
-    expect(r.error).toBeUndefined();
-    expect(r.info.mode).toBe("claudeLogin");
-    // الحالة من فحص الأداة نفسه (هنا يحتاج تسجيل دخول)، مع أمر الدخول
-    await waitFor(() => c.claude().auth === "claudeLogin", "الحالة الجديدة");
-    expect(c.claude()).toMatchObject({ state: "needs-login", loginCommand: "claude auth login", version: "2.1.300" });
-    // الطريقة تنحفظ بدون أي سر
-    expect(JSON.parse(readFileSync(path.join(dataDir, "claude-auth.json"), "utf8"))).toEqual({ mode: "claudeLogin" });
-    // المحوّلات تشوف الطريقة الجديدة
-    void deps;
+    const toKey = await c.ask({ type: "set-claude-auth", mode: "apiKey" }, "claude-auth");
+    expect(toKey.error).toBeUndefined();
+    expect(toKey.info.mode).toBe("apiKey");
+    await waitFor(() => c.claude().auth === "apiKey", "طريقة المفتاح");
+    expect(c.claude().state).toBe("ready");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ mode: "apiKey" });
+    // جلسة بطريقة المفتاح، وبعدها نرجع لتسجيل الدخول
+    c.send({ type: "start-session", cwd: plain, engine: "claude-code", isolation: "direct" });
+    await waitFor(() => c.of("session").length > 0, "الجلسة");
+    expect(deps).toHaveLength(1);
+    expect(deps[0].claudeAuth!()).toEqual({ mode: "apiKey", key: KEY });
+
+    const toLogin = await c.ask({ type: "set-claude-auth", mode: "claudeLogin" }, "claude-auth");
+    expect(toLogin.error).toBeUndefined();
+    expect(toLogin.info.mode).toBe("claudeLogin");
+    await waitFor(() => c.claude().auth === "claudeLogin", "طريقة الدخول");
+    expect(readFileSync(file, "utf8")).not.toContain(KEY.slice(7, 30));
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ mode: "claudeLogin" });
+    // المحوّل يقرأ الطريقة لحظة تشغيل العملية، فيشوف آخر اختيار، وطريقة الدخول ما فيها مفتاح
+    for (const d of deps) expect(d.claudeAuth!()).toEqual({ mode: "claudeLogin" });
+  });
+
+  it("ملف طريقة تالف أو قيمة غير معروفة: يرجع للافتراضي (تسجيل الدخول)، وأي طريقة غير معروفة تنرفض", () => {
+    const bad = path.join(dataDir, "bad-auth.json");
+    writeFileSync(bad, "{not json");
+    expect(new ClaudeAuth({ store: new MemoryStore(), file: bad }).info().mode).toBe("claudeLogin");
+    writeFileSync(bad, JSON.stringify({ mode: "other" }));
+    const a = new ClaudeAuth({ store: new MemoryStore(), file: bad });
+    expect(a.info().mode).toBe("claudeLogin");
+    expect(() => a.setMode("other")).toThrow(/غير معروفة/);
   });
 
   it("applyClaudeAuth: المفتاح يحدد الجاهزية في طريقة المفتاح، والفحص الأصلي في طريقة الدخول", () => {
-    const withKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, allowSubscription: false, keySaved: true }) };
-    const noKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, allowSubscription: false, keySaved: false }) };
-    const login = { effectiveMode: () => "claudeLogin" as const, info: () => ({ mode: "claudeLogin" as const, allowSubscription: true, keySaved: false }) };
+    const withKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, keySaved: true }) };
+    const noKey = { effectiveMode: () => "apiKey" as const, info: () => ({ mode: "apiKey" as const, keySaved: false }) };
+    const login = { effectiveMode: () => "claudeLogin" as const, info: () => ({ mode: "claudeLogin" as const, keySaved: false }) };
     const notInstalled: EngineStatus[] = [{ engine: "claude-code", state: "not-installed" }];
     expect(applyClaudeAuth(notInstalled, withKey)[0]).toEqual({ engine: "claude-code", state: "ready", auth: "apiKey" });
     expect(applyClaudeAuth(notInstalled, noKey)[0].state).toBe("needs-api-key");

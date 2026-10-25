@@ -184,16 +184,13 @@ export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api
 
 /**
  * طريقة اتصال Kecode بـ Claude:
- * apiKey = مفتاح API يدخله المستخدم (الافتراضي)؛ claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز
- * (ما يتاح إلا لو الخادم شغّال بـ KECODE_ALLOW_SUBSCRIPTION=1)
+ * claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
  */
 export type ClaudeAuthMode = "apiKey" | "claudeLogin";
 
 /** حالة إعداد Claude كما تراها الواجهة: المفتاح نفسه ما يرجع أبداً، بس آخر 4 أحرف */
 export interface ClaudeAuthInfo {
   mode: ClaudeAuthMode;
-  /** claudeLogin متاح في هذا الخادم */
-  allowSubscription: boolean;
   keySaved: boolean;
   /** آخر 4 أحرف من المفتاح المحفوظ */
   keyHint?: string;
@@ -539,7 +536,7 @@ export type ClientCommand =
   | { type: "terminal-resize"; terminalId: string; cols: number; rows: number }
   /** يقفل الطرفية ويقتل الصدفة وكل عملياتها الفرعية */
   | { type: "terminal-close"; terminalId: string }
-  /** يغيّر طريقة الاتصال بـ Claude؛ claudeLogin ينرفض لو الخادم بدون KECODE_ALLOW_SUBSCRIPTION=1 */
+  /** يغيّر طريقة الاتصال بـ Claude */
   | { type: "set-claude-auth"; mode: ClaudeAuthMode }
   /** يحفظ مفتاح API في مخزن كلمات المرور حق النظام؛ الرد claude-auth بدون المفتاح */
   | { type: "save-claude-key"; key: string }

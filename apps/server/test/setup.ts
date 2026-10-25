@@ -7,7 +7,7 @@ import { setDefaultKeyStore } from "../src/claudeAuth.js";
 process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
 
 // الاختبارات ما تلمس مخزن كلمات المرور الحقيقي أبداً: مخزن في الذاكرة فيه مفتاح وهمي بصيغة صحيحة،
-// فتبقى جلسات Claude في الاختبارات القديمة جاهزة (اختبارات المفتاح نفسها تمرّر مخزنها)
+// فلو اختبار حوّل لطريقة المفتاح تبقى الجلسة جاهزة (اختبارات المفتاح نفسها تمرّر مخزنها)
 setDefaultKeyStore(() => {
   let value: string | null = "sk-ant-test-" + "0".repeat(40);
   return {
