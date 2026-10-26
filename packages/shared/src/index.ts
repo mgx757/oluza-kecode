@@ -316,6 +316,67 @@ export interface FolderInfo {
   dirtyFiles?: number;
   /** إعداد «ملفات تنسخ للنسخة» لهذا المشروع (فقط لو git وفيه commit) */
   copy?: CopyInfo;
+  /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
+  trust?: ProjectTrustInfo;
+}
+
+/** قرار الثقة بمجلد: موثوق (تنحمّل سكلزه ووكلاؤه وأوامره) أو بدون إعدادات المشروع */
+export type TrustDecision = "trusted" | "untrusted";
+
+/**
+ * حالة خادم MCP من .mcp.json: approved/declined = وافق أو رفض المستخدم على أمره الحالي بالضبط،
+ * changed = وافق قبل لكن أمره تغيّر (يحتاج موافقة جديدة)، new = ما انسأل عنه
+ */
+export type McpServerState = "approved" | "declined" | "changed" | "new";
+
+/** خادم MCP في .mcp.json حق المشروع كما يُعرض للموافقة (بدون قيم env: ممكن تكون أسرار) */
+export interface ProjectMcpServer {
+  name: string;
+  /** stdio (يشغّل أمراً على جهازك) أو http/sse (يتصل بعنوان) */
+  kind: string;
+  /** stdio: الأمر مع وسائطه كما ينكتب في الطرفية */
+  command?: string;
+  /** http/sse: العنوان */
+  url?: string;
+  /** أسماء متغيرات البيئة اللي يمررها (بدون قيمها) */
+  envKeys?: string[];
+  state: McpServerState;
+}
+
+/** ما بينحمّل من مجلد المشروع لو وثقت فيه */
+export interface ProjectTrustInfo {
+  /** المجلد اللي ينحفظ له القرار: جذر المستودع، أو المجلد نفسه لو مو git */
+  root: string;
+  /** null = ما انسأل المستخدم بعد */
+  decision: TrustDecision | null;
+  skills: number;
+  agents: number;
+  commands: number;
+  mcp: ProjectMcpServer[];
+  /** عدد مفاتيح الـ frontmatter اللي بتنحذف لأنها تعطي صلاحيات أو تشغّل أوامر (مثل allowed-tools وhooks) */
+  strippedKeys: number;
+  /** سكلز أكبر من الحد فما بتنحمّل */
+  oversize: string[];
+  /** سبب تعذّر قراءة .mcp.json (ملف تالف مثلاً) */
+  mcpError?: string;
+}
+
+/** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
+export interface TrustEntry {
+  root: string;
+  decision: TrustDecision;
+  decidedAt: number;
+  /** خوادم .mcp.json الحالية في المجلد مع حالتها */
+  mcp: ProjectMcpServer[];
+  /** المجلد ما عاد موجوداً */
+  missing?: boolean;
+}
+
+/** نافذة الثقة لازم تطلع قبل بدء الجلسة: ما انسأل وفيه شي ينحمّل، أو موثوق وفيه خادم MCP جديد أو تغيّر أمره */
+export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
+  if (!t) return false;
+  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
+  return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
 }
 
 /** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
@@ -436,7 +497,13 @@ export type ServerEvent =
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
   | { type: "prompt-ack"; sessionId: string; clientId: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
-  | { type: "notice"; sessionId: string; text: string }
+  | {
+      type: "notice";
+      sessionId: string;
+      text: string;
+      /** restart-engine: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع وعملية المحرّك شغّالة بالقديمة) */
+      action?: "restart-engine";
+    }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
   | { type: "history"; sessionId: string; events: HistoryEvent[] }
   /** انحذفت الجلسة وملفاتها */
@@ -456,6 +523,8 @@ export type ServerEvent =
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
+  /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
+  | { type: "trust-list"; entries: TrustEntry[]; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -484,7 +553,25 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
+  | {
+      type: "start-session";
+      cwd: string;
+      engine?: Engine;
+      isolation?: Isolation;
+      copyFiles?: string[];
+      /** بدون قيمة أو default = الافتراضي */
+      model?: string;
+      /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
+      trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
+    }
+  /** قائمة المجلدات الموثوقة؛ الرد trust-list */
+  | { type: "list-trust" }
+  /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
+  | { type: "set-trust"; root: string; decision: TrustDecision; mcp?: Record<string, boolean> }
+  /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
+  | { type: "forget-trust"; root: string }
+  /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
+  | { type: "restart-engine"; sessionId: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */

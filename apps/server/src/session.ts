@@ -35,7 +35,8 @@ import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
+import { cleanConfigDir, trustRoot } from "./projectTrust.js";
 
 type Emit = (event: ServerEvent) => void;
 
@@ -102,7 +103,19 @@ export interface SessionOptions {
   model?: string;
   /** الجلسات الثانية الموجودة (الخادم يعطينا قائمتها): نعرف منها مين يشاركنا نفس النسخة بعد /clear */
   siblings?: (self: Session) => Session[];
+  /**
+   * يجهّز إعدادات المشروع عند كل تشغيل لعملية المحرّك (prepareProjectLaunch في projectTrust.ts، لـ Claude بس).
+   * بدونه ما ينحمّل شي من المشروع
+   */
+  projectLaunch?: ProjectLaunchFn;
 }
+
+export type ProjectLaunchFn = (opts: { sessionId: string; cwd: string; originalDir: string; log: ScopedLogger }) => { launch: ProjectLaunch | null; notices: string[] };
+
+/** تغيّرت الثقة وعملية المحرّك شغّالة بالإعدادات القديمة (يجي معه زر «إعادة التشغيل الآن») */
+export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).";
+export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.";
+export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.";
 
 /** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
 export function normalizeModel(model: unknown): string | undefined {
@@ -163,6 +176,11 @@ export class Session {
   private installProc: RunningProc | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
+  private readonly projectLaunchFn: ProjectLaunchFn | undefined;
+  /** أسطر إعدادات المشروع اللي انعرضت في هذا التشغيل (ما نكررها مع كل تشغيل لعملية المحرّك) */
+  private projectNotices = new Set<string>();
+  /** «إعادة التشغيل الآن» شغّالة: الرسائل تنتظر */
+  private restarting = false;
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -186,6 +204,7 @@ export class Session {
     this.uploadsDir = uploadsDirFor(this.id);
     this.adapter = adapter;
     this.siblings = options.siblings ?? (() => []);
+    this.projectLaunchFn = options.projectLaunch;
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -217,7 +236,58 @@ export class Session {
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
-    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}) }, this.host);
+    this.adapter.start(
+      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}) },
+      this.host,
+    );
+  }
+
+  /** إعدادات المشروع لتشغيل جديد لعملية المحرّك؛ أي فشل = بدونها (أأمن من إننا نوقف الجلسة) */
+  private projectLaunch(): ProjectLaunch | null {
+    if (!this.projectLaunchFn) return null;
+    try {
+      const r = this.projectLaunchFn({ sessionId: this.id, cwd: this.cwd, originalDir: this.workspace.originalDir, log: this.log });
+      for (const text of r.notices) {
+        if (this.projectNotices.has(text)) continue;
+        this.projectNotices.add(text);
+        this.publish({ type: "notice", sessionId: this.id, text });
+      }
+      return r.launch;
+    } catch (err) {
+      this.log.warn("تعذّر تجهيز إعدادات المشروع؛ Claude يشتغل بدونها", { err });
+      this.publish({ type: "notice", sessionId: this.id, text: `تعذّر تجهيز إعدادات المشروع، فـ Claude يشتغل بدونها: ${(err as Error).message}` });
+      return null;
+    }
+  }
+
+  /** المجلد اللي ينحفظ له قرار الثقة لهذي الجلسة (null = المحرّك ما يدعم إعدادات المشروع) */
+  get trustRoot(): string | null {
+    return this.projectLaunchFn ? trustRoot(this.workspace.originalDir) : null;
+  }
+
+  /** تغيّر قرار الثقة لمجلد الجلسة: سطر في السجل، ومعه زر إعادة التشغيل لو العملية شغّالة بالإعدادات القديمة */
+  trustChanged() {
+    if (this.closed || !this.projectLaunchFn || this.unusable) return;
+    if (this.adapter.engineRunning?.()) this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_RUNNING_NOTICE, action: "restart-engine" });
+    else this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_IDLE_NOTICE });
+  }
+
+  /** «إعادة التشغيل الآن»: تقفل عملية المحرّك، والرسالة الجاية تشغّل عملية جديدة وتستأنف نفس المحادثة */
+  async restartEngine() {
+    if (this.closed) throw new Error("انتهت الجلسة.");
+    const blocked = this.unusable ?? this.workspaceOpBlock;
+    if (blocked) throw new Error(blocked);
+    if (this.busy) throw new Error("انتظر لين يخلص الدور الحالي (أو أوقفه)، وبعدها أعد التشغيل.");
+    if (!this.adapter.restart) throw new Error("المحرّك ما يدعم إعادة التشغيل.");
+    if (this.restarting) return;
+    this.restarting = true;
+    try {
+      await this.adapter.restart();
+    } finally {
+      this.restarting = false;
+    }
+    this.log.info("أعاد المستخدم تشغيل المحرّك");
+    this.publish({ type: "notice", sessionId: this.id, text: ENGINE_RESTARTED_NOTICE });
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
@@ -386,7 +456,8 @@ export class Session {
 
   async send(text: string, attachments: Attachment[] = []) {
     // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
-    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
+    const blocked =
+      this.unusable ?? this.workspaceOpBlock ?? (this.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null) ?? this.adapter.blocked?.() ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
     if (blocked) throw new Error(blocked);
     // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
     const problem = (await this.adapter.preflight?.()) ?? null;
@@ -527,6 +598,7 @@ export class Session {
     this.workspaceOp = null;
     this.store?.remove(this.id);
     rmSync(this.uploadsDir, { recursive: true, force: true });
+    rmSync(cleanConfigDir(this.id), { recursive: true, force: true });
     this.log.info("حُذفت الجلسة وملفاتها", { data: { worktree: hasWorktree, files: pending, ...(hasWorktree ? { branch: ws.branch } : {}) } });
     return { ok: true };
   }

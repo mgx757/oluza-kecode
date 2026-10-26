@@ -12,10 +12,13 @@ const sdk = vi.hoisted(() => ({ options: [] as Record<string, unknown>[] }));
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: ({ options }: { options: Record<string, unknown> }) => {
     sdk.options.push(options);
+    // close() ينهي التدفّق مثل SDK الحقيقي (restart ينتظر نهايته)
+    let stop!: () => void;
+    const closed = new Promise<void>((r) => (stop = r));
     const gen = (async function* () {
-      await new Promise(() => {});
+      await closed;
     })();
-    return Object.assign(gen, { close() {}, interrupt: async () => {} });
+    return Object.assign(gen, { close: () => stop(), interrupt: async () => {} });
   },
 }));
 
@@ -78,6 +81,51 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
     const options = launch(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")));
     expect(options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
     expect(options.systemPrompt).not.toHaveProperty("append");
+  });
+});
+
+describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {
+  const project = { configRoot: "C:/kecode/project-config/s1", mcpServers: { db: { command: "node", args: ["db.js"] } }, claudeMdExcludes: ["C:/repo/**"] };
+  function launchWith(get: () => typeof project | null) {
+    sdk.options.length = 0;
+    const a = new ClaudeAdapter();
+    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), project: get }, host);
+    a.send("مرحبا", []);
+    a.close();
+    return sdk.options[0];
+  }
+
+  it("موثوق: project من المجلد النظيف بس، والخوادم الموافَق عليها، و! المضمّن معطّل، وCLAUDE.md حق Claude مستبعد", () => {
+    const o = launchWith(() => project);
+    expect(o.settingSources).toEqual(["user", "project"]);
+    expect(o.projectConfigRoot).toBe(project.configRoot);
+    expect(o.mcpServers).toEqual(project.mcpServers);
+    expect(o.settings).toEqual({ disableSkillShellExecution: true, claudeMdExcludes: project.claudeMdExcludes });
+    expect(o.permissionMode).toBe("default");
+    // CLAUDE.md نقرأه بأنفسنا مثل قبل
+    expect((o.systemPrompt as { append?: string }).append).toContain("اكتب الردود بالعربي.");
+  });
+
+  it("بدون ثقة: نفس خيارات قبل الميزة بالضبط", () => {
+    const o = launchWith(() => null);
+    expect(o.settingSources).toEqual(["user"]);
+    expect(o).not.toHaveProperty("projectConfigRoot");
+    expect(o).not.toHaveProperty("mcpServers");
+    expect(o).not.toHaveProperty("settings");
+  });
+
+  it("تُقرأ عند كل تشغيل للعملية (الثقة تتغير بين التشغيلات)", async () => {
+    let calls = 0;
+    sdk.options.length = 0;
+    const a = new ClaudeAdapter();
+    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), project: () => (++calls === 1 ? null : project) }, host);
+    a.send("أولى", []);
+    expect(a.engineRunning()).toBe(true);
+    await a.restart();
+    expect(a.engineRunning()).toBe(false);
+    a.send("ثانية", []);
+    a.close();
+    expect(sdk.options.map((o) => o.settingSources)).toEqual([["user"], ["user", "project"]]);
   });
 });
 

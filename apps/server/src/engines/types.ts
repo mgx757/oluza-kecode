@@ -140,6 +140,21 @@ export interface EngineStartOptions {
   resumeId?: string;
   /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
   model?: string;
+  /**
+   * إعدادات المشروع (مجلد موثوق): تُستدعى عند كل تشغيل لعملية المحرّك، فتغيّر الثقة يطبّق من التشغيل الجاي.
+   * null = بدون إعدادات المشروع. المحرّكات اللي ما تدعمها تتجاهلها
+   */
+  project?: () => ProjectLaunch | null;
+}
+
+/** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */
+export interface ProjectLaunch {
+  /** المجلد النظيف: .claude/{skills,agents,commands} منقّاة، بدون أي settings.json ولا .mcp.json */
+  configRoot: string;
+  /** خوادم .mcp.json الموافَق عليها بأمرها الحالي (بصيغة mcpServers في SDK) */
+  mcpServers: Record<string, Record<string, unknown>>;
+  /** CLAUDE.md اللي يحمّلها Claude بنفسه مع "project": نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه */
+  claudeMdExcludes: string[];
 }
 
 /**
@@ -184,6 +199,13 @@ export interface EngineAdapter {
    * إن ما اشتغلت (بدون ما ترسل شي للنموذج). غير موجودة = المحرّك ما يعطي قائمة.
    */
   commands?(): Promise<EngineCommand[]>;
+  /** عملية المحرّك شغّالة الحين (تغيّر إعدادات المشروع ما يطبّق عليها إلا بإعادة التشغيل) */
+  engineRunning?(): boolean;
+  /**
+   * يقفل عملية المحرّك الحالية بدون إنهاء الجلسة: الرسالة الجاية تشغّل عملية جديدة (بالإعدادات الجديدة)
+   * وتستأنف نفس المحادثة. الجلسة ما تناديها والدور شغّال
+   */
+  restart?(): Promise<void>;
   /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
   planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

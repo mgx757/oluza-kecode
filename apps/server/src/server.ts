@@ -13,7 +13,8 @@ import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
-import { normalizeModel, Session } from "./session.js";
+import { forgetTrust, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
+import { normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
@@ -118,6 +119,25 @@ export async function startServer({
   const sessions = new Map<string, Session>();
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
+  /** إعدادات المشروع الموثوق: لـ Claude بس (Codex ما يقرأ سكلز Claude ولا .mcp.json) */
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch"> => (engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : {});
+  const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+  /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
+  const notifyTrust = (root: string) => {
+    for (const s of sessions.values()) if (s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
+  };
+  /** مجلد في قائمة قرارات الثقة، أو مجلد موجود: ما نكتب قرار لمسار عشوائي */
+  const checkTrustRoot = (raw: unknown): string => {
+    const root = path.resolve(String(raw ?? ""));
+    if (listTrust().some((e) => sameRoot(e.root, root))) return root;
+    if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`المجلد غير موجود: ${root}`);
+    return trustRoot(root);
+  };
+  const mcpChoices = (raw: unknown): Record<string, boolean> => {
+    if (raw === undefined || raw === null) return {};
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("قرارات خوادم MCP غير صالحة.");
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
+  };
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
   const refreshSharers = (worktreePath: string | undefined) => {
     if (!worktreePath) return;
@@ -180,7 +200,7 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings });
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings, ...projectOpts(meta.engine) });
       addSession(s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
@@ -356,7 +376,21 @@ export async function startServer({
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-      return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
+      return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await currentGitProblem())), trust: inspectProject(dir) } });
+    }
+
+    if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
+
+    if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
+      const root = checkTrustRoot(cmd.root);
+      if (cmd.type === "forget-trust") forgetTrust(root);
+      else {
+        if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
+        // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
+        writeTrust(root, cmd.decision, mcpChoices(cmd.mcp), root);
+      }
+      notifyTrust(root);
+      return reply({ type: "trust-list", entries: listTrust() });
     }
 
     if (cmd.type === "set-project-config") {
@@ -403,6 +437,15 @@ export async function startServer({
       const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
+      // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
+      if (cmd.trust !== undefined && engine === "claude-code") {
+        const decision = cmd.trust?.decision;
+        if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
+        const root = trustRoot(dir);
+        const before = readTrust(root)?.decision ?? null;
+        writeTrust(root, decision, mcpChoices(cmd.trust.mcp), dir);
+        if (before !== null) notifyTrust(root);
+      }
       const problem = await currentGitProblem();
       const folder = await inspectFolder(dir, problem);
       // الافتراضي: نسخة مستقلة لو المجلد مستودع git
@@ -428,7 +471,7 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings, ...projectOpts(engine) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -474,7 +517,7 @@ export async function startServer({
         // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
         const workspace = s.workspaceForClear();
         const adapter = createAdapter(s.engine);
-        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
         addSession(fresh);
         broadcast({ type: "session", session: fresh.info() });
         refreshSharers(workspace.worktreePath);
@@ -482,6 +525,8 @@ export async function startServer({
       }
       case "interrupt":
         return void s.interrupt();
+      case "restart-engine":
+        return s.restartEngine();
       case "load-history":
         // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
         return reply({ type: "history", sessionId: s.id, events: s.history() });

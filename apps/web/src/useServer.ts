@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -56,7 +56,8 @@ export type FeedItem =
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
   | { kind: "error"; key: string; text: string }
-  | { kind: "notice"; key: string; text: string };
+  /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
+  | { kind: "notice"; key: string; text: string; action?: "restart-engine" };
 
 /** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
 export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
@@ -120,7 +121,7 @@ export function reducer(state: State, action: Action): State {
     case "user-text":
       return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })) });
     case "notice":
-      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text });
+      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
@@ -184,6 +185,7 @@ export function reducer(state: State, action: Action): State {
     case "dir-listing":
     case "engines-status":
     case "folder-info":
+    case "trust-list":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
@@ -211,6 +213,8 @@ export function useServer() {
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  /** قرارات الثقة المحفوظة (قسم «المجلدات الموثوقة» في الإعدادات)؛ null = ما وصلت بعد */
+  const [trustList, setTrustList] = useState<{ entries: TrustEntry[]; error?: string } | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
@@ -302,6 +306,7 @@ export function useServer() {
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
@@ -412,6 +417,7 @@ export function useServer() {
     engines,
     checking,
     folderInfo,
+    trustList,
     changes,
     confirm,
     clearConfirm: () => setConfirm(null),

@@ -37,6 +37,16 @@ export class FakeAdapter implements EngineAdapter {
     return this.plan;
   }
   async interrupt() {}
+  /** عملية المحرّك «شغّالة» (للاختبار: تغيّر الثقة يطلب إعادة تشغيل) */
+  running = false;
+  restarts = 0;
+  engineRunning() {
+    return this.running;
+  }
+  async restart() {
+    this.restarts++;
+    this.running = false;
+  }
   /** خيارات كل استدعاء close()، ومدة انتظاره (تحاكي محرّك يأخذ وقتاً يخرج لحاله) */
   closeOpts: (CloseOptions | undefined)[] = [];
   closeDelayMs = 0;

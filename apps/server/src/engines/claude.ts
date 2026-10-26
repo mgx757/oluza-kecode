@@ -3,7 +3,9 @@ import { mkdirSync } from "node:fs";
 import {
   query,
   type CanUseTool,
+  type McpServerConfig,
   type Query,
+  type Settings,
   type SDKMessage,
   type SDKUserMessage,
   type SpawnedProcess,
@@ -128,6 +130,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private terminalOnly: string[] = [];
   /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
   private static modelsFetched = false;
+  /** تدفّق رسائل العملية الحالية (ينتهي لما تنتهي) */
+  private consuming: Promise<void> | undefined;
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
   private authMode: ClaudeLaunch["mode"] | undefined;
   private get log() {
@@ -209,7 +213,10 @@ export class ClaudeAdapter implements EngineAdapter {
     return this.q;
   }
 
-  /** أوامر Claude وسكلزه (يشمل سكلز المستخدم والمشروع)؛ SDK يردّ قبل أول رسالة */
+  /**
+   * أوامر Claude وسكلزه؛ SDK يردّ قبل أول رسالة. سكلز المستخدم دائماً، وسكلز المشروع وأوامره بس لو المجلد
+   * موثوق (من المجلد النظيف، options.project). بدون ثقة settingSources = ["user"] وما ينحمّل شي من المشروع
+   */
   async commands(): Promise<EngineCommand[]> {
     const problem = await this.preflight();
     if (problem) throw new Error(problem);
@@ -303,6 +310,14 @@ export class ClaudeAdapter implements EngineAdapter {
     this.modelPending = false;
     this.lastModelUsage = {};
     const instructions = loadProjectInstructions(this.options.cwd);
+    // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
+    const project = this.options.project?.() ?? null;
+    const keyMode = auth?.mode === "apiKey" && !!auth.key;
+    const settings: Settings = {
+      ...(keyMode ? claudeKeySettings() : {}),
+      // الأوامر المضمّنة (!) في السكلز والأوامر تشتغل بدون بطاقة (تجربة فعلية)، وCLAUDE.md نقرأه بأنفسنا
+      ...(project ? { disableSkillShellExecution: true, claudeMdExcludes: project.claudeMdExcludes } : {}),
+    };
     this.q = query({
       prompt: this.prompts,
       options: {
@@ -312,15 +327,14 @@ export class ClaudeAdapter implements EngineAdapter {
         permissionMode: "default",
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
-        ...(auth?.mode === "apiKey" && auth.key
-          ? { env: claudeKeyEnv(process.env, auth.key), settings: claudeKeySettings() }
-          : auth?.mode === "claudeLogin"
-            ? { env: claudeLoginEnv(process.env) }
-            : {}),
-        // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
-        // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
-        settingSources: ["user"],
-        // بدون "project" ما يتحمّل CLAUDE.md، فنقرأه بأنفسنا ونضيفه (append) على تعليمات Claude Code الأساسية
+        ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
+        ...(Object.keys(settings).length ? { settings } : {}),
+        // ما نقرأ .claude/settings*.json حق المستودع أبداً: قواعد allow وhooks فيه تتجاوز canUseTool (بطاقة الموافقة).
+        // مجلد موثوق: "project" بس مع projectConfigRoot = المجلد النظيف (سكلز ووكلاء وأوامر منقّاة، بدون إعدادات ولا .mcp.json)
+        settingSources: project ? ["user", "project"] : ["user"],
+        ...(project ? { projectConfigRoot: project.configRoot, mcpServers: project.mcpServers as Record<string, McpServerConfig> } : {}),
+        // CLAUDE.md نقرأه بأنفسنا (الاستيراد بـ @ محصور داخل المجلد) ونضيفه (append) على تعليمات Claude Code الأساسية؛
+        // مع "project" نستبعد نسخة Claude بـ claudeMdExcludes حتى ينحمّل مرة وحدة
         systemPrompt: { type: "preset", preset: "claude_code", ...(instructions ? { append: instructions } : {}) },
         // الخيار الرسمي في SDK: يحمّل محادثة الجلسة المحددة بنفس المعرّف (forkSession غير مفعّل)
         ...(resume ? { resume } : {}),
@@ -328,9 +342,26 @@ export class ClaudeAdapter implements EngineAdapter {
         stderr: (data) => this.log.stderr(data, undefined, stderrLevel),
       },
     });
-    if (resume) this.log.info("شُغّلت عملية Claude الجانبية لاستئناف جلسة سابقة", { data: { engineSessionId: resume } });
-    else this.log.info("شُغّلت عملية Claude الجانبية");
-    void this.consume(this.q);
+    if (resume) this.log.info("شُغّلت عملية Claude الجانبية لاستئناف جلسة سابقة", { data: { engineSessionId: resume, project: !!project } });
+    else this.log.info("شُغّلت عملية Claude الجانبية", { data: { project: !!project } });
+    this.consuming = this.consume(this.q);
+  }
+
+  engineRunning(): boolean {
+    return !!this.q;
+  }
+
+  /** يقفل العملية الحالية بهدوء والجلسة تبقى: الرسالة الجاية تشغّل عملية جديدة (بالإعدادات الجديدة) وتستأنف المحادثة */
+  async restart(): Promise<void> {
+    const q = this.q;
+    if (!q) return;
+    const { pid, exited, consuming } = this;
+    this.prompts.close();
+    q.close();
+    if (pid && exited) await waitOrKill(exited, Date.now() + CLOSE_GRACE_MS, pid);
+    // ننتظر نهاية التدفّق (يجهّز طابوراً جديداً ويصفّر q) قبل ما نقبل رسالة
+    await consuming;
+    this.log.info("أُعيد تشغيل عملية Claude؛ الرسالة الجاية تشتغل بالإعدادات الجديدة");
   }
 
   private async consume(q: Query) {
