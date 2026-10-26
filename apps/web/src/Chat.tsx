@@ -48,6 +48,27 @@ export function CopyIconButton({ text, label = "نسخ" }: { text: string; label
 }
 
 /** خطوات الأدوات المتتالية في سطر مطوي واحد */
+/** سطر «تغيّرت إعدادات الثقة» مع زر يعيد تشغيل المحرّك (الخادم يرفض لو الدور شغّال، والرد يطلع خطأ في المحادثة) */
+function RestartNotice(props: { text: string; onRestart: () => void }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <div className="msg notice notice-action">
+      <span>{props.text}</span>
+      <button
+        type="button"
+        className="btn small"
+        disabled={sent}
+        onClick={() => {
+          setSent(true);
+          props.onRestart();
+        }}
+      >
+        {sent ? "طلبت إعادة التشغيل" : "إعادة التشغيل الآن"}
+      </button>
+    </div>
+  );
+}
+
 function ToolsGroup({ items }: { items: ToolItem[] }) {
   const [open, setOpen] = useState(false);
   return (
@@ -686,7 +707,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
         </div>
       );
     case "notice":
-      return <div className="msg notice">{item.text}</div>;
+      return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : <div className="msg notice">{item.text}</div>;
     case "edit":
       return <EditCard item={item} worktree={worktree} sessionId={sessionId} nav={props.nav} send={send} />;
     case "install":

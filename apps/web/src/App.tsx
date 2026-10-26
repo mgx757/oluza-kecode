@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { ENGINES, engineToolName, modelLabel, needsTrustPrompt, type Attachment, type ClientCommand, type Engine, type EngineCommand, type Isolation, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -11,6 +11,7 @@ import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal }
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
+import { TrustDialog } from "./TrustDialog";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
@@ -39,6 +40,8 @@ export function App() {
   const [picker, setPicker] = useState<PickerMode | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
+  /** أمر بدء الجلسة ينتظر قرار نافذة «الثقة بالمجلد» */
+  const [trustPending, setTrustPending] = useState<Extract<ClientCommand, { type: "start-session" }> | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
   const [startModel, setStartModel] = useState(lastModel);
   /** جلسة نسأل المستخدم يؤكد حذفها */
@@ -225,12 +228,27 @@ export function App() {
           models={models}
           onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
-          onStart={(isolation, copyFiles) => {
+          onStart={(isolation: Isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
-            startedAt.current = Date.now();
-            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) });
+            const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
+            // إعدادات المشروع لـ Claude بس: أول مرة على المجلد (أو خادم MCP جديد) نسأل قبل البدء
+            if (starting.engine === "claude-code" && needsTrustPrompt(folderInfo?.trust)) return setTrustPending(cmd);
+            startedAt.current = Date.now();
+            send(cmd);
+          }}
+        />
+      )}
+
+      {trustPending && folderInfo?.trust && (
+        <TrustDialog
+          info={folderInfo.trust}
+          onClose={() => setTrustPending(null)}
+          onDecide={(decision, mcp) => {
+            startedAt.current = Date.now();
+            send({ ...trustPending, trust: { decision, ...(decision === "trusted" ? { mcp } : {}) } });
+            setTrustPending(null);
           }}
         />
       )}
@@ -296,6 +314,7 @@ export function App() {
           onClearKeyTest={server.clearKeyTest}
           connected={connected}
           send={send}
+          trustList={server.trustList}
           onClose={() => setSettingsOpen(false)}
         />
       )}

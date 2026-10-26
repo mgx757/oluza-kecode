@@ -496,6 +496,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 .undo-list { margin: 0; padding: 6px 12px; list-style: none; background: var(--surface); border-radius: 8px; font-size: 13px; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
 .undo-list li.changed { color: var(--signal); }
 
+/* الثقة بالمجلد وخوادم MCP */
+.trust-list { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+.mcp-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.mcp-row { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; background: var(--surface); border-radius: 8px; }
+.mcp-check { display: flex; align-items: center; gap: 8px; }
+.mcp-cmd { font-size: 12px; overflow-wrap: anywhere; text-align: left; }
+.warn-text { color: var(--signal); }
+.trust-entries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.trust-root { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.msg.notice.notice-action { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
 /* ===== المحرّكات والإعدادات والترحيب ===== */
 .engine-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .engine-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line); min-width: 0; }

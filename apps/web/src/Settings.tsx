@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { useEffect, useState } from "react";
+import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
+import { McpServerRow } from "./TrustDialog";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
@@ -198,7 +199,61 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المحرّكات، وإجمالي التكلفة */
+/**
+ * المجلدات اللي انحفظ لها قرار ثقة: تغيير القرار، والموافقة على خوادم MCP لكل خادم لحاله، و«انسَ القرار»
+ * (أول جلسة جاية تسأل من جديد). التغيير يطبّق من التشغيل الجاي لـ Claude في الجلسات المفتوحة
+ */
+function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+  const { send, connected } = props;
+  useEffect(() => {
+    if (connected) send({ type: "list-trust" });
+  }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = props.list?.entries ?? [];
+  return (
+    <section aria-labelledby="set-trust" className="field">
+      <h3 id="set-trust">المجلدات الموثوقة</h3>
+      <p className="muted small-text">مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP اللي وافقت عليها. إعدادات المشروع نفسها (قواعد السماح وhooks) ما تنحمّل أبداً.</p>
+      {props.list?.error && <p className="form-error">{props.list.error}</p>}
+      {!props.list ? (
+        <p className="muted small-text">جاري التحميل…</p>
+      ) : !entries.length ? (
+        <p className="muted small-text">ما فيه قرارات محفوظة بعد. نافذة الثقة تطلع أول مرة تفتح جلسة على مجلد فيه إعدادات لـ Claude.</p>
+      ) : (
+        <ul className="trust-entries">
+          {entries.map((e) => (
+            <li key={e.root} className="box">
+              <div className="row">
+                <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
+                  {e.root}
+                </bdi>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.missing ? "المجلد ما عاد موجوداً" : e.decision === "trusted" ? "موثوق" : "بدون إعدادات المشروع"}</span>
+              </div>
+              {e.decision === "trusted" && e.mcp.length > 0 && (
+                <ul className="mcp-list">
+                  {e.mcp.map((m) => (
+                    <McpServerRow key={m.name} server={m} checked={m.state === "approved"} disabled={!connected} onChange={(v) => send({ type: "set-trust", root: e.root, decision: "trusted", mcp: { [m.name]: v } })} />
+                  ))}
+                </ul>
+              )}
+              <div className="modal-actions">
+                {!e.missing && (
+                  <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "set-trust", root: e.root, decision: e.decision === "trusted" ? "untrusted" : "trusted" })}>
+                    {e.decision === "trusted" ? "إلغاء الثقة" : "أثق بهذا المجلد"}
+                  </button>
+                )}
+                <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "forget-trust", root: e.root })}>
+                  انسَ القرار
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المجلدات الموثوقة، المحرّكات، وإجمالي التكلفة */
 export function SettingsDialog(props: {
   sessions: SessionInfo[];
   engines: EnginesInfo | null;
@@ -213,6 +268,7 @@ export function SettingsDialog(props: {
   onClearKeyTest: () => void;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
+  trustList: { entries: TrustEntry[]; error?: string } | null;
   onClose: () => void;
 }) {
   return (
@@ -233,6 +289,8 @@ export function SettingsDialog(props: {
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
 
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+
+        <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
 
         <section aria-labelledby="set-eng" className="field">
           <div className="row">
