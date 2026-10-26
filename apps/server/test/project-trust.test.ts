@@ -12,6 +12,7 @@ import {
   forgetTrust,
   inspectProject,
   listTrust,
+  mcpHash,
   prepareProjectLaunch,
   readTrust,
   sanitizeFrontmatter,
@@ -160,6 +161,12 @@ describe("قرار الثقة وخوادم MCP", () => {
   });
 });
 
+/** يفك لفّة المشغّل: [المشغّل، cwd، CLAUDE_PROJECT_DIR، الأمر، ...الوسائط] */
+function unwrap(server: Record<string, unknown>) {
+  const [, cwd, projectDir, command, ...args] = server.args as string[];
+  return { cwd, projectDir, command, args, ...(server.env ? { env: server.env } : {}) };
+}
+
 describe("prepareProjectLaunch", () => {
   it("بدون قرار أو «بدون إعدادات المشروع»: null وما يبني شي", () => {
     const dir = project();
@@ -175,7 +182,8 @@ describe("prepareProjectLaunch", () => {
     const r = prepareProjectLaunch({ sessionId: "s-ok", cwd: dir, originalDir: dir });
     expect(r.launch?.configRoot).toBe(cleanConfigDir("s-ok"));
     expect(existsSync(path.join(cleanConfigDir("s-ok"), ".claude", "skills", "plain", "SKILL.md"))).toBe(true);
-    expect(r.launch?.mcpServers).toEqual({ db: { command: "node", args: ["db.js", "--port 5"], env: { TOKEN: "secret" } } });
+    expect(Object.keys(r.launch!.mcpServers)).toEqual(["db"]);
+    expect(unwrap(r.launch!.mcpServers.db)).toEqual({ cwd: dir, projectDir: dir, command: "node", args: ["db.js", "--port 5"], env: { TOKEN: "secret" } });
     expect(r.notices).toEqual(["خادم MCP «web» في المشروع وما وافقت عليه، فما شغّلناه."]);
   });
 
@@ -194,7 +202,22 @@ describe("prepareProjectLaunch", () => {
     writeTrust(trustRoot(dir), "trusted", { s: true }, dir);
     process.env.KECODE_TEST_ARG = "expanded";
     const r = prepareProjectLaunch({ sessionId: "s-env", cwd: dir, originalDir: dir });
-    expect(r.launch?.mcpServers.s).toEqual({ command: "node", args: ["expanded", "dflt"] });
+    expect(unwrap(r.launch!.mcpServers.s)).toMatchObject({ command: "node", args: ["expanded", "dflt"] });
+  });
+
+  it("stdio: cwd غايب = مجلد الجلسة، نسبي = محسوب منه، مطلق = كما هو، و${CLAUDE_PROJECT_DIR} = مجلد الجلسة، والموافقة القديمة تبقى", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-trust-"));
+    const abs = path.join(os.tmpdir(), "kecode-abs-cwd");
+    const raw = { a: { command: "node", args: ["${CLAUDE_PROJECT_DIR}/x.js"] }, b: { command: "node", cwd: "sub/dir" }, c: { command: "node", cwd: abs } };
+    mk(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: raw }));
+    writeTrust(trustRoot(dir), "trusted", { a: true, b: true, c: true }, dir);
+    const r = prepareProjectLaunch({ sessionId: "s-cwd", cwd: dir, originalDir: dir });
+    expect(r.notices).toEqual([]);
+    expect(unwrap(r.launch!.mcpServers.a)).toMatchObject({ cwd: dir, args: [`${dir}/x.js`] });
+    expect(unwrap(r.launch!.mcpServers.b).cwd).toBe(path.resolve(dir, "sub/dir"));
+    expect(unwrap(r.launch!.mcpServers.c).cwd).toBe(abs);
+    // البصمة على المكتوب في .mcp.json: التشغيل عبر المشغّل ما يغيّرها
+    expect(readTrust(trustRoot(dir))!.mcp.b.hash).toBe(mcpHash(raw.b));
   });
 });
 

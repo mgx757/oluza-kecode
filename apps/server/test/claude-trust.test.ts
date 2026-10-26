@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -173,4 +173,29 @@ describe("Claude الحقيقي على خادم وهمي: الثقة بالمج�
     expect(has("t7-mcp-v2")).toBe(false);
     expect(changed.notices.some((n) => n.includes("تغيّر أمر خادم MCP «probe»"))).toBe(true);
   }, 180_000);
+
+  it("خوادم MCP stdio تشتغل في مجلد الجلسة: بدون cwd، وcwd نسبي، وcwd مطلق، و${CLAUDE_PROJECT_DIR} يتوسّع", async () => {
+    const dir = path.join(root, "t8");
+    const abs = path.join(root, "t8-abs");
+    mkdirSync(path.join(dir, "sub"), { recursive: true });
+    mkdirSync(abs, { recursive: true });
+    const probe = (name: string) => `require('fs').writeFileSync('${fwd(marker(`t8-${name}.json`))}',JSON.stringify({cwd:process.cwd(),dir:process.env.CLAUDE_PROJECT_DIR||null,arg:process.argv[1]||null}));setTimeout(()=>{},5000)`;
+    const server = (name: string, extra: Record<string, unknown> = {}) => ({ command: "node", args: ["-e", probe(name), "${CLAUDE_PROJECT_DIR}"], ...extra });
+    mk(path.join(dir, ".mcp.json"), JSON.stringify({ mcpServers: { plain: server("plain"), rel: server("rel", { cwd: "sub" }), abs: server("abs", { cwd: abs }) } }));
+    writeTrust(trustRoot(dir), "trusted", { plain: true, rel: true, abs: true }, dir);
+    // أداة Bash نفسها: وين تشتغل وش CLAUDE_PROJECT_DIR فيها
+    const probeBash: ScriptedCall = { name: "Bash", input: { command: `printf '%s|%s' "$CLAUDE_PROJECT_DIR" "$PWD" > '${fwd(marker("t8-bash.txt"))}'`, description: "probe" } };
+    await run(dir, { text: "go", script: [probeBash] });
+    const read = (n: string) => JSON.parse(readFileSync(marker(`t8-${n}.json`), "utf8")) as { cwd: string; dir: string | null; arg: string | null };
+    const same = (a: string | null, b: string) => expect(realpathSync(a ?? "").toLowerCase()).toBe(realpathSync(b).toLowerCase());
+    same(read("plain").cwd, dir);
+    same(read("rel").cwd, path.join(dir, "sub"));
+    same(read("abs").cwd, abs);
+    same(read("plain").dir, dir);
+    same(read("plain").arg, dir);
+    // أداة Bash تشتغل في مجلد الجلسة، وCLAUDE_PROJECT_DIR فيها ما يشير لمجلد الإعدادات النظيف
+    const [bashDir, bashCwd] = readFileSync(marker("t8-bash.txt"), "utf8").split("|");
+    expect(bashDir).not.toContain("project-config");
+    expect(path.basename(bashCwd)).toBe("t8");
+  }, 120_000);
 });

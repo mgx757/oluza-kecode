@@ -158,20 +158,81 @@ function stateOf(e: McpEntry, rec: TrustRecord | null): McpServerState {
   return saved.approved ? "approved" : "declined";
 }
 
-/** ${VAR} و${VAR:-بديل} مثل Claude Code لما يقرأ .mcp.json */
-function expand(v: unknown): unknown {
-  if (typeof v === "string") return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_, name: string, def?: string) => process.env[name] ?? def ?? "");
-  if (Array.isArray(v)) return v.map(expand);
-  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x)]));
+/**
+ * ${VAR} و${VAR:-بديل} مثل Claude Code لما يقرأ .mcp.json.
+ * CLAUDE_PROJECT_DIR = مجلد الجلسة (وCLI نفسه يعطيها مجلد الإعدادات النظيف بسبب projectConfigRoot، وهذا مو المقصود).
+ */
+function expand(v: unknown, vars: Record<string, string | undefined>): unknown {
+  if (typeof v === "string") return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_, name: string, def?: string) => vars[name] ?? process.env[name] ?? def ?? "");
+  if (Array.isArray(v)) return v.map((x) => expand(x, vars));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, expand(x, vars)]));
   return v;
 }
 
-/** تعريف الخادم بصيغة mcpServers في SDK (الحقول المعروفة بس) */
-function toSdkServer(raw: Record<string, unknown>): Record<string, unknown> {
-  const r = expand(raw) as Record<string, unknown>;
+/**
+ * مشغّل خوادم stdio: الـ CLI يشغّلها في مجلد الإعدادات النظيف (projectConfigRoot) ولا يقبل حقل cwd في التعريف،
+ * فنلفّها بسكربت صغير يشغّل الأمر الأصلي في مجلد الجلسة. الوسائط: <cwd> <CLAUDE_PROJECT_DIR> <الأمر> <وسائطه...>
+ */
+const LAUNCHER_SOURCE = String.raw`import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+const [cwd, projectDir, command, ...args] = process.argv.slice(2);
+const env = { ...process.env, CLAUDE_PROJECT_DIR: process.env.KECODE_MCP_KEEP_PROJECT_DIR === "1" ? process.env.CLAUDE_PROJECT_DIR : projectDir };
+delete env.KECODE_MCP_KEEP_PROJECT_DIR;
+// ويندوز: spawn بدون shell ما يلقى npx وأمثاله (.cmd)؛ نحل الأمر من PATH بأنفسنا
+function resolveCommand(cmd) {
+  if (process.platform !== "win32") return { file: cmd, shell: false };
+  const exts = (env.PATHEXT || ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean);
+  const dirs = path.isAbsolute(cmd) || /[\\/]/.test(cmd) ? [""] : [...(env.PATH || env.Path || "").split(";")];
+  for (const d of dirs) for (const e of ["", ...exts]) {
+    const f = path.resolve(d, cmd + e);
+    if (path.extname(f) && existsSync(f)) return { file: f, shell: /\.(cmd|bat)$/i.test(f) };
+  }
+  return { file: cmd, shell: false };
+}
+const r = resolveCommand(command);
+const q = (a) => (/[\s"&|<>^%]/.test(a) ? '"' + a.replace(/"/g, '""') + '"' : a);
+const child = r.shell
+  ? spawn(q(r.file), args.map(q), { cwd, env, stdio: "inherit", shell: true, windowsHide: true })
+  : spawn(r.file, args, { cwd, env, stdio: "inherit", windowsHide: true });
+child.on("error", (err) => { console.error("kecode-mcp-launch: " + err.message); process.exit(127); });
+child.on("exit", (code, sig) => process.exit(code ?? (sig ? 1 : 0)));
+for (const s of ["SIGTERM", "SIGINT"]) process.on(s, () => child.kill(s));
+`;
+
+/** يكتب المشغّل في مجلد البيانات (يُعاد كتابته بس لو تغيّر) ويرجع مساره */
+function ensureLauncher(): string {
+  const file = path.join(userDataDir(), "bin", "mcp-launch.mjs");
+  try {
+    if (readFileSync(file, "utf8") === LAUNCHER_SOURCE) return file;
+  } catch {
+    // ما انكتب بعد
+  }
+  mkdirSync(path.dirname(file), { recursive: true });
+  atomicWriteFileSync(file, LAUNCHER_SOURCE);
+  return file;
+}
+
+/**
+ * تعريف الخادم بصيغة mcpServers في SDK (الحقول المعروفة بس). sessionDir = مجلد عمل الجلسة (الـ worktree أو المجلد المباشر).
+ * stdio: cwd الخادم = مجلد الجلسة، أو cwd نسبي محسوب منه، أو المطلق كما هو. البصمة (mcpHash) تبقى على raw المكتوب
+ * في .mcp.json، فتغيير طريقة التشغيل هنا ما يلغي الموافقات القديمة.
+ */
+function toSdkServer(raw: Record<string, unknown>, sessionDir: string): Record<string, unknown> {
+  const r = expand(raw, { CLAUDE_PROJECT_DIR: sessionDir }) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const k of ["type", "command", "args", "env", "url", "headers"]) if (r[k] !== undefined) out[k] = r[k];
-  return out;
+  const stdio = typeof r.command === "string" && (r.type === undefined || r.type === "stdio");
+  if (!stdio) return out;
+  const cwd = typeof r.cwd === "string" && r.cwd.trim() ? path.resolve(sessionDir, r.cwd) : sessionDir;
+  const env = out.env as Record<string, string> | undefined;
+  return {
+    ...out,
+    command: process.execPath,
+    args: [ensureLauncher(), cwd, sessionDir, String(r.command), ...(Array.isArray(r.args) ? r.args.map(String) : [])],
+    // لو الخادم حدد CLAUDE_PROJECT_DIR بنفسه في env نحترمه
+    ...(env && typeof env.CLAUDE_PROJECT_DIR === "string" ? { env: { ...env, KECODE_MCP_KEEP_PROJECT_DIR: "1" } } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- التخزين
@@ -486,7 +547,7 @@ export function prepareProjectLaunch(opts: { sessionId: string; cwd: string; ori
   if (mcp.error) notices.push(`${mcp.error} ما شغّلنا خوادم MCP حق المشروع.`);
   for (const e of mcp.servers) {
     const state = stateOf(e, rec);
-    if (state === "approved") mcpServers[e.name] = toSdkServer(e.raw);
+    if (state === "approved") mcpServers[e.name] = toSdkServer(e.raw, opts.cwd);
     else if (state === "changed") notices.push(`تغيّر أمر خادم MCP «${e.name}» بعد موافقتك، فما شغّلناه. وافق عليه من جديد من الإعدادات (المجلدات الموثوقة).`);
     else if (state === "new") notices.push(`خادم MCP «${e.name}» في المشروع وما وافقت عليه، فما شغّلناه.`);
   }
