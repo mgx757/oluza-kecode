@@ -1,4 +1,5 @@
 import { commandRisks, isInside, READ_REQUEST_TOOLS, riskLevel, type CommandRisk, type PendingTool } from "@kecode/shared";
+import { inTerminal } from "./keys";
 
 /** نص الأمر في طلب أداة (Bash/PowerShell/Shell)، أو null لو الأداة مو أمر */
 export const requestCommand = (r: PendingTool): string | null => (typeof r.input.command === "string" ? r.input.command : null);
@@ -36,13 +37,30 @@ export function splitBulk<T extends { kind: string; request?: PendingTool }>(pen
   return { risky, bulk: pending.filter((p) => !risky.includes(p)) };
 }
 
-/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض مع سبب. ما يشتغل داخل حقل كتابة ولا مع Ctrl/Alt/Meta */
-export function cardShortcut(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; editable: boolean; /** بطاقة خطر (أحمر): Y معطّل، والموافقة بالزر فقط */ danger?: boolean }): "approve" | "reject" | null {
-  if (e.editable || e.ctrlKey || e.altKey || e.metaKey) return null;
+/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض مع سبب. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
+export function cardShortcut(e: {
+  code: string;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+  editable: boolean;
+  /** بطاقة خطر (أحمر): Y معطّل، والموافقة بالزر فقط */
+  danger?: boolean;
+  /** التركيز داخل الطرفية: ما يشتغل أبداً */
+  terminal?: boolean;
+}): "approve" | "reject" | null {
+  if (e.terminal || e.editable || e.ctrlKey || e.altKey || e.metaKey) return null;
   // code مو key: يشتغل حتى والكيبورد عربي (Y = غ، N = ى)
   if (e.code === "KeyY") return e.danger ? null : "approve";
   if (e.code === "KeyN") return "reject";
   return null;
+}
+
+/** قرار اختصار البطاقة لضغطة؛ داخل الطرفية أو حقل كتابة = لا شي */
+export function cardKeyAction(e: { code: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; target: EventTarget | null }, danger = false) {
+  const t = e.target as { closest?: (sel: string) => unknown } | null;
+  const editable = !!(t && typeof t.closest === "function" && t.closest("input, textarea, select, [contenteditable='true']"));
+  return cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable, danger, terminal: inTerminal(e.target) });
 }
 
 /** ينقل التركيز لبطاقة طلب (زر «التالي») */

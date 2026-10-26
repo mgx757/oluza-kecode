@@ -345,3 +345,66 @@ describe("السجل", () => {
     expect(text).toContain("Codex جاهز");
   });
 });
+
+describe("CodexAdapter: الأوامر والسكلز", () => {
+  it("loadCommands: /compact الثابت + السكلز المفعّلة من skills/list (المعطّلة لا)، قبل أي رسالة", async () => {
+    const t = setup();
+    const list = await t.session.loadCommands();
+    expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(list[1].description).toBe("خريطة مختصرة");
+    expect(t.requests("skills/list")[0].params).toEqual({ cwds: [project] });
+    // ما انرسلت أي رسالة للنموذج
+    expect(t.requests("turn/start")).toEqual([]);
+    expect(t.session.cachedCommands).toEqual(list);
+  });
+
+  it("skills/list غير مدعوم (إصدار أقدم): يرجع /compact بس بدون ما يطيح", async () => {
+    const t = setup({ flags: ["--no-skills"] });
+    expect((await t.session.loadCommands()).map((c) => c.name)).toEqual(["compact"]);
+    expect(logRecords().some((r) => r.level === "warn" && r.msg === "تعذّر جلب سكلز Codex")).toBe(true);
+  });
+
+  it("/اسم-سكل: تنرسل كعنصر skill مع إشارة $الاسم بدل نص /الاسم", async () => {
+    const t = setup();
+    await t.session.loadCommands();
+    await t.session.send("/oluza-remap اشرح الهيكل");
+    await t.idleAfterTurn();
+    const input = t.requests("turn/start").at(-1)!.params.input;
+    expect(input).toEqual([
+      { type: "text", text: "$oluza-remap اشرح الهيكل", text_elements: [] },
+      { type: "skill", name: "oluza-remap", path: "/skills/oluza-remap/SKILL.md" },
+    ]);
+  });
+
+  it("/اسم-سكل مع مرفقات: يُرفض برسالة واضحة بدل ما تضيع المرفقات؛ والنص العادي مع مرفقات يمر", async () => {
+    const t = setup();
+    await t.session.loadCommands();
+    const file = { name: "a.png", mime: "image/png", dataBase64: Buffer.from("png").toString("base64") };
+    await expect(t.session.send("/oluza-remap اشرح", [file])).rejects.toThrow("سكل Codex (/oluza-remap) ما ينرسل مع مرفقات");
+    // ما انكتبت الرسالة ولا انرسل دور
+    expect(t.of("user-text")).toEqual([]);
+    expect(t.requests("turn/start")).toEqual([]);
+    expect(t.adapter.rejectInput("/unknown-thing", 1)).toBeNull();
+    expect(t.adapter.rejectInput("/oluza-remap", 0)).toBeNull();
+  });
+
+  it("اسم غير سكل: يبقى نصاً عادياً", async () => {
+    const t = setup();
+    await t.session.loadCommands();
+    await t.session.send("/unknown-thing hi");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start").at(-1)!.params.input).toEqual([{ type: "text", text: "/unknown-thing hi", text_elements: [] }]);
+  });
+
+  it("/compact: يطلب thread/compact/start (مو نص للنموذج) وينتهي الدور", async () => {
+    const t = setup();
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn(1);
+    await t.session.send("/compact");
+    await waitFor(() => t.requests("thread/compact/start").length === 1, "طلب التلخيص");
+    expect(t.requests("thread/compact/start")[0].params).toEqual({ threadId: expect.any(String) });
+    // ما انرسل للنموذج كرسالة
+    expect(t.requests("turn/start")).toHaveLength(1);
+    await t.idleAfterTurn(2);
+  });
+});

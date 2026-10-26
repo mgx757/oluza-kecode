@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
 export interface EnginesInfo {
@@ -19,6 +20,8 @@ export interface ChangesInfo {
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
+/** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
+export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -82,6 +85,19 @@ const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | 
 
 function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
+}
+
+/** يظهر لما ينقطع الاتصال وفيه حذف ما وصل تأكيده */
+export const DELETE_UNCONFIRMED_MESSAGE = "انقطع الاتصال قبل ما يأكّد الخادم حذف الجلسة، فرجّعناها للقائمة. لو بقت بعد ما يرجع الاتصال، احذفها مرة ثانية.";
+
+/**
+ * بعد إعادة الاتصال (sync): الجلسات اللي طلبنا حذفها وما وصل تأكيدها. اللي غابت عن الخادم انحذفت فعلاً
+ * (ننساها بدل ما تنعرض «ضاعت»)، واللي رجعت ما انحذفت وتبقى في القائمة.
+ */
+export function settleDeletes(unconfirmed: Record<string, true>, sessionIds: readonly string[]): { deleted: string[]; kept: string[] } {
+  const alive = new Set(sessionIds);
+  const ids = Object.keys(unconfirmed);
+  return { deleted: ids.filter((id) => !alive.has(id)), kept: ids.filter((id) => alive.has(id)) };
 }
 
 function without<T>(rec: Record<string, T>, id: string): Record<string, T> {
@@ -174,6 +190,15 @@ export function reducer(state: State, action: Action): State {
     case "shell-undo-confirm":
     case "models":
     case "prompt-ack":
+    case "commands":
+    case "usage-report":
+    case "claude-auth":
+    case "claude-key-test":
+    // الطرفيات خارج الـ reducer (terminalStore)
+    case "terminal-opened":
+    case "terminal-output":
+    case "terminal-exit":
+    case "terminal-error":
       return state;
   }
 }
@@ -187,19 +212,35 @@ export function useServer() {
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
-  /** آخر طلب تأكيد ثاني من الخادم (حذف نسخة فيها تغييرات ما اندمجت) */
+  /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
+  const [deleting, setDeleting] = useState<Record<string, true>>({});
+  /** آخر طلب تأكيد ثاني من الخادم (حذف جلسة نسختها فيها تغييرات ما اندمجت) */
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
-  /** آخر نتيجة «حفظ ودمج» أو «حذف النسخة» */
+  /** آخر نتيجة «حفظ ودمج» */
   const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   const [username, setUsername] = useState<string | undefined>();
+  /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
+  const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
+  /** آخر تقرير /usage لكل جلسة */
+  const [usage, setUsage] = useState<Record<string, UsageReport>>({});
+  /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
+  const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
+  /** نتيجة آخر «اختبار المفتاح» */
+  const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
+  /** طلبات get-commands اللي تنتظر ردها */
+  const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
+  const deletingRef = useRef(deleting);
+  deletingRef.current = deleting;
+  /** حذف طلبناه وانقطع الاتصال قبل تأكيده: نحسمه بأول sync بعد الرجوع */
+  const unconfirmedDeletes = useRef<Record<string, true>>({});
   /** جلسات طلبنا سجلها في هذا الاتصال، حتى ما نكرر الطلب قبل ما يوصل الرد */
   const requested = useRef(new Set<string>());
   /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
@@ -233,13 +274,28 @@ export function useServer() {
         setConnected(false);
         setClientLogSink(null);
         prompts.current.disconnected();
+        // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
+        if (Object.keys(deletingRef.current).length) {
+          unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
+          setDeleting({});
+          setLastError(DELETE_UNCONFIRMED_MESSAGE);
+        }
         if (!stopped) retry = setTimeout(connect, 1500);
       };
       ws.onmessage = (m) => {
         const event = JSON.parse(m.data) as ServerEvent;
+        // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
+        if (terminalStore.handle(event)) return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
+        // الحذف ما تم (خطأ أو طلب تأكيد): ترجع الجلسة للقائمة. وبعد الحذف ما عاد فيه شي ننتظره
+        if ((event.type === "error" || event.type === "workspace-confirm" || event.type === "session-deleted") && event.sessionId) {
+          const id = event.sessionId;
+          // خطأ الحذف يظهر في الشريط العلوي (خطأ رسالة عادية يظهر في المحادثة بس)
+          if (event.type === "error" && deletingRef.current[id]) setLastError(event.message);
+          setDeleting((d) => (d[id] ? without(d, id) : d));
+        }
         if (event.type === "dir-listing") return setDirListing(event);
         if (event.type === "engines-status") {
           setChecking(false);
@@ -247,6 +303,16 @@ export function useServer() {
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
+        if (event.type === "commands") {
+          setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
+          const waiting = commandWaiters.current.get(event.sessionId);
+          commandWaiters.current.delete(event.sessionId);
+          for (const w of waiting ?? []) w({ commands: event.commands, ...(event.error ? { error: event.error } : {}) });
+          return;
+        }
+        if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
+        if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
@@ -254,6 +320,12 @@ export function useServer() {
         if (event.type === "sync") {
           requested.current.clear();
           if (event.username) setUsername(event.username);
+          const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
+          unconfirmedDeletes.current = {};
+          dispatch({ type: "event", event });
+          // انحذفت فعلاً قبل الانقطاع: تختفي بدون «ضاعت بإعادة تشغيل الخادم»
+          for (const sessionId of deleted) dispatch({ type: "forget", sessionId });
+          return;
         }
         dispatch({ type: "event", event });
       };
@@ -297,13 +369,37 @@ export function useServer() {
   );
 
   /**
-   * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم مع ملفاتها (ويرفض لو كانت تعمل).
-   * worktree: وش نسوي بنسخة الجلسة لو لسا موجودة
+   * يطلب أوامر المحرّك لهذي الجلسة (يشغّل المحرّك لو ما اشتغل بعد)؛ ينحل بالقائمة، ويُرفض لو ما ردّ الخادم أو فشل المحرّك وما عندنا قائمة.
+   */
+  const fetchCommands = useCallback(
+    (sessionId: string): Promise<EngineCommand[]> =>
+      new Promise((resolve, reject) => {
+        if (lostRef.current[sessionId] || !send({ type: "get-commands", sessionId })) return reject(new Error("غير متصل بالخادم."));
+        const timer = setTimeout(() => {
+          const list = commandWaiters.current.get(sessionId)?.filter((w) => w !== waiter);
+          if (list?.length) commandWaiters.current.set(sessionId, list);
+          else commandWaiters.current.delete(sessionId);
+          reject(new Error("الخادم ما رد بقائمة الأوامر."));
+        }, 40_000);
+        const waiter = (r: { commands: EngineCommand[]; error?: string }) => {
+          clearTimeout(timer);
+          if (r.error && !r.commands.length) reject(new Error(r.error));
+          else resolve(r.commands);
+        };
+        commandWaiters.current.set(sessionId, [...(commandWaiters.current.get(sessionId) ?? []), waiter]);
+      }),
+    [send],
+  );
+
+  /**
+   * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم (الوكيل والنسخة والملفات).
+   * تختفي من القائمة فوراً (deleting)، وترجع لو الخادم طلب تأكيداً أو فشل الحذف
    */
   const deleteSession = useCallback(
-    (sessionId: string, worktree?: "keep" | "discard", confirmFiles?: number) => {
-      if (lostRef.current[sessionId]) dispatch({ type: "forget", sessionId });
-      else send({ type: "delete-session", sessionId, ...(worktree ? { worktree } : {}), ...(confirmFiles !== undefined ? { confirmFiles } : {}) });
+    (sessionId: string, confirmFiles?: number) => {
+      if (lostRef.current[sessionId]) return dispatch({ type: "forget", sessionId });
+      if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) })) return setLastError("غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال.");
+      setDeleting((d) => ({ ...d, [sessionId]: true }));
     },
     [send],
   );
@@ -329,5 +425,12 @@ export function useServer() {
     sendPrompt,
     loadHistory,
     deleteSession,
+    deleting,
+    commands,
+    fetchCommands,
+    usage,
+    claudeAuth,
+    keyTest,
+    clearKeyTest: () => setKeyTest(null),
   };
 }

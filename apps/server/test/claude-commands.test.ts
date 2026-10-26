@@ -1,0 +1,206 @@
+import { describe, expect, it, vi } from "vitest";
+import { terminalOnlyMessage } from "@kecode/shared";
+import { scope } from "../src/log.js";
+import type { EngineHost } from "../src/engines/types.js";
+import { planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
+import { aggregateTurns } from "../src/usage.js";
+import type { TurnRecord } from "../src/store.js";
+
+// SDK وهمي: supportedCommands تردّ قبل أي رسالة (مثل الحقيقي: جرّبناه، 72 أمر خلال ثانية)، والرسائل نحرّكها يدوياً
+const sdk = vi.hoisted(() => ({
+  queries: 0,
+  list: [] as unknown[],
+  push: null as null | ((m: unknown) => void),
+  usage: null as null | (() => Promise<unknown>),
+}));
+
+vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
+  query: () => {
+    sdk.queries++;
+    const queue: unknown[] = [];
+    let wake: (() => void) | null = null;
+    sdk.push = (m) => {
+      queue.push(m);
+      wake?.();
+    };
+    const gen = (async function* () {
+      while (true) {
+        if (queue.length) yield queue.shift();
+        else await new Promise<void>((r) => (wake = r));
+      }
+    })();
+    return Object.assign(gen, {
+      close() {},
+      interrupt: async () => {},
+      supportedCommands: async () => sdk.list,
+      usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET: async () => (sdk.usage ? sdk.usage() : { subscription_type: null, rate_limits_available: false, rate_limits: null }),
+    });
+  },
+}));
+
+const { ClaudeAdapter } = await import("../src/engines/claude.js");
+const { Session } = await import("../src/session.js");
+
+const raw = (name: string, extra: Partial<RawCommand> = {}): RawCommand => ({ name, description: `وصف ${name}`, argumentHint: "", ...extra });
+
+describe("toEngineCommands", () => {
+  it("يخفي الداخلية (__…) وأوامر الطرفية (config وdoctor…) وأوامر Kecode (clear وmodel وusage وsettings وhelp)", () => {
+    const list = toEngineCommands([
+      raw("compact", { argumentHint: "<optional custom summarization instructions>" }),
+      raw("oluza-remap"),
+      raw("__remote-workflow"),
+      raw("config", { aliases: ["settings"] }),
+      raw("doctor", { aliases: ["checkup"] }),
+      raw("clear", { aliases: ["reset", "new"] }),
+      raw("model", { argumentHint: "<model>" }),
+      raw("usage", { aliases: ["cost", "stats"] }),
+      raw("help"),
+    ]);
+    expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+  });
+
+  it("الاسم والوصف وargument-hint، وبدون hint فاضي", () => {
+    const [compact, remap] = toEngineCommands([raw("compact", { argumentHint: " <x> " }), raw("oluza-remap", { description: "خريطة" })]);
+    expect(compact).toEqual({ name: "compact", description: "وصف compact", argumentHint: "<x>" });
+    expect(remap).toEqual({ name: "oluza-remap", description: "خريطة" });
+    expect(remap).not.toHaveProperty("argumentHint");
+  });
+
+  it("المرادفات اللي تتعارض مع أوامر Kecode تنشال، وغيرها تبقى", () => {
+    const [review] = toEngineCommands([raw("code-review", { aliases: ["review", "new"] })]);
+    expect(review.aliases).toEqual(["review"]);
+  });
+
+  it("أوامر الطرفية اللي بلّغ عنها init تنخفي كمان، والمكرر ينشال", () => {
+    const list = toEngineCommands([raw("statusline"), raw("rename"), raw("rename"), raw("fast")], ["rename"]);
+    expect(list.map((c) => c.name)).toEqual(["fast"]);
+  });
+});
+
+describe("planLimits", () => {
+  it("النوافذ الموجودة فقط، مع الأسماء بالعربي", () => {
+    const limits = planLimits({
+      five_hour: { utilization: 12.5, resets_at: "2026-10-17T15:00:00Z" },
+      seven_day: { utilization: null, resets_at: null },
+      seven_day_opus: null,
+      model_scoped: [{ display_name: "Fable", utilization: 40, resets_at: "2026-10-20T00:00:00Z" }],
+    });
+    expect(limits).toEqual([
+      { label: "كل 5 ساعات", utilization: 12.5, resetsAt: "2026-10-17T15:00:00Z" },
+      { label: "كل 7 أيام", utilization: null, resetsAt: null },
+      { label: "كل 7 أيام (Fable)", utilization: 40, resetsAt: "2026-10-20T00:00:00Z" },
+    ]);
+    expect(planLimits(null)).toEqual([]);
+  });
+});
+
+describe("aggregateTurns", () => {
+  const usage = (n: number) => ({ inputTokens: n, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0 });
+  const now = new Date(2026, 9, 17, 15, 0, 0);
+  const at = (daysAgo: number, hour = 12) => new Date(2026, 9, 17 - daysAgo, hour).getTime();
+
+  it("اليوم من منتصف الليل، والأسبوع آخر 7 أيام، والاستهلاك فرق المجاميع التراكمية", () => {
+    const a: TurnRecord[] = [
+      { ts: at(10), costUsd: 9, usage: usage(1000) },
+      { ts: at(3), costUsd: 1, usage: usage(1500) },
+      { ts: at(0, 9), costUsd: 2, usage: usage(2500) },
+    ];
+    const b: TurnRecord[] = [{ ts: at(0, 10), costUsd: 0.5, usage: usage(100) }];
+    const { today, week } = aggregateTurns([a, b], now);
+    expect(today).toEqual({ turns: 2, tokens: 1000 + 100, costUsd: 2.5 });
+    expect(week).toEqual({ turns: 3, tokens: 500 + 1000 + 100, costUsd: 3.5 });
+  });
+
+  it("محرّك بدون تكلفة (Codex): التكلفة غير معرّفة مو صفر", () => {
+    const { today } = aggregateTurns([[{ ts: at(0, 8), usage: usage(300) }]], now);
+    expect(today).toEqual({ turns: 1, tokens: 300 });
+    expect(today).not.toHaveProperty("costUsd");
+  });
+
+  it("بدون جلسات: أصفار", () => {
+    expect(aggregateTurns([], now)).toEqual({ today: { turns: 0, tokens: 0 }, week: { turns: 0, tokens: 0 } });
+  });
+});
+
+const host = (extra: Partial<EngineHost> = {}): EngineHost => ({
+  onText: () => {},
+  onToolUse: () => {},
+  requestApproval: async () => ({ approved: false, reason: "x" }),
+  onToolDone: () => {},
+  onTurnDone: () => {},
+  onError: () => {},
+  onEnded: () => {},
+  onEngineSessionId: () => {},
+  onResumeFailed: () => {},
+  ...extra,
+});
+
+function adapter(h: EngineHost) {
+  const a = new ClaudeAdapter();
+  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, h);
+  return a;
+}
+
+describe("ClaudeAdapter: الأوامر", () => {
+  it("commands() تشغّل العملية الخاملة وترجع القائمة المفلترة بدون ما ترسل رسالة", async () => {
+    sdk.list = [raw("compact"), raw("config"), raw("clear"), raw("oluza-remap")];
+    sdk.queries = 0;
+    const a = adapter(host());
+    const list = await a.commands();
+    expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(sdk.queries).toBe(1);
+    // استدعاء ثاني ما يشغّل عملية ثانية
+    await a.commands();
+    expect(sdk.queries).toBe(1);
+    await a.close();
+  });
+
+  it("init يبلّغ بأوامر الطرفية فتنخفي، وcommands_changed يبدّل القائمة كلها", async () => {
+    sdk.list = [raw("compact"), raw("rename"), raw("oluza-remap")];
+    const pushed: string[][] = [];
+    const a = adapter(host({ onCommands: (c) => pushed.push(c.map((x) => x.name)) }));
+    await a.commands();
+
+    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"] });
+    await vi.waitFor(() => expect(pushed).toEqual([["compact", "oluza-remap"]]));
+
+    sdk.push!({ type: "system", subtype: "commands_changed", session_id: "s1", commands: [raw("compact"), raw("new-skill"), raw("rename")] });
+    await vi.waitFor(() => expect(pushed.at(-1)).toEqual(["compact", "new-skill"]));
+    await a.close();
+  });
+
+  it("الخادم يمنع أوامر الطرفية (/login و/logout و/config…) حتى لو وصلت من غير الواجهة، ونفس رسالة الواجهة", async () => {
+    sdk.queries = 0;
+    const events: { type: string }[] = [];
+    const a = adapter(host());
+    const s = new Session(process.cwd(), (e) => events.push(e), "claude-code", a);
+    for (const cmd of ["/logout", "/LOGIN", "  /config theme", "/doctor"]) {
+      await expect(s.send(cmd)).rejects.toThrow(terminalOnlyMessage("Claude Code"));
+    }
+    // ما انكتبت الرسالة ولا اشتغلت عملية Claude
+    expect(events.some((e) => e.type === "user-text")).toBe(false);
+    expect(sdk.queries).toBe(0);
+    // غير أوامر الطرفية تمر: أوامر عادية، ومسارات مثل /usr/bin، ونص فيه / بالنص
+    for (const ok of ["/compact", "/usr/bin/ls", "شوف /logout في الكود"]) expect(a.rejectInput(ok)).toBeNull();
+    s.close();
+  });
+
+  it("أوامر الطرفية اللي بلّغ عنها init تنمنع بعد في الخادم", async () => {
+    sdk.list = [raw("compact"), raw("rename")];
+    const a = adapter(host());
+    await a.commands();
+    expect(a.rejectInput("/rename x")).toBeNull();
+    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"] });
+    await vi.waitFor(() => expect(a.rejectInput("/rename x")).toBe(terminalOnlyMessage("Claude Code")));
+    await a.close();
+  });
+
+  it("planUsage: خطة اشتراك ترجع الحدود، ومفتاح API يرجع null", async () => {
+    const a = adapter(host());
+    expect(await a.planUsage()).toBeNull();
+    sdk.usage = async () => ({ subscription_type: "max", rate_limits_available: true, rate_limits: { five_hour: { utilization: 30, resets_at: "2026-10-17T20:00:00Z" } } });
+    expect(await a.planUsage()).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 30, resetsAt: "2026-10-17T20:00:00Z" }] });
+    sdk.usage = null;
+    await a.close();
+  });
+});

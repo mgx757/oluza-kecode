@@ -66,6 +66,8 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
       onStop: () => {},
       onPickFolder: () => {},
       onPickEngine: () => {},
+      loadCommands: async () => [],
+      onKecodeCommand: () => {},
       engines: null,
       checking: false,
       onRecheck: () => {},

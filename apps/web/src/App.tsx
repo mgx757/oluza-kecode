@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
-import { ENGINES, modelLabel, type Attachment, type Engine, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
+import { buildMenu } from "./commands";
+import { HelpDialog, UsageDialog } from "./CommandDialogs";
 import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
-import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTrash } from "./icons";
-import { costLabel, usdFull } from "./cost";
+import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { isTerminalToggle } from "./keys";
+import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
@@ -16,16 +19,19 @@ import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
-import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
+import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
-import { ChangesPanel, DeleteDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
+
+// xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
+const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
+import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, username, models, send, loadHistory, deleteSession } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, username, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -35,9 +41,17 @@ export function App() {
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
   const [startModel, setStartModel] = useState(lastModel);
-  /** جلسة نسألها وش نسوي بنسختها قبل الحذف */
-  const [deleting, setDeleting] = useState<SessionInfo | null>(null);
+  /** جلسة نسأل المستخدم يؤكد حذفها */
+  const [deleteFor, setDeleteFor] = useState<SessionInfo | null>(null);
+  /** عدد الملفات غير المدموجة اللي أكّدها الخادم (هو المرجع لو اختلف عن قائمتنا) */
+  const [deleteCount, setDeleteCount] = useState<number | undefined>();
+  /** طلبنا تعديلات النسخة للحذف ولسا ما وصل الرد */
+  const [deleteAskedAt, setDeleteAskedAt] = useState(0);
+  /** «حفظ ودمج أولاً» من نافذة الحذف */
+  const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
+  useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
   const [theme, setTheme] = useTheme();
   const [alerts, setAlertsState] = useState(loadAlertSettings);
   const setAlerts = (a: AlertSettings) => {
@@ -45,17 +59,30 @@ export function App() {
     saveAlertSettings(a);
   };
   const titleOf = useSessionTitles(sessions, feeds);
-  // الأحدث نشاطاً أولاً
-  const list = Object.values(sessions).sort((a, b) => b.lastActivity - a.lastActivity);
-  const active = activeId ? sessions[activeId] : undefined;
+  // الأحدث نشاطاً أولاً؛ الجلسة اللي طلبنا حذفها تختفي فوراً (وترجع لو فشل الحذف)
+  const list = Object.values(sessions)
+    .filter((s) => !deleting[s.id])
+    .sort((a, b) => b.lastActivity - a.lastActivity);
+  const total = Object.keys(sessions).length;
+  // الجلسة المفتوحة انحذفت: شاشة الترحيب
+  const active = activeId ? list.find((s) => s.id === activeId) : undefined;
   useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
 
-  // نفتح أحدث جلسة تلقائياً عند إنشائها (وعند الاتصال: آخر جلسة انشأت)
+  // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
+  const startedAt = useRef(0);
   useEffect(() => {
-    if (list.length > count.current) setActiveId(list.reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
-    count.current = list.length;
-  }, [list.length]);
+    if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
+      startedAt.current = 0;
+      setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
+    }
+    count.current = total;
+  }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // الجلسة المفتوحة انحذفت فعلاً من الخادم: ننسى معرّفها
+  useEffect(() => {
+    if (activeId && !sessions[activeId]) setActiveId(null);
+  }, [activeId, sessions]);
 
   // سجل الجلسة يُحمّل من الخادم لما تنفتح (وبعد كل إعادة اتصال)
   const needsHistory = connected && !!active && !loaded[active.id];
@@ -70,10 +97,15 @@ export function App() {
     const st = engines?.statuses.find((x) => x.engine === engine);
     const info = ENGINES.find((e) => e.id === engine);
     const label = info?.label ?? engine;
+    if (st?.state === "needs-api-key") {
+      setLocalError(`${label} يحتاج مفتاح API. أدخل المفتاح في الإعدادات.`);
+      setSettingsOpen(true);
+      return;
+    }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
       const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
       const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
-      setLocalError(`${label} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      setLocalError(`${engineToolName(engine)} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       return;
     }
     if (info?.requiresReady && st?.state !== "ready") {
@@ -90,23 +122,28 @@ export function App() {
     send({ type: "inspect-folder", path: d });
   };
 
-  // الخادم يطلب تأكيداً ثانياً: فيه ملفات ما اندمجت بتنحذف مع النسخة
+  // الخادم يطلب تأكيداً: فيه ملفات ما اندمجت بتنحذف مع الجلسة (العدد عنده هو المرجع)
   useEffect(() => {
     if (!confirm) return;
     server.clearConfirm();
     const s = sessions[confirm.sessionId];
-    const ok = window.confirm(
-      `انتبه: نسخة الجلسة فيها ${num(confirm.files)} ${confirm.files === 1 ? "ملف تغيّر وما اندمج" : "ملفات تغيّرت وما اندمجت"}${s ? ` (الفرع ${s.workspace.branch})` : ""}. بتنحذف نهائياً ولا يمكن استرجاعها. متأكد؟`,
-    );
-    if (!ok) return;
-    if (confirm.action === "discard") send({ type: "discard-workspace", sessionId: confirm.sessionId, confirmFiles: confirm.files });
-    else deleteSession(confirm.sessionId, "discard", confirm.files);
+    if (!s) return;
+    setDeleteCount(confirm.files);
+    setDeleteFor(s);
   }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** «حذف» من قائمة الجلسة في القائمة الجانبية = حذف الجلسة، بعد نافذة تأكيد */
   const requestDelete = (s: SessionInfo) => {
-    if (activeWorktree(s) && !lost[s.id]) return setDeleting(s);
-    if (window.confirm(`حذف جلسة «${titleOf(s)}» في «${folderName(projectDir(s))}» نهائياً؟ بينمسح سجلها من القرص، وملفات المشروع ما تتأثر.`)) deleteSession(s.id);
+    setDeleteCount(undefined);
+    setDeleteFor(s);
+    // النسخة المستقلة: نجيب التعديلات اللي ما اندمجت عشان نعرضها قبل الحذف
+    if (activeWorktree(s) && !lost[s.id]) {
+      setDeleteAskedAt(Date.now());
+      send({ type: "get-changes", sessionId: s.id });
+    }
   };
+  const deleteChanges = deleteFor ? changes[deleteFor.id] : undefined;
+  const deleteLoading = deleteAskedAt > (deleteChanges?.at ?? 0);
 
   const error = localError ?? lastError;
 
@@ -154,6 +191,11 @@ export function App() {
             onClearResult={server.clearResult}
             onPickFolder={() => setPicker("session")}
             onPickEngine={(engine) => startSession(projectDir(active), engine)}
+            sessions={list}
+            commands={server.commands[active.id]}
+            fetchCommands={server.fetchCommands}
+            usage={server.usage[active.id]}
+            onOpenSettings={() => setSettingsOpen(true)}
             models={models}
           />
         ) : (
@@ -186,6 +228,7 @@ export function App() {
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
+            startedAt.current = Date.now();
             send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) });
             setStarting(null);
           }}
@@ -204,17 +247,36 @@ export function App() {
         />
       )}
 
-      {deleting && (
-        <DeleteDialog
-          session={deleting}
-          onClose={() => setDeleting(null)}
-          onKeep={() => {
-            deleteSession(deleting.id, "keep");
-            setDeleting(null);
+      {deleteFor && sessions[deleteFor.id] && (
+        <DeleteSessionDialog
+          session={sessions[deleteFor.id]}
+          title={titleOf(sessions[deleteFor.id])}
+          files={deleteChanges?.error ? undefined : deleteChanges?.files}
+          loading={deleteLoading}
+          count={deleteCount}
+          onClose={() => setDeleteFor(null)}
+          onDelete={(confirmFiles) => {
+            deleteSession(deleteFor.id, confirmFiles);
+            setDeleteFor(null);
           }}
-          onDiscard={() => {
-            deleteSession(deleting.id, "discard");
-            setDeleting(null);
+          onMerge={() => {
+            // النتيجة تظهر في الجلسة نفسها، فنفتحها
+            setActiveId(deleteFor.id);
+            setMergeFor(deleteFor);
+            setDeleteFor(null);
+          }}
+        />
+      )}
+
+      {mergeFor && sessions[mergeFor.id] && activeWorktree(sessions[mergeFor.id]) && (
+        <MergeDialog
+          session={sessions[mergeFor.id]}
+          changes={changes[mergeFor.id]}
+          onClose={() => setMergeFor(null)}
+          onMerge={(message) => {
+            server.clearResult();
+            send({ type: "merge-workspace", sessionId: mergeFor.id, message });
+            setMergeFor(null);
           }}
         />
       )}
@@ -229,6 +291,11 @@ export function App() {
           alerts={alerts}
           onAlerts={setAlerts}
           onRecheck={() => send({ type: "check-engines" })}
+          claudeAuth={server.claudeAuth}
+          keyTest={server.keyTest}
+          onClearKeyTest={server.clearKeyTest}
+          connected={connected}
+          send={send}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -275,6 +342,14 @@ export function SessionView(props: {
   onClearResult?: () => void;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
+  /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
+  sessions: SessionInfo[];
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
+  commands?: EngineCommand[];
+  fetchCommands: (sessionId: string) => Promise<EngineCommand[]>;
+  /** آخر تقرير /usage لهذي الجلسة */
+  usage?: UsageReport;
+  onOpenSettings: () => void;
   models: ModelChoice[];
 }) {
   const { session, feed, send } = props;
@@ -296,6 +371,37 @@ export function SessionView(props: {
     lsSet("kecode.panel", v ? "1" : "0");
   };
   const [merging, setMerging] = useState(false);
+  /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
+  const [showTerminal, setShowTerminal] = useState(false);
+  const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
+  const terminalUnavailable = !!props.lost || !!unusable;
+  useEffect(() => {
+    // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
+    const onKey = (e: KeyboardEvent) => {
+      if (!isTerminalToggle(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setShowTerminal((v) => (v ? false : !terminalUnavailable));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [terminalUnavailable]);
+  /** نوافذ أوامر Kecode: /usage و/help */
+  const [showUsage, setShowUsage] = useState(false);
+  const [showHelp, setShowHelp] = useState(false);
+  const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
+  /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
+  const kecodeCommand = (name: "clear" | "usage" | "settings" | "help") => {
+    if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
+    if (name === "settings") return props.onOpenSettings();
+    if (name === "usage") {
+      send({ type: "get-usage", sessionId: session.id });
+      return setShowUsage(true);
+    }
+    // /help: القائمة الكاملة، ونحدّث أوامر المحرّك لو ما انجابت
+    void props.fetchCommands(session.id).catch(() => {});
+    setShowHelp(true);
+  };
   /** طلبنا تغييرات ولسا ما وصل الرد */
   const [askedAt, setAskedAt] = useState(0);
   const loadingChanges = askedAt > (props.changes?.at ?? 0);
@@ -337,10 +443,9 @@ export function SessionView(props: {
             <h1>{props.title}</h1>
           </nav>
           <div className="badges">
-            <span className="pill engine" title={supportsModels ? "النموذج للرسائل الجاية" : undefined}>
+            <span className="pill engine">
               <i aria-hidden="true" />
               {engineName(session.engine)}
-              {supportsModels && <span className="pill-model"> · {modelLabel(session.model, props.models)}</span>}
             </span>
             {session.restored && (
               <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
@@ -364,42 +469,47 @@ export function SessionView(props: {
 
         {/* يسار: الاستهلاك ثم الإجراءات */}
         <div className="topbar-end">
-          <UsageBar usage={session.usage} engine={session.engine} />
-          {worktree && (
-            <>
-              <span className="vsep" aria-hidden="true" />
-              <div className="topbar-actions">
-                <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
-                  <IconPanel size={18} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  aria-label="حذف النسخة"
-                  disabled={busy || installRunning || !!lock}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "حذف النسخة وفرعها"}
-                  onClick={() => {
-                    if (window.confirm(`حذف نسخة الجلسة (المجلد والفرع ${ws.branch})؟ المجلد الأصلي ما يتأثر.`)) send({ type: "discard-workspace", sessionId: session.id });
-                  }}
-                >
-                  <IconTrash size={18} />
-                </button>
-                <button
-                  type="button"
-                  className="btn primary merge"
-                  disabled={busy || installRunning || !!lock}
-                  title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
-                  onClick={() => {
-                    requestChanges();
-                    setMerging(true);
-                  }}
-                >
-                  <IconMerge size={16} />
-                  حفظ ودمج
-                </button>
-              </div>
-            </>
+          {supportsModels && (
+            <span className="pill model" title="النموذج للرسائل الجاية">
+              {modelLabel(session.model, props.models)}
+            </span>
           )}
+          <UsageBar usage={session.usage} />
+          {worktree && <span className="vsep" aria-hidden="true" />}
+          <div className="topbar-actions">
+            <button
+              type="button"
+              className={`icon-btn ${showTerminal ? "on" : ""}`}
+              aria-label="الطرفية"
+              aria-expanded={showTerminal}
+              aria-keyshortcuts="Control+`"
+              disabled={terminalUnavailable && !showTerminal}
+              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
+              onClick={() => setShowTerminal(!showTerminal)}
+            >
+              <IconTerminal size={18} />
+            </button>
+            {worktree && (
+              <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
+                <IconPanel size={18} />
+              </button>
+            )}
+            {worktree && (
+              <button
+                type="button"
+                className="btn primary merge"
+                disabled={busy || installRunning || !!lock}
+                title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
+                onClick={() => {
+                  requestChanges();
+                  setMerging(true);
+                }}
+              >
+                <IconMerge size={16} />
+                حفظ ودمج
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -440,15 +550,16 @@ export function SessionView(props: {
         />
       )}
 
+      {showUsage && <UsageDialog session={session} sessions={props.sessions} report={props.usage} onClose={() => setShowUsage(false)} />}
+      {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
+
       <div className="work">
         <section aria-label="المحادثة" className="chat">
           <div className="chat-scroll">
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
-                  <strong>الجلسة جاهزة</strong>
-                  <p>اكتب طلبك في المربع تحت، مثلاً: «اشرح لي هيكل هذا المشروع» أو «أضف اختبار للدالة X».</p>
-                  <p>أي تعديل على الملفات أو أمر في الطرفية بيوقف وينتظر موافقتك.</p>
+                  <strong>من أين نبدأ الآن؟</strong>
                 </div>
               )}
               <ActionLock.Provider value={lock}>
@@ -489,8 +600,16 @@ export function SessionView(props: {
               model={session.model}
               models={props.models}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
+              commands={props.commands}
+              loadCommands={() => props.fetchCommands(session.id)}
+              onKecodeCommand={kecodeCommand}
             />
           </footer>
+          {showTerminal && (
+            <Suspense fallback={<div className="term-panel term-loading">جاري تحميل الطرفية…</div>}>
+              <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} />
+            </Suspense>
+          )}
         </section>
 
         {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
@@ -499,16 +618,11 @@ export function SessionView(props: {
   );
 }
 
-/** مربع الاستهلاك: التكلفة │ ↑ مدخلات ↓ مخرجات (التسميات لقارئ الشاشة فقط) */
-export function UsageBar({ usage, engine = "claude-code" }: { usage: UsageTotals; engine?: Engine }) {
+/** مربع الاستهلاك: ↑ مدخلات ↓ مخرجات (التسميات لقارئ الشاشة فقط). التكلفة تبقى في الحالة وتظهر في /usage والإعدادات */
+export function UsageBar({ usage }: { usage: UsageTotals }) {
   const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return (
     <dl className="usage" aria-label="استهلاك الجلسة" dir="ltr" title={`من الكاش: ${num(usage.cacheReadTokens)} · مدخلات: ${num(usage.inputTokens)} · مخرجات: ${num(usage.outputTokens)}`}>
-      <div className="usage-cost" title={usdFull(usage.costUsd)}>
-        <dt className="sr-only">التكلفة</dt>
-        <dd>{costLabel(usage.costUsd, engine)}</dd>
-      </div>
-      <span className="vsep short" aria-hidden="true" />
       <div className="usage-tok">
         <dt className="sr-only">مدخلات</dt>
         <span aria-hidden="true">↑</span>

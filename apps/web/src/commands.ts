@@ -1,0 +1,104 @@
+import { KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName } from "@kecode/shared";
+
+export type { KecodeCommandName };
+// نفس رسالة الخادم (يرفض هذي الأوامر بعد)
+export { terminalOnlyMessage };
+
+/** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص */
+export type CommandGroup = "kecode" | "engine";
+
+export interface MenuCommand {
+  group: CommandGroup;
+  /** بدون / */
+  name: string;
+  description: string;
+  argumentHint?: string;
+  aliases?: string[];
+}
+
+/** قائمة القائمة المنسدلة: أوامر Kecode أولاً ثم أوامر المحرّك وسكلزه */
+export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
+  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
+  return [...own, ...engine.map((c): MenuCommand => ({ group: "engine", name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.aliases ? { aliases: c.aliases } : {}) }))];
+}
+
+/** ترتيب التطابق: بداية الاسم، ثم جزء من الاسم، ثم مرادف، ثم الوصف؛ -1 = ما يطابق */
+function rank(c: MenuCommand, q: string): number {
+  const name = c.name.toLowerCase();
+  if (name.startsWith(q)) return 0;
+  if (name.includes(q)) return 1;
+  if (c.aliases?.some((a) => a.toLowerCase().startsWith(q))) return 2;
+  if (c.description.toLowerCase().includes(q)) return 3;
+  return -1;
+}
+
+/** تصفية بالنص بعد الـ / (الفاضي يرجّع الكل)؛ الترتيب الأصلي يبقى داخل نفس درجة التطابق */
+export function filterMenu(items: readonly MenuCommand[], query: string): MenuCommand[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...items];
+  return items
+    .map((c, i) => ({ c, i, r: rank(c, q) }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.c);
+}
+
+/** النص بعد الـ / لو المربع يبدأ بـ / وما فيه مسافة ولا / ثانية بعد (القائمة تنفتح وتتفلتر؛ المسار مثل /usr/bin ما يفتحها)؛ غير كذا null */
+export function menuQuery(text: string): string | null {
+  const m = text.match(/^\/([^\s/]*)$/);
+  return m ? m[1] : null;
+}
+
+/** /اسم [معطيات] في بداية الرسالة؛ المسارات مثل /usr/bin ما تُحسب أوامر */
+export function parseSlash(text: string): { name: string; args: string } | null {
+  const m = text.trim().match(/^\/([A-Za-z0-9_:.-]+)(?:\s+([\s\S]*))?$/);
+  return m ? { name: m[1], args: m[2]?.trim() ?? "" } : null;
+}
+
+/** اسم أمر Kecode (أو مرادفه) كما في التعريف، وإلا undefined */
+export function kecodeCommand(name: string): KecodeCommandName | undefined {
+  const n = name.toLowerCase();
+  return KECODE_COMMANDS.find((c) => c.name === n || c.aliases?.includes(n))?.name;
+}
+
+export type SlashRoute =
+  | { kind: "text" }
+  | { kind: "kecode"; name: KecodeCommandName; args: string }
+  /** قائمة المحرّك ما انجابت بعد: لازم نجيبها قبل ما نقرر */
+  | { kind: "need-list" }
+  | { kind: "engine" }
+  /** مو في قائمة المحرّك: ما ينرسل */
+  | { kind: "blocked"; name: string };
+
+/** وين يروح النص: Kecode ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
+export function routeSlash(text: string, engine: readonly EngineCommand[] | undefined): SlashRoute {
+  const cmd = parseSlash(text);
+  if (!cmd) return { kind: "text" };
+  const own = kecodeCommand(cmd.name);
+  if (own) return { kind: "kecode", name: own, args: cmd.args };
+  if (!engine) return { kind: "need-list" };
+  const n = cmd.name.toLowerCase();
+  return engine.some((c) => c.name.toLowerCase() === n || c.aliases?.some((a) => a.toLowerCase() === n)) ? { kind: "engine" } : { kind: "blocked", name: cmd.name };
+}
+
+export type MenuKeyAction = "next" | "prev" | "choose" | "close";
+
+/**
+ * وش يسوي المفتاح والقائمة مفتوحة: الأسهم تتنقل، Enter أو Tab يختار، Esc يقفل. null = المفتاح يكمل لمربع الكتابة
+ * (Shift+Enter سطر جديد، وEnter أثناء كتابة IME ما يختار، والقائمة الفاضية ما تلتقط غير Esc)
+ */
+export function menuKeyAction(e: { key: string; shiftKey?: boolean; composing?: boolean }, count: number): MenuKeyAction | null {
+  if (e.key === "Escape") return "close";
+  if (!count) return null;
+  if (e.key === "ArrowDown") return "next";
+  if (e.key === "ArrowUp") return "prev";
+  if (e.key === "Tab" && !e.composing) return "choose";
+  if (e.key === "Enter" && !e.shiftKey && !e.composing) return "choose";
+  return null;
+}
+
+/** العنصر الحالي بعد خطوة (يلفّ من الآخر للأول والعكس) */
+export const stepActive = (active: number, count: number, dir: "next" | "prev") => (count ? (dir === "next" ? (active + 1) % count : (active - 1 + count) % count) : 0);
+
+/** الأمر ياخذ معطيات (فيه argument-hint): الاختيار يكتبه في المربع بدل ما يرسله مباشرة */
+export const takesArgs = (c: MenuCommand) => c.group === "engine" && !!c.argumentHint;

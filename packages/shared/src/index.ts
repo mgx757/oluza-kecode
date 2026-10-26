@@ -79,6 +79,8 @@ export type Engine = "claude-code" | "codex" | "cursor";
 export interface EngineInfo {
   id: Engine;
   label: string;
+  /** اسم الأداة نفسها لو يختلف عن label: يظهر بس في رسائل تثبيتها وتسجيل الدخول فيها (والأوامر اللي تحتاج طرفيتها) */
+  toolLabel?: string;
   /** له محوّل في الخادم */
   available: boolean;
   /** يبلّغ عن التكلفة بالدولار؛ غيره يعمل باشتراك المستخدم فتظهر التكلفة "ضمن اشتراكك" */
@@ -90,12 +92,58 @@ export interface EngineInfo {
 }
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude Code", available: true, reportsCost: true, models: true },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
 
+/** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */
+export const engineToolName = (id: string) => {
+  const e = ENGINES.find((x) => x.id === id);
+  return e?.toolLabel ?? e?.label ?? id;
+};
+
+/** رسالة رفض أمر يحتاج طرفية الأداة نفسها (مثل /config و/login)؛ toolName من engineToolName */
+export const terminalOnlyMessage = (toolName: string) => `هذا الأمر يحتاج طرفية ${toolName} نفسها.`;
+
 /** نموذج يقدر المستخدم يختاره (من supportedModels في SDK، أو القائمة الاحتياطية) */
+/** أمر أو سكل يقبله محرّك الجلسة (يُرسل له كنص /الاسم) */
+export interface EngineCommand {
+  /** بدون / */
+  name: string;
+  description: string;
+  /** مثل "<file>" أو "[low|high]" */
+  argumentHint?: string;
+  aliases?: string[];
+}
+
+/** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
+export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
+
+export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; aliases?: string[] }[] = [
+  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", aliases: ["new", "reset"] },
+  { name: "model", description: "اختيار النموذج للرسائل الجاية" },
+  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", aliases: ["cost", "stats"] },
+  { name: "settings", description: "فتح الإعدادات" },
+  { name: "help", description: "كل الأوامر مع وصفها" },
+];
+
+/** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
+export interface UsageWindow {
+  /** غير معرّف = المحرّك ما يبلّغ عن التكلفة */
+  costUsd?: number;
+  tokens: number;
+  turns: number;
+}
+
+/** حد من حدود خطة الاشتراك (نسبة الاستخدام ووقت التصفير) */
+export interface PlanLimit {
+  label: string;
+  /** 0-100 */
+  utilization: number | null;
+  resetsAt: string | null;
+}
+
 export interface ModelChoice {
   /** القيمة اللي تنرسل للمحرّك (اسم مختصر مثل sonnet، أو معرّف كامل) */
   value: string;
@@ -110,7 +158,7 @@ export const DEFAULT_MODEL = "default";
 
 /** قبل ما يشتغل المحرّك أول مرة ما نعرف قائمته، فنعرض هذي */
 export const FALLBACK_MODELS: ModelChoice[] = [
-  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude Code" },
+  { value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات Claude" },
   { value: "sonnet", label: "Sonnet" },
   { value: "opus", label: "Opus" },
   { value: "haiku", label: "Haiku" },
@@ -131,8 +179,33 @@ export function modelLabel(model: string | undefined, list: ModelChoice[] = FALL
   return m;
 }
 
-/** حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم */
-export type EngineState = "ready" | "not-installed" | "needs-login" | "unsupported" | "unknown" | "error";
+/**
+ * حالة جاهزية المحرّك على هذا الجهاز؛ unsupported = مثبّت لكن إصداره أقدم من أقل إصدار مدعوم،
+ * needs-api-key = Claude بطريقة «مفتاح API» وما فيه مفتاح محفوظ
+ */
+export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api-key" | "unsupported" | "unknown" | "error";
+
+/**
+ * طريقة اتصال Kecode بـ Claude:
+ * claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
+ */
+export type ClaudeAuthMode = "apiKey" | "claudeLogin";
+
+/** حالة إعداد Claude كما تراها الواجهة: المفتاح نفسه ما يرجع أبداً، بس آخر 4 أحرف */
+export interface ClaudeAuthInfo {
+  mode: ClaudeAuthMode;
+  keySaved: boolean;
+  /** آخر 4 أحرف من المفتاح المحفوظ */
+  keyHint?: string;
+  /** مخزن كلمات المرور في النظام ما اشتغل (السبب بالعربي) */
+  storeError?: string;
+}
+
+/** نتيجة «اختبار المفتاح» */
+export type ClaudeKeyTest = "valid" | "invalid" | "unreachable";
+
+/** شكل مفتاح Anthropic المقبول (بدون مسافات، وطول معقول) */
+export const ANTHROPIC_KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{20,300}$/;
 
 export interface EngineStatus {
   engine: Engine;
@@ -145,6 +218,8 @@ export interface EngineStatus {
   installCommand?: string;
   /** أمر تسجيل الدخول الرسمي للطرفية، يظهر لما يلزم دخول أو تكون الحالة غير معروفة */
   loginCommand?: string;
+  /** Claude فقط: طريقة الاتصال اللي انفحصت بها الحالة */
+  auth?: ClaudeAuthMode;
 }
 
 /** حالة git على الجهاز؛ بدونه نسخة الجلسة (worktree) ولقطات الأوامر ما تشتغل */
@@ -195,6 +270,8 @@ export type Isolation = "worktree" | "direct";
 /** أين تشتغل الجلسة فعلياً */
 export interface WorkspaceInfo {
   mode: Isolation;
+  /** عدد الجلسات الثانية النشطة على نفس النسخة (بعد /clear)؛ لا ينحفظ، الخادم يحسبه عند البث */
+  sharedBy?: number;
   /** المجلد اللي اختاره المستخدم */
   originalDir: string;
   /** المجلد مستودع git (في direct: هل لقطات الأوامر والتراجع متوفرة) */
@@ -207,8 +284,8 @@ export interface WorkspaceInfo {
   baseCommit?: string;
   /** worktree فقط: الفرع اللي كان مفتوح في المجلد الأصلي (null = HEAD منفصل، ما يُدمج) */
   baseBranch?: string | null;
-  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت؛ discarded = حُذفت */
-  state?: "active" | "merged" | "discarded";
+  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت (حذف الجلسة يحذف النسخة معها، فما فيه حالة «محذوفة») */
+  state?: "active" | "merged";
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
 }
@@ -290,13 +367,13 @@ export interface SessionInfo {
   lastActivity: number;
   /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
   unsaved?: boolean;
-  /** «حفظ ودمج» أو «حذف النسخة» شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
+  /** «حفظ ودمج» أو حذف الجلسة شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
 }
 
-export type WorkspaceOp = "merging" | "discarding";
+export type WorkspaceOp = "merging" | "deleting";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -350,6 +427,10 @@ export type ServerEvent =
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
   | { type: "models"; engine: Engine; models: ModelChoice[] }
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */
+  | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
+  /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
+  | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
   | { type: "error"; sessionId?: string; message: string; clientId?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
@@ -361,7 +442,14 @@ export type ServerEvent =
   /** انحذفت الجلسة وملفاتها */
   | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
-  | { type: "sync"; sessionIds: string[]; /** اسم مستخدم النظام لعرضه في القائمة الجانبية */ username?: string }
+  | {
+      type: "sync";
+      sessionIds: string[];
+      /** اسم مستخدم النظام لعرضه في القائمة الجانبية */
+      username?: string;
+      /** الطرفيات الحيّة (بعد إعادة إرسالها)؛ أي طرفية تعرفها الواجهة وغائبة هنا انتهت (مثلاً بإعادة تشغيل الخادم) */
+      terminalIds?: string[];
+    }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
@@ -372,11 +460,23 @@ export type ServerEvent =
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
    * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
-   * action: discard = «حذف النسخة»، delete = حذف الجلسة مع نسختها
+   * action: delete = حذف الجلسة مع نسختها
    */
-  | { type: "workspace-confirm"; sessionId: string; action: "discard" | "delete"; files: number }
-  /** نتيجة «حفظ ودمج» أو «حذف النسخة» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge" | "discard"; ok: boolean; message: string; files?: string[] };
+  | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
+  /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
+  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] }
+  /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
+  | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }
+  /** مخرجات الطرفية مجمّعة (كل ~16ms) */
+  | { type: "terminal-output"; terminalId: string; data: string }
+  /** انتهت الصدفة؛ code = كود الخروج (null لو انقتلت بدون كود) */
+  | { type: "terminal-exit"; terminalId: string; code: number | null }
+  /** رفض أمر طرفية (للطالب فقط) */
+  | { type: "terminal-error"; message: string; sessionId?: string; terminalId?: string }
+  /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
+  | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
+  /** نتيجة «اختبار المفتاح» (للطالب فقط) */
+  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -387,6 +487,12 @@ export type ClientCommand =
   | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
+  | { type: "get-commands"; sessionId: string }
+  /** يطلب الاستهلاك اليوم والأسبوع وحدود الخطة؛ الرد usage-report */
+  | { type: "get-usage"; sessionId: string }
+  /** /clear: جلسة جديدة بنفس المجلد وبنفس النسخة لو الجلسة نسخة مستقلة؛ القديمة تبقى */
+  | { type: "clear-session"; sessionId: string }
   /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
   | { type: "set-project-config"; path: string; copyFiles: string[] }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
@@ -399,8 +505,6 @@ export type ClientCommand =
   | { type: "get-changes"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   | { type: "merge-workspace"; sessionId: string; message: string }
-  /** «حذف النسخة»؛ confirmFiles = عدد الملفات غير المدموجة اللي أكّدها المستخدم (بعد workspace-confirm) */
-  | { type: "discard-workspace"; sessionId: string; confirmFiles?: number }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
    * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.
@@ -422,14 +526,66 @@ export type ClientCommand =
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
   /**
-   * يحذف الجلسة وملفاتها من القرص؛ يُرفض إذا كانت الجلسة تعمل.
-   * لو نسختها (worktree) لسا موجودة لازم worktree: keep = تبقى النسخة وفرعها، discard = تنحذف (بنفس تأكيد «حذف النسخة»)
+   * يحذف الجلسة كلها: يوقف الوكيل ويقتل عملياته، ويحذف النسخة (worktree) وفرعها لو موجودة، ثم ملفات الجلسة (الوصف والسجل والمرفقات).
+   * لو في النسخة ملفات ما اندمجت يرد workspace-confirm بعددها، والحذف ما يتم إلا بإعادة الأمر مع confirmFiles = العدد نفسه.
    */
-  | { type: "delete-session"; sessionId: string; worktree?: "keep" | "discard"; confirmFiles?: number }
+  | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
+  /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
+  | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
+  /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
+  | { type: "terminal-input"; terminalId: string; data: string }
+  | { type: "terminal-resize"; terminalId: string; cols: number; rows: number }
+  /** يقفل الطرفية ويقتل الصدفة وكل عملياتها الفرعية */
+  | { type: "terminal-close"; terminalId: string }
+  /** يغيّر طريقة الاتصال بـ Claude */
+  | { type: "set-claude-auth"; mode: ClaudeAuthMode }
+  /** يحفظ مفتاح API في مخزن كلمات المرور حق النظام؛ الرد claude-auth بدون المفتاح */
+  | { type: "save-claude-key"; key: string }
+  | { type: "delete-claude-key" }
+  /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
+  | { type: "test-claude-key" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+
+/** أقصى عدد طرفيات مفتوحة لكل جلسة */
+export const MAX_TERMINALS_PER_SESSION = 4;
+/** حد رسالة الإدخال الواحدة للطرفية (لصق نص طويل يتقسّم في الواجهة) */
+export const MAX_TERMINAL_INPUT_CHARS = 64 * 1024;
+/** حدود حجم الطرفية (أعمدة وصفوف) */
+export const TERMINAL_COLS = { min: 2, max: 500 } as const;
+export const TERMINAL_ROWS = { min: 1, max: 300 } as const;
+
+/** أوامر الطرفية من الواجهة */
+export type TerminalCommand = Extract<ClientCommand, { type: `terminal-${string}` }>;
+
+const isSize = (v: unknown, r: { min: number; max: number }) => typeof v === "number" && Number.isInteger(v) && v >= r.min && v <= r.max;
+const isId = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 100;
+
+/** يتحقق من أمر طرفية وصل من الواجهة؛ يرجع سبب الرفض بالعربي أو null لو سليم */
+export function checkTerminalCommand(cmd: { type: string } & Record<string, unknown>): string | null {
+  switch (cmd.type) {
+    case "terminal-open":
+      if (!isId(cmd.sessionId)) return "معرّف الجلسة غير صالح.";
+      if ("cwd" in cmd || "path" in cmd) return "الطرفية تنفتح في مجلد الجلسة فقط؛ ما يُقبل مسار من الواجهة.";
+      if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
+      return null;
+    case "terminal-input":
+      if (!isId(cmd.terminalId)) return "معرّف الطرفية غير صالح.";
+      if (typeof cmd.data !== "string") return "مدخلات الطرفية غير صالحة.";
+      if (cmd.data.length > MAX_TERMINAL_INPUT_CHARS) return "المدخلات أكبر من الحد المسموح للرسالة الواحدة.";
+      return null;
+    case "terminal-resize":
+      if (!isId(cmd.terminalId)) return "معرّف الطرفية غير صالح.";
+      if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
+      return null;
+    case "terminal-close":
+      return isId(cmd.terminalId) ? null : "معرّف الطرفية غير صالح.";
+    default:
+      return "أمر طرفية غير معروف.";
+  }
+}
 
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<

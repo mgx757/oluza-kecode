@@ -4,7 +4,7 @@ import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
-import { cardShortcut, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
+import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
@@ -152,11 +152,10 @@ function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boo
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Y/N على البطاقة المحددة؛ ما يشتغل داخل حقل كتابة */
+/** Y/N على البطاقة المحددة؛ ما يشتغل داخل حقل كتابة ولا الطرفية */
 function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void, askReject: () => void, danger = false) {
   if (!enabled) return;
-  const t = e.target as HTMLElement;
-  const action = cardShortcut({ code: e.code, ctrlKey: e.ctrlKey, altKey: e.altKey, metaKey: e.metaKey, editable: !!t.closest("input, textarea, select, [contenteditable='true']"), danger });
+  const action = cardKeyAction(e, danger);
   if (!action) return;
   e.preventDefault();
   if (action === "approve") approve();
@@ -780,7 +779,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
-            <KecodeMark size={20} />
+            <KecodeMark size={16} />
           </span>
           <span>{label} يعمل…</span>
         </div>

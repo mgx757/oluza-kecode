@@ -10,14 +10,15 @@ export function unusableReason(s: SessionInfo): string | null {
   const ws = s.workspace;
   if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
   if (ws?.mode === "worktree" && ws.state === "merged") return "انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.";
-  if (ws?.mode === "worktree" && ws.state === "discarded") return "انتهت الجلسة: حُذفت نسختها. افتح جلسة جديدة للمتابعة.";
+  // أي حالة ثانية (مثل discarded من «حذف النسخة» القديم في جلسات محفوظة قبل توحيد الحذف)
+  if (ws?.mode === "worktree" && ws.state && ws.state !== "active") return "انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
   return null;
 }
 
-/** «حفظ ودمج» أو «حذف النسخة» شغّال: الكتابة والموافقات مقفلة حتى يخلص */
+/** «حفظ ودمج» أو حذف الجلسة شغّال: الكتابة والموافقات مقفلة حتى يخلص */
 export function workspaceOpLabel(s: SessionInfo): string | null {
   if (s.workspaceOp === "merging") return "جاري الدمج…";
-  if (s.workspaceOp === "discarding") return "جاري حذف النسخة…";
+  if (s.workspaceOp === "deleting") return "جاري حذف الجلسة…";
   return null;
 }
 

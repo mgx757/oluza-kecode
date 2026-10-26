@@ -1,4 +1,4 @@
-import type { Engine, ModelChoice } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
@@ -122,6 +122,8 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
+  /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
+  onCommands?(commands: EngineCommand[]): void;
 }
 
 export interface EngineStartOptions {
@@ -141,7 +143,7 @@ export interface EngineStartOptions {
 }
 
 /**
- * الواجهة الموحّدة لكل المحرّكات (Claude Code، Codex، Cursor).
+ * الواجهة الموحّدة لكل المحرّكات (Claude، Codex، Cursor).
  * تناسب مكتبة داخل نفس العملية (Agent SDK) أو عملية جانبية تتكلم JSON-RPC:
  * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
  */
@@ -153,6 +155,18 @@ export interface EngineAdapter {
   start(options: EngineStartOptions, host: EngineHost): void;
   /** يرسل رسالة المستخدم (ومعها المرفقات المحفوظة) ويبدأ دوراً جديداً */
   send(text: string, attachments: SavedAttachment[]): void;
+  /**
+   * سبب يمنع تشغيل المحرّك الحين (مثلاً Claude بطريقة المفتاح وما فيه مفتاح محفوظ)؛ null = جاهز.
+   * الجلسة تسأله قبل ما تقبل الرسالة، فترفضها برسالة واضحة بدل ما تنكتب وما تشتغل
+   */
+  blocked?(): string | null;
+  /**
+   * سبب رفض رسالة بعينها قبل ما تنكتب في السجل (مثل أمر يحتاج طرفية المحرّك نفسها)؛ null = مقبولة.
+   * الواجهة تفحص نفس الشي، والخادم يعيده لأن أي عميل معه الرمز يقدر يرسل نصاً مباشرة
+   */
+  rejectInput?(text: string, attachments: number): string | null;
+  /** مثل blocked بس يحتاج فحص غير متزامن (مثلاً قراءة إعدادات المحرّك)؛ الجلسة تنتظره قبل ما تقبل الرسالة */
+  preflight?(): Promise<string | null>;
   /** يوقف الدور الحالي دون إنهاء الجلسة */
   interrupt(): Promise<void>;
   /**
@@ -165,4 +179,11 @@ export interface EngineAdapter {
    * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
    */
   setModel?(model: string | undefined): void;
+  /**
+   * أوامر المحرّك وسكلزه الصالحة للإرسال كنص من الواجهة (بدون أوامر الطرفية). قد تشغّل عملية المحرّك الخاملة
+   * إن ما اشتغلت (بدون ما ترسل شي للنموذج). غير موجودة = المحرّك ما يعطي قائمة.
+   */
+  commands?(): Promise<EngineCommand[]>;
+  /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
+  planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

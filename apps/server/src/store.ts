@@ -281,6 +281,11 @@ export class SessionStore {
     return new SessionWriter(this.dir, this.file(id, "json"), this.file(id, "jsonl"));
   }
 
+  /** أدوار الجلسة المنتهية (وقتها وتكلفتها واستخدامها التراكمي) لحساب الاستهلاك اليوم والأسبوع */
+  turnLog(id: string): TurnRecord[] {
+    return this.readStored(id).flatMap(({ event, ts }) => (event.type === "turn-done" && ts > 0 ? [{ ts, costUsd: event.turnCostUsd, usage: event.usage }] : []));
+  }
+
   /** يحذف ملفات الجلسة من القرص */
   remove(id: string) {
     rmSync(this.file(id, "jsonl"), { force: true });
@@ -288,6 +293,15 @@ export class SessionStore {
     rmSync(`${this.file(id, "json")}.bak`, { force: true });
     rmSync(`${this.file(id, "json")}.corrupt`, { force: true });
   }
+}
+
+/** دور منتهي كما انحفظ في سجل الجلسة */
+export interface TurnRecord {
+  ts: number;
+  /** تكلفة هذا الدور (غير معرّف = المحرّك ما يبلّغ عن التكلفة) */
+  costUsd?: number;
+  /** المجاميع التراكمية للجلسة بعد هذا الدور */
+  usage: UsageTotals;
 }
 
 export class SessionWriter {

@@ -27,7 +27,7 @@ const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 
 const render = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, models: [] }),
+    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, models: [] }),
   );
 
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
@@ -44,16 +44,16 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<button[^>]*class="btn primary merge"[^>]*disabled=""/);
   });
 
-  it("جاري حذف النسخة: نفس القفل بنصّه", () => {
-    const html = render(session({ workspaceOp: "discarding" }));
-    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف النسخة…"/);
+  it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
+    const html = render(session({ workspaceOp: "deleting" }));
+    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف الجلسة…"/);
     expect(buttons(html, "موافقة")).toEqual([true]);
   });
 
   it("الاتصال مقطوع: شريط «غير متصل»، والإرسال والموافقات والإجابة معطّلة، والكتابة مسموحة", () => {
     const html = render(session({ status: "idle" }), false);
     expect(html).toContain(`<p class="notice-bar" role="status">${OFFLINE_MESSAGE}</p>`);
-    expect(html).toMatch(/<button[^>]*class="round-btn send push"[^>]*disabled=""/);
+    expect(html).toMatch(/<button[^>]*class="round-btn send"[^>]*disabled=""/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(buttons(html, "موافقة")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);

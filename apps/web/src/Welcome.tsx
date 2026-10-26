@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@kecode/shared";
 import { EngineCards } from "./EngineUi";
-import { IconFolder, IconPlus, LogoTile } from "./icons";
+import { IconFolder, IconPlus, KecodeIcon } from "./icons";
 import { groupProjects, type Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
 
@@ -25,11 +25,11 @@ export function Welcome(props: {
     <div className="welcome">
       <div className="welcome-in">
         <div className="welcome-hero">
-          <LogoTile size={96} label="Oluza" />
+          <KecodeIcon size={96} />
           <h1>
             أهلاً بك في <bdi className="brand-name">Kecode</bdi>
           </h1>
-          <p>شغّل Claude Code وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
+          <p>شغّل Claude وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
           <button type="button" className="btn primary large" disabled={!props.connected} onClick={props.onNewSession}>
             <IconPlus size={18} />
             جلسة جديدة

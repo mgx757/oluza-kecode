@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type ModelChoice } from "@kecode/shared";
+import { useEffect, useId, useRef, useState } from "react";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
+import { CommandMenu, commandOptionId } from "./CommandMenu";
+import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
-import { CopyButton, STATE_LABEL, hintFor } from "./EngineUi";
-import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconStop } from "./icons";
+import { CopyButton, OpenSettingsButton, STATE_LABEL, hintFor } from "./EngineUi";
+import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop } from "./icons";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
@@ -31,7 +34,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !inTerminal(e.target)) close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -86,6 +89,12 @@ export function Composer(props: {
   models: ModelChoice[];
   /** يطبّق من الرسالة الجاية (default = الافتراضي) */
   onPickModel: (model: string) => void;
+  /** أوامر المحرّك وسكلزه لهذي الجلسة؛ undefined = ما انجابت بعد */
+  commands?: EngineCommand[];
+  /** يجيب القائمة من المحرّك (يشغّله لو ما اشتغل)؛ يُرفض لو تعذّر */
+  loadCommands: () => Promise<EngineCommand[]>;
+  /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
+  onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
@@ -93,6 +102,14 @@ export function Composer(props: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
+  /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
+  const [cmdBtn, setCmdBtn] = useState(false);
+  const [cmdDismissed, setCmdDismissed] = useState(false);
+  const [cmdActive, setCmdActive] = useState(0);
+  const [cmdLoading, setCmdLoading] = useState(false);
+  const [cmdError, setCmdError] = useState<string | null>(null);
+  const cmdId = useId();
+  const cmdRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -104,6 +121,48 @@ export function Composer(props: {
   // Codex ما يدعم اختيار النموذج بعد: الزر ما يظهر
   const modelSupported = !!engineInfo?.models;
   const current = props.model || DEFAULT_MODEL;
+
+  const slashQuery = menuQuery(text);
+  const cmdOpen = !props.disabled && !cmdDismissed && (cmdBtn || slashQuery !== null);
+  const cmdItems = cmdOpen ? filterMenu(buildMenu(props.commands ?? []), slashQuery ?? "") : [];
+  const wasOpen = useRef(false);
+  // كل ما انفتحت القائمة نجيب أوامر المحرّك من جديد (سكل جديد يطلع تلقائياً)
+  useEffect(() => {
+    if (cmdOpen && !wasOpen.current) {
+      setCmdLoading(true);
+      setCmdError(null);
+      props
+        .loadCommands()
+        .catch((err: Error) => setCmdError(`تعذّر جلب أوامر ${engineLabel}: ${err.message}`))
+        .finally(() => setCmdLoading(false));
+    }
+    wasOpen.current = cmdOpen;
+  }, [cmdOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setCmdActive(0), [slashQuery, cmdBtn]);
+  useDismiss(cmdRef, cmdBtn, () => setCmdBtn(false));
+
+  /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
+  const runKecode = (name: KecodeCommandName) => {
+    if (name !== "model") return props.onKecodeCommand(name as Exclude<KecodeCommandName, "model">);
+    if (!modelSupported) return setNotice("قريباً: اختيار النموذج لـ " + engineLabel);
+    setModelOpen(true);
+  };
+
+  const choose = (c: MenuCommand) => {
+    setCmdBtn(false);
+    if (c.group === "kecode") {
+      setText("");
+      setNotice(null);
+      return runKecode(c.name as KecodeCommandName);
+    }
+    // فيه argument-hint: نكتبه في المربع ونخلي المستخدم يكمّل، وغير كذا نرسله مباشرة
+    if (takesArgs(c)) {
+      setText(`/${c.name} `);
+      inputRef.current?.focus();
+      return;
+    }
+    void submit(`/${c.name}`);
+  };
 
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
   useDismiss(modelRef, modelOpen, () => setModelOpen(false));
@@ -133,10 +192,11 @@ export function Composer(props: {
     setNotice(notes.length ? notes.join(" — ") : null);
   };
 
-  const submit = async () => {
-    if (!canSend) return;
+  const submit = async (override?: string) => {
+    const raw = override ?? text;
+    if (sending || props.disabled || props.offline || (!raw.trim() && files.length === 0)) return;
     // /model ما يروح للوكيل: بدون اسم يفتح القائمة، وباسم يطبّقه مثل الاختيار منها
-    const cmd = parseModelCommand(text, props.models);
+    const cmd = parseModelCommand(raw, props.models);
     if (cmd) {
       if (!modelSupported) return setNotice(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`);
       setText("");
@@ -148,6 +208,21 @@ export function Composer(props: {
     }
     setSending(true);
     try {
+      // /أمر: Kecode ينفّذه، أو يروح للمحرّك لو هو في قائمته، وغير كذا (أوامر الطرفية مثل /config) ما ينرسل
+      let route = routeSlash(raw, props.commands);
+      if (route.kind === "need-list") {
+        try {
+          route = routeSlash(raw, await props.loadCommands());
+        } catch (err) {
+          return setNotice(`ما قدرنا نتأكد من الأمر (تعذّر جلب قائمة ${engineLabel}): ${(err as Error).message}`);
+        }
+      }
+      if (route.kind === "kecode") {
+        setText("");
+        setNotice(null);
+        return runKecode(route.name);
+      }
+      if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
       let attachments: Attachment[];
       try {
         attachments = await Promise.all(
@@ -157,7 +232,7 @@ export function Composer(props: {
         return setNotice(`تعذّر قراءة ملف: ${(err as Error).message}`);
       }
       try {
-        await props.onSend(text.trim() || "شوف الملفات المرفقة.", attachments);
+        await props.onSend(raw.trim() || "شوف الملفات المرفقة.", attachments);
       } catch (err) {
         // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
         return setNotice((err as Error).message);
@@ -205,11 +280,16 @@ export function Composer(props: {
         </div>
       )}
 
+      {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engineLabel={engineLabel} loading={cmdLoading} error={cmdError} onPick={choose} onHover={setCmdActive} />}
+
       <textarea
         ref={inputRef}
         aria-label="رسالتك"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setCmdDismissed(false);
+        }}
         onPaste={(e) => {
           if (e.clipboardData.files.length) {
             e.preventDefault();
@@ -223,7 +303,26 @@ export function Composer(props: {
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
         rows={2}
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-autocomplete="list"
+        aria-expanded={cmdOpen}
+        aria-controls={cmdOpen ? cmdId : undefined}
+        aria-activedescendant={cmdOpen && cmdItems.length ? commandOptionId(cmdId, cmdActive) : undefined}
         onKeyDown={(e) => {
+          if (cmdOpen) {
+            const n = cmdItems.length;
+            const action = menuKeyAction({ key: e.key, shiftKey: e.shiftKey, composing: e.nativeEvent.isComposing }, n);
+            if (action) {
+              e.preventDefault();
+              if (action === "close") {
+                setCmdBtn(false);
+                return setCmdDismissed(true);
+              }
+              if (action === "choose") return choose(cmdItems[Math.min(cmdActive, n - 1)]);
+              return setCmdActive((i) => stepActive(i, n, action));
+            }
+          }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
             void submit();
@@ -234,7 +333,7 @@ export function Composer(props: {
       {notice && <div className="composer-notice" role="alert">{notice}</div>}
 
       <div className="composer-bar">
-        <button type="button" className="icon-btn outline" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
+        <button type="button" className="tool-btn icon-only" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
           <IconPaperclip />
         </button>
         <input
@@ -297,6 +396,7 @@ export function Composer(props: {
                             <CopyButton text={hint.command} />
                           </div>
                         )}
+                        {hint.settings && <OpenSettingsButton />}
                       </div>
                     )}
                   </div>
@@ -321,13 +421,34 @@ export function Composer(props: {
           </div>
         )}
 
+        {/* الأوامر: / */}
+        <div className="cmd-btn-wrap" ref={cmdRef}>
+          <button
+            type="button"
+            className={`tool-btn icon-only ${cmdBtn ? "on" : ""}`}
+            aria-label="الأوامر"
+            aria-haspopup="listbox"
+            aria-expanded={cmdOpen}
+            aria-controls={cmdOpen ? cmdId : undefined}
+            title="الأوامر · أو اكتب /"
+            disabled={props.disabled}
+            onClick={() => {
+              setCmdDismissed(false);
+              setCmdBtn((v) => !v);
+              inputRef.current?.focus();
+            }}
+          >
+            <IconSlash />
+          </button>
+        </div>
+
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (
-          <button type="button" className="round-btn stop push" title={props.offline ? "غير متصل" : "إيقاف"} aria-label="إيقاف" disabled={props.offline} onClick={props.onStop}>
+          <button type="button" className="round-btn stop" title={props.offline ? "غير متصل" : "إيقاف"} aria-label="إيقاف" disabled={props.offline} onClick={props.onStop}>
             <IconStop size={16} />
           </button>
         ) : (
-          <button type="button" className="round-btn send push" title={props.offline ? "غير متصل" : "إرسال"} aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
+          <button type="button" className="round-btn send" title={props.offline ? "غير متصل" : "إرسال"} aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
             <IconSend size={20} />
           </button>
         )}

@@ -13,7 +13,7 @@ import { logsDir } from "./datadir.js";
  */
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
-export type LogSource = "server" | "ws" | "session" | "store" | "check" | "project" | "ui" | `engine:${string}`;
+export type LogSource = "server" | "ws" | "session" | "store" | "check" | "project" | "ui" | "terminal" | `engine:${string}`;
 
 const LEVELS: Record<LogLevel, number> = { debug: 10, info: 20, warn: 30, error: 40 };
 export const isLogLevel = (s: unknown): s is LogLevel => typeof s === "string" && s in LEVELS;
@@ -58,7 +58,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** أنماط مفاتيح معروفة الصيغة */
 const KNOWN_KEYS: RegExp[] = [
-  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, // sk-ant-api03-…، sk-proj-…
+  /sk-ant-[A-Za-z0-9_-]+/g, // مفتاح Anthropic بأي طول (حتى المقطوع)
+  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{8,}/g, // sk-proj-…
   /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,

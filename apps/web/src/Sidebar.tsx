@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { costLabel, usdFull } from "./cost";
-import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, LogoTile } from "./icons";
-import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
+import { IconChevron, IconChevronStart, IconFolder, IconInfo, IconMore, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
+import { inTerminal } from "./keys";
+import { engineName, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { filterProjects, groupProjects, type Project } from "./sidebarModel";
 
 const COLLAPSED_KEY = "kecode.sidebar.collapsed";
@@ -27,7 +27,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+      if (e.key === "Escape" && !inTerminal(e.target)) close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -36,6 +36,67 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       document.removeEventListener("keydown", onKey);
     };
   }, [open, close, ref]);
+}
+
+/** قائمة الثلاث نقاط لجلسة في القائمة الجانبية: «حذف» (التأكيد عند المستدعي). تنقفل بـ Escape أو بالضغط برا */
+function SessionMenu(props: { title: string; busy: boolean; onDelete: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const itemRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const close = () => setOpen(false);
+  useDismiss(wrapRef, open, close);
+  // Escape يرجّع التركيز لزر القائمة
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") btnRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  useEffect(() => {
+    if (open) itemRef.current?.focus();
+  }, [open]);
+
+  const toggle = () => {
+    if (!open && btnRef.current) {
+      // القائمة ثابتة الموضع حتى ما تنقص بتمرير قائمة الجلسات؛ تنقلب لفوق لو ما لقت مكان تحت
+      const r = btnRef.current.getBoundingClientRect();
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - 152));
+      setPos(r.bottom + 56 > window.innerHeight ? { bottom: window.innerHeight - r.top + 4, left } : { top: r.bottom + 4, left });
+    }
+    setOpen((v) => !v);
+  };
+
+  return (
+    <div className={`sb-s-menu ${open ? "open" : ""}`} ref={wrapRef}>
+      <button ref={btnRef} type="button" className="icon-btn small sb-s-more" aria-label={`خيارات الجلسة: ${props.title}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle}>
+        <IconMore size={16} />
+      </button>
+      {open && (
+        <div id={menuId} role="menu" aria-label="خيارات الجلسة" className="popover session-popover" style={pos}>
+          <button
+            ref={itemRef}
+            type="button"
+            role="menuitem"
+            className="menu-row danger"
+            disabled={props.busy}
+            title={props.busy ? "فيه عملية شغّالة على الجلسة" : undefined}
+            onClick={() => {
+              close();
+              props.onDelete();
+            }}
+          >
+            <IconTrash size={16} />
+            حذف
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 type Pending = "search" | "new" | "projects" | null;
@@ -91,7 +152,8 @@ export function Sidebar(props: {
   // Ctrl+K يركّز البحث (ويفتح القائمة لو كانت مطوية)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      // داخل الطرفية Ctrl+K للصدفة (مسح السطر)، مو للبحث
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !inTerminal(e.target)) {
         e.preventDefault();
         if (collapsed) expandAnd("search");
         else searchRef.current?.focus();
@@ -135,7 +197,7 @@ export function Sidebar(props: {
   const about = aboutOpen && (
     <div ref={aboutRef} role="dialog" aria-label="حول Kecode" className={`about-card ${collapsed ? "rail" : ""}`}>
       <div className="row">
-        <LogoTile size={40} />
+        <KecodeIcon size={56} />
         <div className="about-title">
           <strong className="brand-name">Kecode</strong>
           <span className="mono muted" dir="ltr">
@@ -164,7 +226,7 @@ export function Sidebar(props: {
     return (
       <aside aria-label="القائمة الجانبية (مطوية)" className="sidebar rail">
         <span title={props.connected ? "متصل بالخادم" : "غير متصل"} className={`rail-logo ${props.connected ? "on" : "off"}`}>
-          <LogoTile size={36} label="Kecode" />
+          <KecodeMark size={28} label="Kecode" />
         </span>
         <button type="button" className="icon-btn" aria-label="فتح القائمة الجانبية" aria-expanded="false" onClick={() => setCollapsed(false)}>
           <IconSidebarExpand size={20} />
@@ -172,25 +234,25 @@ export function Sidebar(props: {
         <button type="button" className="icon-btn" aria-label="بحث" onClick={() => expandAnd("search")}>
           <IconSearch size={20} />
         </button>
-        <button type="button" className="icon-btn primary" aria-label="دردشة جديدة" onClick={() => expandAnd("new")}>
+        <button type="button" className="icon-btn" aria-label="دردشة جديدة" onClick={() => expandAnd("new")}>
           <IconPlus size={20} />
         </button>
         <button type="button" className="icon-btn" aria-label="المشاريع" onClick={() => expandAnd("projects")}>
           <IconFolder size={20} />
         </button>
         <div className="grow" />
+        <span className="avatar" role="img" aria-label={name}>
+          {initial}
+        </span>
+        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
+          <IconSettings size={20} />
+        </button>
         <div className="rail-about" ref={aboutRef}>
           <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
             <IconInfo size={20} />
           </button>
           {about}
         </div>
-        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
-          <IconSettings size={20} />
-        </button>
-        <span className="avatar" role="img" aria-label={name}>
-          {initial}
-        </span>
       </aside>
     );
   }
@@ -199,7 +261,7 @@ export function Sidebar(props: {
     <aside aria-label="القائمة الجانبية" className="sidebar">
       {/* 1 · الهوية */}
       <div className="sb-identity">
-        <LogoTile size={36} />
+        <KecodeMark size={28} />
         <div className="brand" dir="ltr">
           <span className="brand-name">Kecode</span>
           <span className="brand-by">by Oluza</span>
@@ -216,15 +278,12 @@ export function Sidebar(props: {
           <IconSearch size={16} />
           <span className="sr-only">بحث في الجلسات والمشاريع</span>
           <input ref={searchRef} type="search" placeholder="البحث" value={query} onChange={(e) => setQuery(e.target.value)} aria-keyshortcuts="Control+K" />
-          <kbd dir="ltr" aria-hidden="true">
-            Ctrl K
-          </kbd>
         </label>
 
         <div className="sb-anchor" ref={newRef}>
           <button type="button" className="sb-new" aria-expanded={newOpen} aria-haspopup="menu" disabled={!props.connected} onClick={() => { setNewOpen((v) => !v); setProjectsOpen(false); }}>
-            <span className="sb-new-plus">
-              <IconPlus size={16} />
+            <span className="sb-proj-ico">
+              <IconPlus size={18} />
             </span>
             <span className="grow">دردشة جديدة</span>
             <IconChevron size={16} />
@@ -324,29 +383,16 @@ export function Sidebar(props: {
                     const st = sessionStatus(s, !!props.lost[s.id]);
                     const active = s.id === props.activeId;
                     const title = props.titleOf(s);
-                    const busy = isBusy(s.status) && !props.lost[s.id];
                     return (
                       <li key={s.id} className={`sb-session ${active ? "active" : ""}`}>
                         <button type="button" className="sb-session-main" aria-current={active ? "true" : undefined} onClick={() => props.onSelect(s.id)}>
                           <span className="sb-s-title">{title}</span>
-                          <span className="mono muted sb-s-cost" dir="ltr" title={usdFull(s.usage.costUsd)}>
-                            {costLabel(s.usage.costUsd, s.engine)}
-                          </span>
                           <span className={`sb-s-status ${st.kind}`}>
                             <i aria-hidden="true" />
                             {engineName(s.engine)} · {st.label}
                           </span>
                         </button>
-                        <button
-                          type="button"
-                          className="icon-btn small sb-s-del"
-                          aria-label={`حذف الجلسة: ${title}`}
-                          disabled={busy}
-                          title={busy ? "أوقف الجلسة أولاً ثم احذفها" : "حذف الجلسة وسجلها"}
-                          onClick={() => props.onDeleteSession(s)}
-                        >
-                          <IconTrash size={16} />
-                        </button>
+                        <SessionMenu title={title} busy={!!s.workspaceOp} onDelete={() => props.onDeleteSession(s)} />
                       </li>
                     );
                   })}
@@ -360,12 +406,6 @@ export function Sidebar(props: {
       {/* 4 · المستخدم */}
       <div className="sb-user" ref={aboutRef}>
         {about}
-        <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
-          <IconInfo size={20} />
-        </button>
-        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
-          <IconSettings size={20} />
-        </button>
         <span className="avatar" aria-hidden="true">
           {initial}
         </span>
@@ -373,6 +413,12 @@ export function Sidebar(props: {
           <strong>{name}</strong>
           <span className="muted">Oluza</span>
         </div>
+        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
+          <IconSettings size={20} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
+          <IconInfo size={20} />
+        </button>
       </div>
     </aside>
   );

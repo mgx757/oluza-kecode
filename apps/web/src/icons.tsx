@@ -45,6 +45,8 @@ export const IconSearch = icon(
   </>,
   2,
 );
+/** زر الأوامر: شرطة مائلة */
+export const IconSlash = icon(<path d="M16 4 8 20" />, 2.2);
 export const IconPlus = icon(<path d="M12 5v14M5 12h14" />, 2.4);
 export const IconInfo = icon(
   <>
@@ -112,6 +114,14 @@ export const IconMerge = icon(
   </>,
   2,
 );
+export const IconMore = icon(
+  <>
+    <circle cx="12" cy="5.5" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+    <circle cx="12" cy="18.5" r="1.4" fill="currentColor" />
+  </>,
+  2,
+);
 export const IconTrash = icon(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 2);
 export const IconCopy = icon(
   <>
@@ -135,22 +145,28 @@ export const IconWarn = icon(
   2,
 );
 
-/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم يأخذ currentColor والنقطة var(--oluza) (وداخل مربع الشعار #2EE6C8 عبر --kecode-dot) */
+const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
+
+/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
+ *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم Kecode ظاهر جنبه. */
 export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
-    <svg viewBox="6 8 104 104" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      <polygon points="46,60 80,20 104,20 70,60 104,100 80,100" fill="currentColor" />
-      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--kecode-dot, var(--oluza))" }} />
+    <svg viewBox="0 0 120 120" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      <polygon points={ARROW_POINTS} style={{ fill: "var(--mark-arrow)" }} />
+      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
     </svg>
   );
 }
 
-/** مربع الشعار على خلفيته الداكنة الثابتة (هوية العلامة) */
-export function LogoTile({ size, label }: { size: 36 | 40 | 96; label?: string }) {
-  const inner = size === 96 ? 56 : size === 40 ? 26 : 24;
+/** أيقونة التطبيق (هندسة brand/kecode-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
+export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: number; label?: string; className?: string }) {
   return (
-    <span className={`logo-tile s${size}`}>
-      <KecodeMark size={inner} label={label} />
-    </span>
+    <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={label}>
+      <rect width="120" height="120" rx="26" fill="#0B0B0F" />
+      <g transform="translate(60 60) scale(0.7) translate(-58 -60)">
+        <polygon points={ARROW_POINTS} fill="#FFFFFF" />
+        <circle cx="24" cy="60" r="12" fill="#2EE6C8" />
+      </g>
+    </svg>
   );
 }

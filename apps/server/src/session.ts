@@ -15,8 +15,10 @@ import {
   type Attachment,
   type ChangedFile,
   type Engine,
+  type EngineCommand,
   type HistoryEvent,
   type InstallInfo,
+  type PlanLimit,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -31,7 +33,7 @@ import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
-import type { SessionMeta, SessionStore, SessionWriter } from "./store.js";
+import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
@@ -62,12 +64,21 @@ const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(to
 
 /** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
 export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
-const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت أو حُذفت نسختها). افتح جلسة جديدة للمتابعة.";
+const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.";
+/** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
+export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
+const DELETE_FAILED_MESSAGE = "تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.";
 
 /** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
 function targetFile(input: Record<string, unknown>): string | undefined {
   const f = input.file_path ?? input.notebook_path ?? input.path;
   return typeof f === "string" ? f : undefined;
+}
+
+/** ينتظر الوعد حتى مهلة؛ بعدها يرمي رسالة عربية (الوعد الأصلي يكمل وحده) */
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer));
 }
 
 /** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
@@ -89,6 +100,8 @@ export interface SessionOptions {
   notice?: string;
   /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
   model?: string;
+  /** الجلسات الثانية الموجودة (الخادم يعطينا قائمتها): نعرف منها مين يشاركنا نفس النسخة بعد /clear */
+  siblings?: (self: Session) => Session[];
 }
 
 /** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
@@ -141,8 +154,15 @@ export class Session {
   private repo: Promise<RepoLocation | null> | null = null;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
+  /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
+  private commandsCache: EngineCommand[] = [];
+  private readonly siblings: (self: Session) => Session[];
+  /** الحذف بدأ وتوقف الوكيل لكن النسخة ما انحذفت: الجلسة مقفلة لين يتكرر الحذف */
+  private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
+  /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
+  private releasers: (() => Promise<void>)[] = [];
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -165,6 +185,7 @@ export class Session {
     delete this.workspace.missing;
     this.uploadsDir = uploadsDirFor(this.id);
     this.adapter = adapter;
+    this.siblings = options.siblings ?? (() => []);
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -212,7 +233,7 @@ export class Session {
     return {
       id: this.id,
       cwd: this.cwd,
-      workspace: { ...this.workspace },
+      workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
@@ -234,15 +255,54 @@ export class Session {
   /** الجلسة ما تقبل رسائل: نسختها انتهت أو انحذفت من برا */
   private get unusable(): string | null {
     if (this.workspace.missing) return WORKSPACE_MISSING_MESSAGE;
-    if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_ENDED_MESSAGE;
+    if (this.workspace.mode === "worktree" && this.workspace.state === "merged") return WORKSPACE_ENDED_MESSAGE;
+    if (this.workspace.mode === "worktree" && this.workspace.state !== "active") return WORKSPACE_GONE_MESSAGE;
     return null;
   }
 
   /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
   private get workspaceOpBlock(): string | null {
     if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
-    if (this.workspaceOp === "discarding") return "جاري حذف النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
+    if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;
+  }
+
+  /** جلسات ثانية نشطة على نفس النسخة (بعد /clear): النسخة ما تنحذف ولا تندمج وهي مستخدمة */
+  private sharers(): Session[] {
+    const wt = this.workspace.worktreePath;
+    if (!wt || !this.hasActiveWorktree) return [];
+    return this.siblings(this).filter((o) => o !== this && !o.closed && o.hasActiveWorktree && o.workspace.worktreePath === wt);
+  }
+
+  /** يسجّل عملية تنقفل مع الجلسة، وقبل حذف نسختها أو حذفها بعد الدمج */
+  onRelease(fn: () => Promise<void>) {
+    this.releasers.push(fn);
+  }
+
+  private async releaseWorkspace() {
+    await Promise.all(this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية ماسكة مجلد الجلسة", { err }))));
+  }
+
+  /** سبب منع فتح طرفية لهذي الجلسة (null = مسموح) */
+  get terminalBlock(): string | null {
+    if (this.closed) return "انتهت الجلسة.";
+    return this.unusable ?? this.workspaceOpBlock;
+  }
+
+  /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
+  workspaceForClear(): WorkspaceInfo {
+    // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
+    if (this.workspaceOp === "merging") throw new Error("جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
+    if (this.workspaceOp === "deleting" || this.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
+    if (this.workspace.mode === "worktree" && !this.hasActiveWorktree) throw new Error(this.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
+    const { missing: _m, sharedBy: _s, ...ws } = this.workspace;
+    return ws;
+  }
+
+  /** النموذج المختار للرسائل الجاية (undefined = الافتراضي) */
+  get currentModel(): string | undefined {
+    return this.model;
   }
 
   /** الجلسة تعمل أو تنتظر موافقة أو جواباً: ما تنحذف حتى تتوقف */
@@ -325,8 +385,12 @@ export class Session {
   }
 
   async send(text: string, attachments: Attachment[] = []) {
-    const blocked = this.unusable ?? this.workspaceOpBlock;
+    // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
+    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.blocked?.() ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
     if (blocked) throw new Error(blocked);
+    // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
+    const problem = (await this.adapter.preflight?.()) ?? null;
+    if (problem) throw new Error(problem);
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
@@ -351,6 +415,29 @@ export class Session {
     this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
     this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** آخر قائمة أوامر عرفناها (بدون سؤال المحرّك) */
+  get cachedCommands(): EngineCommand[] {
+    return this.commandsCache;
+  }
+
+  /** أوامر المحرّك وسكلزه لهذي الجلسة (قد يشغّل عملية المحرّك الخاملة)؛ الجلسة المنتهية ترجع آخر قائمة */
+  async loadCommands(): Promise<EngineCommand[]> {
+    if (!this.adapter.commands || this.closed || this.unusable) return this.commandsCache;
+    this.commandsCache = await withTimeout(this.adapter.commands(), 30_000, "المحرّك ما رد بقائمة الأوامر");
+    return this.commandsCache;
+  }
+
+  /** حدود خطة الاشتراك لو المحرّك يعطيها (null = ما تنطبق) */
+  async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
+    if (!this.adapter.planUsage || this.closed || this.unusable) return null;
+    return withTimeout(this.adapter.planUsage(), 15_000, "المحرّك ما رد بحدود الخطة");
+  }
+
+  /** أدوار الجلسة المنتهية من سجلها على القرص (للاستهلاك اليوم والأسبوع) */
+  turnLog(): TurnRecord[] {
+    return this.store?.turnLog(this.id) ?? [];
   }
 
   private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
@@ -390,13 +477,58 @@ export class Session {
     return events;
   }
 
-  /** يحذف الجلسة وملفاتها من القرص (ومرفقاتها)؛ يُرفض والجلسة تعمل */
-  delete() {
-    if (this.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً ثم احذفها.");
-    this.close();
+  /**
+   * يحذف الجلسة كلها: يوقف الوكيل ويقتل عملياته، ويحذف النسخة (worktree) وفرعها لو موجودة، ثم ملفات الجلسة
+   * (الوصف والسجل والمرفقات). لو في النسخة ملفات ما اندمجت لازم confirmFiles = عددها بالضبط (تأكيد صريح)،
+   * وإلا يرجع needConfirm بالعدد بدون ما يلمس شي. لو تعذّر حذف النسخة تبقى ملفات الجلسة (حتى ما تضيع النسخة يتيمة)
+   * وتُقفل الجلسة، وإعادة الحذف تكمّل.
+   */
+  async delete(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true }> {
+    if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    const ws = this.workspace;
+    const hasWorktree = ws.mode === "worktree" && ws.state === "active";
+    let pending = 0;
+    // نسخة يشاركنا فيها جلسة ثانية (بعد /clear): تبقى لها، وما فيه شي بيضيع بحذفنا
+    const shared = hasWorktree && this.sharers().length > 0;
+    // القفل من أول لحظة: رسالة تدخل أثناء عدّ الملفات كانت تشتغل في نسخة بتنحذف
+    this.setWorkspaceOp("deleting");
+    try {
+      if (hasWorktree && !ws.missing && !shared) {
+        pending = await unmergedCount(ws);
+        if (pending > 0 && confirmFiles !== pending) {
+          this.setWorkspaceOp(null);
+          return { needConfirm: pending };
+        }
+      }
+      // الوكيل وعملياته لازم تموت قبل حذف النسخة (عمليته ماسكة مجلدها)
+      await this.close();
+      if (hasWorktree && !shared) {
+        try {
+          await discardWorktree(ws);
+        } catch (err) {
+          // نسخة انحذفت من برا والمستودع الأصلي ما عاد يردّ: ما نمنع حذف الجلسة بسببها
+          if (!ws.missing) throw err;
+          this.log.warn("تعذّر تنظيف نسخة مفقودة؛ نكمل حذف الجلسة", { err });
+        }
+      }
+    } catch (err) {
+      // فشل قبل ما يتوقف الوكيل (مثل عدّ الملفات): الجلسة سليمة وتبقى تشتغل
+      if (!this.closed) {
+        this.setWorkspaceOp(null);
+        throw err;
+      }
+      this.deleteFailed = true;
+      this.workspaceOp = null;
+      // الجلسة مقفلة (closed) فنبث حالتها بأنفسنا حتى ينفك قفل الواجهة
+      this.emit({ type: "session", session: this.info() });
+      this.log.warn("تعذّر حذف الجلسة", { err });
+      throw err;
+    }
+    this.workspaceOp = null;
     this.store?.remove(this.id);
     rmSync(this.uploadsDir, { recursive: true, force: true });
-    this.log.info("حُذفت الجلسة وملفاتها");
+    this.log.info("حُذفت الجلسة وملفاتها", { data: { worktree: hasWorktree, files: pending, ...(hasWorktree ? { branch: ws.branch } : {}) } });
+    return { ok: true };
   }
 
   /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
@@ -471,8 +603,9 @@ export class Session {
     this.installProc?.stop();
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
-    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل؛ فشله ما يفشل الإغلاق
-    return Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
+    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
   private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
@@ -653,8 +786,13 @@ export class Session {
 
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
+    const others = this.sharers().length;
+    if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
     this.setWorkspaceOp("merging");
     try {
+      // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
+      // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
+      await this.releaseWorkspace();
       const r = await mergeWorktree(this.workspace, message);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
       if (!r.merged) return { ok: false, message: r.message };
@@ -673,29 +811,8 @@ export class Session {
     }
   }
 
-  /**
-   * «حذف النسخة». لو فيه ملفات تغيّرت وما اندمجت، لازم confirmFiles = عددها بالضبط (تأكيد ثاني صريح)،
-   * وإلا يرجع needConfirm بالعدد بدون ما يحذف شي.
-   */
-  async discard(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true; message: string }> {
-    this.guardWorkspaceOp();
-    this.setWorkspaceOp("discarding");
-    try {
-      const pending = await unmergedCount(this.workspace);
-      if (pending > 0 && confirmFiles !== pending) return { needConfirm: pending };
-      await this.adapter.close();
-      await discardWorktree(this.workspace);
-      const message = pending ? `حُذفت نسخة الجلسة وفرعها مع ${pending} ${pending === 1 ? "ملف" : "ملفات"} ما اندمجت.` : "حُذفت نسخة الجلسة وفرعها.";
-      this.log.info("حُذفت نسخة الجلسة", { data: { files: pending, branch: this.workspace.branch } });
-      this.endWorkspace("discarded", message);
-      return { ok: true, message };
-    } finally {
-      this.setWorkspaceOp(null);
-    }
-  }
-
-  /** النسخة انتهت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
-  private endWorkspace(state: "merged" | "discarded", message: string) {
+  /** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
+  private endWorkspace(state: "merged", message: string) {
     this.adapter.close();
     this.workspace.state = state;
     this.publish({ type: "notice", sessionId: this.id, text: message });
@@ -821,6 +938,11 @@ export class Session {
 
     onModels: (models) => {
       if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
+    },
+
+    onCommands: (commands) => {
+      this.commandsCache = commands;
+      this.emitLive({ type: "commands", sessionId: this.id, commands });
     },
 
     onResumeFailed: (reason) => {

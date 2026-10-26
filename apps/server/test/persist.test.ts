@@ -233,8 +233,8 @@ describe("حفظ الجلسات واستعادتها", () => {
     expect(c2.of("session").at(-1)!.session.model).toBeUndefined();
   });
 
-  it("الحذف يمسح الملفات، وحذف جلسة شغّالة يُرفض", async () => {
-    const { h } = await boot();
+  it("حذف جلسة شغّالة: يوقف الوكيل ويمسح ملفاتها بدل ما يرفض", async () => {
+    const { h, adapters } = await boot();
     const c = await connect(h);
     const id = await startSession(c);
     c.send({ type: "prompt", sessionId: id, text: "مرحبا" });
@@ -243,10 +243,10 @@ describe("حفظ الجلسات واستعادتها", () => {
     expect(files.every((f) => existsSync(f))).toBe(true);
 
     c.send({ type: "delete-session", sessionId: id });
-    await waitFor(() => c.of("error").length === 1);
-    expect(c.of("error")[0]).toMatchObject({ sessionId: id, message: expect.stringContaining("أوقفها") });
-    expect(files.every((f) => existsSync(f))).toBe(true);
-    expect(c.of("session-deleted")).toEqual([]);
+    await waitFor(() => c.of("session-deleted").length === 1);
+    expect(adapters[0].closed).toBe(true);
+    expect(files.some((f) => existsSync(f))).toBe(false);
+    expect(c.of("error")).toEqual([]);
   });
 
   it("حذف جلسة متوقفة يمسح ملفاتها ويبلّغ الواجهة، وما ترجع بعد إعادة التشغيل", async () => {
@@ -374,7 +374,7 @@ describe("المرفقات", () => {
     expect(file.missing).toBeUndefined();
     expect(adapter.options.uploadsDir).toBe(s.uploadsDir);
     adapter.host.onTurnDone({ isError: false });
-    s.delete();
+    await s.delete();
     expect(existsSync(s.uploadsDir)).toBe(false);
   });
 

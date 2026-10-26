@@ -69,7 +69,8 @@ describe("startServer", () => {
     await h.stop();
   });
 
-  it("start-session يُرفض برسالة عربية لما Claude غير مثبّت", async () => {
+  it("start-session يُرفض برسالة عربية لما Claude غير مثبّت (طريقة تسجيل الدخول الافتراضية)", async () => {
+    // التثبيت يهم طريقة تسجيل الدخول فقط؛ طريقة المفتاح تستخدم Claude المضمّن في SDK
     const h = await startServer({
       port: 0,
       host: "127.0.0.1",

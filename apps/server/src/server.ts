@@ -5,16 +5,19 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
-import { createAdapter as realCreateAdapter, type EngineAdapter } from "./engines/index.js";
+import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
+import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { TerminalManager, type SpawnPty } from "./terminal.js";
+import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
@@ -42,7 +45,27 @@ export interface ServerOptions {
   /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
   sessionsDir?: string;
   /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
-  createAdapter?: (engine: Engine) => EngineAdapter;
+  createAdapter?: (engine: Engine, deps: AdapterDeps) => EngineAdapter;
+  /** يشغّل pty الطرفية؛ يُستبدل في الاختبارات */
+  spawnPty?: SpawnPty;
+  /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
+  claudeAuth?: ClaudeAuth;
+}
+
+/** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
+const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
+
+/**
+ * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
+ * دخولها ما يهمّون، والجاهزية = المفتاح محفوظ. بتسجيل الدخول: نفس الفحص الحالي للأداة.
+ */
+export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth, "info">): EngineStatus[] {
+  const { mode, keySaved } = auth.info();
+  return statuses.map((s) => {
+    if (s.engine !== "claude-code") return s;
+    if (mode === "claudeLogin") return { ...s, auth: mode };
+    return keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
+  });
 }
 
 export interface ServerHandle {
@@ -83,12 +106,31 @@ export async function startServer({
   tokenFile,
   maxPayload = MAX_MESSAGE_BYTES,
   sessionsDir,
-  createAdapter = realCreateAdapter,
+  createAdapter: buildAdapter = realCreateAdapter,
+  spawnPty,
+  claudeAuth,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
+  const auth = claudeAuth ?? new ClaudeAuth();
+  /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
+  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
+  /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
+  const siblings = () => [...sessions.values()];
+  /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
+  const refreshSharers = (worktreePath: string | undefined) => {
+    if (!worktreePath) return;
+    for (const o of sessions.values()) if (o.info().workspace.worktreePath === worktreePath) broadcast({ type: "session", session: o.info() });
+  };
   const store = new SessionStore(sessionsDir);
+  // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
+  const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
+  /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
+  const addSession = (s: Session) => {
+    sessions.set(s.id, s);
+    s.onRelease(() => terminals.closeSession(s.id));
+  };
   let connSeq = 0;
   const clients = new Set<WebSocket>();
 
@@ -107,11 +149,23 @@ export async function startServer({
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
   let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
+  /** نتيجة الفحص الخام؛ حالة Claude تنحسب منها حسب طريقة الاتصال، وتتحدّث لما يتغيّر المفتاح أو الطريقة بدون فحص جديد */
+  let rawStatuses: EngineStatus[] = [];
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   const runEngineCheck = () =>
     (inflight ??= Promise.all([checkEngines(), checkGit()])
-      .then(([statuses, git]) => (enginesEvent = { type: "engines-status", statuses, checkedAt: Date.now(), git }))
+      .then(([statuses, git]) => {
+        rawStatuses = statuses;
+        return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
+      })
       .finally(() => (inflight = null)));
+  /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
+  const refreshClaudeStatus = () => {
+    broadcast({ type: "claude-auth", info: auth.info() });
+    if (!enginesEvent) return;
+    enginesEvent = { ...enginesEvent, statuses: applyClaudeAuth(rawStatuses, auth) };
+    broadcast(enginesEvent);
+  };
   const currentGitProblem = async () => {
     await initialCheck;
     return gitProblem(enginesEvent?.git) ?? (enginesEvent ? undefined : "تعذّر فحص git.");
@@ -126,8 +180,8 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta });
-      sessions.set(s.id, s);
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings });
+      addSession(s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
     }
@@ -178,8 +232,12 @@ export async function startServer({
     });
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], ...osUsername() } satisfies ServerEvent));
+    // الطرفيات الحيّة ومخرجاتها المحفوظة قبل sync، فالواجهة تعرف بعده أي طرفية عندها انتهت
+    terminals.replay((e) => ws.send(JSON.stringify(e)));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
+    // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
+    ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -191,13 +249,35 @@ export async function startServer({
         wsLog.warn("رسالة JSON غير صالحة", { data: { conn, bytes: (raw as Buffer).length } });
         return;
       }
+      // JSON سليم بس مو أمر (null أو رقم أو نص أو بدون type): ما له معالج، فنتجاهله بتحذير بدل ما يرمي داخل المستمع
+      if (!cmd || typeof cmd !== "object" || typeof (cmd as { type?: unknown }).type !== "string") {
+        wsLog.warn("رسالة بدون أمر؛ تجاهلناها", { data: { conn, bytes: (raw as Buffer).length } });
+        return;
+      }
       if (cmd.type === "client-log") {
         if (uiLimit.allow()) writeClientLog(cmd);
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
-      const command = cmd;
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+      if (cmd.type.startsWith("terminal-")) {
+        // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
+        const t = cmd as TerminalCommand;
+        handleTerminal(t).catch((err) => {
+          log.warn("رُفض أمر طرفية", { data: { command: t.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "terminal-error", message: (err as Error).message, ...("sessionId" in t && typeof t.sessionId === "string" ? { sessionId: t.sessionId } : {}), ...("terminalId" in t && typeof t.terminalId === "string" ? { terminalId: t.terminalId } : {}) });
+        });
+        return;
+      }
+      if (cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد؛ الرفض يرجع للطالب بالسبب
+        handleClaudeAuth(cmd, reply).catch((err) => {
+          log.warn("رُفض أمر إعداد Claude", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "claude-auth", info: auth.info(), error: (err as Error).message });
+        });
+        return;
+      }
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -221,7 +301,47 @@ export async function startServer({
     uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" }>, reply: (e: ServerEvent) => void) {
+  async function handleClaudeAuth(cmd: Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" }>, reply: (e: ServerEvent) => void) {
+    switch (cmd.type) {
+      case "set-claude-auth":
+        auth.setMode(cmd.mode);
+        return refreshClaudeStatus();
+      case "save-claude-key":
+        auth.saveKey(cmd.key);
+        return refreshClaudeStatus();
+      case "delete-claude-key":
+        auth.deleteKey();
+        return refreshClaudeStatus();
+      case "test-claude-key": {
+        const r = await auth.testKey();
+        return reply({ type: "claude-key-test", ...r });
+      }
+    }
+  }
+
+  async function handleTerminal(cmd: TerminalCommand) {
+    const problem = checkTerminalCommand(cmd as TerminalCommand & Record<string, unknown>);
+    if (problem) throw new Error(problem);
+    switch (cmd.type) {
+      case "terminal-open": {
+        const s = sessions.get(cmd.sessionId);
+        if (!s) throw new Error("الجلسة غير موجودة");
+        const blocked = s.terminalBlock;
+        if (blocked) throw new Error(blocked);
+        // المجلد من الجلسة نفسها: مسار النسخة (worktree) أو المجلد المباشر
+        terminals.open(s.id, s.cwd, cmd.cols, cmd.rows);
+        return;
+      }
+      case "terminal-input":
+        return terminals.input(cmd.terminalId, cmd.data);
+      case "terminal-resize":
+        return terminals.resize(cmd.terminalId, cmd.cols, cmd.rows);
+      case "terminal-close":
+        return terminals.close(cmd.terminalId);
+    }
+  }
+
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -265,12 +385,19 @@ export async function startServer({
       const status = enginesEvent?.statuses.find((x) => x.engine === engine);
       if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
+      // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
+      if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
       if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);
       if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       const dir = path.resolve(cmd.cwd);
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
+      if (engine === "claude-code") {
+        const endpoint = await auth.endpointProblem(dir);
+        if (endpoint) throw new Error(endpoint);
+      }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
       const model = info?.models ? normalizeModel(cmd.model) : undefined;
@@ -301,8 +428,8 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model });
-      sessions.set(s.id, s);
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
+      addSession(s);
       broadcast({ type: "session", session: s.info() });
       return;
     }
@@ -323,6 +450,36 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "get-commands":
+        try {
+          return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
+        } catch (err) {
+          log.warn("تعذّر جلب أوامر المحرّك", { sessionId: s.id, err });
+          return reply({ type: "commands", sessionId: s.id, commands: s.cachedCommands, error: (err as Error).message });
+        }
+      case "get-usage": {
+        // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
+        const { today, week } = aggregateTurns([...sessions.values()].map((x) => x.turnLog()));
+        reply({ type: "usage-report", sessionId: s.id, today, week });
+        try {
+          const plan = await s.planUsage();
+          if (plan) reply({ type: "usage-report", sessionId: s.id, today, week, plan });
+        } catch (err) {
+          log.warn("تعذّر جلب حدود الخطة", { sessionId: s.id, err });
+          reply({ type: "usage-report", sessionId: s.id, today, week, planError: (err as Error).message });
+        }
+        return;
+      }
+      case "clear-session": {
+        // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
+        const workspace = s.workspaceForClear();
+        const adapter = createAdapter(s.engine);
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        addSession(fresh);
+        broadcast({ type: "session", session: fresh.info() });
+        refreshSharers(workspace.worktreePath);
+        return;
+      }
       case "interrupt":
         return void s.interrupt();
       case "load-history":
@@ -344,11 +501,6 @@ export async function startServer({
           const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
         }
-      case "discard-workspace": {
-        const r = await s.discard(cmd.confirmFiles);
-        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "discard", files: r.needConfirm });
-        return reply({ type: "workspace-result", sessionId: s.id, action: "discard", ok: true, message: r.message });
-      }
       case "undo-shell": {
         const id = String(cmd.id ?? "");
         // بدون acknowledged: نجهّز التأكيد فقط (فيه الملفات اللي تغيّرت بعد الأمر)؛ معها: نتراجع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
@@ -362,19 +514,15 @@ export async function startServer({
         return s.installPackages();
       case "stop-install":
         return s.stopInstall();
-      case "delete-session":
-        // نسخة الجلسة لسا موجودة: لازم المستخدم يختار تبقى أو تنحذف (والحذف بنفس تأكيد «حذف النسخة»)
-        if (s.hasActiveWorktree) {
-          if (cmd.worktree !== "keep" && cmd.worktree !== "discard") throw new Error("الجلسة لها نسخة (worktree) موجودة؛ اختر هل تبقى النسخة أو تنحذف معها.");
-          if (cmd.worktree === "discard") {
-            const r = await s.discard(cmd.confirmFiles);
-            if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
-          } else log.info("حذف الجلسة مع إبقاء نسختها", { sessionId: s.id, data: { worktree: s.info().workspace.worktreePath, branch: s.info().workspace.branch } });
-        }
-        // يرمي إذا الجلسة تعمل؛ الخطأ يرجع للواجهة برسالة عربية
-        s.delete();
+      case "delete-session": {
+        // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
+        const r = await s.delete(cmd.confirmFiles);
+        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
         sessions.delete(s.id);
-        return broadcast({ type: "session-deleted", sessionId: s.id });
+        broadcast({ type: "session-deleted", sessionId: s.id });
+        refreshSharers(s.info().workspace.worktreePath);
+        return;
+      }
     }
   }
 
@@ -398,7 +546,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
       sessions.clear();
       for (const ws of clients) ws.terminate();
       clients.clear();

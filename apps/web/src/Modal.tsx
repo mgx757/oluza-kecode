@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from "react";
 import { IconClose } from "./icons";
+import { inTerminal } from "./keys";
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -28,7 +29,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   }, [id]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && stack[stack.length - 1] === id && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !inTerminal(e.target) && stack[stack.length - 1] === id && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [id, onClose]);
