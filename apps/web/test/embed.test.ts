@@ -1,6 +1,6 @@
 import { createServer } from "vite";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP } from "@kecode/shared";
+import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP, frameAncestorsCsp, parseExtraParentOrigin } from "@kecode/shared";
 import { allowedParentOrigin, attentionMessage, parseCwdParam, postAttention } from "../src/embed";
 
 describe("ترويسة frame-ancestors", () => {
@@ -18,6 +18,43 @@ describe("ترويسة frame-ancestors", () => {
     const port = typeof addr === "object" && addr ? addr.port : 0;
     const res = await fetch(`http://127.0.0.1:${port}/`);
     expect(res.headers.get("content-security-policy")).toBe(FRAME_ANCESTORS_CSP);
+  });
+});
+
+describe("أصل الأب الإضافي للتطوير", () => {
+  it("يقبل http://127.0.0.1:<منفذ> وhttp://localhost:<منفذ> بالضبط", () => {
+    expect(parseExtraParentOrigin("http://127.0.0.1:1420")).toBe("http://127.0.0.1:1420");
+    expect(parseExtraParentOrigin("http://localhost:3000")).toBe("http://localhost:3000");
+    expect(frameAncestorsCsp("http://127.0.0.1:1420")).toBe("frame-ancestors 'self' http://tauri.localhost https://tauri.localhost http://127.0.0.1:1420");
+  });
+  it("يتجاهل أي قيمة ثانية ولا يتغيّر شيء", () => {
+    for (const v of ["", "*", "https://127.0.0.1:1420", "http://127.0.0.1", "http://127.0.0.1:1420/", "http://127.0.0.1:1420/x", "http://evil.example:1420", "http://127.0.0.1:99999", "http://127.0.0.1:0", "http://localhost.evil.com:80", "http://user@127.0.0.1:1420", "http://127.0.0.1:1420 https://evil.example"]) {
+      expect(parseExtraParentOrigin(v)).toBeNull();
+      expect(frameAncestorsCsp(v)).toBe(FRAME_ANCESTORS_CSP);
+    }
+    expect(frameAncestorsCsp(undefined)).toBe(FRAME_ANCESTORS_CSP);
+  });
+  it("الواجهة ترسل للأب الإضافي فقط لو مُعيّن", () => {
+    const origin = "http://127.0.0.1:1420";
+    const on = fakeWin({ embedded: true, ancestor: origin });
+    expect(postAttention(1, false, on.win, origin)).toBe(true);
+    expect(on.postMessage).toHaveBeenCalledWith({ type: "kecode:attention", pending: 1, working: false }, origin);
+    const off = fakeWin({ embedded: true, ancestor: origin });
+    expect(postAttention(1, false, off.win, null)).toBe(false);
+    expect(off.postMessage).not.toHaveBeenCalled();
+  });
+  it("خادم Vite يضيف الأصل للترويسة لما يكون المتغير مضبوطاً", async () => {
+    vi.stubEnv("KECODE_EXTRA_PARENT_ORIGIN", "http://127.0.0.1:1420");
+    const s = await createServer({ configFile: new URL("../vite.config.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), server: { port: 0, strictPort: false } });
+    try {
+      await s.listen();
+      const addr = s.httpServer?.address();
+      const res = await fetch(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/`);
+      expect(res.headers.get("content-security-policy")).toBe(frameAncestorsCsp("http://127.0.0.1:1420"));
+    } finally {
+      await s.close();
+      vi.unstubAllEnvs();
+    }
   });
 });
 
