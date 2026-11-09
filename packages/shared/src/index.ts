@@ -883,3 +883,19 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
     },
   };
 }
+
+/** الأصول المسموح لها تضمين الواجهة في iframe واستقبال رسائل الانتباه (OLUZA Shell على Tauri/ويندوز) */
+export const ALLOWED_PARENT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost"] as const;
+
+/** ترويسة CSP ضد التضمين من مواقع أخرى (clickjacking): نفس الأصل + الأصول المسموحة فقط */
+export const FRAME_ANCESTORS_CSP = `frame-ancestors 'self' ${ALLOWED_PARENT_ORIGINS.join(" ")}`;
+
+/** ترويسات الأمان اللي يقدّمها Vite (dev وpreview) */
+export const SECURITY_HEADERS: Record<string, string> = { "Content-Security-Policy": FRAME_ANCESTORS_CSP };
+
+/** رسالة انتباه من الواجهة للإطار الأب: أعداد فقط، بدون أسماء ملفات أو مسارات أو محتوى */
+export interface AttentionMessage {
+  type: "kecode:attention";
+  pending: number;
+  working: boolean;
+}

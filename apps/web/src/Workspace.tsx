@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
@@ -146,8 +146,14 @@ export function StartDialog(props: {
   models: ModelChoice[];
   onPickModel: (m: string) => void;
   onClose: () => void;
+  /** يركّز زر «بدء الجلسة» لما تجهز المعلومات (للفتح من ?cwd=) */
+  focusStart?: boolean;
 }) {
   const { info } = props;
+  const startBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (props.focusStart && info) startBtn.current?.focus();
+  }, [props.focusStart, info]);
   const engineModels = !!ENGINES.find((e) => e.id === props.engine)?.models;
   const modelOptions = props.models.some((m) => m.value === props.model) ? props.models : [{ value: props.model, label: modelLabel(props.model, props.models) }, ...props.models];
   const [isolation, setIsolation] = useState<Isolation>("worktree");
@@ -269,6 +275,7 @@ export function StartDialog(props: {
           إلغاء
         </button>
         <button
+          ref={startBtn}
           type="button"
           className="btn primary"
           disabled={!info}

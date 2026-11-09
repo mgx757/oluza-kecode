@@ -20,6 +20,7 @@ import { folderName, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
+import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 
@@ -69,7 +70,30 @@ export function App() {
   const total = Object.keys(sessions).length;
   // الجلسة المفتوحة انحذفت: شاشة الترحيب
   const active = activeId ? list.find((s) => s.id === activeId) : undefined;
-  useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
+  const { count: pendingTotal } = useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
+
+  // ?cwd=<مسار مطلق>: نقرأه مرة وحدة وننظف الرابط؛ يفتح نافذة البدء فقط، والبدء بيد المستخدم (والثقة بالمجلد تنطبق)
+  const [cwdParam] = useState(() => {
+    const dir = parseCwdParam(window.location.search);
+    if (new URLSearchParams(window.location.search).has("cwd")) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("cwd");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+    return dir;
+  });
+  const [cwdHandled, setCwdHandled] = useState(false);
+  useEffect(() => {
+    if (!cwdParam || cwdHandled || !connected || !engines) return;
+    setCwdHandled(true);
+    startSession(cwdParam);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // انتباه للإطار الأب (OLUZA Shell): أعداد فقط، عند تغيّر أحدها
+  const working = list.some((s) => s.status === "running" && !lost[s.id]);
+  useEffect(() => {
+    postAttention(pendingTotal, working);
+  }, [pendingTotal, working]);
 
   // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
@@ -216,6 +240,7 @@ export function App() {
 
       {starting && (
         <StartDialog
+          focusStart={!!cwdParam && starting.dir === cwdParam}
           dir={starting.dir}
           engine={starting.engine}
           info={folderInfo}
