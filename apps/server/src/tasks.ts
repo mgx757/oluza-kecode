@@ -487,6 +487,8 @@ export type TaskRunEnd = { result: "ok" | "failed" | "stopped"; reason?: string;
 export interface TaskRunnerDeps {
   /** يبدأ جلسة المهمة (نسخة مستقلة + العقل + الرسالة) ويرجّع معرّفها؛ onEnd ينادى مرة لما ينتهي تشغيلها. يرمي برسالة عربية لو تعذّر */
   start(dir: string, task: Task, onEnd: (end: TaskRunEnd) => void): Promise<{ sessionId: string }>;
+  /** يرسل نصاً لجلسة المهمة الموجودة (طلب تعديل) ويشترك في نهاية تشغيلها؛ يرمي برسالة عربية لو تعذّر */
+  resume?(dir: string, task: Task, sessionId: string, text: string, onEnd: (end: TaskRunEnd) => void): Promise<void>;
   /** السقف الحالي */
   concurrency(): number;
   /** تغيّرت مهام المشروع (للبث) */
@@ -600,6 +602,44 @@ export class TaskRunner {
   approve(dir: string, taskId: string, sessionId?: string): Task {
     const t = approveTask(dir, taskId, sessionId);
     this.unblock(dir, taskId);
+    this.deps.changed(dir);
+    return t;
+  }
+
+  /**
+   * «طلب تعديل» من المراجعة: بانتظار المراجعة → قيد التنفيذ بنفس الجلسة (ما تنتظر الطابور: المستخدم طلبها صراحة)،
+   * ونهاية التشغيل ترجّعها للمراجعة (أو فشل/توقف) مثل أول تشغيل. لو تعذّر الإرسال ترجع بانتظار المراجعة والخطأ يرجع للطالب.
+   */
+  async resume(dir: string, taskId: string, sessionId: string, text: string): Promise<Task> {
+    const t = readBoard(dir).tasks.find((x) => x.id === taskId);
+    if (!t || t.status !== "review" || t.sessionId !== sessionId) throw new TaskError(`طلب التعديل للمهام اللي «${TASK_STATUS_LABEL.review}» بجلستها الأخيرة فقط.`);
+    if (!this.deps.resume) throw new TaskError("استئناف الجلسة غير متاح.");
+    const key = slotKey(dir, taskId);
+    this.active.add(key);
+    let ended = false;
+    const running = transition(dir, taskId, "running", { sessionId })!;
+    this.deps.changed(dir);
+    try {
+      await this.deps.resume(dir, running, sessionId, text, (end) => {
+        if (ended) return;
+        ended = true;
+        this.finish(dir, taskId, sessionId, end);
+      });
+    } catch (err) {
+      ended = true;
+      this.active.delete(key);
+      transition(dir, taskId, "review", { sessionId });
+      this.deps.changed(dir);
+      throw err;
+    }
+    return running;
+  }
+
+  /** «رفض» من المراجعة: بانتظار المراجعة → فشلت بسبب الرفض (نسخة الجلسة تبقى) */
+  reject(dir: string, taskId: string, sessionId: string, reason: string): Task {
+    const t = transition(dir, taskId, "failed", { sessionId, reason });
+    if (!t) throw new TaskError(`ما يمدي ترفض المهمة إلا وهي «${TASK_STATUS_LABEL.review}».`);
+    this.brokenDependency(dir, taskId);
     this.deps.changed(dir);
     return t;
   }

@@ -104,7 +104,7 @@ export function tailOutput(s: string, max = MAX_INSTALL_OUTPUT): string {
 const SAFE_ARG = /^[\w.:=-]+$/;
 
 /** بيئة التشغيل: بدون متغيرات npm_* وPNPM_* الموروثة (الخادم نفسه ممكن يكون شغّال من pnpm)، بدون ألوان ولا أسئلة */
-function installEnv(): NodeJS.ProcessEnv {
+export function installEnv(): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (/^(npm_|pnpm_|INIT_CWD$)/i.test(k)) continue;

@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { ChangedFile, FolderInfo, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { copyConfiguredFiles, copyInfo, type CopyResult } from "./projects.js";
-import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation } from "./snapshot.js";
+import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation, type TreeChange } from "./snapshot.js";
 
 /**
  * نسخة الجلسة (git worktree):
@@ -160,6 +161,48 @@ export async function workspaceChanges(ws: WorkspaceInfo, cwd: string): Promise<
   const now = await takeSnapshot(cwd, LONG_MS);
   const changes = await diffTrees(loc, `${baseCommit}^{tree}`, now);
   return { files: await describeChanges(loc, changes), count: changes.length };
+}
+
+/**
+ * بصمة الـ diff: sha256 لقائمة التغييرات (الحالة والمسار ومعرّفا الـ blob قبل وبعد) مرتّبة بالمسار.
+ * من معرّفات git نفسها، فتتغيّر مع أي تعديل حتى في الملفات الكبيرة اللي ما ينعرض محتواها.
+ */
+export function diffHashOf(changes: readonly Pick<TreeChange, "status" | "repoPath" | "oldBlob" | "newBlob">[]): string {
+  const lines = changes.map((c) => `${c.status}\0${c.repoPath}\0${c.oldBlob}\0${c.newBlob}`).sort();
+  return createHash("sha256").update(lines.join("\n")).digest("hex");
+}
+
+/** تغييرات النسخة للمراجعة: الملفات المعروضة وبصمة الـ diff */
+export async function workspaceReview(ws: WorkspaceInfo, cwd: string): Promise<{ files: ChangedFile[]; hash: string; paths: { path: string; status: ChangedFile["status"] }[] }> {
+  const { baseCommit } = checked(ws);
+  const loc = await locateRepo(cwd);
+  if (!loc) throw new WorkspaceError("نسخة الجلسة ما عادت مستودع git.");
+  const now = await takeSnapshot(cwd, LONG_MS);
+  const changes = await diffTrees(loc, `${baseCommit}^{tree}`, now);
+  return { files: await describeChanges(loc, changes), hash: diffHashOf(changes), paths: changes.map((c) => ({ path: c.path, status: c.status })) };
+}
+
+/** مسارات الملفات المتغيّرة فقط (بدون المحتوى) وبصمتها: لكشف الملفات المشتركة بين الجلسات */
+export async function workspacePaths(ws: WorkspaceInfo, cwd: string): Promise<{ hash: string; paths: { path: string; status: ChangedFile["status"] }[] }> {
+  const { baseCommit } = checked(ws);
+  const loc = await locateRepo(cwd);
+  if (!loc) throw new WorkspaceError("نسخة الجلسة ما عادت مستودع git.");
+  const changes = await diffTrees(loc, `${baseCommit}^{tree}`, await takeSnapshot(cwd, LONG_MS));
+  return { hash: diffHashOf(changes), paths: changes.map((c) => ({ path: c.path, status: c.status })) };
+}
+
+/** أقصى حجم patch للتنزيل */
+export const MAX_PATCH_BYTES = 10 * 1024 * 1024;
+
+/** الـ diff كـ patch (git diff --binary) من نقطة البداية لحالة النسخة الحين، داخل مجلد الجلسة؛ المسارات من جذر المستودع */
+export async function workspacePatch(ws: WorkspaceInfo, cwd: string): Promise<string> {
+  const { baseCommit } = checked(ws);
+  const loc = await locateRepo(cwd);
+  if (!loc) throw new WorkspaceError("نسخة الجلسة ما عادت مستودع git.");
+  const now = await takeSnapshot(cwd, LONG_MS);
+  const r = await git(["diff", "--binary", "--no-color", "--no-ext-diff", "--no-renames", `${baseCommit}^{tree}`, assertSha(now), "--", loc.prefix || "."], { cwd: loc.top, timeoutMs: LONG_MS });
+  if (r.stdout.length > MAX_PATCH_BYTES) throw new WorkspaceError(`الـ patch أكبر من ${MAX_PATCH_BYTES / 1024 / 1024} ميجابايت؛ استخدم «حفظ ودمج» أو Pull request.`);
+  return r.stdout.toString("utf8");
 }
 
 /** عدد الملفات اللي تغيّرت في النسخة كلها (مو بس مجلد الجلسة) وما اندمجت */

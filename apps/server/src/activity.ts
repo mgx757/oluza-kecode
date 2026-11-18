@@ -34,6 +34,12 @@ export type ActivityEvent =
   | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */
   | { type: "manual-edit"; root: string; file: string; sessionId?: string }
+  /** قرار المراجعة مع الملاحظة وبصمة الـ diff اللي انراجع */
+  | { type: "review-decision"; project: string; sessionId: string; taskId?: string; decision: "approved" | "changes-requested" | "rejected"; note: string; diffHash: string }
+  /** الـ diff تغيّر بعد القرار فرجعت المراجعة «بانتظار المراجعة» */
+  | { type: "review-invalidated"; project: string; sessionId: string; taskId?: string; decision: string; reviewedHash: string; diffHash: string }
+  /** «تشغيل الفحوص»: الأوامر ونتائجها (بدون المخرجات) */
+  | { type: "review-checks"; project: string; sessionId: string; diffHash: string; results: { command: string; required: boolean; exitCode: number | null; durationMs: number }[] }
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
   | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
 

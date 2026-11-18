@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -27,6 +27,7 @@ import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity } from "./activity.js";
+import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 
 const log = scope("server");
@@ -247,6 +248,25 @@ export async function startServer({
       });
       await s.send(taskPrompt(task));
       return { sessionId: s.id };
+    },
+    resume: async (_dir, _task, sessionId, text, onEnd) => {
+      const s = sessions.get(sessionId);
+      if (!s) throw new TaskError("جلسة المهمة ما عادت موجودة.");
+      s.onRunEnd(onEnd);
+      await s.send(text);
+    },
+  });
+
+  /** المراجعة: القرار وأثره على المهمة، والفحوص، والـ patch */
+  const review = new ReviewService({
+    sessions: () => sessions.values(),
+    broadcast,
+    titleOf: (s) => s.task?.title,
+    tasks: {
+      approve: (dir, taskId, sessionId) => void taskRunner.approve(dir, taskId, sessionId),
+      requestChanges: async (dir, taskId, sessionId, text) => void (await taskRunner.resume(dir, taskId, sessionId, text)),
+      reject: (dir, taskId, sessionId) => void taskRunner.reject(dir, taskId, sessionId, REVIEW_REJECT_REASON),
+      status: (dir, taskId) => readBoard(dir).tasks.find((t) => t.id === taskId)?.status,
     },
   });
 
@@ -630,7 +650,54 @@ export async function startServer({
       return;
     }
     if (cmd.type === "plan-create" || cmd.type === "plan-cancel" || cmd.type === "plan-approve" || cmd.type === "plan-discard") return handlePlan(cmd, reply);
+    if (cmd.type === "review-checks-get" || cmd.type === "review-checks-save") {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      if (cmd.type === "review-checks-get") return reply({ type: "review-checks", path: dir, checks: readReview(dir).checks });
+      try {
+        saveChecks(dir, cmd.checks);
+      } catch (err) {
+        if (!(err instanceof ReviewError)) throw err;
+        return reply({ type: "review-checks", path: dir, checks: readReview(dir).checks, error: err.message });
+      }
+      broadcast({ type: "review-checks", path: dir, checks: readReview(dir).checks });
+      // مراجعات جلسات المشروع المفتوحة تتحدّث بالفحوص الجديدة
+      for (const s of sessions.values()) if (projectKey(s.info().workspace.originalDir) === projectKey(dir) && s.hasActiveWorktree) void review.broadcastView(s).catch(() => {});
+      return;
+    }
+    if (cmd.type === "review-get" || cmd.type === "review-decide" || cmd.type === "review-run-checks" || cmd.type === "review-patch") return handleReview(cmd, reply);
     return handleSession(cmd, reply);
+  }
+
+  /** أوامر صفحة المراجعة لجلسة؛ الرفض (ReviewError/TaskError) يرجع للطالب مع المراجعة الحالية */
+  async function handleReview(cmd: Extract<ClientCommand, { type: `review-${"get" | "decide" | "run-checks" | "patch"}` }>, reply: (e: ServerEvent) => void) {
+    const s = sessions.get(cmd.sessionId);
+    if (!s) throw new Error("الجلسة غير موجودة");
+    const refused = async (err: unknown) => {
+      if (!(err instanceof ReviewError || err instanceof TaskError)) throw err;
+      log.warn("رُفض أمر مراجعة", { sessionId: s.id, data: { command: cmd.type, reason: err.message } });
+      reply({ ...(await review.view(s)), error: err.message });
+    };
+    switch (cmd.type) {
+      case "review-get":
+        return reply(await review.view(s));
+      case "review-decide":
+        try {
+          await review.decide(s, cmd);
+        } catch (err) {
+          return refused(err);
+        }
+        return review.broadcastView(s);
+      case "review-run-checks":
+        // ما ننتظر نهاية الفحوص: النتائج تُبث أول بأول
+        return void review.runChecks(s).catch((err) => refused(err).catch((e) => log.error("تعذّر تشغيل الفحوص", { sessionId: s.id, err: e })));
+      case "review-patch":
+        try {
+          return reply({ type: "review-patch", sessionId: s.id, ...(await review.patch(s)) });
+        } catch (err) {
+          return reply({ type: "review-patch", sessionId: s.id, fileName: "", patch: "", error: (err as Error).message });
+        }
+    }
   }
 
   /** أوامر المهام (المسار متحقق منه) */
@@ -930,6 +997,7 @@ export async function startServer({
         return s.stopInstall();
       case "delete-session": {
         // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
+        if (review.isRunning(s.id)) throw new Error("فحوص المراجعة شغّالة على نسخة الجلسة؛ انتظرها تخلص ثم احذف.");
         const r = await s.delete(cmd.confirmFiles);
         if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
         sessions.delete(s.id);
@@ -963,6 +1031,7 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
       scheduler.stop();
+      review.stopAll();
       for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
       if (tokenFile) removeTokenFile(tokenFile, token);
