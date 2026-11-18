@@ -371,6 +371,10 @@ export interface SessionInfo {
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
+  /** وضع الموافقة: يدوي (الأصل، وبدون قيمة) أو محمي */
+  approvalMode?: ApprovalMode;
+  /** الجلسة تشغّل مهمة (رابط من بطاقة الجلسة للمهمة) */
+  task?: { id: string; title: string };
 }
 
 export type WorkspaceOp = "merging" | "deleting" | "pr";
@@ -422,7 +426,7 @@ export type ServerEvent =
    * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; /** وافق عليه وضع «محمي» تلقائياً */ auto?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
@@ -460,6 +464,11 @@ export type ServerEvent =
   | { type: "folder-info"; info: FolderInfo }
   /** عقل المشروع (للطالب فقط): القواعد العامة، ووثائق المشروع لو طُلب path، والمطبّق بترتيب الحقن؛ error لرفض الحفظ */
   | { type: "brain"; path?: string; global: BrainDoc[]; project: BrainDoc[]; applied: BrainApplied[]; budget?: BrainBudget; error?: string }
+  /**
+   * مهام مشروع (يُبث للجميع بعد أي تغيير، وللطالب رداً على tasks-get)؛ concurrency = سقف المهام المتزامنة،
+   * error = سبب رفض آخر أمر (للطالب فقط)
+   */
+  | { type: "tasks"; path: string; lists: TaskList[]; tasks: Task[]; concurrency: number; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -490,7 +499,31 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode }
+  /** يغيّر وضع موافقة الجلسة (محمي يُطبَّق فوراً على الطلبات المعلّقة الآمنة) */
+  | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  /** مهام المشروع؛ الرد tasks */
+  | { type: "tasks-get"; path: string }
+  /** إنشاء مهمة (بدون id) أو تعديلها؛ الحالة ما تتغير من هنا */
+  | { type: "task-save"; path: string; task: { id?: string; listId: string; title: string; description: string; acceptance?: string; engine: TaskEngine; approvalMode: ApprovalMode } }
+  /** حذف مهمة (مو قيد التنفيذ) */
+  | { type: "task-delete"; path: string; taskId: string }
+  /** إنشاء قائمة (بدون id) أو إعادة تسميتها */
+  | { type: "task-list-save"; path: string; list: { id?: string; name: string } }
+  /** حذف قائمة مع مهامها (ما فيها مهمة قيد التنفيذ) */
+  | { type: "task-list-delete"; path: string; listId: string }
+  /** تشغيل مهمة واحدة جديدة */
+  | { type: "task-run"; path: string; taskId: string }
+  /** «تشغيل القائمة»: كل المهام الجديدة فيها، والزائد عن السقف ينتظر */
+  | { type: "task-run-list"; path: string; listId: string }
+  /** يشيل مهمة من طابور الانتظار (ترجع جديدة) */
+  | { type: "task-dequeue"; path: string; taskId: string }
+  /** اعتماد مهمة بانتظار المراجعة (مكتملة) */
+  | { type: "task-approve"; path: string; taskId: string }
+  /** مهمة فاشلة ترجع جديدة (لإعادة التشغيل) */
+  | { type: "task-reset"; path: string; taskId: string }
+  /** سقف المهام المتزامنة؛ الرد tasks للمشروع path */
+  | { type: "tasks-set-concurrency"; path: string; value: number }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
@@ -780,6 +813,177 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
     }
   }
   return risks;
+}
+
+/** نص الأمر في طلب أداة (Bash/PowerShell/Shell)، أو null لو الأداة مو أمر */
+export const requestCommand = (r: Pick<PendingTool, "input"> & Partial<PendingTool>): string | null => (typeof r.input.command === "string" ? r.input.command : null);
+
+/** المسار المستهدف في مدخلات أداة ملفات (Read/Grep/Glob/LS/NotebookEdit…) */
+export function requestPath(r: Pick<PendingTool, "input"> & Partial<PendingTool>): string | null {
+  for (const k of ["file_path", "notebook_path", "path"] as const) {
+    const p = r.input[k];
+    if (typeof p === "string" && p) return p;
+  }
+  return null;
+}
+
+/**
+ * مخاطر طلب أداة: مخاطر الأمر، ومسار ملف برا مجلد الجلسة.
+ * أداة قراءة (Read/Grep/Glob/LS) على مسار برا = «خارج المشروع» (تنبيه)، وأي أداة ثانية تكتب برا = خطر.
+ */
+export function requestRisks(r: Pick<PendingTool, "tool" | "input"> & Partial<PendingTool>, cwd: string): CommandRisk[] {
+  const command = requestCommand(r);
+  const risks = command ? commandRisks(command, cwd) : [];
+  const p = requestPath(r);
+  if (p && cwd && !isInside(p, cwd) && !risks.some((x) => x.kind === "outside")) {
+    const read = (READ_REQUEST_TOOLS as readonly string[]).includes(r.tool);
+    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار برا مجلد الجلسة: ${p}`, path: p });
+  }
+  return risks;
+}
+
+// ---------------------------------------------------------------- وضع الموافقة
+
+/** manual = كل طلب ينتظر المستخدم (الأصل)؛ protected = موافقة تلقائية على الطلبات الآمنة داخل نسخة الجلسة فقط */
+export type ApprovalMode = "manual" | "protected";
+export const APPROVAL_MODES: readonly ApprovalMode[] = ["manual", "protected"];
+export const APPROVAL_MODE_LABEL: Record<ApprovalMode, string> = { manual: "يدوي", protected: "محمي" };
+
+/** سبب عدم الموافقة التلقائية في «محمي»: الطلب ينتظر المستخدم دائماً */
+export type ProtectedHold = "danger" | "outside" | "install" | "unknown";
+export type ProtectedVerdict = { auto: true } | { auto: false; hold: ProtectedHold };
+
+/** تثبيت حزم أو تنزيل أداة وتشغيلها (npm i، pnpm add، pip install، npx…): ما يُوافق عليه تلقائياً أبداً */
+const INSTALL_PATTERNS: RegExp[] = [
+  /^(npm|pnpm|yarn|bun|cnpm)\s+(i|in|ins|inst|insta|instal|install|isntall|add|ci|update|up|upgrade|link|dlx|x|create|init)\b/,
+  /^yarn$/,
+  /^(npx|pnpx|bunx)\b/,
+  /^(pip|pip3|pipx|uv|poetry|pdm|conda|mamba)\b.*\b(install|add|sync|update|upgrade)\b/,
+  /^python[\d.]*\s+-m\s+(pip|ensurepip)\b/,
+  /^(cargo|go|gem|composer|dotnet|nuget|mvn|gradle|brew|apt|apt-get|yum|dnf|pacman|apk|choco|winget|scoop|snap|port)\b.*\b(install|add|get|require|update|upgrade|restore)\b/,
+  /^(install-package|install-module)\b/,
+  /^(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b/,
+];
+
+/** الأمر (أو أي جزء منه) يثبّت حزماً أو ينزّل من الشبكة */
+export function isInstallCommand(command: string): boolean {
+  return segments(command).some((seg) => {
+    const s = seg.replace(/^(?:[A-Za-z_][\w]*=\S*\s+)+/, "").trim().toLowerCase();
+    return INSTALL_PATTERNS.some((re) => re.test(s));
+  });
+}
+
+/**
+ * أوامر معروفة ما تشغّل كود من المشروع (git محلي بدون hooks، وإنشاء مجلدات وملفات فاضية).
+ * الاختبارات والبناء وnpm run وgit commit مو هنا عمداً: تشغّل سكربتات أو hooks ممكن الوكيل عدّلها للتو، فالمصنّف ما يقدر يحكم عليها.
+ */
+const KNOWN_SAFE: RegExp[] = [/^git\s+(add|mv|stash\s+(list|show)|switch\s+-c|checkout\s+-b)\b/, /^(mkdir|md|new-item|ni|touch)\b/];
+
+/** مسار داخل مجلد git نفسه (أو ملف .git في النسخة): تعديله يغيّر سلوك git، فما يُعتبر آمناً */
+const GIT_INTERNAL = /(^|\/)\.git(\/|$)/i;
+
+/**
+ * فلتر «محمي» قبل بطاقة الموافقة: يوافق تلقائياً فقط على الطلب الآمن داخل نسخة الجلسة (worktree).
+ * ما يُوافق تلقائياً أبداً على: خطر (أحمر)، خارج المشروع (أصفر)، تثبيت حزم، أو أي شي ما يعرف المصنّف يحكم عليه.
+ * المصنّف نفسه (commandRisks وrequestRisks) ما يتغير: هذا فلتر فوقه، والقرار الافتراضي «اسأل المستخدم».
+ */
+export function protectedVerdict(req: { kind: "tool"; tool: string; input: Record<string, unknown> } | { kind: "edit"; files: readonly EditFile[] }, cwd: string): ProtectedVerdict {
+  if (!cwd) return { auto: false, hold: "unknown" };
+  if (req.kind === "edit") {
+    if (!req.files.length) return { auto: false, hold: "unknown" };
+    for (const f of req.files) {
+      // حذف ملف = خطر؛ تغيير ما انحسب (raw) = ما نعرف وش بيصير
+      if (f.tool === "Delete") return { auto: false, hold: "danger" };
+      if (f.raw !== undefined) return { auto: false, hold: "unknown" };
+      for (const p of [f.filePath, f.movePath]) {
+        if (p === undefined) continue;
+        if (!p || !isInside(p, cwd) || GIT_INTERNAL.test(normalizePath(p, cwd))) return { auto: false, hold: "danger" };
+      }
+    }
+    return { auto: true };
+  }
+  const { tool, input } = req;
+  if (tool === ASK_TOOL) return { auto: false, hold: "unknown" };
+  // مجلد تشغيل مختلف (Codex يرسل cwd مع الأمر) برا النسخة = خارج المشروع
+  if (typeof input.cwd === "string" && input.cwd && !isInside(input.cwd, cwd)) return { auto: false, hold: "outside" };
+  const risks = requestRisks({ tool, input }, cwd);
+  const level = riskLevel(risks);
+  if (level === "danger") return { auto: false, hold: "danger" };
+  if (level === "outside") return { auto: false, hold: "outside" };
+  if ((SHELL_TOOLS as readonly string[]).includes(tool)) {
+    const command = requestCommand({ input });
+    if (!command?.trim()) return { auto: false, hold: "unknown" };
+    if (isInstallCommand(command)) return { auto: false, hold: "install" };
+    if (isReadOnlyCommand(command)) return { auto: true };
+    // تنفيذ أمر داخل أمر أو تحويل: المصنّف ما يقدر يحكم عليه
+    if (/`|\$\(|<\(|>/.test(command.replace(NULL_REDIRECT, " "))) return { auto: false, hold: "unknown" };
+    const known = segments(command).every((seg) => KNOWN_SAFE.some((re) => re.test(seg.toLowerCase())));
+    return known ? { auto: true } : { auto: false, hold: "unknown" };
+  }
+  // أداة قراءة بمسار داخل النسخة (أو بدون مسار = مجلد الجلسة)
+  if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return { auto: true };
+  // أدوات التعديل بصيغة Claude (لو وصلت كطلب أداة): داخل النسخة وبرا .git فقط
+  if ((EDIT_TOOLS as readonly string[]).includes(tool)) {
+    const p = requestPath({ input });
+    return p && !GIT_INTERNAL.test(normalizePath(p, cwd)) ? { auto: true } : { auto: false, hold: p ? "danger" : "unknown" };
+  }
+  return { auto: false, hold: "unknown" };
+}
+
+// ---------------------------------------------------------------- المهام
+
+export type TaskStatus = "new" | "running" | "review" | "done" | "failed";
+export const TASK_STATUSES: readonly TaskStatus[] = ["new", "running", "review", "done", "failed"];
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { new: "جديدة", running: "قيد التنفيذ", review: "بانتظار المراجعة", done: "مكتملة", failed: "فشلت" };
+/** «في الانتظار»: مهمة جديدة في طابور التشغيل (السقف ممتلئ) */
+export const TASK_QUEUED_LABEL = "في الانتظار";
+
+/** محرّكات المهام */
+export type TaskEngine = Extract<Engine, "claude-code" | "codex">;
+export const TASK_ENGINES: readonly TaskEngine[] = ["claude-code", "codex"];
+
+/** الانتقالات المسموحة: جديدة → قيد التنفيذ → بانتظار المراجعة → مكتملة، وفشلت من التنفيذ أو المراجعة، وإعادة الفاشلة لجديدة */
+export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
+  new: ["running"],
+  running: ["review", "failed"],
+  review: ["done", "failed"],
+  done: [],
+  failed: ["new"],
+};
+export const canTransition = (from: TaskStatus, to: TaskStatus) => TASK_TRANSITIONS[from].includes(to);
+
+export const TASK_MAX_TITLE = 200;
+export const TASK_MAX_TEXT = 20_000;
+export const TASK_MAX_TASKS = 500;
+export const TASK_MAX_LISTS = 50;
+/** سقف المهام المتزامنة: الافتراضي والحدود */
+export const TASK_CONCURRENCY = { default: 3, min: 1, max: 8 } as const;
+
+export interface TaskList {
+  id: string;
+  name: string;
+  createdAt: number;
+}
+
+export interface Task {
+  id: string;
+  listId: string;
+  title: string;
+  description: string;
+  /** معايير القبول (اختيارية) */
+  acceptance?: string;
+  engine: TaskEngine;
+  /** وضع موافقة جلسة المهمة (الافتراضي محمي) */
+  approvalMode: ApprovalMode;
+  status: TaskStatus;
+  /** جديدة وفي طابور التشغيل (السقف ممتلئ) */
+  queued?: boolean;
+  /** جلسة آخر تشغيل */
+  sessionId?: string;
+  /** سبب الفشل (بالعربي) */
+  error?: string;
+  createdAt: number;
+  updatedAt: number;
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */

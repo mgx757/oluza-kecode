@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { appendActivity } from "./activity.js";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainScope } from "@kecode/shared";
@@ -11,7 +12,7 @@ import { scope as logScope } from "./log.js";
  * عقل المشروع: وثائق markdown (عنوان + محتوى) تنضاف لتعليمات كل جلسة جديدة.
  *   <مجلد البيانات>/brain/global.json            القواعد العامة (كل المشاريع)
  *   <مجلد البيانات>/brain/projects/<بصمة>.json   وثائق مشروع واحد (بصمة مسار المجلد)
- *   <مجلد البيانات>/brain/activity.jsonl         أحداث التغيير (تخزين فقط؛ صفحة النشاط في مرحلة لاحقة)
+ *   أحداث التغيير تنكتب في سجل النشاط المشترك (activity.ts)
  * خارج المستودع عمداً: الحفظ داخله يوسّخ شجرة العمل.
  * الحدود (50 وثيقة، 100 كيلوبايت) لكل مخزن على حدة.
  */
@@ -186,11 +187,8 @@ export function saveDocs(scope: BrainScope, input: unknown, dir?: string): Brain
   const d = diffDocs(before, saved);
   if (d.added.length || d.removed.length || d.changed.length) {
     const change: BrainChange = { at: Date.now(), scope, ...(dir ? { project: projectKey(dir) } : {}), ...d };
-    try {
-      appendFileSync(path.join(brainDir(), "activity.jsonl"), JSON.stringify({ type: "brain-changed", ...change }) + "\n");
-    } catch (err) {
-      log.warn("تعذّر تسجيل حدث تغيّر العقل", { data: { reason: (err as Error).message } });
-    }
+    const { at, ...rest } = change;
+    appendActivity({ type: "brain-changed", ...rest }, at);
     log.info("تغيّرت وثائق العقل", { data: { scope, added: d.added.length, removed: d.removed.length, changed: d.changed.length } });
     for (const fn of listeners) fn(change);
   }

@@ -197,6 +197,7 @@ export function reducer(state: State, action: Action): State {
     case "engines-status":
     case "folder-info":
     case "brain":
+    case "tasks":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":

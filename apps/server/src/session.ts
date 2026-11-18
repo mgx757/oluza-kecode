@@ -11,6 +11,10 @@ import {
   SHELL_TOOLS,
   emptyUsage,
   isReadOnlyCommand,
+  protectedVerdict,
+  type ApprovalMode,
+  type EditFile,
+  type ProtectedVerdict,
   type AskQuestion,
   type Attachment,
   type ChangedFile,
@@ -30,6 +34,7 @@ import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { buildBrainPrompt } from "./brain.js";
+import { appendActivity } from "./activity.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
@@ -51,7 +56,12 @@ interface Waiter {
   callId?: string;
   /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
   questions?: AskQuestion[];
+  /** حكم فلتر «محمي» على الطلب (بعد ما تنعرض بطاقته)؛ بدونه = ينتظر المستخدم دائماً */
+  verdict?: () => ProtectedVerdict;
 }
+
+/** نهاية تشغيل الجلسة (للمهام): ok = انتهى الدور بنجاح، failed = خطأ، stopped = أوقفها المستخدم */
+export type RunEnd = { result: "ok" | "failed" | "stopped"; reason?: string };
 
 /** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
 interface ShellRun {
@@ -104,6 +114,10 @@ export interface SessionOptions {
   model?: string;
   /** الجلسات الثانية الموجودة (الخادم يعطينا قائمتها): نعرف منها مين يشاركنا نفس النسخة بعد /clear */
   siblings?: (self: Session) => Session[];
+  /** وضع الموافقة (بدونه = يدوي) */
+  approvalMode?: ApprovalMode;
+  /** الجلسة تشغّل مهمة */
+  task?: { id: string; title: string };
 }
 
 /** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
@@ -165,6 +179,11 @@ export class Session {
   private installProc: RunningProc | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
+  private approvalMode: ApprovalMode;
+  readonly task: { id: string; title: string } | undefined;
+  /** المستخدم أوقف الدور الحالي (interrupt): نهايته «أُوقفت» مو «نجحت» */
+  private stopRequested = false;
+  private runEndListeners: ((end: RunEnd) => void)[] = [];
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -198,6 +217,8 @@ export class Session {
     this.engineSessionId = saved?.engineSessionId;
     this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
+    this.approvalMode = (saved ? saved.approvalMode : options.approvalMode) === "protected" ? "protected" : "manual";
+    this.task = saved?.task ?? options.task;
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -248,6 +269,8 @@ export class Session {
       ...(this.unsaved ? { unsaved: true } : {}),
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
       ...(this.restored ? { restored: true } : {}),
+      approvalMode: this.approvalMode,
+      ...(this.task ? { task: this.task } : {}),
     };
   }
 
@@ -336,6 +359,8 @@ export class Session {
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
       ...(this.restored ? { restored: true } : {}),
+      approvalMode: this.approvalMode,
+      ...(this.task ? { task: this.task } : {}),
     };
   }
 
@@ -533,11 +558,18 @@ export class Session {
     this.store?.remove(this.id);
     rmSync(this.uploadsDir, { recursive: true, force: true });
     this.log.info("حُذفت الجلسة وملفاتها", { data: { worktree: hasWorktree, files: pending, ...(hasWorktree ? { branch: ws.branch } : {}) } });
+    // جلسة مهمة شغّالة انحذفت: المهمة فشلت (المشغّل يتجاهلها لو ما كانت قيد التنفيذ)
+    this.runEnded({ result: "stopped", reason: "انحذفت جلسة المهمة." });
     return { ok: true };
   }
 
   /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
   async approve(id: string) {
+    return this.approveRequest(id, false);
+  }
+
+  /** نفس مسار موافقة المستخدم بالضبط؛ auto = وافق عليه فلتر «محمي» (يظهر في البطاقة وسجل النشاط) */
+  private async approveRequest(id: string, auto: boolean) {
     const w = this.waiters.get(id);
     // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
     if (!w || w.questions) return;
@@ -545,8 +577,61 @@ export class Session {
     // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
     if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
-    this.logDecision(w, "approved");
-    this.afterDecision(id, true);
+    this.logDecision(w, auto ? "auto-approved" : "approved");
+    this.afterDecision(id, true, undefined, auto);
+  }
+
+  /**
+   * فلتر «محمي» قبل انتظار المستخدم: يوافق تلقائياً فقط لو الجلسة في نسخة شغّالة والحكم آمن.
+   * أي شك (خطر، خارج المشروع، تثبيت، غير معروف، أو جلسة بدون نسخة) = البطاقة تبقى للمستخدم.
+   */
+  private tryAutoApprove(id: string): boolean {
+    const w = this.waiters.get(id);
+    if (!w?.verdict || w.questions || this.approvalMode !== "protected" || !this.hasActiveWorktree || this.closed) return false;
+    let verdict: ProtectedVerdict;
+    try {
+      verdict = w.verdict();
+    } catch {
+      return false;
+    }
+    if (!verdict.auto) {
+      this.log.info("محمي: الطلب ينتظر المستخدم", { data: { tool: w.tool, hold: verdict.hold } });
+      return false;
+    }
+    appendActivity({ type: "auto-approved", sessionId: this.id, requestId: id, tool: w.tool, ...(w.file ? { file: w.file } : {}), ...(this.task ? { taskId: this.task.id } : {}) });
+    void this.approveRequest(id, true).catch((err) => this.log.warn("تعذّرت الموافقة التلقائية", { err }));
+    return true;
+  }
+
+  get mode(): ApprovalMode {
+    return this.approvalMode;
+  }
+
+  /** يغيّر وضع الموافقة؛ «محمي» يحتاج نسخة مستقلة، ويُطبَّق فوراً على الطلبات المعلّقة الآمنة */
+  setApprovalMode(mode: unknown) {
+    if (mode !== "manual" && mode !== "protected") throw new Error("وضع الموافقة غير معروف.");
+    if (mode === "protected" && this.workspace.mode !== "worktree") throw new Error("وضع «محمي» لجلسات النسخة المستقلة (worktree) فقط.");
+    if (mode === this.approvalMode) return;
+    this.approvalMode = mode;
+    this.log.info("تغيّر وضع الموافقة", { data: { mode } });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+    if (mode === "protected") for (const id of [...this.waiters.keys()]) this.tryAutoApprove(id);
+  }
+
+  /** يشترك في نهاية تشغيل الجلسة (للمهام) */
+  onRunEnd(fn: (end: RunEnd) => void) {
+    this.runEndListeners.push(fn);
+  }
+
+  private runEnded(end: RunEnd) {
+    for (const fn of this.runEndListeners) {
+      try {
+        fn(end);
+      } catch (err) {
+        this.log.warn("فشل مستمع نهاية التشغيل", { err });
+      }
+    }
   }
 
   reject(id: string, reason?: string) {
@@ -576,7 +661,7 @@ export class Session {
     this.afterDecision(id, true, clean);
   }
 
-  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled" | "answered") {
+  private logDecision(w: Waiter, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {
     this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
@@ -591,6 +676,7 @@ export class Session {
   }
 
   async interrupt() {
+    if (this.busy) this.stopRequested = true;
     for (const id of [...this.waiters.keys()]) this.reject(id, "أوقف المستخدم التنفيذ.");
     await this.adapter.interrupt();
   }
@@ -613,8 +699,8 @@ export class Session {
     return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
-  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
-    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}) });
+  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false) {
+    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}) });
     this.setStatus(this.waitingStatus());
   }
 
@@ -868,8 +954,11 @@ export class Session {
       const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
+      /** ملفات التعديل كما انعرضت في البطاقة (فلتر «محمي» يحكم عليها هي، مو على مدخلات المحرّك) */
+      let verdictFiles: EditFile[] | undefined;
+      const verdict = () => (verdictFiles ? protectedVerdict({ kind: "edit", files: verdictFiles }, this.cwd) : req.kind === "tool" ? protectedVerdict({ kind: "tool", tool, input }, this.cwd) : ({ auto: false, hold: "unknown" } as const));
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId, questions });
+        this.waiters.set(id, { resolve, input, tool, file, callId, questions, verdict });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -892,6 +981,7 @@ export class Session {
           // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
           if (!this.waiters.has(id)) return decision;
           announced = true;
+          verdictFiles = [edit, ...(edit.more ?? [])];
           this.publish({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
           this.waiters.delete(id);
@@ -906,6 +996,8 @@ export class Session {
         this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
       this.setStatus(this.waitingStatus());
+      // البطاقة انعرضت وانحفظت أولاً؛ بعدها فلتر «محمي» (لو آمن يمر بنفس مسار موافقة المستخدم)
+      if (announced && !questions) this.tryAutoApprove(id);
       return decision;
     },
 
@@ -932,6 +1024,9 @@ export class Session {
       this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
       if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
       this.setStatus("idle");
+      const stopped = this.stopRequested;
+      this.stopRequested = false;
+      this.runEnded(stopped ? { result: "stopped", reason: "أوقف المستخدم التنفيذ." } : isError ? { result: "failed", reason: errorMessage ?? "انتهى الدور بخطأ." } : { result: "ok" });
     },
 
     onError: (message) => {
@@ -939,14 +1034,19 @@ export class Session {
       this.log.error("خطأ من المحوّل", { data: { message } });
       this.publish({ type: "error", sessionId: this.id, message });
       this.setStatus("error");
+      this.runEnded({ result: "failed", reason: message });
     },
 
     onEnded: () => {
       if (this.closed) return;
       // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
       this.log.info("انتهى تشغيل المحرّك");
+      const wasBusy = this.busy;
       this.cancelAll("انتهت الجلسة.");
       if (this.status !== "error") this.setStatus("idle");
+      // المحرّك خرج وسط دور: التشغيل ما اكتمل
+      if (wasBusy) this.runEnded({ result: this.stopRequested ? "stopped" : "failed", reason: "انتهى تشغيل المحرّك قبل ما يكمل الدور." });
+      this.stopRequested = false;
     },
 
     onEngineSessionId: (id) => {

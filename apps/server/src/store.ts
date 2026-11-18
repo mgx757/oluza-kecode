@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -52,6 +52,10 @@ export interface SessionMeta {
   workspace?: WorkspaceInfo;
   /** الملف الوصفي كان تالفاً فأُعيد بناؤه من سجل الجلسة؛ الواجهة تعرض علامة «مستعادة» */
   restored?: boolean;
+  /** وضع الموافقة (جلسات قديمة بدونه = يدوي) */
+  approvalMode?: ApprovalMode;
+  /** الجلسة تشغّل مهمة */
+  task?: { id: string; title: string };
 }
 
 export const RESTORED_NOTICE =
@@ -224,6 +228,8 @@ export class SessionStore {
       // آخر حدث مو نهاية دور = الخادم توقف في نصه (Session يكتب إنه انقطع)
       status: last && last.type !== "turn-done" && last.type !== "error" && last.type !== "notice" ? "running" : "idle",
       ...(base.workspace ? { workspace: base.workspace } : {}),
+      ...(base.approvalMode === "protected" ? { approvalMode: "protected" as const } : {}),
+      ...(base.task && typeof base.task.id === "string" && typeof base.task.title === "string" ? { task: { id: base.task.id, title: base.task.title } } : {}),
       restored: true,
     };
 
@@ -333,7 +339,7 @@ export class SessionWriter {
     // مؤقت ثم fsync ثم rename (مع إعادة المحاولة على ويندوز): لو طاح الخادم أو انقطعت الكهرباء يبقى ملف سليم، قديم أو جديد
     atomicWriteFileSync(this.metaFile, json);
     // الحقول اللي ما تتغير مع كل دور (المجلد والمحرّك والنسخة…): نسخة احتياطية تكفي لإعادة بناء الجلسة من سجلها
-    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.workspace]);
+    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.workspace, meta.approvalMode, meta.task]);
     if (sig === this.staticSig) return;
     try {
       atomicWriteFileSync(`${this.metaFile}.bak`, json);

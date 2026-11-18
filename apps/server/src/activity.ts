@@ -1,0 +1,47 @@
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { userDataDir } from "./datadir.js";
+import { scope } from "./log.js";
+
+/**
+ * سجل النشاط: سطر JSON لكل حدث في <مجلد البيانات>/activity.jsonl (إضافة فقط).
+ * يكتب فيه: تغيّر وثائق العقل، وتغيّر حالة المهام، وكل موافقة تلقائية في وضع «محمي».
+ * فشل الكتابة ما يوقف شي: يُسجَّل تحذير ونكمل.
+ */
+
+const log = scope("project");
+
+export const activityFile = () => path.join(userDataDir(), "activity.jsonl");
+
+export type ActivityEvent =
+  | { type: "brain-changed"; scope: "global" | "project"; project?: string; added: string[]; removed: string[]; changed: string[] }
+  | { type: "task-status"; project: string; taskId: string; title: string; from: string | null; to: string; sessionId?: string; reason?: string }
+  /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
+  | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
+
+export function appendActivity(event: ActivityEvent, at = Date.now()) {
+  try {
+    mkdirSync(path.dirname(activityFile()), { recursive: true });
+    appendFileSync(activityFile(), JSON.stringify({ at, ...event }) + "\n");
+  } catch (err) {
+    log.warn("تعذّر تسجيل حدث في سجل النشاط", { data: { type: event.type, reason: (err as Error).message } });
+  }
+}
+
+/** كل الأحداث (للاختبارات وصفحة النشاط لاحقاً)؛ السطر التالف يُتجاهل */
+export function readActivity(): (ActivityEvent & { at: number })[] {
+  let text = "";
+  try {
+    text = readFileSync(activityFile(), "utf8");
+  } catch {
+    return [];
+  }
+  return text.split("\n").flatMap((line) => {
+    if (!line.trim()) return [];
+    try {
+      return [JSON.parse(line)];
+    } catch {
+      return [];
+    }
+  });
+}
