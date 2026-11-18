@@ -11,12 +11,19 @@ import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
-import { SettingsDialog } from "./Settings";
-import { Sidebar } from "./Sidebar";
+import { SettingsPage } from "./Settings";
+import { Projects } from "./Projects";
+import { Shell } from "./Shell";
+import { QuickSearch } from "./QuickSearch";
+import { ComingSoon, COMING_SOON } from "./PageParts";
+import { AgentsPage, EditorPlaceholder, ReviewPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { breadcrumbs, type Route } from "./nav";
+import { searchItems, type SearchItem } from "./searchModel";
+import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, prBlockReason, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
-import { folderName, projectDir, projectKey } from "./sidebarModel";
+import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
@@ -25,13 +32,15 @@ import { Welcome } from "./Welcome";
 
 // xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
-import { ChangesPanel, DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
+import { DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
+  const [route, navigate] = useRoute();
+  const [quickOpen, setQuickOpen] = useState(false);
   const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -50,12 +59,11 @@ export function App() {
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
   /** «حفظ ودمج أولاً» من نافذة الحذف */
   const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   /** نافذة الاستهلاك و«pull request» من القائمة الجانبية (للجلسة المفتوحة) */
   const [usageOpen, setUsageOpen] = useState(false);
   const [prOpen, setPrOpen] = useState(false);
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
-  useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
+  useEffect(() => onOpenSettingsRequest(() => navigate({ page: "settings" })), [navigate]);
   const [theme, setTheme] = useTheme();
   const [alerts, setAlertsState] = useState(loadAlertSettings);
   const setAlerts = (a: AlertSettings) => {
@@ -70,7 +78,17 @@ export function App() {
   const total = Object.keys(sessions).length;
   // الجلسة المفتوحة انحذفت: شاشة الترحيب
   const active = activeId ? list.find((s) => s.id === activeId) : undefined;
-  useAlerts({ sessions: list, feeds, lost, settings: alerts, titleOf, onOpenSession: setActiveId });
+  useAlerts({
+    sessions: list,
+    feeds,
+    lost,
+    settings: alerts,
+    titleOf,
+    onOpenSession: (id) => {
+      setActiveId(id);
+      navigate({ page: "workspace", tab: "parallel" });
+    },
+  });
 
   // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
@@ -79,6 +97,7 @@ export function App() {
     if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
       startedAt.current = 0;
       setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
+      navigate({ page: "chats" });
     }
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,7 +122,7 @@ export function App() {
     const label = info?.label ?? engine;
     if (st?.state === "needs-api-key") {
       setLocalError(`${label} يحتاج مفتاح API. أدخل المفتاح في الإعدادات.`);
-      setSettingsOpen(true);
+      navigate({ page: "settings" });
       return;
     }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
@@ -164,68 +183,102 @@ export function App() {
 
   const error = localError ?? lastError;
 
-  return (
-    <div className="app">
-      <Sidebar
-        sessions={list}
-        activeId={activeId}
-        lost={lost}
-        connected={connected}
-        titleOf={titleOf}
-        onSelect={setActiveId}
-        onNewSession={(dir) => startSession(dir)}
-        onNewChat={newChat}
-        chatsDir={server.chatsDir}
-        onPickFolder={() => setPicker("new")}
-        onDeleteSession={requestDelete}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onPullRequest={() => {
-          server.clearPrResult();
-          setPrOpen(true);
-        }}
-        onUsage={() => {
-          if (!active) return;
-          send({ type: "get-usage", sessionId: active.id });
-          setUsageOpen(true);
-        }}
-      />
+  const chatsKey = server.chatsDir ? projectKey(server.chatsDir) : null;
+  const projectList = groupProjects(list).filter((p) => p.key !== chatsKey);
+  const activeKey = active ? projectKey(projectDir(active)) : null;
+  const waiting = list.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
+  const isChatSession = !!active && activeKey === chatsKey;
+  const crumbs = breadcrumbs(route, { project: active ? (isChatSession ? "دردشات منفصلة" : folderName(projectDir(active))) : undefined, session: active ? titleOf(active) : undefined });
+  const openSession = (id: string) => {
+    setActiveId(id);
+    navigate({ page: "workspace", tab: "parallel" });
+  };
+  const pickSearch = (item: SearchItem) => {
+    setQuickOpen(false);
+    if (item.kind === "page") navigate(item.route);
+    else openSession(item.sessionId);
+  };
 
-      <main className="main">
-        {error && (
-          <div className="app-error" role="alert">
-            <span>{error}</span>
-            {localError && (
-              <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={() => setLocalError(null)}>
-                <IconClose size={14} />
-              </button>
+  /** الجلسة المفتوحة لصفحتي المحادثات ومساحة العمل (نفس العرض، وضع مختلف) */
+  const sessionView = (mode: "chat" | "workspace") =>
+    active && (
+      <SessionView
+        key={active.id}
+        mode={mode}
+        session={active}
+        title={titleOf(active)}
+        lost={!!lost[active.id]}
+        feed={feeds[active.id] ?? []}
+        send={send}
+        sendPrompt={server.sendPrompt}
+        connected={connected}
+        engines={engines}
+        checking={checking}
+        changes={changes[active.id]}
+        result={result?.sessionId === active.id ? result : null}
+        onClearResult={server.clearResult}
+        onPickFolder={() => setPicker("session")}
+        onPickEngine={(engine) => startSession(projectDir(active), engine)}
+        sessions={list}
+        commands={server.commands[active.id]}
+        fetchCommands={server.fetchCommands}
+        usage={server.usage[active.id]}
+        onOpenSettings={() => navigate({ page: "settings" })}
+        onNavigate={navigate}
+        models={models}
+        isChat={isChatSession}
+      />
+    );
+
+  const page = (() => {
+    switch (route.page) {
+      case "projects":
+        return (
+          <Projects
+            sessions={list}
+            activeId={activeId}
+            lost={lost}
+            connected={connected}
+            titleOf={titleOf}
+            onSelect={openSession}
+            onNewSession={(dir) => startSession(dir)}
+            onNewChat={newChat}
+            chatsDir={server.chatsDir}
+            onPickFolder={() => setPicker("new")}
+            onDeleteSession={requestDelete}
+          />
+        );
+      case "workspace":
+        return (
+          <div className="page-fill">
+            <div className="ws-head">
+              <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
+            </div>
+            {route.tab === "editor" ? (
+              <EditorPlaceholder />
+            ) : (
+              <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
+                {list.length > 0 && <SessionCards sessions={list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={setActiveId} />}
+                {active ? (
+                  sessionView("workspace")
+                ) : (
+                  <div className="editor-ph">
+                    <div className="empty" role="status">
+                      <h2>{list.length ? "اختر جلسة" : "ما فيه جلسات بعد"}</h2>
+                      <p>{list.length ? "اختر جلسة من البطاقات فوق لتتابع عملها وتوافق على طلباتها." : "ابدأ جلسة من «المشاريع» وتظهر هنا مع طلبات الموافقة والتنبيهات."}</p>
+                      <button type="button" className="btn primary small" onClick={() => navigate({ page: "projects" })}>
+                        فتح المشاريع
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-        )}
-        {active ? (
-          <SessionView
-            key={active.id}
-            session={active}
-            title={titleOf(active)}
-            lost={!!lost[active.id]}
-            feed={feeds[active.id] ?? []}
-            send={send}
-            sendPrompt={server.sendPrompt}
-            connected={connected}
-            engines={engines}
-            checking={checking}
-            changes={changes[active.id]}
-            result={result?.sessionId === active.id ? result : null}
-            onClearResult={server.clearResult}
-            onPickFolder={() => setPicker("session")}
-            onPickEngine={(engine) => startSession(projectDir(active), engine)}
-            sessions={list}
-            commands={server.commands[active.id]}
-            fetchCommands={server.fetchCommands}
-            usage={server.usage[active.id]}
-            onOpenSettings={() => setSettingsOpen(true)}
-            models={models}
-            isChat={!!server.chatsDir && projectKey(projectDir(active)) === projectKey(server.chatsDir)}
-          />
+        );
+      case "chats":
+        return active ? (
+          <div className="page-fill">{sessionView("chat")}</div>
         ) : (
           <Welcome
             sessions={list}
@@ -236,8 +289,93 @@ export function App() {
             onRecheck={() => send({ type: "check-engines" })}
             onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
           />
-        )}
-      </main>
+        );
+      case "review":
+        return (
+          <ReviewPage
+            session={active}
+            title={active ? titleOf(active) : ""}
+            lost={!!(active && lost[active.id])}
+            connected={connected}
+            changes={active ? changes[active.id] : undefined}
+            send={send}
+            onMerge={(s) => {
+              send({ type: "get-changes", sessionId: s.id });
+              server.clearResult();
+              setMergeFor(s);
+            }}
+            onPullRequest={() => {
+              server.clearPrResult();
+              setPrOpen(true);
+            }}
+            onUsage={() => {
+              if (!active) return;
+              send({ type: "get-usage", sessionId: active.id });
+              setUsageOpen(true);
+            }}
+            onDelete={requestDelete}
+            onNavigate={navigate}
+          />
+        );
+      case "agents":
+        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} />;
+      case "settings":
+        return (
+          <SettingsPage
+            sessions={list}
+            engines={engines}
+            checking={checking}
+            theme={theme}
+            onTheme={setTheme}
+            alerts={alerts}
+            onAlerts={setAlerts}
+            onRecheck={() => send({ type: "check-engines" })}
+            claudeAuth={server.claudeAuth}
+            keyTest={server.keyTest}
+            onClearKeyTest={server.clearKeyTest}
+            connected={connected}
+            send={send}
+          />
+        );
+      default: {
+        const c = COMING_SOON[route.page];
+        return <ComingSoon page={route.page} icon={c.icon} title={c.title} text={c.text} />;
+      }
+    }
+  })();
+
+  return (
+    <>
+      <Shell
+        route={route}
+        onNavigate={navigate}
+        crumbs={crumbs}
+        projects={projectList}
+        projectKey={isChatSession ? null : activeKey}
+        onSelectProject={(key) => {
+          const p = groupProjects(list).find((x) => x.key === key);
+          if (p) openSession(p.sessions[0].id);
+        }}
+        connected={connected}
+        waiting={waiting}
+        onSearch={() => setQuickOpen(true)}
+        banner={
+          error && (
+            <div className="app-error" role="alert">
+              <span>{error}</span>
+              {localError && (
+                <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={() => setLocalError(null)}>
+                  <IconClose size={14} />
+                </button>
+              )}
+            </div>
+          )
+        }
+      >
+        {page}
+      </Shell>
+
+      {quickOpen && <QuickSearch items={searchItems(list, titleOf, chatsKey)} onPick={pickSearch} onClose={() => setQuickOpen(false)} />}
 
       {starting && (
         <StartDialog
@@ -321,25 +459,6 @@ export function App() {
         />
       )}
 
-      {settingsOpen && (
-        <SettingsDialog
-          sessions={list}
-          engines={engines}
-          checking={checking}
-          theme={theme}
-          onTheme={setTheme}
-          alerts={alerts}
-          onAlerts={setAlerts}
-          onRecheck={() => send({ type: "check-engines" })}
-          claudeAuth={server.claudeAuth}
-          keyTest={server.keyTest}
-          onClearKeyTest={server.clearKeyTest}
-          connected={connected}
-          send={send}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-
       <FolderPicker
         open={picker !== null}
         initialPath={picker === "session" && active ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
@@ -361,7 +480,7 @@ export function App() {
           setPicker(null);
         }}
       />
-    </div>
+    </>
   );
 }
 
@@ -407,8 +526,13 @@ export function SessionView(props: {
   models: ModelChoice[];
   /** دردشة منفصلة (بدون مشروع): اقتراحات البداية تختلف */
   isChat?: boolean;
+  /** chat = المحادثات (مربع الكتابة)، workspace = مساحة العمل (المحادثة وبطاقات الموافقة بدون مربع كتابة). الافتراضي chat */
+  mode?: "chat" | "workspace";
+  /** الانتقال لصفحة (مثلاً «التغييرات» في المراجعة وGit) */
+  onNavigate?: (r: Route) => void;
 }) {
   const { session, feed, send } = props;
+  const mode = props.mode ?? "chat";
   const ws = session.workspace;
   const supportsModels = !!ENGINES.find((e) => e.id === session.engine)?.models;
   const endRef = useRef<HTMLDivElement>(null);
@@ -421,12 +545,6 @@ export function SessionView(props: {
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;
-  // اللوحة مفتوحة افتراضياً (حسب التصميم) وتنحفظ حالتها
-  const [showChanges, setShowChangesState] = useState(() => lsGet("kecode.panel") !== "0");
-  const setShowChanges = (v: boolean) => {
-    setShowChangesState(v);
-    lsSet("kecode.panel", v ? "1" : "0");
-  };
   const [merging, setMerging] = useState(false);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
   const [showTerminal, setShowTerminal] = useState(false);
@@ -466,7 +584,6 @@ export function SessionView(props: {
     setAskedAt(Date.now());
     send({ type: "get-changes", sessionId: session.id });
   };
-  const turns = feed.filter((f) => f.kind === "turn" || f.kind === "shell").length;
 
   // نتبع آخر المحادثة بس لو المستخدم عندها؛ لو طلع لفوق يقرأ، ما نسحبه، ويظهر زر «لآخر المحادثة»
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -484,21 +601,16 @@ export function SessionView(props: {
     if (stick.current || feed[feed.length - 1]?.kind === "user") endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [feed.length]);
 
-  // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات
-  useEffect(() => {
-    if (showChanges && worktree) requestChanges();
-  }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
   const { bulk, risky } = splitBulk(pending, session.cwd);
   const installRunning = !!session.install?.running;
 
   return (
     <>
-      <header className="topbar">
+      <header className="session-bar">
         {/* يمين: أين أنا */}
-        <div className="topbar-where">
-          <nav aria-label="المسار" className="crumbs">
+        <div className="session-bar-where">
+          <nav aria-label="المسار" className="session-crumbs">
             <span className="crumb-project">
               <IconFolder size={14} />
               <bdi dir="ltr" className="mono">
@@ -540,7 +652,7 @@ export function SessionView(props: {
         </div>
 
         {/* يسار: الاستهلاك ثم الإجراءات */}
-        <div className="topbar-end">
+        <div className="session-bar-end">
           {supportsModels && (
             <span className="pill model" title="النموذج للرسائل الجاية">
               {modelLabel(session.model, props.models)}
@@ -548,7 +660,7 @@ export function SessionView(props: {
           )}
           <UsageBar usage={session.usage} />
           {worktree && <span className="vsep" aria-hidden="true" />}
-          <div className="topbar-actions">
+          <div className="session-bar-actions">
             <button
               type="button"
               className={`icon-btn ${showTerminal ? "on" : ""}`}
@@ -561,8 +673,8 @@ export function SessionView(props: {
             >
               <IconTerminal size={16} />
             </button>
-            {worktree && (
-              <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
+            {worktree && props.onNavigate && (
+              <button type="button" className="icon-btn" aria-label="التغييرات في المراجعة وGit" title="التغييرات في المراجعة وGit" onClick={() => props.onNavigate?.({ page: "review" })}>
                 <IconPanel size={16} />
               </button>
             )}
@@ -636,7 +748,7 @@ export function SessionView(props: {
                   </span>
                   <strong>من أين نبدأ الآن؟</strong>
                   <p>{props.isChat ? "اسألني أي شي، أو ابدأ بفكرة." : `جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك أو جرّب أحد الاقتراحات.`}</p>
-                  {!unusable && !props.lost && !workspaceOp && !offline && (
+                  {mode === "chat" && !unusable && !props.lost && !workspaceOp && !offline && (
                     <div className="suggest" role="group" aria-label="اقتراحات للبدء">
                       {(props.isChat ? CHAT_SUGGESTIONS : PROJECT_SUGGESTIONS).map((s) => (
                         <button key={s.title} type="button" className="suggest-chip" onClick={() => void props.sendPrompt(session.id, s.prompt, [])}>
@@ -674,7 +786,8 @@ export function SessionView(props: {
                 )}
               </div>
             )}
-            <Composer
+            {mode === "workspace" && <p className="hint-bar">لإرسال رسالة افتح «المحادثات». هنا تتابع الجلسات وتوافق على الطلبات.</p>}
+            {mode === "chat" && <Composer
               busy={busy}
               disabled={props.lost || !!unusable || !!workspaceOp}
               disabledHint={unusable ?? workspaceOp ?? undefined}
@@ -694,7 +807,7 @@ export function SessionView(props: {
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
-            />
+            />}
           </footer>
           {showTerminal && (
             <Suspense fallback={<div className="term-panel term-loading">جاري تحميل الطرفية…</div>}>
@@ -703,7 +816,6 @@ export function SessionView(props: {
           )}
         </section>
 
-        {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
     </>
   );

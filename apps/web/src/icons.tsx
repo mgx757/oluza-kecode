@@ -201,3 +201,30 @@ export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: 
     </svg>
   );
 }
+
+/** أيقونات أقسام KeyCode (مسارات من نظام تصميم KeyCode MVP، 24×24 بخط 1.5) */
+const NAV_ICON_PATHS = {
+  overview: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
+  projects: "M3 6h6l2 2h10v11H3z",
+  workspace: "m8 7-5 5 5 5 M16 7l5 5-5 5 M13.5 5l-3 14",
+  chats: "M4 5h16v11H9l-5 4z M8 9.5h8 M8 12.5h5",
+  tasks: "M5 4h14v16H5z M8.5 12l2.5 2.5 4.5-5",
+  review: "M6 7v10m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0-10a2 2 0 1 0 0-4 2 2 0 0 0 0 4m0 8c1-5 12-2 12-7m0 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
+  brain: "M6 3h9l4 4v14H6z M9 7h3 M9 11h7 M9 15h7",
+  agents: "M5 8h14v11H5z M12 4v4 M9 13.5v.01 M15 13.5v.01 M9 16.5h6",
+  activity: "M3 12h4l3-7 4 14 3-7h4",
+  settings: "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4",
+  panelLeft: "M3 4h18v16H3z M9 4v16",
+  search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13m5 11.5 5 5",
+  chevronDown: "m6 9 6 6 6-6",
+  soon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18m0-14v5l3 2",
+} as const;
+export type NavIconName = keyof typeof NAV_ICON_PATHS;
+
+export function NavIcon({ name, size = 16 }: { name: NavIconName; size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={NAV_ICON_PATHS[name]} vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}

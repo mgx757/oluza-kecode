@@ -3,7 +3,9 @@ import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, t
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
-import { Modal } from "./Modal";
+import { KEYCODE_VERSION } from "./brand";
+import { PageHead, serverCheckStatus } from "./PageParts";
+import { checkForUpdate, type UpdateResult } from "./updates";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -198,8 +200,73 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المحرّكات، وإجمالي التكلفة */
-export function SettingsDialog(props: {
+/** «حول KeyCode»: الإصدار، وفحص التحديث (من GitHub مباشرة) */
+export function AboutCard() {
+  const [update, setUpdate] = useState<UpdateResult | "checking" | null>(null);
+  const check = () => {
+    if (update === "checking") return;
+    setUpdate("checking");
+    void checkForUpdate(KEYCODE_VERSION || "0.0.0").then(setUpdate);
+  };
+  return (
+    <section aria-labelledby="set-about" className="card settings-card about-box">
+      <div className="row">
+        <img src="/icon.svg" alt="" width={48} height={48} />
+        <div className="about-title">
+          <h2 id="set-about" className="brand-name">
+            KeyCode
+          </h2>
+          <span className="mono muted" dir="ltr">
+            {KEYCODE_VERSION ? `v${KEYCODE_VERSION}` : ""}
+          </span>
+        </div>
+        <button type="button" className="btn small push" disabled={update === "checking"} onClick={check}>
+          {update === "checking" ? "جاري البحث…" : "فحص التحديث"}
+        </button>
+      </div>
+      {update && update !== "checking" && (
+        <p className="about-update" role="status" aria-live="polite">
+          {update.kind === "latest" ? (
+            "أنت على آخر إصدار."
+          ) : update.kind === "available" ? (
+            <>
+              فيه إصدار جديد <bdi dir="ltr" className="mono">v{update.latest}</bdi>{" "}
+              <a href={update.url} target="_blank" rel="noreferrer noopener">
+                فتح صفحة الإصدار
+              </a>
+            </>
+          ) : update.kind === "none" ? (
+            "ما فيه إصدارات منشورة بعد."
+          ) : (
+            update.message
+          )}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** تحقق من الخادم: يعيد فحص المحرّكات (رحلة كاملة للخادم) ويعرض حالة الاتصال */
+export function ServerCheck(props: { connected: boolean; checking: boolean; checkedAt?: number; onCheck: () => void }) {
+  const st = serverCheckStatus(props);
+  return (
+    <section aria-labelledby="set-server" className="card settings-card">
+      <h2 id="set-server">الخادم</h2>
+      <div className="server-check">
+        <span className={`badge tone-${st.tone}`} role="status">
+          <span className="dot" aria-hidden="true" />
+          {st.text}
+        </span>
+        <button type="button" className="btn small" disabled={!props.connected || props.checking} onClick={props.onCheck}>
+          {props.checking ? "جارٍ التحقق…" : "تحقق من الخادم"}
+        </button>
+      </div>
+    </section>
+  );
+}
+
+/** صفحة الإعدادات: المظهر، التنبيهات، Claude، الخادم، المحرّكات، التكلفة، وحول */
+export function SettingsPage(props: {
   sessions: SessionInfo[];
   engines: EnginesInfo | null;
   checking: boolean;
@@ -213,11 +280,12 @@ export function SettingsDialog(props: {
   onClearKeyTest: () => void;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
-  onClose: () => void;
 }) {
   return (
-    <Modal title="الإعدادات" onClose={props.onClose} className="settings">
-      <div className="modal-body">
+    <div className="page settings">
+      <PageHead title="الإعدادات" sub="المظهر والتنبيهات واتصال Claude والخادم." />
+
+      <section className="card settings-card">
         <fieldset className="field">
           <legend>المظهر</legend>
           <div className="seg">
@@ -229,26 +297,34 @@ export function SettingsDialog(props: {
             ))}
           </div>
         </fieldset>
+      </section>
 
+      <div className="card settings-card">
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
-
-        <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
-
-        <section aria-labelledby="set-eng" className="field">
-          <div className="row">
-            <h3 id="set-eng">المحرّكات</h3>
-            <button type="button" className="btn small push" disabled={props.checking} onClick={props.onRecheck}>
-              {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
-            </button>
-          </div>
-          <EngineCards engines={props.engines} inSettings />
-        </section>
-
-        <section aria-labelledby="set-cost" className="field">
-          <h3 id="set-cost">التكلفة</h3>
-          <TotalCost sessions={props.sessions} />
-        </section>
       </div>
-    </Modal>
+
+      <div className="card settings-card">
+        <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+      </div>
+
+      <ServerCheck connected={props.connected} checking={props.checking} checkedAt={props.engines?.checkedAt} onCheck={props.onRecheck} />
+
+      <section aria-labelledby="set-eng" className="card settings-card">
+        <div className="row">
+          <h2 id="set-eng">المحرّكات</h2>
+          <button type="button" className="btn small push" disabled={props.checking} onClick={props.onRecheck}>
+            {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
+          </button>
+        </div>
+        <EngineCards engines={props.engines} inSettings />
+      </section>
+
+      <section aria-labelledby="set-cost" className="card settings-card">
+        <h2 id="set-cost">التكلفة</h2>
+        <TotalCost sessions={props.sessions} />
+      </section>
+
+      <AboutCard />
+    </div>
   );
 }

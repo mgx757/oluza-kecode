@@ -324,7 +324,8 @@ export function ChangesPanel(props: {
   busy: boolean;
   send: (cmd: ClientCommand) => void;
   onRefresh: () => void;
-  onClose: () => void;
+  /** بدون onClose = اللوحة صفحة كاملة (المراجعة وGit)، فما فيه زر إخفاء */
+  onClose?: () => void;
 }) {
   const files = props.changes?.files ?? [];
   const { session, busy } = props;
@@ -337,9 +338,11 @@ export function ChangesPanel(props: {
         <button type="button" className="icon-btn small" aria-label="تحديث التغييرات" title={props.loading ? "جاري التحديث…" : "تحديث"} disabled={props.loading} onClick={props.onRefresh}>
           <IconRetry size={14} />
         </button>
-        <button type="button" className="icon-btn small" aria-label="إخفاء لوحة التغييرات" onClick={props.onClose}>
-          <IconClose size={14} />
-        </button>
+        {props.onClose && (
+          <button type="button" className="icon-btn small" aria-label="إخفاء لوحة التغييرات" onClick={props.onClose}>
+            <IconClose size={14} />
+          </button>
+        )}
       </div>
       <p className="muted small-text">مقارنة بنقطة بداية الجلسة، وتشمل غير المحفوظ{props.loading ? " · جاري التحديث…" : ""}</p>
 
