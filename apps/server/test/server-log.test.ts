@@ -1,9 +1,11 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { CLIENT_LOG_LIMIT_PER_MIN, WS_PROTOCOL, WS_TOKEN_PREFIX, createRateLimiter, type ServerEvent } from "@kecode/shared";
+import { chatsDir } from "../src/chats.js";
+import { userDataDir } from "../src/datadir.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 
@@ -89,8 +91,10 @@ describe("سجل الاتصالات", () => {
     ws.on("message", (m) => got.push(JSON.parse(m.toString())));
     await outcome(ws);
     await waitFor(() => got.some((e) => e.type === "sync"));
-    // username: اسم مستخدم النظام لعرضه في الواجهة
-    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [], terminalIds: [], username: os.userInfo().username });
+    // username: اسم مستخدم النظام لعرضه في الواجهة؛ chatsDir: مجلد الدردشات المنفصلة داخل مجلد البيانات، وينتشأ فعلاً
+    expect(got.find((e) => e.type === "sync")).toEqual({ type: "sync", sessionIds: [], terminalIds: [], username: os.userInfo().username, chatsDir: chatsDir() });
+    expect(statSync(chatsDir()).isDirectory()).toBe(true);
+    expect(chatsDir().startsWith(userDataDir())).toBe(true);
   });
 });
 

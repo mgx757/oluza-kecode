@@ -1,4 +1,38 @@
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
+import { IconCheck, IconCopy } from "./icons";
+
+/** كتلة كود: رأس فيه اسم اللغة وزر نسخ، والكود LTR دائماً */
+function CodeBlock({ code, lang }: { code: string; lang?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <figure className="code-fig" dir="ltr">
+      <figcaption className="code-head">
+        <span className="code-lang mono">{lang || "code"}</span>
+        <button
+          type="button"
+          className="code-copy"
+          aria-label={done ? "تم النسخ" : "نسخ الكود"}
+          title={done ? "تم النسخ" : "نسخ الكود"}
+          onClick={() => {
+            void navigator.clipboard
+              .writeText(code)
+              .then(() => {
+                setDone(true);
+                setTimeout(() => setDone(false), 1500);
+              })
+              .catch(() => {});
+          }}
+        >
+          {done ? <IconCheck size={13} /> : <IconCopy size={13} />}
+          <span>{done ? "تم النسخ" : "نسخ"}</span>
+        </button>
+      </figcaption>
+      <pre className="code-block" data-lang={lang || undefined}>
+        <code>{code}</code>
+      </pre>
+    </figure>
+  );
+}
 
 /**
  * عرض مبسّط لنص Claude: كتل الكود ``` والكود المضمّن `x` تُعزل باتجاه LTR،
@@ -23,11 +57,7 @@ export function RichText({ text }: { text: string }) {
         );
     }
     if (i + 2 < parts.length) {
-      out.push(
-        <pre key={`c${i}`} className="code-block" dir="ltr" data-lang={parts[i + 1] || undefined}>
-          <code>{parts[i + 2].replace(/\n$/, "")}</code>
-        </pre>,
-      );
+      out.push(<CodeBlock key={`c${i}`} code={parts[i + 2].replace(/\n$/, "")} lang={parts[i + 1] || undefined} />);
     }
   }
   return <div className="rich">{out}</div>;

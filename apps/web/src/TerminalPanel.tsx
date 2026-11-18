@@ -58,7 +58,7 @@ function TerminalView(props: { entry: TerminalEntry; visible: boolean; send: Sen
     const el = host.current!;
     const term = new Terminal({
       fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
-      fontSize: 13,
+      fontSize: 12,
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 5000,
@@ -262,16 +262,16 @@ export function TerminalPanel(props: {
               طرفية {i + 1}
             </button>
             <button type="button" className="icon-btn small" aria-label={`إغلاق طرفية ${i + 1}`} onClick={() => closeTab(t)}>
-              <IconClose size={14} />
+              <IconClose size={13} />
             </button>
           </div>
         ))}
         <button type="button" className="icon-btn small" aria-label="طرفية جديدة" title={props.disabled ?? (full ? `الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة` : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open}>
-          <IconPlus size={16} />
+          <IconPlus size={14} />
         </button>
         <span className="grow" />
         <button type="button" className="icon-btn small" aria-label="إخفاء الطرفية" title="إخفاء (Ctrl+`)" onClick={props.onClose}>
-          <IconClose size={16} />
+          <IconClose size={14} />
         </button>
       </div>
       {showError && (

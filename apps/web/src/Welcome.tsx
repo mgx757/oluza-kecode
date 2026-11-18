@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@kecode/shared";
-import { EngineCards } from "./EngineUi";
-import { IconFolder, IconPlus, KecodeIcon } from "./icons";
+import { EngineStrip } from "./EngineUi";
+import { IconChevronStart, IconFolder, IconPlus, IconRetry, KecodeIcon } from "./icons";
 import { groupProjects, type Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
 
@@ -22,17 +22,23 @@ export function Welcome(props: {
 }) {
   const projects = groupProjects(props.sessions).slice(0, RECENT);
   return (
-    <div className="welcome">
+    <div className="welcome-wrap">
+      {/* خلفية زخرفية: شفق ألوان المحرّكات */}
+      <div className="welcome-bg" aria-hidden="true" />
+      <div className="welcome">
       <div className="welcome-in">
         <div className="welcome-hero">
-          <KecodeIcon size={96} />
+          <KecodeIcon size={84} />
           <h1>
             أهلاً بك في <bdi className="brand-name">Kecode</bdi>
           </h1>
-          <p>شغّل Claude وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
-          <button type="button" className="btn primary large" disabled={!props.connected} onClick={props.onNewSession}>
-            <IconPlus size={18} />
-            جلسة جديدة
+          <p>يشغّل Claude وCodex على مشاريعك داخل نسخة معزولة، ويعرض لك كل تعديل لتوافق عليه، ثم تدمجه أو تفتح pull request.</p>
+          <button type="button" className="btn-new" disabled={!props.connected} onClick={props.onNewSession}>
+            <span className="btn-new-ico">
+              <IconPlus size={14} />
+            </span>
+            <span>جلسة جديدة</span>
+            <IconChevronStart size={16} />
           </button>
           {!props.connected && (
             <p className="hint">
@@ -41,15 +47,18 @@ export function Welcome(props: {
           )}
         </div>
 
-        <section aria-labelledby="eng-h" className="welcome-sec">
-          <div className="row">
-            <h2 id="eng-h">المحرّكات</h2>
-            <button type="button" className="btn small push" disabled={props.checking || !props.connected} onClick={props.onRecheck}>
-              {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
-            </button>
-          </div>
-          <EngineCards engines={props.engines} />
-        </section>
+        <EngineStrip engines={props.engines}>
+          <button
+            type="button"
+            className={`icon-btn small recheck ${props.checking ? "spinning" : ""}`}
+            aria-label={props.checking ? "جارٍ الفحص" : "إعادة الفحص"}
+            title="إعادة الفحص"
+            disabled={props.checking || !props.connected}
+            onClick={props.onRecheck}
+          >
+            <IconRetry size={16} />
+          </button>
+        </EngineStrip>
 
         {projects.length > 0 && (
           <section aria-labelledby="rec-h" className="welcome-sec">
@@ -57,7 +66,7 @@ export function Welcome(props: {
             <ul className="recent">
               {projects.map((p) => (
                 <li key={p.key}>
-                  <IconFolder size={18} />
+                  <IconFolder size={16} />
                   <span className="recent-name">
                     <bdi dir="ltr" className="mono">
                       {p.name}
@@ -75,6 +84,7 @@ export function Welcome(props: {
             </ul>
           </section>
         )}
+      </div>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ export interface ChangesInfo {
 
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
+export type PrResult = Extract<ServerEvent, { type: "pr-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
@@ -187,6 +188,7 @@ export function reducer(state: State, action: Action): State {
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
+    case "pr-result":
     case "shell-undo-confirm":
     case "models":
     case "prompt-ack":
@@ -218,10 +220,14 @@ export function useServer() {
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
   /** آخر نتيجة «حفظ ودمج» */
   const [result, setResult] = useState<WorkspaceResult | null>(null);
+  /** آخر نتيجة «pull request» */
+  const [prResult, setPrResult] = useState<PrResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   const [username, setUsername] = useState<string | undefined>();
+  /** مجلد الدردشات المنفصلة (من رسالة sync) */
+  const [chatsDir, setChatsDir] = useState<string | undefined>();
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
@@ -315,11 +321,13 @@ export function useServer() {
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
+        if (event.type === "pr-result") return setPrResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
           if (event.username) setUsername(event.username);
+          setChatsDir(event.chatsDir);
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
           dispatch({ type: "event", event });
@@ -417,8 +425,11 @@ export function useServer() {
     clearConfirm: () => setConfirm(null),
     result,
     clearResult: () => setResult(null),
+    prResult,
+    clearPrResult: () => setPrResult(null),
     undoConfirm,
     username,
+    chatsDir,
     models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,

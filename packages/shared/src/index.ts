@@ -373,7 +373,7 @@ export interface SessionInfo {
   restored?: boolean;
 }
 
-export type WorkspaceOp = "merging" | "deleting";
+export type WorkspaceOp = "merging" | "deleting" | "pr";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -447,6 +447,8 @@ export type ServerEvent =
       sessionIds: string[];
       /** اسم مستخدم النظام لعرضه في القائمة الجانبية */
       username?: string;
+      /** مجلد «الدردشات المنفصلة» (جلسات بدون مشروع)؛ ما يجي لو تعذّر إنشاؤه */
+      chatsDir?: string;
       /** الطرفيات الحيّة (بعد إعادة إرسالها)؛ أي طرفية تعرفها الواجهة وغائبة هنا انتهت (مثلاً بإعادة تشغيل الخادم) */
       terminalIds?: string[];
     }
@@ -465,6 +467,8 @@ export type ServerEvent =
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
   | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] }
+  /** نتيجة create-pr (للطالب فقط)؛ url = رابط الـ PR */
+  | { type: "pr-result"; sessionId: string; ok: boolean; message: string; url?: string }
   /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
@@ -505,6 +509,8 @@ export type ClientCommand =
   | { type: "get-changes"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   | { type: "merge-workspace"; sessionId: string; message: string }
+  /** «Pull request»: commit في النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh (بدون دمج؛ النسخة تبقى)؛ الرد pr-result */
+  | { type: "create-pr"; sessionId: string; title: string }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
    * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.

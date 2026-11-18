@@ -5,7 +5,7 @@ import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { activeWorktree, num } from "./sessionUi";
-import type { ChangesInfo, EnginesInfo, FeedItem, UndoConfirm } from "./useServer";
+import type { ChangesInfo, EnginesInfo, FeedItem, PrResult, UndoConfirm } from "./useServer";
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const filesWord = (n: number) => (n === 1 ? "ملف" : "ملفات");
@@ -249,7 +249,7 @@ export function StartDialog(props: {
             )}
             {info.git && isolation === "worktree" && !!info.dirtyFiles && (
               <div className="note" role="note">
-                <IconWarn size={18} />
+                <IconWarn size={16} />
                 <span>
                   في المجلد الأصلي {num(info.dirtyFiles)} {filesWord(info.dirtyFiles)} معدّلة أو غير محفوظة (بدون commit). نسخة الجلسة تبدأ من آخر commit، فهذي التعديلات <strong>ما بتكون موجودة</strong> فيها. لو تبيها، احفظها (commit) أولاً أو اختر العمل مباشرة.
                 </span>
@@ -309,7 +309,7 @@ export function ChangedFileRow({ file, badge }: { file: ChangedFile; badge?: boo
           <bdi dir="ltr">{file.path}</bdi>
         </span>
         {stats && <DiffStats {...stats} />}
-        <span className="muted">{open ? <IconChevron size={14} /> : <IconChevronStart size={14} />}</span>
+        <span className="muted">{open ? <IconChevron size={13} /> : <IconChevronStart size={13} />}</span>
       </button>
       {open && <div className="file-diff">{note ? <div className="card-note">{note}</div> : <DiffView before={file.before} after={file.after} />}</div>}
     </li>
@@ -335,10 +335,10 @@ export function ChangesPanel(props: {
       <div className="panel-head">
         <h2 className="panel-title">التغييرات{count}</h2>
         <button type="button" className="icon-btn small" aria-label="تحديث التغييرات" title={props.loading ? "جاري التحديث…" : "تحديث"} disabled={props.loading} onClick={props.onRefresh}>
-          <IconRetry size={16} />
+          <IconRetry size={14} />
         </button>
         <button type="button" className="icon-btn small" aria-label="إخفاء لوحة التغييرات" onClick={props.onClose}>
-          <IconClose size={16} />
+          <IconClose size={14} />
         </button>
       </div>
       <p className="muted small-text">مقارنة بنقطة بداية الجلسة، وتشمل غير المحفوظ{props.loading ? " · جاري التحديث…" : ""}</p>
@@ -392,6 +392,66 @@ export function suggestMessage(files: ChangedFile[]): string {
   if (!files.length) return "تعديلات جلسة Kecode";
   const names = files.slice(0, 3).map((f) => baseName(f.path));
   return `تعديل ${names.join("، ")}${files.length > 3 ? ` و${files.length - 3} ملفات أخرى` : ""}`;
+}
+/**
+ * «Pull request»: commit لتغييرات النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh. النسخة والجلسة تبقى (بدون دمج).
+ * الدفع يطلع من جهازك لمستودعك البعيد، فنقول هذا صراحة قبل التأكيد.
+ */
+export function PullRequestDialog(props: { session: SessionInfo; defaultTitle: string; result: PrResult | null; onCreate: (title: string) => void; onClose: () => void }) {
+  const ws = props.session.workspace;
+  const [title, setTitle] = useState(props.defaultTitle);
+  const [sent, setSent] = useState(false);
+  const pending = sent && !props.result;
+  const done = !!props.result;
+  return (
+    <Modal title="Pull request" onClose={props.onClose}>
+      <div className="modal-body">
+        <p>
+          بنسوي commit لتغييرات النسخة في الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>، وندفعه إلى <bdi dir="ltr" className="mono">origin</bdi>، وبعدها نفتح pull request على <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> بأداة <bdi dir="ltr" className="mono">gh</bdi>.
+        </p>
+        <p className="muted">الدفع يرسل الفرع إلى مستودعك البعيد. ما ندمج شي في مجلدك الأصلي، والجلسة والنسخة تبقى شغّالة.</p>
+        {!done && (
+          <div className="field">
+            <label className="field-label" htmlFor="pr-title">
+              عنوان الـ pull request
+            </label>
+            <input id="pr-title" className="input" dir="auto" value={title} disabled={sent} maxLength={250} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+        )}
+        {pending && <p className="muted">جاري الدفع وإنشاء الـ pull request…</p>}
+        {props.result && (
+          <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
+            <span>{props.result.message}</span>
+          </div>
+        )}
+        {props.result?.url && (
+          <p>
+            <a href={props.result.url} target="_blank" rel="noreferrer noopener" dir="ltr" className="mono">
+              {props.result.url}
+            </a>
+          </p>
+        )}
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="btn" onClick={props.onClose}>
+          {done ? "إغلاق" : "إلغاء"}
+        </button>
+        {!done && (
+          <button
+            type="button"
+            className="btn primary"
+            disabled={!title.trim() || sent}
+            onClick={() => {
+              setSent(true);
+              props.onCreate(title.trim());
+            }}
+          >
+            ادفع وافتح PR
+          </button>
+        )}
+      </footer>
+    </Modal>
+  );
 }
 
 /** «حفظ ودمج»: رسالة الـ commit (مع اقتراح) وتأكيد */
@@ -516,7 +576,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
   if (item.note !== "changed" && compact) {
     return (
       <div className="shell-compact muted small-text">
-        <IconTerminal size={14} />
+        <IconTerminal size={13} />
         <code dir="ltr" className="shell-cmd" title={item.command}>
           {item.command}
         </code>
@@ -528,7 +588,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
     return (
       <div className="shell">
         <div className="shell-line">
-          <IconTerminal size={16} />
+          <IconTerminal size={14} />
           <span>تغييرات الأمر غير معروفة</span>
           <code dir="ltr" className="shell-cmd" title={item.command}>
             {item.command}
@@ -545,7 +605,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
   return (
     <div className={`shell ${undone ? "undone" : ""}`}>
       <div className="shell-line">
-        <IconTerminal size={16} />
+        <IconTerminal size={14} />
         <span>شغّل</span>
         <code dir="ltr" className="shell-cmd" title={item.command}>
           {item.command}
@@ -614,7 +674,7 @@ export function InstallCard({ item }: { item: Extract<FeedItem, { kind: "install
     <article className={`edit-card install ${item.ok ? "approved" : "rejected"}`}>
       <header className="edit-head">
         <span className="muted">
-          <IconTerminal size={16} />
+          <IconTerminal size={14} />
         </span>
         <strong className="edit-path">{item.ok ? "تم تثبيت الحزم" : "فشل تثبيت الحزم"}</strong>
         <bdi dir="ltr" className="mono muted small-text">

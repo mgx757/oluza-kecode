@@ -48,6 +48,23 @@ export const IconSearch = icon(
 /** زر الأوامر: شرطة مائلة */
 export const IconSlash = icon(<path d="M16 4 8 20" />, 2.2);
 export const IconPlus = icon(<path d="M12 5v14M5 12h14" />, 2.4);
+/** تصفية (قمع) */
+export const IconFilter = icon(<path d="M4 5.5h16l-6.2 7.3v5.4l-3.6 1.8v-7.2z" />, 2);
+/** إضافة مجلد */
+export const IconFolderPlus = icon(
+  <>
+    <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    <path d="M12 11v5M9.5 13.5h5" />
+  </>,
+);
+/** دردشة جديدة: فقاعة وعلامة + */
+export const IconChatPlus = icon(
+  <>
+    <path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 19.5l1.3-4.6A7.5 7.5 0 1 1 20 11.5z" />
+    <path d="M12.5 8.5v6M9.5 11.5h6" />
+  </>,
+  2,
+);
 export const IconInfo = icon(
   <>
     <circle cx="12" cy="12" r="9" />
@@ -114,6 +131,20 @@ export const IconMerge = icon(
   </>,
   2,
 );
+/** pull request: فرع يتفرّع ويرجع */
+export const IconPullRequest = icon(
+  <>
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="6" cy="18" r="2" />
+    <circle cx="18" cy="18" r="2" />
+    <path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-3M14.5 3.5 12 6l2.5 2.5" />
+  </>,
+  2,
+);
+/** الاستهلاك: أعمدة */
+export const IconUsage = icon(<path d="M5 20V12M12 20V5M19 20v-5" />, 2.4);
+/** فحص التحديث: سهم لتحت فوق خط */
+export const IconUpdate = icon(<path d="M12 4v11M7 11l5 5 5-5M5 20h14" />, 2);
 export const IconMore = icon(
   <>
     <circle cx="12" cy="5.5" r="1.4" fill="currentColor" />

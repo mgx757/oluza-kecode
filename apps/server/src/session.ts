@@ -34,6 +34,7 @@ import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
+import { createPullRequest } from "./pullRequest.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
 
@@ -264,6 +265,7 @@ export class Session {
   private get workspaceOpBlock(): string | null {
     if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
+    if (this.workspaceOp === "pr") return "جاري إنشاء pull request؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;
   }
@@ -782,6 +784,22 @@ export class Session {
   private setWorkspaceOp(op: WorkspaceOp | null) {
     this.workspaceOp = op;
     this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** «Pull request»: commit ودفع فرع الجلسة وفتح PR؛ النسخة والجلسة تبقى. الفشل يرمي برسالة عربية */
+  async createPr(title: string): Promise<{ ok: boolean; message: string; url?: string }> {
+    this.guardWorkspaceOp();
+    this.setWorkspaceOp("pr");
+    try {
+      const r = await createPullRequest(this.workspace, title);
+      this.log.info(r.ok ? "انفتح pull request" : "ما فيه شي للـ pull request", { data: { branch: this.workspace.branch, into: this.workspace.baseBranch } });
+      return r;
+    } catch (err) {
+      this.log.warn("تعذّر إنشاء pull request", { err });
+      throw err;
+    } finally {
+      this.setWorkspaceOp(null);
+    }
   }
 
   async merge(message: string): Promise<{ ok: boolean; message: string }> {

@@ -3,7 +3,8 @@ import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, 
 import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
+import { EngineLogo } from "./engineLogos";
+import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -42,7 +43,7 @@ export function CopyIconButton({ text, label = "نسخ" }: { text: string; label
           .catch(() => {});
       }}
     >
-      {done ? <IconCheck size={16} /> : <IconCopy size={16} />}
+      {done ? <IconCheck size={14} /> : <IconCopy size={14} />}
     </button>
   );
 }
@@ -54,13 +55,13 @@ function ToolsGroup({ items }: { items: ToolItem[] }) {
     <div className="tools">
       <button type="button" className="tools-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span>{summarizeTools(items)}</span>
-        {open ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
+        {open ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
       </button>
       {open && (
         <ol className="tools-list">
           {items.map((t) => (
             <li key={t.key}>
-              {isSearchTool(t.tool) ? <IconSearch size={14} /> : isReadTool(t.tool) ? <IconFile size={14} /> : <IconTerminal size={14} />}
+              {isSearchTool(t.tool) ? <IconSearch size={13} /> : isReadTool(t.tool) ? <IconFile size={13} /> : <IconTerminal size={13} />}
               {isReadTool(t.tool) ? "قراءة" : isSearchTool(t.tool) ? "بحث عن" : <span className="mono">{t.tool}</span>}
               {t.summary && (
                 <bdi dir="ltr" className="mono tools-sum">
@@ -203,7 +204,7 @@ function OutsideBadge({ paths }: { paths: string[] }) {
   const first = paths[0];
   return (
     <span className="risk-badge outside" title={paths.length ? `خارج مجلد الجلسة:\n${paths.join("\n")}` : "خارج مجلد الجلسة"}>
-      <IconInfo size={14} />
+      <IconInfo size={13} />
       <span>خارج المشروع</span>
       {first && (
         <bdi dir="ltr" className="mono risk-path">
@@ -250,11 +251,11 @@ function ApprovalFrame(props: {
       onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, props.onApprove, () => setAskReason(true), danger)}
     >
       <header className="edit-head">
-        <span className="muted">{props.icon ?? <IconFile size={16} />}</span>
+        <span className="muted">{props.icon ?? <IconFile size={14} />}</span>
         {props.head}
         {danger && (
           <span className="risk-badge" title={props.risks!.map((r) => r.label).join("\n")}>
-            <IconWarn size={14} />
+            <IconWarn size={13} />
             خطر
           </span>
         )}
@@ -397,7 +398,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       worktree={props.worktree}
       risks={risks}
       nav={props.nav}
-      icon={<IconTerminal size={16} />}
+      icon={<IconTerminal size={14} />}
       copyText={command}
       head={
         <>
@@ -453,12 +454,12 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
     <article ref={ref} id={`card-${firstKey}`} className={`edit-card reads ${agg}`} tabIndex={pending ? 0 : undefined} aria-keyshortcuts={pending ? "Y N" : undefined} onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, approveAll, () => setAskReason(true))}>
       <header className="edit-head">
         <span className="muted">
-          <IconSearch size={16} />
+          <IconSearch size={14} />
         </span>
         <strong className="edit-path">{num(items.length)} طلبات قراءة</strong>
         {outside > 0 && (
           <span className="risk-badge outside" title="بعض الطلبات على مسارات برا مجلد الجلسة">
-            <IconInfo size={14} />
+            <IconInfo size={13} />
             <span>خارج المشروع{outside < items.length ? ` (${num(outside)})` : ""}</span>
           </span>
         )}
@@ -472,7 +473,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
           return (
             <li key={it.key} className={`reads-row ${it.state}`}>
               <button type="button" className="reads-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.key)}>
-                {isOpen ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
+                {isOpen ? <IconChevron size={13} /> : <IconChevronStart size={13} />}
                 <span className="mono reads-tool">{it.request.tool}</span>
                 <bdi dir="ltr" className="mono reads-target">
                   {target}
@@ -560,7 +561,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} className={`edit-card q-card ${item.state}`}>
       <header className="edit-head">
         <span className="muted">
-          <IconInfo size={16} />
+          <IconInfo size={14} />
         </span>
         <strong className="edit-path">{item.questions.length > 1 ? `${num(item.questions.length)} أسئلة من الوكيل` : "سؤال من الوكيل"}</strong>
         <span className={`edit-state ${item.state}`}>{QUESTION_STATE_TEXT[item.state]}</span>
@@ -598,7 +599,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
                 </label>
               ) : (
                 <button key={o.label} type="button" className={`q-option ${on ? "on" : ""}`} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
-                  {on && <IconCheck size={16} />}
+                  {on && <IconCheck size={14} />}
                   {text}
                 </button>
               );
@@ -648,7 +649,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; send: Send }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; /** أول رد للمساعد بعد رسالة المستخدم: يظهر معه الأفاتار والاسم */ lead?: boolean; send: Send }) {
   const { item, sessionId, send } = props;
   const worktree = !!props.worktree;
   switch (item.kind) {
@@ -660,7 +661,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
             <div className="msg-files">
               {item.files.map((f, i) => (
                 <span key={i} className={`attach-chip static ${f.missing ? "missing" : ""}`} dir="auto" title={f.missing ? "المرفق غير متوفر" : undefined}>
-                  <IconPaperclip size={14} />
+                  <IconPaperclip size={13} />
                   {f.name}
                   {f.missing && <small className="attach-missing"> · المرفق غير متوفر</small>}
                 </span>
@@ -671,8 +672,14 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       );
     case "assistant":
       return (
-        <div className="msg assistant">
-          <RichText text={item.text} />
+        <div className={`msg assistant ${props.lead ? "lead" : ""}`}>
+          <span className="msg-avatar" aria-hidden="true">
+            {props.lead && props.engine && <EngineLogo engine={props.engine} size={16} />}
+          </span>
+          <div className="msg-body">
+            {props.lead && props.engine && <span className="msg-who">{ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine}</span>}
+            <RichText text={item.text} />
+          </div>
         </div>
       );
     case "tool":
@@ -741,6 +748,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? "المحرّك";
+  // الأفاتار والاسم مع أول رد للمساعد بعد رسالة المستخدم بس
+  let lead = true;
   return (
     <>
       {blocks.map((b) => {
@@ -761,6 +770,9 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             </div>
           );
         }
+        if (b.kind === "item" && b.item.kind === "user") lead = true;
+        const isLead = b.kind === "item" && b.item.kind === "assistant" && lead;
+        if (isLead) lead = false;
         if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} nav={navs[b.key]} send={props.send} />;
         return (
           <FeedEntry
@@ -772,16 +784,19 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             worktree={props.worktree}
             nav={navs[b.item.key]}
             shellMode={shells[b.item.key]}
+            lead={isLead}
             send={props.send}
           />
         );
       })}
       {props.running && (
         <div className="working" role="status">
-          <span className="working-logo">
-            <KecodeMark size={16} />
+          <span className="working-bars" aria-hidden="true">
+            <i />
+            <i />
+            <i />
           </span>
-          <span>{label} يعمل…</span>
+          <span className="working-text">{label} يعمل…</span>
         </div>
       )}
     </>

@@ -12,7 +12,7 @@ import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation
  *   الفرع:  kecode/<معرّف قصير>  من HEAD الحالي للمجلد الأصلي
  *
  * على المجلد الأصلي ما نشغّل إلا أوامر قراءة، وwortree add/remove، وmerge بشروطه (ما فيه تعديلات على ملفات متتبَّعة وعلى نفس الفرع)،
- * وmerge --abort لو صار تعارض. ما في reset ولا clean ولا checkout ولا push ولا أي force.
+ * وmerge --abort لو صار تعارض. ما في reset ولا clean ولا checkout ولا force. الدفع (push) الوحيد في pullRequest.ts، بطلب صريح من المستخدم.
  */
 
 export const worktreesRoot = () => path.join(userDataDir(), "worktrees");

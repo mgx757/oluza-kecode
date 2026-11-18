@@ -40,7 +40,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
         <header className="modal-head">
           <h2 id={id}>{props.title}</h2>
           <button type="button" className="icon-btn" aria-label="إغلاق" onClick={onClose}>
-            <IconClose size={18} />
+            <IconClose size={16} />
           </button>
         </header>
         {props.children}

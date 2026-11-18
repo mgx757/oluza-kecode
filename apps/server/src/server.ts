@@ -1,3 +1,4 @@
+import { ensureChatsDir } from "./chats.js";
 import { existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -82,6 +83,12 @@ const MAX_RETRIES = 20;
 
 /** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
 export const SHUTDOWN_GRACE_MS = 2000;
+
+/** مجلد الدردشات المنفصلة (ينتشأ عند الحاجة) */
+function chatsInfo(): { chatsDir?: string } {
+  const dir = ensureChatsDir();
+  return dir ? { chatsDir: dir } : {};
+}
 
 /** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
 function osUsername(): { username?: string } {
@@ -234,7 +241,7 @@ export async function startServer({
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
     // الطرفيات الحيّة ومخرجاتها المحفوظة قبل sync، فالواجهة تعرف بعده أي طرفية عندها انتهت
     terminals.replay((e) => ws.send(JSON.stringify(e)));
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername(), ...chatsInfo() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
@@ -500,6 +507,12 @@ export async function startServer({
           // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها
           const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
+        }
+      case "create-pr":
+        try {
+          return reply({ type: "pr-result", sessionId: s.id, ...(await s.createPr(String(cmd.title ?? ""))) });
+        } catch (err) {
+          return reply({ type: "pr-result", sessionId: s.id, ok: false, message: (err as Error).message });
         }
       case "undo-shell": {
         const id = String(cmd.id ?? "");

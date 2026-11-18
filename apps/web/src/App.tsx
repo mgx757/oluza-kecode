@@ -7,15 +7,16 @@ import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
-import { IconBranch, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { EngineLogo } from "./engineLogos";
+import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
-import { folderName, projectDir } from "./sidebarModel";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, prBlockReason, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { folderName, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
@@ -24,14 +25,14 @@ import { Welcome } from "./Welcome";
 
 // xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
-import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
+import { ChangesPanel, DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, username, models, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -50,6 +51,9 @@ export function App() {
   /** «حفظ ودمج أولاً» من نافذة الحذف */
   const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** نافذة الاستهلاك و«pull request» من القائمة الجانبية (للجلسة المفتوحة) */
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [prOpen, setPrOpen] = useState(false);
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
   const [theme, setTheme] = useTheme();
@@ -113,6 +117,13 @@ export function App() {
       return;
     }
     setLocalError(null);
+    // الدردشة المنفصلة (مجلد الدردشات): بدون نافذة بدء، نفتح الجلسة مباشرة والمحرّك والنموذج يتغيّرون من داخل الدردشة
+    if (server.chatsDir && projectKey(d) === projectKey(server.chatsDir)) {
+      const withModel = !!info?.models;
+      startedAt.current = Date.now();
+      send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: lastModel() } : {}) });
+      return;
+    }
     setCwd(d);
     lsSet("kecode.cwd", d);
     // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
@@ -133,6 +144,12 @@ export function App() {
   }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** «حذف» من قائمة الجلسة في القائمة الجانبية = حذف الجلسة، بعد نافذة تأكيد */
+  /** «دردشة جديدة منفصلة»: جلسة بدون مشروع، في مجلد الدردشات المنفصلة اللي يجهّزه الخادم */
+  const newChat = () => {
+    if (server.chatsDir) startSession(server.chatsDir);
+    else setPicker("new");
+  };
+
   const requestDelete = (s: SessionInfo) => {
     setDeleteCount(undefined);
     setDeleteFor(s);
@@ -154,13 +171,23 @@ export function App() {
         activeId={activeId}
         lost={lost}
         connected={connected}
-        username={username}
         titleOf={titleOf}
         onSelect={setActiveId}
         onNewSession={(dir) => startSession(dir)}
+        onNewChat={newChat}
+        chatsDir={server.chatsDir}
         onPickFolder={() => setPicker("new")}
         onDeleteSession={requestDelete}
         onOpenSettings={() => setSettingsOpen(true)}
+        onPullRequest={() => {
+          server.clearPrResult();
+          setPrOpen(true);
+        }}
+        onUsage={() => {
+          if (!active) return;
+          send({ type: "get-usage", sessionId: active.id });
+          setUsageOpen(true);
+        }}
       />
 
       <main className="main">
@@ -169,7 +196,7 @@ export function App() {
             <span>{error}</span>
             {localError && (
               <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={() => setLocalError(null)}>
-                <IconClose size={16} />
+                <IconClose size={14} />
               </button>
             )}
           </div>
@@ -197,6 +224,7 @@ export function App() {
             usage={server.usage[active.id]}
             onOpenSettings={() => setSettingsOpen(true)}
             models={models}
+            isChat={!!server.chatsDir && projectKey(projectDir(active)) === projectKey(server.chatsDir)}
           />
         ) : (
           <Welcome
@@ -281,6 +309,18 @@ export function App() {
         />
       )}
 
+      {usageOpen && active && <UsageDialog session={active} sessions={list} report={server.usage[active.id]} onClose={() => setUsageOpen(false)} />}
+
+      {prOpen && active && activeWorktree(active) && (
+        <PullRequestDialog
+          session={active}
+          defaultTitle={titleOf(active)}
+          result={server.prResult?.sessionId === active.id ? server.prResult : null}
+          onCreate={(title) => send({ type: "create-pr", sessionId: active.id, title })}
+          onClose={() => setPrOpen(false)}
+        />
+      )}
+
       {settingsOpen && (
         <SettingsDialog
           sessions={list}
@@ -325,6 +365,20 @@ export function App() {
   );
 }
 
+/** اقتراحات البداية في جلسة فاضية: عنوان قصير، وصف، والنص اللي يُرسل */
+const PROJECT_SUGGESTIONS = [
+  { title: "اشرح المشروع", hint: "بنية الملفات والأجزاء الرئيسية", prompt: "اشرح لي بنية هذا المشروع وأهم أجزائه باختصار." },
+  { title: "ابحث عن أخطاء", hint: "مشاكل محتملة في الكود", prompt: "راجع الكود وابحث عن أخطاء أو مشاكل محتملة، ورتّبها حسب الأهمية." },
+  { title: "اكتب اختبارات", hint: "للأجزاء الأهم", prompt: "اقترح اختبارات للأجزاء الأهم في المشروع واكتبها." },
+  { title: "حسّن الأداء", hint: "نقاط البطء الواضحة", prompt: "حلّل المشروع واقترح تحسينات أداء مع شرح كل واحد." },
+];
+const CHAT_SUGGESTIONS = [
+  { title: "خطّط لمشروع", hint: "من الفكرة للخطوات", prompt: "ساعدني أخطّط لمشروع جديد: اسألني عن الفكرة ثم اقترح الخطوات." },
+  { title: "اشرح لي مفهوماً", hint: "بأمثلة بسيطة", prompt: "اشرح لي مفهوماً برمجياً أختاره بعد قليل، بأمثلة بسيطة." },
+  { title: "اكتب سكربت", hint: "لمهمة صغيرة", prompt: "ساعدني أكتب سكربت صغير: اسألني أولاً عن المطلوب." },
+  { title: "راجع فكرتي", hint: "نقاط القوة والضعف", prompt: "أريد أن تراجع فكرة عندي وتقول لي نقاط القوة والضعف." },
+];
+
 export function SessionView(props: {
   session: SessionInfo;
   title: string;
@@ -351,12 +405,15 @@ export function SessionView(props: {
   usage?: UsageReport;
   onOpenSettings: () => void;
   models: ModelChoice[];
+  /** دردشة منفصلة (بدون مشروع): اقتراحات البداية تختلف */
+  isChat?: boolean;
 }) {
   const { session, feed, send } = props;
   const ws = session.workspace;
   const supportsModels = !!ENGINES.find((e) => e.id === session.engine)?.models;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = isBusy(session.status);
+  const status = sessionStatus(session, !!props.lost);
   const unusable = unusableReason(session);
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
@@ -411,9 +468,20 @@ export function SessionView(props: {
   };
   const turns = feed.filter((f) => f.kind === "turn" || f.kind === "shell").length;
 
+  // نتبع آخر المحادثة بس لو المستخدم عندها؛ لو طلع لفوق يقرأ، ما نسحبه، ويظهر زر «لآخر المحادثة»
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const stick = useRef(true);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    stick.current = near;
+    setAtBottom(near);
+  };
   useEffect(() => {
     // أقواس المعقوفة مهمة: كروم الحديث يرجّع Promise من scrollIntoView، وReact يعامل أي قيمة راجعة كدالة تنظيف
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (stick.current || feed[feed.length - 1]?.kind === "user") endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [feed.length]);
 
   // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات
@@ -432,7 +500,7 @@ export function SessionView(props: {
         <div className="topbar-where">
           <nav aria-label="المسار" className="crumbs">
             <span className="crumb-project">
-              <IconFolder size={16} />
+              <IconFolder size={14} />
               <bdi dir="ltr" className="mono">
                 {folderName(ws?.originalDir ?? session.cwd)}
               </bdi>
@@ -443,8 +511,12 @@ export function SessionView(props: {
             <h1>{props.title}</h1>
           </nav>
           <div className="badges">
-            <span className="pill engine">
+            <span className={`pill status ${status.kind}`} role="status" title={status.label}>
               <i aria-hidden="true" />
+              {status.label}
+            </span>
+            <span className="pill engine">
+              <EngineLogo engine={session.engine} size={13} />
               {engineName(session.engine)}
             </span>
             {session.restored && (
@@ -454,7 +526,7 @@ export function SessionView(props: {
             )}
             {ws?.mode === "worktree" && (
               <span className="pill branch" title={ws.originalDir}>
-                <IconBranch size={13} />
+                <IconBranch size={12} />
                 <bdi dir="ltr" className="mono ink">
                   {ws.branch}
                 </bdi>
@@ -487,11 +559,11 @@ export function SessionView(props: {
               title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
               onClick={() => setShowTerminal(!showTerminal)}
             >
-              <IconTerminal size={18} />
+              <IconTerminal size={16} />
             </button>
             {worktree && (
               <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label="لوحة التغييرات" aria-expanded={showChanges} title={showChanges ? "إخفاء لوحة التغييرات" : "إظهار لوحة التغييرات"} onClick={() => setShowChanges(!showChanges)}>
-                <IconPanel size={18} />
+                <IconPanel size={16} />
               </button>
             )}
             {worktree && (
@@ -505,7 +577,7 @@ export function SessionView(props: {
                   setMerging(true);
                 }}
               >
-                <IconMerge size={16} />
+                <IconMerge size={14} />
                 حفظ ودمج
               </button>
             )}
@@ -532,7 +604,7 @@ export function SessionView(props: {
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
           <span>{props.result.message}</span>
           <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={props.onClearResult}>
-            <IconClose size={16} />
+            <IconClose size={14} />
           </button>
         </div>
       )}
@@ -555,11 +627,25 @@ export function SessionView(props: {
 
       <div className="work">
         <section aria-label="المحادثة" className="chat">
-          <div className="chat-scroll">
+          <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
+                  <span className="session-empty-logo">
+                    <EngineLogo engine={session.engine} size={30} />
+                  </span>
                   <strong>من أين نبدأ الآن؟</strong>
+                  <p>{props.isChat ? "اسألني أي شي، أو ابدأ بفكرة." : `جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك أو جرّب أحد الاقتراحات.`}</p>
+                  {!unusable && !props.lost && !workspaceOp && !offline && (
+                    <div className="suggest" role="group" aria-label="اقتراحات للبدء">
+                      {(props.isChat ? CHAT_SUGGESTIONS : PROJECT_SUGGESTIONS).map((s) => (
+                        <button key={s.title} type="button" className="suggest-chip" onClick={() => void props.sendPrompt(session.id, s.prompt, [])}>
+                          <strong>{s.title}</strong>
+                          <span>{s.hint}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
               <ActionLock.Provider value={lock}>
@@ -570,6 +656,11 @@ export function SessionView(props: {
           </div>
 
           <footer className="composer">
+            {!atBottom && (
+              <button type="button" className="to-bottom" aria-label="الانتقال لآخر المحادثة" title="لآخر المحادثة" onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })}>
+                <IconChevron size={16} />
+              </button>
+            )}
             {pending.length > 1 && (
               <div className="bulk">
                 <span>

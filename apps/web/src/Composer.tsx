@@ -445,11 +445,11 @@ export function Composer(props: {
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (
           <button type="button" className="round-btn stop" title={props.offline ? "غير متصل" : "إيقاف"} aria-label="إيقاف" disabled={props.offline} onClick={props.onStop}>
-            <IconStop size={16} />
+            <IconStop size={14} />
           </button>
         ) : (
           <button type="button" className="round-btn send" title={props.offline ? "غير متصل" : "إرسال"} aria-label="إرسال" disabled={!canSend} onClick={() => void submit()}>
-            <IconSend size={20} />
+            <IconSend size={18} />
           </button>
         )}
       </div>
