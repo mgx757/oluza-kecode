@@ -16,6 +16,7 @@ import { clip, getLogger, scope } from "./log.js";
 import { BrainError, brainPreview, readDocs, saveDocs } from "./brain.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
+import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TaskError, TaskRunner, approveTask, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, transition, writeConcurrency } from "./tasks.js";
@@ -139,6 +140,7 @@ export async function startServer({
   const addSession = (s: Session) => {
     sessions.set(s.id, s);
     s.onRelease(() => terminals.closeSession(s.id));
+    projectsSvc.notify();
   };
   let connSeq = 0;
   const clients = new Set<WebSocket>();
@@ -147,6 +149,11 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
   };
+  /** سجل المشاريع: يتحدّث من أحداث الجلسات والمهام الموجودة أصلاً */
+  const projectsSvc = new ProjectsService({
+    sessionDirs: () => [...sessions.values()].map((x) => x.info().workspace.originalDir),
+    broadcast,
+  });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
@@ -205,7 +212,10 @@ export async function startServer({
   /** المهام تشغّل جلسات بنفس مسار start-session، في نسخة مستقلة دائماً، والعقل ينحقن من Session نفسها */
   const taskRunner = new TaskRunner({
     concurrency: readConcurrency,
-    changed: (dir) => broadcast(tasksEvent(dir)),
+    changed: (dir) => {
+      broadcast(tasksEvent(dir));
+      projectsSvc.notify();
+    },
     start: async (dir, task, onEnd) => {
       const s = await openSession({ cwd: dir, engine: task.engine, isolation: "worktree", approvalMode: task.approvalMode, task: { id: task.id, title: task.title } });
       s.onRunEnd(onEnd);
@@ -264,6 +274,8 @@ export async function startServer({
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "projects", projects: projectsSvc.entries() } satisfies ServerEvent));
+    projectsSvc.notify();
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -451,7 +463,27 @@ export async function startServer({
       }
       if (cmd.type === "tasks-get") return reply(tasksEvent(dir));
       // run/dequeue تبث بنفسها عبر المشغّل؛ الباقي نبثه هنا
+      projectsSvc.notify();
       return broadcast(tasksEvent(dir));
+    }
+
+    if (cmd.type === "projects-get") {
+      reply({ type: "projects", projects: projectsSvc.entries() });
+      return void projectsSvc.notify();
+    }
+    if (cmd.type === "project-add") {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "projects", projects: projectsSvc.entries(), error: `المجلد غير موجود: ${dir}` });
+      projectsSvc.add(dir);
+      return;
+    }
+    if (cmd.type === "project-remove") {
+      projectsSvc.remove(String(cmd.path ?? ""));
+      return;
+    }
+    if (cmd.type === "projects-refresh") {
+      await projectsSvc.refresh(cmd.path ? String(cmd.path) : undefined, cmd.fetch === true && !cmd.path);
+      return;
     }
     return handleSession(cmd, reply);
   }
