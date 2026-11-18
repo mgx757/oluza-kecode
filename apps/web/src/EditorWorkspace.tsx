@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { FsRoot, ProjectEntry, SessionInfo } from "@kecode/shared";
+import { EditorPane } from "./EditorPane";
 import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
 import { LAYOUT_KEY, LIMITS, loadSizes, parseRootKey, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
@@ -146,16 +147,18 @@ function pickRoot(stored: FsRoot | null, p: EditorWorkspaceProps, worktrees: Ses
  * «المحرر» في مساحة العمل (RTL): المستكشف في بداية السطر، والمحرر في الوسط، ولوحة الوكلاء في النهاية،
  * ولوحة سفلية قابلة للطي. الأحجام تتغيّر بالسحب وتنحفظ.
  */
-export function EditorWorkspace(props: EditorWorkspaceProps & { editor?: (root: FsRoot, readOnly: boolean) => ReactNode }) {
+export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [sizes, setSizes] = useState<PanelSizes>(() => loadSizes(lsGet(LAYOUT_KEY)));
   const worktrees = useMemo(() => props.sessions.filter(activeWorktree), [props.sessions]);
   const [stored, setStored] = useState<FsRoot | null>(() => parseRootKey(lsGet(ROOT_KEY)));
   const root = pickRoot(stored, props, worktrees);
   const readOnly = rootReadOnly(root, props.sessions);
   /** الملف المختار في المستكشف (يرجع فاضي مع كل جذر جديد) */
-  const [selected, setSelected] = useState<{ root: string; path: string } | null>(null);
+  const [selected, setSelected] = useState<{ root: string; path: string; n: number } | null>(null);
   const rk = root ? rootKey(root) : "";
   const selectedPath = selected?.root === rk ? selected.path : null;
+  /** عدد الملفات غير المحفوظة في المحرر (تأكيد قبل تبديل الجذر) */
+  const dirty = useRef(0);
 
   // الأحجام تنحفظ بعد ما يهدأ السحب
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -167,6 +170,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps & { editor?: (root: 
 
   const set = (patch: Partial<PanelSizes>) => setSizes((s) => ({ ...s, ...patch }));
   const chooseRoot = (r: FsRoot) => {
+    if (dirty.current && !window.confirm(`فيه ${dirty.current === 1 ? "ملف ما انحفظ" : `${dirty.current} ملفات ما انحفظت`}. تبدّل مساحة العمل وتتخلى عن التعديلات؟`)) return;
     setStored(r);
     lsSet(ROOT_KEY, rootKey(r));
   };
@@ -178,7 +182,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps & { editor?: (root: 
           <RootPicker value={root} projects={props.projects} worktrees={worktrees} titleOf={props.titleOf} onChange={chooseRoot} />
         </div>
         {root ? (
-          <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected({ root: rk, path })} />
+          <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected((s) => ({ root: rk, path, n: (s?.n ?? 0) + 1 }))} />
         ) : (
           <p className="muted ed-pad">{props.projects.length ? "اختر مشروعاً أو جلسة." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
         )}
@@ -186,7 +190,13 @@ export function EditorWorkspace(props: EditorWorkspaceProps & { editor?: (root: 
       <Splitter value={sizes.explorer} side="start" limits={LIMITS.explorer} label="تغيير عرض المستكشف" onChange={(explorer) => set({ explorer })} />
 
       <section className="ed-center" aria-label="المحرر">
-        <div className="ed-editor">{root ? props.editor?.(root, readOnly) ?? <div className="ed-empty muted">افتح ملفاً من المستكشف.</div> : <div className="ed-empty muted">ما فيه مساحة عمل مختارة.</div>}</div>
+        <div className="ed-editor">
+          {root ? (
+            <EditorPane key={rk} root={root} readOnly={readOnly} openPath={selectedPath} openSeq={selected?.n ?? 0} onDirtyCount={(n) => (dirty.current = n)} />
+          ) : (
+            <div className="ed-empty muted">ما فيه مساحة عمل مختارة.</div>
+          )}
+        </div>
         {sizes.bottomOpen && (
           <div className="ed-bottom" style={{ blockSize: sizes.bottom }}>
             <BottomSplitter value={sizes.bottom} onChange={(bottom) => set({ bottom })} />

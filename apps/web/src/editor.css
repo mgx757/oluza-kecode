@@ -43,6 +43,30 @@ body.ed-resizing { cursor: col-resize; user-select: none; }
 .ed-mark.mark-untracked { color: var(--git-untracked); }
 .ed-dir-dot { flex: none; inline-size: 6px; block-size: 6px; margin-inline: 4px; border-radius: 50%; background: var(--git-modified); }
 
+/* المحرر والتبويبات */
+.ed-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ed-tabs { display: flex; overflow-x: auto; background: var(--bg-0); border-bottom: 1px solid var(--border-subtle); flex: none; }
+.ed-tab { display: flex; align-items: center; flex: none; max-inline-size: 220px; border-inline-end: 1px solid var(--border-subtle); color: var(--text-2); }
+.ed-tab.on { background: var(--bg-1); color: var(--text-1); box-shadow: inset 0 -2px 0 var(--accent); }
+.ed-tab-name { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px var(--space-1) 6px var(--space-3); border: 0; background: none; color: inherit; font: inherit; font-family: var(--font-mono); font-size: var(--fs-12); cursor: pointer; }
+.ed-tab-name bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-tab-close { margin-inline-end: 4px; }
+.ed-dirty { flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--text-1); }
+.ed-banner { display: flex; align-items: center; gap: var(--space-2); padding: 6px var(--space-3); font-size: var(--fs-13); flex: none; border-bottom: 1px solid var(--border-subtle); }
+.ed-banner .push { margin-inline-start: auto; }
+.ed-banner.ro { background: var(--warning-bg); color: var(--warning); }
+.ed-banner.conflict { background: var(--danger-bg); color: var(--text-1); }
+.ed-banner.conflict > svg, .ed-banner.error { color: var(--danger); }
+.ed-banner.error { background: var(--danger-bg); }
+.ed-path { padding: 2px var(--space-3); flex: none; text-align: start; font-family: var(--font-mono); }
+.ed-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ed-cm-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ed-cm-wrap[hidden] { display: none; }
+/* المحرر LTR داخل صفحة RTL: الكود يُقرأ من اليسار، والأرقام في يساره */
+.ed-cm { flex: 1; min-height: 0; direction: ltr; text-align: left; }
+.ed-cm .cm-editor { height: 100%; }
+.ed-cm .cm-editor.cm-focused { outline: none; }
+
 @media (max-width: 900px) {
   .ed-agents, .ed-ws > .ed-split:last-of-type { display: none; }
 }
