@@ -87,10 +87,10 @@ describe("المهام عبر WebSocket", () => {
     await waitFor(() => c.of("tasks").at(-1)?.tasks[0].status === "review", "بانتظار المراجعة");
     const r = await c.ask({ type: "task-approve", path: repo, taskId: id }, "tasks");
     expect(r.tasks[0].status).toBe("done");
-    expect(readActivity().filter((e) => e.type === "task-status").map((e) => e.type === "task-status" && e.to)).toEqual(["new", "running", "review", "done"]);
+    expect(readActivity().filter((e) => e.type === "task-status").map((e) => e.type === "task-status" && e.to)).toEqual(["new", "queued", "running", "review", "done"]);
   });
 
-  it("إيقاف جلسة المهمة → فشلت؛ وأمر مرفوض يرجع السبب للطالب", async () => {
+  it("إيقاف جلسة المهمة → توقفت؛ وأمر مرفوض يرجع السبب للطالب", async () => {
     const c = await boot();
     const saved = await c.ask({ type: "task-save", path: repo, task: { listId: "default", title: "T", description: "", engine: "claude-code", approvalMode: "manual" } }, "tasks");
     const id = saved.tasks[0].id;
@@ -104,7 +104,7 @@ describe("المهام عبر WebSocket", () => {
     c.send({ type: "interrupt", sessionId: s.id });
     await new Promise((r) => setTimeout(r, 50));
     a.host.onTurnDone({ usage: {}, isError: false });
-    await waitFor(() => c.of("tasks").at(-1)?.tasks[0].status === "failed", "فشلت");
+    await waitFor(() => c.of("tasks").at(-1)?.tasks[0].status === "stopped", "توقفت");
   });
 
   it("مجلد مو git: المهمة تفشل بالسبب", async () => {

@@ -1,27 +1,39 @@
-import { ENGINES, TASK_QUEUED_LABEL, TASK_STATUS_LABEL, type Task, type TaskEngine, type TaskStatus } from "@kecode/shared";
+import { ENGINES, TASK_STATUSES, TASK_STATUS_LABEL, blockedReason, canEditTask, canRetryTask, findDependencyCycle, planTaskRun, type Task, type TaskEngine, type TaskRun, type TaskStatus } from "@kecode/shared";
 
-/** فلتر الحالة: حالة من الخمس، أو «في الانتظار»، أو الكل */
-export type StatusFilter = TaskStatus | "queued" | "all";
+export type StatusFilter = TaskStatus | "all";
 export type EngineFilter = TaskEngine | "all";
 
 export interface TaskFilter {
+  /** معرّف القائمة أو الكل */
+  list: string;
   status: StatusFilter;
   engine: EngineFilter;
   query: string;
 }
 
-export const EMPTY_FILTER: TaskFilter = { status: "all", engine: "all", query: "" };
+export const EMPTY_FILTER: TaskFilter = { list: "all", status: "all", engine: "all", query: "" };
 
-/** نص الحالة كما يظهر: الجديدة اللي في الطابور «في الانتظار» */
-export const taskStatusLabel = (t: Pick<Task, "status" | "queued">) => (t.status === "new" && t.queued ? TASK_QUEUED_LABEL : TASK_STATUS_LABEL[t.status]);
+export const taskStatusLabel = (t: Pick<Task, "status">) => TASK_STATUS_LABEL[t.status];
+
+export type Tone = "neutral" | "accent" | "warning" | "success" | "danger";
 
 /** لون شارة الحالة */
-export function taskTone(t: Pick<Task, "status" | "queued">): "neutral" | "accent" | "warning" | "success" | "danger" {
-  if (t.status === "new") return t.queued ? "warning" : "neutral";
-  if (t.status === "running") return "accent";
-  if (t.status === "review") return "warning";
-  if (t.status === "done") return "success";
-  return "danger";
+export function taskTone(t: Pick<Task, "status">): Tone {
+  switch (t.status) {
+    case "new":
+      return "neutral";
+    case "queued":
+    case "blocked":
+    case "review":
+      return "warning";
+    case "running":
+      return "accent";
+    case "done":
+      return "success";
+    case "failed":
+    case "stopped":
+      return "danger";
+  }
 }
 
 export const engineLabel = (e: TaskEngine) => ENGINES.find((x) => x.id === e)?.label ?? e;
@@ -36,7 +48,8 @@ const norm = (s: string) =>
     .replace(/ة/g, "ه");
 
 export function matchesTask(t: Task, f: TaskFilter): boolean {
-  if (f.status === "queued" ? !(t.status === "new" && t.queued) : f.status !== "all" && t.status !== f.status) return false;
+  if (f.list !== "all" && t.listId !== f.list) return false;
+  if (f.status !== "all" && t.status !== f.status) return false;
   if (f.engine !== "all" && t.engine !== f.engine) return false;
   const q = norm(f.query.trim());
   if (!q) return true;
@@ -45,28 +58,68 @@ export function matchesTask(t: Task, f: TaskFilter): boolean {
 
 export const filterTasks = (tasks: Task[], f: TaskFilter) => tasks.filter((t) => matchesTask(t, f));
 
-/** عدد كل حالة في القائمة (للعدّادات فوق) */
+/** عدد كل حالة (للفلتر) */
 export function statusCounts(tasks: Task[]): Record<StatusFilter, number> {
-  const c: Record<StatusFilter, number> = { all: tasks.length, new: 0, queued: 0, running: 0, review: 0, done: 0, failed: 0 };
-  for (const t of tasks) {
-    if (t.status === "new" && t.queued) c.queued++;
-    else c[t.status]++;
-  }
+  const c = Object.fromEntries([["all", tasks.length], ...TASK_STATUSES.map((s) => [s, 0])]) as Record<StatusFilter, number>;
+  for (const t of tasks) c[t.status]++;
   return c;
 }
 
-/** المهام الجديدة اللي «تشغيل القائمة» بيشغّلها */
-export const runnable = (tasks: Task[], listId: string) => tasks.filter((t) => t.listId === listId && t.status === "new" && !t.queued);
+/** المهام الجديدة اللي «تشغيل القائمة» يشغّلها (قائمة محددة أو الكل) */
+export const runnable = (tasks: Task[], listId: string) => tasks.filter((t) => (listId === "all" || t.listId === listId) && t.status === "new");
 
 /** الإجراءات المتاحة لمهمة حسب حالتها */
-export function taskActions(t: Pick<Task, "status" | "queued" | "sessionId">) {
+export function taskActions(t: Pick<Task, "status" | "sessionId">) {
   return {
-    run: t.status === "new" && !t.queued,
-    dequeue: t.status === "new" && !!t.queued,
+    run: t.status === "new",
+    dequeue: t.status === "queued" || t.status === "blocked",
     approve: t.status === "review",
-    reset: t.status === "failed",
-    edit: t.status !== "running" && !t.queued,
+    retry: canRetryTask(t),
+    reset: canRetryTask(t),
+    edit: canEditTask(t),
     remove: t.status !== "running",
     session: !!t.sessionId,
   };
+}
+
+export const RUN_RESULT_LABEL: Record<NonNullable<TaskRun["result"]> | "running", string> = {
+  running: "قيد التنفيذ",
+  review: "بانتظار المراجعة",
+  done: "اعتُمدت",
+  failed: "فشلت",
+  stopped: "توقفت",
+};
+
+export function runTone(r: TaskRun): Tone {
+  if (!r.result) return "accent";
+  if (r.result === "done") return "success";
+  if (r.result === "review") return "warning";
+  return "danger";
+}
+
+export const lastRun = (t: Pick<Task, "runs">): TaskRun | undefined => t.runs?.at(-1);
+
+/** وقت نسبي قصير بالعربي */
+export function ago(at: number, now = Date.now()): string {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 60) return "الحين";
+  const m = Math.round(s / 60);
+  if (m < 60) return `قبل ${m} د`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `قبل ${h} س`;
+  return `قبل ${Math.round(h / 24)} يوم`;
+}
+
+/** سبب الانتظار (للمهام بانتظار مهمة أخرى) */
+export const waitingReason = (t: Task, tasks: Task[]) => (t.status === "blocked" ? blockedReason(t, tasks) : null);
+
+/** المهام اللي يمدي هذي المهمة تعتمد عليها: غيرها في نفس المشروع وما تصنع حلقة */
+export function dependencyOptions(tasks: Task[], taskId: string | null): Task[] {
+  return tasks.filter((x) => x.id !== taskId && (!taskId || !findDependencyCycle(tasks, taskId, [x.id])));
+}
+
+/** معاينة «تشغيل القائمة»: الأماكن الفاضية = السقف − الشغّال − الطابور (على مستوى الخادم) */
+export function runPreview(tasks: Task[], ids: string[], s: { concurrency: number; active?: number; queued?: number }) {
+  const free = s.concurrency - (s.active ?? tasks.filter((t) => t.status === "running").length) - (s.queued ?? tasks.filter((t) => t.status === "queued").length);
+  return planTaskRun(tasks, ids, free);
 }

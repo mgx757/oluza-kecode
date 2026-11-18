@@ -20,7 +20,7 @@ import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readClonePar
 import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
-import { TaskError, TaskRunner, approveTask, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, transition, writeConcurrency } from "./tasks.js";
+import { TaskError, TaskRunner, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
@@ -215,7 +215,7 @@ export async function startServer({
   /** مهام مشروع كما تراها الواجهة */
   const tasksEvent = (dir: string): Extract<ServerEvent, { type: "tasks" }> => {
     const board = readBoard(dir);
-    return { type: "tasks", path: dir, lists: board.lists, tasks: board.tasks, concurrency: readConcurrency() };
+    return { type: "tasks", path: dir, lists: board.lists, tasks: board.tasks, concurrency: readConcurrency(), active: taskRunner.runningCount, queued: taskRunner.queued.length };
   };
   /** المهام تشغّل جلسات بنفس مسار start-session، في نسخة مستقلة دائماً، والعقل ينحقن من Session نفسها */
   const taskRunner = new TaskRunner({
@@ -513,10 +513,11 @@ export async function startServer({
       cmd.type === "task-list-save" ||
       cmd.type === "task-list-delete" ||
       cmd.type === "task-run" ||
-      cmd.type === "task-run-list" ||
+      cmd.type === "task-run-many" ||
       cmd.type === "task-dequeue" ||
       cmd.type === "task-approve" ||
       cmd.type === "task-reset" ||
+      cmd.type === "task-retry" ||
       cmd.type === "tasks-set-concurrency"
     ) {
       const dir = path.resolve(String(cmd.path ?? ""));
@@ -605,9 +606,10 @@ export async function startServer({
         taskRunner.enqueue(dir, [t.id]);
         return;
       }
-      case "task-run-list": {
-        const ids = readBoard(dir).tasks.filter((t) => t.listId === cmd.listId && t.status === "new" && !t.queued).map((t) => t.id);
-        if (!ids.length) throw new TaskError("ما فيه مهام جديدة في هذي القائمة.");
+      case "task-run-many": {
+        const want = new Set(Array.isArray(cmd.taskIds) ? cmd.taskIds.filter((x): x is string => typeof x === "string") : []);
+        const ids = readBoard(dir).tasks.filter((t) => want.has(t.id) && t.status === "new").map((t) => t.id);
+        if (!ids.length) throw new TaskError("ما فيه مهام جديدة للتشغيل.");
         taskRunner.enqueue(dir, ids);
         return;
       }
@@ -615,9 +617,11 @@ export async function startServer({
         taskRunner.dequeue(dir, String(cmd.taskId));
         return;
       case "task-approve":
-        return void approveTask(dir, String(cmd.taskId));
+        return void taskRunner.approve(dir, String(cmd.taskId));
       case "task-reset":
         return void resetTask(dir, String(cmd.taskId));
+      case "task-retry":
+        return void taskRunner.retry(dir, String(cmd.taskId));
       case "tasks-set-concurrency":
         writeConcurrency(cmd.value);
         // سقف أعلى: يبدأ اللي في الانتظار
@@ -758,7 +762,12 @@ export async function startServer({
           // «حفظ ودمج» في المراجعة = اعتماد مهمة الجلسة (بانتظار المراجعة → مكتملة)
           if (r.ok && s.task) {
             const dir = s.info().workspace.originalDir;
-            if (transition(dir, s.task.id, "done", { sessionId: s.id })) broadcast(tasksEvent(dir));
+            // يفك انتظار المهام المعتمدة عليها (approve يبث بنفسه)
+            try {
+              taskRunner.approve(dir, s.task.id, s.id);
+            } catch (err) {
+              if (!(err instanceof TaskError)) throw err;
+            }
           }
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
         } catch (err) {

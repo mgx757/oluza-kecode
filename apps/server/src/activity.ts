@@ -16,6 +16,12 @@ export const activityFile = () => path.join(userDataDir(), "activity.jsonl");
 export type ActivityEvent =
   | { type: "brain-changed"; scope: "global" | "project"; project?: string; added: string[]; removed: string[]; changed: string[] }
   | { type: "task-status"; project: string; taskId: string; title: string; from: string | null; to: string; sessionId?: string; reason?: string }
+  /** مهمة تنتظر اعتماديات (لما تدخل الانتظار، أو لما تفشل/تتوقف اعتمادية وهي تنتظرها: reason) */
+  | { type: "task-blocked"; project: string; taskId: string; title: string; waitingOn: { id: string; title: string; status: string }[]; reason?: string }
+  /** اكتملت كل اعتماديات مهمة منتظرة فدخلت الطابور؛ by = المهمة اللي اعتمادها فك الانتظار */
+  | { type: "task-unblocked"; project: string; taskId: string; title: string; by?: string }
+  /** «إعادة المحاولة» لمهمة فاشلة أو متوقفة؛ attempt = رقم التشغيل الجاي */
+  | { type: "task-retry"; project: string; taskId: string; title: string; from: string; attempt: number }
   /** استيراد مستودع من GitHub (نسخ بـ gh): المستودع والمجلد والنتيجة */
   | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */

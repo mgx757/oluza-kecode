@@ -5,7 +5,6 @@ import {
   TASK_ENGINES,
   TASK_MAX_TEXT,
   TASK_MAX_TITLE,
-  TASK_QUEUED_LABEL,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
   type ApprovalMode,
@@ -266,9 +265,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
                 {TASK_STATUS_LABEL[s]} ({counts[s]})
               </option>
             ))}
-            <option value="queued">
-              {TASK_QUEUED_LABEL} ({counts.queued})
-            </option>
+
           </select>
         </label>
         <label className="field compact">
@@ -315,7 +312,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
               <header className="task-list-head">
                 <h2 dir="auto">{l.name}</h2>
                 <span className="muted">{all.length} مهمة</span>
-                <button type="button" className="btn small primary push" disabled={!connected || !ready} title={ready ? `يشغّل ${ready} مهمة جديدة؛ الزائد عن السقف ينتظر` : "ما فيه مهام جديدة"} onClick={() => cmd({ type: "task-run-list", path, listId: l.id })}>
+                <button type="button" className="btn small primary push" disabled={!connected || !ready} title={ready ? `يشغّل ${ready} مهمة جديدة؛ الزائد عن السقف ينتظر` : "ما فيه مهام جديدة"} onClick={() => cmd({ type: "task-run-many", path, taskIds: runnable(state.tasks, l.id).map((t) => t.id) })}>
                   تشغيل القائمة{ready ? ` (${ready})` : ""}
                 </button>
                 <button type="button" className="btn small" disabled={!connected} onClick={() => setDialog({ task: null, listId: l.id })}>

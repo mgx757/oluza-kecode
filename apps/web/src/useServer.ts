@@ -356,7 +356,7 @@ export function useServer() {
           setProjects(event.projects);
           return setProjectsError(event.error ?? null);
         }
-        if (event.type === "tasks") return setTasks((t) => ({ ...t, [projectKey(event.path)]: { lists: event.lists, tasks: event.tasks, concurrency: event.concurrency, error: event.error, at: Date.now() } }));
+        if (event.type === "tasks") return setTasks((t) => ({ ...t, [projectKey(event.path)]: { lists: event.lists, tasks: event.tasks, concurrency: event.concurrency, active: event.active, queued: event.queued, error: event.error, at: Date.now() } }));
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));

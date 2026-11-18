@@ -5,17 +5,26 @@ import {
   APPROVAL_MODES,
   TASK_CONCURRENCY,
   TASK_ENGINES,
+  TASK_MAX_DEPS,
   TASK_MAX_LISTS,
+  TASK_MAX_RUNS,
   TASK_MAX_TASKS,
   TASK_MAX_TEXT,
   TASK_MAX_TITLE,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
+  canEditTask,
+  canRetryTask,
   canTransition,
+  findDependencyCycle,
+  isPendingTask,
+  unmetDeps,
   type ApprovalMode,
   type Task,
   type TaskEngine,
+  type TaskFailedCommand,
   type TaskList,
+  type TaskRun,
   type TaskStatus,
 } from "@kecode/shared";
 import { appendActivity } from "./activity.js";
@@ -28,7 +37,10 @@ import { scope } from "./log.js";
  * المهام: لكل مشروع ملف في مجلد البيانات (نفس مفتاح عقل المشروع):
  *   <مجلد البيانات>/tasks/<مفتاح المشروع>.json   القوائم والمهام، ومسار المشروع (لاستئناف الطابور بعد إعادة التشغيل)
  *   <مجلد البيانات>/tasks/settings.json          سقف المهام المتزامنة
- * كل تغيّر حالة ينكتب في سجل النشاط.
+ * كل تغيّر حالة ينكتب في سجل النشاط، ومعه انتظار الاعتماديات وفكّه وإعادة المحاولة.
+ *
+ * نسخة الملف 2: ثماني حالات (بدل علامة queued على الجديدة)، والاعتماديات، وسجل التشغيلات.
+ * ملف النسخة 1 يتحوّل عند أول قراءة وينكتب بالنسخة الجديدة.
  */
 
 const log = scope("tasks");
@@ -38,6 +50,8 @@ export class TaskError extends Error {}
 export const tasksDir = () => path.join(userDataDir(), "tasks");
 const projectFile = (dir: string) => path.join(tasksDir(), `${projectKey(dir)}.json`);
 const settingsFile = () => path.join(tasksDir(), "settings.json");
+
+export const BOARD_VERSION = 2;
 
 export interface TaskBoard {
   /** آخر مسار معروف للمشروع */
@@ -49,40 +63,96 @@ export interface TaskBoard {
 const DEFAULT_LIST_NAME = "المهام";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+const isEngine = (v: unknown): v is TaskEngine => (TASK_ENGINES as readonly unknown[]).includes(v);
 
-function cleanTask(t: unknown): Task | null {
-  const x = t as Partial<Task> | null;
+function cleanCommand(v: unknown): TaskFailedCommand | undefined {
+  const c = v as Partial<TaskFailedCommand> | null;
+  if (!c || typeof c !== "object" || typeof c.command !== "string") return undefined;
+  return { command: c.command, exitCode: typeof c.exitCode === "number" ? c.exitCode : null, ...(typeof c.output === "string" ? { output: c.output } : {}) };
+}
+
+function cleanRun(v: unknown): TaskRun | null {
+  const r = v as Partial<TaskRun> | null;
+  if (!r || typeof r !== "object" || typeof r.sessionId !== "string") return null;
+  const fc = cleanCommand(r.failedCommand);
+  return {
+    sessionId: r.sessionId,
+    engine: isEngine(r.engine) ? r.engine : "claude-code",
+    startedAt: typeof r.startedAt === "number" ? r.startedAt : 0,
+    ...(typeof r.endedAt === "number" ? { endedAt: r.endedAt } : {}),
+    ...(r.result === "review" || r.result === "done" || r.result === "failed" || r.result === "stopped" ? { result: r.result } : {}),
+    ...(typeof r.error === "string" ? { error: r.error } : {}),
+    ...(fc ? { failedCommand: fc } : {}),
+  };
+}
+
+/** سبب «أُوقفت» في النسخة 1 (التوقف كان ينحفظ «فشلت» بهذا السبب) */
+const V1_STOPPED = /^(أُوقفت|أوقف المستخدم|انحذفت جلسة المهمة)/;
+
+/**
+ * يحوّل مهمة من الملف (النسخة 1 أو 2) للشكل الحالي:
+ *   جديدة + queued → في الطابور؛ فشلت بسبب إيقاف → توقفت؛ حالة مجهولة → جديدة؛
+ *   آخر جلسة بدون سجل تشغيلات → تشغيل واحد بنتيجة الحالة.
+ */
+export function migrateTask(t: unknown): Task | null {
+  const x = t as (Partial<Task> & { queued?: unknown }) | null;
   if (!x || typeof x !== "object" || typeof x.id !== "string" || typeof x.listId !== "string" || typeof x.title !== "string") return null;
+  let status: TaskStatus = (TASK_STATUSES as readonly unknown[]).includes(x.status) ? (x.status as TaskStatus) : "new";
+  if (status === "new" && x.queued === true) status = "queued";
+  if (status === "failed" && typeof x.error === "string" && V1_STOPPED.test(x.error)) status = "stopped";
+  const engine = isEngine(x.engine) ? x.engine : "claude-code";
+  const updatedAt = typeof x.updatedAt === "number" ? x.updatedAt : Date.now();
+  const deps = Array.isArray(x.dependsOn) ? [...new Set(x.dependsOn.filter((d): d is string => typeof d === "string" && d !== x.id))] : [];
+  let runs = Array.isArray(x.runs) ? x.runs.map(cleanRun).filter((r): r is TaskRun => !!r) : [];
+  if (!runs.length && typeof x.sessionId === "string") {
+    const result = status === "review" || status === "done" || status === "failed" || status === "stopped" ? status : undefined;
+    runs = [{ sessionId: x.sessionId, engine, startedAt: updatedAt, ...(result ? { result, endedAt: updatedAt } : {}), ...(result && typeof x.error === "string" ? { error: x.error } : {}) }];
+  }
+  const fc = cleanCommand(x.failedCommand);
   return {
     id: x.id,
     listId: x.listId,
     title: x.title,
     description: str(x.description),
     ...(x.acceptance ? { acceptance: str(x.acceptance) } : {}),
-    engine: (TASK_ENGINES as readonly string[]).includes(x.engine as string) ? (x.engine as TaskEngine) : "claude-code",
+    engine,
     approvalMode: x.approvalMode === "manual" ? "manual" : "protected",
-    status: (TASK_STATUSES as readonly string[]).includes(x.status as string) ? (x.status as TaskStatus) : "new",
-    ...(x.queued && x.status === "new" ? { queued: true } : {}),
+    status,
+    ...(deps.length ? { dependsOn: deps } : {}),
     ...(typeof x.sessionId === "string" ? { sessionId: x.sessionId } : {}),
-    ...(typeof x.error === "string" ? { error: x.error } : {}),
+    ...(typeof x.error === "string" && (status === "failed" || status === "stopped") ? { error: x.error } : {}),
+    ...(fc && (status === "failed" || status === "stopped") ? { failedCommand: fc } : {}),
+    ...(runs.length ? { runs: runs.slice(-TASK_MAX_RUNS) } : {}),
     createdAt: typeof x.createdAt === "number" ? x.createdAt : Date.now(),
-    updatedAt: typeof x.updatedAt === "number" ? x.updatedAt : Date.now(),
+    updatedAt,
   };
 }
 
 function parseBoard(raw: unknown, dir: string): TaskBoard {
   const r = raw as { lists?: unknown; tasks?: unknown } | null;
   const lists = (Array.isArray(r?.lists) ? r.lists : []).filter((l): l is TaskList => !!l && typeof l.id === "string" && typeof l.name === "string").map((l) => ({ id: l.id, name: l.name, createdAt: typeof l.createdAt === "number" ? l.createdAt : 0 }));
-  const tasks = (Array.isArray(r?.tasks) ? r.tasks : []).map(cleanTask).filter((t): t is Task => !!t);
+  const tasks = (Array.isArray(r?.tasks) ? r.tasks : []).map(migrateTask).filter((t): t is Task => !!t);
+  // اعتمادية على مهمة ما عادت موجودة تنشال
+  const ids = new Set(tasks.map((t) => t.id));
+  for (const t of tasks) {
+    if (!t.dependsOn) continue;
+    t.dependsOn = t.dependsOn.filter((d) => ids.has(d));
+    if (!t.dependsOn.length) delete t.dependsOn;
+  }
   return { dir, lists, tasks };
 }
 
-/** مهام المشروع؛ بدون ملف = قائمة افتراضية فاضية. الملف التالف ينحفظ جنبه (.corrupt) وما نمسحه */
+/** مهام المشروع؛ بدون ملف = قائمة افتراضية فاضية. الملف التالف ينحفظ جنبه (.corrupt) وما نمسحه. ملف نسخة قديمة يتحوّل وينكتب */
 export function readBoard(dir: string): TaskBoard {
   const file = projectFile(dir);
   let board: TaskBoard;
   try {
-    board = parseBoard(JSON.parse(readFileSync(file, "utf8")), dir);
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { v?: unknown };
+    board = parseBoard(raw, dir);
+    if (raw?.v !== BOARD_VERSION) {
+      log.info("تحويل ملف المهام للنسخة الجديدة", { data: { from: typeof raw?.v === "number" ? raw.v : 1, to: BOARD_VERSION, tasks: board.tasks.length } });
+      writeBoard(board);
+    }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
       log.warn("ملف المهام تالف؛ حفظته جنبه وبدأت من جديد", { data: { reason: (err as Error).message } });
@@ -100,7 +170,7 @@ export function readBoard(dir: string): TaskBoard {
 
 function writeBoard(board: TaskBoard) {
   mkdirSync(tasksDir(), { recursive: true });
-  atomicWriteFileSync(projectFile(board.dir), JSON.stringify({ v: 1, dir: path.resolve(board.dir), lists: board.lists, tasks: board.tasks }, null, 2));
+  atomicWriteFileSync(projectFile(board.dir), JSON.stringify({ v: BOARD_VERSION, dir: path.resolve(board.dir), lists: board.lists, tasks: board.tasks }, null, 2));
 }
 
 /** كل ملفات المهام (لاستئناف الطابور وتنظيف «قيد التنفيذ» بعد إعادة التشغيل) */
@@ -116,7 +186,8 @@ export function allBoards(): TaskBoard[] {
     if (!/^[0-9a-f]{32}\.json$/.test(n)) continue;
     try {
       const raw = JSON.parse(readFileSync(path.join(tasksDir(), n), "utf8")) as { dir?: unknown };
-      if (typeof raw.dir === "string" && raw.dir) out.push(parseBoard(raw, raw.dir));
+      // readBoard يحوّل النسخة القديمة ويكتبها
+      if (typeof raw.dir === "string" && raw.dir) out.push(readBoard(raw.dir));
     } catch {
       /* التالف ينعالج لما ينفتح مشروعه */
     }
@@ -136,31 +207,80 @@ function checkText(v: unknown, label: string, max: number): string {
 export interface TaskInput {
   id?: string;
   listId: string;
+  /** اسم قائمة جديدة تنشأ وتنحط فيها المهمة */
+  newList?: string;
   title: string;
   description: string;
   acceptance?: string;
   engine: TaskEngine;
   approvalMode: ApprovalMode;
+  dependsOn?: string[];
+}
+
+const EDIT_LOCKED = `ما تنعدّل المهمة إلا وهي «${TASK_STATUS_LABEL.new}» أو «${TASK_STATUS_LABEL.failed}» أو «${TASK_STATUS_LABEL.stopped}».`;
+
+/** يتحقق من اعتماديات مهمة: موجودة في نفس المشروع، بدون تكرار ولا نفسها ولا حلقة */
+function checkDeps(board: TaskBoard, taskId: string, v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v) || v.some((d) => typeof d !== "string")) throw new TaskError("الاعتماديات غير صالحة.");
+  const deps = [...new Set(v as string[])];
+  if (deps.length > TASK_MAX_DEPS) throw new TaskError(`الحد الأقصى ${TASK_MAX_DEPS} اعتمادية للمهمة.`);
+  if (deps.includes(taskId)) throw new TaskError("المهمة ما تعتمد على نفسها.");
+  const byId = new Map(board.tasks.map((t) => [t.id, t]));
+  const missing = deps.filter((d) => !byId.has(d));
+  if (missing.length) throw new TaskError("فيه اعتمادية على مهمة غير موجودة في هذا المشروع.");
+  const cycle = findDependencyCycle(board.tasks, taskId, deps);
+  if (cycle) {
+    const name = (id: string) => (id === taskId ? "هذي المهمة" : `«${byId.get(id)?.title ?? id}»`);
+    throw new TaskError(`الاعتماديات تصنع حلقة: ${cycle.map(name).join(" ← ")}.`);
+  }
+  return deps;
 }
 
 // ---------------------------------------------------------------- العمليات
 
-/** يغيّر حالة مهمة إذا الانتقال مسموح، ويكتب الحدث في سجل النشاط؛ يرجّع المهمة بعد التغيير أو null لو الانتقال مرفوض */
-export function transition(dir: string, taskId: string, to: TaskStatus, extra: { sessionId?: string; reason?: string } = {}): Task | null {
+type TransitionExtra = { sessionId?: string; reason?: string; failedCommand?: TaskFailedCommand };
+
+/** يغيّر حالة مهمة إذا الانتقال مسموح، ويحدّث آخر تشغيل، ويكتب الحدث في سجل النشاط؛ يرجّع المهمة بعد التغيير أو null لو الانتقال مرفوض */
+export function transition(dir: string, taskId: string, to: TaskStatus, extra: TransitionExtra = {}): Task | null {
   const board = readBoard(dir);
   const t = board.tasks.find((x) => x.id === taskId);
   if (!t || !canTransition(t.status, to)) return null;
   const from = t.status;
+  const now = Date.now();
   t.status = to;
-  t.updatedAt = Date.now();
-  delete t.queued;
+  t.updatedAt = now;
   if (extra.sessionId) t.sessionId = extra.sessionId;
-  if (to === "failed") t.error = extra.reason ?? "فشلت المهمة.";
-  else delete t.error;
+  if (to === "failed" || to === "stopped") {
+    t.error = extra.reason ?? (to === "failed" ? "فشلت المهمة." : "أُوقفت المهمة.");
+    if (extra.failedCommand) t.failedCommand = extra.failedCommand;
+    else delete t.failedCommand;
+  } else {
+    delete t.error;
+    delete t.failedCommand;
+  }
+  // نتيجة آخر تشغيل
+  const run = t.runs?.at(-1);
+  if (run && (from === "running" || from === "review") && (to === "review" || to === "done" || to === "failed" || to === "stopped") && (!extra.sessionId || run.sessionId === extra.sessionId)) {
+    run.result = to;
+    run.endedAt = now;
+    if (t.error) run.error = t.error;
+    if (t.failedCommand) run.failedCommand = t.failedCommand;
+  }
   writeBoard(board);
   appendActivity({ type: "task-status", project: projectKey(dir), taskId, title: t.title, from, to, ...(t.sessionId ? { sessionId: t.sessionId } : {}), ...(extra.reason ? { reason: extra.reason } : {}) });
   log.info("تغيّرت حالة مهمة", { data: { from, to } });
   return t;
+}
+
+/** يسجّل تشغيلاً جديداً للمهمة (بعد ما تجهز جلستها) */
+function recordRun(dir: string, taskId: string, sessionId: string) {
+  const b = readBoard(dir);
+  const t = b.tasks.find((x) => x.id === taskId);
+  if (!t) return;
+  t.sessionId = sessionId;
+  t.runs = [...(t.runs ?? []), { sessionId, engine: t.engine, startedAt: Date.now() }].slice(-TASK_MAX_RUNS);
+  writeBoard(b);
 }
 
 export function saveTask(dir: string, input: unknown): Task {
@@ -170,24 +290,33 @@ export function saveTask(dir: string, input: unknown): Task {
   if (!title) throw new TaskError("عنوان المهمة مطلوب.");
   const description = checkText(x.description, "الوصف", TASK_MAX_TEXT);
   const acceptance = checkText(x.acceptance, "معايير القبول", TASK_MAX_TEXT).trim();
-  if (!(TASK_ENGINES as readonly unknown[]).includes(x.engine)) throw new TaskError("محرّك المهمة غير معروف.");
+  if (!isEngine(x.engine)) throw new TaskError("محرّك المهمة غير معروف.");
   if (!(APPROVAL_MODES as readonly unknown[]).includes(x.approvalMode)) throw new TaskError("وضع الموافقة غير معروف.");
+  const newList = checkText(x.newList, "اسم القائمة", TASK_MAX_TITLE).trim();
   const board = readBoard(dir);
-  if (!board.lists.some((l) => l.id === x.listId)) throw new TaskError("القائمة غير موجودة.");
-  const fields = { listId: x.listId as string, title, description, ...(acceptance ? { acceptance } : {}), engine: x.engine as TaskEngine, approvalMode: x.approvalMode as ApprovalMode };
+  if (!newList && !board.lists.some((l) => l.id === x.listId)) throw new TaskError("القائمة غير موجودة.");
+  const old = x.id ? board.tasks.find((t) => t.id === x.id) : undefined;
+  if (x.id && !old) throw new TaskError("المهمة غير موجودة.");
+  if (old && !canEditTask(old)) throw new TaskError(EDIT_LOCKED);
+  if (!old && board.tasks.length >= TASK_MAX_TASKS) throw new TaskError(`الحد الأقصى ${TASK_MAX_TASKS} مهمة للمشروع.`);
+  const id = old?.id ?? randomUUID();
+  const deps = checkDeps(board, id, x.dependsOn);
+  // القائمة الجديدة تنشأ بعد ما يمر التحقق كله
+  let listId = x.listId as string;
+  if (newList) {
+    if (board.lists.length >= TASK_MAX_LISTS) throw new TaskError(`الحد الأقصى ${TASK_MAX_LISTS} قائمة.`);
+    listId = randomUUID();
+    board.lists.push({ id: listId, name: newList, createdAt: Date.now() });
+  }
+  const fields = { listId, title, description, ...(acceptance ? { acceptance } : {}), engine: x.engine, approvalMode: x.approvalMode as ApprovalMode, ...(deps.length ? { dependsOn: deps } : {}) };
   let task: Task;
-  if (x.id) {
-    const i = board.tasks.findIndex((t) => t.id === x.id);
-    if (i < 0) throw new TaskError("المهمة غير موجودة.");
-    const old = board.tasks[i];
-    if (old.status === "running" || old.queued) throw new TaskError("المهمة شغّالة أو في الانتظار؛ ما تنعدّل الحين.");
-    const { acceptance: _a, ...rest } = old;
+  if (old) {
+    const { acceptance: _a, dependsOn: _d, ...rest } = old;
     task = { ...rest, ...fields, updatedAt: Date.now() };
-    board.tasks[i] = task;
+    board.tasks[board.tasks.indexOf(old)] = task;
   } else {
-    if (board.tasks.length >= TASK_MAX_TASKS) throw new TaskError(`الحد الأقصى ${TASK_MAX_TASKS} مهمة للمشروع.`);
     const now = Date.now();
-    task = { id: randomUUID(), ...fields, status: "new", createdAt: now, updatedAt: now };
+    task = { id, ...fields, status: "new", createdAt: now, updatedAt: now };
     board.tasks.push(task);
     appendActivity({ type: "task-status", project: projectKey(dir), taskId: task.id, title, from: null, to: "new" });
   }
@@ -195,12 +324,32 @@ export function saveTask(dir: string, input: unknown): Task {
   return task;
 }
 
+/** مهام تعتمد على أي من ids وما اكتملت (تمنع الحذف) */
+function openDependents(board: TaskBoard, ids: Set<string>): Task[] {
+  return board.tasks.filter((t) => !ids.has(t.id) && t.status !== "done" && t.dependsOn?.some((d) => ids.has(d)));
+}
+
+/** يشيل الاعتماديات على مهام انحذفت (من المكتملة فقط؛ غيرها يمنع الحذف أصلاً) */
+function dropRefs(board: TaskBoard, ids: Set<string>) {
+  for (const t of board.tasks) {
+    if (!t.dependsOn?.some((d) => ids.has(d))) continue;
+    t.dependsOn = t.dependsOn.filter((d) => !ids.has(d));
+    if (!t.dependsOn.length) delete t.dependsOn;
+  }
+}
+
+const dependentsError = (deps: Task[]) => new TaskError(`مهام تعتمد عليها: ${deps.map((d) => `«${d.title}»`).join("، ")}؛ شِلها من اعتمادياتها أولاً.`);
+
 export function deleteTask(dir: string, taskId: string) {
   const board = readBoard(dir);
   const t = board.tasks.find((x) => x.id === taskId);
   if (!t) throw new TaskError("المهمة غير موجودة.");
   if (t.status === "running") throw new TaskError("المهمة قيد التنفيذ؛ أوقف جلستها أولاً.");
+  const ids = new Set([taskId]);
+  const deps = openDependents(board, ids);
+  if (deps.length) throw dependentsError(deps);
   board.tasks = board.tasks.filter((x) => x.id !== taskId);
+  dropRefs(board, ids);
   writeBoard(board);
 }
 
@@ -226,22 +375,14 @@ export function saveList(dir: string, input: unknown): TaskList {
 export function deleteList(dir: string, listId: string) {
   const board = readBoard(dir);
   if (!board.lists.some((l) => l.id === listId)) throw new TaskError("القائمة غير موجودة.");
-  if (board.tasks.some((t) => t.listId === listId && (t.status === "running" || t.queued))) throw new TaskError("فيها مهام شغّالة أو في الانتظار.");
+  if (board.tasks.some((t) => t.listId === listId && isPendingTask(t))) throw new TaskError("فيها مهام شغّالة أو في الطابور أو تنتظر.");
+  const ids = new Set(board.tasks.filter((t) => t.listId === listId).map((t) => t.id));
+  const deps = openDependents(board, ids);
+  if (deps.length) throw dependentsError(deps);
   board.lists = board.lists.filter((l) => l.id !== listId);
   board.tasks = board.tasks.filter((t) => t.listId !== listId);
+  dropRefs(board, ids);
   writeBoard(board);
-}
-
-/** علامة «في الانتظار» على مهمة جديدة (بدون تغيير الحالة) */
-function setQueued(dir: string, taskId: string, queued: boolean): boolean {
-  const board = readBoard(dir);
-  const t = board.tasks.find((x) => x.id === taskId);
-  if (!t || t.status !== "new" || !!t.queued === queued) return false;
-  if (queued) t.queued = true;
-  else delete t.queued;
-  t.updatedAt = Date.now();
-  writeBoard(board);
-  return true;
 }
 
 export function readConcurrency(): number {
@@ -270,9 +411,24 @@ export function taskPrompt(task: Pick<Task, "title" | "description" | "acceptanc
   return parts.join("\n\n");
 }
 
+/** «اعتماد» من المراجعة: بانتظار المراجعة → مكتملة (بدون فك الانتظار؛ TaskRunner.approve يفكّه) */
+export function approveTask(dir: string, taskId: string, sessionId?: string): Task {
+  const t = transition(dir, taskId, "done", sessionId ? { sessionId } : {});
+  if (!t) throw new TaskError(`ما يمدي تعتمد المهمة إلا وهي «${TASK_STATUS_LABEL.review}».`);
+  return t;
+}
+
+/** مهمة فاشلة أو متوقفة ترجع جديدة */
+export function resetTask(dir: string, taskId: string): Task {
+  const cur = readBoard(dir).tasks.find((x) => x.id === taskId);
+  const t = cur && canRetryTask(cur) ? transition(dir, taskId, "new") : null;
+  if (!t) throw new TaskError(`ما يرجع لـ«${TASK_STATUS_LABEL.new}» إلا المهام اللي «${TASK_STATUS_LABEL.failed}» أو «${TASK_STATUS_LABEL.stopped}».`);
+  return t;
+}
+
 // ---------------------------------------------------------------- التشغيل والطابور
 
-export type TaskRunEnd = { result: "ok" | "failed" | "stopped"; reason?: string };
+export type TaskRunEnd = { result: "ok" | "failed" | "stopped"; reason?: string; failedCommand?: TaskFailedCommand };
 
 export interface TaskRunnerDeps {
   /** يبدأ جلسة المهمة (نسخة مستقلة + العقل + الرسالة) ويرجّع معرّفها؛ onEnd ينادى مرة لما ينتهي تشغيلها. يرمي برسالة عربية لو تعذّر */
@@ -284,17 +440,25 @@ export interface TaskRunnerDeps {
 }
 
 const slotKey = (dir: string, taskId: string) => `${projectKey(dir)}:${taskId}`;
+const depInfo = (d: Task) => ({ id: d.id, title: d.title, status: d.status });
+
+/** نتيجة طلب تشغيل: كم دخلت الطابور وكم تنتظر اعتمادية */
+export interface EnqueueResult {
+  queued: number;
+  blocked: number;
+}
 
 /**
- * طابور المهام: «تشغيل» يدخل الطابور، والمهام تبدأ لحد السقف والباقي «في الانتظار».
- * أي مهمة تنتهي (نجحت أو فشلت) تفتح مكاناً للي بعدها.
+ * طابور المهام: «تشغيل» يدخل الطابور (أو الانتظار لو فيه اعتمادية ما اكتملت)، والمهام تبدأ لحد السقف.
+ * أي مهمة تنتهي (مراجعة أو فشل أو توقف) تفتح مكاناً للي بعدها.
+ * المنتظرة ما تدخل الطابور إلا لما تكتمل كل اعتمادياتها، يعني تُعتمد في المراجعة (approve)، مو لما تنتهي جلستها.
  */
 export class TaskRunner {
   private queue: { dir: string; taskId: string }[] = [];
   /** المهام اللي تشغل مكاناً (من لحظة البدء، قبل ما تجهز الجلسة) */
   private active = new Set<string>();
   private pumping = false;
-  /** الخادم يتوقف: ما يبدأ شي جديد (علامات الانتظار تبقى في الملف وترجع بعد التشغيل) */
+  /** الخادم يتوقف: ما يبدأ شي جديد (الحالات تبقى في الملف وترجع بعد التشغيل) */
   private halted = false;
 
   constructor(private deps: TaskRunnerDeps) {}
@@ -308,48 +472,100 @@ export class TaskRunner {
   }
 
   /**
-   * بعد إعادة تشغيل الخادم: «قيد التنفيذ» = انقطعت (فشلت)، و«في الانتظار» ترجع للطابور بترتيبها.
+   * بعد إعادة تشغيل الخادم: «قيد التنفيذ» = انقطعت (فشلت)، و«في الطابور» ترجع للطابور بترتيبها،
+   * و«بانتظار مهمة أخرى» تنفحص (لو اكتملت اعتمادياتها تدخل الطابور).
    */
   restore() {
     const waiting: { dir: string; task: Task }[] = [];
+    const dirs: string[] = [];
     for (const board of allBoards()) {
+      dirs.push(board.dir);
       for (const t of board.tasks) {
         if (t.status === "running") {
           transition(board.dir, t.id, "failed", { reason: "انقطعت المهمة بإعادة تشغيل الخادم." });
           this.deps.changed(board.dir);
-        } else if (t.status === "new" && t.queued) waiting.push({ dir: board.dir, task: t });
+        } else if (t.status === "queued") waiting.push({ dir: board.dir, task: t });
       }
     }
     waiting.sort((a, b) => a.task.updatedAt - b.task.updatedAt);
     for (const w of waiting) this.queue.push({ dir: w.dir, taskId: w.task.id });
     if (waiting.length) log.info("رجعت مهام للطابور بعد إعادة التشغيل", { data: { count: waiting.length } });
+    for (const d of dirs) this.unblock(d);
     void this.pump();
   }
 
-  /** يدخل مهام جديدة للطابور (غير الجديدة أو اللي في الطابور تُتجاهل)؛ يرجّع عدد اللي دخلت */
-  enqueue(dir: string, taskIds: string[]): number {
-    const board = readBoard(dir);
-    let n = 0;
+  /**
+   * يطلب تشغيل مهام: الجديدة (أو الفاشلة والمتوقفة مع retry) تدخل الطابور لو اعتمادياتها مكتملة، وإلا تنتظر.
+   * غيرها يُتجاهل.
+   */
+  enqueue(dir: string, taskIds: string[], opts: { retry?: boolean } = {}): EnqueueResult {
+    const out: EnqueueResult = { queued: 0, blocked: 0 };
     for (const id of taskIds) {
+      const board = readBoard(dir);
       const t = board.tasks.find((x) => x.id === id);
-      if (!t || t.status !== "new" || t.queued || this.active.has(slotKey(dir, id))) continue;
-      setQueued(dir, id, true);
-      this.queue.push({ dir, taskId: id });
-      n++;
+      if (!t || this.active.has(slotKey(dir, id))) continue;
+      if (!(t.status === "new" || (opts.retry && canRetryTask(t)))) continue;
+      const from = t.status;
+      const unmet = unmetDeps(t, board.tasks);
+      if (opts.retry) appendActivity({ type: "task-retry", project: projectKey(dir), taskId: id, title: t.title, from, attempt: (t.runs?.length ?? 0) + 1 });
+      if (unmet.length) {
+        if (!transition(dir, id, "blocked")) continue;
+        appendActivity({ type: "task-blocked", project: projectKey(dir), taskId: id, title: t.title, waitingOn: unmet.map(depInfo) });
+        out.blocked++;
+      } else {
+        if (!transition(dir, id, "queued")) continue;
+        this.queue.push({ dir, taskId: id });
+        out.queued++;
+      }
     }
-    if (n) this.deps.changed(dir);
+    if (out.queued || out.blocked) this.deps.changed(dir);
     void this.pump();
-    return n;
+    return out;
   }
 
-  /** يشيل مهمة من الطابور (ترجع جديدة بدون علامة الانتظار) */
+  /** «إعادة المحاولة» لمهمة فاشلة أو متوقفة */
+  retry(dir: string, taskId: string): EnqueueResult {
+    const t = readBoard(dir).tasks.find((x) => x.id === taskId);
+    if (!t) throw new TaskError("المهمة غير موجودة.");
+    if (!canRetryTask(t)) throw new TaskError(`إعادة المحاولة للمهام اللي «${TASK_STATUS_LABEL.failed}» أو «${TASK_STATUS_LABEL.stopped}» فقط.`);
+    return this.enqueue(dir, [taskId], { retry: true });
+  }
+
+  /** يشيل مهمة من الطابور أو الانتظار (ترجع جديدة) */
   dequeue(dir: string, taskId: string): boolean {
     const key = projectKey(dir);
-    const before = this.queue.length;
     this.queue = this.queue.filter((q) => !(q.taskId === taskId && projectKey(q.dir) === key));
-    const changed = setQueued(dir, taskId, false) || before !== this.queue.length;
-    if (changed) this.deps.changed(dir);
-    return changed;
+    const t = readBoard(dir).tasks.find((x) => x.id === taskId);
+    if (!t || (t.status !== "queued" && t.status !== "blocked")) return false;
+    transition(dir, taskId, "new");
+    this.deps.changed(dir);
+    return true;
+  }
+
+  /** اعتماد مهمة بانتظار المراجعة (من زر «اعتماد» أو «حفظ ودمج»): مكتملة، وتفك انتظار المعتمدة عليها */
+  approve(dir: string, taskId: string, sessionId?: string): Task {
+    const t = approveTask(dir, taskId, sessionId);
+    this.unblock(dir, taskId);
+    this.deps.changed(dir);
+    return t;
+  }
+
+  /** المنتظرة اللي اكتملت كل اعتمادياتها تدخل الطابور */
+  unblock(dir: string, by?: string) {
+    const board = readBoard(dir);
+    let n = 0;
+    for (const t of board.tasks) {
+      if (t.status !== "blocked" || unmetDeps(t, board.tasks).length) continue;
+      if (!transition(dir, t.id, "queued")) continue;
+      appendActivity({ type: "task-unblocked", project: projectKey(dir), taskId: t.id, title: t.title, ...(by ? { by } : {}) });
+      this.queue.push({ dir, taskId: t.id });
+      n++;
+    }
+    if (n) {
+      log.info("انفك انتظار مهام", { data: { count: n } });
+      this.deps.changed(dir);
+      void this.pump();
+    }
   }
 
   stop() {
@@ -373,8 +589,8 @@ export class TaskRunner {
 
   private async startOne(dir: string, taskId: string) {
     const task = readBoard(dir).tasks.find((t) => t.id === taskId);
-    // انحذفت أو تغيّرت وهي تنتظر
-    if (!task || task.status !== "new") return;
+    // انحذفت أو تغيّرت وهي في الطابور
+    if (!task || task.status !== "queued") return;
     const key = slotKey(dir, taskId);
     this.active.add(key);
     const run: { ended: boolean; sessionId?: string; early?: TaskRunEnd } = { ended: false };
@@ -390,12 +606,7 @@ export class TaskRunner {
       this.deps.changed(dir);
       const r = await this.deps.start(dir, task, onEnd);
       run.sessionId = r.sessionId;
-      const b = readBoard(dir);
-      const t = b.tasks.find((x) => x.id === taskId);
-      if (t) {
-        t.sessionId = r.sessionId;
-        writeBoard(b);
-      }
+      recordRun(dir, taskId, r.sessionId);
       this.deps.changed(dir);
       if (run.early) onEnd(run.early);
     } catch (err) {
@@ -404,33 +615,32 @@ export class TaskRunner {
       const reason = `تعذّر تشغيل المهمة: ${(err as Error).message}`;
       log.warn("تعذّر تشغيل مهمة", { data: { reason: (err as Error).message } });
       transition(dir, taskId, "failed", { reason });
+      this.brokenDependency(dir, taskId);
       this.deps.changed(dir);
     }
   }
 
   private finish(dir: string, taskId: string, sessionId: string, end: TaskRunEnd) {
     this.active.delete(slotKey(dir, taskId));
-    const to: TaskStatus = end.result === "ok" ? "review" : "failed";
+    const to: TaskStatus = end.result === "ok" ? "review" : end.result;
     const reason = end.result === "stopped" ? (end.reason ?? "أُوقفت المهمة.") : end.reason;
     const t = readBoard(dir).tasks.find((x) => x.id === taskId);
     if (t && t.status === "running" && t.sessionId === sessionId) {
-      transition(dir, taskId, to, { sessionId, ...(to === "failed" && reason ? { reason } : {}) });
+      transition(dir, taskId, to, { sessionId, ...(to !== "review" && reason ? { reason } : {}), ...(to !== "review" && end.failedCommand ? { failedCommand: end.failedCommand } : {}) });
+      if (to !== "review") this.brokenDependency(dir, taskId);
       this.deps.changed(dir);
     }
     void this.pump();
   }
-}
 
-/** «اعتماد» من المراجعة: بانتظار المراجعة → مكتملة */
-export function approveTask(dir: string, taskId: string): Task {
-  const t = transition(dir, taskId, "done");
-  if (!t) throw new TaskError(`ما يمدي تعتمد المهمة إلا وهي «${TASK_STATUS_LABEL.review}».`);
-  return t;
-}
-
-/** مهمة فاشلة ترجع جديدة */
-export function resetTask(dir: string, taskId: string): Task {
-  const t = transition(dir, taskId, "new");
-  if (!t) throw new TaskError(`ما يرجع لـ«${TASK_STATUS_LABEL.new}» إلا المهام الفاشلة.`);
-  return t;
+  /** اعتمادية فشلت أو توقفت: المنتظرة عليها تبقى تنتظر، ونسجّل السبب في النشاط */
+  private brokenDependency(dir: string, depId: string) {
+    const board = readBoard(dir);
+    const dep = board.tasks.find((x) => x.id === depId);
+    if (!dep) return;
+    for (const t of board.tasks) {
+      if (t.status !== "blocked" || !t.dependsOn?.includes(depId)) continue;
+      appendActivity({ type: "task-blocked", project: projectKey(dir), taskId: t.id, title: t.title, waitingOn: unmetDeps(t, board.tasks).map(depInfo), reason: `«${dep.title}» ${TASK_STATUS_LABEL[dep.status]}` });
+    }
+  }
 }

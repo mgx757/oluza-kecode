@@ -440,7 +440,7 @@ export interface GithubRepo {
 }
 
 /** مهمة مفتوحة: جديدة (ومنها في الانتظار) أو قيد التنفيذ أو بانتظار المراجعة */
-export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "running" || t.status === "review";
+export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "queued" || t.status === "blocked" || t.status === "running" || t.status === "review";
 
 /** رسائل الخادم → الواجهة */
 export type ServerEvent =
@@ -536,7 +536,17 @@ export type ServerEvent =
    * مهام مشروع (يُبث للجميع بعد أي تغيير، وللطالب رداً على tasks-get)؛ concurrency = سقف المهام المتزامنة،
    * error = سبب رفض آخر أمر (للطالب فقط)
    */
-  | { type: "tasks"; path: string; lists: TaskList[]; tasks: Task[]; concurrency: number; error?: string }
+  | {
+      type: "tasks";
+      path: string;
+      lists: TaskList[];
+      tasks: Task[];
+      concurrency: number;
+      /** على مستوى الخادم كله (السقف مشترك بين المشاريع): المهام اللي تشغل مكاناً، واللي في الطابور — لمعاينة «تشغيل القائمة» */
+      active?: number;
+      queued?: number;
+      error?: string;
+    }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -627,24 +637,29 @@ export type ClientCommand =
   | { type: "projects-refresh"; path?: string; fetch?: boolean }
   /** مهام المشروع؛ الرد tasks */
   | { type: "tasks-get"; path: string }
-  /** إنشاء مهمة (بدون id) أو تعديلها؛ الحالة ما تتغير من هنا */
-  | { type: "task-save"; path: string; task: { id?: string; listId: string; title: string; description: string; acceptance?: string; engine: TaskEngine; approvalMode: ApprovalMode } }
+  /**
+   * إنشاء مهمة (بدون id) أو تعديلها (فقط وهي جديدة أو فشلت أو توقفت)؛ الحالة ما تتغير من هنا.
+   * newList = اسم قائمة جديدة تنشأ وتنحط فيها المهمة (بدل listId). dependsOn = مهام نفس المشروع؛ الحلقة تنرفض
+   */
+  | { type: "task-save"; path: string; task: { id?: string; listId: string; newList?: string; title: string; description: string; acceptance?: string; engine: TaskEngine; approvalMode: ApprovalMode; dependsOn?: string[] } }
   /** حذف مهمة (مو قيد التنفيذ) */
   | { type: "task-delete"; path: string; taskId: string }
   /** إنشاء قائمة (بدون id) أو إعادة تسميتها */
   | { type: "task-list-save"; path: string; list: { id?: string; name: string } }
   /** حذف قائمة مع مهامها (ما فيها مهمة قيد التنفيذ) */
   | { type: "task-list-delete"; path: string; listId: string }
-  /** تشغيل مهمة واحدة جديدة */
+  /** تشغيل مهمة واحدة جديدة (طابور، أو انتظار لو اعتمادياتها ما اكتملت) */
   | { type: "task-run"; path: string; taskId: string }
-  /** «تشغيل القائمة»: كل المهام الجديدة فيها، والزائد عن السقف ينتظر */
-  | { type: "task-run-list"; path: string; listId: string }
-  /** يشيل مهمة من طابور الانتظار (ترجع جديدة) */
+  /** «تشغيل القائمة» بعد المعاينة: المهام الجديدة المؤكدة؛ الزائد عن السقف يدخل الطابور واللي تنتظر اعتمادية تنتظر */
+  | { type: "task-run-many"; path: string; taskIds: string[] }
+  /** يشيل مهمة من الطابور أو الانتظار (ترجع جديدة) */
   | { type: "task-dequeue"; path: string; taskId: string }
-  /** اعتماد مهمة بانتظار المراجعة (مكتملة) */
+  /** اعتماد مهمة بانتظار المراجعة (مكتملة)؛ يفك انتظار المعتمدة عليها */
   | { type: "task-approve"; path: string; taskId: string }
-  /** مهمة فاشلة ترجع جديدة (لإعادة التشغيل) */
+  /** مهمة فاشلة أو متوقفة ترجع جديدة */
   | { type: "task-reset"; path: string; taskId: string }
+  /** «إعادة المحاولة»: فاشلة أو متوقفة تدخل الطابور من جديد (أو الانتظار لو اعتمادياتها ما اكتملت) */
+  | { type: "task-retry"; path: string; taskId: string }
   /** سقف المهام المتزامنة؛ الرد tasks للمشروع path */
   | { type: "tasks-set-concurrency"; path: string; value: number }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
@@ -1071,25 +1086,121 @@ export function protectedVerdict(req: { kind: "tool"; tool: string; input: Recor
 
 // ---------------------------------------------------------------- المهام
 
-export type TaskStatus = "new" | "running" | "review" | "done" | "failed";
-export const TASK_STATUSES: readonly TaskStatus[] = ["new", "running", "review", "done", "failed"];
-export const TASK_STATUS_LABEL: Record<TaskStatus, string> = { new: "جديدة", running: "قيد التنفيذ", review: "بانتظار المراجعة", done: "مكتملة", failed: "فشلت" };
-/** «في الانتظار»: مهمة جديدة في طابور التشغيل (السقف ممتلئ) */
-export const TASK_QUEUED_LABEL = "في الانتظار";
+/**
+ * حالات المهمة:
+ *   new      جديدة (ما طُلب تشغيلها)
+ *   queued   في الطابور: طُلب تشغيلها واعتمادياتها مكتملة، تنتظر مكاناً تحت سقف التزامن
+ *   blocked  بانتظار مهمة أخرى: طُلب تشغيلها وفيه اعتمادية ما اكتملت (اعتُمدت في المراجعة) بعد
+ *   running  قيد التنفيذ
+ *   review   بانتظار المراجعة (انتهت جلستها)
+ *   done     مكتملة (اعتُمدت أو اندمجت)
+ *   failed   فشلت
+ *   stopped  توقفت (أوقفها المستخدم أو انحذفت جلستها)
+ */
+export type TaskStatus = "new" | "queued" | "blocked" | "running" | "review" | "done" | "failed" | "stopped";
+export const TASK_STATUSES: readonly TaskStatus[] = ["new", "queued", "blocked", "running", "review", "done", "failed", "stopped"];
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  new: "جديدة",
+  queued: "في الطابور",
+  blocked: "بانتظار مهمة أخرى",
+  running: "قيد التنفيذ",
+  review: "بانتظار المراجعة",
+  done: "مكتملة",
+  failed: "فشلت",
+  stopped: "توقفت",
+};
 
 /** محرّكات المهام */
 export type TaskEngine = Extract<Engine, "claude-code" | "codex">;
 export const TASK_ENGINES: readonly TaskEngine[] = ["claude-code", "codex"];
 
-/** الانتقالات المسموحة: جديدة → قيد التنفيذ → بانتظار المراجعة → مكتملة، وفشلت من التنفيذ أو المراجعة، وإعادة الفاشلة لجديدة */
+/**
+ * الانتقالات المسموحة: جديدة → (في الطابور | بانتظار مهمة) → قيد التنفيذ → بانتظار المراجعة → مكتملة.
+ * الطابور والانتظار يرجعون جديدة (إلغاء)، والانتظار يصير طابوراً لما تكتمل الاعتماديات.
+ * التنفيذ ينتهي بمراجعة أو فشل أو توقف؛ والفاشلة والمتوقفة تُعاد (طابور أو انتظار) أو ترجع جديدة.
+ */
 export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
-  new: ["running"],
-  running: ["review", "failed"],
+  new: ["queued", "blocked"],
+  queued: ["running", "new"],
+  blocked: ["queued", "new"],
+  running: ["review", "failed", "stopped"],
   review: ["done", "failed"],
   done: [],
-  failed: ["new"],
+  failed: ["queued", "blocked", "new"],
+  stopped: ["queued", "blocked", "new"],
 };
 export const canTransition = (from: TaskStatus, to: TaskStatus) => TASK_TRANSITIONS[from].includes(to);
+
+/** تعديل المهمة (ومنه تغيير المحرّك والقائمة والاعتماديات) مسموح فقط في هذي الحالات */
+export const TASK_EDITABLE: readonly TaskStatus[] = ["new", "failed", "stopped"];
+export const canEditTask = (t: { status: TaskStatus }) => TASK_EDITABLE.includes(t.status);
+/** إعادة المحاولة: الفاشلة والمتوقفة */
+export const canRetryTask = (t: { status: TaskStatus }) => t.status === "failed" || t.status === "stopped";
+/** المهمة تشغل مكاناً أو تنتظر دورها (ما تنحذف قائمتها ولا تنعدّل) */
+export const isPendingTask = (t: { status: TaskStatus }) => t.status === "queued" || t.status === "blocked" || t.status === "running";
+
+/** الاعتماديات اللي ما اكتملت بعد (بترتيبها)؛ المحذوفة تُتجاهل */
+export function unmetDeps<T extends { id: string; status: TaskStatus; dependsOn?: string[] }>(task: { dependsOn?: string[] }, tasks: readonly T[]): T[] {
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  return (task.dependsOn ?? []).map((id) => byId.get(id)).filter((d): d is T => !!d && d.status !== "done");
+}
+
+/** سبب الانتظار كما يظهر: «بانتظار: أ، ب»، ولو فيه اعتمادية فشلت أو توقفت يُذكر */
+export function blockedReason(task: { dependsOn?: string[] }, tasks: readonly { id: string; title: string; status: TaskStatus; dependsOn?: string[] }[]): string | null {
+  const unmet = unmetDeps(task, tasks);
+  if (!unmet.length) return null;
+  const broken = unmet.filter((d) => d.status === "failed" || d.status === "stopped");
+  const names = unmet.map((d) => `«${d.title}»`).join("، ");
+  if (!broken.length) return `بانتظار: ${names}`;
+  return `بانتظار: ${names} — ${broken.map((d) => `«${d.title}» ${TASK_STATUS_LABEL[d.status]}`).join("، ")}؛ أعد محاولتها أو شِلها من الاعتماديات`;
+}
+
+/**
+ * يكشف الحلقة لو صارت اعتماديات taskId = deps: يرجّع مسار الحلقة (معرّفات تبدأ وتنتهي بنفس المهمة) أو null.
+ * المهمة الجديدة (بدون معرّف بعد) ما يمدي أحد يعتمد عليها، فما فيها حلقة إلا لو اعتمدت على نفسها.
+ */
+export function findDependencyCycle(tasks: readonly { id: string; dependsOn?: string[] }[], taskId: string, deps: readonly string[]): string[] | null {
+  const edges = new Map(tasks.map((t) => [t.id, t.dependsOn ?? []] as const));
+  edges.set(taskId, [...deps]);
+  // بحث بالعمق من deps: لو وصلنا taskId فيه حلقة
+  const seen = new Set<string>();
+  const walk = (id: string, trail: string[]): string[] | null => {
+    if (id === taskId) return [taskId, ...trail, taskId];
+    if (seen.has(id)) return null;
+    seen.add(id);
+    for (const next of edges.get(id) ?? []) {
+      const found = walk(next, [...trail, id]);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const d of deps) {
+    const found = walk(d, []);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
+ * معاينة «تشغيل القائمة»: من المهام المطلوبة (الجديدة فقط تُحسب)، وش يبدأ الحين ووش يدخل الطابور ووش ينتظر اعتمادية.
+ * free = الأماكن الفاضية تحت السقف بعد الشغّال والطابور الحالي.
+ * الاعتمادية داخل نفس الدفعة ما تكتمل بالتشغيل وحده (تحتاج اعتماداً)، فالمعتمدة عليها تنتظر.
+ */
+export function planTaskRun<T extends { id: string; status: TaskStatus; dependsOn?: string[] }>(tasks: readonly T[], ids: readonly string[], free: number): { start: T[]; queue: T[]; wait: { task: T; on: T[] }[] } {
+  const want = new Set(ids);
+  const picked = tasks.filter((t) => want.has(t.id) && t.status === "new");
+  const out = { start: [] as T[], queue: [] as T[], wait: [] as { task: T; on: T[] }[] };
+  let room = Math.max(0, free);
+  for (const t of picked) {
+    const on = unmetDeps(t, tasks);
+    if (on.length) out.wait.push({ task: t, on });
+    else if (room > 0) {
+      out.start.push(t);
+      room--;
+    } else out.queue.push(t);
+  }
+  return out;
+}
 
 export const TASK_MAX_TITLE = 200;
 export const TASK_MAX_TEXT = 20_000;
@@ -1104,6 +1215,30 @@ export interface TaskList {
   createdAt: number;
 }
 
+export const TASK_MAX_DEPS = 20;
+/** أقصى عدد تشغيلات محفوظة لكل مهمة (الأقدم ينشال) */
+export const TASK_MAX_RUNS = 20;
+
+/** أمر shell فشل في آخر تشغيل (لسبب الفشل) */
+export interface TaskFailedCommand {
+  command: string;
+  exitCode: number | null;
+  /** آخر المخرجات (مقصوصة) */
+  output?: string;
+}
+
+/** تشغيل واحد للمهمة (جلسة) */
+export interface TaskRun {
+  sessionId: string;
+  engine: TaskEngine;
+  startedAt: number;
+  endedAt?: number;
+  /** بدون قيمة = لسا شغّال */
+  result?: "review" | "done" | "failed" | "stopped";
+  error?: string;
+  failedCommand?: TaskFailedCommand;
+}
+
 export interface Task {
   id: string;
   listId: string;
@@ -1115,12 +1250,16 @@ export interface Task {
   /** وضع موافقة جلسة المهمة (الافتراضي محمي) */
   approvalMode: ApprovalMode;
   status: TaskStatus;
-  /** جديدة وفي طابور التشغيل (السقف ممتلئ) */
-  queued?: boolean;
+  /** مهام في نفس المشروع لازم تكتمل (تُعتمد) قبل ما تبدأ هذي */
+  dependsOn?: string[];
   /** جلسة آخر تشغيل */
   sessionId?: string;
-  /** سبب الفشل (بالعربي) */
+  /** سبب الفشل أو التوقف (بالعربي) */
   error?: string;
+  /** أمر shell فشل في آخر تشغيل فاشل */
+  failedCommand?: TaskFailedCommand;
+  /** التشغيلات، الأقدم أولاً */
+  runs?: TaskRun[];
   createdAt: number;
   updatedAt: number;
 }

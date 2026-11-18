@@ -30,6 +30,7 @@ import {
   type SessionInfo,
   type WorkspaceOp,
   type SessionStatus,
+  type TaskFailedCommand,
   type UsageTotals,
   type WorkspaceInfo,
 } from "@kecode/shared";
@@ -64,7 +65,7 @@ interface Waiter {
 }
 
 /** نهاية تشغيل الجلسة (للمهام): ok = انتهى الدور بنجاح، failed = خطأ، stopped = أوقفها المستخدم */
-export type RunEnd = { result: "ok" | "failed" | "stopped"; reason?: string };
+export type RunEnd = { result: "ok" | "failed" | "stopped"; reason?: string; failedCommand?: TaskFailedCommand };
 
 /** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
 interface ShellRun {
@@ -191,6 +192,8 @@ export class Session {
   /** المستخدم أوقف الدور الحالي (interrupt): نهايته «أُوقفت» مو «نجحت» */
   private stopRequested = false;
   private runEndListeners: ((end: RunEnd) => void)[] = [];
+  /** آخر أمر shell فشل في الدور الحالي (يرافق نهاية تشغيل فاشلة أو متوقفة للمهام) */
+  private lastFailedCommand: TaskFailedCommand | undefined;
 
   /**
    * المرفقات تُحفظ خارج المشروع حتى ما تتلخبط ملفاته، ونعطي المحرّك صلاحية قراءتها.
@@ -634,6 +637,8 @@ export class Session {
   }
 
   private runEnded(end: RunEnd) {
+    if (end.result !== "ok" && this.lastFailedCommand && !end.failedCommand) end = { ...end, failedCommand: this.lastFailedCommand };
+    this.lastFailedCommand = undefined;
     for (const fn of this.runEndListeners) {
       try {
         fn(end);
@@ -749,6 +754,7 @@ export class Session {
     const kept = room >= Buffer.byteLength(tail.text) ? tail.text : "";
     this.commandOutputBytes += Buffer.byteLength(kept);
     const exitCode = result?.exitCode ?? null;
+    if ((exitCode !== null && exitCode !== 0) || result?.failed) this.lastFailedCommand = { command: clip(run.command, 500), exitCode, ...(tail.text ? { output: tailBytes(tail.text, 1024).text } : {}) };
     this.publish({
       type: "command-result",
       sessionId: this.id,
