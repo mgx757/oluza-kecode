@@ -9,6 +9,9 @@ import { projectDir, projectKey } from "./sidebarModel";
 
 export const LOCAL = "local";
 export const LOCAL_LABEL = "المجلد المحلي";
+/** مساحة الدمج المعلّق لجلسة: merge:<sessionId> (مجلد المشروع أو النسخة المؤقتة للفرع الهدف) */
+export const MERGE_PREFIX = "merge:";
+export const mergeWs = (sessionId: string) => `${MERGE_PREFIX}${sessionId}`;
 
 /** جلسات المشروع (نفس المجلد الأصلي) */
 export const projectSessions = (project: ProjectEntry, sessions: SessionInfo[]) => sessions.filter((s) => projectKey(projectDir(s)) === projectKey(project.dir));
@@ -18,12 +21,18 @@ export type EmptyReason = "no-selection" | "no-worktree" | "no-session";
 export type Resolved =
   | { kind: "local"; ws: typeof LOCAL; root: FsRoot; label: string; branch?: string }
   | { kind: "session"; ws: string; root: FsRoot; session: SessionInfo; label: string; branch?: string }
+  | { kind: "merge"; ws: string; root: FsRoot; session: SessionInfo; label: string; branch?: string }
   | { kind: "empty"; reason: EmptyReason };
 
 /** المساحة من الرابط: local، أو جلسة لها نسخة (worktree) نشطة؛ غيرها حالة فارغة */
 export function resolveWorkspace(project: ProjectEntry | undefined, ws: string | undefined, sessions: SessionInfo[], titleOf: (s: SessionInfo) => string): Resolved {
   if (!project || !ws) return { kind: "empty", reason: "no-selection" };
   if (ws === LOCAL) return { kind: "local", ws: LOCAL, root: { kind: "project", path: project.dir }, label: LOCAL_LABEL, branch: project.git?.branch };
+  if (ws.startsWith(MERGE_PREFIX)) {
+    const m = projectSessions(project, sessions).find((x) => x.id === ws.slice(MERGE_PREFIX.length));
+    if (!m) return { kind: "empty", reason: "no-session" };
+    return { kind: "merge", ws, root: { kind: "merge", sessionId: m.id }, session: m, label: `دمج معلّق · ${titleOf(m)}` };
+  }
   const s = projectSessions(project, sessions).find((x) => x.id === ws);
   if (!s) return { kind: "empty", reason: "no-session" };
   if (!activeWorktree(s)) return { kind: "empty", reason: "no-worktree" };

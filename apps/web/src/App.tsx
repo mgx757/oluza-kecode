@@ -370,6 +370,7 @@ export function App() {
             lost={lost}
             connected={connected}
             review={active ? server.reviews[active.id] : undefined}
+            merge={active ? server.merges[active.id] : undefined}
             checksState={activeKey ? server.reviewChecks[activeKey] : undefined}
             patch={server.reviewPatch}
             task={active?.task && activeKey ? server.tasks[activeKey]?.tasks.find((t) => t.id === active.task!.id) : undefined}

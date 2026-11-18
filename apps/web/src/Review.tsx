@@ -38,7 +38,8 @@ import {
 } from "./reviewModel";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, prBlockReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
-import type { ReviewChecksState, ReviewState } from "./useServer";
+import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
+import { MergePanel } from "./MergePanel";
 
 type Send = (cmd: ClientCommand) => boolean | void;
 
@@ -196,6 +197,7 @@ export function ReviewPage(props: {
   lost: Record<string, true>;
   connected: boolean;
   review?: ReviewState;
+  merge?: MergeUiState;
   checksState?: ReviewChecksState;
   patch: { sessionId: string; fileName: string; patch: string; error?: string; at: number } | null;
   task?: Task;
@@ -642,6 +644,8 @@ export function ReviewPage(props: {
                 </button>
               )}
             </section>
+
+            <MergePanel session={s} review={rv} merge={props.merge} dir={dir} connected={props.connected} busy={busy || !!s.workspaceOp} send={send} onNavigate={props.onNavigate} />
 
             <details className="rv-card rv-history">
               <summary>سجل الأدوات والأوامر ({num(rv?.history.length ?? 0)})</summary>

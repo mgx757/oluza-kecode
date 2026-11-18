@@ -11,7 +11,7 @@ import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, roo
 import type { Route } from "./nav";
 import { lsGet, lsSet } from "./sessionUi";
 import { folderName, projectKey } from "./sidebarModel";
-import { LOCAL, LOCAL_LABEL, pickProject, projectSessions, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
+import { LOCAL, LOCAL_LABEL, MERGE_PREFIX, pickProject, projectSessions, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
 
 const KEY_STEP = 16;
@@ -140,7 +140,7 @@ function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry |
       )}
       <select ref={props.wsRef} className="input ed-root" aria-label="مساحة العمل" disabled={!props.project} value={props.ws ?? ""} onChange={(e) => e.target.value && props.onWs(e.target.value)}>
         {!props.ws && <option value="">اختر مساحة عمل…</option>}
-        {props.ws && !known && <option value={props.ws}>جلسة بدون نسخة</option>}
+        {props.ws && !known && <option value={props.ws}>{props.ws.startsWith(MERGE_PREFIX) ? "دمج معلّق (حل التعارضات)" : "جلسة بدون نسخة"}</option>}
         <option value={LOCAL}>{LOCAL_LABEL}</option>
         {props.groups.map((g) => (
           <optgroup key={g.engine} label={g.label}>
@@ -202,6 +202,11 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const selectedPath = selected?.root === rk ? selected.path : null;
 
   // الأحجام تنحفظ بعد ما يهدأ السحب
+  // ملف من الرابط (مثل ملف متعارض من المراجعة): ينفتح أول ما يجهز الجذر
+  useEffect(() => {
+    if (rk && props.route.file) setSelected((s) => ({ root: rk, path: props.route.file!, n: (s?.n ?? 0) + 1 }));
+  }, [rk, props.route.file]);
+
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
     clearTimeout(saveTimer.current);
@@ -221,7 +226,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 
   return (
     <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
-    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} onReview={resolved.kind === "session" ? () => props.onNavigate({ page: "review", session: resolved.ws }) : undefined} />
+    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} onReview={resolved.kind === "session" || resolved.kind === "merge" ? () => props.onNavigate({ page: "review", session: resolved.session.id }) : undefined} />
     <div className="ed-ws">
       <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="المستكشف">
         {root ? (

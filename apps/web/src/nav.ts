@@ -49,6 +49,8 @@ export interface Route {
   project?: string;
   /** المحرر: «local» أو معرّف جلسة */
   ws?: string;
+  /** المحرر: ملف يفتح مباشرة (نسبي لجذر المساحة) */
+  file?: string;
   /** المراجعة: جلسة محددة (#/review/<sessionId>) */
   session?: string;
 }
@@ -72,7 +74,8 @@ export function parseHash(hash: string): Route {
     if (second && second !== "parallel" && second !== "editor") {
       const project = dec(second);
       const ws = dec(parts[2]);
-      return project && ws ? { page, tab: "editor", project, ws } : { page, tab: "parallel" };
+      const file = dec(parts.slice(3).join("/"));
+      return project && ws ? { page, tab: "editor", project, ws, ...(file ? { file } : {}) } : { page, tab: "parallel" };
     }
     return { page, tab: second === "editor" ? "editor" : "parallel" };
   }
@@ -86,7 +89,7 @@ export function parseHash(hash: string): Route {
 /** الرابط الكامل للمسار؛ مساحة العمل دائماً مع تبويبها */
 export function hashFor(route: Route): string {
   if (route.page === "workspace") {
-    if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}`;
+    if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}${route.file ? `/${encodeURIComponent(route.file)}` : ""}`;
     return `#/workspace/${route.tab ?? "parallel"}`;
   }
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;

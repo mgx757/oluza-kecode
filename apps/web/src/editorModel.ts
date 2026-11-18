@@ -51,12 +51,13 @@ export const resizeBottom = (start: number, dy: number) => clamp(start - dy, LIM
 
 // ---------------------------------------------------------------- الجذر
 
-export const rootKey = (r: FsRoot) => (r.kind === "project" ? `p:${r.path}` : `s:${r.sessionId}`);
+export const rootKey = (r: FsRoot) => (r.kind === "project" ? `p:${r.path}` : r.kind === "merge" ? `m:${r.sessionId}` : `s:${r.sessionId}`);
 
 export function parseRootKey(k: string | null): FsRoot | null {
   if (!k) return null;
   if (k.startsWith("p:") && k.length > 2) return { kind: "project", path: k.slice(2) };
   if (k.startsWith("s:") && k.length > 2) return { kind: "session", sessionId: k.slice(2) };
+  if (k.startsWith("m:") && k.length > 2) return { kind: "merge", sessionId: k.slice(2) };
   return null;
 }
 

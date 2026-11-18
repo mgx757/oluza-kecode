@@ -269,6 +269,8 @@ export function useServer() {
   const [reviews, setReviews] = useState<Record<string, ReviewState>>({});
   /** فحوص كل مشروع (بمفتاحه) */
   const [reviewChecks, setReviewChecks] = useState<Record<string, ReviewChecksState>>({});
+  /** لوحة الدمج لكل جلسة: آخر خطة، وآخر نتيجة أمر دمج، وآخر نتيجة PR (at = وقت الوصول) */
+  const [merges, setMerges] = useState<Record<string, MergeUiState>>({});
   const [reviewPatch, setReviewPatch] = useState<(Extract<ServerEvent, { type: "review-patch" }> & { at: number }) | null>(null);
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
@@ -383,6 +385,8 @@ export function useServer() {
         if (event.type === "review") return setReviews((r) => ({ ...r, [event.sessionId]: { ...event, at: Date.now() } }));
         if (event.type === "review-checks") return setReviewChecks((m) => ({ ...m, [projectKey(event.path)]: { checks: event.checks, error: event.error, at: Date.now() } }));
         if (event.type === "review-patch") return setReviewPatch({ ...event, at: Date.now() });
+        if (event.type === "merge-plan") return setMerges((m) => ({ ...m, [event.sessionId]: { ...m[event.sessionId], plan: { ...event, at: Date.now() } } }));
+        if (event.type === "merge-result") return setMerges((m) => ({ ...m, [event.sessionId]: { ...m[event.sessionId], result: { ...event, at: Date.now() } } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
           const waiting = commandWaiters.current.get(event.sessionId);
@@ -395,7 +399,10 @@ export function useServer() {
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
-        if (event.type === "pr-result") return setPrResult(event);
+        if (event.type === "pr-result") {
+          setMerges((m) => ({ ...m, [event.sessionId]: { ...m[event.sessionId], pr: { ...event, at: Date.now() } } }));
+          return setPrResult(event);
+        }
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
@@ -506,6 +513,7 @@ export function useServer() {
     reviews,
     reviewChecks,
     reviewPatch,
+    merges,
     confirm,
     clearConfirm: () => setConfirm(null),
     result,
@@ -529,6 +537,12 @@ export function useServer() {
     keyTest,
     clearKeyTest: () => setKeyTest(null),
   };
+}
+
+export interface MergeUiState {
+  plan?: Extract<ServerEvent, { type: "merge-plan" }> & { at: number };
+  result?: Extract<ServerEvent, { type: "merge-result" }> & { at: number };
+  pr?: PrResult & { at: number };
 }
 
 export type ReviewState = Extract<ServerEvent, { type: "review" }> & { at: number };

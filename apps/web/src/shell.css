@@ -174,6 +174,10 @@
 .rv-output pre { margin: 4px 0 0; max-height: 220px; overflow: auto; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-sm, 6px); font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .rv-decide { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .rv-note { display: block; color: var(--text-2); overflow-wrap: anywhere; }
+.rv-reasons { margin: 0; padding-inline-start: var(--space-4); color: var(--text-3); }
+.rv-conflict-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block-start: var(--space-1); }
+.rv-merge-ok { color: var(--text-2); overflow-wrap: anywhere; }
+.rv-merge a { overflow-wrap: anywhere; }
 .rv-history > summary { cursor: pointer; font-weight: var(--fw-medium); }
 .rv-check-edit { list-style: none; margin: 0 0 var(--space-2); padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .rv-check-edit li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2); align-items: center; }
