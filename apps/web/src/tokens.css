@@ -1,0 +1,180 @@
+/* KeyCode — tokens. منقولة من نظام تصميم KeyCode MVP (قسم TOKENS)، وهنا فقط قيم الألوان.
+   الداكن افتراضي، والفاتح عبر :root[data-theme="light"] بنفس أسماء المتغيرات.
+   الواجهة عربية RTL: نستخدم الخصائص المنطقية (inline-start/end) فينقلب التخطيط تلقائياً. */
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --bg-0: #0a0c0f;
+  --bg-1: #101318;
+  --bg-2: #161a21;
+  --bg-3: #1c212a;
+  --scrim: rgb(5 7 10 / 72%);
+
+  /* Borders */
+  --border-subtle: #1a1f27;
+  --border: #252b35;
+  --border-strong: #343c49;
+
+  /* Text (كلها ≥ 4.5:1 على --bg-0 و--bg-1 و--bg-2؛ --text-disabled للعناصر المعطّلة فقط) */
+  --text-1: #e8ebf0;
+  --text-2: #a6afbd;
+  --text-3: #8892a2;
+  --text-disabled: #566070;
+
+  /* Accent */
+  --accent: #168dcd;
+  --accent-hover: #2ba0df;
+  --accent-muted: rgb(22 141 205 / 12%);
+  --accent-text: #5bb8ec;
+  --on-accent: #04131c;
+
+  /* Semantic */
+  --success: #4cc38a;
+  --success-bg: rgb(76 195 138 / 12%);
+  --warning: #e2b04a;
+  --warning-bg: rgb(226 176 74 / 12%);
+  --danger: #f0706b;
+  --danger-bg: rgb(240 112 107 / 12%);
+  --info: #6fb6f0;
+  --info-bg: rgb(111 182 240 / 12%);
+  --violet: #a99bf0;
+  --violet-bg: rgb(169 155 240 / 12%);
+  --neutral: var(--text-2);
+  --neutral-bg: var(--bg-3);
+
+  /* Diff */
+  --diff-add-bg: #11251b;
+  --diff-add-gutter: #173a29;
+  --diff-add-sign: var(--success);
+  --diff-del-bg: #2a1619;
+  --diff-del-gutter: #3b1c20;
+  --diff-del-sign: var(--danger);
+  --diff-ctx-bg: var(--bg-1);
+  --diff-ctx-gutter: var(--bg-1);
+  --diff-hunk-bg: #111a26;
+  --diff-hunk-text: #7ea6d3;
+  --diff-line-num: #5f6a7a;
+
+  /* Editor */
+  --editor-line: rgb(255 255 255 / 4%);
+
+  /* Brand of engines (شعارات المحرّكات تحتفظ بلونها) */
+  --brand-claude: #d97757;
+  --brand-codex: #7a9dff;
+
+  /* Typography: الخطوط محلية (@fontsource) بدون Google Fonts، فتشتغل بدون إنترنت تحت CSP صارمة */
+  --font-ui: "Inter", "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --fs-11: 0.6875rem;
+  --fs-12: 0.75rem;
+  --fs-13: 0.8125rem;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-24: 1.5rem;
+  --fs-32: 2rem;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --tracking-tight: -0.02em;
+  --tracking-caps: 0.06em;
+
+  /* Spacing (4px grid) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Radius */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* Elevation */
+  --shadow-1: 0 4px 12px rgb(0 0 0 / 35%);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 45%);
+  --shadow-3: 0 24px 64px rgb(0 0 0 / 55%);
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur: 180ms;
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 56px;
+  --topbar-h: 48px;
+  --control-h: 32px;
+  --control-h-sm: 26px;
+  --row-py: var(--space-3);
+  --content-max: 1440px;
+
+  /* جسر مؤقت: أسماء Oluza القديمة تشير للـ tokens الجديدة حتى تنتقل بقية الأنماط تدريجياً. لا قيم ألوان هنا. */
+  --surface: var(--bg-0);
+  --raised: var(--bg-1);
+  --line: var(--border);
+  --ink: var(--text-1);
+  --muted: var(--text-2);
+  --oluza: var(--accent);
+  --on-oluza: var(--on-accent);
+  --soft: var(--accent-muted);
+  --signal: var(--warning);
+  --add-bg: var(--diff-add-bg);
+  --del-bg: var(--diff-del-bg);
+  --shadow: var(--shadow-1);
+  --font: var(--font-ui);
+  --font-brand: var(--font-ui);
+  --mono: var(--font-mono);
+  --mark-arrow: #ffffff;
+  --chrome-h: var(--topbar-h);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-0: #f6f7f9;
+  --bg-1: #ffffff;
+  --bg-2: #eff1f4;
+  --bg-3: #e4e8ed;
+  --scrim: rgb(10 14 20 / 45%);
+  --border-subtle: #e6e9ee;
+  --border: #d3d9e1;
+  --border-strong: #b3bcc8;
+  --text-1: #11151b;
+  --text-2: #444d5b;
+  --text-3: #596270;
+  --text-disabled: #8a93a1;
+  --accent: #0b6fa5;
+  --accent-hover: #095e8c;
+  --accent-muted: rgb(11 111 165 / 10%);
+  --accent-text: #0b6fa5;
+  --on-accent: #ffffff;
+  --success: #17724a;
+  --success-bg: rgb(23 114 74 / 10%);
+  --warning: #8a5d00;
+  --warning-bg: rgb(138 93 0 / 11%);
+  --danger: #bf2f29;
+  --danger-bg: rgb(191 47 41 / 9%);
+  --info: #1b62a8;
+  --info-bg: rgb(27 98 168 / 10%);
+  --violet: #5f4cc0;
+  --violet-bg: rgb(95 76 192 / 10%);
+  --diff-add-bg: #e2f5ea;
+  --diff-add-gutter: #c9ecd8;
+  --diff-del-bg: #fbe7e8;
+  --diff-del-gutter: #f5cfd1;
+  --diff-hunk-bg: #e7eef8;
+  --diff-hunk-text: #2c5a92;
+  --diff-line-num: #6b7685;
+  --editor-line: rgb(0 0 0 / 4%);
+  --shadow-1: 0 4px 12px rgb(10 14 20 / 12%);
+  --shadow-2: 0 12px 32px rgb(10 14 20 / 16%);
+  --shadow-3: 0 24px 64px rgb(10 14 20 / 22%);
+  --mark-arrow: #0a0c0f;
+}

@@ -1,53 +1,7 @@
-/* الألوان متغيرات على :root (داكن افتراضي، وفاتح عبر data-theme="light"). لا ألوان ثابتة خارج هذا القسم.
-   نستخدم الخصائص المنطقية (inline-start/end) بدل left/right، فالتخطيط يقلب تلقائياً مع RTL */
-:root {
-  --surface: #0a0f14;
-  --brand-claude: #d97757;
-  --brand-codex: #7a9dff;
-  --raised: #121a21;
-  --line: #24303a;
-  --ink: #eef3f1;
-  --muted: #9aa8b1;
-  --oluza: #2ee6c8;
-  --mark-arrow: #ffffff;
-  --on-oluza: #04211d;
-  --soft: #123f39;
-  --signal: #ffb547;
-  --danger: #ff6b5e;
-  --add-bg: #0f2e2a;
-  --del-bg: #3a1c1c;
-  --scrim: rgb(5 8 11 / 0.72);
-  /* ارتفاع منطقة الشعار في القائمة الجانبية = ارتفاع الشريط العلوي، فخطّاهما على سطر واحد */
-  --chrome-h: 56px;
-  --shadow: 0 10px 28px rgb(0 0 0 / 0.35);
-  --font: "IBM Plex Sans Arabic", "Space Grotesk", Tahoma, sans-serif;
-  --font-brand: "Space Grotesk", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
-  color-scheme: dark;
-}
-
-:root[data-theme="light"] {
-  --surface: #f6f8f7;
-  --raised: #ffffff;
-  --line: #d9e0de;
-  --ink: #0a0f14;
-  --muted: #51606a;
-  --oluza: #007a6a;
-  --mark-arrow: #0b0b0f;
-  --on-oluza: #ffffff;
-  --soft: #ddf5f0;
-  --signal: #b45309;
-  --danger: #c2271d;
-  --add-bg: #ddf5f0;
-  --del-bg: #fbe9e8;
-  --scrim: rgb(10 15 20 / 0.45);
-  --shadow: 0 10px 28px rgb(10 15 20 / 0.18);
-  color-scheme: light;
-}
-
+/* أنماط التطبيق. الألوان والخطوط والمسافات من tokens.css (لا ألوان ثابتة هنا). الخصائص المنطقية بدل left/right لأن الواجهة RTL. */
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { background: var(--surface); color: var(--ink); font-family: var(--font); font-size: 14px; line-height: 22px; }
+body { background: var(--bg-0); color: var(--text-1); font-family: var(--font-ui); font-size: var(--fs-14); line-height: 22px; -webkit-font-smoothing: antialiased; }
 button, input, textarea { font: inherit; color: inherit; }
 code, pre, .mono { font-family: var(--mono); }
 h1, h2, h3, p { margin: 0; }
