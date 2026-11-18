@@ -2,13 +2,16 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { REVIEW_REJECT_REASON, WS_PROTOCOL, WS_TOKEN_PREFIX, sharedFiles, summarizeChecks, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
+
+// كل اختبار ينشئ نسخاً ولقطات git (بطيئة في ويندوز، وأبطأ مع باقي الاختبارات بالتوازي)
+vi.setConfig({ testTimeout: 90_000 });
 
 let dataDir: string;
 let repo: string;

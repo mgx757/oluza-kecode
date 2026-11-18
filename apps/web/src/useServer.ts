@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { fsStore } from "./fsStore";
 import { projectKey } from "./sidebarModel";
@@ -214,6 +214,9 @@ export function reducer(state: State, action: Action): State {
     case "github-repos":
     case "github-clone":
     case "workspace-changes":
+    case "review":
+    case "review-checks":
+    case "review-patch":
     case "workspace-confirm":
     case "workspace-result":
     case "pr-result":
@@ -260,6 +263,11 @@ export function useServer() {
   const [github, setGithub] = useState<GithubState>(emptyGithub);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
+  /** آخر مراجعة لكل جلسة (at = وقت الوصول، للتحميل) */
+  const [reviews, setReviews] = useState<Record<string, ReviewState>>({});
+  /** فحوص كل مشروع (بمفتاحه) */
+  const [reviewChecks, setReviewChecks] = useState<Record<string, ReviewChecksState>>({});
+  const [reviewPatch, setReviewPatch] = useState<(Extract<ServerEvent, { type: "review-patch" }> & { at: number }) | null>(null);
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
   /** آخر طلب تأكيد ثاني من الخادم (حذف جلسة نسختها فيها تغييرات ما اندمجت) */
@@ -370,6 +378,9 @@ export function useServer() {
         if (event.type === "task-attention") return setAttention((a) => ({ path: event.path, taskId: event.taskId, title: event.title, sessionId: event.sessionId, n: (a?.n ?? 0) + 1 }));
         if (event.type === "plan") return setPlans((p) => ({ ...p, [event.planId]: event }));
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
+        if (event.type === "review") return setReviews((r) => ({ ...r, [event.sessionId]: { ...event, at: Date.now() } }));
+        if (event.type === "review-checks") return setReviewChecks((m) => ({ ...m, [projectKey(event.path)]: { checks: event.checks, error: event.error, at: Date.now() } }));
+        if (event.type === "review-patch") return setReviewPatch({ ...event, at: Date.now() });
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
           const waiting = commandWaiters.current.get(event.sessionId);
@@ -490,6 +501,9 @@ export function useServer() {
     projectsError,
     github,
     changes,
+    reviews,
+    reviewChecks,
+    reviewPatch,
     confirm,
     clearConfirm: () => setConfirm(null),
     result,
@@ -513,6 +527,13 @@ export function useServer() {
     keyTest,
     clearKeyTest: () => setKeyTest(null),
   };
+}
+
+export type ReviewState = Extract<ServerEvent, { type: "review" }> & { at: number };
+export interface ReviewChecksState {
+  checks: CheckCommand[];
+  error?: string;
+  at: number;
 }
 
 /** حالة طلب «إنشاء خطة» كما وصلت من الخادم */

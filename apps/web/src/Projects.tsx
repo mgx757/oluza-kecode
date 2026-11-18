@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconTrash, IconWarn } from "./icons";
+import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { SOURCE_FILTERS, SOURCE_LABEL, agoLabel, filterEntries, gitSummary, liveCounts, type SourceFilter } from "./projectsModel";
+import { ChecksDialog } from "./Review";
 import { num } from "./sessionUi";
-import type { FeedItem } from "./useServer";
+import { projectKey } from "./sidebarModel";
+import type { FeedItem, ReviewChecksState } from "./useServer";
 
-type Send = (c: ClientCommand) => unknown;
+type Send = (c: ClientCommand) => boolean | void;
 
 /** رابط ويب بدون البروتوكول للعرض */
 const shortUrl = (u: string) => u.replace(/^https?:\/\//, "");
@@ -48,6 +50,7 @@ function ProjectCard(props: {
   onOpen: () => void;
   onPending: () => void;
   onTasks: () => void;
+  onChecks: () => void;
 }) {
   const { p } = props;
   const live = liveCounts(p, props.sessions, props.feeds, props.lost);
@@ -61,6 +64,9 @@ function ProjectCard(props: {
         <span className={`badge ${p.source === "github" ? "tone-accent" : "tone-neutral"}`}>{SOURCE_LABEL[p.source]}</span>
         <button type="button" className="icon-btn small" aria-label={`تحديث ${p.name}`} title="تحديث" disabled={!props.connected || props.refreshing} onClick={props.onRefresh}>
           <IconRetry size={14} />
+        </button>
+        <button type="button" className="icon-btn small" aria-label={`إعدادات فحوص ${p.name}`} title="إعدادات الفحوص (أوامر المراجعة)" disabled={!props.connected || !p.exists} onClick={props.onChecks}>
+          <IconSettings size={14} />
         </button>
         <button type="button" className="icon-btn small" aria-label={`إزالة ${p.name} من القائمة`} title="إزالة من القائمة" disabled={!props.connected} onClick={props.onRemove}>
           <IconTrash size={14} />
@@ -125,10 +131,13 @@ export function Projects(props: {
   onOpenWorkspace: (p: ProjectEntry) => void;
   onOpenPending: (p: ProjectEntry) => void;
   onOpenTasks: (p: ProjectEntry) => void;
+  /** فحوص المراجعة لكل مشروع (بمفتاحه) */
+  reviewChecks?: Record<string, ReviewChecksState>;
 }) {
   const [source, setSource] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
   const [removing, setRemoving] = useState<ProjectEntry | null>(null);
+  const [checksFor, setChecksFor] = useState<ProjectEntry | null>(null);
   /** بطاقات ننتظر تحديثها: المفتاح → checkedAt وقت الطلب */
   const [waiting, setWaiting] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => Date.now());
@@ -217,10 +226,13 @@ export function Projects(props: {
               onOpen={() => props.onOpenWorkspace(p)}
               onPending={() => props.onOpenPending(p)}
               onTasks={() => props.onOpenTasks(p)}
+              onChecks={() => setChecksFor(p)}
             />
           ))}
         </div>
       )}
+
+      {checksFor && <ChecksDialog dir={checksFor.dir} state={props.reviewChecks?.[projectKey(checksFor.dir)]} connected={props.connected} send={send} onClose={() => setChecksFor(null)} />}
 
       {removing && (
         <Modal title="إزالة المشروع من القائمة" onClose={() => setRemoving(null)}>

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { emptyUsage, type AskQuestion, type SessionInfo } from "@kecode/shared";
 import { SessionView } from "../src/App";
-import { ReviewPage } from "../src/Pages";
+import { ReviewPage } from "../src/Review";
 import { ACK_TIMEOUT_MESSAGE, LOST_BEFORE_ACK_MESSAGE, NOT_SENT_MESSAGE, OFFLINE_MESSAGE, PromptTracker, sendIfOpen } from "../src/promptAck";
 import type { FeedItem } from "../src/useServer";
 
@@ -32,7 +32,9 @@ const render = (s: SessionInfo, connected = true) =>
   );
 
 const review = (s: SessionInfo, connected = true) =>
-  renderToStaticMarkup(createElement(ReviewPage, { session: s, title: "ج", lost: false, connected, send: () => {}, onMerge: () => {}, onPullRequest: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {} }));
+  renderToStaticMarkup(
+    createElement(ReviewPage, { session: s, sessions: [s], titleOf: () => "ج", lost: {}, connected, patch: null, send: () => {}, onSelect: () => {}, onMerge: () => {}, onPullRequest: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {}, onOpenChat: () => {} }),
+  );
 
 describe("«حفظ ودمج» في صفحة المراجعة فقط", () => {
   it("رأس المحادثة فيه رابط «راجع وادمج» بدون زر دمج", () => {
@@ -41,7 +43,7 @@ describe("«حفظ ودمج» في صفحة المراجعة فقط", () => {
     expect(html).not.toContain("حفظ ودمج");
   });
   it("الدمج شغّال أو الاتصال مقطوع: زر الدمج معطّل، وبدونهم مفتوح", () => {
-    const off = /<button[^>]*class="btn primary merge"[^>]*disabled=""/;
+    const off = /<button[^>]*class="btn small primary merge"[^>]*disabled=""/;
     expect(review(session({ workspaceOp: "merging" }))).toMatch(off);
     expect(review(session({ status: "idle" }), false)).toMatch(off);
     expect(review(session({ status: "idle" }))).not.toMatch(off);
@@ -60,7 +62,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(buttons(html, "رفض مع سبب…")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
     expect(html).not.toContain("btn primary merge");
-    expect(html).toContain('href="#/review"');
+    expect(html).toContain('href="#/review/s1"');
   });
 
   it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
@@ -77,7 +79,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(buttons(html, "موافقة")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
     expect(html).not.toContain("btn primary merge");
-    expect(html).toContain('href="#/review"');
+    expect(html).toContain('href="#/review/s1"');
   });
 
   it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في الشريط العلوي، وغيرها بدونها", () => {

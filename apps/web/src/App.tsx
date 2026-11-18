@@ -20,9 +20,10 @@ import { pendingOf } from "./projectsModel";
 import { Shell } from "./Shell";
 import { QuickSearch } from "./QuickSearch";
 import { ComingSoon, COMING_SOON } from "./PageParts";
-import { AgentsPage, ReviewPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { ReviewPage } from "./Review";
 import { EditorWorkspace } from "./EditorWorkspace";
-import { breadcrumbs, type Route } from "./nav";
+import { breadcrumbs, hashFor, type Route } from "./nav";
 import { searchItems, type SearchItem } from "./searchModel";
 import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
@@ -282,6 +283,10 @@ export function App() {
   useEffect(() => {
     if (route.page === "review" && route.session && sessions[route.session]) setActiveId(route.session);
   }, [route.page, route.session, !!sessions[route.session ?? ""]]); // eslint-disable-line react-hooks/exhaustive-deps
+  // المراجعة تعرض حالة مهمة الجلسة: نجيب مهام مشروعها لو ما وصلت بعد
+  useEffect(() => {
+    if (route.page === "review" && connected && active?.task && activeKey && !server.tasks[activeKey]) send({ type: "tasks-get", path: projectDir(active) });
+  }, [route.page, connected, active?.id, activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const page = (() => {
     switch (route.page) {
@@ -303,6 +308,7 @@ export function App() {
               setTasksDir(p.dir);
               navigate({ page: "tasks" });
             }}
+            reviewChecks={server.reviewChecks}
           />
         );
       case "workspace":
@@ -359,11 +365,20 @@ export function App() {
         return (
           <ReviewPage
             session={active}
-            title={active ? titleOf(active) : ""}
-            lost={!!(active && lost[active.id])}
+            sessions={list}
+            titleOf={titleOf}
+            lost={lost}
             connected={connected}
-            changes={active ? changes[active.id] : undefined}
+            review={active ? server.reviews[active.id] : undefined}
+            checksState={activeKey ? server.reviewChecks[activeKey] : undefined}
+            patch={server.reviewPatch}
+            task={active?.task && activeKey ? server.tasks[activeKey]?.tasks.find((t) => t.id === active.task!.id) : undefined}
             send={send}
+            onSelect={(id) => navigate({ page: "review", session: id })}
+            onOpenChat={(id) => {
+              setActiveId(id);
+              navigate({ page: "chats" });
+            }}
             onMerge={(s) => {
               send({ type: "get-changes", sessionId: s.id });
               server.clearResult();
@@ -782,7 +797,7 @@ export function SessionView(props: {
               <IconTerminal size={16} />
             </button>
             {worktree && (
-              <a className="btn small merge-link" href="#/review" title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
+              <a className="btn small merge-link" href={hashFor({ page: "review", session: session.id })} title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
                 <IconMerge size={14} />
                 راجع وادمج
               </a>
