@@ -16,6 +16,8 @@ export const activityFile = () => path.join(userDataDir(), "activity.jsonl");
 export type ActivityEvent =
   | { type: "brain-changed"; scope: "global" | "project"; project?: string; added: string[]; removed: string[]; changed: string[] }
   | { type: "task-status"; project: string; taskId: string; title: string; from: string | null; to: string; sessionId?: string; reason?: string }
+  /** استيراد مستودع من GitHub (نسخ بـ gh): المستودع والمجلد والنتيجة */
+  | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
   | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
 

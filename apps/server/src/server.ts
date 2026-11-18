@@ -16,6 +16,7 @@ import { clip, getLogger, scope } from "./log.js";
 import { BrainError, brainPreview, readDocs, saveDocs } from "./brain.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
+import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent } from "./github.js";
 import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
@@ -153,6 +154,11 @@ export async function startServer({
   const projectsSvc = new ProjectsService({
     sessionDirs: () => [...sessions.values()].map((x) => x.info().workspace.originalDir),
     broadcast,
+  });
+  /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً */
+  const clones = new CloneManager({
+    emit: (e) => broadcast({ type: "github-clone", ...e }),
+    registered: (dir) => void projectsSvc.add(dir),
   });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
@@ -467,6 +473,34 @@ export async function startServer({
       return broadcast(tasksEvent(dir));
     }
 
+    if (cmd.type === "github-status-get") {
+      const st = await ghStatus();
+      return reply({ type: "github-status", ...st, ...(readCloneParent() ? { defaultParent: readCloneParent() } : {}) });
+    }
+    if (cmd.type === "github-repos-get") {
+      const owner = cmd.owner ? String(cmd.owner) : "";
+      try {
+        await projectsSvc.ensureGit();
+        const repos = markLocal(await listRepos(owner || undefined), projectsSvc.entries().filter((p) => p.remoteUrl).map((p) => ({ dir: p.dir, remoteUrl: p.remoteUrl })));
+        return reply({ type: "github-repos", owner, repos });
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        return reply({ type: "github-repos", owner, repos: [], error: err.message });
+      }
+    }
+    if (cmd.type === "github-clone") {
+      try {
+        clones.start(String(cmd.repo ?? ""), String(cmd.parent ?? ""));
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        reply({ type: "github-clone", id: "", repo: String(cmd.repo ?? ""), state: "failed", error: err.message });
+      }
+      return;
+    }
+    if (cmd.type === "github-clone-cancel") {
+      clones.cancel(String(cmd.id ?? ""));
+      return;
+    }
     if (cmd.type === "projects-get") {
       reply({ type: "projects", projects: projectsSvc.entries() });
       return void projectsSvc.notify();
@@ -721,6 +755,7 @@ export async function startServer({
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
+      clones.closeAll();
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;

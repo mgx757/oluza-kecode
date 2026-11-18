@@ -427,6 +427,18 @@ export interface ProjectEntry {
   exists: boolean;
 }
 
+/** مستودع GitHub في قائمة الاستيراد (حقول محددة من gh؛ ما فيه توكن أبداً) */
+export interface GithubRepo {
+  nameWithOwner: string;
+  isPrivate: boolean;
+  defaultBranch?: string;
+  /** بالملي ثانية */
+  updatedAt: number;
+  description?: string;
+  /** مشروع محلي مسجّل له نفس origin */
+  localDir?: string;
+}
+
 /** مهمة مفتوحة: جديدة (ومنها في الانتظار) أو قيد التنفيذ أو بانتظار المراجعة */
 export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "running" || t.status === "review";
 
@@ -434,6 +446,12 @@ export const isOpenTask = (t: { status: string }) => t.status === "new" || t.sta
 export type ServerEvent =
   /** سجل المشاريع (يُبث للجميع بعد أي تغيير)؛ error = سبب رفض آخر أمر (للطالب فقط) */
   | { type: "projects"; projects: ProjectEntry[]; error?: string }
+  /** حالة GitHub CLI: missing = غير مثبّت، logged-out = ما سجّلت دخول؛ defaultParent = آخر مجلد أب استُخدم للنسخ */
+  | { type: "github-status"; state: "missing" | "logged-out" | "ready"; login?: string; orgs?: string[]; defaultParent?: string; error?: string }
+  /** رد github-repos: مستودعات المالك (owner فاضي = المستخدم) */
+  | { type: "github-repos"; owner: string; repos: GithubRepo[]; error?: string }
+  /** تقدّم نسخ مستودع (يُبث للجميع)؛ رفض التحقق يرجع بحالة failed */
+  | { type: "github-clone"; id: string; repo: string; state: "running" | "done" | "failed" | "cancelled"; percent?: number; dir?: string; error?: string }
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
@@ -547,6 +565,13 @@ export type ClientCommand =
   | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode }
   /** يغيّر وضع موافقة الجلسة (محمي يُطبَّق فوراً على الطلبات المعلّقة الآمنة) */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  /** يفحص gh وتسجيل الدخول؛ الرد github-status */
+  | { type: "github-status-get" }
+  /** مستودعات مالك (بدون owner = المستخدم)؛ الرد github-repos */
+  | { type: "github-repos-get"; owner?: string }
+  /** ينسخ owner/repo إلى <parent>/<repo> ويسجّله مشروعاً؛ التقدّم github-clone */
+  | { type: "github-clone"; repo: string; parent: string }
+  | { type: "github-clone-cancel"; id: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

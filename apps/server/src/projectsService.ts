@@ -72,6 +72,10 @@ export class ProjectsService {
   }
 
   /** مشاريع بدون حالة git بعد: نقرأها بالتوازي مرة وحدة */
+  async ensureGit() {
+    await this.fillMissing();
+  }
+
   private async fillMissing() {
     const todo = listRegistry().filter((p) => !this.cache.has(p.key) && !this.inflight.has(p.key));
     if (todo.length) await this.read(todo.map((p) => ({ key: p.key, dir: p.dir })), false);
