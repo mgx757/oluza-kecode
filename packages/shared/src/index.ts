@@ -554,7 +554,47 @@ export type ServerEvent =
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
-  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string };
+  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
+  /** ردود ملفات مساحة العمل (للطالب فقط، بنفس reqId) */
+  | FsEvent;
+
+/**
+ * جذر ملفات مساحة العمل: مجلد مشروع مسجّل، أو نسخة (worktree) جلسة. الخادم يحدد المسار الفعلي،
+ * وكل مسار من الواجهة نسبي للجذر ويُرفض لو طلع منه (.. أو رابط رمزي أو مسار مطلق).
+ */
+export type FsRoot = { kind: "project"; path: string } | { kind: "session"; sessionId: string };
+
+/** علامة git لملف في المستكشف */
+export type GitMark = "added" | "modified" | "deleted" | "untracked";
+
+export interface FsEntry {
+  name: string;
+  dir: boolean;
+}
+
+/** حد قراءة ملف في المحرر */
+export const MAX_EDITOR_FILE_BYTES = 256 * 1024;
+/** حد حفظ ملف من المحرر (أكبر من حد القراءة: الملف ممكن يكبر وقت التعديل) */
+export const MAX_EDITOR_WRITE_BYTES = 1024 * 1024;
+
+/** سبب رفض قراءة ملف: كبير، ثنائي، غير موجود، أو مسار مرفوض */
+export type FsReadProblem = "too-large" | "binary" | "missing" | "invalid";
+
+export type FsEvent =
+  | { type: "fs-list"; reqId: string; dir: string; entries: FsEntry[]; error?: string }
+  /** hash = sha256 للبايتات كما على القرص؛ يرجع مع الحفظ لكشف التعارض */
+  | { type: "fs-file"; reqId: string; file: string; content?: string; hash?: string; mtimeMs?: number; size?: number; readOnly?: boolean; problem?: FsReadProblem; error?: string }
+  /** conflict = الملف تغيّر على القرص من بعد ما انفتح (الواجهة تسأل: استبدال أو إعادة تحميل) */
+  | { type: "fs-saved"; reqId: string; file: string; ok: boolean; hash?: string; mtimeMs?: number; conflict?: boolean; readOnly?: boolean; error?: string }
+  /** git = الجذر داخل مستودع git؛ files = المسارات المتغيّرة نسبةً للجذر */
+  | { type: "fs-status"; reqId: string; git: boolean; files: Record<string, GitMark>; readOnly: boolean; truncated?: boolean; error?: string };
+
+export type FsCommand =
+  | { type: "fs-list"; reqId: string; root: FsRoot; dir: string }
+  | { type: "fs-read"; reqId: string; root: FsRoot; file: string }
+  /** baseHash = hash الملف وقت فتحه (null = ملف جديد)؛ force = «استبدال» بعد تعارض */
+  | { type: "fs-write"; reqId: string; root: FsRoot; file: string; content: string; baseHash: string | null; force?: boolean }
+  | { type: "fs-status"; reqId: string; root: FsRoot };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -670,7 +710,9 @@ export type ClientCommand =
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
-  | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+  | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
+  /** ملفات مساحة العمل (المستكشف والمحرر) */
+  | FsCommand;
 
 /** أقصى عدد طرفيات مفتوحة لكل جلسة */
 export const MAX_TERMINALS_PER_SESSION = 4;

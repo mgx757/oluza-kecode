@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -24,6 +24,8 @@ import { TaskError, TaskRunner, approveTask, deleteList, deleteTask, readBoard, 
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
+import { appendActivity } from "./activity.js";
+import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -304,6 +306,17 @@ export async function startServer({
         return;
       }
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+      if (cmd.type.startsWith("fs-")) {
+        // محتوى الملفات ما يُكتب في السجل: نوع الأمر والسبب فقط
+        const f = cmd as FsCommand;
+        handleFs(f).then(reply, (err) => {
+          const known = err instanceof FsError;
+          if (known) log.warn("رُفض أمر ملفات", { data: { command: f.type, reason: clip(err.message, 200) } });
+          else log.error("فشل أمر ملفات", { err, data: { command: f.type } });
+          reply(fsFailure(f, (err as Error).message, known ? err.problem : undefined));
+        });
+        return;
+      }
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
@@ -321,7 +334,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -385,7 +398,56 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  /**
+   * جذر ملفات مساحة العمل: مشروع مسجّل، أو نسخة جلسة نشطة. الجذر للقراءة فقط لو أي جلسة على نفس النسخة
+   * وكيلها شغّال (أو تنتظر موافقة/جواباً) أو فيها دمج/حذف جارٍ؛ الخادم هو اللي يفرض هذا عند الحفظ.
+   */
+  function fsRootOf(root: FsRoot): { dir: string; sessionId?: string; readOnly: boolean } {
+    if (!root || typeof root !== "object") throw new FsError("مساحة عمل غير معروفة.");
+    if (root.kind === "session") {
+      const s = typeof root.sessionId === "string" ? sessions.get(root.sessionId) : undefined;
+      if (!s) throw new FsError("الجلسة غير موجودة.");
+      const w = s.info().workspace;
+      if (w.mode !== "worktree" || w.state !== "active" || w.missing || !w.worktreePath) throw new FsError("الجلسة ما لها نسخة نشطة.");
+      const readOnly = [...sessions.values()].some((o) => o.info().workspace.worktreePath === w.worktreePath && (o.busy || !!o.info().workspaceOp));
+      return { dir: realRoot(w.worktreePath), sessionId: s.id, readOnly };
+    }
+    if (root.kind === "project") {
+      if (typeof root.path !== "string" || !root.path) throw new FsError("مسار المشروع مطلوب.");
+      const want = path.resolve(root.path);
+      const p = projectsSvc.entries().find((e) => path.relative(e.dir, want) === "");
+      if (!p) throw new FsError("المجلد مو مشروع مسجّل.");
+      return { dir: realRoot(p.dir), readOnly: false };
+    }
+    throw new FsError("مساحة عمل غير معروفة.");
+  }
+
+  async function handleFs(cmd: FsCommand): Promise<FsEvent> {
+    const reqId = fsReqId(cmd);
+    const root = fsRootOf(cmd.root);
+    switch (cmd.type) {
+      case "fs-list":
+        return { type: "fs-list", reqId, dir: String(cmd.dir ?? ""), entries: await listDirIn(root.dir, cmd.dir ?? "") };
+      case "fs-read":
+        return { type: "fs-file", reqId, file: splitRel(cmd.file).join("/"), ...(await readFileIn(root.dir, cmd.file)), readOnly: root.readOnly };
+      case "fs-write": {
+        const file = splitRel(cmd.file).join("/");
+        if (root.readOnly) return { type: "fs-saved", reqId, file, ok: false, readOnly: true, error: "الوكيل يعمل هنا — للقراءة فقط." };
+        const r = writeFileIn(root.dir, cmd.file, cmd.content, cmd.baseHash ?? null, cmd.force === true);
+        if (!r.ok) return { type: "fs-saved", reqId, file, ok: false, conflict: true, error: "الملف تغيّر على القرص من بعد ما فتحته." };
+        appendActivity({ type: "manual-edit", root: root.dir, file, ...(root.sessionId ? { sessionId: root.sessionId } : {}) });
+        return { type: "fs-saved", reqId, file, ok: true, hash: r.hash, mtimeMs: r.mtimeMs };
+      }
+      case "fs-status": {
+        const st = await gitStatusIn(root.dir);
+        return { type: "fs-status", reqId, git: st.git, files: st.files, readOnly: root.readOnly, ...(st.truncated ? { truncated: true } : {}) };
+      }
+      default:
+        throw new FsError("أمر ملفات غير معروف.");
+    }
+  }
+
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -771,6 +833,24 @@ export async function startServer({
     }));
 
   return { port: actualPort, host, token, stop };
+}
+
+const fsReqId = (cmd: FsCommand) => (typeof cmd.reqId === "string" ? cmd.reqId.slice(0, 100) : "");
+
+/** رد رفض أمر ملفات بنفس نوع الرد المتوقع، فالواجهة تحل الطلب المعلّق بـ reqId */
+function fsFailure(cmd: FsCommand, message: string, problem?: FsReadProblem): FsEvent {
+  const reqId = fsReqId(cmd);
+  const file = "file" in cmd && typeof cmd.file === "string" ? cmd.file : "";
+  switch (cmd.type) {
+    case "fs-list":
+      return { type: "fs-list", reqId, dir: String(cmd.dir ?? ""), entries: [], error: message };
+    case "fs-read":
+      return { type: "fs-file", reqId, file, error: message, ...(problem ? { problem } : {}) };
+    case "fs-write":
+      return { type: "fs-saved", reqId, file, ok: false, error: message };
+    default:
+      return { type: "fs-status", reqId, git: false, files: {}, readOnly: false, error: message };
+  }
 }
 
 /** نفتح المنفذ مع إعادة محاولة إذا كان محجوز مؤقتاً (مثلاً أثناء إعادة التشغيل التلقائي) */
