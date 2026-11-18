@@ -120,7 +120,7 @@ function EmptyWorkspace(props: { reason: EmptyReason; canStart: boolean; onStart
 }
 
 /** الشريط العلوي: المشروع + فرعه الحالي، مساحة العمل (المحلي أو جلسة، مجمّعة بالمحرّك)، «تشغيل جديد» */
-function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry | undefined; groups: WsOptionGroup[]; ws: string | undefined; wsRef: React.RefObject<HTMLSelectElement>; onProject: (key: string) => void; onWs: (ws: string) => void; onStart: () => void }) {
+function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry | undefined; groups: WsOptionGroup[]; ws: string | undefined; wsRef: React.RefObject<HTMLSelectElement>; onProject: (key: string) => void; onWs: (ws: string) => void; onStart: () => void; onReview?: () => void }) {
   const branch = props.project?.git?.branch;
   const known = props.ws === LOCAL || props.groups.some((g) => g.items.some((i) => i.value === props.ws));
   return (
@@ -152,7 +152,10 @@ function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry |
           </optgroup>
         ))}
       </select>
-      <button type="button" className="btn small push" disabled={!props.project} onClick={props.onStart}>
+      <button type="button" className="btn small push" disabled={!props.onReview} title={props.onReview ? "تغييرات هذي الجلسة في صفحة المراجعة" : "اختر جلسة لها نسخة"} onClick={props.onReview}>
+        مراجعة التغييرات
+      </button>
+      <button type="button" className="btn small" disabled={!props.project} onClick={props.onStart}>
         تشغيل جديد
       </button>
     </div>
@@ -218,7 +221,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 
   return (
     <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
-    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} />
+    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} onReview={resolved.kind === "session" ? () => props.onNavigate({ page: "review", session: resolved.ws }) : undefined} />
     <div className="ed-ws">
       <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="المستكشف">
         {root ? (

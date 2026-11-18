@@ -277,6 +277,11 @@ export function App() {
     if (activeWorktree(fresh)) navigate({ page: "workspace", tab: "editor", project: p.key, ws: fresh.id });
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // #/review/<sessionId>: المراجعة تُصفّى على هذي الجلسة
+  useEffect(() => {
+    if (route.page === "review" && route.session && sessions[route.session]) setActiveId(route.session);
+  }, [route.page, route.session, !!sessions[route.session ?? ""]]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const page = (() => {
     switch (route.page) {
       case "projects":

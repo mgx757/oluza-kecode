@@ -147,6 +147,14 @@ export function ReviewPage(props: {
   return (
     <div className="page">
       <PageHead title="المراجعة وGit" sub={props.title} />
+      <div className="review-meta small-text" aria-label="محرّك الجلسة وفرعها">
+        <span className="badge tone-neutral">{engineName(s.engine)}</span>
+        {s.workspace.branch && (
+          <span className="ed-chip" title="فرع الجلسة">
+            <bdi dir="ltr">{s.workspace.branch}</bdi>
+          </span>
+        )}
+      </div>
       <div className="review-bar">
         {worktree && (
           <button type="button" className="btn primary merge" disabled={!!mergeBlock} title={mergeBlock ?? "commit في النسخة ثم دمج في الفرع الأصلي"} onClick={() => props.onMerge(s)}>
