@@ -14,6 +14,7 @@ import { readBoard } from "./tasks.js";
 export class ProjectsService {
   private readonly cache = new Map<string, ProjectGitInfo>();
   private inflight = new Set<string>();
+  private running = new Set<Promise<void>>();
   private timer: NodeJS.Timeout | null = null;
 
   constructor(
@@ -72,8 +73,10 @@ export class ProjectsService {
   }
 
   /** مشاريع بدون حالة git بعد: نقرأها بالتوازي مرة وحدة */
+  /** ينتظر قراءات git الجارية (والناقصة) لين تخلص */
   async ensureGit() {
     await this.fillMissing();
+    await Promise.all([...this.running]);
   }
 
   private async fillMissing() {
@@ -81,7 +84,14 @@ export class ProjectsService {
     if (todo.length) await this.read(todo.map((p) => ({ key: p.key, dir: p.dir })), false);
   }
 
-  private async read(items: { key: string; dir: string }[], fetch: boolean) {
+  private read(items: { key: string; dir: string }[], fetch: boolean): Promise<void> {
+    const p = this.readNow(items, fetch);
+    this.running.add(p);
+    void p.finally(() => this.running.delete(p));
+    return p;
+  }
+
+  private async readNow(items: { key: string; dir: string }[], fetch: boolean) {
     for (const i of items) this.inflight.add(i.key);
     try {
       const infos = await readGitInfos(items.map((i) => i.dir), { fetch, timeoutMs: this.deps.timeoutMs });

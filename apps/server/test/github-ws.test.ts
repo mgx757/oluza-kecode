@@ -124,7 +124,11 @@ describe("الاستيراد من GitHub عبر WebSocket", () => {
     expect(c.of("github-clone").some((e) => e.percent === 50)).toBe(true);
     const target = path.join(parent, "new");
     await waitFor(() => (c.of("projects").at(-1)?.projects ?? []).some((p) => p.dir === target), "تسجيل المشروع");
-    rmSync(parent, { recursive: true, force: true });
+    try {
+      rmSync(parent, { recursive: true, force: true });
+    } catch {
+      /* ويندوز: git يمسك المجلد لحظات */
+    }
   });
 
   it("رفض التحقق: اسم مشبوه ومجلد فيه ملفات، بدون تشغيل gh", async () => {
