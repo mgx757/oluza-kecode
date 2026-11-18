@@ -142,6 +142,8 @@ export interface SchedulerDeps {
   /** مهام دخلت بجدول (لإشعار الموافقة) */
   scheduled(dir: string, taskIds: string[]): void;
   now?: () => number;
+  /** فاصل الفحص (الافتراضي SCHEDULE_TICK_MS) */
+  tickMs?: number;
 }
 
 /** ينفّذ المواعيد اليومية؛ tick() ينادى كل فترة، وrecover() مرة عند تشغيل الخادم */
@@ -164,7 +166,7 @@ export class Scheduler {
 
   start() {
     this.recover();
-    this.timer = setInterval(() => this.tick(), SCHEDULE_TICK_MS);
+    this.timer = setInterval(() => this.tick(), this.deps.tickMs ?? SCHEDULE_TICK_MS);
     this.timer.unref?.();
   }
 

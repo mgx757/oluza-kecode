@@ -192,6 +192,7 @@ export class Session {
   /** المستخدم أوقف الدور الحالي (interrupt): نهايته «أُوقفت» مو «نجحت» */
   private stopRequested = false;
   private runEndListeners: ((end: RunEnd) => void)[] = [];
+  private needsUserListeners: (() => void)[] = [];
   /** آخر أمر shell فشل في الدور الحالي (يرافق نهاية تشغيل فاشلة أو متوقفة للمهام) */
   private lastFailedCommand: TaskFailedCommand | undefined;
 
@@ -636,6 +637,11 @@ export class Session {
     this.runEndListeners.push(fn);
   }
 
+  /** يشترك في «الجلسة وقفت تنتظر قرار المستخدم» (موافقة ما مرّت تلقائياً: «محمي» حجزها أو الوضع يدوي) */
+  onNeedsApproval(fn: () => void) {
+    this.needsUserListeners.push(fn);
+  }
+
   private runEnded(end: RunEnd) {
     if (end.result !== "ok" && this.lastFailedCommand && !end.failedCommand) end = { ...end, failedCommand: this.lastFailedCommand };
     this.lastFailedCommand = undefined;
@@ -1036,7 +1042,15 @@ export class Session {
       }
       this.setStatus(this.waitingStatus());
       // البطاقة انعرضت وانحفظت أولاً؛ بعدها فلتر «محمي» (لو آمن يمر بنفس مسار موافقة المستخدم)
-      if (announced && !questions) this.tryAutoApprove(id);
+      if (announced && !questions && !this.tryAutoApprove(id)) {
+        for (const fn of this.needsUserListeners) {
+          try {
+            fn();
+          } catch (err) {
+            this.log.warn("فشل مستمع انتظار الموافقة", { err });
+          }
+        }
+      }
       return decision;
     },
 

@@ -21,6 +21,7 @@ import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readClonePar
 import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
@@ -60,6 +61,8 @@ export interface ServerOptions {
   spawnPty?: SpawnPty;
   /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
   claudeAuth?: ClaudeAuth;
+  /** ساعة الجدولة وفاصل فحصها؛ تُستبدل في الاختبارات */
+  schedule?: { now?: () => number; tickMs?: number };
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -125,6 +128,7 @@ export async function startServer({
   createAdapter: buildAdapter = realCreateAdapter,
   spawnPty,
   claudeAuth,
+  schedule,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -232,10 +236,33 @@ export async function startServer({
     },
     start: async (dir, task, onEnd) => {
       const s = await openSession({ cwd: dir, engine: task.engine, isolation: "worktree", approvalMode: task.approvalMode, task: { id: task.id, title: task.title } });
-      s.onRunEnd(onEnd);
+      const key = `${projectKey(dir)}:${task.id}`;
+      // مهمة بدأت من جدول: لو وقفت على موافقة ننبّه المستخدم (إشعار المتصفح الموجود)
+      s.onNeedsApproval(() => {
+        if (scheduledTasks.has(key)) broadcast({ type: "task-attention", path: dir, taskId: task.id, title: task.title, sessionId: s.id, reason: "approval" });
+      });
+      s.onRunEnd((end) => {
+        scheduledTasks.delete(key);
+        onEnd(end);
+      });
       await s.send(taskPrompt(task));
       return { sessionId: s.id };
     },
+  });
+
+  /** مهام دخلت من جدول (في الذاكرة): تنشال لما ينتهي تشغيلها */
+  const scheduledTasks = new Set<string>();
+  const scheduleEvent = (dir: string): Extract<ServerEvent, { type: "schedule" }> => ({ type: "schedule", path: dir, schedule: scheduleView(readSchedule(dir), Date.now()) });
+  const scheduler = new Scheduler({
+    enqueue: (dir, ids) => taskRunner.enqueue(dir, ids),
+    freeSlots: () => Math.max(0, readConcurrency() - taskRunner.runningCount),
+    changed: (dir) => {
+      broadcast(scheduleEvent(dir));
+      broadcast(tasksEvent(dir));
+    },
+    scheduled: (dir, ids) => ids.forEach((id) => scheduledTasks.add(`${projectKey(dir)}:${id}`)),
+    ...(schedule?.now ? { now: schedule.now } : {}),
+    ...(schedule?.tickMs ? { tickMs: schedule.tickMs } : {}),
   });
 
   const http = createServer((_req, res) => {
@@ -510,6 +537,20 @@ export async function startServer({
     if (cmd.type === "start-session") {
       await openSession({ cwd: cmd.cwd, engine: cmd.engine, isolation: cmd.isolation, copyFiles: cmd.copyFiles, model: cmd.model, approvalMode: cmd.approvalMode });
       return;
+    }
+
+    if (cmd.type === "schedule-get" || cmd.type === "schedule-save") {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      if (cmd.type === "schedule-get") return reply(scheduleEvent(dir));
+      try {
+        saveSchedule(dir, cmd.schedule);
+      } catch (err) {
+        if (!(err instanceof TaskError)) throw err;
+        log.warn("رُفض حفظ الجدول", { data: { reason: err.message } });
+        return reply({ ...scheduleEvent(dir), error: err.message });
+      }
+      return broadcast(scheduleEvent(dir));
     }
 
     if (
@@ -913,12 +954,15 @@ export async function startServer({
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid } });
   // مهام «قيد التنفيذ» وقت توقف الخادم = فشلت، و«في الانتظار» ترجع للطابور
   taskRunner.restore();
+  // مواعيد فاتت والخادم مطفي تنعلّم «فات» (ما تُشغَّل)، وبعدها يبدأ الفحص الدوري
+  scheduler.start();
 
   let stopping: Promise<void> | null = null;
   const stop = () =>
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
+      scheduler.stop();
       for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
       if (tokenFile) removeTokenFile(tokenFile, token);

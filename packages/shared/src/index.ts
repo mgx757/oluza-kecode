@@ -1,3 +1,4 @@
+import type { ProjectSchedule } from "./schedule.js";
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
@@ -547,6 +548,10 @@ export type ServerEvent =
       queued?: number;
       error?: string;
     }
+  /** جدول المشروع (يُبث للجميع بعد أي تغيير أو موعد، وللطالب رداً على schedule-get)؛ null = ما فيه جدول، error = سبب رفض الحفظ (للطالب فقط) */
+  | { type: "schedule"; path: string; schedule: ProjectSchedule | null; error?: string }
+  /** مهمة مجدولة وقفت تنتظر قرارك (موافقة)؛ الواجهة تعرض إشعار المتصفح الموجود */
+  | { type: "task-attention"; path: string; taskId: string; title: string; sessionId: string; reason: "approval" }
   /** حالة «إنشاء خطة» (للطالب فقط): tasks للمسودة الصالحة، raw نص المخطّط لما ما ينفع، error السبب */
   | { type: "plan"; path: string; planId: string; state: PlanState; tasks?: PlanDraftTask[]; raw?: string; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
@@ -639,6 +644,10 @@ export type ClientCommand =
   | { type: "projects-refresh"; path?: string; fetch?: boolean }
   /** مهام المشروع؛ الرد tasks */
   | { type: "tasks-get"; path: string }
+  /** جدول المشروع اليومي؛ الرد schedule */
+  | { type: "schedule-get"; path: string }
+  /** يحفظ الجدول (قائمة + HH:MM + منطقة زمنية + تفعيل)؛ الرد schedule للجميع، أو error للطالب */
+  | { type: "schedule-save"; path: string; schedule: { listId: string; time: string; timeZone?: string; enabled: boolean } }
   /**
    * إنشاء مهمة (بدون id) أو تعديلها (فقط وهي جديدة أو فشلت أو توقفت)؛ الحالة ما تتغير من هنا.
    * newList = اسم قائمة جديدة تنشأ وتنحط فيها المهمة (بدل listId). dependsOn = مهام نفس المشروع؛ الحلقة تنرفض
