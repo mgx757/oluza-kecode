@@ -20,7 +20,8 @@ import { pendingOf } from "./projectsModel";
 import { Shell } from "./Shell";
 import { QuickSearch } from "./QuickSearch";
 import { ComingSoon, COMING_SOON } from "./PageParts";
-import { AgentsPage, EditorPlaceholder, ReviewPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { AgentsPage, ReviewPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { EditorWorkspace } from "./EditorWorkspace";
 import { breadcrumbs, type Route } from "./nav";
 import { searchItems, type SearchItem } from "./searchModel";
 import { useRoute } from "./useRoute";
@@ -288,7 +289,7 @@ export function App() {
               <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             </div>
             {route.tab === "editor" ? (
-              <EditorPlaceholder />
+              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} />
             ) : (
               <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
                 {wsProject && (

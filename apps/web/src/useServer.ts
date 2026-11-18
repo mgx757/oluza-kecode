@@ -3,6 +3,7 @@ import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
+import { fsStore } from "./fsStore";
 import { projectKey } from "./sidebarModel";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -221,6 +222,11 @@ export function reducer(state: State, action: Action): State {
     case "terminal-output":
     case "terminal-exit":
     case "terminal-error":
+    // ملفات مساحة العمل خارج الـ reducer (fsStore)
+    case "fs-list":
+    case "fs-file":
+    case "fs-saved":
+    case "fs-status":
       return state;
   }
 }
@@ -302,10 +308,13 @@ export function useServer() {
       ws.onopen = () => {
         setConnected(true);
         setClientLogSink((cmd) => ws.send(JSON.stringify(cmd)));
+        fsStore.setSender((cmd) => sendIfOpen(ws, cmd));
       };
       ws.onclose = () => {
         setConnected(false);
         setClientLogSink(null);
+        fsStore.setSender(null);
+        fsStore.disconnected();
         prompts.current.disconnected();
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(deletingRef.current).length) {
@@ -319,6 +328,8 @@ export function useServer() {
         const event = JSON.parse(m.data) as ServerEvent;
         // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
         if (terminalStore.handle(event)) return;
+        // ردود ملفات مساحة العمل: للطلب المعلّق بنفس reqId
+        if (fsStore.handle(event)) return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);

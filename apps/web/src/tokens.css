@@ -55,6 +55,11 @@
   --diff-hunk-bg: #111a26;
   --diff-hunk-text: #7ea6d3;
   --diff-line-num: #5f6a7a;
+  /* علامات git في المستكشف (مشتقة من ألوان الـ diff، فتتبع الوضعين) */
+  --git-added: var(--diff-add-sign);
+  --git-modified: var(--warning);
+  --git-deleted: var(--diff-del-sign);
+  --git-untracked: var(--diff-hunk-text);
 
   /* Editor */
   --editor-line: rgb(255 255 255 / 4%);

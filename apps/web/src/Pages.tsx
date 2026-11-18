@@ -53,22 +53,6 @@ export function WorkspaceTabs(props: { tab: WorkspaceTab; onTab: (t: WorkspaceTa
   );
 }
 
-/** المحرر: مؤجل للمرحلة 5 */
-export function EditorPlaceholder() {
-  return (
-    <div className="editor-ph" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
-      <div className="empty">
-        <div className="empty-icon">
-          <NavIcon name="workspace" size={20} />
-        </div>
-        <h2>المحرر قريباً</h2>
-        <p>تحرير الملفات داخل Kecode يجي في مرحلة لاحقة. الحين تتابع الجلسات وتراجع تغييراتها.</p>
-        <span className="badge tone-accent">قيد التطوير</span>
-      </div>
-    </div>
-  );
-}
-
 /** شريط بطاقات الجلسات (الجلسات المتوازية): كل جلسة بحالتها وعدد ما ينتظر قرارك */
 export function SessionCards(props: { sessions: SessionInfo[]; feeds: Record<string, FeedItem[]>; lost: Record<string, true>; activeId: string | null; titleOf: (s: SessionInfo) => string; onSelect: (id: string) => void }) {
   return (

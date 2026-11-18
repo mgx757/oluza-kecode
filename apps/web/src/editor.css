@@ -1,0 +1,23 @@
+/* «المحرر» في مساحة العمل: لوحات بخصائص منطقية فتنقلب مع RTL (المستكشف في بداية السطر) */
+.ed-ws { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--border-subtle); background: var(--bg-0); }
+.ed-explorer, .ed-agents { flex: none; min-width: 0; display: flex; flex-direction: column; background: var(--bg-1); overflow: hidden; }
+.ed-center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ed-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ed-empty { flex: 1; display: grid; place-items: center; padding: var(--space-6); text-align: center; }
+.ed-pad { padding: var(--space-3); margin: 0; }
+.ed-panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); min-height: 40px; }
+.ed-root { flex: 1; min-width: 0; height: var(--control-h-sm); font-size: var(--fs-12); }
+
+.ed-split { flex: none; inline-size: 5px; cursor: col-resize; background: var(--border-subtle); touch-action: none; }
+.ed-split:hover, .ed-split:focus-visible { background: color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
+body.ed-resizing { cursor: col-resize; user-select: none; }
+
+.ed-bottom { position: relative; flex: none; display: flex; flex-direction: column; border-top: 1px solid var(--border); background: var(--bg-1); min-height: 0; }
+.ed-status { display: flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-2); border-top: 1px solid var(--border-subtle); background: var(--bg-1); min-height: 30px; }
+.ed-status .push { margin-inline-start: auto; }
+.ed-flip { display: inline-flex; transform: rotate(180deg); }
+.ed-ro-pill { font-size: var(--fs-11); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warning-bg); color: var(--warning); }
+
+@media (max-width: 900px) {
+  .ed-agents, .ed-ws > .ed-split:last-of-type { display: none; }
+}
