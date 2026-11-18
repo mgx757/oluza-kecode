@@ -223,6 +223,8 @@ function OutsideBadge({ paths }: { paths: string[] }) {
 function ApprovalFrame(props: {
   cardKey: string;
   state: Decision;
+  /** وافق عليه وضع «محمي» تلقائياً */
+  auto?: boolean;
   head: React.ReactNode;
   icon?: React.ReactNode;
   copyText?: string;
@@ -260,7 +262,7 @@ function ApprovalFrame(props: {
           </span>
         )}
         {level === "outside" && <OutsideBadge paths={outsidePaths} />}
-        <span className={`edit-state ${props.state}`}>{STATE_TEXT[props.state]}</span>
+        <span className={`edit-state ${props.state}`}>{props.auto && props.state === "approved" ? "موافقة تلقائية (محمي)" : STATE_TEXT[props.state]}</span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
       </header>
       {danger && pending && (
@@ -341,6 +343,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
     <ApprovalFrame
       cardKey={item.key}
       state={item.state}
+      auto={item.auto}
       worktree={props.worktree}
       nav={props.nav}
       copyText={copyText}
@@ -395,6 +398,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
     <ApprovalFrame
       cardKey={item.key}
       state={item.state}
+      auto={item.auto}
       worktree={props.worktree}
       risks={risks}
       nav={props.nav}
@@ -479,7 +483,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   {target}
                 </bdi>
                 {paths.length > 0 && riskLevel(risks[i]) === "outside" && <span className="reads-out">خارج المشروع</span>}
-                {it.state !== "pending" && <span className={`edit-state ${it.state}`}>{STATE_TEXT[it.state]}</span>}
+                {it.state !== "pending" && <span className={`edit-state ${it.state}`}>{it.auto && it.state === "approved" ? "تلقائي (محمي)" : STATE_TEXT[it.state]}</span>}
               </button>
               {isOpen && (
                 <div className="reads-detail">

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -12,6 +12,7 @@ import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconTerminal
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { BrainPage } from "./Brain";
+import { TasksPage } from "./Tasks";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
 import { Shell } from "./Shell";
@@ -340,6 +341,8 @@ export function App() {
             brain={server.brain}
           />
         );
+      case "tasks":
+        return <TasksPage sessions={list} tasks={server.tasks} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       default: {
@@ -505,6 +508,28 @@ const CHAT_SUGGESTIONS = [
   { title: "راجع فكرتي", hint: "نقاط القوة والضعف", prompt: "أريد أن تراجع فكرة عندي وتقول لي نقاط القوة والضعف." },
 ];
 
+/**
+ * وضع الموافقة للجلسة: زر يبدّل بين يدوي ومحمي. محمي لجلسات النسخة المستقلة فقط،
+ * والخطر وخارج المشروع والتثبيت وغير المعروف تنتظرك فيه دائماً.
+ */
+function ApprovalModeSwitch(props: { session: SessionInfo; disabled: boolean; send: Send }) {
+  const mode = props.session.approvalMode ?? "manual";
+  const canProtect = activeWorktree(props.session);
+  const next = mode === "manual" ? "protected" : "manual";
+  const blocked = props.disabled || (next === "protected" && !canProtect);
+  const title =
+    mode === "protected"
+      ? "محمي: يوافق تلقائياً على القراءة والتعديل داخل نسخة الجلسة فقط. الخطر وخارج المشروع وتثبيت الحزم وأي شي غير معروف تنتظرك دائماً. اضغط للتحويل إلى يدوي."
+      : canProtect
+        ? "يدوي: كل طلب ينتظر موافقتك. اضغط للتحويل إلى محمي."
+        : "يدوي: كل طلب ينتظر موافقتك. «محمي» لجلسات النسخة المستقلة (worktree) فقط.";
+  return (
+    <button type="button" className={`pill approval-mode ${mode}`} aria-label={`وضع الموافقة: ${APPROVAL_MODE_LABEL[mode]}`} title={title} disabled={blocked} onClick={() => props.send({ type: "set-approval-mode", sessionId: props.session.id, mode: next })}>
+      {APPROVAL_MODE_LABEL[mode]}
+    </button>
+  );
+}
+
 export function SessionView(props: {
   session: SessionInfo;
   title: string;
@@ -645,6 +670,12 @@ export function SessionView(props: {
                   {ws.baseBranch ?? "HEAD منفصل"}
                 </bdi>
               </span>
+            )}
+            <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} />
+            {session.task && (
+              <a className="pill task-link" href="#/tasks" title="هذي الجلسة تشغّل مهمة؛ افتح صفحة المهام">
+                مهمة: {session.task.title}
+              </a>
             )}
           </div>
         </div>

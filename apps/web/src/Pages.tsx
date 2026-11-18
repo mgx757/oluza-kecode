@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { ClientCommand, SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { EngineCards } from "./EngineUi";
 import { IconMerge, IconPullRequest, IconRetry, IconTrash, IconUsage, NavIcon } from "./icons";
 import { WORKSPACE_TABS, type Route, type WorkspaceTab } from "./nav";
@@ -86,6 +86,10 @@ export function SessionCards(props: { sessions: SessionInfo[]; feeds: Record<str
                 {st.label}
               </span>
               <span>{engineName(s.engine)}</span>
+              <span className={`badge ${s.approvalMode === "protected" ? "tone-success" : "tone-neutral"}`} title="وضع الموافقة">
+                {APPROVAL_MODE_LABEL[s.approvalMode ?? "manual"]}
+              </span>
+              {s.task && <span className="badge tone-accent">مهمة</span>}
               {pending > 0 && <span className="badge tone-warning">تنتظرك: {pending}</span>}
               {s.workspace?.mode === "worktree" && s.workspace.branch && (
                 <bdi dir="ltr" className="mono">
@@ -164,6 +168,17 @@ export function ReviewPage(props: {
           <button type="button" className="btn primary merge" disabled={!!mergeBlock} title={mergeBlock ?? "commit في النسخة ثم دمج في الفرع الأصلي"} onClick={() => props.onMerge(s)}>
             <IconMerge size={14} />
             حفظ ودمج
+          </button>
+        )}
+        {s.task && (
+          <button
+            type="button"
+            className="btn small"
+            disabled={!props.connected || busy}
+            title={`اعتماد مهمة «${s.task.title}» (تصير مكتملة) بدون دمج؛ «حفظ ودمج» يعتمدها كمان`}
+            onClick={() => props.send({ type: "task-approve", path: s.workspace.originalDir, taskId: s.task!.id })}
+          >
+            اعتماد المهمة
           </button>
         )}
         <button type="button" className="btn small" disabled={!!prBlock} title={prBlock ?? "Pull request"} onClick={props.onPullRequest}>
