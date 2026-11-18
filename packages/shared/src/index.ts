@@ -387,8 +387,53 @@ export interface FileRef {
   missing?: boolean;
 }
 
+/** مصدر المشروع: GitHub لو origin على github.com، Git لأي remote ثاني، محلي بدون remote */
+export type ProjectSource = "github" | "git" | "local";
+
+/** حالة git لمشروع (قراءة محلية فقط؛ fetch بطلب الصفحة) */
+export interface ProjectGitInfo {
+  /** false = «ليس مستودع Git» */
+  isRepo: boolean;
+  branch?: string;
+  detached?: boolean;
+  /** عدد الملفات المتغيّرة (0 = نظيف) */
+  changed?: number;
+  hasUpstream?: boolean;
+  ahead?: number;
+  behind?: number;
+  /** وقت آخر commit بالملي ثانية */
+  lastCommitAt?: number;
+  /** رابط origin الخام (قد يحتوي بيانات دخول؛ لا يُرسل للواجهة) */
+  remote?: string;
+  /** timeout أو رسالة الخطأ لو تعذّرت القراءة */
+  error?: string;
+  checkedAt: number;
+}
+
+/** مشروع في السجل كما تراه الواجهة */
+export interface ProjectEntry {
+  key: string;
+  dir: string;
+  name: string;
+  addedAt: number;
+  source: ProjectSource;
+  /** رابط ويب آمن لـ origin (بدون بيانات دخول)؛ ما يجي لو ما فيه remote */
+  remoteUrl?: string;
+  /** null = ما انقرأت حالته بعد */
+  git: ProjectGitInfo | null;
+  /** جديدة + قيد التنفيذ + في الانتظار + بانتظار المراجعة */
+  openTasks: number;
+  /** المجلد موجود على القرص */
+  exists: boolean;
+}
+
+/** مهمة مفتوحة: جديدة (ومنها في الانتظار) أو قيد التنفيذ أو بانتظار المراجعة */
+export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "running" || t.status === "review";
+
 /** رسائل الخادم → الواجهة */
 export type ServerEvent =
+  /** سجل المشاريع (يُبث للجميع بعد أي تغيير)؛ error = سبب رفض آخر أمر (للطالب فقط) */
+  | { type: "projects"; projects: ProjectEntry[]; error?: string }
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
@@ -502,6 +547,14 @@ export type ClientCommand =
   | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode }
   /** يغيّر وضع موافقة الجلسة (محمي يُطبَّق فوراً على الطلبات المعلّقة الآمنة) */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  /** سجل المشاريع؛ الرد projects */
+  | { type: "projects-get" }
+  /** يضيف مجلداً محلياً للسجل */
+  | { type: "project-add"; path: string }
+  /** يشيل مشروعاً من القائمة فقط (ما يمسح ملفات) */
+  | { type: "project-remove"; path: string }
+  /** يحدّث حالة git: مشروع واحد (path) أو الكل؛ fetch = فحص الشبكة (زر الصفحة فقط) */
+  | { type: "projects-refresh"; path?: string; fetch?: boolean }
   /** مهام المشروع؛ الرد tasks */
   | { type: "tasks-get"; path: string }
   /** إنشاء مهمة (بدون id) أو تعديلها؛ الحالة ما تتغير من هنا */
