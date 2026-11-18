@@ -157,7 +157,7 @@ export function Projects(props: {
   return (
     <div className="page projects-page">
       <PageHead
-        title="المشاريع"
+        title=""
         actions={
           <>
             <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>

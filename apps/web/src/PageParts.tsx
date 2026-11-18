@@ -5,7 +5,7 @@ export function PageHead(props: { title: string; sub?: string; actions?: React.R
   return (
     <div className="page-head">
       <div className="page-title">
-        <h1>{props.title}</h1>
+        {props.title && <h1>{props.title}</h1>}
         {props.sub && <p className="page-sub">{props.sub}</p>}
       </div>
       {props.actions && <div className="page-actions">{props.actions}</div>}
