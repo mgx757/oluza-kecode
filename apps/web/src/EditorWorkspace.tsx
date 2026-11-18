@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import type { FsRoot, ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@kecode/shared";
 import { EditorPane } from "./EditorPane";
 import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
-import { LAYOUT_KEY, LIMITS, loadSizes, parseRootKey, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
-import { activeWorktree, lsGet, lsSet } from "./sessionUi";
-import { folderName } from "./sidebarModel";
+import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
+import type { Route } from "./nav";
+import { lsGet, lsSet } from "./sessionUi";
+import { folderName, projectKey } from "./sidebarModel";
+import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
 
-const ROOT_KEY = "kecode.editor.root";
 const KEY_STEP = 16;
 
 /** فاصل لتغيير عرض لوحة جانبية (بالسحب أو بالأسهم) */
@@ -90,38 +91,67 @@ function BottomSplitter(props: { value: number; onChange: (v: number) => void })
   );
 }
 
-/** اختيار الجذر: مشروع مسجّل أو نسخة جلسة نشطة */
-function RootPicker(props: { value: FsRoot | null; projects: ProjectEntry[]; worktrees: SessionInfo[]; titleOf: (s: SessionInfo) => string; onChange: (r: FsRoot) => void }) {
+const EMPTY_TEXT: Record<EmptyReason, string> = {
+  "no-selection": "ما اخترت مساحة عمل. اختر المجلد المحلي أو جلسة لها نسخة، أو ابدأ تشغيلاً جديداً.",
+  "no-worktree": "هذي الجلسة بدون نسخة مستقلة (worktree): ما فيه مجلد تنفتح منه الملفات. اختر جلسة ثانية أو ابدأ تشغيلاً جديداً.",
+  "no-session": "هذي الجلسة ما عادت موجودة. اختر جلسة ثانية أو ابدأ تشغيلاً جديداً.",
+};
+
+/** مساحة فارغة: ما فيه جلسة مختارة أو جلستها بدون نسخة */
+function EmptyWorkspace(props: { reason: EmptyReason; canStart: boolean; onStart: () => void; onPick: () => void }) {
   return (
-    <select
-      className="input ed-root"
-      aria-label="مساحة العمل"
-      value={props.value ? rootKey(props.value) : ""}
-      onChange={(e) => {
-        const r = parseRootKey(e.target.value);
-        if (r) props.onChange(r);
-      }}
-    >
-      {!props.value && <option value="">اختر مشروعاً أو جلسة…</option>}
-      {props.projects.length > 0 && (
-        <optgroup label="المشاريع">
-          {props.projects.map((p) => (
-            <option key={p.key} value={rootKey({ kind: "project", path: p.dir })}>
-              {p.name || folderName(p.dir)}
-            </option>
-          ))}
-        </optgroup>
+    <div className="ed-empty-ws" role="status">
+      <h2>{props.reason === "no-selection" ? "اختر مساحة عمل" : "ما فيه نسخة للفتح"}</h2>
+      <p className="muted">{EMPTY_TEXT[props.reason]}</p>
+      <div className="ed-empty-actions">
+        <button type="button" className="btn primary small" disabled={!props.canStart} onClick={props.onStart}>
+          ابدأ تشغيل
+        </button>
+        <button type="button" className="btn small" onClick={props.onPick}>
+          اختر جلسة
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** الشريط العلوي: المشروع + فرعه الحالي، مساحة العمل (المحلي أو جلسة، مجمّعة بالمحرّك)، «تشغيل جديد» */
+function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry | undefined; groups: WsOptionGroup[]; ws: string | undefined; wsRef: React.RefObject<HTMLSelectElement>; onProject: (key: string) => void; onWs: (ws: string) => void; onStart: () => void }) {
+  const branch = props.project?.git?.branch;
+  const known = props.ws === LOCAL || props.groups.some((g) => g.items.some((i) => i.value === props.ws));
+  return (
+    <div className="ed-bar">
+      <select className="input ed-bar-project" aria-label="المشروع" value={props.project ? projectKey(props.project.dir) : ""} disabled={!props.projects.length} onChange={(e) => props.onProject(e.target.value)}>
+        {!props.project && <option value="">لا مشاريع</option>}
+        {props.projects.map((p) => (
+          <option key={p.key} value={projectKey(p.dir)}>
+            {p.name || folderName(p.dir)}
+          </option>
+        ))}
+      </select>
+      {branch && (
+        <span className="ed-chip" title="الفرع الحالي للمشروع">
+          <bdi dir="ltr">{branch}</bdi>
+        </span>
       )}
-      {props.worktrees.length > 0 && (
-        <optgroup label="نسخ الجلسات">
-          {props.worktrees.map((s) => (
-            <option key={s.id} value={rootKey({ kind: "session", sessionId: s.id })}>
-              {props.titleOf(s)} · {s.workspace.branch}
-            </option>
-          ))}
-        </optgroup>
-      )}
-    </select>
+      <select ref={props.wsRef} className="input ed-root" aria-label="مساحة العمل" disabled={!props.project} value={props.ws ?? ""} onChange={(e) => e.target.value && props.onWs(e.target.value)}>
+        {!props.ws && <option value="">اختر مساحة عمل…</option>}
+        {props.ws && !known && <option value={props.ws}>جلسة بدون نسخة</option>}
+        <option value={LOCAL}>{LOCAL_LABEL}</option>
+        {props.groups.map((g) => (
+          <optgroup key={g.engine} label={g.label}>
+            {g.items.map((i) => (
+              <option key={i.value} value={i.value}>
+                {i.label}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+      <button type="button" className="btn small push" disabled={!props.project} onClick={props.onStart}>
+        تشغيل جديد
+      </button>
+    </div>
   );
 }
 
@@ -132,15 +162,11 @@ export interface EditorWorkspaceProps {
   /** الجلسة المفتوحة: لو لها نسخة نشطة تصير الجذر الافتراضي */
   activeSessionId: string | null;
   connected: boolean;
-}
-
-/** الجذر المختار: المحفوظ لو لسا موجود، وإلا نسخة الجلسة المفتوحة، وإلا أول مشروع */
-function pickRoot(stored: FsRoot | null, p: EditorWorkspaceProps, worktrees: SessionInfo[]): FsRoot | null {
-  const valid = (r: FsRoot | null) => !!r && (r.kind === "project" ? p.projects.some((x) => x.dir === r.path) : worktrees.some((s) => s.id === r.sessionId));
-  if (valid(stored)) return stored;
-  const active = worktrees.find((s) => s.id === p.activeSessionId);
-  if (active) return { kind: "session", sessionId: active.id };
-  return p.projects[0] ? { kind: "project", path: p.projects[0].dir } : null;
+  /** المشروع والمساحة المختارة من الرابط */
+  route: Route;
+  onNavigate: (r: Route) => void;
+  /** «تشغيل جديد» / «ابدأ تشغيل»: جلسة جديدة في مجلد المشروع */
+  onStartNew: (dir: string) => void;
 }
 
 /**
@@ -149,10 +175,13 @@ function pickRoot(stored: FsRoot | null, p: EditorWorkspaceProps, worktrees: Ses
  */
 export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [sizes, setSizes] = useState<PanelSizes>(() => loadSizes(lsGet(LAYOUT_KEY)));
-  const worktrees = useMemo(() => props.sessions.filter(activeWorktree), [props.sessions]);
-  const [stored, setStored] = useState<FsRoot | null>(() => parseRootKey(lsGet(ROOT_KEY)));
-  const root = pickRoot(stored, props, worktrees);
+  const activeSession = props.sessions.find((s) => s.id === props.activeSessionId);
+  const project = pickProject(props.projects, props.route.project, activeSession);
+  const resolved = resolveWorkspace(project, props.route.ws, props.sessions, props.titleOf);
+  const groups = useMemo(() => workspaceOptions(project, props.sessions, props.titleOf), [project, props.sessions, props.titleOf]);
+  const root = resolved.kind === "empty" ? null : resolved.root;
   const readOnly = rootReadOnly(root, props.sessions);
+  const wsSelect = useRef<HTMLSelectElement>(null);
   /** الملف المختار في المستكشف (يرجع فاضي مع كل جذر جديد) */
   const [selected, setSelected] = useState<{ root: string; path: string; n: number } | null>(null);
   const rk = root ? rootKey(root) : "";
@@ -169,22 +198,25 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   }, [sizes]);
 
   const set = (patch: Partial<PanelSizes>) => setSizes((s) => ({ ...s, ...patch }));
-  const chooseRoot = (r: FsRoot) => {
-    if (dirty.current && !window.confirm(`فيه ${dirty.current === 1 ? "ملف ما انحفظ" : `${dirty.current} ملفات ما انحفظت`}. تبدّل مساحة العمل وتتخلى عن التعديلات؟`)) return;
-    setStored(r);
-    lsSet(ROOT_KEY, rootKey(r));
+  const confirmLeave = () => !dirty.current || window.confirm(`فيه ${dirty.current === 1 ? "ملف ما انحفظ" : `${dirty.current} ملفات ما انحفظت`}. تبدّل مساحة العمل وتتخلى عن التعديلات؟`);
+  const projectKeyNow = project ? projectKey(project.dir) : undefined;
+  const chooseWs = (ws: string) => {
+    if (projectKeyNow && confirmLeave()) props.onNavigate({ page: "workspace", tab: "editor", project: projectKeyNow, ws });
   };
+  const chooseProject = (key: string) => {
+    if (confirmLeave()) props.onNavigate({ page: "workspace", tab: "editor", project: key, ws: LOCAL });
+  };
+  const startNew = () => project && props.onStartNew(project.dir);
 
   return (
-    <div className="ed-ws" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
+    <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
+    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} />
+    <div className="ed-ws">
       <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="المستكشف">
-        <div className="ed-panel-head">
-          <RootPicker value={root} projects={props.projects} worktrees={worktrees} titleOf={props.titleOf} onChange={chooseRoot} />
-        </div>
         {root ? (
           <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected((s) => ({ root: rk, path, n: (s?.n ?? 0) + 1 }))} />
         ) : (
-          <p className="muted ed-pad">{props.projects.length ? "اختر مشروعاً أو جلسة." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
+          <p className="muted ed-pad">{props.projects.length ? "اختر مساحة عمل." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
         )}
       </aside>
       <Splitter value={sizes.explorer} side="start" limits={LIMITS.explorer} label="تغيير عرض المستكشف" onChange={(explorer) => set({ explorer })} />
@@ -194,7 +226,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
           {root ? (
             <EditorPane key={rk} root={root} readOnly={readOnly} openPath={selectedPath} openSeq={selected?.n ?? 0} onDirtyCount={(n) => (dirty.current = n)} />
           ) : (
-            <div className="ed-empty muted">ما فيه مساحة عمل مختارة.</div>
+            <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />
           )}
         </div>
         {sizes.bottomOpen && (
@@ -230,6 +262,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         </div>
         <p className="muted ed-pad">لوحة الوكلاء قريباً: الجلسات اللي تشتغل على هذي المساحة وطلباتها.</p>
       </aside>
+    </div>
     </div>
   );
 }

@@ -45,19 +45,51 @@ export interface Route {
   page: PageId;
   /** تبويب مساحة العمل (للصفحات الباقية يبقى undefined) */
   tab?: WorkspaceTab;
+  /** المحرر: مفتاح المشروع المختار */
+  project?: string;
+  /** المحرر: «local» أو معرّف جلسة */
+  ws?: string;
+  /** المراجعة: جلسة محددة (#/review/<sessionId>) */
+  session?: string;
 }
+
+const dec = (s: string | undefined) => {
+  if (!s) return undefined;
+  try {
+    return decodeURIComponent(s) || undefined;
+  } catch {
+    return undefined;
+  }
+};
 
 /** يحلّل الـ hash. أي شي مجهول يرجع للصفحة الافتراضية (بدون رمي خطأ) */
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
   const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : DEFAULT_PAGE;
-  if (page === "workspace") return { page, tab: parts[1] === "editor" ? "editor" : "parallel" };
+  if (page === "workspace") {
+    const second = parts[1];
+    // #/workspace/<project>/<ws> = المحرر مع مساحة مختارة (واي اسم غير التبويبين المعروفين هو مفتاح مشروع)
+    if (second && second !== "parallel" && second !== "editor") {
+      const project = dec(second);
+      const ws = dec(parts[2]);
+      return project && ws ? { page, tab: "editor", project, ws } : { page, tab: "parallel" };
+    }
+    return { page, tab: second === "editor" ? "editor" : "parallel" };
+  }
+  if (page === "review") {
+    const session = dec(parts[1]);
+    return session ? { page, session } : { page };
+  }
   return { page };
 }
 
 /** الرابط الكامل للمسار؛ مساحة العمل دائماً مع تبويبها */
 export function hashFor(route: Route): string {
-  if (route.page === "workspace") return `#/workspace/${route.tab ?? "parallel"}`;
+  if (route.page === "workspace") {
+    if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}`;
+    return `#/workspace/${route.tab ?? "parallel"}`;
+  }
+  if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   return `#/${route.page}`;
 }
 

@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import { hashFor, parseHash } from "../src/nav";
+import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions } from "../src/workspaceModel";
+
+const project = (dir: string, branch = "main"): ProjectEntry => ({ key: dir, dir, name: dir, addedAt: 0, source: "local", git: { isRepo: true, branch, checkedAt: 0 }, openTasks: 0, exists: true });
+const sess = (id: string, over: Partial<SessionInfo> & { dir?: string; branch?: string; mode?: "worktree" | "direct" } = {}): SessionInfo =>
+  ({
+    id,
+    cwd: `/wt/${id}`,
+    engine: over.engine ?? "claude-code",
+    status: "idle",
+    usage: {},
+    createdAt: 0,
+    lastActivity: over.lastActivity ?? 0,
+    workspace: { mode: over.mode ?? "worktree", originalDir: over.dir ?? "C:/p/app", git: true, worktreePath: `/wt/${id}`, branch: over.branch ?? `kecode/${id}`, state: "active" },
+  }) as unknown as SessionInfo;
+const titleOf = (s: SessionInfo) => `مهمة ${s.id}`;
+const P = project("C:/p/app");
+
+describe("مساحة العمل: حالة الرابط", () => {
+  it("#/workspace/<project>/<local|sessionId> يذهب ويرجع", () => {
+    const r = { page: "workspace" as const, tab: "editor" as const, project: "c:/p/app", ws: "s1" };
+    const h = hashFor(r);
+    expect(h).toBe("#/workspace/c%3A%2Fp%2Fapp/s1");
+    expect(parseHash(h)).toEqual(r);
+    expect(parseHash(hashFor({ ...r, ws: LOCAL }))).toEqual({ ...r, ws: LOCAL });
+  });
+  it("بدون مساحة ما فيه اختيار، والتبويبات القديمة سليمة", () => {
+    expect(parseHash("#/workspace/c%3A%2Fp%2Fapp")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(hashFor({ page: "workspace", tab: "editor", project: "c:/p/app" })).toBe("#/workspace/editor");
+    expect(parseHash("#/workspace/editor")).toEqual({ page: "workspace", tab: "editor" });
+    expect(parseHash("#/workspace/parallel")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(hashFor({ page: "workspace", tab: "editor" })).toBe("#/workspace/editor");
+  });
+  it("ترميز تالف لا يرمي", () => {
+    expect(parseHash("#/workspace/%E0%A4%A/x")).toEqual({ page: "workspace", tab: "parallel" });
+  });
+  it("المراجعة تحمل جلسة", () => {
+    expect(hashFor({ page: "review", session: "s1" })).toBe("#/review/s1");
+    expect(parseHash("#/review/s1")).toEqual({ page: "review", session: "s1" });
+    expect(parseHash("#/review")).toEqual({ page: "review" });
+  });
+});
+
+describe("مساحة العمل: الاختيار", () => {
+  const sessions = [sess("a", { engine: "claude-code" }), sess("b", { engine: "codex", branch: "kecode/b" }), sess("other", { dir: "C:/other" }), sess("direct", { mode: "direct" })];
+  it("الخيارات: المحلي + جلسات المشروع اللي لها نسخة مجمّعة بالمحرّك", () => {
+    const g = workspaceOptions(P, sessions, titleOf);
+    expect(g.map((x) => x.engine)).toEqual(["claude-code", "codex"]);
+    expect(g[1].items).toEqual([{ value: "b", title: "مهمة b", branch: "kecode/b", label: "مهمة b · kecode/b" }]);
+    expect(g.flatMap((x) => x.items.map((i) => i.value))).not.toContain("other");
+    expect(g.flatMap((x) => x.items.map((i) => i.value))).not.toContain("direct");
+  });
+  it("local يفتح مجلد المشروع بفرعه", () => {
+    expect(resolveWorkspace(P, LOCAL, sessions, titleOf)).toEqual({ kind: "local", ws: LOCAL, root: { kind: "project", path: "C:/p/app" }, label: LOCAL_LABEL, branch: "main" });
+  });
+  it("جلسة لها نسخة تفتح جذرها", () => {
+    const r = resolveWorkspace(P, "a", sessions, titleOf);
+    expect(r).toMatchObject({ kind: "session", root: { kind: "session", sessionId: "a" }, label: "مهمة a", branch: "kecode/a" });
+  });
+  it("حالات فارغة: بدون اختيار، جلسة بدون نسخة، جلسة مجهولة أو من مشروع ثاني", () => {
+    expect(resolveWorkspace(P, undefined, sessions, titleOf)).toEqual({ kind: "empty", reason: "no-selection" });
+    expect(resolveWorkspace(undefined, LOCAL, sessions, titleOf)).toEqual({ kind: "empty", reason: "no-selection" });
+    expect(resolveWorkspace(P, "direct", sessions, titleOf)).toEqual({ kind: "empty", reason: "no-worktree" });
+    expect(resolveWorkspace(P, "zzz", sessions, titleOf)).toEqual({ kind: "empty", reason: "no-session" });
+    expect(resolveWorkspace(P, "other", sessions, titleOf)).toEqual({ kind: "empty", reason: "no-session" });
+    const missing = sess("m");
+    missing.workspace.missing = true;
+    expect(resolveWorkspace(P, "m", [missing], titleOf)).toEqual({ kind: "empty", reason: "no-worktree" });
+  });
+  it("المشروع: من الرابط، وإلا مشروع الجلسة المفتوحة، وإلا الأول", () => {
+    const q = project("C:/q/lib");
+    expect(pickProject([P, q], "c:/q/lib", undefined)).toBe(q);
+    expect(pickProject([P, q], undefined, sess("x", { dir: "C:/q/lib" }))).toBe(q);
+    expect(pickProject([P, q], "gone", undefined)).toBe(P);
+    expect(pickProject([], undefined, undefined)).toBeUndefined();
+  });
+});
