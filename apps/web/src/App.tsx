@@ -15,6 +15,7 @@ import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
+import { GithubImport } from "./GithubImport";
 import { pendingOf } from "./projectsModel";
 import { Shell } from "./Shell";
 import { QuickSearch } from "./QuickSearch";
@@ -38,7 +39,7 @@ const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ defaul
 import { DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
-type PickerMode = "new" | "session" | "dialog" | "project";
+type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent";
 
 export function App() {
   const server = useServer();
@@ -50,6 +51,9 @@ export function App() {
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
+  /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
+  const [ghOpen, setGhOpen] = useState(false);
+  const [ghParent, setGhParent] = useState<string | null>(null);
   /** مفتاح مشروع تُصفّى به بطاقات مساحة العمل (من صفحة المشاريع) */
   const [wsProject, setWsProject] = useState<string | null>(null);
   /** مشروع تفتحه صفحة المهام أولاً (من صفحة المشاريع) */
@@ -268,6 +272,7 @@ export function App() {
             connected={connected}
             send={send}
             onAddLocal={() => setPicker("project")}
+            onImport={() => setGhOpen(true)}
             onOpenWorkspace={openProjectWorkspace}
             onOpenPending={openProjectPending}
             onOpenTasks={(p) => {
@@ -502,15 +507,31 @@ export function App() {
         />
       )}
 
+      {ghOpen && (
+        <GithubImport
+          github={server.github}
+          send={send}
+          parent={ghParent}
+          onPickParent={() => setPicker("gh-parent")}
+          onClose={() => setGhOpen(false)}
+          onOpenLocal={(dir) => {
+            const p = server.projects.find((x) => projectKey(x.dir) === projectKey(dir));
+            setGhOpen(false);
+            if (p) openProjectWorkspace(p);
+          }}
+        />
+      )}
+
       <FolderPicker
         open={picker !== null}
         initialPath={picker === "session" && active ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
-        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : "اختيار هذا المجلد"}
+        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : picker === "gh-parent" ? "النسخ إلى هذا المجلد" : "اختيار هذا المجلد"}
         onClose={() => setPicker(null)}
         onChoose={(path) => {
           if (picker === "project") send({ type: "project-add", path });
+          else if (picker === "gh-parent") setGhParent(path);
           else if (picker === "session") startSession(path, active?.engine);
           else if (picker === "dialog" && starting) {
             // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)

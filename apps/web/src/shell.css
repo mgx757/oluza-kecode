@@ -226,3 +226,20 @@
 .pj-agent { display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: var(--fw-semibold); }
 .pj-open { margin-block-start: auto; }
 .pj-filter { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); font-size: var(--fs-12); color: var(--muted); }
+
+/* ---- استيراد من GitHub ---- */
+.gh-import { width: min(720px, 96vw); }
+.gh-cmd { margin: 0; padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-2, var(--bg-1)); font-family: var(--font-mono, monospace); font-size: var(--fs-13, 13px); user-select: all; }
+.gh-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+.gh-bar .gh-search { flex: 1 1 200px; border: 1px solid var(--border); }
+.gh-parent { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-12); min-width: 0; }
+.gh-parent-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gh-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: 52vh; overflow-y: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
+.gh-repo { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3); border-block-end: 1px solid var(--border-subtle); }
+.gh-repo:last-child { border-block-end: 0; }
+.gh-repo-main { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: var(--fs-12); }
+.gh-repo-name { font-weight: var(--fw-semibold); color: var(--ink); }
+.gh-desc { margin: 0; font-size: var(--fs-12); }
+.gh-repo-act { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.gh-repo-act progress { flex: 1 1 120px; max-width: 240px; }
+.gh-err { color: var(--danger); font-size: var(--fs-12); }

@@ -121,6 +121,8 @@ export function Projects(props: {
   send: Send;
   /** «إضافة مشروع محلي»: يفتح اختيار المجلد */
   onAddLocal: () => void;
+  /** «استيراد من GitHub» */
+  onImport: () => void;
   onOpenWorkspace: (p: ProjectEntry) => void;
   onOpenPending: (p: ProjectEntry) => void;
   onOpenTasks: (p: ProjectEntry) => void;
@@ -162,6 +164,9 @@ export function Projects(props: {
             <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>
               <IconRetry size={14} />
               تحديث
+            </button>
+            <button type="button" className="btn small" disabled={!props.connected} onClick={props.onImport}>
+              استيراد من GitHub
             </button>
             <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
               <IconFolderPlus size={14} />

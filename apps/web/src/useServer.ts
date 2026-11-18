@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
@@ -201,6 +202,9 @@ export function reducer(state: State, action: Action): State {
     case "brain":
     case "tasks":
     case "projects":
+    case "github-status":
+    case "github-repos":
+    case "github-clone":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
@@ -234,6 +238,7 @@ export function useServer() {
   const [tasks, setTasks] = useState<Record<string, TasksState>>({});
   /** سجل المشاريع (يتحدّث حياً من الخادم) */
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
+  const [github, setGithub] = useState<GithubState>(emptyGithub);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
@@ -331,6 +336,7 @@ export function useServer() {
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
+        if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone") return setGithub((g) => applyGithubEvent(g, event));
         if (event.type === "projects") {
           setProjects(event.projects);
           return setProjectsError(event.error ?? null);
@@ -452,6 +458,7 @@ export function useServer() {
     tasks,
     projects,
     projectsError,
+    github,
     changes,
     confirm,
     clearConfirm: () => setConfirm(null),
