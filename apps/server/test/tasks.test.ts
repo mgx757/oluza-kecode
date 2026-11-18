@@ -69,6 +69,7 @@ describe("انتقالات الحالة", () => {
       ["running", "stopped"],
       ["review", "done"],
       ["review", "failed"],
+      ["review", "running"],
       ["failed", "queued"],
       ["failed", "blocked"],
       ["failed", "new"],

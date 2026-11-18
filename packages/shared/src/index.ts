@@ -556,6 +556,31 @@ export type ServerEvent =
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
+   * مراجعة جلسة (رد review-get وبعد كل قرار أو فحص يُبث للجميع): الـ diff وبصمته، والقرار، والفحوص ونتائجها،
+   * والجلسات الثانية النشطة في نفس المشروع بملفاتها، وسجل أدوات الجلسة وأوامرها. error = سبب رفض آخر أمر (للطالب فقط)
+   */
+  | {
+      type: "review";
+      sessionId: string;
+      /** مجلد المشروع */
+      path: string;
+      diffHash: string | null;
+      status: ReviewStatus;
+      decision?: ReviewDecision;
+      files: ChangedFile[];
+      checks: CheckCommand[];
+      runs: CheckRun[];
+      /** الفحوص الشغّالة الحين (معرّفاتها) */
+      running?: string[];
+      peers: ReviewPeer[];
+      history: ReviewHistoryItem[];
+      error?: string;
+    }
+  /** فحوص المشروع (رد review-checks-get، ويُبث بعد الحفظ)؛ error = سبب رفض الحفظ (للطالب فقط) */
+  | { type: "review-checks"; path: string; checks: CheckCommand[]; error?: string }
+  /** رد review-patch: الـ diff كـ patch لملف (للطالب فقط) */
+  | { type: "review-patch"; sessionId: string; fileName: string; patch: string; error?: string }
+  /**
    * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
    * action: delete = حذف الجلسة مع نسختها
    */
@@ -705,6 +730,20 @@ export type ClientCommand =
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
+  /** صفحة المراجعة لجلسة؛ الرد review */
+  | { type: "review-get"; sessionId: string }
+  /**
+   * قرار المراجعة. diffHash = بصمة الـ diff اللي شافه المستخدم (لو تغيّر من بعدها يُرفض القرار).
+   * changes-requested يرسل الملاحظة لنفس الجلسة (والملاحظة مطلوبة)
+   */
+  | { type: "review-decide"; sessionId: string; decision: ReviewDecisionKind; note: string; diffHash: string }
+  /** «تشغيل الفحوص» في نسخة الجلسة (بضغطة المستخدم فقط)؛ النتائج تُبث كحدث review */
+  | { type: "review-run-checks"; sessionId: string }
+  /** فحوص المشروع؛ الرد review-checks */
+  | { type: "review-checks-get"; path: string }
+  | { type: "review-checks-save"; path: string; checks: CheckCommand[] }
+  /** «تنزيل patch»؛ الرد review-patch */
+  | { type: "review-patch"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   | { type: "merge-workspace"; sessionId: string; message: string }
   /** «Pull request»: commit في النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh (بدون دمج؛ النسخة تبقى)؛ الرد pr-result */
@@ -1145,7 +1184,8 @@ export const TASK_TRANSITIONS: Record<TaskStatus, readonly TaskStatus[]> = {
   queued: ["running", "new"],
   blocked: ["queued", "new"],
   running: ["review", "failed", "stopped"],
-  review: ["done", "failed"],
+  // review → running: «طلب تعديل» من المراجعة يستأنف نفس الجلسة
+  review: ["done", "failed", "running"],
   done: [],
   failed: ["queued", "blocked", "new"],
   stopped: ["queued", "blocked", "new"],
@@ -1311,6 +1351,178 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
     },
   };
 }
+
+// ---------------------------------------------------------------- المراجعة
+
+/** حدود فحوص المشروع وملاحظة القرار */
+export const REVIEW_MAX_CHECKS = 10;
+export const REVIEW_MAX_COMMAND = 500;
+export const REVIEW_MAX_NOTE = 4_000;
+/** آخر كم بايت من مخرجات الفحص نحفظها، ومهلة الفحص الواحد */
+export const CHECK_OUTPUT_TAIL_BYTES = 8 * 1024;
+export const CHECK_TIMEOUT_MS = 10 * 60_000;
+
+/** أمر فحص في إعدادات المشروع (مثل pnpm test)؛ required = لازم ينجح قبل الاعتماد */
+export interface CheckCommand {
+  id: string;
+  command: string;
+  required: boolean;
+}
+
+/** نتيجة تشغيل فحص من Kecode (بضغطة المستخدم) في نسخة الجلسة */
+export interface CheckRun {
+  checkId: string;
+  command: string;
+  required: boolean;
+  /** null = ما انعرف (انقتل أو ما اشتغل) */
+  exitCode: number | null;
+  durationMs: number;
+  /** آخر المخرجات (stdout+stderr) */
+  output: string;
+  truncated?: boolean;
+  timedOut?: boolean;
+  /** سبب تعذّر التشغيل (بالعربي) */
+  error?: string;
+  at: number;
+  /** الـ diff اللي انفحص (لو تغيّر بعدها النتيجة «قديمة») */
+  diffHash: string | null;
+}
+
+export type ReviewDecisionKind = "approved" | "changes-requested" | "rejected";
+export const REVIEW_DECISIONS: readonly ReviewDecisionKind[] = ["approved", "changes-requested", "rejected"];
+
+/** قرار المراجعة؛ diffHash = بصمة الـ diff اللي انراجع */
+export interface ReviewDecision {
+  kind: ReviewDecisionKind;
+  note: string;
+  diffHash: string;
+  at: number;
+}
+
+/** حالة المراجعة كما تنعرض: بانتظار المراجعة، أو آخر قرار لو الـ diff ما تغيّر بعده */
+export type ReviewStatus = "pending" | ReviewDecisionKind;
+export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = {
+  pending: "بانتظار المراجعة",
+  approved: "معتمدة",
+  "changes-requested": "طُلب تعديل",
+  rejected: "مرفوضة",
+};
+/** سبب فشل المهمة لما تنرفض في المراجعة */
+export const REVIEW_REJECT_REASON = "رُفضت في المراجعة";
+
+/** القرار يسري ما دام الـ diff نفسه؛ أي تغيير بعده = بانتظار المراجعة. currentHash null = ما انحسب (القرار يبقى) */
+export function reviewStatus(decision: ReviewDecision | undefined, currentHash: string | null): ReviewStatus {
+  if (!decision) return "pending";
+  if (currentHash !== null && decision.diffHash !== currentHash) return "pending";
+  return decision.kind;
+}
+
+/** يتحقق من قائمة فحوص المشروع (من الواجهة): أوامر غير فاضية، بدون تكرار، ضمن الحدود */
+export function checkCheckCommands(v: unknown): { ok: true; checks: CheckCommand[] } | { ok: false; error: string } {
+  if (!Array.isArray(v)) return { ok: false, error: "الفحوص لازم تكون قائمة." };
+  if (v.length > REVIEW_MAX_CHECKS) return { ok: false, error: `الحد الأقصى ${REVIEW_MAX_CHECKS} فحوص للمشروع.` };
+  const out: CheckCommand[] = [];
+  const ids = new Set<string>();
+  const cmds = new Set<string>();
+  for (const [i, raw] of v.entries()) {
+    const c = raw as Partial<CheckCommand> | null;
+    const at = `الفحص ${i + 1}`;
+    if (!c || typeof c !== "object" || typeof c.id !== "string" || !c.id || c.id.length > 100 || ids.has(c.id)) return { ok: false, error: `${at}: معرّفه ناقص أو مكرر.` };
+    const command = typeof c.command === "string" ? c.command.trim() : "";
+    if (!command) return { ok: false, error: `${at}: الأمر مطلوب.` };
+    if (command.length > REVIEW_MAX_COMMAND || /[\r\n\0]/.test(command)) return { ok: false, error: `${at}: الأمر لازم يكون سطراً واحداً أقصر من ${REVIEW_MAX_COMMAND} حرف.` };
+    if (cmds.has(command)) return { ok: false, error: `${at}: الأمر مكرر.` };
+    if (typeof c.required !== "boolean") return { ok: false, error: `${at}: حدّد إذا الفحص إلزامي أو اختياري.` };
+    ids.add(c.id);
+    cmds.add(command);
+    out.push({ id: c.id, command, required: c.required });
+  }
+  return { ok: true, checks: out };
+}
+
+/** حالة فحص واحد: نجح، فشل، يحتاج تشغيل (ما اشتغل)، قديم (الـ diff تغيّر بعده)، شغّال */
+export type CheckState = "passed" | "failed" | "never-run" | "stale" | "running";
+export const CHECK_STATE_LABEL: Record<CheckState, string> = {
+  passed: "نجح",
+  failed: "فشل",
+  "never-run": "يحتاج تشغيل",
+  stale: "قديم (تغيّر الـ diff)",
+  running: "يشتغل…",
+};
+
+export interface CheckSummary {
+  rows: { check: CheckCommand; state: CheckState; run?: CheckRun }[];
+  required: Record<"passed" | "failed" | "pending", number>;
+  optional: Record<"passed" | "failed" | "pending", number>;
+  /**
+   * failed = إلزامي فشل؛ needs-run = إلزامي ما اشتغل (أو قديم أو شغّال)؛ passed = كل الإلزامي نجح
+   * (الاختياري ما يأثّر)؛ none = المشروع ما له فحوص
+   */
+  overall: "passed" | "failed" | "needs-run" | "none";
+}
+
+/** ملخص الفحوص: آخر تشغيل لكل فحص بنفس الأمر، مقارنةً بالـ diff الحالي */
+export function summarizeChecks(checks: readonly CheckCommand[], runs: readonly CheckRun[], currentHash: string | null, running: readonly string[] = []): CheckSummary {
+  const rows = checks.map((check) => {
+    const run = [...runs].reverse().find((r) => r.checkId === check.id && r.command === check.command);
+    const state: CheckState = running.includes(check.id)
+      ? "running"
+      : !run
+        ? "never-run"
+        : currentHash !== null && run.diffHash !== currentHash
+          ? "stale"
+          : run.exitCode === 0 && !run.timedOut && !run.error
+            ? "passed"
+            : "failed";
+    return { check, state, ...(run ? { run } : {}) };
+  });
+  const count = (req: boolean) => {
+    const own = rows.filter((r) => r.check.required === req);
+    return { passed: own.filter((r) => r.state === "passed").length, failed: own.filter((r) => r.state === "failed").length, pending: own.filter((r) => r.state !== "passed" && r.state !== "failed").length };
+  };
+  const required = count(true);
+  const optional = count(false);
+  const overall = !checks.length ? "none" : required.failed ? "failed" : required.pending ? "needs-run" : "passed";
+  return { rows, required, optional, overall };
+}
+
+const TEST_COMMAND = /(^|[\s;&|/])(test|tests|vitest|jest|mocha|ava|pytest|tox|typecheck|tsc|lint|eslint|biome|ruff|mypy|rspec|phpunit|cargo\s+(test|check|clippy)|go\s+(test|vet)|dotnet\s+test|mvn\w*\s+(test|verify)|gradlew?\s+(test|check)|(npm|pnpm|yarn|bun)\s+(run\s+)?(test|typecheck|lint|check)\S*)(?=$|[\s;&|:])/i;
+const NOT_A_TEST = /^\s*(git|echo|cat|ls|dir|cd|grep|rg|find|type|head|tail|sed|awk|printf|mkdir|rm|cp|mv)\b/i;
+/** أمر شغّله الوكيل ويبان إنه فحص (اختبارات أو typecheck أو lint) */
+export const isTestCommand = (command: string) => command.split(/&&|\|\||[;|]/).some((part) => !NOT_A_TEST.test(part) && TEST_COMMAND.test(part));
+
+/** ملفات جلسة (مسارات نسبية لمجلد المشروع) لكشف الملفات اللي تعدّلها أكثر من جلسة */
+export interface SessionFiles {
+  sessionId: string;
+  engine: Engine;
+  files: readonly { path: string; status: ChangedFile["status"] }[];
+}
+
+/** الملفات اللي تغيّرت في أكثر من جلسة نشطة: المسار ← الجلسات (بترتيب القائمة) */
+export function sharedFiles(list: readonly SessionFiles[]): Record<string, { sessionId: string; engine: Engine; status: ChangedFile["status"] }[]> {
+  const by = new Map<string, { sessionId: string; engine: Engine; status: ChangedFile["status"] }[]>();
+  for (const s of list) {
+    for (const f of s.files) {
+      const at = by.get(f.path) ?? [];
+      if (!at.some((x) => x.sessionId === s.sessionId)) at.push({ sessionId: s.sessionId, engine: s.engine, status: f.status });
+      by.set(f.path, at);
+    }
+  }
+  return Object.fromEntries([...by].filter(([, v]) => v.length > 1));
+}
+
+/** جلسة ثانية نشطة في نفس المشروع وملفاتها (للمراجعة) */
+export interface ReviewPeer {
+  sessionId: string;
+  engine: Engine;
+  title?: string;
+  files: { path: string; status: ChangedFile["status"] }[];
+}
+
+/** سطر في سجل أدوات الجلسة وأوامرها (للمراجعة) */
+export type ReviewHistoryItem =
+  | { kind: "tool"; tool: string; summary: string }
+  | { kind: "command"; tool: string; command: string; exitCode: number | null; failed?: boolean; durationMs: number; output: string; truncated?: boolean; test: boolean };
 
 // ---------------------------------------------------------------- عقل المشروع
 
