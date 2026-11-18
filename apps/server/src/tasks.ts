@@ -598,7 +598,7 @@ export class TaskRunner {
     return true;
   }
 
-  /** اعتماد مهمة بانتظار المراجعة (من زر «اعتماد» أو «حفظ ودمج»): مكتملة، وتفك انتظار المعتمدة عليها */
+  /** اعتماد مهمة بانتظار المراجعة (من زر «اعتماد» أو من قرار المراجعة): مكتملة، وتفك انتظار المعتمدة عليها */
   approve(dir: string, taskId: string, sessionId?: string): Task {
     const t = approveTask(dir, taskId, sessionId);
     this.unblock(dir, taskId);

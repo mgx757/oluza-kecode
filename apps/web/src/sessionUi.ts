@@ -15,7 +15,7 @@ export function unusableReason(s: SessionInfo): string | null {
   return null;
 }
 
-/** «حفظ ودمج» أو حذف الجلسة شغّال: الكتابة والموافقات مقفلة حتى يخلص */
+/** الدمج أو PR أو حذف النسخة أو حذف الجلسة شغّال: الكتابة والموافقات مقفلة حتى يخلص */
 export function workspaceOpLabel(s: SessionInfo): string | null {
   if (s.workspaceOp === "merging") return "جاري الدمج…";
   if (s.workspaceOp === "deleting") return "جاري حذف الجلسة…";

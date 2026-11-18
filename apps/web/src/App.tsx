@@ -70,8 +70,7 @@ export function App() {
   const [deleteCount, setDeleteCount] = useState<number | undefined>();
   /** طلبنا تعديلات النسخة للحذف ولسا ما وصل الرد */
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
-  /** «حفظ ودمج أولاً» من نافذة الحذف */
-  /** نافذة الاستهلاك و«pull request» من القائمة الجانبية (للجلسة المفتوحة) */
+  /** نافذة الاستهلاك من القائمة الجانبية (للجلسة المفتوحة) */
   const [usageOpen, setUsageOpen] = useState(false);
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => navigate({ page: "settings" })), [navigate]);

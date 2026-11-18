@@ -367,7 +367,7 @@ export interface SessionInfo {
   lastActivity: number;
   /** فشلت آخر كتابة للجلسة على القرص: الجلسة شغّالة لكن سجلها ما ينحفظ */
   unsaved?: boolean;
-  /** «حفظ ودمج» أو حذف الجلسة شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
+  /** الدمج أو PR أو حذف النسخة أو حذف الجلسة شغّال: الجلسة ما تقبل رسائل ولا ردود حتى يخلص */
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
@@ -595,7 +595,7 @@ export type ServerEvent =
    * action: delete = حذف الجلسة مع نسختها
    */
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
-  /** نتيجة create-pr (للطالب فقط)؛ url = رابط الـ PR */
+  /** نتيجة review-pr (للطالب فقط)؛ url = رابط الـ PR */
   | { type: "pr-result"; sessionId: string; ok: boolean; message: string; url?: string }
   /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }

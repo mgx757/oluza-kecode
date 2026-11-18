@@ -357,7 +357,7 @@ function TaskButtons(props: { task: Task; path: string; cmd: Cmd; connected: boo
         </button>
       )}
       {a.approve && (
-        <button type="button" className="btn small primary" disabled={off} title="اعتماد بدون دمج (مثلاً بعد pull request)؛ «حفظ ودمج» في المراجعة يعتمدها كمان. الاعتماد يفك انتظار المهام المعتمدة عليها" onClick={() => cmd({ type: "task-approve", path, taskId: t.id })}>
+        <button type="button" className="btn small primary" disabled={off} title="اعتماد المهمة بدون دمج؛ الدمج وPR من صفحة المراجعة فقط (قرار المراجعة يعتمدها كمان). الاعتماد يفك انتظار المهام المعتمدة عليها" onClick={() => cmd({ type: "task-approve", path, taskId: t.id })}>
           اعتماد
         </button>
       )}

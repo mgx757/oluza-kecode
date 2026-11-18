@@ -274,7 +274,6 @@ export function useServer() {
   const [deleting, setDeleting] = useState<Record<string, true>>({});
   /** آخر طلب تأكيد ثاني من الخادم (حذف جلسة نسختها فيها تغييرات ما اندمجت) */
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
-  /** آخر نتيجة «pull request» */
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
