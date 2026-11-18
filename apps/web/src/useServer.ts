@@ -217,6 +217,8 @@ export function reducer(state: State, action: Action): State {
     case "review":
     case "review-checks":
     case "review-patch":
+    case "merge-plan":
+    case "merge-result":
     case "workspace-confirm":
     case "workspace-result":
     case "pr-result":

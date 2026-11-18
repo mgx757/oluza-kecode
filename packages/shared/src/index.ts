@@ -574,8 +574,18 @@ export type ServerEvent =
       running?: string[];
       peers: ReviewPeer[];
       history: ReviewHistoryItem[];
+      /** دمج معلّق بتعارضات */
+      mergeState?: MergeProgress;
+      /** آخر دمج تم من المراجعة */
+      merged?: MergeDone;
+      /** آخر PR انفتح من المراجعة */
+      pr?: { url: string; base: string; at: number };
       error?: string;
     }
+  /** رد merge-plan (للطالب فقط) */
+  | { type: "merge-plan"; sessionId: string; plan: MergePlan; error?: string }
+  /** نتيجة أمر دمج (للطالب فقط): merged = تم (commit)، conflicts = وقف بتعارضات، aborted = أُلغي؛ ok:false = رُفض والسبب في message */
+  | { type: "merge-result"; sessionId: string; action: "start" | "resolve" | "approve" | "complete" | "abort"; ok: boolean; message: string; commit?: string; conflicts?: string[] }
   /** فحوص المشروع (رد review-checks-get، ويُبث بعد الحفظ)؛ error = سبب رفض الحفظ (للطالب فقط) */
   | { type: "review-checks"; path: string; checks: CheckCommand[]; error?: string }
   /** رد review-patch: الـ diff كـ patch لملف (للطالب فقط) */
@@ -608,7 +618,8 @@ export type ServerEvent =
  * جذر ملفات مساحة العمل: مجلد مشروع مسجّل، أو نسخة (worktree) جلسة. الخادم يحدد المسار الفعلي،
  * وكل مسار من الواجهة نسبي للجذر ويُرفض لو طلع منه (.. أو رابط رمزي أو مسار مطلق).
  */
-export type FsRoot = { kind: "project"; path: string } | { kind: "session"; sessionId: string };
+/** merge = مجلد الدمج المعلّق لجلسة (مجلد المشروع أو النسخة المؤقتة للفرع الهدف) */
+export type FsRoot = { kind: "project"; path: string } | { kind: "session"; sessionId: string } | { kind: "merge"; sessionId: string };
 
 /** علامة git لملف في المستكشف */
 export type GitMark = "added" | "modified" | "deleted" | "untracked";
@@ -744,6 +755,22 @@ export type ClientCommand =
   | { type: "review-checks-save"; path: string; checks: CheckCommand[] }
   /** «تنزيل patch»؛ الرد review-patch */
   | { type: "review-patch"; sessionId: string }
+  /** لوحة الدمج: الفروع والـ commits ووين بيصير الدمج لهدف (بدونه = فرع البداية)؛ الرد merge-plan */
+  | { type: "merge-plan"; sessionId: string; target?: string }
+  /** «دمج» (--no-ff). targetHead وdiffHash = اللي شافه المستخدم؛ الرد merge-result ويُبث review */
+  | { type: "merge-start"; sessionId: string; target: string; targetHead: string; diffHash: string }
+  /** حل ملف متعارض: ours = «اعتماد نسختي» (الهدف)، theirs = «نسخة الوكيل»، manual = حللته بنفسي في المحرر */
+  | { type: "merge-resolve"; sessionId: string; file: string; side: "ours" | "theirs" | "manual" }
+  /** تشغيل فحوص المشروع على نتيجة الدمج المعلّق */
+  | { type: "merge-run-checks"; sessionId: string }
+  /** اعتماد نتيجة الدمج (resultHash = اللي شافه المستخدم) */
+  | { type: "merge-approve"; sessionId: string; resultHash: string }
+  /** «إكمال الدمج» بعد الحل والفحوص والاعتماد */
+  | { type: "merge-complete"; sessionId: string; resultHash: string }
+  /** «إلغاء الدمج» (merge --abort) */
+  | { type: "merge-abort"; sessionId: string }
+  /** «رفع الفرع وفتح PR» على base بعنوان ونص من المهمة وملاحظة المراجعة؛ الرد pr-result */
+  | { type: "review-pr"; sessionId: string; base: string; diffHash: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   | { type: "merge-workspace"; sessionId: string; message: string }
   /** «Pull request»: commit في النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh (بدون دمج؛ النسخة تبقى)؛ الرد pr-result */
@@ -1523,6 +1550,145 @@ export interface ReviewPeer {
 export type ReviewHistoryItem =
   | { kind: "tool"; tool: string; summary: string }
   | { kind: "command"; tool: string; command: string; exitCode: number | null; failed?: boolean; durationMs: number; output: string; truncated?: boolean; test: boolean };
+
+// ---------------------------------------------------------------- الدمج من المراجعة
+
+/** فرع محلي يصلح هدفاً للدمج (فروع الجلسات kecode/ مستبعدة) */
+export interface MergeTarget {
+  name: string;
+  head: string;
+  /** مفتوح (checked out) في مجلد المشروع نفسه */
+  inProject?: boolean;
+  /** مفتوح في مجلد ثاني (worktree ثاني): ما ندمج فيه */
+  elsewhere?: string;
+}
+
+export interface MergeCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  at: number;
+}
+
+/** وين يصير الدمج: مجلد المشروع (الفرع الهدف مفتوح فيه) أو نسخة مؤقتة للفرع الهدف */
+export type MergeWhere = "project" | "temp";
+export const MERGE_WHERE_LABEL: Record<MergeWhere, string> = { project: "في مجلد المشروع", temp: "في نسخة مؤقتة للفرع الهدف" };
+
+/** خطة الدمج لفرع هدف: الفروع، والـ commits اللي بتندمج، ووين، وحالة الهدف */
+export interface MergePlan {
+  target: string | null;
+  /** آخر commit للهدف كما شافه المستخدم؛ «دمج» يرسله والخادم يرفض لو تغيّر */
+  targetHead: string | null;
+  targets: MergeTarget[];
+  /** commits فرع الجلسة اللي مو في الهدف */
+  commits: MergeCommit[];
+  /** ملفات في النسخة ما انحفظت بعد (تنحفظ commit في فرع الجلسة قبل الدمج) */
+  uncommitted: number;
+  where: MergeWhere | null;
+  /** ملفات مجلد المشروع غير النظيفة (لو الهدف مفتوح فيه) */
+  dirty: string[];
+  /** سبب إن الهدف ما يصلح الحين (بالعربي) */
+  targetProblem?: string;
+  /** المستودع على GitHub: owner/repo وحالة gh */
+  github?: { slug: string; gh: "missing" | "logged-out" | "ready" };
+}
+
+/** دمج معلّق بتعارضات: الملفات، ونتيجة الدمج الحالية (بصمتها)، وفحوصها واعتمادها */
+export interface MergeProgress {
+  target: string;
+  where: MergeWhere;
+  /** مجلد الدمج: مجلد المشروع أو النسخة المؤقتة (يفتح في مساحة العمل) */
+  dir: string;
+  targetHead: string;
+  branchHead: string;
+  startedAt: number;
+  /** كل الملفات اللي تعارضت عند البدء */
+  files: string[];
+  /** الملفات اللي ما انحلّت بعد */
+  conflicted: string[];
+  /** بصمة نتيجة الدمج الحالية (tree للمجلد كله)؛ null = ما انحسبت */
+  resultHash: string | null;
+  /** فحوص على نتيجة الدمج (diffHash فيها = بصمة النتيجة) */
+  runs: CheckRun[];
+  running?: string[];
+  /** اعتماد نتيجة الدمج ببصمتها */
+  approval?: { hash: string; at: number };
+}
+
+/** آخر دمج أو PR للجلسة (للعرض) */
+export interface MergeDone {
+  target: string;
+  commit: string;
+  where: MergeWhere;
+  at: number;
+}
+
+export interface MergeGate {
+  ok: boolean;
+  reasons: string[];
+}
+
+/**
+ * شروط «دمج»: القرار «معتمدة» على نفس الـ diff الحالي، وكل الفحوص الإلزامية نجحت على نفس الـ diff،
+ * والفرع الهدف تحقّقنا منه (موجود، ما تغيّر عن اللي شافه المستخدم، ومكانه صالح).
+ */
+export function mergeGate(input: {
+  decision?: ReviewDecision;
+  diffHash: string | null;
+  checks: readonly CheckCommand[];
+  runs: readonly CheckRun[];
+  running?: readonly string[];
+  plan?: Pick<MergePlan, "target" | "targetHead" | "where" | "targetProblem" | "commits" | "uncommitted"> | null;
+  /** آخر commit للهدف الحين (من الخادم)؛ لازم يساوي plan.targetHead */
+  currentTargetHead?: string | null;
+}): MergeGate {
+  const reasons: string[] = [];
+  const { decision, diffHash } = input;
+  if (!diffHash) reasons.push("الـ diff ما انحسب بعد.");
+  else if (!decision || decision.kind !== "approved") reasons.push("الـ diff ما اعتُمد في المراجعة.");
+  else if (decision.diffHash !== diffHash) reasons.push("الـ diff تغيّر بعد الاعتماد؛ راجعه واعتمده من جديد.");
+  const s = summarizeChecks(input.checks, input.runs, diffHash, input.running ?? []);
+  if (s.overall === "failed") reasons.push("فيه فحص إلزامي فشل على هذا الـ diff.");
+  else if (s.overall === "needs-run") reasons.push("الفحوص الإلزامية ما اشتغلت كلها على هذا الـ diff.");
+  // plan undefined = شروط المراجعة فقط (لفتح PR)
+  if (input.plan === undefined) return { ok: !reasons.length, reasons };
+  const p = input.plan;
+  if (!p || !p.target) reasons.push("اختر الفرع الهدف.");
+  else if (p.targetProblem) reasons.push(p.targetProblem);
+  else if (!p.targetHead || !p.where) reasons.push("ما تحقّقنا من حالة الفرع الهدف.");
+  else if (input.currentTargetHead !== undefined && input.currentTargetHead !== p.targetHead) reasons.push("الفرع الهدف تغيّر من بعد ما فتحت الخطة؛ حدّثها.");
+  else if (!p.commits.length && !p.uncommitted) reasons.push("ما فيه شي يندمج: الهدف فيه كل تغييرات الجلسة.");
+  return { ok: !reasons.length, reasons };
+}
+
+/** شروط «إكمال الدمج» بعد التعارضات: كل الملفات انحلّت، والفحوص الإلزامية نجحت على النتيجة، والنتيجة نفسها معتمدة */
+export function completeGate(p: Pick<MergeProgress, "conflicted" | "resultHash" | "runs" | "running" | "approval">, checks: readonly CheckCommand[]): MergeGate {
+  const reasons: string[] = [];
+  if (p.conflicted.length) reasons.push(`باقي ${p.conflicted.length} ${p.conflicted.length === 1 ? "ملف فيه تعارض" : "ملفات فيها تعارض"}.`);
+  if (!p.resultHash) reasons.push("نتيجة الدمج ما انحسبت.");
+  const s = summarizeChecks(checks, p.runs, p.resultHash, p.running ?? []);
+  if (s.overall === "failed") reasons.push("فيه فحص إلزامي فشل على نتيجة الدمج.");
+  else if (s.overall === "needs-run") reasons.push("شغّل الفحوص الإلزامية على نتيجة الدمج.");
+  if (!p.approval) reasons.push("اعتمد نتيجة الدمج.");
+  else if (p.approval.hash !== p.resultHash) reasons.push("نتيجة الدمج تغيّرت بعد الاعتماد؛ اعتمدها من جديد.");
+  return { ok: !reasons.length, reasons };
+}
+
+/** حدود عنوان الـ PR ونصّه */
+export const PR_MAX_TITLE = 250;
+export const PR_MAX_BODY = 20_000;
+
+/** عنوان ونص الـ PR من المهمة وملاحظة المراجعة */
+export function prText(input: { title?: string; description?: string; note?: string; branch: string }): { title: string; body: string } {
+  const title = (input.title?.replace(/[\r\n\0]+/g, " ").trim() || `Kecode: ${input.branch}`).slice(0, PR_MAX_TITLE);
+  const parts: string[] = [];
+  const d = input.description?.trim();
+  if (d) parts.push(d);
+  const n = input.note?.trim();
+  if (n) parts.push(`## ملاحظة المراجعة\n\n${n}`);
+  parts.push(`أُنشئ من Kecode (الفرع \`${input.branch}\`).`);
+  return { title, body: parts.join("\n\n").replace(/\0/g, "").slice(0, PR_MAX_BODY) };
+}
 
 // ---------------------------------------------------------------- عقل المشروع
 
