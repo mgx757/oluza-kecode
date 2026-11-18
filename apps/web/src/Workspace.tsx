@@ -229,7 +229,7 @@ export function StartDialog(props: {
                     نسخة مستقلة {info.git && <span className="accent small-text">· الموصى به</span>}
                   </strong>
                   <small className="muted">
-                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">kecode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
+                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">keycode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
                   </small>
                 </span>
               </label>
@@ -392,7 +392,7 @@ export function ChangesPanel(props: {
 
 /** رسالة commit مقترحة من أسماء الملفات */
 export function suggestMessage(files: ChangedFile[]): string {
-  if (!files.length) return "تعديلات جلسة Kecode";
+  if (!files.length) return "تعديلات جلسة KeyCode";
   const names = files.slice(0, 3).map((f) => baseName(f.path));
   return `تعديل ${names.join("، ")}${files.length > 3 ? ` و${files.length - 3} ملفات أخرى` : ""}`;
 }

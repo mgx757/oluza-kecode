@@ -7,7 +7,7 @@ import { WorkspaceError } from "./workspace.js";
 
 /**
  * «Pull request» لجلسة نسخة مستقلة (worktree). بطلب صريح من المستخدم فقط، وبالترتيب:
- *   1. commit لتغييرات النسخة في فرع الجلسة (kecode/xxxx) برسالة = عنوان الـ PR
+ *   1. commit لتغييرات النسخة في فرع الجلسة (keycode/xxxx) برسالة = عنوان الـ PR
  *   2. git push -u origin <فرع الجلسة>  (دفع عادي، بدون force)
  *   3. gh pr create --head <فرع الجلسة> --base <الفرع الأصلي>
  * المجلد الأصلي ما يتلمس، والنسخة تبقى والجلسة تكمّل (على عكس «حفظ ودمج»). كل وسيط يدخل كعنصر مستقل بدون shell.
@@ -93,7 +93,7 @@ export async function createPullRequest(ws: WorkspaceInfo, title: string, runGhC
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
   if (push.code !== 0) throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى origin: ${clip(lastLines(push.stderr))}`);
 
-  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, "--title", t, "--body", "أُنشئ من Kecode."], cwd);
+  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, "--title", t, "--body", "أُنشئ من KeyCode."], cwd);
   if (pr.kind === "timeout") throw new WorkspaceError(`انتهت مهلة gh. الفرع ${branch} اندفع، تقدر تفتح الـ PR بنفسك.`);
   if (pr.kind !== "done") throw new WorkspaceError(`تعذّر تشغيل gh: ${pr.message ?? "خطأ غير معروف"}`);
   const out = `${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;

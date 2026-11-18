@@ -66,10 +66,10 @@ describe("pull request", () => {
 
     expect(r).toMatchObject({ ok: true, url: "https://github.com/o/r/pull/7" });
     // الفرع وصل للـ remote وفيه الـ commit
-    expect(sh(remote, "log", "-1", "--format=%s", "kecode/abcd1234")).toBe("إضافة ملف");
+    expect(sh(remote, "log", "-1", "--format=%s", "keycode/abcd1234")).toBe("إضافة ملف");
     // gh استلم الوسائط كل واحد لحاله (العنوان ما انكسر)
     const create = gh.calls.find((c) => c[0] === "pr")!;
-    expect(create).toEqual(expect.arrayContaining(["--head", "kecode/abcd1234", "--base", "main", "--title", "إضافة ملف"]));
+    expect(create).toEqual(expect.arrayContaining(["--head", "keycode/abcd1234", "--base", "main", "--title", "إضافة ملف"]));
     // المجلد الأصلي ما تغيّر، والنسخة باقية
     expect(sh(repo, "log", "-1", "--format=%s")).toBe("init");
     expect(sh(repo, "status", "--porcelain")).toBe("");

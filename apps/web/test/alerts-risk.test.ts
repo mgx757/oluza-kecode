@@ -148,8 +148,8 @@ describe("عنوان التبويب والطلبات المعلّقة", () => {
     const sessions = [session("a", "awaiting-approval"), session("b", "awaiting-answer"), session("c", "idle"), session("d", "awaiting-approval")];
     const feeds = { a: [req("r1", "ls"), req("r2", "dir"), req("r0", "ls", "approved")] };
     expect(pendingCount(sessions, feeds, { d: true })).toBe(3);
-    expect(tabTitle(3)).toBe("(3) Kecode");
-    expect(tabTitle(0)).toBe("Kecode");
+    expect(tabTitle(3)).toBe("(3) KeyCode");
+    expect(tabTitle(0)).toBe("KeyCode");
   });
 });
 
