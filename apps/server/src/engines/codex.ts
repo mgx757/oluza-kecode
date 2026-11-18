@@ -568,7 +568,8 @@ export class CodexAdapter implements EngineAdapter {
     if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
-    if (item.type === "commandExecution" || item.type === "fileChange") this.host.onToolDone(item.id);
+    if (item.type === "commandExecution") this.host.onToolDone(item.id, { exitCode: item.exitCode, output: item.aggregatedOutput ?? "", ...(item.durationMs != null ? { durationMs: item.durationMs } : {}), ...(item.exitCode == null && item.status === "failed" ? { failed: true } : {}) });
+    else if (item.type === "fileChange") this.host.onToolDone(item.id);
   }
 
   private onUsage({ turnId, tokenUsage }: ThreadTokenUsageUpdatedNotification) {

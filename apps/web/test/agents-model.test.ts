@@ -60,3 +60,34 @@ describe("اللوحة السفلية", () => {
     expect(reportedErrors(undefined)).toEqual([]);
   });
 });
+
+import { failedCommands, testCommands } from "../src/agentsModel";
+import { reducer, emptyState } from "../src/useServer";
+
+describe("نتائج الأوامر في اللوحة السفلية", () => {
+  const cmd = (key: string, command: string, o: Partial<Extract<FeedItem, { kind: "command" }>> = {}): FeedItem => ({ kind: "command", key, tool: "Bash", command, exitCode: 0, durationMs: 900, output: "out", ...o });
+  const feed: FeedItem[] = [
+    { kind: "tool", key: "t", tool: "Bash", summary: "pnpm test" },
+    cmd("a", "pnpm test", { exitCode: 1, output: "FAIL x" }),
+    cmd("b", "pnpm vitest run", { exitCode: 0 }),
+    cmd("c", "ls", { exitCode: 0 }),
+    cmd("d", "node build.js", { exitCode: null, failed: true }),
+  ];
+  it("الاختبارات: أوامر الاختبار فقط، نجاح/فشل بحسب رمز الخروج مع المخرجات", () => {
+    expect(testCommands(feed).map((r) => [r.key, r.ok, r.exitCode, r.output])).toEqual([
+      ["a", false, 1, "FAIL x"],
+      ["b", true, 0, "out"],
+    ]);
+  });
+  it("الأخطاء: كل أمر فشل (رمز غير صفر أو فشل بلا رمز) حتى لو مو اختبار", () => {
+    expect(failedCommands(feed).map((r) => r.key)).toEqual(["a", "d"]);
+  });
+  it("الجلسة فيها نتائج أوامر: سطر الأداة القديم ما يتكرر", () => {
+    expect(testRuns(feed)).toEqual([]);
+  });
+  it("الحدث command-result يتحول لبند في السجل (حتى عند إعادة التشغيل من history)", () => {
+    const ev = { type: "command-result" as const, sessionId: "a", id: "r1", tool: "Bash", command: "pnpm test", exitCode: 1, durationMs: 5, output: "x" };
+    const s = reducer(emptyState(), { type: "event", event: ev });
+    expect(s.feeds.a[0]).toMatchObject({ kind: "command", key: "cmd-r1", exitCode: 1, output: "x" });
+  });
+});

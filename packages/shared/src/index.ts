@@ -481,6 +481,11 @@ export type ServerEvent =
    * والتراجع بيمسح تغييراتها الجديدة. الواجهة تعيد undo-shell مع acknowledged = changed بعد موافقة المستخدم.
    */
   | { type: "shell-undo-confirm"; sessionId: string; id: string; files: string[]; changed: string[] }
+  /**
+   * نتيجة أمر shell وافق عليه المستخدم: رمز الخروج (null = غير معروف) والمدة وآخر 8 كيلوبايت من المخرجات المدمجة (stdout+stderr).
+   * failed = المحرّك بلّغ بفشل بدون رمز. truncated = المخرجات مقطوعة (الحد أو سقف الجلسة)
+   */
+  | { type: "command-result"; sessionId: string; id: string; tool: string; command: string; exitCode: number | null; failed?: boolean; durationMs: number; output: string; truncated?: boolean }
   /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
@@ -755,7 +760,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "command-result" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -767,12 +772,26 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "question-request",
   "shell-changes",
   "shell-undone",
+  "command-result",
   "install-result",
   "approval-resolved",
   "turn-done",
   "error",
   "notice",
 ];
+
+/** آخر كم بايت من مخرجات كل أمر نحفظها، وسقف مجموع المخرجات المحفوظة للجلسة الواحدة */
+export const COMMAND_OUTPUT_TAIL_BYTES = 8 * 1024;
+export const COMMAND_OUTPUT_SESSION_CAP_BYTES = 512 * 1024;
+
+/** آخر `max` بايت من النص (بدون قطع حرف في نصه) */
+export function tailBytes(text: string, max: number): { text: string; truncated: boolean } {
+  const buf = new TextEncoder().encode(text);
+  if (buf.length <= max) return { text, truncated: false };
+  let start = buf.length - max;
+  while (start < buf.length && (buf[start] & 0xc0) === 0x80) start++; // لا نبدأ في نص حرف متعدد البايتات
+  return { text: new TextDecoder().decode(buf.slice(start)), truncated: true };
+}
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
 

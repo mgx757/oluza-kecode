@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { reportedErrors, sessionLog, testRuns, type LogLine } from "./agentsModel";
+import { failedCommands, formatDuration, reportedErrors, sessionLog, testCommands, testRuns, type CommandRun, type LogLine } from "./agentsModel";
 import type { FeedItem } from "./useServer";
 
 type Tab = "log" | "tests" | "errors";
@@ -18,12 +18,13 @@ export function BottomPanel(props: { sessions: SessionInfo[]; feeds: Record<stri
   const session = props.sessions.find((s) => s.id === id);
   const feed = props.feeds[id];
   const lines: LogLine[] = tab === "log" ? sessionLog(feed) : tab === "tests" ? testRuns(feed) : reportedErrors(feed);
-  const errs = reportedErrors(feed).length + (session?.status === "error" ? 1 : 0);
+  const runs: CommandRun[] = tab === "tests" ? testCommands(feed) : tab === "errors" ? failedCommands(feed) : [];
+  const errs = reportedErrors(feed).length + failedCommands(feed).length + (session?.status === "error" ? 1 : 0);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [lines.length, tab, id]);
+  }, [lines.length, runs.length, tab, id]);
 
   return (
     <div className="bp">
@@ -48,7 +49,21 @@ export function BottomPanel(props: { sessions: SessionInfo[]; feeds: Record<stri
       <div ref={box} className="bp-body" dir="auto">
         {!session && <p className="muted">اختر جلسة لعرض سجلها.</p>}
         {session && tab === "errors" && session.status === "error" && <div className="ag-line error">الجلسة بحالة خطأ.</div>}
-        {session && lines.length === 0 && !(tab === "errors" && session.status === "error") && <p className="muted">{tab === "log" ? "ما فيه سجل بعد." : tab === "tests" ? "ما شُغّل اختبار في هذي الجلسة." : "ما فيه أخطاء."}</p>}
+        {session && lines.length + runs.length === 0 && !(tab === "errors" && session.status === "error") && <p className="muted">{tab === "log" ? "ما فيه سجل بعد." : tab === "tests" ? "ما شُغّل اختبار في هذي الجلسة." : "ما فيه أخطاء."}</p>}
+        {runs.map((r) => (
+          <details key={r.key} className={`bp-run ${r.ok ? "ok" : "fail"}`}>
+            <summary>
+              <span className={`badge ${r.ok ? "tone-success" : "tone-danger"}`}>{r.ok ? "نجح" : "فشل"}</span> <code dir="ltr">{r.command}</code>{" "}
+              <span className="muted" dir="ltr">
+                {r.exitCode === null ? "exit ?" : `exit ${r.exitCode}`} · {formatDuration(r.durationMs)}
+              </span>
+            </summary>
+            <pre className="bp-out" dir="ltr">
+              {r.output.trim() ? r.output : "(لا مخرجات)"}
+            </pre>
+            {r.truncated && <p className="muted">المخرجات مقطوعة (آخر جزء فقط).</p>}
+          </details>
+        ))}
         {lines.map((l) => (
           <div key={l.key} className={`ag-line ${l.kind}`}>
             {l.text}

@@ -4,12 +4,15 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   ASK_TOOL,
+  COMMAND_OUTPUT_SESSION_CAP_BYTES,
+  COMMAND_OUTPUT_TAIL_BYTES,
   DEFAULT_MODEL,
   EDIT_TOOLS,
   MODEL_ID,
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
   emptyUsage,
+  tailBytes,
   isReadOnlyCommand,
   protectedVerdict,
   type ApprovalMode,
@@ -42,7 +45,7 @@ import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { createPullRequest } from "./pullRequest.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment, ToolResult } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
 
@@ -164,6 +167,10 @@ export class Session {
   private workspace: WorkspaceInfo;
   /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
   private shellRuns = new Map<string, ShellRun>();
+  /** أوامر shell المسموح بها وننتظر نتيجتها (رمز الخروج والمخرجات) */
+  private commandRuns = new Map<string, { id: string; tool: string; command: string; started: number }>();
+  /** مجموع بايتات مخرجات الأوامر المحفوظة في هذا التشغيل (سقف الجلسة) */
+  private commandOutputBytes = 0;
   /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
   private shellTrees = new Map<string, { before: string; after: string }>();
   private undone = new Set<string>();
@@ -576,6 +583,8 @@ export class Session {
     this.waiters.delete(id);
     // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
     if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
+    // نبدأ عدّ المدة من لحظة السماح للمحرّك بالتنفيذ؛ نهايتها في onToolDone
+    if (w.callId && isShell(w.tool)) this.commandRuns.set(w.callId, { id, tool: w.tool, command: String(w.input.command ?? ""), started: Date.now() });
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, auto ? "auto-approved" : "approved");
     this.afterDecision(id, true, undefined, auto);
@@ -728,6 +737,30 @@ export class Session {
       this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
       this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message } });
     }
+  }
+
+  /** نتيجة أمر shell: رمز الخروج والمدة وآخر 8 كيلوبايت من المخرجات، ضمن سقف المخرجات للجلسة */
+  private recordCommand(callId: string, result?: ToolResult) {
+    const run = this.commandRuns.get(callId);
+    if (!run) return;
+    this.commandRuns.delete(callId);
+    const tail = tailBytes(result?.output ?? "", COMMAND_OUTPUT_TAIL_BYTES);
+    const room = COMMAND_OUTPUT_SESSION_CAP_BYTES - this.commandOutputBytes;
+    const kept = room >= Buffer.byteLength(tail.text) ? tail.text : "";
+    this.commandOutputBytes += Buffer.byteLength(kept);
+    const exitCode = result?.exitCode ?? null;
+    this.publish({
+      type: "command-result",
+      sessionId: this.id,
+      id: run.id,
+      tool: run.tool,
+      command: clip(run.command, 2000),
+      exitCode,
+      ...(result?.failed ? { failed: true as const } : {}),
+      durationMs: result?.durationMs ?? Date.now() - run.started,
+      output: kept,
+      ...(tail.truncated || kept !== tail.text ? { truncated: true as const } : {}),
+    });
   }
 
   /** الأمر انتهى: لقطة ثانية ومقارنة، وبطاقة لو فيه ملفات تغيّرت */
@@ -1001,9 +1034,10 @@ export class Session {
       return decision;
     },
 
-    onToolDone: (callId) => {
-      if (this.closed || !this.shellRuns.has(callId)) return;
-      void this.snapshotAfter(callId);
+    onToolDone: (callId, result) => {
+      if (this.closed) return;
+      this.recordCommand(callId, result);
+      if (this.shellRuns.has(callId)) void this.snapshotAfter(callId);
     },
 
     onTurnDone: ({ usage, isError, errorMessage, models }) => {

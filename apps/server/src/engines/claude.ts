@@ -15,7 +15,7 @@ import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
-import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment, ToolResult } from "./types.js";
 
 export { stderrLevel };
 
@@ -425,7 +425,7 @@ export class ClaudeAdapter implements EngineAdapter {
     // نتيجة الأداة ترجع للنموذج كرسالة user فيها tool_result بنفس tool_use_id: هذي نهاية تنفيذها
     if (msg.type === "user" && Array.isArray(msg.message.content)) {
       for (const block of msg.message.content) {
-        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id);
+        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id, toolResult(block));
       }
       return null;
     }
@@ -492,4 +492,14 @@ export class ClaudeAdapter implements EngineAdapter {
 function summarizeTool(name: string, input: Record<string, unknown>): string {
   const pick = input.file_path ?? input.command ?? input.pattern ?? input.path ?? input.url ?? input.description;
   return pick ? String(pick).slice(0, 160) : "";
+}
+
+/** نتيجة أداة Claude: النص المدمج، ورمز الخروج من «Exit code N» (Bash يكتبها لما يفشل الأمر) */
+export function toolResult(block: { content?: unknown; is_error?: boolean }): ToolResult {
+  const c = block.content;
+  const part = (x: unknown) => (x && typeof x === "object" && (x as { type?: string }).type === "text" ? String((x as { text?: unknown }).text ?? "") : "");
+  const output = typeof c === "string" ? c : Array.isArray(c) ? c.map(part).join("\n") : "";
+  const m = /^Exit code (-?\d+)/.exec(output);
+  if (m) return { exitCode: Number(m[1]), output: output.slice(m[0].length).replace(/^\r?\n/, "") };
+  return block.is_error ? { failed: true, output } : { exitCode: 0, output };
 }

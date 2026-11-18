@@ -107,8 +107,47 @@ export function sessionLog(feed: FeedItem[] | undefined): LogLine[] {
 
 const TEST_CMD = /\b(vitest|jest|pytest|mocha|playwright|cargo test|go test|(pnpm|npm|yarn|bun)( run)? test|test)\b/i;
 
-/** تشغيلات الاختبار: أوامر الأدوات اللي شكلها اختبار (السجل ما يحفظ مخرجات الأمر، فنعرض الأمر نفسه) */
+/** أمر shell انتهى: رمز الخروج والمدة والمخرجات */
+export interface CommandRun {
+  key: string;
+  command: string;
+  ok: boolean;
+  /** رمز الخروج؛ null = المحرّك ما بلّغ به */
+  exitCode: number | null;
+  durationMs: number;
+  output: string;
+  truncated: boolean;
+}
+
+const asRun = (it: Extract<FeedItem, { kind: "command" }>): CommandRun => ({
+  key: it.key,
+  command: it.command,
+  ok: !it.failed && it.exitCode === 0,
+  exitCode: it.exitCode,
+  durationMs: it.durationMs,
+  output: it.output,
+  truncated: !!it.truncated,
+});
+
+const commandItems = (feed: FeedItem[] | undefined) => (feed ?? []).filter((it): it is Extract<FeedItem, { kind: "command" }> => it.kind === "command");
+
+/** أوامر الاختبار المنتهية (نجاح/فشل بحسب رمز الخروج) */
+export function testCommands(feed: FeedItem[] | undefined): CommandRun[] {
+  return commandItems(feed).filter((it) => TEST_CMD.test(it.command)).map(asRun);
+}
+
+/** كل الأوامر اللي فشلت (رمز خروج غير صفر، أو المحرّك بلّغ بفشل) */
+export function failedCommands(feed: FeedItem[] | undefined): CommandRun[] {
+  return commandItems(feed).map(asRun).filter((r) => !r.ok);
+}
+
+/** «1.2ث» أو «850م.ث» */
+export const formatDuration = (ms: number) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)}ث` : `${Math.round(ms)}م.ث`);
+
+/** تشغيلات الاختبار القديمة: أوامر الأدوات اللي شكلها اختبار (سجلات قبل ما نحفظ المخرجات؛ نعرض الأمر نفسه) */
 export function testRuns(feed: FeedItem[] | undefined): LogLine[] {
+  // الجلسة فيها نتائج أوامر: الأفضل منها (testCommands) بدل تكرار نفس التشغيل كسطر بلا نتيجة
+  if (commandItems(feed).length) return [];
   return (feed ?? []).filter((it): it is Extract<FeedItem, { kind: "tool" }> => it.kind === "tool" && TEST_CMD.test(it.summary)).map((it) => ({ key: it.key, kind: it.kind, text: `${it.tool}: ${it.summary}` }));
 }
 

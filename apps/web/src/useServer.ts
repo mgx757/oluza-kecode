@@ -67,6 +67,8 @@ export type FeedItem =
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
+  /** نتيجة أمر shell: رمز الخروج (null = غير معروف) والمدة وآخر جزء من المخرجات */
+  | { kind: "command"; key: string; tool: string; command: string; exitCode: number | null; failed?: boolean; durationMs: number; output: string; truncated?: boolean }
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
@@ -164,6 +166,8 @@ export function reducer(state: State, action: Action): State {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) => (it.kind === "shell" && it.key === `shell-${e.id}` ? { ...it, undo: { ok: e.ok, message: e.message } } : it));
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
     }
+    case "command-result":
+      return push(state, e.sessionId, { kind: "command", key: `cmd-${e.id}`, tool: e.tool, command: e.command, exitCode: e.exitCode, ...(e.failed ? { failed: true as const } : {}), durationMs: e.durationMs, output: e.output, ...(e.truncated ? { truncated: true as const } : {}) });
     case "install-result":
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "approval-resolved": {

@@ -689,6 +689,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
     case "tool":
       return <ToolsGroup items={[item]} />;
     case "turn":
+    case "command": // تُعرض في اللوحة السفلية (الاختبارات والأخطاء)، لا في المحادثة
       return null;
     case "error":
       return (

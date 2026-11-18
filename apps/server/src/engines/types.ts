@@ -58,6 +58,17 @@ export type ApprovalRequest =
       signal: AbortSignal;
     };
 
+/** نتيجة تنفيذ أداة كما يبلّغ بها المحرّك (أوامر shell): كل الحقول اختيارية */
+export interface ToolResult {
+  /** رمز الخروج لو المحرّك يعطيه */
+  exitCode?: number | null;
+  /** فشلت بدون رمز خروج معروف */
+  failed?: boolean;
+  /** المخرجات المدمجة (stdout+stderr) */
+  output?: string;
+  durationMs?: number;
+}
+
 /** قرار المستخدم. الرفض يحمل سبباً يعود للوكيل ليعدّل مساره */
 export type ApprovalDecision =
   | { approved: true; /** المدخلات النهائية للأداة (يقدر المستخدم يعدّلها مستقبلاً) */ input: Record<string, unknown> }
@@ -104,7 +115,7 @@ export interface EngineHost {
    * انتهى تنفيذ أداة (نجحت أو فشلت أو انرفضت). callId نفس المعرّف في ApprovalRequest.callId،
    * ويُستدعى من الحدث الرسمي للمحرّك (tool_result في Claude، item/completed في Codex). معرّف ما نعرفه يُتجاهل.
    */
-  onToolDone(callId: string): void;
+  onToolDone(callId: string, result?: ToolResult): void;
   onTurnDone(result: TurnResult): void;
   /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
   onError(message: string): void;
