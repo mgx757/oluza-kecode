@@ -28,6 +28,8 @@ export type ActivityEvent =
   | { type: "plan-approved"; project: string; planId: string; listId: string; taskIds: string[] }
   /** المسودة انتركت (أو أُلغي المخطّط قبل ما يخلص: tasks = 0) */
   | { type: "plan-discarded"; project: string; planId: string; tasks: number }
+  /** موعد مجدول لمشروع: slot = وقت الموعد؛ missed = فات والخادم مطفي (ما شُغّل)؛ tasks = كم مهمة دخلت الطابور */
+  | { type: "schedule-run"; project: string; listId: string; slot: number; result: "started" | "skipped" | "failed" | "missed"; reason?: string; tasks?: number }
   /** استيراد مستودع من GitHub (نسخ بـ gh): المستودع والمجلد والنتيجة */
   | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */
