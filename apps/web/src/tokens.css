@@ -1,4 +1,4 @@
-/* KeyCode — tokens. منقولة من نظام تصميم KeyCode MVP (قسم TOKENS)، وهنا فقط قيم الألوان.
+/* Kecode — tokens. منقولة من نظام تصميم KeyCode MVP (قسم TOKENS)، وهنا فقط قيم الألوان.
    الداكن افتراضي، والفاتح عبر :root[data-theme="light"] بنفس أسماء المتغيرات.
    الواجهة عربية RTL: نستخدم الخصائص المنطقية (inline-start/end) فينقلب التخطيط تلقائياً. */
 :root {

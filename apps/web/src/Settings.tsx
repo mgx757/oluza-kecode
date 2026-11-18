@@ -3,7 +3,8 @@ import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, t
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
-import { KEYCODE_VERSION } from "./brand";
+import { KECODE_VERSION } from "./brand";
+import { KecodeIcon } from "./icons";
 import { PageHead, serverCheckStatus } from "./PageParts";
 import { checkForUpdate, type UpdateResult } from "./updates";
 import { num } from "./sessionUi";
@@ -200,24 +201,24 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** «حول KeyCode»: الإصدار، وفحص التحديث (من GitHub مباشرة) */
+/** «حول Kecode»: الإصدار، وفحص التحديث (من GitHub مباشرة) */
 export function AboutCard() {
   const [update, setUpdate] = useState<UpdateResult | "checking" | null>(null);
   const check = () => {
     if (update === "checking") return;
     setUpdate("checking");
-    void checkForUpdate(KEYCODE_VERSION || "0.0.0").then(setUpdate);
+    void checkForUpdate(KECODE_VERSION || "0.0.0").then(setUpdate);
   };
   return (
     <section aria-labelledby="set-about" className="card settings-card about-box">
       <div className="row">
-        <img src="/icon.svg" alt="" width={48} height={48} />
+        <KecodeIcon size={48} />
         <div className="about-title">
           <h2 id="set-about" className="brand-name">
-            KeyCode
+            Kecode
           </h2>
           <span className="mono muted" dir="ltr">
-            {KEYCODE_VERSION ? `v${KEYCODE_VERSION}` : ""}
+            {KECODE_VERSION ? `v${KECODE_VERSION}` : ""}
           </span>
         </div>
         <button type="button" className="btn small push" disabled={update === "checking"} onClick={check}>

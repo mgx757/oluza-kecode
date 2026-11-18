@@ -26,7 +26,7 @@ const ratio = (a: string, b: string) => {
 const dark = block(":root");
 const light = { ...dark, ...block(':root[data-theme="light"]') };
 
-describe("tokens: نظام تصميم KeyCode", () => {
+describe("tokens: نظام التصميم", () => {
   it("فيه tokens المرجع: الأسطح والنص والأكسنت والـ diff والخطوط والمسافات", () => {
     for (const k of ["bg-0", "bg-3", "border-strong", "text-1", "text-disabled", "accent", "accent-text", "diff-add-bg", "diff-del-bg", "diff-hunk-bg", "font-ui", "font-mono", "space-12", "radius-lg", "sidebar-w", "topbar-h"]) {
       expect(dark[k], k).toBeTruthy();

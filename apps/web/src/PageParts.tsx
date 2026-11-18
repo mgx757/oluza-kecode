@@ -1,6 +1,6 @@
 import { NavIcon, type NavIconName } from "./icons";
 
-/** رأس الصفحة: عنوان، وصف، وإجراءات (زي رأس الصفحات في KeyCode) */
+/** رأس الصفحة: عنوان، وصف، وإجراءات (زي رأس الصفحات في Kecode) */
 export function PageHead(props: { title: string; sub?: string; actions?: React.ReactNode }) {
   return (
     <div className="page-head">
@@ -13,7 +13,7 @@ export function PageHead(props: { title: string; sub?: string; actions?: React.R
   );
 }
 
-/** الصفحة الفاضية بحالة «قريباً»: نفس تصميم الحالات الفاضية في KeyCode */
+/** الصفحة الفاضية بحالة «قريباً»: نفس تصميم الحالات الفاضية في Kecode */
 export function ComingSoon(props: { page: string; icon: NavIconName; title: string; text: string }) {
   return (
     <div className="page" data-page={props.page}>

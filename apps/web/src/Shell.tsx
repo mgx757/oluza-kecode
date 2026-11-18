@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { NAV, type PageId, type Route } from "./nav";
-import { IconFolder, NavIcon } from "./icons";
+import { IconFolder, KecodeIcon, NavIcon } from "./icons";
 import { inTerminal } from "./keys";
 import { lsGet, lsSet } from "./sessionUi";
 import type { Project } from "./sidebarModel";
 
-export const SIDEBAR_KEY = "keycode.sidebar";
+export const SIDEBAR_KEY = "kecode.sidebar";
 const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 
 /** الطي المحفوظ ("1" مطوية، "0" مفتوحة)؛ بدون حفظ: مطوية في الشاشة الضيقة */
@@ -13,7 +13,7 @@ export function initialCollapsed(saved: string | null, narrow: boolean): boolean
   return saved === "1" ? true : saved === "0" ? false : narrow;
 }
 
-/** هيكل KeyCode: القائمة الجانبية (تنطوي لشريط أيقونات)، الشريط العلوي (المسار، البحث، المشروع)، ومحتوى الصفحة */
+/** هيكل Kecode: القائمة الجانبية (تنطوي لشريط أيقونات)، الشريط العلوي (المسار، البحث، المشروع)، ومحتوى الصفحة */
 export function Shell(props: {
   route: Route;
   onNavigate: (r: Route) => void;
@@ -77,8 +77,8 @@ export function Shell(props: {
       </a>
       <aside className="sidebar" aria-label="القائمة الجانبية">
         <div className="sidebar-brand">
-          <img src="/icon.svg" alt="" width={24} height={24} />
-          <span className="collapsible brand-name">KeyCode</span>
+          <KecodeIcon size={24} />
+          <span className="collapsible brand-name">Kecode</span>
         </div>
 
         <nav className="nav" aria-label="التنقل الرئيسي">

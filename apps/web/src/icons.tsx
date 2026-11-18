@@ -202,7 +202,7 @@ export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: 
   );
 }
 
-/** أيقونات أقسام KeyCode (مسارات من نظام تصميم KeyCode MVP، 24×24 بخط 1.5) */
+/** أيقونات أقسام Kecode (مسارات من نظام تصميم KeyCode MVP، 24×24 بخط 1.5) */
 const NAV_ICON_PATHS = {
   overview: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
   projects: "M3 6h6l2 2h10v11H3z",

@@ -62,7 +62,7 @@ export function EditorPlaceholder() {
           <NavIcon name="workspace" size={20} />
         </div>
         <h2>المحرر قريباً</h2>
-        <p>تحرير الملفات داخل KeyCode يجي في مرحلة لاحقة. الحين تتابع الجلسات وتراجع تغييراتها.</p>
+        <p>تحرير الملفات داخل Kecode يجي في مرحلة لاحقة. الحين تتابع الجلسات وتراجع تغييراتها.</p>
         <span className="badge tone-accent">قيد التطوير</span>
       </div>
     </div>

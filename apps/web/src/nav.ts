@@ -1,4 +1,4 @@
-/** أقسام KeyCode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
+/** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
 export type PageId = "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "agents" | "activity" | "settings";
 
