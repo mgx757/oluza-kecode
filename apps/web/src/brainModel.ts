@@ -1,4 +1,4 @@
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainDoc } from "@kecode/shared";
+import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc } from "@kecode/shared";
 
 /** منطق محرر عقل المشروع (بدون React): الإضافة والتسمية والحذف وحدود الحجم */
 
@@ -41,3 +41,7 @@ export function brainDirty(saved: BrainDoc[], draft: BrainDoc[]): boolean {
 export const pickSelected = (docs: BrainDoc[], id: string | null) => (docs.some((d) => d.id === id) ? id : (docs[0]?.id ?? null));
 
 export const SOURCE_LABEL: Record<BrainApplied["source"], string> = { global: "عامة", project: "المشروع" };
+
+/** تقدير توكنز المحقون للعرض: «≈ 1,250 توكن» */
+export const tokensLabel = (b: Pick<BrainBudget, "tokens">) => `≈ ${b.tokens.toLocaleString("en-US")} توكن`;
+export const budgetKb = (bytes: number) => Math.round(bytes / 1024);

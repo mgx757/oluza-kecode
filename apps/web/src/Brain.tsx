@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainDoc, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { IconChevron, IconPlus, IconTrash } from "./icons";
-import { SOURCE_LABEL, addDoc, brainDirty, brainProblem, brainUsage, deleteDoc, editDoc, pickSelected, renameDoc } from "./brainModel";
+import { SOURCE_LABEL, addDoc, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, editDoc, pickSelected, renameDoc } from "./brainModel";
 import { PageHead } from "./PageParts";
 import { folderName, groupProjects, projectKey } from "./sidebarModel";
 import type { BrainState } from "./useServer";
@@ -198,15 +198,22 @@ export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | 
 }
 
 /** «القواعد المطبّقة» (قابلة للطي): كل وثيقة ومصدرها، بنفس ترتيب الحقن */
-export function AppliedRules(props: { applied: BrainApplied[] | null }) {
+export function AppliedRules(props: { applied: BrainApplied[] | null; budget?: BrainBudget | null }) {
   const [open, setOpen] = useState(false);
   const list = props.applied;
+  const budget = props.budget;
   return (
     <section className="applied-rules">
       <button type="button" className="applied-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <IconChevron size={14} />
         <span>القواعد المطبّقة{list ? ` (${list.length})` : ""}</span>
+        {budget && budget.injectedBytes > 0 && <span className="muted">· {tokensLabel(budget)}</span>}
       </button>
+      {budget?.over && (
+        <p className="note" role="alert">
+          تعدّت وثائق العقل سقف الحقن ({budgetKb(budget.capBytes)} كيلوبايت لكل العامة والمشروع). الجلسة تبدأ، لكن ما بتُحقن إلا الوثائق اللي تدخل تحت السقف (العامة أولاً). لم تُحقن: {budget.dropped.map((d) => `${d.title} (${SOURCE_LABEL[d.source]})`).join("، ")}. قلّل حجمها أو احذف وثائق.
+        </p>
+      )}
       {open &&
         (list === null ? (
           <p className="muted">جارٍ التحميل…</p>
@@ -215,7 +222,9 @@ export function AppliedRules(props: { applied: BrainApplied[] | null }) {
             {list.map((a) => (
               <li key={`${a.source}:${a.id}`}>
                 <span>{a.title}</span>
-                <span className={`badge ${a.source === "global" ? "tone-accent" : ""}`}>{SOURCE_LABEL[a.source]}</span>
+                <span>
+                  {a.dropped && <span className="badge tone-danger">لم تُحقن</span>} <span className={`badge ${a.source === "global" ? "tone-accent" : ""}`}>{SOURCE_LABEL[a.source]}</span>
+                </span>
               </li>
             ))}
           </ul>

@@ -13,7 +13,7 @@ import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapte
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
-import { BrainError, previewApplied, readDocs, saveDocs } from "./brain.js";
+import { BrainError, brainPreview, readDocs, saveDocs } from "./brain.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
@@ -381,7 +381,7 @@ export async function startServer({
           error = err.message;
         }
       }
-      return reply({ type: "brain", ...(dir ? { path: dir } : {}), global: readDocs("global"), project: dir ? readDocs("project", dir) : [], applied: dir ? previewApplied(dir) : [], ...(error ? { error } : {}) });
+      return reply({ type: "brain", ...(dir ? { path: dir } : {}), global: readDocs("global"), project: dir ? readDocs("project", dir) : [], ...(dir ? brainPreview(dir) : { applied: [] }), ...(error ? { error } : {}) });
     }
 
     if (cmd.type === "set-project-config") {

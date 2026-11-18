@@ -397,6 +397,7 @@ export function App() {
           onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
           applied={server.brain?.path && projectKey(server.brain.path) === projectKey(starting.dir) ? server.brain.applied : null}
+          budget={server.brain?.path && projectKey(server.brain.path) === projectKey(starting.dir) ? server.brain.budget : null}
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);

@@ -51,3 +51,26 @@ describe("القواعد المطبّقة", () => {
     expect(closed).not.toContain("<ul");
   });
 });
+
+describe("القواعد المطبّقة: الميزانية", () => {
+  const render = async (props: Record<string, unknown>) => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { AppliedRules } = await import("../src/Brain");
+    return renderToStaticMarkup(createElement(AppliedRules, props as never));
+  };
+  const applied = [{ id: "a", title: "A", source: "global" as const }, { id: "b", title: "B", source: "project" as const, dropped: true as const }];
+
+  it("يعرض تقدير التوكنز، وبدون تحذير تحت السقف", async () => {
+    const html = await render({ applied: [applied[0]], budget: { capBytes: 32768, injectedBytes: 5000, totalBytes: 5000, tokens: 1250, over: false, dropped: [] } });
+    expect(html).toContain("≈ 1,250 توكن");
+    expect(html).not.toContain('role="alert"');
+  });
+
+  it("فوق السقف: تحذير يذكر السقف واسم المسقَط ومصدره", async () => {
+    const html = await render({ applied, budget: { capBytes: 32768, injectedBytes: 30000, totalBytes: 50000, tokens: 7500, over: true, dropped: [{ id: "b", title: "B", source: "project" }] } });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("32 كيلوبايت");
+    expect(html).toContain("B (المشروع)");
+  });
+});

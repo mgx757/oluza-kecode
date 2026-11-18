@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainDoc, type BrainScope } from "@kecode/shared";
+import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainScope } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope as logScope } from "./log.js";
@@ -169,25 +169,68 @@ export function saveDocs(scope: BrainScope, input: unknown, dir?: string): Brain
 
 // ---------------------------------------------------------------- الحقن والمعاينة
 
-/** الوثائق المطبّقة بالترتيب: العامة أولاً ثم المشروع */
-function appliedDocs(projectDir: string): { doc: BrainDoc; source: BrainScope }[] {
+const byteLen = (s: string) => Buffer.byteLength(s);
+
+/** الوثائق بترتيب الحقن: العامة أولاً ثم المشروع، بدون الفاضية */
+function orderedDocs(projectDir: string): { doc: BrainDoc; source: BrainScope }[] {
   return [
     ...readDocs("global").map((doc) => ({ doc, source: "global" as const })),
     ...readDocs("project", projectDir).map((doc) => ({ doc, source: "project" as const })),
-  ];
+  ].filter(({ doc }) => doc.content.trim());
 }
 
-/** قائمة «القواعد المطبّقة» قبل بدء الجلسة (نفس ترتيب الحقن) */
-export function previewApplied(projectDir: string): BrainApplied[] {
-  return appliedDocs(projectDir)
-    .filter(({ doc }) => doc.content.trim())
-    .map(({ doc, source }) => ({ id: doc.id, title: doc.title, source }));
+const docText = (doc: BrainDoc, source: BrainScope) => `## [${source === "global" ? "Global rule" : "Project doc"}] ${doc.title}\n\n${doc.content.trim()}`;
+
+/**
+ * الميزانية: سقف مشترك (عامة + مشروع) للمحقون. نمشي بالترتيب ونحقن الوثيقة كاملة طالما تدخل تحت السقف؛
+ * أول وثيقة ما تدخل توقف الحقن، وهي وكل ما بعدها «مُسقَط» (ما نقفز لوثيقة أصغر: أولوية العامة ثم الترتيب).
+ * الجلسة تبدأ دائماً؛ المسقَط يظهر في المعاينة بس.
+ */
+function selectInjected(projectDir: string) {
+  const all = orderedDocs(projectDir);
+  const included: typeof all = [];
+  let used = 0;
+  let cut = false;
+  const dropped: typeof all = [];
+  for (const item of all) {
+    const size = byteLen(docText(item.doc, item.source));
+    if (!cut && used + size <= BRAIN_INJECT_MAX_BYTES) {
+      included.push(item);
+      used += size;
+    } else {
+      cut = true;
+      dropped.push(item);
+    }
+  }
+  return { all, included, dropped };
 }
 
-/** النص المضاف لتعليمات النظام: كل وثيقة موسومة بمصدرها؛ null لو ما فيه شي */
+const wrap = (body: string) => `# Kecode project brain\n\nThe user keeps these rules and notes for you. Global rules come first, then project docs. Follow them.\n\n${body}`;
+
+/** النص المضاف لتعليمات النظام: كل وثيقة موسومة بمصدرها (لحد السقف)؛ null لو ما فيه شي */
 export function buildBrainPrompt(projectDir: string): string | null {
-  const parts = appliedDocs(projectDir).filter(({ doc }) => doc.content.trim());
-  if (!parts.length) return null;
-  const body = parts.map(({ doc, source }) => `## [${source === "global" ? "Global rule" : "Project doc"}] ${doc.title}\n\n${doc.content.trim()}`).join("\n\n");
-  return `# Kecode project brain\n\nThe user keeps these rules and notes for you. Global rules come first, then project docs. Follow them.\n\n${body}`;
+  const { included } = selectInjected(projectDir);
+  if (!included.length) return null;
+  return wrap(included.map(({ doc, source }) => docText(doc, source)).join("\n\n"));
 }
+
+/** «القواعد المطبّقة» قبل بدء الجلسة: كل وثيقة ومصدرها وهل انحقنت، مع ميزانية الحقن */
+export function brainPreview(projectDir: string): { applied: BrainApplied[]; budget: BrainBudget } {
+  const { all, included, dropped } = selectInjected(projectDir);
+  const gone = new Set(dropped.map((d) => `${d.source}:${d.doc.id}`));
+  const injected = included.length ? wrap(included.map(({ doc, source }) => docText(doc, source)).join("\n\n")) : "";
+  return {
+    applied: all.map(({ doc, source }) => ({ id: doc.id, title: doc.title, source, ...(gone.has(`${source}:${doc.id}`) ? { dropped: true } : {}) })),
+    budget: {
+      capBytes: BRAIN_INJECT_MAX_BYTES,
+      injectedBytes: byteLen(injected),
+      totalBytes: all.reduce((n, { doc, source }) => n + byteLen(docText(doc, source)), 0),
+      tokens: Math.ceil(injected.length / 4),
+      over: dropped.length > 0,
+      dropped: dropped.map(({ doc, source }) => ({ id: doc.id, title: doc.title, source })),
+    },
+  };
+}
+
+/** قائمة «القواعد المطبّقة» (نفس ترتيب الحقن، مع علامة المسقَط) */
+export const previewApplied = (projectDir: string): BrainApplied[] => brainPreview(projectDir).applied;

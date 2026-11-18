@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@kecode/shared";
-import { BrainError, brainDir, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
+import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@kecode/shared";
+import { BrainError, brainDir, brainPreview, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
 
 const doc = (title: string, content = "x") => ({ id: title, title, content, updatedAt: 0 });
 let proj: string;
@@ -132,5 +132,44 @@ describe("هوية المشروع: أول commit في المستودع", () => {
     // ما نكتب فوق مخزن جديد موجود
     writeFileSync(legacy, JSON.stringify({ v: 1, docs: [doc("Stale")] }));
     expect(readDocs("project", repo).map((d) => d.title)).toEqual(["Old"]);
+  });
+});
+
+describe("ميزانية الحقن (32 كيلوبايت مشتركة)", () => {
+  const big = (title: string, kb: number) => doc(title, "a".repeat(kb * 1024));
+
+  it("تحت السقف: كله ينحقن، وتقدير التوكنز = أحرف النص المحقون / 4", () => {
+    saveDocs("global", [doc("G", "global body")]);
+    saveDocs("project", [doc("P", "project body")], proj);
+    const { applied, budget } = brainPreview(proj);
+    expect(budget.over).toBe(false);
+    expect(budget.dropped).toEqual([]);
+    expect(applied.some((a) => a.dropped)).toBe(false);
+    expect(budget.tokens).toBe(Math.ceil(buildBrainPrompt(proj)!.length / 4));
+    expect(budget.injectedBytes).toBeLessThanOrEqual(budget.capBytes);
+  });
+
+  it("فوق السقف: يُحقن لحد السقف (العامة أولاً) والمسقَط يتسجّل، والحفظ ما انرفض", () => {
+    saveDocs("global", [big("G1", 20), big("G2", 20)]);
+    saveDocs("project", [big("P1", 1)], proj);
+    const prompt = buildBrainPrompt(proj)!;
+    expect(prompt).toContain("[Global rule] G1");
+    expect(prompt).not.toContain("[Global rule] G2");
+    // P1 صغيرة وتدخل لو تُركت لوحدها، لكن ما نقفز فوق وثيقة أعلى أولوية أُسقطت
+    expect(prompt).not.toContain("[Project doc] P1");
+    const { applied, budget } = brainPreview(proj);
+    expect(budget.over).toBe(true);
+    expect(budget.dropped.map((d) => `${d.source}:${d.title}`)).toEqual(["global:G2", "project:P1"]);
+    expect(applied.filter((a) => a.dropped).map((a) => a.title)).toEqual(["G2", "P1"]);
+    expect(budget.injectedBytes).toBeLessThanOrEqual(budget.capBytes);
+    expect(budget.totalBytes).toBeGreaterThan(budget.capBytes);
+    expect(Buffer.byteLength(prompt)).toBeLessThanOrEqual(BRAIN_INJECT_MAX_BYTES);
+  });
+
+  it("وثيقة وحدها أكبر من السقف: تُسقط ويبقى الباقي بدون حقن، والحدود لكل مخزن ثابتة", () => {
+    expect(() => saveDocs("global", [big("Huge", 99)])).not.toThrow();
+    expect(buildBrainPrompt(proj)).toBeNull();
+    expect(brainPreview(proj).budget.dropped.map((d) => d.title)).toEqual(["Huge"]);
+    expect(() => saveDocs("global", [big("TooBig", 101)])).toThrow(BrainError);
   });
 });

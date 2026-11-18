@@ -459,7 +459,7 @@ export type ServerEvent =
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
   /** عقل المشروع (للطالب فقط): القواعد العامة، ووثائق المشروع لو طُلب path، والمطبّق بترتيب الحقن؛ error لرفض الحفظ */
-  | { type: "brain"; path?: string; global: BrainDoc[]; project: BrainDoc[]; applied: BrainApplied[]; error?: string }
+  | { type: "brain"; path?: string; global: BrainDoc[]; project: BrainDoc[]; applied: BrainApplied[]; budget?: BrainBudget; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -815,6 +815,8 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
 export const BRAIN_MAX_DOCS = 50;
 export const BRAIN_MAX_BYTES = 100 * 1024;
 export const BRAIN_MAX_TITLE = 100;
+/** سقف مشترك (عامة + مشروع) للمحقون في تعليمات الجلسة؛ فوقه تبدأ الجلسة وتُحقن الوثائق لحد السقف فقط */
+export const BRAIN_INJECT_MAX_BYTES = 32 * 1024;
 
 /** وثيقة في عقل المشروع: عنوان ومحتوى markdown */
 export interface BrainDoc {
@@ -831,4 +833,18 @@ export interface BrainApplied {
   id: string;
   title: string;
   source: BrainScope;
+  /** تعدّت السقف فما انحقنت في الجلسة */
+  dropped?: true;
+}
+
+/** ميزانية الحقن لمشروع: المحقون فعلاً، وتقدير التوكنز (أحرف/4)، وما أُسقط لتعدّي السقف */
+export interface BrainBudget {
+  capBytes: number;
+  injectedBytes: number;
+  /** الإجمالي لو انحقن كل شي */
+  totalBytes: number;
+  /** تقدير توكنز المحقون (عدد الأحرف / 4) */
+  tokens: number;
+  over: boolean;
+  dropped: { id: string; title: string; source: BrainScope }[];
 }
