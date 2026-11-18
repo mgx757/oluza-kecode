@@ -7,7 +7,7 @@ import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, roo
 import type { Route } from "./nav";
 import { lsGet, lsSet } from "./sessionUi";
 import { folderName, projectKey } from "./sidebarModel";
-import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
+import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
 
 const KEY_STEP = 16;
@@ -186,8 +186,6 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [selected, setSelected] = useState<{ root: string; path: string; n: number } | null>(null);
   const rk = root ? rootKey(root) : "";
   const selectedPath = selected?.root === rk ? selected.path : null;
-  /** عدد الملفات غير المحفوظة في المحرر (تأكيد قبل تبديل الجذر) */
-  const dirty = useRef(0);
 
   // الأحجام تنحفظ بعد ما يهدأ السحب
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -198,13 +196,12 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   }, [sizes]);
 
   const set = (patch: Partial<PanelSizes>) => setSizes((s) => ({ ...s, ...patch }));
-  const confirmLeave = () => !dirty.current || window.confirm(`فيه ${dirty.current === 1 ? "ملف ما انحفظ" : `${dirty.current} ملفات ما انحفظت`}. تبدّل مساحة العمل وتتخلى عن التعديلات؟`);
   const projectKeyNow = project ? projectKey(project.dir) : undefined;
   const chooseWs = (ws: string) => {
-    if (projectKeyNow && confirmLeave()) props.onNavigate({ page: "workspace", tab: "editor", project: projectKeyNow, ws });
+    if (projectKeyNow) props.onNavigate({ page: "workspace", tab: "editor", project: projectKeyNow, ws });
   };
   const chooseProject = (key: string) => {
-    if (confirmLeave()) props.onNavigate({ page: "workspace", tab: "editor", project: key, ws: LOCAL });
+    props.onNavigate({ page: "workspace", tab: "editor", project: key, ws: LOCAL });
   };
   const startNew = () => project && props.onStartNew(project.dir);
 
@@ -223,11 +220,11 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 
       <section className="ed-center" aria-label="المحرر">
         <div className="ed-editor">
-          {root ? (
-            <EditorPane key={rk} root={root} readOnly={readOnly} openPath={selectedPath} openSeq={selected?.n ?? 0} onDirtyCount={(n) => (dirty.current = n)} />
-          ) : (
-            <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />
-          )}
+          {/* يبقى مركّباً حتى مع مساحة فارغة: تبويباته (وتعديلاته غير المحفوظة) تظل لمساحاتها */}
+          <div className="ed-editor-pane" hidden={!root}>
+            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} />
+          </div>
+          {!root && <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />}
         </div>
         {sizes.bottomOpen && (
           <div className="ed-bottom" style={{ blockSize: sizes.bottom }}>

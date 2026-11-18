@@ -77,3 +77,32 @@ describe("مساحة العمل: الاختيار", () => {
     expect(pickProject([], undefined, undefined)).toBeUndefined();
   });
 });
+
+import { tabId, wsChip, wsRefOf, writeRequest } from "../src/workspaceModel";
+
+describe("تبويبات المحرر مربوطة بمساحتها", () => {
+  const local = wsRefOf(resolveWorkspace(P, LOCAL, [], titleOf))!;
+  const sa = sess("a");
+  const inSession = wsRefOf(resolveWorkspace(P, "a", [sa], titleOf))!;
+
+  it("نفس الملف في مساحتين = تبويبان بمعرّفين مختلفين", () => {
+    expect(tabId(local.ws, "src/x.ts")).not.toBe(tabId(inSession.ws, "src/x.ts"));
+    expect(tabId("a", "src/x.ts")).toBe(tabId("a", "src/x.ts"));
+  });
+  it("الحفظ يروح لجذر التبويب نفسه، لا للمساحة المختارة", () => {
+    const tabLocal = { ...local, path: "src/x.ts", hash: "h1" };
+    const tabSession = { ...inSession, path: "src/x.ts", hash: "h2" };
+    expect(writeRequest(tabLocal, "A")).toEqual({ type: "fs-write", root: { kind: "project", path: "C:/p/app" }, file: "src/x.ts", content: "A", baseHash: "h1" });
+    expect(writeRequest(tabSession, "B")).toEqual({ type: "fs-write", root: { kind: "session", sessionId: "a" }, file: "src/x.ts", content: "B", baseHash: "h2" });
+    expect(writeRequest(tabSession, "B", true)).toMatchObject({ force: true });
+    expect(writeRequest({ ...tabSession, hash: null }, "C").baseHash).toBeNull();
+  });
+  it("وسم التبويب: المساحة · الفرع", () => {
+    expect(wsChip(inSession)).toBe("مهمة a · kecode/a");
+    expect(wsChip(local)).toBe("المجلد المحلي · main");
+    expect(wsChip({ label: "x" })).toBe("x");
+  });
+  it("مساحة فارغة ما تعطي مرجعاً للتبويبات", () => {
+    expect(wsRefOf(resolveWorkspace(P, undefined, [], titleOf))).toBeNull();
+  });
+});

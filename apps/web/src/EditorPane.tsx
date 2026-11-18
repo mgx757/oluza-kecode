@@ -1,14 +1,17 @@
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { FsRoot } from "@kecode/shared";
+import type { SessionInfo } from "@kecode/shared";
 import type { CodeEditorHandle } from "./CodeEditor";
-import { baseName, detectEol, languageFor, toDisk, type Eol, type LangId } from "./editorModel";
+import { baseName, detectEol, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
 import { fsStore } from "./fsStore";
 import { IconClose, IconWarn } from "./icons";
+import { tabId, wsChip, writeRequest, type WsRef } from "./workspaceModel";
 
 // CodeMirror ولغاته كبار: يتحمّلون أول ما ينفتح المحرر
 const CodeEditor = lazy(() => import("./CodeEditor"));
 
-interface Tab {
+interface Tab extends WsRef {
+  /** tabId(ws, path): معرّف التبويب ومفتاح حالته في المحرر */
+  id: string;
   path: string;
   /** المحتوى وقت الفتح (يُستخدم مرة لإنشاء حالة المحرر) */
   content: string;
@@ -32,14 +35,13 @@ export const RO_BANNER = "الوكيل يعمل هنا — للقراءة فقط
  * تبويبات الملفات والمحرر: فتح من المستكشف (openPath)، نقطة للملف غير المحفوظ، Ctrl+S للحفظ،
  * وتعارض الحفظ يعرض «استبدال / إعادة تحميل». للقراءة فقط: شريط تنبيه والمحرر ما يقبل كتابة.
  */
-export function EditorPane(props: { root: FsRoot; readOnly: boolean; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; onDirtyCount: (n: number) => void }) {
+export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number }) {
   const [tabs, setTabs] = useState<Tab[]>([]);
-  const [activePath, setActivePath] = useState<string | null>(null);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const editor = useRef<CodeEditorHandle>(null);
-  const patch = (path: string, p: Partial<Tab>) => setTabs((ts) => ts.map((t) => (t.path === path ? { ...t, ...p } : t)));
+  const patch = (id: string, p: Partial<Tab>) => setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
 
   const dirtyCount = tabs.filter((t) => t.dirty).length;
-  useEffect(() => props.onDirtyCount(dirtyCount), [dirtyCount]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // تحذير قبل إغلاق النافذة وفيه ملفات ما انحفظت
   useEffect(() => {
@@ -49,92 +51,101 @@ export function EditorPane(props: { root: FsRoot; readOnly: boolean; openPath: s
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirtyCount]);
 
-  const load = async (path: string) => {
+  /** القراءة والحفظ دائماً من جذر التبويب نفسه (مو المساحة المختارة الحين) */
+  const load = async (t: Tab) => {
     try {
-      const r = await fsStore.request({ type: "fs-read", root: props.root, file: path });
-      if (r.error || r.content === undefined) return patch(path, { loading: false, error: r.error ?? "تعذّر فتح الملف." });
+      const r = await fsStore.request({ type: "fs-read", root: t.root, file: t.path });
+      if (r.error || r.content === undefined) return patch(t.id, { loading: false, error: r.error ?? "تعذّر فتح الملف." });
       return { content: r.content, hash: r.hash ?? null };
     } catch (err) {
-      patch(path, { loading: false, error: (err as Error).message });
+      patch(t.id, { loading: false, error: (err as Error).message });
     }
   };
 
-  const open = async (path: string) => {
-    setActivePath(path);
-    if (tabs.some((t) => t.path === path)) return;
-    setTabs((ts) => [...ts, { path, content: "", hash: null, eol: "\n", lang: languageFor(path), dirty: false, loading: true }]);
-    const r = await load(path);
-    if (r) patch(path, { loading: false, content: r.content, hash: r.hash, eol: detectEol(r.content) });
+  const open = async (w: WsRef, path: string) => {
+    const id = tabId(w.ws, path);
+    setActiveId(id);
+    if (tabs.some((t) => t.id === id)) return;
+    const tab: Tab = { ...w, id, path, content: "", hash: null, eol: "\n", lang: languageFor(path), dirty: false, loading: true };
+    setTabs((ts) => [...ts, tab]);
+    const r = await load(tab);
+    if (r) patch(id, { loading: false, content: r.content, hash: r.hash, eol: detectEol(r.content) });
   };
 
   useEffect(() => {
-    if (props.openPath) void open(props.openPath);
+    if (props.openPath && props.workspace) void open(props.workspace, props.openPath);
   }, [props.openPath, props.openSeq]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = (path: string) => {
-    const t = tabs.find((x) => x.path === path);
-    if (t?.dirty && !window.confirm(`«${baseName(path)}» فيه تعديلات ما انحفظت. تغلقه وتتخلى عنها؟`)) return;
-    editor.current?.drop(path);
-    const rest = tabs.filter((x) => x.path !== path);
+  const close = (id: string) => {
+    const t = tabs.find((x) => x.id === id);
+    if (t?.dirty && !window.confirm(`«${baseName(t.path)}» فيه تعديلات ما انحفظت. تغلقه وتتخلى عنها؟`)) return;
+    editor.current?.drop(id);
+    const rest = tabs.filter((x) => x.id !== id);
     setTabs(rest);
-    if (activePath === path) setActivePath(rest.at(-1)?.path ?? null);
+    if (activeId === id) setActiveId(rest.at(-1)?.id ?? null);
   };
 
-  const save = async (path: string, force = false) => {
-    const t = tabs.find((x) => x.path === path);
-    const text = editor.current?.text(path);
+  const save = async (id: string, force = false) => {
+    const t = tabs.find((x) => x.id === id);
+    const text = editor.current?.text(id);
     if (!t || t.loading || t.error || t.saving || text == null) return;
-    if (props.readOnly) return patch(path, { saveError: RO_BANNER });
-    patch(path, { saving: true, saveError: undefined });
+    if (rootReadOnly(t.root, props.sessions)) return patch(id, { saveError: RO_BANNER });
+    patch(id, { saving: true, saveError: undefined });
     try {
-      const r = await fsStore.request({ type: "fs-write", root: props.root, file: path, content: toDisk(text, t.eol), baseHash: t.hash, ...(force ? { force: true } : {}) });
+      const r = await fsStore.request(writeRequest(t, toDisk(text, t.eol), force));
       if (r.ok) {
-        patch(path, { saving: false, hash: r.hash ?? null, conflict: false });
-        editor.current?.markSaved(path, text);
-      } else patch(path, { saving: false, conflict: !!r.conflict, saveError: r.conflict ? undefined : r.error });
+        patch(id, { saving: false, hash: r.hash ?? null, conflict: false });
+        editor.current?.markSaved(id, text);
+      } else patch(id, { saving: false, conflict: !!r.conflict, saveError: r.conflict ? undefined : r.error });
     } catch (err) {
-      patch(path, { saving: false, saveError: (err as Error).message });
+      patch(id, { saving: false, saveError: (err as Error).message });
     }
   };
 
   /** «إعادة تحميل» بعد تعارض: محتوى القرص يحل محل التعديلات */
-  const reload = async (path: string) => {
-    patch(path, { saving: true });
-    const r = await load(path);
+  const reload = async (t: Tab) => {
+    patch(t.id, { saving: true });
+    const r = await load(t);
     if (!r) return;
-    editor.current?.reset(path, r.content);
-    patch(path, { saving: false, conflict: false, saveError: undefined, hash: r.hash, eol: detectEol(r.content), dirty: false });
+    editor.current?.reset(t.id, r.content);
+    patch(t.id, { saving: false, conflict: false, saveError: undefined, hash: r.hash, eol: detectEol(r.content), dirty: false });
   };
 
   // Ctrl+S بالمفتاح الفعلي (KeyS) فيشتغل مع لوحة المفاتيح العربية، ومن أي مكان داخل المحرر
   const onKeyDown = (e: ReactKeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === "KeyS") {
       e.preventDefault();
-      if (activePath) void save(activePath);
+      if (activeId) void save(activeId);
     }
   };
 
-  const active = tabs.find((t) => t.path === activePath) ?? null;
+  const active = tabs.find((t) => t.id === activeId) ?? null;
   const ready = active && !active.loading && !active.error;
+  const readOnly = !!active && rootReadOnly(active.root, props.sessions);
 
   return (
     <div className="ed-pane" onKeyDown={onKeyDown}>
       {tabs.length > 0 && (
         <div className="ed-tabs" role="tablist" aria-label="الملفات المفتوحة">
           {tabs.map((t) => (
-            <div key={t.path} className={`ed-tab ${t.path === activePath ? "on" : ""}`} title={t.path}>
-              <button type="button" role="tab" aria-selected={t.path === activePath} className="ed-tab-name" onClick={() => setActivePath(t.path)}>
-                <bdi dir="ltr">{baseName(t.path)}</bdi>
+            <div key={t.id} className={`ed-tab ${t.id === activeId ? "on" : ""}`} title={`${t.path} — ${wsChip(t)}`}>
+              <button type="button" role="tab" aria-selected={t.id === activeId} className="ed-tab-name" onClick={() => setActiveId(t.id)}>
+                <span className="ed-tab-file">
+                  <bdi dir="ltr">{baseName(t.path)}</bdi>
+                  <bdi dir="ltr" className="ed-tab-ws">
+                    {wsChip(t)}
+                  </bdi>
+                </span>
                 {t.dirty && <span className="ed-dirty" aria-label="غير محفوظ" />}
               </button>
-              <button type="button" className="icon-btn small ed-tab-close" aria-label={`إغلاق ${baseName(t.path)}`} onClick={() => close(t.path)}>
+              <button type="button" className="icon-btn small ed-tab-close" aria-label={`إغلاق ${baseName(t.path)}`} onClick={() => close(t.id)}>
                 <IconClose size={12} />
               </button>
             </div>
           ))}
         </div>
       )}
-      {props.readOnly && (
+      {readOnly && (
         <div className="ed-banner ro" role="status">
           <IconWarn size={14} />
           <span>{RO_BANNER}</span>
@@ -146,10 +157,10 @@ export function EditorPane(props: { root: FsRoot; readOnly: boolean; openPath: s
           <span>
             الملف <bdi dir="ltr">{baseName(active.path)}</bdi> تغيّر على القرص من بعد ما فتحته.
           </span>
-          <button type="button" className="btn small danger push" disabled={active.saving || props.readOnly} onClick={() => void save(active.path, true)}>
+          <button type="button" className="btn small danger push" disabled={active.saving || readOnly} onClick={() => void save(active.id, true)}>
             استبدال
           </button>
-          <button type="button" className="btn small" disabled={active.saving} onClick={() => void reload(active.path)}>
+          <button type="button" className="btn small" disabled={active.saving} onClick={() => void reload(active)}>
             إعادة تحميل
           </button>
         </div>
@@ -162,6 +173,9 @@ export function EditorPane(props: { root: FsRoot; readOnly: boolean; openPath: s
       {active && (
         <div className="ed-path muted small-text">
           <bdi dir="ltr">{active.path}</bdi>
+          <span className="ed-chip" title="مساحة العمل والفرع">
+            <bdi dir="ltr">{wsChip(active)}</bdi>
+          </span>
           {active.saving && <span> · جاري الحفظ…</span>}
         </div>
       )}
@@ -171,7 +185,7 @@ export function EditorPane(props: { root: FsRoot; readOnly: boolean; openPath: s
         {active?.error && <div className="ed-empty muted">{active.error}</div>}
         <div className="ed-cm-wrap" hidden={!ready}>
           <Suspense fallback={<div className="ed-empty muted">جاري تحميل المحرر…</div>}>
-            <CodeEditor ref={editor} active={ready ? { key: active.path, content: active.content, lang: active.lang } : null} readOnly={props.readOnly} onDirty={(path, dirty) => patch(path, { dirty })} />
+            <CodeEditor ref={editor} active={ready ? { key: active.id, content: active.content, lang: active.lang } : null} readOnly={readOnly} onDirty={(id, dirty) => patch(id, { dirty })} />
           </Suspense>
         </div>
       </div>

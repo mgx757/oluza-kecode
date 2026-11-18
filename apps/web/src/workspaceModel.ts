@@ -60,3 +60,26 @@ export function pickProject(projects: ProjectEntry[], urlKey: string | undefined
   }
   return (activeSession && byKey(projectDir(activeSession))) || projects[0];
 }
+
+// ---------------------------------------------------------------- تبويبات المحرر (مربوطة بمساحتها)
+
+/** مساحة العمل كما تُحفظ في التبويب: الحفظ يروح لجذرها هي دائماً، حتى لو تغيّرت المساحة المختارة بعدها */
+export interface WsRef {
+  ws: string;
+  root: FsRoot;
+  label: string;
+  branch?: string;
+}
+
+export const wsRefOf = (r: Resolved): WsRef | null => (r.kind === "empty" ? null : { ws: r.ws, root: r.root, label: r.label, branch: r.branch });
+
+/** نفس الملف في مساحتين = تبويبان */
+export const tabId = (ws: string, path: string) => `${ws}|${path}`;
+
+/** «المساحة · الفرع» (تُعرض LTR) */
+export const wsChip = (w: { label: string; branch?: string }) => (w.branch ? `${w.label} · ${w.branch}` : w.label);
+
+/** أمر الحفظ: دائماً لجذر التبويب نفسه */
+export function writeRequest(tab: { root: FsRoot; path: string; hash: string | null }, content: string, force = false) {
+  return { type: "fs-write" as const, root: tab.root, file: tab.path, content, baseHash: tab.hash, ...(force ? { force: true as const } : {}) };
+}
