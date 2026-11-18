@@ -4,7 +4,7 @@ import { createSoundGate, playTone, showNotification, type AlertKind, type Alert
 import { isBusy } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 
-export const BASE_TITLE = "KeyCode";
+export const BASE_TITLE = "Kecode";
 
 type DecisionItem = Extract<FeedItem, { kind: "edit" | "request" | "question" }>;
 const isPending = (it: FeedItem): it is DecisionItem => (it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending";

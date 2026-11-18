@@ -89,9 +89,9 @@ const API_KEY_SOURCE = "ANTHROPIC_API_KEY";
 /** المصدر اللي يبلّغ عنه init لما الاتصال بتسجيل دخول claude.ai (بدون أي مفتاح) */
 const LOGIN_SOURCE = "none";
 
-export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: KeyCode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
+export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
 
-export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: KeyCode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في ~/.claude/settings.json). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في ~/.claude/settings.json). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
 
 /** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {

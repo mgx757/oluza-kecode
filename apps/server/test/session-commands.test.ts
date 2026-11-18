@@ -221,7 +221,7 @@ describe("/clear (clear-session)", () => {
     expect(fresh.cwd).toBe(old.cwd);
     // ما انعمل worktree ثاني
     expect(sh(repo, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(2);
-    expect(branches(repo).filter((b) => b.startsWith("keycode/"))).toHaveLength(1);
+    expect(branches(repo).filter((b) => b.startsWith("kecode/"))).toHaveLength(1);
     await waitFor(() => c.session(old.id).workspace.sharedBy === 1 && c.session(fresh.id).workspace.sharedBy === 1, "علم المشاركة");
   });
 

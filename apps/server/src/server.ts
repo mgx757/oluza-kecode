@@ -54,7 +54,7 @@ export interface ServerOptions {
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
-const NEEDS_KEY_MESSAGE = "KeyCode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
+const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
 
 /**
  * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل

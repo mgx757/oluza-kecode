@@ -176,15 +176,28 @@ export const IconWarn = icon(
   2,
 );
 
-/** أيقونة KeyCode (هندسة dist/icon.svg من KeyCode MVP): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
-export const KEYCODE_ICON_PATH = "M19 15h11l17 17-17 17H19l17-17z";
-export function KeyCodeIcon({ size = 56, label = "KeyCode", className }: { size?: number; label?: string; className?: string }) {
+const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
+
+/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
+ *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم Kecode ظاهر جنبه. */
+export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
-    <svg viewBox="0 0 64 64" width={size} height={size} className={className} role="img" aria-label={label}>
-      <rect width="64" height="64" rx="14" fill="#0a0c0f" />
-      <rect x=".5" y=".5" width="63" height="63" rx="13.5" fill="none" stroke="#343c49" />
-      <path d={KEYCODE_ICON_PATH} fill="#fff" />
-      <circle cx="48" cy="48" r="5" fill="#168dcd" />
+    <svg viewBox="0 0 120 120" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      <polygon points={ARROW_POINTS} style={{ fill: "var(--mark-arrow)" }} />
+      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
+    </svg>
+  );
+}
+
+/** أيقونة التطبيق (هندسة brand/kecode-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
+export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: number; label?: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={label}>
+      <rect width="120" height="120" rx="26" fill="#0B0B0F" />
+      <g transform="translate(60 60) scale(0.7) translate(-58 -60)">
+        <polygon points={ARROW_POINTS} fill="#FFFFFF" />
+        <circle cx="24" cy="60" r="12" fill="#2EE6C8" />
+      </g>
     </svg>
   );
 }

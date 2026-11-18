@@ -10,7 +10,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("KeyCode: خطأ في الواجهة", error);
+    console.error("Kecode: خطأ في الواجهة", error);
     reportClientError("error-boundary", error, { stack: [error.stack, info.componentStack].filter(Boolean).join("\n") });
   }
 

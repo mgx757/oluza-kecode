@@ -777,9 +777,7 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
-export const SESSION_BRANCH = /^(?:keycode|kecode)\/[0-9a-f]{8}$/;
-/** بادئة فرع الجلسات الجديدة (KeyCode). الجلسات القديمة بفروع kecode/<id> تبقى شغالة، ولذلك SESSION_BRANCH يقبل البادئتين */
-export const SESSION_BRANCH_PREFIX = "keycode";
+export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
 
 export const emptyUsage = (): UsageTotals => ({
   inputTokens: 0,

@@ -13,7 +13,7 @@ export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; l
   return (
     <Modal title="الأوامر" onClose={props.onClose} className="cmd-help">
       <div className="modal-body">
-        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. أوامر KeyCode ينفّذها KeyCode، وأوامر {props.engineLabel} وسكلزه تنرسل للوكيل كنص.</p>
+        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. أوامر Kecode ينفّذها Kecode، وأوامر {props.engineLabel} وسكلزه تنرسل للوكيل كنص.</p>
         {groups.map(({ g, items }) => (
           <section key={g} aria-label={groupTitle(g, props.engineLabel)}>
             <h3>{groupTitle(g, props.engineLabel)}</h3>

@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@kecode/shared";
 import { EngineStrip } from "./EngineUi";
-import { IconChevronStart, IconFolder, IconPlus, IconRetry, KeyCodeIcon } from "./icons";
+import { IconChevronStart, IconFolder, IconPlus, IconRetry, KecodeIcon } from "./icons";
 import { groupProjects, type Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
 
@@ -28,9 +28,9 @@ export function Welcome(props: {
       <div className="welcome">
       <div className="welcome-in">
         <div className="welcome-hero">
-          <KeyCodeIcon size={84} />
+          <KecodeIcon size={84} />
           <h1>
-            أهلاً بك في <bdi className="brand-name">KeyCode</bdi>
+            أهلاً بك في <bdi className="brand-name">Kecode</bdi>
           </h1>
           <p>يشغّل Claude وCodex على مشاريعك داخل نسخة معزولة، ويعرض لك كل تعديل لتوافق عليه، ثم تدمجه أو تفتح pull request.</p>
           <button type="button" className="btn-new" disabled={!props.connected} onClick={props.onNewSession}>

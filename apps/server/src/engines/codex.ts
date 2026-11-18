@@ -90,7 +90,7 @@ const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guar
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
 export const NEEDS_LOGIN_MESSAGE = "Codex يحتاج تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
 export const API_KEY_MESSAGE =
-  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وKeyCode يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وKecode يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
 export const POLICY_MESSAGE =
   "Codex ما طبّق وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأوقفته احتياطاً. ممكن إعدادات requirements في Codex تفرض وضعاً ثانياً.";
 export const crashMessage = (detail: string) =>

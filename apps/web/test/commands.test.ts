@@ -144,14 +144,14 @@ describe("عرض القائمة", () => {
   it("مجموعتان بعنوانهما، والاسم LTR، والـ argument-hint، والوصف", () => {
     const html = render();
     expect(html).toContain('role="listbox"');
-    expect(html).toContain("أوامر KeyCode");
+    expect(html).toContain("أوامر Kecode");
     expect(html).toContain("أوامر وسكلز Claude Code");
     expect(html).toMatch(/<bdi dir="ltr" class="cmd-name mono">\/compact<\/bdi>/);
     expect(html).toContain("&lt;optional custom summarization instructions&gt;");
     expect(html).toContain("خريطة المشروع");
     // العنوان مرة وحدة لكل مجموعة
     expect(html.match(/أوامر وسكلز Claude Code/g)).toHaveLength(1);
-    expect(html.match(/أوامر KeyCode/g)).toHaveLength(1);
+    expect(html.match(/أوامر Kecode/g)).toHaveLength(1);
   });
 
   it("العنصر الحالي aria-selected وله معرّف يشير له المربع", () => {
@@ -210,7 +210,7 @@ describe("/help", () => {
   it("كل الأوامر مع وصفها ومرادفاتها، مقسومة حسب المصدر", () => {
     const html = renderToStaticMarkup(createElement(HelpDialog, { items: buildMenu(engine), engineLabel: "Claude Code", loading: false, onClose: () => {} }));
     for (const c of buildMenu(engine)) expect(html).toContain(`/${c.name}`);
-    expect(html).toContain("أوامر KeyCode");
+    expect(html).toContain("أوامر Kecode");
     expect(html).toContain("أوامر وسكلز Claude Code");
     expect(html).toContain("/review");
     expect(html).toContain("جلسة جديدة بنفس المجلد");

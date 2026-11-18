@@ -130,14 +130,14 @@ const head = (dir: string) => sh(dir, "rev-parse", "HEAD");
 const status = (dir: string) => sh(dir, "status", "--porcelain");
 
 describe("نسخة لكل جلسة (worktree)", () => {
-  it("مستودع git: الجلسة تشتغل في نسخة مستقلة بفرع keycode/<معرّف> داخل مجلد البيانات", async () => {
+  it("مستودع git: الجلسة تشتغل في نسخة مستقلة بفرع kecode/<معرّف> داخل مجلد البيانات", async () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     const ws = s.workspace;
     expect(ws.mode).toBe("worktree");
-    expect(ws.branch).toMatch(/^keycode\/[0-9a-f]{8}$/);
-    expect(ws.branch).toBe(`keycode/${s.id.slice(0, 8)}`);
+    expect(ws.branch).toMatch(/^kecode\/[0-9a-f]{8}$/);
+    expect(ws.branch).toBe(`kecode/${s.id.slice(0, 8)}`);
     expect(ws.originalDir).toBe(path.resolve(repo));
     expect(ws.baseBranch).toBe("main");
     expect(ws.baseCommit).toBe(head(repo));
@@ -653,9 +653,7 @@ describe("لقطة قبل وبعد أوامر shell", () => {
 
 describe("التحقق من المدخلات الخطرة", () => {
   it("أسماء فروع ومسارات فيها رموز خطرة تُرفض", () => {
-    for (const b of ["keycode/../x", "keycode/abc; rm", "keycode/ABCDEF12", "-f", "keycode/1234567", "keycode/12345678 ", "kecode/../x", "kecode/ABCDEF12", "kecode/1234567", "other/0a1b2c3d", "main"]) expect(() => assertSessionBranch(b)).toThrow();
-    expect(assertSessionBranch("keycode/0a1b2c3d")).toBe("keycode/0a1b2c3d");
-    // الجلسات القديمة بفروع kecode/<id> تبقى مقبولة (تدمج وتنحذف عادي)
+    for (const b of ["kecode/../x", "kecode/abc; rm", "kecode/ABCDEF12", "-f", "kecode/1234567", "kecode/12345678 ", "main"]) expect(() => assertSessionBranch(b)).toThrow();
     expect(assertSessionBranch("kecode/0a1b2c3d")).toBe("kecode/0a1b2c3d");
     for (const b of ["--force", "a b", "a..b", "x~1", "x^", "a:b", "a\\b", "x.lock", "@{-1}x@{"]) expect(() => assertBranchName(b)).toThrow();
     expect(assertBranchName("feature/x-1")).toBe("feature/x-1");

@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { SESSION_BRANCH_PREFIX, type ChangedFile, type FolderInfo, type WorkspaceInfo } from "@kecode/shared";
+import type { ChangedFile, FolderInfo, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { copyConfiguredFiles, copyInfo, type CopyResult } from "./projects.js";
@@ -9,7 +9,7 @@ import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation
 /**
  * نسخة الجلسة (git worktree):
  *   المكان: <مجلد البيانات>/worktrees/<معرّف قصير>/<اسم المستودع>  (خارج المشروع، فما تشوفها أدواته ولا وكلاؤه)
- *   الفرع:  keycode/<معرّف قصير> (الجلسات القديمة: kecode/<معرّف>)  من HEAD الحالي للمجلد الأصلي
+ *   الفرع:  kecode/<معرّف قصير>  من HEAD الحالي للمجلد الأصلي
  *
  * على المجلد الأصلي ما نشغّل إلا أوامر قراءة، وwortree add/remove، وmerge بشروطه (ما فيه تعديلات على ملفات متتبَّعة وعلى نفس الفرع)،
  * وmerge --abort لو صار تعارض. ما في reset ولا clean ولا checkout ولا force. الدفع (push) الوحيد في pullRequest.ts، بطلب صريح من المستخدم.
@@ -116,7 +116,7 @@ export async function createWorktree(dir: string, shortId: string): Promise<{ wo
   if (!loc) throw new WorkspaceError("المجلد مو مستودع git.");
   const base = await headCommit(dir);
   if (!base) throw new WorkspaceError("المستودع ما فيه أي commit بعد، فما نقدر ننشئ نسخة منه.");
-  const branch = assertSessionBranch(`${SESSION_BRANCH_PREFIX}/${shortId}`);
+  const branch = assertSessionBranch(`kecode/${shortId}`);
   const holder = path.join(worktreesRoot(), shortId);
   const worktreePath = assertSafePath(path.join(holder, safeName(loc.top)));
   if (existsSync(holder)) throw new WorkspaceError("مجلد النسخة موجود من قبل؛ جرّب مرة ثانية.");

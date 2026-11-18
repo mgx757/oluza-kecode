@@ -183,7 +183,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           </div>
         </>
       ) : (
-        <p className="muted small-text">يستخدم KeyCode تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
+        <p className="muted small-text">يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
       )}
       {error && (
         <p className="form-error" role="alert">
