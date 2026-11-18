@@ -142,3 +142,5 @@
 }
 .ws-head { padding-inline: var(--space-6); padding-block-start: var(--space-4); flex: none; }
 .ws-head .tabs { margin-block-end: 0; }
+.merge-link { text-decoration: none; color: var(--accent-text); border: 1px solid var(--border); }
+.merge-link:hover { background: var(--bg-2); }

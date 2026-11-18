@@ -8,7 +8,7 @@ import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsPage } from "./Settings";
@@ -545,7 +545,6 @@ export function SessionView(props: {
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;
-  const [merging, setMerging] = useState(false);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
   const [showTerminal, setShowTerminal] = useState(false);
   const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
@@ -577,13 +576,6 @@ export function SessionView(props: {
     void props.fetchCommands(session.id).catch(() => {});
     setShowHelp(true);
   };
-  /** طلبنا تغييرات ولسا ما وصل الرد */
-  const [askedAt, setAskedAt] = useState(0);
-  const loadingChanges = askedAt > (props.changes?.at ?? 0);
-  const requestChanges = () => {
-    setAskedAt(Date.now());
-    send({ type: "get-changes", sessionId: session.id });
-  };
 
   // نتبع آخر المحادثة بس لو المستخدم عندها؛ لو طلع لفوق يقرأ، ما نسحبه، ويظهر زر «لآخر المحادثة»
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -603,7 +595,6 @@ export function SessionView(props: {
 
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
   const { bulk, risky } = splitBulk(pending, session.cwd);
-  const installRunning = !!session.install?.running;
 
   return (
     <>
@@ -673,25 +664,11 @@ export function SessionView(props: {
             >
               <IconTerminal size={16} />
             </button>
-            {worktree && props.onNavigate && (
-              <button type="button" className="icon-btn" aria-label="التغييرات في المراجعة وGit" title="التغييرات في المراجعة وGit" onClick={() => props.onNavigate?.({ page: "review" })}>
-                <IconPanel size={16} />
-              </button>
-            )}
             {worktree && (
-              <button
-                type="button"
-                className="btn primary merge"
-                disabled={busy || installRunning || !!lock}
-                title={busy ? "أوقف الجلسة أولاً" : installRunning ? "تثبيت الحزم شغّال" : lock ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
-                onClick={() => {
-                  requestChanges();
-                  setMerging(true);
-                }}
-              >
+              <a className="btn small merge-link" href="#/review" title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
                 <IconMerge size={14} />
-                حفظ ودمج
-              </button>
+                راجع وادمج
+              </a>
             )}
           </div>
         </div>
@@ -719,19 +696,6 @@ export function SessionView(props: {
             <IconClose size={14} />
           </button>
         </div>
-      )}
-
-      {merging && worktree && (
-        <MergeDialog
-          session={session}
-          changes={loadingChanges ? undefined : props.changes}
-          onClose={() => setMerging(false)}
-          onMerge={(message) => {
-            setMerging(false);
-            props.onClearResult?.();
-            send({ type: "merge-workspace", sessionId: session.id, message });
-          }}
-        />
       )}
 
       {showUsage && <UsageDialog session={session} sessions={props.sessions} report={props.usage} onClose={() => setShowUsage(false)} />}
