@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { projectKey } from "./sidebarModel";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
@@ -200,6 +200,7 @@ export function reducer(state: State, action: Action): State {
     case "folder-info":
     case "brain":
     case "tasks":
+    case "projects":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
@@ -231,6 +232,9 @@ export function useServer() {
   const [brain, setBrain] = useState<BrainState | null>(null);
   /** آخر مهام لكل مشروع (بمفتاح مسار المشروع)؛ error = سبب رفض آخر أمر مهام */
   const [tasks, setTasks] = useState<Record<string, TasksState>>({});
+  /** سجل المشاريع (يتحدّث حياً من الخادم) */
+  const [projects, setProjects] = useState<ProjectEntry[]>([]);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
@@ -327,6 +331,10 @@ export function useServer() {
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
+        if (event.type === "projects") {
+          setProjects(event.projects);
+          return setProjectsError(event.error ?? null);
+        }
         if (event.type === "tasks") return setTasks((t) => ({ ...t, [projectKey(event.path)]: { lists: event.lists, tasks: event.tasks, concurrency: event.concurrency, error: event.error, at: Date.now() } }));
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
@@ -442,6 +450,8 @@ export function useServer() {
     folderInfo,
     brain,
     tasks,
+    projects,
+    projectsError,
     changes,
     confirm,
     clearConfirm: () => setConfirm(null),

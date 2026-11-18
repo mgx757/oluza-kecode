@@ -173,11 +173,17 @@ function TaskRow(props: { task: Task; send: (c: ClientCommand) => void; path: st
 }
 
 /** صفحة المهام: مهام مشروع في قوائم، فلترة وبحث، وتشغيل كل مهمة في جلسة ونسخة مستقلة */
-export function TasksPage(props: { sessions: SessionInfo[]; tasks: Record<string, TasksState>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
+export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
   const chatsKey = props.chatsDir ? projectKey(props.chatsDir) : null;
-  const projects = useMemo(() => groupProjects(props.sessions).filter((p) => p.key !== chatsKey), [props.sessions, chatsKey]);
-  const [dir, setDir] = useState<string | null>(null);
-  const current = projects.find((p) => p.dir === dir) ?? projects[0];
+  const projects = useMemo(() => {
+    const fromSessions = groupProjects(props.sessions).filter((p) => p.key !== chatsKey);
+    // مشاريع السجل بدون جلسات تظهر أيضاً (تُضاف لها مهام قبل أي جلسة)
+    const known = new Set(fromSessions.map((p) => p.key));
+    const extra = (props.registered ?? []).filter((r) => projectKey(r.dir) !== chatsKey && !known.has(projectKey(r.dir))).map((r) => ({ key: projectKey(r.dir), dir: r.dir, name: r.name, sessions: [], lastActivity: 0 }));
+    return [...fromSessions, ...extra];
+  }, [props.sessions, props.registered, chatsKey]);
+  const [dir, setDir] = useState<string | null>(props.initialDir ?? null);
+  const current = projects.find((p) => dir !== null && projectKey(p.dir) === projectKey(dir)) ?? projects[0];
   const curDir = current?.dir;
   const { send, connected } = props;
   const [filter, setFilter] = useState<TaskFilter>(EMPTY_FILTER);

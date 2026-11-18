@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -15,6 +15,7 @@ import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
+import { pendingOf } from "./projectsModel";
 import { Shell } from "./Shell";
 import { QuickSearch } from "./QuickSearch";
 import { ComingSoon, COMING_SOON } from "./PageParts";
@@ -37,7 +38,7 @@ const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ defaul
 import { DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
-type PickerMode = "new" | "session" | "dialog";
+type PickerMode = "new" | "session" | "dialog" | "project";
 
 export function App() {
   const server = useServer();
@@ -49,6 +50,10 @@ export function App() {
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
+  /** مفتاح مشروع تُصفّى به بطاقات مساحة العمل (من صفحة المشاريع) */
+  const [wsProject, setWsProject] = useState<string | null>(null);
+  /** مشروع تفتحه صفحة المهام أولاً (من صفحة المشاريع) */
+  const [tasksDir, setTasksDir] = useState<string | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
@@ -196,6 +201,23 @@ export function App() {
     setActiveId(id);
     navigate({ page: "workspace", tab: "parallel" });
   };
+  /** «فتح في مساحة العمل»: آخر جلسة في المشروع، وإلا جلسة جديدة فيه */
+  const openProjectWorkspace = (p: ProjectEntry) => {
+    const key = projectKey(p.dir);
+    const mine = list.filter((s) => projectKey(projectDir(s)) === key);
+    setWsProject(key);
+    if (mine.length) openSession(mine[0].id);
+    else startSession(p.dir);
+  };
+  /** الطلبات المعلّقة: بطاقات مساحة العمل مصفّاة للمشروع، وأول جلسة فيها طلب تنفتح */
+  const openProjectPending = (p: ProjectEntry) => {
+    const key = projectKey(p.dir);
+    const mine = list.filter((s) => projectKey(projectDir(s)) === key);
+    setWsProject(key);
+    const target = mine.find((s) => pendingOf(s, feeds[s.id]) > 0) ?? mine[0];
+    if (target) openSession(target.id);
+    else navigate({ page: "workspace", tab: "parallel" });
+  };
   const pickSearch = (item: SearchItem) => {
     setQuickOpen(false);
     if (item.kind === "page") navigate(item.route);
@@ -238,17 +260,20 @@ export function App() {
       case "projects":
         return (
           <Projects
+            projects={server.projects.filter((p) => !chatsKey || projectKey(p.dir) !== chatsKey)}
+            error={server.projectsError}
             sessions={list}
-            activeId={activeId}
+            feeds={feeds}
             lost={lost}
             connected={connected}
-            titleOf={titleOf}
-            onSelect={openSession}
-            onNewSession={(dir) => startSession(dir)}
-            onNewChat={newChat}
-            chatsDir={server.chatsDir}
-            onPickFolder={() => setPicker("new")}
-            onDeleteSession={requestDelete}
+            send={send}
+            onAddLocal={() => setPicker("project")}
+            onOpenWorkspace={openProjectWorkspace}
+            onOpenPending={openProjectPending}
+            onOpenTasks={(p) => {
+              setTasksDir(p.dir);
+              navigate({ page: "tasks" });
+            }}
           />
         );
       case "workspace":
@@ -261,7 +286,15 @@ export function App() {
               <EditorPlaceholder />
             ) : (
               <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
-                {list.length > 0 && <SessionCards sessions={list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={setActiveId} />}
+                {wsProject && (
+                  <div className="pj-filter" role="status">
+                    <span>مصفّاة على المشروع: <bdi dir="ltr">{folderName(server.projects.find((p) => projectKey(p.dir) === wsProject)?.dir ?? wsProject)}</bdi></span>
+                    <button type="button" className="btn small" onClick={() => setWsProject(null)}>
+                      عرض كل الجلسات
+                    </button>
+                  </div>
+                )}
+                {list.length > 0 && <SessionCards sessions={wsProject ? list.filter((s) => projectKey(projectDir(s)) === wsProject) : list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={setActiveId} />}
                 {active ? (
                   sessionView("workspace")
                 ) : (
@@ -342,7 +375,7 @@ export function App() {
           />
         );
       case "tasks":
-        return <TasksPage sessions={list} tasks={server.tasks} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
+        return <TasksPage initialDir={tasksDir} registered={server.projects} sessions={list} tasks={server.tasks} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       default: {
@@ -474,10 +507,11 @@ export function App() {
         initialPath={picker === "session" && active ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
-        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : "اختيار هذا المجلد"}
+        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : "اختيار هذا المجلد"}
         onClose={() => setPicker(null)}
         onChoose={(path) => {
-          if (picker === "session") startSession(path, active?.engine);
+          if (picker === "project") send({ type: "project-add", path });
+          else if (picker === "session") startSession(path, active?.engine);
           else if (picker === "dialog" && starting) {
             // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)
             const d = path.trim();
