@@ -802,3 +802,27 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
     },
   };
 }
+
+// ---------------------------------------------------------------- عقل المشروع
+
+/** حدود كل مخزن (القواعد العامة، أو وثائق مشروع واحد) */
+export const BRAIN_MAX_DOCS = 50;
+export const BRAIN_MAX_BYTES = 100 * 1024;
+export const BRAIN_MAX_TITLE = 100;
+
+/** وثيقة في عقل المشروع: عنوان ومحتوى markdown */
+export interface BrainDoc {
+  id: string;
+  title: string;
+  content: string;
+  updatedAt: number;
+}
+
+export type BrainScope = "global" | "project";
+
+/** سطر في «القواعد المطبّقة»: وثيقة ومصدرها (عامة أو المشروع) */
+export interface BrainApplied {
+  id: string;
+  title: string;
+  source: BrainScope;
+}
