@@ -1,0 +1,84 @@
+import { APPROVAL_MODE_LABEL, type SessionInfo } from "@kecode/shared";
+import type { FeedItem } from "./useServer";
+import { pendingOf } from "./projectsModel";
+import { engineName, isBusy, sessionStatus, type StatusKind } from "./sessionUi";
+
+/** بيانات لوحة الوكلاء (بدون React): صف لكل جلسة من جلسات المشروع، وآخر مخرجاتها */
+
+const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const lastLine = (t: string) => t.split("\n").map((l) => l.trim()).filter(Boolean).at(-1) ?? "";
+const firstLine = (t: string) => t.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+
+/** نص سطر واحد لبند من السجل (null = ما يُعرض كمخرجات) */
+export function feedLine(it: FeedItem): string | null {
+  switch (it.kind) {
+    case "assistant":
+      return lastLine(it.text) || null;
+    case "tool":
+      return `${it.tool}: ${it.summary}`;
+    case "error":
+    case "notice":
+      return firstLine(it.text) || null;
+    default:
+      return null;
+  }
+}
+
+/** آخر سطر مخرجات في السجل */
+export function lastOutputLine(feed: FeedItem[] | undefined): string {
+  for (let i = (feed?.length ?? 0) - 1; i >= 0; i--) {
+    const l = feedLine(feed![i]);
+    if (l) return clip(l);
+  }
+  return "";
+}
+
+/** المهمة الحالية: مهمة الجلسة، وإلا أول سطر من آخر طلب للمستخدم */
+export function currentTask(s: SessionInfo, feed: FeedItem[] | undefined): string {
+  if (s.task) return s.task.title;
+  const u = [...(feed ?? [])].reverse().find((f): f is Extract<FeedItem, { kind: "user" }> => f.kind === "user");
+  return u ? clip(firstLine(u.text), 100) : "";
+}
+
+export interface AgentRow {
+  id: string;
+  title: string;
+  engine: string;
+  engineLabel: string;
+  modeLabel: string;
+  protectedMode: boolean;
+  status: { label: string; kind: StatusKind };
+  task: string;
+  last: string;
+  pending: number;
+  /** زر «إيقاف» يشتغل فقط والدور شغّال */
+  canStop: boolean;
+}
+
+export function agentRows(sessions: SessionInfo[], feeds: Record<string, FeedItem[]>, lost: Record<string, true>, titleOf: (s: SessionInfo) => string): AgentRow[] {
+  return [...sessions]
+    .sort((a, b) => b.lastActivity - a.lastActivity)
+    .map((s) => ({
+      id: s.id,
+      title: titleOf(s),
+      engine: s.engine,
+      engineLabel: engineName(s.engine),
+      modeLabel: APPROVAL_MODE_LABEL[s.approvalMode ?? "manual"],
+      protectedMode: s.approvalMode === "protected",
+      status: sessionStatus(s, !!lost[s.id]),
+      task: currentTask(s, feeds[s.id]),
+      last: lastOutputLine(feeds[s.id]),
+      pending: pendingOf(s, feeds[s.id]),
+      canStop: isBusy(s.status) && !lost[s.id],
+    }));
+}
+
+/** آخر n سطر مخرجات (للعرض الحي جنباً إلى جنب) */
+export function liveTail(feed: FeedItem[] | undefined, n = 40): { key: string; kind: FeedItem["kind"]; text: string }[] {
+  const out: { key: string; kind: FeedItem["kind"]; text: string }[] = [];
+  for (const it of feed ?? []) {
+    const l = feedLine(it);
+    if (l) out.push({ key: it.key, kind: it.kind, text: clip(l, 400) });
+  }
+  return out.slice(-n);
+}

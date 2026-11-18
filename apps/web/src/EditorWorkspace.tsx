@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, ProjectEntry, SessionInfo } from "@kecode/shared";
+import { AgentsPanel } from "./AgentsPanel";
+import type { FeedItem } from "./useServer";
 import { EditorPane } from "./EditorPane";
 import type { AgentTarget } from "./AgentEdit";
 import { Explorer } from "./Explorer";
@@ -8,7 +10,7 @@ import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, roo
 import type { Route } from "./nav";
 import { lsGet, lsSet } from "./sessionUi";
 import { folderName, projectKey } from "./sidebarModel";
-import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
+import { LOCAL, LOCAL_LABEL, pickProject, projectSessions, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
 
 const KEY_STEP = 16;
@@ -168,6 +170,11 @@ export interface EditorWorkspaceProps {
   onNavigate: (r: Route) => void;
   /** «تشغيل جديد» / «ابدأ تشغيل»: جلسة جديدة في مجلد المشروع */
   onStartNew: (dir: string) => void;
+  feeds: Record<string, FeedItem[]>;
+  lost: Record<string, true>;
+  send: (cmd: ClientCommand) => boolean;
+  /** «المحادثة»: يفتح الجلسة في صفحة المحادثات */
+  onOpenChat: (id: string) => void;
   /** يرسل طلب تعديل لجلسة، أو يبدأ جلسة جديدة في المشروع ويرسله لها أول ما تظهر */
   onAgentEdit: (project: ProjectEntry, target: AgentTarget, text: string) => Promise<void>;
 }
@@ -257,10 +264,15 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 
       <Splitter value={sizes.agents} side="end" limits={LIMITS.agents} label="تغيير عرض لوحة الوكلاء" onChange={(agents) => set({ agents })} />
       <aside className="ed-agents" style={{ inlineSize: sizes.agents }} aria-label="الوكلاء">
-        <div className="ed-panel-head">
-          <strong className="small-text">الوكلاء</strong>
-        </div>
-        <p className="muted ed-pad">لوحة الوكلاء قريباً: الجلسات اللي تشتغل على هذي المساحة وطلباتها.</p>
+        <AgentsPanel
+          sessions={project ? projectSessions(project, props.sessions) : []}
+          feeds={props.feeds}
+          lost={props.lost}
+          titleOf={props.titleOf}
+          send={props.send}
+          onOpenChat={props.onOpenChat}
+          onSideBySide={(on) => on && sizes.agents < 520 && set({ agents: 520 })}
+        />
       </aside>
     </div>
     </div>

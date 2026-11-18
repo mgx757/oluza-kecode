@@ -306,7 +306,7 @@ export function App() {
               <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             </div>
             {route.tab === "editor" ? (
-              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} />
+              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
             ) : (
               <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
                 {wsProject && (
