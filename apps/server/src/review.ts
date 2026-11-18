@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import path from "node:path";
 import {
   CHECK_OUTPUT_TAIL_BYTES,
@@ -7,10 +7,17 @@ import {
   REVIEW_DECISIONS,
   REVIEW_MAX_NOTE,
   checkCheckCommands,
+  completeGate,
   isTestCommand,
+  mergeGate,
+  prText,
   reviewStatus,
   type CheckCommand,
   type CheckRun,
+  type MergeDone,
+  type MergePlan,
+  type MergeProgress,
+  type MergeWhere,
   type ReviewDecision,
   type ReviewDecisionKind,
   type ReviewHistoryItem,
@@ -26,6 +33,11 @@ import { cleanOutput, installEnv } from "./install.js";
 import { scope } from "./log.js";
 import { trackProcess } from "./procs.js";
 import type { Session } from "./session.js";
+import { githubSlug, type GhStatus } from "./github.js";
+import { abortMerge, completeMerge, conflictedFiles, isTempMergeDir, MergeError, planMerge, projectTop, resolveConflict, resultHashOf, startMerge, stillPending } from "./merge.js";
+import { webUrl } from "./projectGit.js";
+import { openPullRequest, runGh, type GhRunner } from "./pullRequest.js";
+import { git } from "./git.js";
 import { workspacePatch, workspacePaths, workspaceReview } from "./workspace.js";
 
 /**
@@ -46,9 +58,37 @@ export const MAX_RUNS_PER_SESSION = 50;
 /** أقصى عدد أسطر في سجل أدوات الجلسة المعروض */
 export const MAX_HISTORY_ITEMS = 300;
 
+/** دمج معلّق بتعارضات كما ينحفظ */
+export interface StoredMerge {
+  target: string;
+  where: MergeWhere;
+  dir: string;
+  top: string;
+  targetHead: string;
+  branchHead: string;
+  /** بصمة diff الجلسة اللي انعتمد ودخل الدمج */
+  diffHash: string;
+  startedAt: number;
+  files: string[];
+  runs: CheckRun[];
+  approval?: { hash: string; at: number };
+}
+
 interface SessionRecord {
   decision?: ReviewDecision;
   runs: CheckRun[];
+  merge?: StoredMerge;
+  merged?: MergeDone;
+  pr?: { url: string; base: string; at: number };
+}
+
+const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+const validRuns = (v: unknown): CheckRun[] => (Array.isArray(v) ? v.filter((x) => x && typeof x.checkId === "string" && typeof x.command === "string") : []);
+
+function readMerge(m: Partial<StoredMerge> | undefined): StoredMerge | undefined {
+  if (!m || !str(m.target) || (m.where !== "project" && m.where !== "temp") || !str(m.dir) || !str(m.top) || !str(m.targetHead) || !str(m.branchHead) || !str(m.diffHash)) return undefined;
+  const approval = m.approval && str(m.approval.hash) ? { hash: m.approval.hash, at: Number(m.approval.at) || 0 } : undefined;
+  return { target: m.target, where: m.where, dir: m.dir, top: m.top, targetHead: m.targetHead, branchHead: m.branchHead, diffHash: m.diffHash, startedAt: Number(m.startedAt) || 0, files: Array.isArray(m.files) ? m.files.filter(str) : [], runs: validRuns(m.runs), ...(approval ? { approval } : {}) };
 }
 
 export interface ReviewFile {
@@ -69,7 +109,11 @@ export function readReview(dir: string): ReviewFile {
     for (const [id, r] of Object.entries(raw?.sessions && typeof raw.sessions === "object" ? raw.sessions : {})) {
       const d = r?.decision;
       const decision = d && (REVIEW_DECISIONS as readonly unknown[]).includes(d.kind) && typeof d.diffHash === "string" ? { kind: d.kind, note: typeof d.note === "string" ? d.note : "", diffHash: d.diffHash, at: typeof d.at === "number" ? d.at : 0 } : undefined;
-      sessions[id] = { ...(decision ? { decision } : {}), runs: Array.isArray(r?.runs) ? r.runs.filter((x) => x && typeof x.checkId === "string" && typeof x.command === "string") : [] };
+      const merge = readMerge(r?.merge);
+      const md = r?.merged;
+      const merged = md && str(md.target) && str(md.commit) && (md.where === "project" || md.where === "temp") ? { target: md.target, commit: md.commit, where: md.where, at: Number(md.at) || 0 } : undefined;
+      const pr = r?.pr && str(r.pr.url) && str(r.pr.base) ? { url: r.pr.url, base: r.pr.base, at: Number(r.pr.at) || 0 } : undefined;
+      sessions[id] = { ...(decision ? { decision } : {}), runs: validRuns(r?.runs), ...(merge ? { merge } : {}), ...(merged ? { merged } : {}), ...(pr ? { pr } : {}) };
     }
     return { dir, checks: checks.ok ? checks.checks : [], sessions };
   } catch (err) {
@@ -189,6 +233,8 @@ export interface ReviewTaskOps {
   reject(dir: string, taskId: string, sessionId: string): void;
   /** حالة المهمة الحالية */
   status(dir: string, taskId: string): string | undefined;
+  /** عنوان المهمة ووصفها (لنص الـ PR) */
+  info?(dir: string, taskId: string): { title: string; description: string } | undefined;
 }
 
 export interface ReviewDeps {
@@ -196,7 +242,23 @@ export interface ReviewDeps {
   broadcast(e: ServerEvent): void;
   tasks: ReviewTaskOps;
   titleOf?(s: Session): string | undefined;
+  /** كشف gh وتسجيل الدخول (github.ts)؛ للاختبارات */
+  ghStatus?(): Promise<GhStatus>;
+  /** تشغيل gh لفتح الـ PR؛ للاختبارات */
+  ghRunner?: GhRunner;
 }
+
+/** تحويل رفض محرّك الدمج لرفض مراجعة (يرجع للطالب برسالته) */
+async function asReview<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (err) {
+    if (err instanceof MergeError) throw new ReviewError(err.message);
+    throw err;
+  }
+}
+
+const GH_CACHE_MS = 5 * 60_000;
 
 /** نص «طلب تعديل» اللي يوصل للجلسة */
 export const changesPrompt = (note: string) => `# Review: changes requested\n\n${note.trim()}\n\nApply these changes in this workspace, then summarize what you changed.`;
@@ -206,7 +268,8 @@ const reviewable = (s: Session) => s.hasActiveWorktree;
 
 export class ReviewService {
   /** الفحوص الشغّالة لكل جلسة: المعرّفات وإيقاف الحالي */
-  private running = new Map<string, { ids: string[]; stop: () => void; stopped: boolean }>();
+  private running = new Map<string, { ids: string[]; stop: () => void; stopped: boolean; scope: "session" | "merge" }>();
+  private ghCache: { at: number; status: GhStatus } | null = null;
 
   constructor(private deps: ReviewDeps) {}
 
@@ -252,6 +315,8 @@ export class ReviewService {
     }
     const own = rec.sessions[s.id];
     const run = this.running.get(s.id);
+    const mergeState = own?.merge ? await this.progress(s, own.merge, run?.scope === "merge" ? run.ids : undefined) : undefined;
+    const fresh = mergeState === undefined && own?.merge ? readReview(dir).sessions[s.id] : own;
     return {
       type: "review",
       sessionId: s.id,
@@ -262,11 +327,195 @@ export class ReviewService {
       files,
       checks: rec.checks,
       runs: own?.runs ?? [],
-      ...(run ? { running: run.ids } : {}),
+      ...(run?.scope === "session" ? { running: run.ids } : {}),
       peers: await this.peers(s),
       history: historyItems(s.history()),
+      ...(mergeState ? { mergeState } : {}),
+      ...(fresh?.merged ? { merged: fresh.merged } : {}),
+      ...(fresh?.pr ? { pr: fresh.pr } : {}),
       ...(error ? { error } : {}),
     };
+  }
+
+  /** حالة الدمج المعلّق كما تنعرض؛ لو انتهى من برا (ما عاد فيه MERGE_HEAD نفسه) ينشال ويُسجّل ويرجع undefined */
+  private async progress(s: Session, m: StoredMerge, running?: string[]): Promise<MergeProgress | undefined> {
+    const dir = projectDir(s);
+    if (!(await stillPending(m).catch(() => false))) {
+      updateSession(dir, s.id, (x) => delete x.merge);
+      appendActivity({ type: "merge-aborted", project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target: m.target, where: m.where, by: "external" });
+      log.info("الدمج المعلّق انتهى من برا Kecode", { sessionId: s.id, data: { where: m.where } });
+      return undefined;
+    }
+    let resultHash: string | null = null;
+    try {
+      resultHash = await resultHashOf(m.dir);
+    } catch (err) {
+      log.warn("تعذّر حساب نتيجة الدمج", { sessionId: s.id, err });
+    }
+    return { target: m.target, where: m.where, dir: m.dir, targetHead: m.targetHead, branchHead: m.branchHead, startedAt: m.startedAt, files: m.files, conflicted: await conflictedFiles(m.dir), resultHash, runs: m.runs, ...(running ? { running } : {}), ...(m.approval ? { approval: m.approval } : {}) };
+  }
+
+  /** الدمج المعلّق لجلسة (للمحرر: جذر الملفات)؛ المجلد لازم يكون مجلد المشروع أو نسخة دمج مؤقتة حقتنا */
+  mergeDir(s: Session): string | null {
+    const m = readReview(projectDir(s)).sessions[s.id]?.merge;
+    if (!m || !existsSync(m.dir)) return null;
+    return isTempMergeDir(m.dir) || path.relative(m.top, m.dir) === "" ? m.dir : null;
+  }
+
+  mergePending(s: Session): boolean {
+    return !!readReview(projectDir(s)).sessions[s.id]?.merge;
+  }
+
+  /** عمليات الدمج والـ PR ما تبدأ والجلسة تعمل أو الفحوص شغّالة أو فيه عملية ثانية على النسخة */
+  private guard(s: Session) {
+    if (!reviewable(s)) throw new ReviewError("الدمج لجلسات النسخة المستقلة النشطة فقط.");
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين؛ انتظرها تخلص.");
+    if (s.busy) throw new ReviewError("الجلسة تعمل الحين؛ انتظرها تخلص أو أوقفها.");
+    const no = s.workspaceOpRefusal;
+    if (no) throw new ReviewError(no);
+  }
+
+  private pendingMerge(s: Session): StoredMerge {
+    const m = readReview(projectDir(s)).sessions[s.id]?.merge;
+    if (!m) throw new ReviewError("ما فيه دمج معلّق لهذي الجلسة.");
+    return m;
+  }
+
+  /** origin على GitHub: owner/repo وحالة gh (مخزّنة 5 دقائق) */
+  private async github(top: string): Promise<MergePlan["github"]> {
+    const r = await git(["remote", "get-url", "origin"], { cwd: top, allowFail: true, timeoutMs: 10_000 });
+    const slug = r.code === 0 ? githubSlug(webUrl(r.stdout.toString("utf8").trim())) : null;
+    if (!slug) return undefined;
+    if (!this.ghCache || Date.now() - this.ghCache.at > GH_CACHE_MS) {
+      const probe = this.deps.ghStatus ?? (async () => (await import("./github.js")).ghStatus());
+      this.ghCache = { at: Date.now(), status: await probe().catch(() => ({ state: "missing" as const })) };
+    }
+    return { slug, gh: this.ghCache.status.state };
+  }
+
+  /** لوحة الدمج: خطة الهدف */
+  async mergePlan(s: Session, target?: unknown): Promise<MergePlan> {
+    if (!reviewable(s)) throw new ReviewError("الدمج لجلسات النسخة المستقلة النشطة فقط.");
+    const ws = s.info().workspace;
+    const plan = await asReview(planMerge(ws, typeof target === "string" && target ? target : undefined));
+    const github = await this.github(await asReview(projectTop(ws.originalDir))).catch(() => undefined);
+    return { ...plan, ...(github ? { github } : {}) };
+  }
+
+  /**
+   * «دمج»: يعيد التحقق من كل الشروط على الخادم (اعتماد نفس الـ diff، الفحوص الإلزامية عليه، الهدف ما تغيّر ومكانه صالح)،
+   * ثم يدمج. يرجع النتيجة (commit أو ملفات التعارض).
+   */
+  async mergeStart(s: Session, input: { target: unknown; targetHead: unknown; diffHash: unknown }): Promise<{ commit?: string; conflicts?: string[]; message: string }> {
+    this.guard(s);
+    if (typeof input.target !== "string" || typeof input.targetHead !== "string" || typeof input.diffHash !== "string") throw new ReviewError("طلب دمج ناقص.");
+    const dir = projectDir(s);
+    const ws = s.info().workspace;
+    const rec = readReview(dir);
+    const own = rec.sessions[s.id];
+    if (own?.merge) throw new ReviewError("فيه دمج معلّق لهذي الجلسة؛ كمّله أو ألغه أولاً.");
+    const { hash } = await workspacePaths(ws, s.cwd);
+    if (input.diffHash !== hash) throw new ReviewError("الـ diff تغيّر من بعد ما فتحت المراجعة؛ راجعه ثم ادمج.");
+    const plan = await asReview(planMerge(ws, input.target));
+    const gate = mergeGate({ decision: own?.decision, diffHash: hash, checks: rec.checks, runs: own?.runs ?? [], plan, currentTargetHead: input.targetHead });
+    if (!gate.ok) throw new ReviewError(gate.reasons.join(" "));
+    const title = s.task?.title;
+    const target = plan.target!;
+    const r = await asReview(s.withWorkspaceOp("merging", () => startMerge(ws, { target, targetHead: input.targetHead as string, sessionMessage: title ?? `Kecode: ${ws.branch}`, ...(title ? { title } : {}) })));
+    const base = { project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target, where: r.where };
+    if (r.kind === "merged") {
+      updateSession(dir, s.id, (x) => (x.merged = { target, commit: r.commit, where: r.where, at: Date.now() }));
+      appendActivity({ type: "merge-done", ...base, commit: r.commit, diffHash: hash });
+      log.info("دمج من المراجعة", { sessionId: s.id, data: { where: r.where } });
+      return { commit: r.commit, message: `دُمجت الجلسة في ${target} (${r.commit.slice(0, 8)}).` };
+    }
+    updateSession(dir, s.id, (x) => (x.merge = { target, where: r.where, dir: r.dir, top: r.top, targetHead: r.targetHead, branchHead: r.branchHead, diffHash: hash, startedAt: Date.now(), files: r.files, runs: [] }));
+    appendActivity({ type: "merge-conflicts", ...base, files: r.files });
+    log.info("الدمج وقف بتعارضات", { sessionId: s.id, data: { where: r.where, files: r.files.length } });
+    return { conflicts: r.files, message: `فيه تعارض في ${r.files.length} ${r.files.length === 1 ? "ملف" : "ملفات"}. الدمج معلّق ${r.where === "project" ? "في مجلد المشروع" : "في نسخة مؤقتة"}: حلّها ثم شغّل الفحوص واعتمد النتيجة، أو ألغِ الدمج.` };
+  }
+
+  /** حل ملف متعارض */
+  async mergeResolve(s: Session, file: unknown, side: unknown): Promise<string> {
+    const m = this.pendingMerge(s);
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين؛ انتظرها تخلص.");
+    if (typeof file !== "string" || (side !== "ours" && side !== "theirs" && side !== "manual")) throw new ReviewError("طلب حل غير صالح.");
+    if (!(await stillPending(m))) throw new ReviewError("ما عاد فيه دمج معلّق في مجلده.");
+    await asReview(resolveConflict(m.dir, file, side));
+    return side === "ours" ? `اعتُمدت نسختك من ${file}.` : side === "theirs" ? `اعتُمدت نسخة الوكيل من ${file}.` : `تعلّم ${file} محلولاً.`;
+  }
+
+  /** اعتماد نتيجة الدمج الحالية (بعد حل كل الملفات) */
+  async mergeApprove(s: Session, resultHash: unknown): Promise<void> {
+    const m = this.pendingMerge(s);
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين؛ انتظرها تخلص.");
+    if (!(await stillPending(m))) throw new ReviewError("ما عاد فيه دمج معلّق في مجلده.");
+    if ((await conflictedFiles(m.dir)).length) throw new ReviewError("حل كل الملفات المتعارضة أولاً.");
+    const now = await resultHashOf(m.dir);
+    if (resultHash !== now) throw new ReviewError("نتيجة الدمج تغيّرت من بعد ما شفتها؛ راجعها ثم اعتمد.");
+    updateSession(projectDir(s), s.id, (x) => x.merge && (x.merge.approval = { hash: now, at: Date.now() }));
+  }
+
+  /** «إكمال الدمج» */
+  async mergeComplete(s: Session, resultHash: unknown): Promise<{ commit: string; message: string }> {
+    const m = this.pendingMerge(s);
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين؛ انتظرها تخلص.");
+    const dir = projectDir(s);
+    if (!(await stillPending(m))) throw new ReviewError("ما عاد فيه دمج معلّق في مجلده.");
+    const now = await resultHashOf(m.dir);
+    if (resultHash !== now) throw new ReviewError("نتيجة الدمج تغيّرت من بعد ما شفتها؛ راجعها ثم كمّل.");
+    const gate = completeGate({ conflicted: await conflictedFiles(m.dir), resultHash: now, runs: m.runs, approval: m.approval }, readReview(dir).checks);
+    if (!gate.ok) throw new ReviewError(gate.reasons.join(" "));
+    const commit = await asReview(completeMerge(m, now));
+    updateSession(dir, s.id, (x) => {
+      delete x.merge;
+      x.merged = { target: m.target, commit, where: m.where, at: Date.now() };
+    });
+    appendActivity({ type: "merge-done", project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target: m.target, where: m.where, commit, diffHash: m.diffHash, afterConflicts: true });
+    log.info("اكتمل الدمج بعد حل التعارض", { sessionId: s.id, data: { where: m.where } });
+    return { commit, message: `اكتمل الدمج في ${m.target} (${commit.slice(0, 8)}).` };
+  }
+
+  /** «إلغاء الدمج» */
+  async mergeAbort(s: Session): Promise<{ ok: boolean; message: string }> {
+    const m = this.pendingMerge(s);
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين؛ انتظرها تخلص.");
+    const dir = projectDir(s);
+    const problem = await abortMerge(m);
+    updateSession(dir, s.id, (x) => delete x.merge);
+    appendActivity({ type: "merge-aborted", project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target: m.target, where: m.where, by: "user", ...(problem ? { problem } : {}) });
+    log.info("انلغى الدمج", { sessionId: s.id, data: { where: m.where, problem: !!problem } });
+    return problem ? { ok: false, message: problem } : { ok: true, message: m.where === "project" ? "انلغى الدمج ورجع مجلد المشروع زي ما كان." : "انلغى الدمج وانحذفت النسخة المؤقتة." };
+  }
+
+  /** «رفع الفرع وفتح PR»: نفس شروط المراجعة (اعتماد نفس الـ diff والفحوص الإلزامية عليه)، والعنوان والنص من المهمة والملاحظة */
+  async openPr(s: Session, input: { base: unknown; diffHash: unknown }): Promise<{ ok: boolean; message: string; url?: string }> {
+    this.guard(s);
+    if (typeof input.base !== "string" || typeof input.diffHash !== "string") throw new ReviewError("طلب PR ناقص.");
+    const dir = projectDir(s);
+    const ws = s.info().workspace;
+    const rec = readReview(dir);
+    const own = rec.sessions[s.id];
+    const { hash } = await workspacePaths(ws, s.cwd);
+    if (input.diffHash !== hash) throw new ReviewError("الـ diff تغيّر من بعد ما فتحت المراجعة؛ راجعه أولاً.");
+    const gate = mergeGate({ decision: own?.decision, diffHash: hash, checks: rec.checks, runs: own?.runs ?? [] });
+    if (!gate.ok) throw new ReviewError(gate.reasons.join(" "));
+    const info = s.task ? (this.deps.tasks.info?.(dir, s.task.id) ?? { title: s.task.title, description: "" }) : undefined;
+    const text = prText({ title: info?.title, description: info?.description, note: own?.decision?.note, branch: ws.branch ?? "" });
+    const base = input.base;
+    const act = { project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), base };
+    try {
+      const r = await s.withWorkspaceOp("pr", () => openPullRequest(ws, { base, ...text }, this.deps.ghRunner ?? runGh));
+      if (r.ok && r.url) {
+        const url = r.url;
+        updateSession(dir, s.id, (x) => (x.pr = { url, base, at: Date.now() }));
+        appendActivity({ type: "review-pr", ...act, result: "opened", url });
+      } else appendActivity({ type: "review-pr", ...act, result: "failed", reason: r.message });
+      return r;
+    } catch (err) {
+      appendActivity({ type: "review-pr", ...act, result: "failed", reason: (err as Error).message.slice(0, 300) });
+      throw err;
+    }
   }
 
   /** الجلسات الثانية النشطة (نسخ مستقلة مختلفة) في نفس المشروع وملفاتها */
@@ -326,23 +575,41 @@ export class ReviewService {
     if (!reviewable(s)) throw new ReviewError("الفحوص تشتغل في نسخة الجلسة المستقلة النشطة فقط.");
     if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين.");
     if (s.busy) throw new ReviewError("الجلسة تعمل الحين؛ انتظرها تخلص قبل تشغيل الفحوص.");
+    if (this.mergePending(s)) throw new ReviewError("فيه دمج معلّق؛ الفحوص الحين تشتغل على نتيجة الدمج.");
+    const { hash } = await workspacePaths(s.info().workspace, s.cwd);
+    return this.runList(s, "session", s.cwd, hash, (x, run) => (x.runs = [...x.runs, run].slice(-MAX_RUNS_PER_SESSION)));
+  }
+
+  /** «تشغيل الفحوص» على نتيجة الدمج المعلّق، في مجلد الدمج (نفس المجلد الفرعي اللي تشتغل فيه الجلسة) */
+  async runMergeChecks(s: Session): Promise<void> {
+    const m = this.pendingMerge(s);
+    if (this.running.has(s.id)) throw new ReviewError("الفحوص شغّالة الحين.");
+    if (!(await stillPending(m))) throw new ReviewError("ما عاد فيه دمج معلّق في مجلده.");
+    if ((await conflictedFiles(m.dir)).length) throw new ReviewError("حل كل الملفات المتعارضة أولاً، ثم شغّل الفحوص.");
+    const wt = s.info().workspace.worktreePath;
+    const sub = wt ? path.relative(wt, s.cwd) : "";
+    const cwd = sub && !sub.startsWith("..") && !path.isAbsolute(sub) && existsSync(path.join(m.dir, sub)) ? path.join(m.dir, sub) : m.dir;
+    const hash = await resultHashOf(m.dir);
+    return this.runList(s, "merge", cwd, hash, (x, run) => x.merge && (x.merge.runs = [...x.merge.runs, run].slice(-MAX_RUNS_PER_SESSION)));
+  }
+
+  private async runList(s: Session, scope: "session" | "merge", cwd: string, hash: string, save: (rec: SessionRecord, run: CheckRun) => void): Promise<void> {
     const dir = projectDir(s);
     const checks = readReview(dir).checks;
     if (!checks.length) throw new ReviewError("ما فيه فحوص لهذا المشروع؛ أضفها من «إعدادات الفحوص».");
-    const { hash } = await workspacePaths(s.info().workspace, s.cwd);
-    const state = { ids: checks.map((c) => c.id), stop: () => {}, stopped: false };
+    const state = { ids: checks.map((c) => c.id), stop: () => {}, stopped: false, scope };
     this.running.set(s.id, state);
     const results: CheckRun[] = [];
     try {
       await this.broadcastView(s);
       for (const c of checks) {
         if (state.stopped) break;
-        const proc = runShell(c.command, s.cwd);
+        const proc = runShell(c.command, cwd);
         state.stop = proc.stop;
         const r = await proc.done;
         const run: CheckRun = { checkId: c.id, command: c.command, required: c.required, exitCode: r.exitCode, durationMs: r.durationMs, output: r.output, ...(r.truncated ? { truncated: true } : {}), ...(r.timedOut ? { timedOut: true } : {}), ...(r.error ? { error: r.error } : {}), at: Date.now(), diffHash: hash };
         results.push(run);
-        updateSession(dir, s.id, (x) => (x.runs = [...x.runs, run].slice(-MAX_RUNS_PER_SESSION)));
+        updateSession(dir, s.id, (x) => save(x, run));
         state.ids = state.ids.filter((id) => id !== c.id);
         log.info("انتهى فحص", { sessionId: s.id, data: { exitCode: r.exitCode, ms: r.durationMs, required: c.required } });
         if (!state.stopped) await this.broadcastView(s);

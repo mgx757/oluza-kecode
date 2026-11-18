@@ -25,7 +25,7 @@ import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
-import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
+import { MergeRefused, WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity } from "./activity.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
@@ -267,6 +267,10 @@ export async function startServer({
       requestChanges: async (dir, taskId, sessionId, text) => void (await taskRunner.resume(dir, taskId, sessionId, text)),
       reject: (dir, taskId, sessionId) => void taskRunner.reject(dir, taskId, sessionId, REVIEW_REJECT_REASON),
       status: (dir, taskId) => readBoard(dir).tasks.find((t) => t.id === taskId)?.status,
+      info: (dir, taskId) => {
+        const t = readBoard(dir).tasks.find((x) => x.id === taskId);
+        return t ? { title: t.title, description: [t.description, t.acceptance ? `## معايير القبول\n\n${t.acceptance}` : ""].filter(Boolean).join("\n\n") } : undefined;
+      },
     },
   });
 
@@ -464,6 +468,14 @@ export async function startServer({
       if (w.mode !== "worktree" || w.state !== "active" || w.missing || !w.worktreePath) throw new FsError("الجلسة ما لها نسخة نشطة.");
       const readOnly = [...sessions.values()].some((o) => o.info().workspace.worktreePath === w.worktreePath && (o.busy || !!o.info().workspaceOp));
       return { dir: realRoot(w.worktreePath), sessionId: s.id, readOnly };
+    }
+    if (root.kind === "merge") {
+      // مجلد الدمج المعلّق (مجلد المشروع أو النسخة المؤقتة) لحل التعارضات في المحرر
+      const s = typeof root.sessionId === "string" ? sessions.get(root.sessionId) : undefined;
+      if (!s) throw new FsError("الجلسة غير موجودة.");
+      const dir = review.mergeDir(s);
+      if (!dir) throw new FsError("ما فيه دمج معلّق لهذي الجلسة.");
+      return { dir: realRoot(dir), readOnly: review.isRunning(s.id) };
     }
     if (root.kind === "project") {
       if (typeof root.path !== "string" || !root.path) throw new FsError("مسار المشروع مطلوب.");
@@ -666,6 +678,7 @@ export async function startServer({
       return;
     }
     if (cmd.type === "review-get" || cmd.type === "review-decide" || cmd.type === "review-run-checks" || cmd.type === "review-patch") return handleReview(cmd, reply);
+    if (cmd.type === "merge-plan" || cmd.type === "merge-start" || cmd.type === "merge-resolve" || cmd.type === "merge-run-checks" || cmd.type === "merge-approve" || cmd.type === "merge-complete" || cmd.type === "merge-abort" || cmd.type === "review-pr") return handleMerge(cmd, reply);
     return handleSession(cmd, reply);
   }
 
@@ -698,6 +711,68 @@ export async function startServer({
           return reply({ type: "review-patch", sessionId: s.id, fileName: "", patch: "", error: (err as Error).message });
         }
     }
+  }
+
+  /** لوحة الدمج وPR من المراجعة؛ الرفض يرجع للطالب كـ merge-result (أو pr-result) برسالته، والمراجعة تُبث بعد كل تغيير */
+  async function handleMerge(cmd: Extract<ClientCommand, { type: `merge-${string}` | "review-pr" }>, reply: (e: ServerEvent) => void) {
+    const s = sessions.get(cmd.sessionId);
+    if (!s) throw new Error("الجلسة غير موجودة");
+    const known = (err: unknown) => err instanceof ReviewError || err instanceof WorkspaceError || err instanceof TaskError;
+    if (cmd.type === "merge-plan") {
+      try {
+        return reply({ type: "merge-plan", sessionId: s.id, plan: await review.mergePlan(s, cmd.target) });
+      } catch (err) {
+        if (!known(err)) throw err;
+        return reply({ type: "merge-plan", sessionId: s.id, plan: { target: null, targetHead: null, targets: [], commits: [], uncommitted: 0, where: null, dirty: [] }, error: (err as Error).message });
+      }
+    }
+    if (cmd.type === "review-pr") {
+      try {
+        const r = await review.openPr(s, cmd);
+        reply({ type: "pr-result", sessionId: s.id, ...r });
+      } catch (err) {
+        if (!known(err)) throw err;
+        log.warn("رُفض فتح PR من المراجعة", { sessionId: s.id, data: { reason: (err as Error).message.slice(0, 200) } });
+        reply({ type: "pr-result", sessionId: s.id, ok: false, message: (err as Error).message });
+      }
+      return review.broadcastView(s);
+    }
+    if (cmd.type === "merge-run-checks") {
+      return void review.runMergeChecks(s).catch(async (err) => {
+        if (!known(err)) return log.error("تعذّر تشغيل فحوص نتيجة الدمج", { sessionId: s.id, err });
+        reply({ type: "merge-result", sessionId: s.id, action: "complete", ok: false, message: (err as Error).message });
+      });
+    }
+    const action = cmd.type.slice(6) as "start" | "resolve" | "approve" | "complete" | "abort";
+    try {
+      switch (cmd.type) {
+        case "merge-start": {
+          const r = await review.mergeStart(s, cmd);
+          reply({ type: "merge-result", sessionId: s.id, action, ok: true, ...r });
+          break;
+        }
+        case "merge-resolve":
+          reply({ type: "merge-result", sessionId: s.id, action, ok: true, message: await review.mergeResolve(s, cmd.file, cmd.side) });
+          break;
+        case "merge-approve":
+          await review.mergeApprove(s, cmd.resultHash);
+          reply({ type: "merge-result", sessionId: s.id, action, ok: true, message: "اعتُمدت نتيجة الدمج." });
+          break;
+        case "merge-complete": {
+          const r = await review.mergeComplete(s, cmd.resultHash);
+          reply({ type: "merge-result", sessionId: s.id, action, ok: true, ...r });
+          break;
+        }
+        case "merge-abort":
+          reply({ type: "merge-result", sessionId: s.id, action, ...(await review.mergeAbort(s)) });
+          break;
+      }
+    } catch (err) {
+      if (!known(err)) throw err;
+      log.warn("رُفض أمر دمج", { sessionId: s.id, data: { command: cmd.type, reason: (err as Error).message.slice(0, 200) } });
+      reply({ type: "merge-result", sessionId: s.id, action, ok: false, message: (err as Error).message });
+    }
+    return review.broadcastView(s);
   }
 
   /** أوامر المهام (المسار متحقق منه) */
@@ -998,6 +1073,7 @@ export async function startServer({
       case "delete-session": {
         // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
         if (review.isRunning(s.id)) throw new Error("فحوص المراجعة شغّالة على نسخة الجلسة؛ انتظرها تخلص ثم احذف.");
+        if (review.mergePending(s)) throw new Error("فيه دمج معلّق لهذي الجلسة؛ كمّله أو ألغه من صفحة المراجعة ثم احذف.");
         const r = await s.delete(cmd.confirmFiles);
         if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
         sessions.delete(s.id);

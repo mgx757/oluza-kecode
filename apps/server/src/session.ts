@@ -920,6 +920,27 @@ export class Session {
     this.emitLive({ type: "session", session: this.info() });
   }
 
+  /** سبب منع عملية على النسخة الحين (null = مسموح)؛ للمراجعة قبل withWorkspaceOp */
+  get workspaceOpRefusal(): string | null {
+    try {
+      this.guardWorkspaceOp();
+      return null;
+    } catch (err) {
+      return (err as Error).message;
+    }
+  }
+
+  /** عملية على النسخة من المراجعة (الدمج، PR): الإرسال والموافقات مقفولة طولها */
+  async withWorkspaceOp<T>(op: WorkspaceOp, fn: () => Promise<T>): Promise<T> {
+    this.guardWorkspaceOp();
+    this.setWorkspaceOp(op);
+    try {
+      return await fn();
+    } finally {
+      this.setWorkspaceOp(null);
+    }
+  }
+
   /** «Pull request»: commit ودفع فرع الجلسة وفتح PR؛ النسخة والجلسة تبقى. الفشل يرمي برسالة عربية */
   async createPr(title: string): Promise<{ ok: boolean; message: string; url?: string }> {
     this.guardWorkspaceOp();

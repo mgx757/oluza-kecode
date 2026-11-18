@@ -40,6 +40,14 @@ export type ActivityEvent =
   | { type: "review-invalidated"; project: string; sessionId: string; taskId?: string; decision: string; reviewedHash: string; diffHash: string }
   /** «تشغيل الفحوص»: الأوامر ونتائجها (بدون المخرجات) */
   | { type: "review-checks"; project: string; sessionId: string; diffHash: string; results: { command: string; required: boolean; exitCode: number | null; durationMs: number }[] }
+  /** دمج من المراجعة تم: الهدف ومكان الدمج والـ commit، وafterConflicts لو اكتمل بعد حل تعارض */
+  | { type: "merge-done"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; commit: string; diffHash: string; afterConflicts?: boolean }
+  /** الدمج وقف بتعارضات (يبقى معلّقاً) */
+  | { type: "merge-conflicts"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; files: string[] }
+  /** الدمج المعلّق انلغى: by = user («إلغاء الدمج») أو external (انتهى من برا Kecode)؛ problem لو ما رجع كل شي */
+  | { type: "merge-aborted"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; by: "user" | "external"; problem?: string }
+  /** «رفع الفرع وفتح PR»: الرابط، أو السبب لو فشل */
+  | { type: "review-pr"; project: string; sessionId: string; taskId?: string; base: string; result: "opened" | "failed"; url?: string; reason?: string }
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
   | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
 
