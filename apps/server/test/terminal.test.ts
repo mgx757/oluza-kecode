@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -9,6 +9,7 @@ import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, terminalEnv, type PtyProcess, type PtySpawnOptions, type SpawnPty } from "../src/terminal.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد Kecode نفسه
 let dataDir: string;
@@ -43,16 +44,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, repo, plain, logDir]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo, plain, logDir]);
 });
 
 async function waitFor(cond: () => boolean, what = "الشرط", tries = 400) {

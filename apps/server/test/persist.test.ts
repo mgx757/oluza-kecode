@@ -9,6 +9,7 @@ import { startServer, type ServerHandle } from "../src/server.js";
 import { INTERRUPTED_NOTICE, RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { MAX_STORED_EDIT_BYTES, SessionStore, compactForStorage, lineDelta, sessionsDir } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مجلد بيانات مؤقت (KECODE_DATA_DIR)، ومجلد مشروع مؤقت، وسجل في مجلد مؤقت
 let dataDir: string;
@@ -26,7 +27,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true });
+  await removeDirs([dataDir, projectDir, logDir]);
 });
 
 const logRecords = () =>

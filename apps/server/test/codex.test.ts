@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,7 @@ import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } fr
 import { saveDocs } from "../src/brain.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
+import { removeDirs } from "./tmp-helper.js";
 
 // كل الاختبارات على عملية وهمية (fake-codex.mjs) تحاكي codex app-server برسائل مسجّلة من تشغيل حقيقي؛ ما في Codex حقيقي
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-codex", "fake-codex.mjs");
@@ -29,12 +30,12 @@ beforeEach(() => {
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
-  for (const s of sessions.splice(0)) s.close();
+  for (const s of sessions.splice(0)) await s.close();
   const pids = pidSources.splice(0).flatMap((f) => f());
   await waitFor(() => pids.every((pid) => !alive(pid)), "انتهاء العمليات الوهمية");
   setLogger(null);
   // ويندوز ممكن يمسك المجلد لحظات بعد موت العملية (مثل فحص مكافح الفيروسات)؛ المجلد مؤقت فما نفشّل الاختبار بسببه
-  for (const d of [project, tmp, logDir]) await removeLater(d);
+  await removeDirs([project, tmp, logDir]);
 });
 
 async function waitFor(cond: () => boolean, what = "الشرط") {
@@ -71,16 +72,6 @@ function setup(opts: { flags?: string[]; resumeId?: string } = {}) {
   const status = () => session.info().status;
   const idleAfterTurn = (n = 1) => waitFor(() => of("turn-done").length >= n && status() === "idle", `انتهاء الدور ${n}`);
   return { adapter, session, events, of, fake, received, requests, decisions, pids, status, idleAfterTurn };
-}
-
-async function removeLater(dir: string) {
-  for (let i = 0; i < 30; i++) {
-    try {
-      return rmSync(dir, { recursive: true, force: true });
-    } catch {
-      await new Promise((r) => setTimeout(r, 100));
-    }
-  }
 }
 
 const alive = (pid: number) => {

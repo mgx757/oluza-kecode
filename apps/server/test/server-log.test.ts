@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { chatsDir } from "../src/chats.js";
 import { userDataDir } from "../src/datadir.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
+import { removeDir } from "./tmp-helper.js";
 
 let dir: string;
 let server: ServerHandle | null = null;
@@ -19,7 +20,7 @@ afterEach(async () => {
   await server?.stop();
   server = null;
   setLogger(null);
-  rmSync(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 const logs = () => {

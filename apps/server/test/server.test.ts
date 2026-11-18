@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
 import { startServer } from "../src/server.js";
+import { removeDir } from "./tmp-helper.js";
 
 const canListen = (port: number) =>
   new Promise<boolean>((resolve) => {
@@ -173,7 +174,7 @@ describe("رمز الاتصال", () => {
       await fresh.stop();
       expect(existsSync(tokenFile)).toBe(false);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeDir(dir);
     }
   });
 });

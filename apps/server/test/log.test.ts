@@ -6,14 +6,15 @@ import type { ServerEvent } from "@kecode/shared";
 import { CONTENT_PREVIEW_CHARS, Logger, dayString, formatLine, logFileName, pruneOldLogs, redactSecrets, scope, setLogger, type LogRecord } from "../src/log.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDir } from "./tmp-helper.js";
 
 let dir: string;
 beforeEach(() => {
   dir = mkdtempSync(path.join(os.tmpdir(), "kecode-log-"));
 });
-afterEach(() => {
+afterEach(async () => {
   setLogger(null);
-  rmSync(dir, { recursive: true, force: true });
+  await removeDir(dir);
 });
 
 /** كل سجلات ملفات المجلد كنص وككائنات */

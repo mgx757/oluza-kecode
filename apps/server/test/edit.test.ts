@@ -1,8 +1,9 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyUnifiedDiff, buildEdit, buildEditFromProposals, resolveInProject } from "../src/edit.js";
+import { removeDir } from "./tmp-helper.js";
 
 let root: string;
 let outside: string;
@@ -13,9 +14,9 @@ beforeAll(() => {
   mkdirSync(path.join(root, "src"));
   writeFileSync(path.join(root, "src", "a.txt"), "hello world\n");
 });
-afterAll(() => {
-  rmSync(root, { recursive: true, force: true });
-  rmSync(outside, { recursive: true, force: true });
+afterAll(async () => {
+  await removeDir(root);
+  await removeDir(outside);
 });
 
 describe("edit.ts", () => {

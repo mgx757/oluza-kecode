@@ -1,10 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createPullRequest, findUrl, type GhRunner } from "../src/pullRequest.js";
 import { createWorktree, discardWorktree } from "../src/workspace.js";
+import { removeDirs } from "./tmp-helper.js";
 
 let dataDir: string;
 let repo: string;
@@ -49,10 +50,10 @@ beforeEach(() => {
   dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-data-"));
   process.env.KECODE_DATA_DIR = dataDir;
 });
-afterEach(() => {
+afterEach(async () => {
   if (prevData === undefined) delete process.env.KECODE_DATA_DIR;
   else process.env.KECODE_DATA_DIR = prevData;
-  for (const d of [dataDir, repo, remote]) if (d) rmSync(d, { recursive: true, force: true });
+  await removeDirs([dataDir, repo, remote]);
 });
 
 describe("pull request", () => {

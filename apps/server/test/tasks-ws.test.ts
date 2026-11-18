@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } fr
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDir, removeDirs } from "./tmp-helper.js";
 
 let dataDir: string;
 let repo: string;
@@ -26,16 +27,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
-  for (const d of [dataDir, repo]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo]);
 });
 
 async function waitFor(cond: () => boolean, what: string, ms = 8000) {
@@ -122,7 +114,7 @@ describe("المهام عبر WebSocket", () => {
     c.send({ type: "task-run", path: plain, taskId: saved.tasks[0].id });
     await waitFor(() => c.of("tasks").at(-1)?.tasks[0].status === "failed", "فشلت");
     expect(c.of("tasks").at(-1)?.tasks[0].error).toMatch(/نسخة مستقلة/);
-    rmSync(plain, { recursive: true, force: true });
+    await removeDir(plain);
   });
 
   it("وضع الجلسة: الدردشة يدوي افتراضياً، ويتغيّر بأمر set-approval-mode", async () => {

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -26,16 +26,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
-  for (const d of [dataDir, repo]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo]);
 });
 
 async function waitFor(cond: () => boolean, what: string, ms = 8000) {
@@ -73,6 +64,7 @@ async function boot() {
 
 import { mkdirSync } from "node:fs";
 import { setGhSpawnForTests, type GhResult } from "../src/github.js";
+import { removeDir, removeDirs } from "./tmp-helper.js";
 
 afterEach(() => setGhSpawnForTests());
 const ok = (stdout = ""): GhResult => ({ code: 0, stdout, stderr: "" });
@@ -125,7 +117,7 @@ describe("الاستيراد من GitHub عبر WebSocket", () => {
     const target = path.join(parent, "new");
     await waitFor(() => (c.of("projects").at(-1)?.projects ?? []).some((p) => p.dir === target), "تسجيل المشروع");
     try {
-      rmSync(parent, { recursive: true, force: true });
+      await removeDir(parent);
     } catch {
       /* ويندوز: git يمسك المجلد لحظات */
     }

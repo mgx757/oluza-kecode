@@ -16,6 +16,7 @@ import { SnapshotTimeout, takeSnapshot } from "../src/snapshot.js";
 import { SessionStore } from "../src/store.js";
 import { createWorktree, discardWorktree, worktreesRoot } from "../src/workspace.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDir, removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
 let dataDir: string;
@@ -53,19 +54,10 @@ beforeEach(() => {
   repo = makeRepo();
 });
 afterEach(async () => {
-  for (const s of sessions.splice(0)) s.close();
+  for (const s of sessions.splice(0)) await s.close();
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, repo, logDir]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo, logDir]);
 });
 
 async function waitFor(cond: () => boolean, what = "الشرط") {
@@ -192,7 +184,7 @@ describe("نسخة لكل جلسة (worktree)", () => {
       // طلب worktree صريح على مجلد مو git يُرفض برسالة واضحة
       await expect(startIn(c, plain, "worktree")).rejects.toThrow(/ما نقدر ننشئ نسخة مستقلة/);
     } finally {
-      rmSync(plain, { recursive: true, force: true });
+      await removeDir(plain);
     }
   });
 
@@ -494,7 +486,7 @@ describe("حفظ معلومات النسخة", () => {
     servers.splice(servers.indexOf(b.h), 1);
 
     // المستخدم حذف مجلد النسخة بنفسه
-    rmSync(s.workspace.worktreePath!, { recursive: true, force: true });
+    await removeDir(s.workspace.worktreePath!);
     const d = await boot();
     const c3 = await connect(d.h);
     const restored = c3.session(s.id);
@@ -595,7 +587,7 @@ describe("لقطة قبل وبعد أوامر shell", () => {
       await new Promise((r) => setTimeout(r, 50));
       expect(events.filter((e) => e.type === "shell-changes")).toEqual([]);
     } finally {
-      rmSync(plain, { recursive: true, force: true });
+      await removeDir(plain);
     }
   });
 
@@ -613,7 +605,7 @@ describe("لقطة قبل وبعد أوامر shell", () => {
       await waitFor(() => events.some((e) => e.type === "shell-changes"), "البطاقة");
       expect(events.find((e) => e.type === "shell-changes")).toMatchObject({ note: "not-git", files: [] });
     } finally {
-      rmSync(plain, { recursive: true, force: true });
+      await removeDir(plain);
     }
   });
 

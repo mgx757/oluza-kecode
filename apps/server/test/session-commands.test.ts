@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,7 @@ import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { Session, WORKSPACE_GONE_MESSAGE } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
 let dataDir: string;
@@ -48,19 +49,10 @@ beforeEach(() => {
   repo = makeRepo();
 });
 afterEach(async () => {
-  for (const s of sessions.splice(0)) s.close();
+  for (const s of sessions.splice(0)) await s.close();
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, repo, logDir]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo, logDir]);
 });
 
 async function waitFor(cond: () => boolean, what = "الشرط") {

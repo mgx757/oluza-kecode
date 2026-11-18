@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +28,7 @@ import { Logger, redactSecrets, setLogger } from "../src/log.js";
 import { applyClaudeAuth, startServer, type ServerHandle } from "../src/server.js";
 import type { PtyProcess, PtySpawnOptions } from "../src/terminal.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDirs } from "./tmp-helper.js";
 
 // مفتاح وهمي بصيغة صحيحة؛ ما فيه أي مفتاح حقيقي في الاختبارات
 const KEY = "sk-ant-api03-TESTKEY" + "x".repeat(40) + "Q9z7";
@@ -49,7 +50,7 @@ beforeEach(() => {
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, logDir, plain]) rmSync(d, { recursive: true, force: true });
+  await removeDirs([dataDir, logDir, plain]);
 });
 
 /** مخزن كلمات مرور في الذاكرة بدل مخزن النظام */

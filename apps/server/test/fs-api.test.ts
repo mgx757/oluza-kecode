@@ -5,6 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MAX_EDITOR_FILE_BYTES, MAX_EDITOR_WRITE_BYTES } from "@kecode/shared";
 import { FsError, gitStatusIn, hashBytes, listDirIn, parsePorcelain, readFileIn, realRoot, resolveInRoot, splitRel, writeFileIn } from "../src/fsApi.js";
+import { removeDir } from "./tmp-helper.js";
 
 let base: string;
 let root: string;
@@ -21,7 +22,7 @@ beforeEach(() => {
   writeFileSync(path.join(root, "a.txt"), "hello\n");
   root = realRoot(root);
 });
-afterEach(() => rmSync(base, { recursive: true, force: true }));
+afterEach(() => removeDir(base));
 
 /** رابط رمزي لمجلد: junction في ويندوز (ما يحتاج صلاحيات) */
 function linkDir(target: string, at: string) {

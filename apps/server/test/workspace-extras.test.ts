@@ -12,6 +12,7 @@ import { startServer, type ServerHandle } from "../src/server.js";
 import { Session } from "../src/session.js";
 import { parseOverwriteList } from "../src/workspace.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { removeDir, removeDirs } from "./tmp-helper.js";
 
 // مستودعات ومجلدات بيانات مؤقتة فقط: ما نلمس مجلد Kecode ولا أي pnpm/محرّك حقيقي، والخادم على منفذ عشوائي (0)
 let dataDir: string;
@@ -55,19 +56,10 @@ beforeEach(() => {
 afterEach(async () => {
   process.env.PATH = savedPath;
   delete process.env.FAKE_PNPM_MODE;
-  for (const s of sessions.splice(0)) s.close();
+  for (const s of sessions.splice(0)) await s.close();
   for (const s of servers.splice(0)) await s.stop();
   setLogger(null);
-  for (const d of [dataDir, repo, logDir, outside]) {
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(d, { recursive: true, force: true });
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 100));
-      }
-    }
-  }
+  await removeDirs([dataDir, repo, logDir, outside]);
 });
 
 async function waitFor(cond: () => boolean, what = "الشرط", ms = 8000) {
@@ -255,7 +247,7 @@ describe("ملفات تنسخ للنسخة", () => {
         if (f.isFile()) expect(readFileSync(path.join(f.parentPath, f.name), "utf8")).not.toContain(`OUT=${SECRET}`);
       }
     } finally {
-      rmSync(wt, { recursive: true, force: true });
+      await removeDir(wt);
     }
   });
 
@@ -270,7 +262,7 @@ describe("ملفات تنسخ للنسخة", () => {
       expect(r.skipped).toEqual([{ path: ".env", reason: "موجود في النسخة" }]);
       expect(readFileSync(path.join(wt, ".env"), "utf8")).toBe("ALREADY\n");
     } finally {
-      rmSync(wt, { recursive: true, force: true });
+      await removeDir(wt);
     }
   });
 
@@ -296,7 +288,7 @@ describe("ملفات تنسخ للنسخة", () => {
     try {
       expect(readProjectConfig(other)).toBeNull();
     } finally {
-      rmSync(other, { recursive: true, force: true });
+      await removeDir(other);
     }
   });
 
@@ -339,9 +331,9 @@ describe("تثبيت الحزم بزر", () => {
   beforeEach(() => {
     bin = installFakePnpm();
   });
-  afterEach(() => rmSync(bin, { recursive: true, force: true }));
+  afterEach(() => removeDir(bin));
 
-  it("اكتشاف ملف lock والأمر المناسب", () => {
+  it("اكتشاف ملف lock والأمر المناسب", async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-lock-"));
     try {
       expect(detectInstall(dir, dir)).toBeNull();
@@ -367,7 +359,7 @@ describe("تثبيت الحزم بزر", () => {
       writeFileSync(path.join(dir, "pnpm-lock.yaml"), "");
       expect(detectInstall(dir, sub)).toMatchObject({ command: "pnpm install --frozen-lockfile --ignore-workspace", dir: "." });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      await removeDir(dir);
     }
   });
 
