@@ -81,6 +81,19 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
   });
 });
 
+describe("ClaudeAdapter: المخطّط قراءة فقط", () => {
+  it("readOnly = permissionMode plan، وcanUseTool باقي (الموافقات ترجع للمخطّط)", () => {
+    sdk.options.length = 0;
+    const a = new ClaudeAdapter();
+    a.start({ cwd: hostileRepo(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), readOnly: true }, host);
+    a.send("plan", []);
+    a.close();
+    expect(sdk.options[0].permissionMode).toBe("plan");
+    expect(sdk.options[0].settingSources).toEqual(["user"]);
+    expect(typeof sdk.options[0].canUseTool).toBe("function");
+  });
+});
+
 describe("ClaudeAdapter: عقل المشروع", () => {
   it("brain يُضاف قبل CLAUDE.md في append، وبدون CLAUDE.md يبقى وحده", () => {
     const run = (cwd: string) => {

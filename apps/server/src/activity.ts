@@ -22,6 +22,12 @@ export type ActivityEvent =
   | { type: "task-unblocked"; project: string; taskId: string; title: string; by?: string }
   /** «إعادة المحاولة» لمهمة فاشلة أو متوقفة؛ attempt = رقم التشغيل الجاي */
   | { type: "task-retry"; project: string; taskId: string; title: string; from: string; attempt: number }
+  /** «إنشاء خطة»: المخطّط رجّع خطة صالحة (مسودة، ما انحفظ منها شي)؛ goal مقصوص */
+  | { type: "plan-created"; project: string; planId: string; engine: string; defaultEngine: string; goal: string; tasks: number }
+  /** «اعتماد الخطة»: انضافت المهام «جديدة» في القائمة listId */
+  | { type: "plan-approved"; project: string; planId: string; listId: string; taskIds: string[] }
+  /** المسودة انتركت (أو أُلغي المخطّط قبل ما يخلص: tasks = 0) */
+  | { type: "plan-discarded"; project: string; planId: string; tasks: number }
   /** استيراد مستودع من GitHub (نسخ بـ gh): المستودع والمجلد والنتيجة */
   | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */

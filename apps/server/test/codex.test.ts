@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@kecode/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
 import { saveDocs } from "../src/brain.js";
-import { Logger, setLogger, type LogRecord } from "../src/log.js";
+import { Logger, scope, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { removeDirs } from "./tmp-helper.js";
 
@@ -333,6 +333,38 @@ describe("CodexAdapter: الدخول والإصدار ووضع الأمان", ()
   it("مسجّل بمفتاح API: يرفض", () => failsWith(["--api-key"], API_KEY_MESSAGE));
   it("إصدار أقدم من المدعوم: يرفض", () => failsWith(["--old"], "أقل إصدار مدعوم"));
   it("codex ما طبّق وضع الأمان: يوقف", () => failsWith(["--bad-policy"], POLICY_MESSAGE));
+});
+
+describe("CodexAdapter: المخطّط قراءة فقط", () => {
+  /** المحوّل مباشرة (مثل المخطّط) بـ readOnly؛ يرجّع أول نهاية دور أو خطأ */
+  async function readOnlyRun(flags: string[] = []) {
+    const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
+    const adapter = new CodexAdapter({ launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...flags] }) });
+    const fake = () => (existsSync(fakeLog) ? readFileSync(fakeLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+    pidSources.push(() => fake().flatMap((l: { pid?: number }) => (l.pid ? [l.pid] : [])));
+    const out = await new Promise<{ ok: boolean; error?: string }>((resolve) => {
+      const noop = () => {};
+      adapter.start(
+        { cwd: project, uploadsDir: path.join(tmp, "uploads"), log: scope("engine:codex"), readOnly: true },
+        { onText: noop, onToolUse: noop, requestApproval: async () => ({ approved: false, reason: "read-only" }), onToolDone: noop, onTurnDone: (r) => resolve({ ok: !r.isError }), onError: (m) => resolve({ ok: false, error: m }), onEnded: noop, onEngineSessionId: noop, onResumeFailed: noop },
+      );
+      adapter.send("scenario:text مرحبا", []);
+    });
+    await adapter.close();
+    const starts = fake().flatMap((l: { in?: { method?: string; params?: unknown } }) => (l.in?.method === "thread/start" ? [l.in.params] : []));
+    return { out, start: starts[0] as Record<string, unknown> };
+  }
+
+  it("readOnly = صندوق read-only في thread/start، والدور يكمل", async () => {
+    const { out, start } = await readOnlyRun();
+    expect(out.ok).toBe(true);
+    expect(start).toEqual({ cwd: project, approvalPolicy: "untrusted", sandbox: "read-only" });
+  });
+
+  it("codex رجّع صندوقاً يكتب بدل read-only: يوقف", async () => {
+    const { out } = await readOnlyRun(["--ignore-sandbox"]);
+    expect(out).toMatchObject({ ok: false, error: POLICY_MESSAGE });
+  });
 });
 
 describe("السجل", () => {

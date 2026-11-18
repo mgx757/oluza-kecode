@@ -13,13 +13,16 @@ import {
   TASK_MAX_TITLE,
   TASK_STATUSES,
   TASK_STATUS_LABEL,
+  acceptanceText,
   canEditTask,
+  checkPlanDraft,
   canRetryTask,
   canTransition,
   findDependencyCycle,
   isPendingTask,
   unmetDeps,
   type ApprovalMode,
+  type PlanDraftTask,
   type Task,
   type TaskEngine,
   type TaskFailedCommand,
@@ -322,6 +325,57 @@ export function saveTask(dir: string, input: unknown): Task {
   }
   writeBoard(board);
   return task;
+}
+
+/**
+ * مسودة الخطة → مهام جديدة (بنفس الترتيب): معايير القبول سطر «- » لكل معيار، والاعتماديات من مفاتيح المسودة لمعرّفات المهام.
+ * المسودة لازم تكون متحقق منها (checkPlanDraft).
+ */
+export function draftToTasks(draft: readonly PlanDraftTask[], listId: string, opts: { approvalMode?: ApprovalMode; newId?: () => string; now?: number } = {}): Task[] {
+  const newId = opts.newId ?? randomUUID;
+  const now = opts.now ?? Date.now();
+  const ids = new Map(draft.map((d) => [d.key, newId()]));
+  return draft.map((d) => {
+    const deps = d.dependsOn.map((k) => ids.get(k)).filter((x): x is string => !!x);
+    const acceptance = acceptanceText(d.acceptanceCriteria);
+    return {
+      id: ids.get(d.key)!,
+      listId,
+      title: d.title,
+      description: d.description,
+      ...(acceptance ? { acceptance } : {}),
+      engine: d.engine,
+      approvalMode: opts.approvalMode ?? "protected",
+      status: "new" as const,
+      ...(deps.length ? { dependsOn: deps } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
+  });
+}
+
+/** «اعتماد الخطة»: يتحقق من المسودة من جديد، وينشئ القائمة الجديدة لو طُلبت، ويضيف المهام كلها «جديدة» دفعة وحدة */
+export function approvePlan(dir: string, input: unknown): { tasks: Task[]; listId: string } {
+  const x = input as { listId?: unknown; newList?: unknown; approvalMode?: unknown; tasks?: unknown } | null;
+  if (!x || typeof x !== "object") throw new TaskError("صيغة الخطة غير صالحة.");
+  const check = checkPlanDraft(x.tasks);
+  if (!check.ok) throw new TaskError(check.error);
+  if (x.approvalMode !== undefined && !(APPROVAL_MODES as readonly unknown[]).includes(x.approvalMode)) throw new TaskError("وضع الموافقة غير معروف.");
+  const newList = checkText(x.newList, "اسم القائمة", TASK_MAX_TITLE).trim();
+  const board = readBoard(dir);
+  if (!newList && !board.lists.some((l) => l.id === x.listId)) throw new TaskError("القائمة غير موجودة.");
+  if (board.tasks.length + check.tasks.length > TASK_MAX_TASKS) throw new TaskError(`الحد الأقصى ${TASK_MAX_TASKS} مهمة للمشروع (فيه ${board.tasks.length}، والخطة ${check.tasks.length}).`);
+  let listId = x.listId as string;
+  if (newList) {
+    if (board.lists.length >= TASK_MAX_LISTS) throw new TaskError(`الحد الأقصى ${TASK_MAX_LISTS} قائمة.`);
+    listId = randomUUID();
+    board.lists.push({ id: listId, name: newList, createdAt: Date.now() });
+  }
+  const tasks = draftToTasks(check.tasks, listId, x.approvalMode ? { approvalMode: x.approvalMode as ApprovalMode } : {});
+  board.tasks.push(...tasks);
+  writeBoard(board);
+  for (const t of tasks) appendActivity({ type: "task-status", project: projectKey(dir), taskId: t.id, title: t.title, from: null, to: "new" });
+  return { tasks, listId };
 }
 
 /** مهام تعتمد على أي من ids وما اكتملت (تمنع الحذف) */

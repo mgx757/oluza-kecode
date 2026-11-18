@@ -310,7 +310,8 @@ export class ClaudeAdapter implements EngineAdapter {
         cwd: this.options.cwd,
         ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
-        permissionMode: "default",
+        // المخطّط: وضع plan (قراءة وبحث فقط، بدون تعديل ولا أوامر)
+        permissionMode: this.options.readOnly ? "plan" : "default",
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
         ...(auth?.mode === "apiKey" && auth.key

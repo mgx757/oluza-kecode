@@ -206,6 +206,7 @@ export function reducer(state: State, action: Action): State {
     case "folder-info":
     case "brain":
     case "tasks":
+    case "plan":
     case "projects":
     case "github-status":
     case "github-repos":
@@ -246,6 +247,8 @@ export function useServer() {
   const [brain, setBrain] = useState<BrainState | null>(null);
   /** آخر مهام لكل مشروع (بمفتاح مسار المشروع)؛ error = سبب رفض آخر أمر مهام */
   const [tasks, setTasks] = useState<Record<string, TasksState>>({});
+  /** آخر حالة لكل طلب «إنشاء خطة» (بمعرّف الخطة) */
+  const [plans, setPlans] = useState<Record<string, PlanEvent>>({});
   /** سجل المشاريع (يتحدّث حياً من الخادم) */
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [github, setGithub] = useState<GithubState>(emptyGithub);
@@ -357,6 +360,7 @@ export function useServer() {
           return setProjectsError(event.error ?? null);
         }
         if (event.type === "tasks") return setTasks((t) => ({ ...t, [projectKey(event.path)]: { lists: event.lists, tasks: event.tasks, concurrency: event.concurrency, active: event.active, queued: event.queued, error: event.error, at: Date.now() } }));
+        if (event.type === "plan") return setPlans((p) => ({ ...p, [event.planId]: event }));
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
@@ -471,6 +475,7 @@ export function useServer() {
     folderInfo,
     brain,
     tasks,
+    plans,
     projects,
     projectsError,
     github,
@@ -499,6 +504,9 @@ export function useServer() {
     clearKeyTest: () => setKeyTest(null),
   };
 }
+
+/** حالة طلب «إنشاء خطة» كما وصلت من الخادم */
+export type PlanEvent = Extract<ServerEvent, { type: "plan" }>;
 
 /** مهام مشروع من الخادم */
 export interface TasksState {

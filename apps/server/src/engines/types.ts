@@ -153,6 +153,11 @@ export interface EngineStartOptions {
   model?: string;
   /** نص عقل المشروع (قواعد عامة ثم وثائق المشروع) يضاف لتعليمات النظام؛ لا يغيّر الموافقات ولا الأمان */
   brain?: string;
+  /**
+   * قراءة فقط (مخطّط «إنشاء خطة»): Claude بـ permissionMode "plan" وCodex بصندوق read-only.
+   * الموافقات تمر من host.requestApproval كالعادة (والمخطّط يرفضها كلها).
+   */
+  readOnly?: boolean;
 }
 
 /**

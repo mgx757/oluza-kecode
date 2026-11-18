@@ -189,6 +189,8 @@ async function onRequest(msg) {
     case "thread/start": {
       const r = tpl("threadStart");
       if (has("--bad-policy")) r.approvalPolicy = "never";
+      // مثل الحقيقي: الصندوق المطلوب يرجع في الرد (--ignore-sandbox يحاكي codex يتجاهل read-only)
+      if (params.sandbox === "read-only" && !has("--ignore-sandbox")) r.sandbox = { type: "readOnly", networkAccess: false };
       threadId = r.thread.id;
       return respond(id, r);
     }

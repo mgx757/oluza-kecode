@@ -547,6 +547,8 @@ export type ServerEvent =
       queued?: number;
       error?: string;
     }
+  /** حالة «إنشاء خطة» (للطالب فقط): tasks للمسودة الصالحة، raw نص المخطّط لما ما ينفع، error السبب */
+  | { type: "plan"; path: string; planId: string; state: PlanState; tasks?: PlanDraftTask[]; raw?: string; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -662,6 +664,17 @@ export type ClientCommand =
   | { type: "task-retry"; path: string; taskId: string }
   /** سقف المهام المتزامنة؛ الرد tasks للمشروع path */
   | { type: "tasks-set-concurrency"; path: string; value: number }
+  /**
+   * «إنشاء خطة»: يشغّل المخطّط (قراءة فقط، مع عقل المشروع) على الهدف؛ planId يختاره العميل.
+   * الرد plan (للطالب فقط): running ثم ready أو invalid أو failed
+   */
+  | { type: "plan-create"; path: string; planId: string; goal: string; plannerEngine: TaskEngine; defaultEngine: TaskEngine }
+  /** يوقف مخطّطاً شغّالاً؛ الرد plan بحالة cancelled */
+  | { type: "plan-cancel"; planId: string }
+  /** «اعتماد الخطة»: المسودة (بعد التعديل) تنضاف مهاماً «جديدة» في listId أو قائمة جديدة newList؛ الرد plan (approved أو approve-failed) */
+  | { type: "plan-approve"; path: string; planId: string; listId: string; newList?: string; approvalMode?: ApprovalMode; tasks: PlanDraftTask[] }
+  /** ترك المسودة (للسجل فقط؛ يوقف المخطّط لو لسا شغّال) */
+  | { type: "plan-discard"; path: string; planId: string; tasks: number }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
@@ -1329,4 +1342,187 @@ export interface BrainBudget {
   tokens: number;
   over: boolean;
   dropped: { id: string; title: string; source: BrainScope }[];
+}
+
+// ---------------------------------------------------------------- «إنشاء خطة»
+
+/** أقصى عدد مهام في خطة واحدة */
+export const PLAN_MAX_TASKS = 30;
+export const PLAN_MAX_GOAL = 4_000;
+/** أقصى عدد معايير قبول للمهمة الواحدة في الخطة */
+export const PLAN_MAX_CRITERIA = 20;
+
+/**
+ * مهمة في مسودة الخطة (قبل «اعتماد الخطة»). key معرّف محلي داخل المسودة فقط،
+ * وdependsOn مفاتيح مهام ثانية في نفس المسودة (تتحوّل لمعرّفات المهام عند الاعتماد).
+ */
+export interface PlanDraftTask {
+  key: string;
+  title: string;
+  description: string;
+  acceptanceCriteria: string[];
+  engine: TaskEngine;
+  dependsOn: string[];
+}
+
+export type PlanCheck = { ok: true; tasks: PlanDraftTask[] } | { ok: false; error: string };
+
+/**
+ * حالة طلب «إنشاء خطة» كما تصل للواجهة:
+ *   running المخطّط شغّال؛ ready رجّع خطة صالحة (tasks)؛ invalid رجّع نصاً ما ينفع (raw + error)؛
+ *   failed تعذّر التشغيل؛ cancelled أُلغي؛ approved اعتُمدت وانضافت المهام؛ approve-failed رُفض الاعتماد (error)
+ */
+export type PlanState = "running" | "ready" | "invalid" | "failed" | "cancelled" | "approved" | "approve-failed";
+
+/** حلقة في اعتماديات المسودة: مسار مفاتيح يبدأ وينتهي بنفس المهمة، أو null */
+export function findDraftCycle(tasks: readonly { key: string; dependsOn: readonly string[] }[]): string[] | null {
+  const edges = new Map(tasks.map((t) => [t.key, t.dependsOn] as const));
+  // 1 = في المسار الحالي، 2 = انتهى فحصها
+  const mark = new Map<string, 1 | 2>();
+  const stack: string[] = [];
+  const walk = (k: string): string[] | null => {
+    if (mark.get(k) === 2) return null;
+    if (mark.get(k) === 1) return [...stack.slice(stack.indexOf(k)), k];
+    mark.set(k, 1);
+    stack.push(k);
+    for (const d of edges.get(k) ?? []) {
+      if (!edges.has(d)) continue;
+      const found = walk(d);
+      if (found) return found;
+    }
+    stack.pop();
+    mark.set(k, 2);
+    return null;
+  };
+  for (const t of tasks) {
+    const found = walk(t.key);
+    if (found) return found;
+  }
+  return null;
+}
+
+const ENGINE_ALIASES: Record<string, TaskEngine> = { "claude-code": "claude-code", claude: "claude-code", "claude code": "claude-code", codex: "codex" };
+
+/** معايير القبول كنص المهمة: سطر «- » لكل معيار */
+export const acceptanceText = (criteria: readonly string[]) => criteria.map((c) => `- ${c}`).join("\n");
+
+/**
+ * يتحقق من مسودة (من الواجهة عند الاعتماد، أو بعد تحويل رد المخطّط): العدد 1..PLAN_MAX_TASKS، المفاتيح فريدة،
+ * العنوان والنصوص ضمن الحدود، المحرّك معروف، الاعتماديات مفاتيح موجودة بدون النفس وبدون حلقة.
+ */
+export function checkPlanDraft(v: unknown): PlanCheck {
+  if (!Array.isArray(v)) return { ok: false, error: "الخطة لازم تكون قائمة مهام." };
+  if (!v.length) return { ok: false, error: "الخطة فاضية: ما فيها ولا مهمة." };
+  if (v.length > PLAN_MAX_TASKS) return { ok: false, error: `الخطة فيها ${v.length} مهمة، والحد الأقصى ${PLAN_MAX_TASKS}.` };
+  const keys = new Set<string>();
+  const out: PlanDraftTask[] = [];
+  for (const [i, raw] of v.entries()) {
+    const at = `المهمة ${i + 1}`;
+    const t = raw as Partial<PlanDraftTask> | null;
+    if (!t || typeof t !== "object") return { ok: false, error: `${at}: صيغتها غير صالحة.` };
+    if (typeof t.key !== "string" || !t.key || keys.has(t.key)) return { ok: false, error: `${at}: معرّفها مكرر أو ناقص.` };
+    keys.add(t.key);
+    const title = typeof t.title === "string" ? t.title.trim() : "";
+    if (!title) return { ok: false, error: `${at}: العنوان مطلوب.` };
+    if (title.length > TASK_MAX_TITLE) return { ok: false, error: `${at}: العنوان أطول من ${TASK_MAX_TITLE} حرف.` };
+    if (typeof t.description !== "string") return { ok: false, error: `${at}: الوصف لازم يكون نصاً.` };
+    if (t.description.length > TASK_MAX_TEXT) return { ok: false, error: `${at}: الوصف أطول من الحد.` };
+    if (!Array.isArray(t.acceptanceCriteria) || t.acceptanceCriteria.some((c) => typeof c !== "string")) return { ok: false, error: `${at}: معايير القبول لازم تكون قائمة نصوص.` };
+    const criteria = t.acceptanceCriteria.map((c) => c.trim()).filter(Boolean);
+    if (criteria.length > PLAN_MAX_CRITERIA) return { ok: false, error: `${at}: أكثر من ${PLAN_MAX_CRITERIA} معيار قبول.` };
+    if (acceptanceText(criteria).length > TASK_MAX_TEXT) return { ok: false, error: `${at}: معايير القبول أطول من الحد.` };
+    if (!(TASK_ENGINES as readonly unknown[]).includes(t.engine)) return { ok: false, error: `${at}: المحرّك غير معروف.` };
+    if (!Array.isArray(t.dependsOn) || t.dependsOn.some((d) => typeof d !== "string")) return { ok: false, error: `${at}: الاعتماديات غير صالحة.` };
+    const deps = [...new Set(t.dependsOn)];
+    if (deps.length > TASK_MAX_DEPS) return { ok: false, error: `${at}: أكثر من ${TASK_MAX_DEPS} اعتمادية.` };
+    out.push({ key: t.key, title, description: t.description, acceptanceCriteria: criteria, engine: t.engine as TaskEngine, dependsOn: deps });
+  }
+  const titleOf = new Map(out.map((t) => [t.key, t.title]));
+  for (const [i, t] of out.entries()) {
+    if (t.dependsOn.includes(t.key)) return { ok: false, error: `المهمة ${i + 1}: ما تعتمد على نفسها.` };
+    if (t.dependsOn.some((d) => !keys.has(d))) return { ok: false, error: `المهمة ${i + 1}: تعتمد على مهمة مو في الخطة.` };
+  }
+  const cycle = findDraftCycle(out);
+  if (cycle) return { ok: false, error: `الاعتماديات تصنع حلقة: ${cycle.map((k) => `«${titleOf.get(k)}»`).join(" ← ")}.` };
+  return { ok: true, tasks: out };
+}
+
+/**
+ * يحوّل رد المخطّط ({ tasks: [{ title, description, acceptanceCriteria[], engine, dependsOn[] }] }) لمسودة ويتحقق منها.
+ * dependsOn أرقام المهام في نفس القائمة (من 1) أو عناوينها بالضبط؛ المحرّك الناقص = defaultEngine.
+ */
+export function validatePlan(raw: unknown, defaultEngine: TaskEngine): PlanCheck {
+  const r = raw as { tasks?: unknown } | null;
+  if (!r || typeof r !== "object" || Array.isArray(r) || !Array.isArray(r.tasks)) return { ok: false, error: "الرد لازم يكون كائن JSON فيه tasks (قائمة)." };
+  const list = r.tasks as unknown[];
+  if (list.length > PLAN_MAX_TASKS) return { ok: false, error: `الخطة فيها ${list.length} مهمة، والحد الأقصى ${PLAN_MAX_TASKS}.` };
+  const keyOf = (i: number) => `t${i + 1}`;
+  const titles = list.map((t) => (t && typeof t === "object" && typeof (t as { title?: unknown }).title === "string" ? (t as { title: string }).title.trim() : ""));
+  const draft: unknown[] = [];
+  for (const [i, item] of list.entries()) {
+    const at = `المهمة ${i + 1}`;
+    const t = item as Record<string, unknown> | null;
+    if (!t || typeof t !== "object" || Array.isArray(t)) return { ok: false, error: `${at}: لازم تكون كائناً.` };
+    if (t.description !== undefined && typeof t.description !== "string") return { ok: false, error: `${at}: الوصف لازم يكون نصاً.` };
+    let engine: unknown = defaultEngine;
+    if (t.engine !== undefined && t.engine !== null && t.engine !== "") {
+      engine = typeof t.engine === "string" ? ENGINE_ALIASES[t.engine.trim().toLowerCase()] : undefined;
+      if (!engine) return { ok: false, error: `${at}: المحرّك «${String(t.engine)}» غير معروف (المسموح: ${TASK_ENGINES.join("، ")}).` };
+    }
+    const crit = t.acceptanceCriteria ?? [];
+    if (!Array.isArray(crit)) return { ok: false, error: `${at}: acceptanceCriteria لازم تكون قائمة.` };
+    const depsRaw = t.dependsOn ?? [];
+    if (!Array.isArray(depsRaw)) return { ok: false, error: `${at}: dependsOn لازم تكون قائمة.` };
+    const deps: string[] = [];
+    for (const d of depsRaw) {
+      const n = typeof d === "number" ? d : typeof d === "string" && /^\d+$/.test(d.trim()) ? Number(d.trim()) : NaN;
+      if (Number.isInteger(n) && n >= 1 && n <= list.length) deps.push(keyOf(n - 1));
+      else if (typeof d === "string" && d.trim() && titles.filter((x) => x === d.trim()).length === 1) deps.push(keyOf(titles.indexOf(d.trim())));
+      else return { ok: false, error: `${at}: اعتمادية غير معروفة (${JSON.stringify(d)}).` };
+    }
+    draft.push({ key: keyOf(i), title: t.title, description: t.description ?? "", acceptanceCriteria: crit, engine, dependsOn: deps });
+  }
+  return checkPlanDraft(draft);
+}
+
+/** كائنات JSON المتوازنة في النص (مع مراعاة النصوص بين علامتي التنصيص)، بالترتيب */
+function jsonObjects(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"' && depth > 0) inStr = true;
+    else if (c === "{") {
+      if (depth++ === 0) start = i;
+    } else if (c === "}" && depth > 0 && --depth === 0) out.push(text.slice(start, i + 1));
+  }
+  return out;
+}
+
+/**
+ * يطلع خطة من نص المخطّط: كتل ```json (الأخيرة أولاً)، وإلا آخر كائن JSON فيه tasks، ثم يتحقق منها.
+ * فشل التحويل أو التحقق يرجّع السبب (والواجهة تعرض النص الخام وتسمح بإعادة المحاولة).
+ */
+export function parsePlanOutput(text: string, defaultEngine: TaskEngine): PlanCheck {
+  const fenced = [...text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/gi)].map((m) => m[1].trim());
+  const candidates = [...fenced.reverse(), ...jsonObjects(text).reverse()];
+  for (const c of candidates) {
+    let v: unknown;
+    try {
+      v = JSON.parse(c);
+    } catch {
+      continue;
+    }
+    if (v && typeof v === "object" && "tasks" in v) return validatePlan(v, defaultEngine);
+  }
+  return { ok: false, error: text.trim() ? "ما لقيت في الرد JSON صالحاً فيه tasks." : "المخطّط ما رجّع أي نص." };
 }

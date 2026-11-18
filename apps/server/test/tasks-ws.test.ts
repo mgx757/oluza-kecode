@@ -127,3 +127,75 @@ describe("المهام عبر WebSocket", () => {
     expect(next.session.approvalMode).toBe("protected");
   });
 });
+
+describe("«إنشاء خطة» عبر WebSocket", () => {
+  const planJson = JSON.stringify({ tasks: [{ title: "A", description: "a", acceptanceCriteria: ["ok"], engine: "codex", dependsOn: [] }, { title: "B", description: "b", acceptanceCriteria: [], dependsOn: [1] }] });
+
+  it("المخطّط قراءة فقط بالعقل، والمسودة ما تنحفظ إلا بالاعتماد، والسجل فيه الإنشاء والاعتماد", async () => {
+    const c = await boot();
+    await c.ask({ type: "brain-save", scope: "project", path: repo, docs: [{ id: "r", title: "Rules", content: "use tabs", updatedAt: 0 }] }, "brain");
+    c.send({ type: "plan-create", path: repo, planId: "p1", goal: "build login", plannerEngine: "claude-code", defaultEngine: "claude-code" });
+    await waitFor(() => c.adapters.length === 1 && c.adapters[0].sent.length === 1, "إرسال المخطّط");
+    const a = c.adapters[0];
+    expect(a.options).toMatchObject({ cwd: repo, readOnly: true });
+    expect(a.options.brain).toContain("use tabs");
+    expect(c.of("plan").map((e) => e.state)).toEqual(["running"]);
+    a.host.onText("```json\n" + planJson + "\n```");
+    a.host.onTurnDone({ isError: false });
+    await waitFor(() => c.of("plan").some((e) => e.state === "ready"), "الخطة جاهزة");
+    const ready = c.of("plan").at(-1)!;
+    expect(ready.tasks?.map((t) => [t.title, t.engine, t.dependsOn])).toEqual([
+      ["A", "codex", []],
+      ["B", "claude-code", ["t1"]],
+    ]);
+    // ما انحفظ شي، وما انفتحت جلسة
+    expect((await c.ask({ type: "tasks-get", path: repo }, "tasks")).tasks).toEqual([]);
+    expect(c.of("session")).toEqual([]);
+    expect(readActivity().filter((e) => e.type === "plan-created")).toMatchObject([{ planId: "p1", tasks: 2, goal: "build login" }]);
+
+    // تعديل المسودة: B بمحرّك ثاني، ثم الاعتماد في قائمة جديدة
+    const edited = ready.tasks!.map((t) => (t.key === "t2" ? { ...t, engine: "codex" as const } : t));
+    c.send({ type: "plan-approve", path: repo, planId: "p1", listId: "", newList: "Login", tasks: edited });
+    await waitFor(() => c.of("plan").some((e) => e.state === "approved"), "الاعتماد");
+    const board = c.of("tasks").at(-1)!;
+    expect(board.tasks.map((t) => [t.title, t.status, t.engine])).toEqual([
+      ["A", "new", "codex"],
+      ["B", "new", "codex"],
+    ]);
+    expect(board.tasks[1].dependsOn).toEqual([board.tasks[0].id]);
+    expect(board.lists.find((l) => l.id === board.tasks[0].listId)?.name).toBe("Login");
+    expect(readActivity().filter((e) => e.type === "plan-approved")).toMatchObject([{ planId: "p1", taskIds: board.tasks.map((t) => t.id) }]);
+  });
+
+  it("رد مو JSON = invalid مع النص الخام؛ الاعتماد بحلقة يُرفض؛ الترك يُسجّل", async () => {
+    const c = await boot();
+    c.send({ type: "plan-create", path: repo, planId: "p2", goal: "g", plannerEngine: "claude-code", defaultEngine: "codex" });
+    await waitFor(() => c.adapters[0]?.sent.length === 1, "إرسال المخطّط");
+    c.adapters[0].host.onText("sorry, no plan");
+    c.adapters[0].host.onTurnDone({ isError: false });
+    await waitFor(() => c.of("plan").some((e) => e.state === "invalid"), "invalid");
+    expect(c.of("plan").at(-1)).toMatchObject({ raw: "sorry, no plan", error: expect.any(String) });
+
+    const cyc = [
+      { key: "a", title: "A", description: "", acceptanceCriteria: [], engine: "codex" as const, dependsOn: ["b"] },
+      { key: "b", title: "B", description: "", acceptanceCriteria: [], engine: "codex" as const, dependsOn: ["a"] },
+    ];
+    c.send({ type: "plan-approve", path: repo, planId: "p2", listId: "default", tasks: cyc });
+    await waitFor(() => c.of("plan").some((e) => e.state === "approve-failed"), "رفض الاعتماد");
+    expect(c.of("plan").at(-1)!.error).toContain("حلقة");
+
+    c.send({ type: "plan-discard", path: repo, planId: "p2", tasks: 2 });
+    await waitFor(() => readActivity().some((e) => e.type === "plan-discarded"), "سجل الترك");
+    expect(readActivity().filter((e) => e.type === "plan-discarded")).toMatchObject([{ planId: "p2", tasks: 2 }]);
+    expect((await c.ask({ type: "tasks-get", path: repo }, "tasks")).tasks).toEqual([]);
+  });
+
+  it("إلغاء مخطّط شغّال: cancelled والمحوّل ينقفل", async () => {
+    const c = await boot();
+    c.send({ type: "plan-create", path: repo, planId: "p3", goal: "g", plannerEngine: "claude-code", defaultEngine: "codex" });
+    await waitFor(() => c.adapters[0]?.sent.length === 1, "إرسال المخطّط");
+    c.send({ type: "plan-cancel", planId: "p3" });
+    await waitFor(() => c.of("plan").some((e) => e.state === "cancelled"), "الإلغاء");
+    expect(c.adapters[0].closed).toBe(true);
+  });
+});

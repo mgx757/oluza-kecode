@@ -6,21 +6,22 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
-import { clip, getLogger, scope } from "./log.js";
-import { BrainError, brainPreview, readDocs, saveDocs } from "./brain.js";
+import { clip, engineSource, getLogger, scope } from "./log.js";
+import { BrainError, brainPreview, buildBrainPrompt, projectKey, readDocs, saveDocs } from "./brain.js";
+import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
 import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent } from "./github.js";
 import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
-import { TaskError, TaskRunner, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
+import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
@@ -35,6 +36,8 @@ const checkLog = scope("check");
 /** حدود نص أخطاء الواجهة المكتوبة في السجل */
 const UI_MAX_MESSAGE = 500;
 const UI_MAX_STACK = 2000;
+/** أقصى عدد مخطّطات «إنشاء خطة» شغّالة بنفس الوقت */
+const MAX_PLANNERS = 3;
 
 export interface ServerOptions {
   port: number;
@@ -211,6 +214,9 @@ export async function startServer({
     }
   }
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
+
+  /** مخطّطات «إنشاء خطة» الشغّالة (في الذاكرة فقط؛ المسودة نفسها في الواجهة) */
+  const plans = new Map<string, { run?: PlannerRun; discarded?: boolean }>();
 
   /** مهام مشروع كما تراها الواجهة */
   const tasksEvent = (dir: string): Extract<ServerEvent, { type: "tasks" }> => {
@@ -582,6 +588,7 @@ export async function startServer({
       await projectsSvc.refresh(cmd.path ? String(cmd.path) : undefined, cmd.fetch === true && !cmd.path);
       return;
     }
+    if (cmd.type === "plan-create" || cmd.type === "plan-cancel" || cmd.type === "plan-approve" || cmd.type === "plan-discard") return handlePlan(cmd, reply);
     return handleSession(cmd, reply);
   }
 
@@ -630,6 +637,107 @@ export async function startServer({
     }
   }
 
+  /** يرمي برسالة عربية لو المحرّك أو المجلد ما يسمحون بالبدء (للجلسات والمخطّط) */
+  async function assertEngineReady(engine: Engine, dir: string) {
+    // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
+    await initialCheck;
+    const status = enginesEvent?.statuses.find((x) => x.engine === engine);
+    if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
+    if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
+    // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
+    if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
+    if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
+    // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
+    const info = ENGINES.find((e) => e.id === engine);
+    if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+    // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
+    if (engine === "claude-code") {
+      const endpoint = await auth.endpointProblem(dir);
+      if (endpoint) throw new Error(endpoint);
+    }
+  }
+
+  /**
+   * «إنشاء خطة»: المخطّط قراءة فقط (planner.ts) والرد للطالب فقط. المسودة تعيش في الواجهة؛
+   * الخادم يحفظ المهام فقط عند plan-approve. السجل: plan-created وplan-approved وplan-discarded.
+   */
+  async function handlePlan(cmd: Extract<ClientCommand, { type: `plan-${string}` }>, reply: (e: ServerEvent) => void) {
+    if (cmd.type === "plan-cancel") {
+      plans.get(String(cmd.planId))?.run?.cancel();
+      return;
+    }
+    const dir = path.resolve(String(cmd.path ?? ""));
+    if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+    const planId = String(cmd.planId ?? "");
+    if (!/^[\w-]{1,64}$/.test(planId)) throw new Error("معرّف الخطة غير صالح.");
+    const project = projectKey(dir);
+    const ev = (state: PlanState, extra: { tasks?: PlanDraftTask[]; raw?: string; error?: string } = {}) => reply({ type: "plan", path: dir, planId, state, ...extra });
+
+    if (cmd.type === "plan-discard") {
+      const p = plans.get(planId);
+      if (p?.run) p.discarded = true;
+      p?.run?.cancel();
+      plans.delete(planId);
+      appendActivity({ type: "plan-discarded", project, planId, tasks: Number.isInteger(cmd.tasks) && cmd.tasks >= 0 ? cmd.tasks : 0 });
+      return;
+    }
+
+    if (cmd.type === "plan-approve") {
+      try {
+        const r = approvePlan(dir, cmd);
+        plans.delete(planId);
+        appendActivity({ type: "plan-approved", project, planId, listId: r.listId, taskIds: r.tasks.map((t) => t.id) });
+        log.info("اعتُمدت خطة", { data: { tasks: r.tasks.length } });
+        ev("approved");
+        projectsSvc.notify();
+        return broadcast(tasksEvent(dir));
+      } catch (err) {
+        if (!(err instanceof TaskError)) throw err;
+        log.warn("رُفض اعتماد خطة", { data: { reason: err.message } });
+        return ev("approve-failed", { error: err.message });
+      }
+    }
+
+    // plan-create
+    const goal = typeof cmd.goal === "string" ? cmd.goal.trim() : "";
+    const engines = TASK_ENGINES as readonly unknown[];
+    const fail = (error: string) => ev("failed", { error });
+    if (!goal) return fail("اكتب الهدف أولاً.");
+    if (goal.length > PLAN_MAX_GOAL) return fail(`الهدف أطول من ${PLAN_MAX_GOAL} حرف.`);
+    if (!engines.includes(cmd.plannerEngine) || !engines.includes(cmd.defaultEngine)) return fail("المحرّك غير معروف.");
+    if (plans.has(planId)) return fail("فيه خطة شغّالة بنفس المعرّف.");
+    if (plans.size >= MAX_PLANNERS) return fail(`فيه ${MAX_PLANNERS} مخطّطات شغّالة؛ انتظر واحد يخلص.`);
+    const entry: { run?: PlannerRun; discarded?: boolean } = {};
+    plans.set(planId, entry);
+    try {
+      await assertEngineReady(cmd.plannerEngine, dir);
+      const adapter = createAdapter(cmd.plannerEngine);
+      const plog = scope(engineSource(cmd.plannerEngine), { engine: cmd.plannerEngine });
+      entry.run = runPlanner(adapter, { dir, goal, defaultEngine: cmd.defaultEngine, brain: buildBrainPrompt(dir), log: plog });
+    } catch (err) {
+      plans.delete(planId);
+      return fail((err as Error).message);
+    }
+    ev("running");
+    try {
+      const { text, plan } = await entry.run.done;
+      plans.delete(planId);
+      if (!plan.ok) return ev("invalid", { raw: text, error: plan.error });
+      appendActivity({ type: "plan-created", project, planId, engine: cmd.plannerEngine, defaultEngine: cmd.defaultEngine, goal: clip(goal, 300), tasks: plan.tasks.length });
+      return ev("ready", { tasks: plan.tasks });
+    } catch (err) {
+      if (err instanceof PlannerCancelled) {
+        plans.delete(planId);
+        if (!entry.discarded) ev("cancelled");
+        return;
+      }
+      log.warn("فشل المخطّط", { data: { reason: (err as Error).message } });
+      plans.delete(planId);
+      return fail((err as Error).message);
+    }
+  }
+
   /**
    * يبدأ جلسة (من نافذة البدء أو من مهمة): فحص المحرّك والمجلد والنسخة، ثم Session جديدة تُبث للجميع.
    * يرمي برسالة عربية لو تعذّر البدء، وما تبقى نسخة يتيمة.
@@ -638,24 +746,9 @@ export async function startServer({
     const cmd = opts;
     {
       const engine = cmd.engine ?? "claude-code";
-      // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
-      await initialCheck;
-      const status = enginesEvent?.statuses.find((x) => x.engine === engine);
-      if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
-      if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
-      // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
-      if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
-      if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
-      // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
-      const info = ENGINES.find((e) => e.id === engine);
-      if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
       const dir = path.resolve(cmd.cwd);
-      if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
-      // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
-      if (engine === "claude-code") {
-        const endpoint = await auth.endpointProblem(dir);
-        if (endpoint) throw new Error(endpoint);
-      }
+      await assertEngineReady(engine, dir);
+      const info = ENGINES.find((e) => e.id === engine);
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
       if (cmd.approvalMode !== undefined && cmd.approvalMode !== "manual" && cmd.approvalMode !== "protected") throw new Error("وضع الموافقة غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
@@ -826,6 +919,7 @@ export async function startServer({
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
+      for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة

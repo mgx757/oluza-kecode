@@ -343,7 +343,9 @@ export class CodexAdapter implements EngineAdapter {
       if (acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
       this.log.info("Codex جاهز", { data: { version, auth: "chatgpt", plan: acc.account.planType } });
 
-      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: "workspace-write" } as const;
+      // المخطّط: صندوق read-only (ما يكتب ولا شي حتى لو انوافق على أمر)
+      const readOnly = !!this.options.readOnly;
+      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: readOnly ? "read-only" : "workspace-write" } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
         try {
@@ -360,7 +362,7 @@ export class CodexAdapter implements EngineAdapter {
       res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy, ...(this.options.brain ? { developerInstructions: this.options.brain } : {}) } satisfies ThreadStartParams);
       if (gen !== this.generation) return;
       const sandbox = res.sandbox.type;
-      if (res.approvalPolicy !== "untrusted" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
+      if (res.approvalPolicy !== "untrusted" || (readOnly ? sandbox !== "readOnly" : sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
         this.log.error("Codex رجّع وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), sandbox } });
         throw new UserFacingError(POLICY_MESSAGE);
       }
