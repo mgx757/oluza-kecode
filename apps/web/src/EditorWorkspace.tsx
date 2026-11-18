@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { FsRoot, ProjectEntry, SessionInfo } from "@kecode/shared";
+import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
 import { LAYOUT_KEY, LIMITS, loadSizes, parseRootKey, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
 import { activeWorktree, lsGet, lsSet } from "./sessionUi";
@@ -145,12 +146,16 @@ function pickRoot(stored: FsRoot | null, p: EditorWorkspaceProps, worktrees: Ses
  * «المحرر» في مساحة العمل (RTL): المستكشف في بداية السطر، والمحرر في الوسط، ولوحة الوكلاء في النهاية،
  * ولوحة سفلية قابلة للطي. الأحجام تتغيّر بالسحب وتنحفظ.
  */
-export function EditorWorkspace(props: EditorWorkspaceProps & { explorer?: (root: FsRoot, readOnly: boolean) => ReactNode; editor?: (root: FsRoot, readOnly: boolean) => ReactNode }) {
+export function EditorWorkspace(props: EditorWorkspaceProps & { editor?: (root: FsRoot, readOnly: boolean) => ReactNode }) {
   const [sizes, setSizes] = useState<PanelSizes>(() => loadSizes(lsGet(LAYOUT_KEY)));
   const worktrees = useMemo(() => props.sessions.filter(activeWorktree), [props.sessions]);
   const [stored, setStored] = useState<FsRoot | null>(() => parseRootKey(lsGet(ROOT_KEY)));
   const root = pickRoot(stored, props, worktrees);
   const readOnly = rootReadOnly(root, props.sessions);
+  /** الملف المختار في المستكشف (يرجع فاضي مع كل جذر جديد) */
+  const [selected, setSelected] = useState<{ root: string; path: string } | null>(null);
+  const rk = root ? rootKey(root) : "";
+  const selectedPath = selected?.root === rk ? selected.path : null;
 
   // الأحجام تنحفظ بعد ما يهدأ السحب
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -173,7 +178,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps & { explorer?: (root
           <RootPicker value={root} projects={props.projects} worktrees={worktrees} titleOf={props.titleOf} onChange={chooseRoot} />
         </div>
         {root ? (
-          props.explorer?.(root, readOnly) ?? <p className="muted ed-pad">المستكشف</p>
+          <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected({ root: rk, path })} />
         ) : (
           <p className="muted ed-pad">{props.projects.length ? "اختر مشروعاً أو جلسة." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
         )}

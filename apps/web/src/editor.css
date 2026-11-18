@@ -18,6 +18,31 @@ body.ed-resizing { cursor: col-resize; user-select: none; }
 .ed-flip { display: inline-flex; transform: rotate(180deg); }
 .ed-ro-pill { font-size: var(--fs-11); padding: 1px var(--space-2); border-radius: var(--radius-pill); background: var(--warning-bg); color: var(--warning); }
 
+/* المستكشف */
+.ed-explorer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ed-explorer-bar { display: flex; align-items: center; padding: var(--space-1) var(--space-2); }
+.ed-explorer-bar .push { margin-inline-start: auto; }
+.ed-explorer-body > .ed-tree { flex: 1; overflow: auto; padding-bottom: var(--space-4); }
+.ed-tree { list-style: none; margin: 0; padding: 0; }
+.ed-tree-note { padding-block: 2px; font-size: var(--fs-12); }
+.ed-node { display: flex; align-items: center; gap: 4px; inline-size: 100%; padding-block: 2px; padding-inline-end: var(--space-2); border: 0; background: none; color: var(--text-1); font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; border-radius: 0; }
+.ed-node:hover { background: var(--bg-2); }
+.ed-node:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+.ed-node.selected { background: var(--accent-muted); }
+.ed-node-icon { display: inline-flex; flex: none; color: var(--text-3); }
+.ed-node-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: var(--fs-12); text-align: start; }
+.ed-node.mark-added .ed-node-name { color: var(--git-added); }
+.ed-node.mark-modified .ed-node-name { color: var(--git-modified); }
+.ed-node.mark-untracked .ed-node-name { color: var(--git-untracked); }
+.ed-node.deleted .ed-node-name { color: var(--git-deleted); text-decoration: line-through; }
+.ed-node:disabled { cursor: default; opacity: 1; }
+.ed-mark { flex: none; font-family: var(--font-mono); font-size: var(--fs-11); font-weight: var(--fw-semibold); inline-size: 14px; text-align: center; }
+.ed-mark.mark-added { color: var(--git-added); }
+.ed-mark.mark-modified { color: var(--git-modified); }
+.ed-mark.mark-deleted { color: var(--git-deleted); }
+.ed-mark.mark-untracked { color: var(--git-untracked); }
+.ed-dir-dot { flex: none; inline-size: 6px; block-size: 6px; margin-inline: 4px; border-radius: 50%; background: var(--git-modified); }
+
 @media (max-width: 900px) {
   .ed-agents, .ed-ws > .ed-split:last-of-type { display: none; }
 }
