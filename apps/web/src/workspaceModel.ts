@@ -1,5 +1,5 @@
 import { ENGINES, type FsRoot, type ProjectEntry, type SessionInfo } from "@kecode/shared";
-import { activeWorktree } from "./sessionUi";
+import { activeWorktree, unusableReason } from "./sessionUi";
 import { projectDir, projectKey } from "./sidebarModel";
 
 /**
@@ -83,3 +83,19 @@ export const wsChip = (w: { label: string; branch?: string }) => (w.branch ? `${
 export function writeRequest(tab: { root: FsRoot; path: string; hash: string | null }, content: string, force = false) {
   return { type: "fs-write" as const, root: tab.root, file: tab.path, content, baseHash: tab.hash, ...(force ? { force: true as const } : {}) };
 }
+
+// ---------------------------------------------------------------- «عدّل بالوكيل»
+
+export interface LineRange {
+  from: number;
+  to: number;
+}
+
+/** نص الطلب للوكيل: مسار الملف (نسبي لمساحته) + نطاق الأسطر المحددة لو فيه + طلب المستخدم */
+export function buildAgentPrompt(path: string, selection: LineRange | null, userPrompt: string): string {
+  const lines = selection ? (selection.from === selection.to ? `السطر: ${selection.from}` : `الأسطر: ${selection.from}-${selection.to}`) : null;
+  return [`عدّل الملف: ${path}`, ...(lines ? [lines] : []), "", userPrompt.trim()].join("\n");
+}
+
+/** جلسات المشروع اللي تقبل طلباً (المجلد المحلي: نسأل المستخدم أي واحدة، أو يبدأ جلسة جديدة) */
+export const agentCandidates = (project: ProjectEntry | undefined, sessions: SessionInfo[]) => (project ? projectSessions(project, sessions).filter((s) => !unusableReason(s) && !s.workspaceOp) : []);

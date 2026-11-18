@@ -1,10 +1,11 @@
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@kecode/shared";
 import type { CodeEditorHandle } from "./CodeEditor";
 import { baseName, detectEol, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
 import { fsStore } from "./fsStore";
 import { IconClose, IconWarn } from "./icons";
-import { tabId, wsChip, writeRequest, type WsRef } from "./workspaceModel";
+import { AgentEditDialog, type AgentTarget } from "./AgentEdit";
+import { agentCandidates, tabId, wsChip, writeRequest, type LineRange, type WsRef } from "./workspaceModel";
 
 // CodeMirror ولغاته كبار: يتحمّلون أول ما ينفتح المحرر
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -35,7 +36,8 @@ export const RO_BANNER = "الوكيل يعمل هنا — للقراءة فقط
  * تبويبات الملفات والمحرر: فتح من المستكشف (openPath)، نقطة للملف غير المحفوظ، Ctrl+S للحفظ،
  * وتعارض الحفظ يعرض «استبدال / إعادة تحميل». للقراءة فقط: شريط تنبيه والمحرر ما يقبل كتابة.
  */
-export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number }) {
+export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; project: ProjectEntry | undefined; titleOf: (s: SessionInfo) => string; /** «عدّل بالوكيل»: يرسل الطلب لجلسة أو يبدأ جلسة جديدة */ onAgentEdit: (target: AgentTarget, text: string) => Promise<void> }) {
+  const [agentFor, setAgentFor] = useState<{ tab: Tab; selection: LineRange | null } | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const editor = useRef<CodeEditorHandle>(null);
@@ -177,7 +179,22 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
             <bdi dir="ltr">{wsChip(active)}</bdi>
           </span>
           {active.saving && <span> · جاري الحفظ…</span>}
+          <button type="button" className="btn small push" disabled={!!active.loading || !!active.error} onClick={() => setAgentFor({ tab: active, selection: editor.current?.selection(active.id) ?? null })}>
+            عدّل بالوكيل
+          </button>
         </div>
+      )}
+      {agentFor && (
+        <AgentEditDialog
+          path={agentFor.tab.path}
+          selection={agentFor.selection}
+          workspace={agentFor.tab}
+          fixed={agentFor.tab.root.kind === "session" ? (props.sessions.find((s) => s.id === (agentFor.tab.root as { sessionId: string }).sessionId) ?? null) : null}
+          candidates={agentCandidates(props.project, props.sessions)}
+          titleOf={props.titleOf}
+          onSend={props.onAgentEdit}
+          onClose={() => setAgentFor(null)}
+        />
       )}
       <div className="ed-body">
         {!active && <div className="ed-empty muted">افتح ملفاً من المستكشف.</div>}

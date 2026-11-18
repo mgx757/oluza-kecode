@@ -260,6 +260,23 @@ export function App() {
       />
     );
 
+  /** «عدّل بالوكيل» من المحرر: جلسة موجودة، أو جلسة جديدة نرسل لها الطلب أول ما تظهر في المشروع */
+  const pendingAgent = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
+  const agentEdit = async (p: ProjectEntry, target: string, text: string) => {
+    if (target !== "new") return server.sendPrompt(target, text, []);
+    pendingAgent.current = { key: projectKey(p.dir), text, known: new Set(list.map((s) => s.id)) };
+    startSession(p.dir);
+  };
+  useEffect(() => {
+    const p = pendingAgent.current;
+    if (!p) return;
+    const fresh = list.find((s) => !p.known.has(s.id) && projectKey(projectDir(s)) === p.key && !unusableReason(s));
+    if (!fresh) return;
+    pendingAgent.current = null;
+    server.sendPrompt(fresh.id, p.text, []).catch((err: Error) => setLocalError(err.message));
+    if (activeWorktree(fresh)) navigate({ page: "workspace", tab: "editor", project: p.key, ws: fresh.id });
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const page = (() => {
     switch (route.page) {
       case "projects":
@@ -289,7 +306,7 @@ export function App() {
               <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             </div>
             {route.tab === "editor" ? (
-              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} />
+              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} />
             ) : (
               <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
                 {wsProject && (

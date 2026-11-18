@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { ProjectEntry, SessionInfo } from "@kecode/shared";
 import { EditorPane } from "./EditorPane";
+import type { AgentTarget } from "./AgentEdit";
 import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
 import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
@@ -167,6 +168,8 @@ export interface EditorWorkspaceProps {
   onNavigate: (r: Route) => void;
   /** «تشغيل جديد» / «ابدأ تشغيل»: جلسة جديدة في مجلد المشروع */
   onStartNew: (dir: string) => void;
+  /** يرسل طلب تعديل لجلسة، أو يبدأ جلسة جديدة في المشروع ويرسله لها أول ما تظهر */
+  onAgentEdit: (project: ProjectEntry, target: AgentTarget, text: string) => Promise<void>;
 }
 
 /**
@@ -222,7 +225,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         <div className="ed-editor">
           {/* يبقى مركّباً حتى مع مساحة فارغة: تبويباته (وتعديلاته غير المحفوظة) تظل لمساحاتها */}
           <div className="ed-editor-pane" hidden={!root}>
-            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} />
+            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} project={project} titleOf={props.titleOf} onAgentEdit={(target, text) => props.onAgentEdit(project!, target, text)} />
           </div>
           {!root && <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />}
         </div>

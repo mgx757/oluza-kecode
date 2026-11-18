@@ -28,6 +28,8 @@ export interface CodeEditorHandle {
   markSaved(key: string, text: string): void;
   drop(key: string): void;
   focus(): void;
+  /** أسطر التحديد الحالي (1-based)؛ null = ما فيه تحديد أو التبويب مو الحالي */
+  selection(key: string): { from: number; to: number } | null;
 }
 
 export interface CodeEditorProps {
@@ -183,6 +185,14 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     },
     focus() {
       view.current?.focus();
+    },
+    selection(key) {
+      const v = view.current;
+      if (!v || key !== currentKey.current) return null;
+      const { from, to } = v.state.selection.main;
+      if (from === to) return null;
+      // تحديد ينتهي عند بداية سطر ما يحسب ذلك السطر
+      return { from: v.state.doc.lineAt(from).number, to: v.state.doc.lineAt(to - 1 < from ? to : to - 1).number };
     },
   }));
 

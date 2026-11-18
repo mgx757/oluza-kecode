@@ -106,3 +106,22 @@ describe("تبويبات المحرر مربوطة بمساحتها", () => {
     expect(wsRefOf(resolveWorkspace(P, undefined, [], titleOf))).toBeNull();
   });
 });
+
+import { agentCandidates, buildAgentPrompt } from "../src/workspaceModel";
+
+describe("«عدّل بالوكيل»", () => {
+  it("الطلب: المسار (+ نطاق الأسطر لو فيه) ثم طلب المستخدم", () => {
+    expect(buildAgentPrompt("src/a.ts", null, "  اصلح الخطأ ")).toBe("عدّل الملف: src/a.ts\n\nاصلح الخطأ");
+    expect(buildAgentPrompt("src/a.ts", { from: 3, to: 9 }, "x")).toBe("عدّل الملف: src/a.ts\nالأسطر: 3-9\n\nx");
+    expect(buildAgentPrompt("a.ts", { from: 4, to: 4 }, "x")).toBe("عدّل الملف: a.ts\nالسطر: 4\n\nx");
+  });
+  it("المرشّحات للمساحة المحلية: جلسات المشروع القابلة للعمل فقط", () => {
+    const merged = sess("m");
+    merged.workspace.state = "merged";
+    const busyOp = sess("o");
+    busyOp.workspaceOp = "merging";
+    const ok = [sess("a"), sess("d", { mode: "direct" }), sess("x", { dir: "C:/other" }), merged, busyOp];
+    expect(agentCandidates(P, ok).map((s) => s.id)).toEqual(["a", "d"]);
+    expect(agentCandidates(undefined, ok)).toEqual([]);
+  });
+});
