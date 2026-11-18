@@ -1526,3 +1526,4 @@ export function parsePlanOutput(text: string, defaultEngine: TaskEngine): PlanCh
   }
   return { ok: false, error: text.trim() ? "ما لقيت في الرد JSON صالحاً فيه tasks." : "المخطّط ما رجّع أي نص." };
 }
+export * from "./schedule.js";
