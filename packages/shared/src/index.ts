@@ -573,6 +573,8 @@ export type ServerEvent =
       /** الفحوص الشغّالة الحين (معرّفاتها) */
       running?: string[];
       peers: ReviewPeer[];
+      /** جلسات ثانية على نفس النسخة تعمل أو عندها أداة معلّقة: تمنع الدمج وPR */
+      blockers?: ReviewBlocker[];
       history: ReviewHistoryItem[];
       /** دمج معلّق بتعارضات */
       mergeState?: MergeProgress;
@@ -1532,6 +1534,13 @@ export function sharedFiles(list: readonly SessionFiles[]): Record<string, { ses
     }
   }
   return Object.fromEntries([...by].filter(([, v]) => v.length > 1));
+}
+
+/** جلسة ثانية على نفس النسخة تعمل أو ينتظر فيها أداة (إذن أو سؤال) */
+export interface ReviewBlocker {
+  sessionId: string;
+  title?: string;
+  status: "running" | "awaiting-approval" | "awaiting-answer";
 }
 
 /** جلسة ثانية نشطة في نفس المشروع وملفاتها (للمراجعة) */

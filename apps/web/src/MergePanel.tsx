@@ -64,6 +64,7 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   const lock = offline ?? (pending ? "جاري التنفيذ…" : props.busy ? "الجلسة تعمل الحين" : rv?.running?.length ? "الفحوص شغّالة" : null);
 
   const gate = useMemo(() => mergeGate({ decision: rv?.decision, diffHash: rv?.diffHash ?? null, checks: rv?.checks ?? [], runs: rv?.runs ?? [], running: rv?.running ?? [], plan: plan ?? null }), [rv, plan]);
+  const blockReasons = (rv?.blockers ?? []).map((b) => `جلسة ثانية على نفس النسخة ${b.status === "running" ? "تعمل" : "ينتظر فيها إذن أو جواب"}: ${b.title ?? b.sessionId.slice(0, 8)}`);
   const prGate = useMemo(() => mergeGate({ decision: rv?.decision, diffHash: rv?.diffHash ?? null, checks: rv?.checks ?? [], runs: rv?.runs ?? [], running: rv?.running ?? [] }), [rv]);
 
   const message = last ? (
@@ -170,7 +171,7 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   // ------------------------------------------------ اختيار الهدف و«دمج»
   const chosen = target ?? plan?.target ?? undefined;
   const gh = plan?.github;
-  const prBlock = offline ?? lock ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
+  const prBlock = offline ?? lock ?? blockReasons[0] ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
   return (
     <section className="rv-card rv-merge" aria-label="الدمج">
       <div className="rv-card-head">
@@ -250,7 +251,7 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
         <button
           type="button"
           className={`btn small primary merge ${pending === "start" ? "is-loading" : ""}`}
-          disabled={!!lock || !gate.ok || !plan?.targetHead || !rv?.diffHash}
+          disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
           onClick={() => plan?.target && plan.targetHead && rv?.diffHash && act("start", { type: "merge-start", sessionId: s.id, target: plan.target, targetHead: plan.targetHead, diffHash: rv.diffHash })}
         >
           <IconMerge size={14} />
@@ -263,7 +264,7 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
           </button>
         )}
       </div>
-      <Reasons reasons={gate.reasons} />
+      <Reasons reasons={[...blockReasons, ...gate.reasons]} />
       {after && (
         <div className="rv-cleanup">
           <label className="checkline">

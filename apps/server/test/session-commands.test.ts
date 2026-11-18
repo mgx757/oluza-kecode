@@ -240,6 +240,31 @@ describe("/clear (clear-session)", () => {
     expect(branches(repo)).toEqual(["main"]);
   }, 20_000);
 
+  it("دمج أو PR والنسخة مشتركة مع جلسة تعمل (أو عندها أداة معلّقة): مرفوض بذكر الجلسة، ويشتغل بعد ما تتوقف", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const old = await startIn(c, repo);
+    writeFileSync(path.join(old.cwd, "a.txt"), "hello\nchanged\n");
+    const fresh = await clearFrom(c, old.id);
+    // الجلسة الثانية على نفس النسخة تشتغل (المحرّك الوهمي ما يخلّص الدور)
+    c.send({ type: "prompt", sessionId: fresh.id, text: "اشتغل" });
+    await waitFor(() => c.of("session").filter((e) => e.session.id === fresh.id).at(-1)?.session.status === "running", "الثانية تعمل");
+
+    const g = await gatedMerge(c, old.id);
+    const rv = await c.ask({ type: "review-get", sessionId: old.id }, "review");
+    expect(rv.blockers).toEqual([expect.objectContaining({ sessionId: fresh.id, status: "running" })]);
+    const refused = await g.result();
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("جلسة ثانية تشتغل على نفس النسخة") });
+    const pr = await c.ask({ type: "review-pr", sessionId: old.id, base: "main", diffHash: g.diffHash }, "pr-result");
+    expect(pr).toMatchObject({ ok: false, message: expect.stringContaining("جلسة ثانية") });
+    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).not.toContain("changed");
+
+    c.send({ type: "delete-session", sessionId: fresh.id });
+    await waitFor(() => c.of("session-deleted").length === 1, "حذف الثانية");
+    expect(await g.result()).toMatchObject({ ok: true });
+    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
+  }, 20_000);
+
   it("/clear أثناء دمج النسخة: الخادم يرفضه، وما تنشأ جلسة على نسخة بتنحذف", async () => {
     const { h } = await boot();
     const c = await connect(h);

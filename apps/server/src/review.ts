@@ -21,6 +21,7 @@ import {
   type ReviewDecision,
   type ReviewDecisionKind,
   type ReviewHistoryItem,
+  type ReviewBlocker,
   type ReviewPeer,
   type ServerEvent,
 } from "@kecode/shared";
@@ -329,6 +330,7 @@ export class ReviewService {
       runs: own?.runs ?? [],
       ...(run?.scope === "session" ? { running: run.ids } : {}),
       peers: await this.peers(s),
+      ...(this.blockers(s).length ? { blockers: this.blockers(s) } : {}),
       history: historyItems(s.history()),
       ...(mergeState ? { mergeState } : {}),
       ...(fresh?.merged ? { merged: fresh.merged } : {}),
@@ -373,6 +375,28 @@ export class ReviewService {
     if (s.busy) throw new ReviewError("الجلسة تعمل الحين؛ انتظرها تخلص أو أوقفها.");
     const no = s.workspaceOpRefusal;
     if (no) throw new ReviewError(no);
+    this.assertQuiet(s);
+  }
+
+  /** جلسات ثانية على نفس النسخة (بعد /clear) تعمل أو عندها أداة معلّقة */
+  blockers(s: Session): ReviewBlocker[] {
+    const wt = s.info().workspace.worktreePath;
+    if (!wt) return [];
+    const out: ReviewBlocker[] = [];
+    for (const o of this.deps.sessions()) {
+      if (o === s || o.id === s.id || !o.busy || o.info().workspace.worktreePath !== wt) continue;
+      const title = this.deps.titleOf?.(o);
+      out.push({ sessionId: o.id, ...(title ? { title } : {}), status: o.info().status as ReviewBlocker["status"] });
+    }
+    return out;
+  }
+
+  /** يرفض لو جلسة ثانية على نفس النسخة تعمل؛ يُستدعى عند البوابة وبعدها مباشرة قبل الـ commit */
+  private assertQuiet(s: Session) {
+    const b = this.blockers(s);
+    if (!b.length) return;
+    const what = (x: ReviewBlocker) => `${x.title ? `«${x.title}»` : x.sessionId.slice(0, 8)} (${x.status === "running" ? "تعمل" : x.status === "awaiting-approval" ? "ينتظر فيها إذن أداة" : "ينتظر فيها جواب"})`;
+    throw new ReviewError(`جلسة ثانية تشتغل على نفس النسخة: ${b.map(what).join("، ")}. أوقفها أو انتظرها تخلص ثم ادمج.`);
   }
 
   private pendingMerge(s: Session): StoredMerge {
@@ -421,7 +445,11 @@ export class ReviewService {
     if (!gate.ok) throw new ReviewError(gate.reasons.join(" "));
     const title = s.task?.title;
     const target = plan.target!;
-    const r = await asReview(s.withWorkspaceOp("merging", () => startMerge(ws, { target, targetHead: input.targetHead as string, sessionMessage: title ?? `Kecode: ${ws.branch}`, ...(title ? { title } : {}) })));
+    const r = await asReview(s.withWorkspaceOp("merging", () => {
+      // إعادة فحص قبل الـ commit مباشرة: جلسة ثانية ممكن تكون بدأت بعد البوابة
+      this.assertQuiet(s);
+      return startMerge(ws, { target, targetHead: input.targetHead as string, sessionMessage: title ?? `Kecode: ${ws.branch}`, ...(title ? { title } : {}) });
+    }));
     const base = { project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target, where: r.where };
     if (r.kind === "merged") {
       updateSession(dir, s.id, (x) => (x.merged = { target, commit: r.commit, where: r.where, at: Date.now() }));
@@ -505,7 +533,10 @@ export class ReviewService {
     const base = input.base;
     const act = { project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), base };
     try {
-      const r = await s.withWorkspaceOp("pr", () => openPullRequest(ws, { base, ...text }, this.deps.ghRunner ?? runGh));
+      const r = await s.withWorkspaceOp("pr", () => {
+        this.assertQuiet(s);
+        return openPullRequest(ws, { base, ...text }, this.deps.ghRunner ?? runGh);
+      });
       if (r.ok && r.url) {
         const url = r.url;
         updateSession(dir, s.id, (x) => (x.pr = { url, base, at: Date.now() }));
