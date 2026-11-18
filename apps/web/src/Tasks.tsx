@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   APPROVAL_MODE_LABEL,
+  SCHEDULE_RESULT_LABEL,
   TASK_CONCURRENCY,
   TASK_ENGINES,
   TASK_MAX_DEPS,
@@ -22,6 +23,7 @@ import { Modal } from "./Modal";
 import { PlanDialog } from "./PlanDialog";
 import { hashFor } from "./nav";
 import { PageHead } from "./PageParts";
+import { SCHEDULE_TIME_ZONES, initialScheduleForm, lastRunText, lastRunTone, nextRunText, scheduleProblem, type ScheduleForm } from "./scheduleModel";
 import { groupProjects, projectKey } from "./sidebarModel";
 import {
   EMPTY_FILTER,
@@ -42,7 +44,7 @@ import {
   type StatusFilter,
   type TaskFilter,
 } from "./tasksModel";
-import type { PlanEvent, TasksState } from "./useServer";
+import type { PlanEvent, ScheduleState, TasksState } from "./useServer";
 
 type Send = (c: ClientCommand) => boolean;
 type Cmd = (c: ClientCommand) => void;
@@ -257,18 +259,76 @@ function RunPreviewDialog(props: { scope: string; tasks: Task[]; ids: string[]; 
   );
 }
 
-/** «الجدولة»: لسا ما انبنت */
-function ScheduleDialog(props: { onClose: () => void }) {
+/** «الجدولة»: جدول يومي واحد للمشروع؛ وقت الموعد يشغّل المهام «الجديدة» في القائمة وقتها (مو لقطة الإعداد) */
+function ScheduleDialog(props: { path: string; lists: TaskList[]; state: ScheduleState | undefined; connected: boolean; cmd: Cmd; onClose: () => void }) {
+  const cur = props.state?.schedule ?? null;
+  const [form, setForm] = useState<ScheduleForm>(() => initialScheduleForm(cur, props.lists[0]?.id ?? "default"));
+  const problem = scheduleProblem(form, props.lists.map((l) => l.id));
+  const zones = SCHEDULE_TIME_ZONES.includes(form.timeZone) ? SCHEDULE_TIME_ZONES : [form.timeZone, ...SCHEDULE_TIME_ZONES];
+  const save = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (problem) return;
+    props.cmd({ type: "schedule-save", path: props.path, schedule: form });
+  };
   return (
     <Modal title="الجدولة" onClose={props.onClose} className="task-dialog">
-      <div className="task-preview">
-        <p>قريباً: تشغيل قائمة في وقت محدد أو بشكل متكرر.</p>
+      <form className="task-form" onSubmit={save}>
+        <p className="muted small-text">
+          يشتغل مرة باليوم في الوقت المحدد، وبس والخادم شغّال: لو انطفى الخادم وقت الموعد يظهر «فات» عند التشغيل التالي ولا تُشغَّل المهام تلقائياً. وقت الموعد تشتغل المهام «الجديدة» في القائمة وقتها، وتحترم السقف والاعتماديات.
+        </p>
+        <label className="field">
+          <span>القائمة</span>
+          <select value={form.listId} onChange={(e) => setForm({ ...form, listId: e.target.value })}>
+            {props.lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="task-form-row">
+          <label className="field">
+            <span>الوقت</span>
+            <input type="time" value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} required />
+          </label>
+          <label className="field">
+            <span>المنطقة الزمنية</span>
+            <input list="schedule-zones" value={form.timeZone} onChange={(e) => setForm({ ...form, timeZone: e.target.value })} dir="ltr" />
+            <datalist id="schedule-zones">
+              {zones.map((z) => (
+                <option key={z} value={z} />
+              ))}
+            </datalist>
+          </label>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
+          <span>مفعّل</span>
+        </label>
+        {cur && (
+          <dl className="schedule-status">
+            <dt>الموعد الجاي</dt>
+            <dd>{nextRunText(cur)}</dd>
+            <dt>آخر تشغيل مجدول</dt>
+            <dd>
+              {cur.lastRun && <span className={`badge tone-${lastRunTone(cur.lastRun.result)}`}>{SCHEDULE_RESULT_LABEL[cur.lastRun.result]}</span>} {lastRunText(cur.lastRun, cur.timeZone)}
+            </dd>
+          </dl>
+        )}
+        {(problem || props.state?.error) && (
+          <p className="notice-bar" role="alert">
+            {problem ?? props.state?.error}
+          </p>
+        )}
         <div className="modal-actions">
           <button type="button" className="btn small push" onClick={props.onClose}>
-            تمام
+            إغلاق
+          </button>
+          <button type="submit" className="btn primary small" disabled={!props.connected || !!problem}>
+            حفظ
           </button>
         </div>
-      </div>
+      </form>
     </Modal>
   );
 }
@@ -471,7 +531,7 @@ function TaskDetails(props: { task: Task; tasks: Task[]; lists: TaskList[]; path
 }
 
 /** صفحة المهام: جدول مهام المشروع مع فلترة، ولوحة تفاصيل، وتشغيل بمعاينة */
-export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
+export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; schedules?: Record<string, ScheduleState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
   const chatsKey = props.chatsDir ? projectKey(props.chatsDir) : null;
   const projects = useMemo(() => {
     const fromSessions = groupProjects(props.sessions).filter((p) => p.key !== chatsKey);
@@ -493,7 +553,10 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
   const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
-    if (connected && curDir) send({ type: "tasks-get", path: curDir });
+    if (connected && curDir) {
+      send({ type: "tasks-get", path: curDir });
+      send({ type: "schedule-get", path: curDir });
+    }
   }, [curDir, connected, send]);
   // مشروع ثاني: فلتر القائمة والاختيار ما ينطبقون
   useEffect(() => {
@@ -502,6 +565,8 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
   }, [curDir]);
 
   const state = curDir ? props.tasks[projectKey(curDir)] : undefined;
+  const scheduleState = curDir ? props.schedules?.[projectKey(curDir)] : undefined;
+  const sched = scheduleState?.schedule ?? null;
   const tasks = useMemo(() => state?.tasks ?? [], [state]);
   const alive = useMemo(() => new Set(props.sessions.map((s) => s.id)), [props.sessions]);
   const counts = useMemo(() => statusCounts(tasks), [tasks]);
@@ -630,8 +695,8 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
           <button type="button" className="btn small primary" disabled={!connected || !ready.length} title={ready.length ? `معاينة ${ready.length} مهمة جديدة في ${scope} قبل التشغيل` : `ما فيه مهام جديدة في ${scope}`} onClick={() => setPreview(ready.map((t) => t.id))}>
             تشغيل القائمة{ready.length ? ` (${ready.length})` : ""}
           </button>
-          <button type="button" className="btn small" onClick={() => setSchedule(true)}>
-            الجدولة
+          <button type="button" className="btn small" disabled={!connected || !state} title={sched ? `الموعد الجاي: ${nextRunText(sched)}` : "تشغيل قائمة تلقائياً كل يوم في وقت محدد"} onClick={() => setSchedule(true)}>
+            الجدولة{sched?.enabled ? " ●" : ""}
           </button>
           <label className="field compact" title="أقصى عدد مهام تشتغل بنفس الوقت (لكل الخادم)؛ الزائد ينتظر في الطابور">
             <span>
@@ -647,6 +712,19 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
           </label>
         </span>
       </div>
+
+      {sched && (
+        <p className="tasks-schedule-line muted small-text" role="status">
+          الجدولة: {sched.enabled ? `الموعد الجاي ${nextRunText(sched)}` : "معطّلة"}
+          {sched.lastRun && (
+            <>
+              {" · آخر تشغيل مجدول "}
+              <span className={`badge tone-${lastRunTone(sched.lastRun.result)}`}>{SCHEDULE_RESULT_LABEL[sched.lastRun.result]}</span>
+              {sched.lastRun.reason ? ` ${sched.lastRun.reason}` : ""}
+            </>
+          )}
+        </p>
+      )}
 
       {state?.error && (
         <p className="notice-bar" role="alert">
@@ -805,7 +883,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
           }}
         />
       )}
-      {schedule && <ScheduleDialog onClose={() => setSchedule(false)} />}
+      {schedule && state && <ScheduleDialog path={path} lists={state.lists} state={scheduleState} connected={connected} cmd={cmd} onClose={() => setSchedule(false)} />}
       {planning && state && <PlanDialog path={path} lists={state.lists} listId={curList?.id ?? state.lists[0]?.id ?? "default"} plans={props.plans ?? {}} connected={connected} send={cmd} onClose={() => setPlanning(false)} />}
     </div>
   );

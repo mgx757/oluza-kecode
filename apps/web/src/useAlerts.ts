@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
+import { attentionNotice } from "./scheduleModel";
 import { isBusy } from "./sessionUi";
-import type { FeedItem } from "./useServer";
+import type { FeedItem, TaskAttention } from "./useServer";
 
 export const BASE_TITLE = "Kecode";
 
@@ -44,6 +45,8 @@ export function useAlerts(opts: {
   settings: AlertSettings;
   titleOf: (s: SessionInfo) => string;
   onOpenSession: (id: string) => void;
+  /** مهمة مجدولة وقفت على موافقة (من الخادم) */
+  attention?: TaskAttention | null;
 }) {
   const { sessions, feeds, lost, settings } = opts;
   const gate = useRef(createSoundGate());
@@ -88,6 +91,18 @@ export function useAlerts(opts: {
       showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? `${many} طلبات تنتظرك` : requestLabel(item), `kecode-${sessionId}`, () => onOpenSession(sessionId));
     }
   }, [feeds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // مهمة مجدولة وقفت على موافقة: نفس الصوت والإشعار؛ نفس وسم إشعار الجلسة فما يتكرر مع إشعار بطاقتها
+  const attentionN = opts.attention?.n;
+  useEffect(() => {
+    const a = latest.current.attention;
+    if (!a) return;
+    sound("request");
+    const { settings: s, onOpenSession } = latest.current;
+    if (!s.notify || document.visibilityState === "visible") return;
+    const n = attentionNotice(a);
+    showNotification(n.title, n.body, `kecode-${a.sessionId}`, () => onOpenSession(a.sessionId));
+  }, [attentionN]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // دور خلص: الجلسة كانت تعمل أو تنتظر، وصارت جاهزة أو خطأ
   useEffect(() => {

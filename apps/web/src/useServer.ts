@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { fsStore } from "./fsStore";
 import { projectKey } from "./sidebarModel";
@@ -206,6 +206,8 @@ export function reducer(state: State, action: Action): State {
     case "folder-info":
     case "brain":
     case "tasks":
+    case "schedule":
+    case "task-attention":
     case "plan":
     case "projects":
     case "github-status":
@@ -247,6 +249,10 @@ export function useServer() {
   const [brain, setBrain] = useState<BrainState | null>(null);
   /** آخر مهام لكل مشروع (بمفتاح مسار المشروع)؛ error = سبب رفض آخر أمر مهام */
   const [tasks, setTasks] = useState<Record<string, TasksState>>({});
+  /** جدول كل مشروع (بمفتاح المشروع)؛ null = ما فيه جدول */
+  const [schedules, setSchedules] = useState<Record<string, ScheduleState>>({});
+  /** آخر مهمة مجدولة وقفت على موافقة (n يزيد مع كل حدث عشان التنبيه ينفّذ مرة لكل حدث) */
+  const [attention, setAttention] = useState<TaskAttention | null>(null);
   /** آخر حالة لكل طلب «إنشاء خطة» (بمعرّف الخطة) */
   const [plans, setPlans] = useState<Record<string, PlanEvent>>({});
   /** سجل المشاريع (يتحدّث حياً من الخادم) */
@@ -360,6 +366,8 @@ export function useServer() {
           return setProjectsError(event.error ?? null);
         }
         if (event.type === "tasks") return setTasks((t) => ({ ...t, [projectKey(event.path)]: { lists: event.lists, tasks: event.tasks, concurrency: event.concurrency, active: event.active, queued: event.queued, error: event.error, at: Date.now() } }));
+        if (event.type === "schedule") return setSchedules((m) => ({ ...m, [projectKey(event.path)]: { schedule: event.schedule, error: event.error, at: Date.now() } }));
+        if (event.type === "task-attention") return setAttention((a) => ({ path: event.path, taskId: event.taskId, title: event.title, sessionId: event.sessionId, n: (a?.n ?? 0) + 1 }));
         if (event.type === "plan") return setPlans((p) => ({ ...p, [event.planId]: event }));
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
@@ -475,6 +483,8 @@ export function useServer() {
     folderInfo,
     brain,
     tasks,
+    schedules,
+    attention,
     plans,
     projects,
     projectsError,
@@ -509,6 +519,22 @@ export function useServer() {
 export type PlanEvent = Extract<ServerEvent, { type: "plan" }>;
 
 /** مهام مشروع من الخادم */
+export interface ScheduleState {
+  schedule: ProjectSchedule | null;
+  /** سبب رفض آخر حفظ */
+  error?: string;
+  at: number;
+}
+
+/** مهمة مجدولة وقفت تنتظر موافقة */
+export interface TaskAttention {
+  path: string;
+  taskId: string;
+  title: string;
+  sessionId: string;
+  n: number;
+}
+
 export interface TasksState {
   lists: TaskList[];
   tasks: Task[];
