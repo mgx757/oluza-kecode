@@ -13,6 +13,7 @@ import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapte
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, getLogger, scope } from "./log.js";
+import { BrainError, previewApplied, readDocs, saveDocs } from "./brain.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
@@ -364,6 +365,23 @@ export async function startServer({
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
       return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
+    }
+
+    if (cmd.type === "brain-get" || cmd.type === "brain-save") {
+      const dir = typeof cmd.path === "string" && cmd.path ? path.resolve(cmd.path) : undefined;
+      let error: string | undefined;
+      if (cmd.type === "brain-save") {
+        try {
+          if (cmd.scope !== "global" && cmd.scope !== "project") throw new BrainError("نوع المخزن غير معروف.");
+          if (cmd.scope === "project" && !dir) throw new BrainError("مسار المشروع مطلوب.");
+          saveDocs(cmd.scope, cmd.docs, cmd.scope === "project" ? dir : undefined);
+        } catch (err) {
+          // الحدود والشكل يرجعون للمستخدم بسببهم؛ غيره خطأ حقيقي
+          if (!(err instanceof BrainError)) throw err;
+          error = err.message;
+        }
+      }
+      return reply({ type: "brain", ...(dir ? { path: dir } : {}), global: readDocs("global"), project: dir ? readDocs("project", dir) : [], applied: dir ? previewApplied(dir) : [], ...(error ? { error } : {}) });
     }
 
     if (cmd.type === "set-project-config") {

@@ -458,6 +458,8 @@ export type ServerEvent =
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
+  /** عقل المشروع (للطالب فقط): القواعد العامة، ووثائق المشروع لو طُلب path، والمطبّق بترتيب الحقن؛ error لرفض الحفظ */
+  | { type: "brain"; path?: string; global: BrainDoc[]; project: BrainDoc[]; applied: BrainApplied[]; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -503,6 +505,10 @@ export type ClientCommand =
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
+  /** يطلب عقل المشروع (path بدونه = العامة فقط)؛ الرد brain */
+  | { type: "brain-get"; path?: string }
+  /** يحفظ قائمة الوثائق كاملة (تستبدل القديمة) للعامة أو للمشروع (path مطلوب)؛ الرد brain */
+  | { type: "brain-save"; scope: BrainScope; path?: string; docs: BrainDoc[] }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
