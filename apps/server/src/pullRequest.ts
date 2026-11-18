@@ -1,8 +1,9 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import type { WorkspaceInfo } from "@kecode/shared";
+import { PR_MAX_BODY, PR_MAX_TITLE, type WorkspaceInfo } from "@kecode/shared";
 import { killTree } from "./engines/check.js";
-import { assertBranchName, assertSafePath, assertSessionBranch, git, gitText } from "./git.js";
+import { assertBranchName, assertSafePath, assertSessionBranch, git } from "./git.js";
+import { scrub } from "./github.js";
 import { WorkspaceError } from "./workspace.js";
 
 /**
@@ -60,15 +61,46 @@ const lastLines = (s: string, n = 3) => s.trim().split(/\r?\n/).filter(Boolean).
 /** أول رابط https في المخرجات (gh يطبع رابط الـ PR) */
 export const findUrl = (s: string) => /https:\/\/[^\s]+/.exec(s)?.[0];
 
+/** رفض صلاحيات من git push أو gh (403، Permission denied، Resource not accessible…) */
+export const isPermissionError = (s: string) => /permission to \S+ denied|returned error: 403|\b403\b|resource not accessible|does not have the correct permissions|must have (push|write|admin) access|must be a collaborator|permission denied \(publickey\)|not authorized|forbidden/i.test(s);
+
+const permissionMessage = (what: string, detail: string) =>
+  `${what}: الحساب المسجّل في gh/git ما عنده صلاحية كافية على المستودع (تحتاج صلاحية كتابة). تأكد من صلاحيتك، أو سجّل بحساب ثاني بـ gh auth login، أو افتح الـ PR من fork. التفاصيل: ${clip(scrub(lastLines(detail)))}`;
+
+export interface PrOptions {
+  /** الفرع اللي ينفتح عليه الـ PR */
+  base: string;
+  title: string;
+  body: string;
+}
+
+/** «Pull request» بفرع البداية ونص ثابت (زر الجلسة القديم) */
 export async function createPullRequest(ws: WorkspaceInfo, title: string, runGhCmd: GhRunner = runGh): Promise<{ ok: boolean; message: string; url?: string }> {
+  if (!ws.baseBranch && ws.mode === "worktree" && ws.state === "active") throw new WorkspaceError("المجلد الأصلي كان على HEAD منفصل (بدون فرع) لما بدأت الجلسة، فما في فرع نفتح PR عليه.");
+  return openPullRequest(ws, { base: ws.baseBranch ?? "", title, body: "أُنشئ من Kecode." }, runGhCmd);
+}
+
+/**
+ * «رفع الفرع وفتح PR»: commit في النسخة، ثم push لفرع الجلسة، ثم gh pr create على base.
+ * العنوان والنص يدخلان بصيغة --title=… و--body=… (وسيط واحد لكل خيار)، فما ينقرأ أي نص يبدأ بشرطة كخيار.
+ */
+export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhCmd: GhRunner = runGh): Promise<{ ok: boolean; message: string; url?: string }> {
   if (ws.mode !== "worktree" || ws.state !== "active" || !ws.worktreePath || !ws.branch) throw new WorkspaceError("الـ pull request متوفر لجلسات النسخة المستقلة (worktree) الشغّالة فقط.");
-  const t = title.replace(/\r?\n/g, " ").trim();
+  const t = opts.title.replace(/[\r\n]+/g, " ").trim();
   if (!t) throw new WorkspaceError("اكتب عنواناً للـ pull request.");
-  if (t.length > 250 || t.includes("\0")) throw new WorkspaceError("عنوان الـ pull request غير صالح.");
-  if (!ws.baseBranch) throw new WorkspaceError("المجلد الأصلي كان على HEAD منفصل (بدون فرع) لما بدأت الجلسة، فما في فرع نفتح PR عليه.");
+  if (t.length > PR_MAX_TITLE || t.includes("\0")) throw new WorkspaceError("عنوان الـ pull request غير صالح.");
+  const body = opts.body.replace(/\0/g, "");
+  if (body.length > PR_MAX_BODY) throw new WorkspaceError("نص الـ pull request طويل.");
+  if (!opts.base) throw new WorkspaceError("اختر الفرع اللي ينفتح عليه الـ PR.");
   const cwd = assertSafePath(ws.worktreePath);
   const branch = assertSessionBranch(ws.branch);
-  const base = assertBranchName(ws.baseBranch);
+  let base: string;
+  try {
+    base = assertBranchName(opts.base);
+  } catch {
+    throw new WorkspaceError("اسم الفرع الهدف غير صالح.");
+  }
+  if (base === branch) throw new WorkspaceError("الفرع الهدف هو فرع الجلسة نفسه.");
   if (!existsSync(cwd)) throw new WorkspaceError("نسخة الجلسة مفقودة (انحذفت من برا).");
 
   // gh أولاً: ما ندفع شي لو ما نقدر نكمّل بعده
@@ -87,13 +119,17 @@ export async function createPullRequest(ws: WorkspaceInfo, title: string, runGhC
   if (staged.code === 1) await git(["commit", "-q", "-m", t], { cwd, timeoutMs: LONG_MS });
   else if (staged.code !== 0) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");
 
-  const ahead = Number(await gitText(["rev-list", "--count", `refs/heads/${base}..refs/heads/${branch}`], { cwd, timeoutMs: 60_000 }));
-  if (!ahead) return { ok: false, message: "ما فيه تغييرات للـ pull request: النسخة مطابقة للفرع الأصلي." };
+  const baseRef = (await git(["rev-parse", "-q", "--verify", `refs/heads/${base}`], { cwd, allowFail: true, timeoutMs: 10_000 })).code === 0 ? `refs/heads/${base}` : `refs/remotes/origin/${base}`;
+  const ahead = Number((await git(["rev-list", "--count", `${baseRef}..refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: 60_000 })).stdout.toString("utf8").trim() || "1");
+  if (!ahead) return { ok: false, message: `ما فيه تغييرات للـ pull request: ${base} فيه كل تغييرات الجلسة.` };
 
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
-  if (push.code !== 0) throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى origin: ${clip(lastLines(push.stderr))}`);
+  if (push.code !== 0) {
+    if (isPermissionError(push.stderr)) throw new WorkspaceError(permissionMessage(`تعذّر دفع الفرع ${branch}`, push.stderr));
+    throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى origin: ${clip(scrub(lastLines(push.stderr)))}`);
+  }
 
-  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, "--title", t, "--body", "أُنشئ من Kecode."], cwd);
+  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, `--title=${t}`, `--body=${body}`], cwd);
   if (pr.kind === "timeout") throw new WorkspaceError(`انتهت مهلة gh. الفرع ${branch} اندفع، تقدر تفتح الـ PR بنفسك.`);
   if (pr.kind !== "done") throw new WorkspaceError(`تعذّر تشغيل gh: ${pr.message ?? "خطأ غير معروف"}`);
   const out = `${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;
@@ -101,7 +137,8 @@ export async function createPullRequest(ws: WorkspaceInfo, title: string, runGhC
   if (pr.code !== 0) {
     // فيه PR مفتوح للفرع نفسه: gh يرجع رابطه في الخطأ، فنعرضه
     if (/already exists/i.test(out) && url) return { ok: true, url, message: `الفرع ${branch} اندفع، وفيه pull request مفتوح له من قبل.` };
-    throw new WorkspaceError(`اندفع الفرع ${branch} لكن تعذّر إنشاء الـ pull request: ${clip(lastLines(pr.stderr ?? ""))}`);
+    if (isPermissionError(pr.stderr ?? "")) throw new WorkspaceError(permissionMessage(`اندفع الفرع ${branch} لكن تعذّر إنشاء الـ pull request`, pr.stderr ?? ""));
+    throw new WorkspaceError(`اندفع الفرع ${branch} لكن تعذّر إنشاء الـ pull request: ${clip(scrub(lastLines(pr.stderr ?? "")))}`);
   }
   return { ok: true, url, message: `اندفع الفرع ${branch} وانفتح pull request على ${base}.` };
 }
