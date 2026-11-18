@@ -18,6 +18,7 @@ import { Projects } from "./Projects";
 import { GithubImport } from "./GithubImport";
 import { pendingOf } from "./projectsModel";
 import { Shell } from "./Shell";
+import { DockNav } from "../lab/DockNav";
 import { QuickSearch } from "./QuickSearch";
 import { ComingSoon, COMING_SOON } from "./PageParts";
 import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
@@ -43,7 +44,7 @@ import { DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoD
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent";
 
-export function App() {
+export function App({ layout = "sidebar" }: { layout?: "sidebar" | "dock" } = {}) {
   const server = useServer();
   const [route, navigate] = useRoute();
   const [quickOpen, setQuickOpen] = useState(false);
@@ -460,6 +461,8 @@ export function App() {
       >
         {page}
       </Shell>
+
+      {layout === "dock" && <DockNav route={route} onNavigate={navigate} waiting={waiting} />}
 
       {quickOpen && <QuickSearch items={searchItems(list, titleOf, chatsKey)} onPick={pickSearch} onClose={() => setQuickOpen(false)} />}
 
