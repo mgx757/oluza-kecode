@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
+import { saveDocs } from "../src/brain.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
@@ -79,5 +80,16 @@ describe("التكلفة", () => {
     adapter.host.onTurnDone({ usage: { costUsd: 0.5 }, isError: false });
     adapter.host.onTurnDone({ usage: { costUsd: 0.8 }, isError: false });
     expect(ofType("turn-done")[1].turnCostUsd).toBeCloseTo(0.3);
+  });
+});
+
+describe("عقل المشروع في الجلسة", () => {
+  it("الجلسة الجديدة تمرّر للمحرّك العامة ثم وثائق المشروع، وبدون وثائق ما تمرّر شي", () => {
+    const dir = process.cwd();
+    expect(setup().adapter.options.brain).toBeUndefined();
+    saveDocs("project", [{ id: "p", title: "PDoc", content: "project text", updatedAt: 0 }], dir);
+    saveDocs("global", [{ id: "g", title: "GDoc", content: "global text", updatedAt: 0 }]);
+    const brain = setup().adapter.options.brain!;
+    expect(brain.indexOf("[Global rule] GDoc")).toBeLessThan(brain.indexOf("[Project doc] PDoc"));
   });
 });

@@ -81,6 +81,22 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
   });
 });
 
+describe("ClaudeAdapter: عقل المشروع", () => {
+  it("brain يُضاف قبل CLAUDE.md في append، وبدون CLAUDE.md يبقى وحده", () => {
+    const run = (cwd: string) => {
+      sdk.options.length = 0;
+      const a = new ClaudeAdapter();
+      a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), brain: "BRAIN-TEXT" }, host);
+      a.send("مرحبا", []);
+      a.close();
+      return (sdk.options[0].systemPrompt as { append: string }).append;
+    };
+    const both = run(hostileRepo());
+    expect(both.indexOf("BRAIN-TEXT")).toBeLessThan(both.indexOf("اكتب الردود بالعربي."));
+    expect(run(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")))).toBe("BRAIN-TEXT");
+  });
+});
+
 describe("loadProjectInstructions", () => {
   it("يقرأ .claude/CLAUDE.md ويتبع الاستيراد المتداخل", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));

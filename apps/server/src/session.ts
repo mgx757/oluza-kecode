@@ -29,6 +29,7 @@ import {
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
+import { buildBrainPrompt } from "./brain.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
@@ -218,7 +219,9 @@ export class Session {
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
-    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}) }, this.host);
+    // عقل المشروع: بصمته من المجلد الأصلي للمشروع (مو مجلد النسخة المؤقت)
+    const brain = buildBrainPrompt(this.workspace.originalDir ?? cwd);
+    this.adapter.start({ cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, ...(this.model ? { model: this.model } : {}), ...(brain ? { brain } : {}) }, this.host);
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */

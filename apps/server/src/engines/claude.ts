@@ -302,7 +302,8 @@ export class ClaudeAdapter implements EngineAdapter {
     this.resuming = !!resume;
     this.modelPending = false;
     this.lastModelUsage = {};
-    const instructions = loadProjectInstructions(this.options.cwd);
+    // عقل المشروع أولاً (عامة ثم المشروع)، بعده CLAUDE.md حق المستودع
+    const instructions = [this.options.brain, loadProjectInstructions(this.options.cwd)].filter(Boolean).join("\n\n") || null;
     this.q = query({
       prompt: this.prompts,
       options: {

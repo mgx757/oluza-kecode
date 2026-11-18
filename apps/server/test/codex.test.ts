@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@kecode/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
+import { saveDocs } from "../src/brain.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 
@@ -116,6 +117,17 @@ describe("CodexAdapter: دور كامل", () => {
     } finally {
       delete process.env.OPENAI_API_KEY;
     }
+  });
+
+  it("عقل المشروع يروح في developerInstructions عند thread/start", async () => {
+    saveDocs("global", [{ id: "g", title: "GDoc", content: "global text", updatedAt: 0 }]);
+    const t = setup();
+    await t.session.send("scenario:text مرحبا");
+    await t.idleAfterTurn();
+    const [start] = t.requests("thread/start");
+    expect(start.params).toMatchObject({ approvalPolicy: "untrusted", sandbox: "workspace-write" });
+    expect((start.params as { developerInstructions: string }).developerInstructions).toContain("[Global rule] GDoc");
+    saveDocs("global", []);
   });
 
   it("حدث وطلب غير معروفين وسطر مو JSON: تتجاهل بدون ما تطيح، والطلب يُرد عليه بخطأ", async () => {

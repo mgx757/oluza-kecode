@@ -357,7 +357,7 @@ export class CodexAdapter implements EngineAdapter {
           this.host.onResumeFailed(reason);
         }
       }
-      res ??= await rpc.request<ThreadStartResponse>("thread/start", policy satisfies ThreadStartParams);
+      res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy, ...(this.options.brain ? { developerInstructions: this.options.brain } : {}) } satisfies ThreadStartParams);
       if (gen !== this.generation) return;
       const sandbox = res.sandbox.type;
       if (res.approvalPolicy !== "untrusted" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
