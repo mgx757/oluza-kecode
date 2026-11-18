@@ -20,6 +20,7 @@ export function workspaceOpLabel(s: SessionInfo): string | null {
   if (s.workspaceOp === "merging") return "جاري الدمج…";
   if (s.workspaceOp === "deleting") return "جاري حذف الجلسة…";
   if (s.workspaceOp === "pr") return "جاري إنشاء PR…";
+  if (s.workspaceOp === "cleaning") return "جاري حذف النسخة والفرع…";
   return null;
 }
 

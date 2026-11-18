@@ -189,6 +189,30 @@ async function removeWorktree(top: string, worktreePath: string, holder: string)
   if (r.code !== 0 && !/is not a working tree/i.test(r.stderr)) throw new GitError(`تعذّر إلغاء تسجيل النسخة: ${r.stderr.trim()}`, r.code, r.stderr);
 }
 
+/**
+ * هل نقدر نحذف النسخة وفرعها بعد دمج أو PR بدون ما يضيع شغل؟ null = نقدر، وإلا السبب.
+ * بعد دمج: فرع الجلسة كله لازم يكون داخل الهدف. بعد PR: فرع الجلسة لازم يكون مدفوعاً (origin/<الفرع>) بنفس الـ commit.
+ * وفي الحالتين النسخة بدون ملفات ما انحفظت.
+ */
+export async function cleanupProblem(ws: WorkspaceInfo, after: { merged: string } | { pushed: true }): Promise<string | null> {
+  const { worktreePath, branch, originalDir } = checked(ws);
+  const top = await originalTop(originalDir);
+  const ref = `refs/heads/${branch}`;
+  const tip = await git(["rev-parse", "-q", "--verify", ref], { cwd: top, allowFail: true, timeoutMs: 10_000 });
+  if (tip.code !== 0) return null;
+  if (existsSync(worktreePath)) {
+    const st = await git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=none"], { cwd: worktreePath, timeoutMs: 60_000 });
+    if (st.stdout.length) return "في النسخة ملفات ما انحفظت بعد الدمج أو الـ PR (تغيّرت بعده)؛ راجعها وادمجها أو افتح PR جديد قبل الحذف.";
+  }
+  if ("merged" in after) {
+    const target = assertBranchName(after.merged);
+    const inside = await git(["merge-base", "--is-ancestor", ref, `refs/heads/${target}`], { cwd: top, allowFail: true, timeoutMs: 30_000 });
+    return inside.code === 0 ? null : `فرع الجلسة فيه commits ما اندمجت في ${target} (شغل جاء بعد الدمج)؛ ادمجه من جديد قبل الحذف.`;
+  }
+  const remote = await git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${branch}`], { cwd: top, allowFail: true, timeoutMs: 10_000 });
+  return remote.code === 0 && remote.stdout.toString("utf8").trim() === tip.stdout.toString("utf8").trim() ? null : "فرع الجلسة فيه commits ما اندفعت إلى origin؛ افتح PR من جديد قبل الحذف.";
+}
+
 /** «حذف النسخة»: يحذف المجلد ثم الفرع (update-ref -d بالمعرّف المتوقع: ما يحذف لو تغيّر الفرع في نفس اللحظة) */
 export async function discardWorktree(ws: WorkspaceInfo): Promise<void> {
   const { worktreePath, holder, branch, originalDir } = checked(ws);

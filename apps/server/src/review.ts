@@ -38,7 +38,7 @@ import { abortMerge, completeMerge, conflictedFiles, isTempMergeDir, MergeError,
 import { webUrl } from "./projectGit.js";
 import { openPullRequest, runGh, type GhRunner } from "./pullRequest.js";
 import { git } from "./git.js";
-import { workspacePatch, workspacePaths, workspaceReview } from "./workspace.js";
+import { WorkspaceError, cleanupProblem, workspacePatch, workspacePaths, workspaceReview } from "./workspace.js";
 
 /**
  * المراجعة: لكل مشروع ملف في مجلد البيانات:
@@ -516,6 +516,32 @@ export class ReviewService {
       appendActivity({ type: "review-pr", ...act, result: "failed", reason: (err as Error).message.slice(0, 300) });
       throw err;
     }
+  }
+
+  /**
+   * «حذف النسخة والفرع» بعد دمج أو PR ناجح. ممنوع والدمج معلّق أو فيه شغل ما انحفظ/ما اندمج/ما اندفع بعد العملية.
+   * بعد دمج ناجح تنتهي الجلسة كـ «اندمجت»، وبعد PR كـ «انتهت النسخة»؛ الجلسة تبقى للقراءة.
+   */
+  async cleanup(s: Session): Promise<{ ok: boolean; message: string }> {
+    this.guard(s);
+    const dir = projectDir(s);
+    const own = readReview(dir).sessions[s.id];
+    if (own?.merge) throw new ReviewError("فيه دمج معلّق لهذي الجلسة؛ كمّله أو ألغه أولاً.");
+    if (!own?.merged && !own?.pr) throw new ReviewError("ما فيه دمج أو PR ناجح لهذي الجلسة؛ «حذف النسخة والفرع» بعد واحد منهم فقط.");
+    const ws = s.info().workspace;
+    const merged = own.merged;
+    const check = () => cleanupProblem(ws, merged ? { merged: merged.target } : { pushed: true });
+    const text = merged ? "انحذفت نسخة الجلسة وفرعها بعد الدمج." : "انحذفت نسخة الجلسة وفرعها المحلي؛ الفرع المدفوع باقي على origin للـ PR.";
+    try {
+      await s.cleanupWorkspace(merged ? "merged" : "cleaned", text, check);
+    } catch (err) {
+      // رفض صريح (شغل ما انحفظ، نسخة مشتركة...) يرجع للطالب برسالته؛ غير كذا خطأ حقيقي
+      if (err instanceof WorkspaceError || (err instanceof Error && !(err as NodeJS.ErrnoException).code && err.constructor === Error)) throw new ReviewError(err.message);
+      throw err;
+    }
+    appendActivity({ type: "review-cleanup", project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), after: merged ? "merge" : "pr", branch: ws.branch ?? "" });
+    log.info("حُذفت النسخة والفرع من المراجعة", { sessionId: s.id, data: { after: merged ? "merge" : "pr" } });
+    return { ok: true, message: text };
   }
 
   /** الجلسات الثانية النشطة (نسخ مستقلة مختلفة) في نفس المشروع وملفاتها */

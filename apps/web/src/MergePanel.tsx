@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { MERGE_WHERE_LABEL, completeGate, mergeGate, summarizeChecks, type ClientCommand, type SessionInfo } from "@kecode/shared";
-import { IconMerge, IconPullRequest } from "./icons";
+import { IconMerge, IconPullRequest, IconTrash } from "./icons";
 import type { Route } from "./nav";
 import { OVERALL_LABEL, OVERALL_TONE } from "./reviewModel";
 import { num } from "./sessionUi";
@@ -33,6 +33,11 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   const [target, setTarget] = useState<string | undefined>(undefined);
   const [sentAt, setSentAt] = useState(0);
   const [pending, setPending] = useState<string | null>(null);
+  // «حذف النسخة والفرع» بعد دمج أو PR: مفعّل افتراضياً بعد الدمج، ومطفي بعد PR (الفرع المحلي ممكن تحتاجه لتعديلات المراجعة)
+  const after = rv?.merged ? "merge" : rv?.pr ? "pr" : null;
+  const [wipe, setWipe] = useState<boolean | undefined>(undefined);
+  useEffect(() => setWipe(undefined), [s.id, after]);
+  const wipeOn = wipe ?? after === "merge";
   const plan = merge?.plan && !merge.plan.error ? merge.plan.plan : undefined;
   const ms = rv?.mergeState;
 
@@ -259,6 +264,27 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
         )}
       </div>
       <Reasons reasons={gate.reasons} />
+      {after && (
+        <div className="rv-cleanup">
+          <label className="checkline">
+            <input type="checkbox" checked={wipeOn} disabled={!!lock} onChange={(e) => setWipe(e.target.checked)} />
+            <span>حذف النسخة والفرع</span>
+          </label>
+          <p className="muted small-text">
+            {after === "merge" ? "تنحذف نسخة الجلسة وفرعها المحلي، وتنتهي الجلسة للقراءة فقط." : "تنحذف نسخة الجلسة وفرعها المحلي؛ الفرع المدفوع يبقى على origin للـ PR، وتنتهي الجلسة للقراءة فقط."} ما يمدي لو فيه شغل ما انحفظ بعد العملية.
+          </p>
+          <button
+            type="button"
+            className={`btn small danger ${pending === "cleanup" ? "is-loading" : ""}`}
+            disabled={!!lock || !wipeOn}
+            title={lock ?? (wipeOn ? "يحذف النسخة والفرع بعد تأكيدك" : "فعّل الخيار أول")}
+            onClick={() => window.confirm("تحذف نسخة الجلسة وفرعها المحلي؟ ما يمدي التراجع، والجلسة تنتهي للقراءة فقط.") && act("cleanup", { type: "review-cleanup", sessionId: s.id })}
+          >
+            <IconTrash size={14} />
+            حذف النسخة والفرع
+          </button>
+        </div>
+      )}
       {rv?.pr && (
         <p className="small-text">
           PR على <bdi dir="ltr">{rv.pr.base}</bdi>:{" "}

@@ -172,6 +172,9 @@
 .rv-check-row code, .rv-hist code, .rv-hist .path-end { flex: 1 1 120px; text-align: start; }
 .rv-output summary { cursor: pointer; font-size: var(--fs-12); color: var(--text-3); }
 .rv-output pre { margin: 4px 0 0; max-height: 220px; overflow: auto; padding: var(--space-2); background: var(--surface); border-radius: var(--radius-sm, 6px); font-family: var(--font-mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-cleanup { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.rv-cleanup .checkline { display: inline-flex; align-items: center; gap: var(--space-2); }
+.rv-cleanup p { margin: 0; }
 .rv-decide { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .rv-note { display: block; color: var(--text-2); overflow-wrap: anywhere; }
 .rv-reasons { margin: 0; padding-inline-start: var(--space-4); color: var(--text-3); }

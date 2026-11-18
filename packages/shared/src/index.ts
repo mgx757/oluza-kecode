@@ -285,7 +285,7 @@ export interface WorkspaceInfo {
   /** worktree فقط: الفرع اللي كان مفتوح في المجلد الأصلي (null = HEAD منفصل، ما يُدمج) */
   baseBranch?: string | null;
   /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت (حذف الجلسة يحذف النسخة معها، فما فيه حالة «محذوفة») */
-  state?: "active" | "merged";
+  state?: "active" | "merged" | "cleaned";
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
 }
@@ -377,7 +377,7 @@ export interface SessionInfo {
   task?: { id: string; title: string };
 }
 
-export type WorkspaceOp = "merging" | "deleting" | "pr";
+export type WorkspaceOp = "merging" | "deleting" | "pr" | "cleaning";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -585,7 +585,7 @@ export type ServerEvent =
   /** رد merge-plan (للطالب فقط) */
   | { type: "merge-plan"; sessionId: string; plan: MergePlan; error?: string }
   /** نتيجة أمر دمج (للطالب فقط): merged = تم (commit)، conflicts = وقف بتعارضات، aborted = أُلغي؛ ok:false = رُفض والسبب في message */
-  | { type: "merge-result"; sessionId: string; action: "start" | "resolve" | "approve" | "complete" | "abort"; ok: boolean; message: string; commit?: string; conflicts?: string[] }
+  | { type: "merge-result"; sessionId: string; action: "start" | "resolve" | "approve" | "complete" | "abort" | "cleanup"; ok: boolean; message: string; commit?: string; conflicts?: string[] }
   /** فحوص المشروع (رد review-checks-get، ويُبث بعد الحفظ)؛ error = سبب رفض الحفظ (للطالب فقط) */
   | { type: "review-checks"; path: string; checks: CheckCommand[]; error?: string }
   /** رد review-patch: الـ diff كـ patch لملف (للطالب فقط) */
@@ -767,6 +767,8 @@ export type ClientCommand =
   | { type: "merge-complete"; sessionId: string; resultHash: string }
   /** «إلغاء الدمج» (merge --abort) */
   | { type: "merge-abort"; sessionId: string }
+  /** «حذف النسخة والفرع» بعد دمج أو PR ناجح (يرفض لو فيه دمج معلّق أو شغل ما انحفظ)؛ الرد merge-result بـ action = cleanup */
+  | { type: "review-cleanup"; sessionId: string }
   /** «رفع الفرع وفتح PR» على base بعنوان ونص من المهمة وملاحظة المراجعة؛ الرد pr-result */
   | { type: "review-pr"; sessionId: string; base: string; diffHash: string }
   /**

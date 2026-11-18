@@ -302,6 +302,7 @@ export class Session {
     if (this.workspaceOp === "merging") return "جاري دمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.workspaceOp === "pr") return "جاري إنشاء pull request؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "cleaning") return "جاري حذف النسخة والفرع؛ ما تقدر ترسل رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;
   }
@@ -331,6 +332,7 @@ export class Session {
   /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
   workspaceForClear(): WorkspaceInfo {
     // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
+    if (this.workspaceOp === "cleaning") throw new Error("جاري حذف النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
     if (this.workspaceOp === "merging") throw new Error("جاري دمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
     if (this.workspaceOp === "deleting" || this.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
     if (this.workspace.mode === "worktree" && !this.hasActiveWorktree) throw new Error(this.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
@@ -934,15 +936,32 @@ export class Session {
     this.setWorkspaceOp(op);
     try {
       // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الدمج (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
-      if (op === "merging") await this.releaseWorkspace();
+      if (op === "merging" || op === "cleaning") await this.releaseWorkspace();
       return await fn();
     } finally {
       this.setWorkspaceOp(null);
     }
   }
 
-  /** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
-  private endWorkspace(state: "merged", message: string) {
+  /**
+   * «حذف النسخة والفرع» بعد دمج أو PR: يوقف المحرّك وعملياته، يتأكد (check) إن ما يضيع شغل، يحذف النسخة وفرعها،
+   * وتبقى الجلسة في القائمة للقراءة فقط (state). ما يمدي والنسخة مشتركة مع جلسة ثانية (بعد /clear).
+   */
+  async cleanupWorkspace(state: "merged" | "cleaned", message: string, check: () => Promise<string | null>): Promise<void> {
+    const others = this.sharers().length;
+    if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً.`);
+    await this.withWorkspaceOp("cleaning", async () => {
+      const problem = await check();
+      if (problem) throw new Error(problem);
+      // الوكيل وعملياته لازم تموت قبل حذف النسخة (عمليته ماسكة مجلدها)
+      await this.adapter.close();
+      await discardWorktree(this.workspace);
+      this.endWorkspace(state, message);
+    });
+  }
+
+  /** النسخة انتهت (اندمجت أو انحذفت): المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
+  private endWorkspace(state: "merged" | "cleaned", message: string) {
     this.adapter.close();
     this.workspace.state = state;
     this.publish({ type: "notice", sessionId: this.id, text: message });

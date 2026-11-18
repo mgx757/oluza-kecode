@@ -678,7 +678,7 @@ export async function startServer({
       return;
     }
     if (cmd.type === "review-get" || cmd.type === "review-decide" || cmd.type === "review-run-checks" || cmd.type === "review-patch") return handleReview(cmd, reply);
-    if (cmd.type === "merge-plan" || cmd.type === "merge-start" || cmd.type === "merge-resolve" || cmd.type === "merge-run-checks" || cmd.type === "merge-approve" || cmd.type === "merge-complete" || cmd.type === "merge-abort" || cmd.type === "review-pr") return handleMerge(cmd, reply);
+    if (cmd.type === "merge-plan" || cmd.type === "merge-start" || cmd.type === "merge-resolve" || cmd.type === "merge-run-checks" || cmd.type === "merge-approve" || cmd.type === "merge-complete" || cmd.type === "merge-abort" || cmd.type === "review-pr" || cmd.type === "review-cleanup") return handleMerge(cmd, reply);
     // أوامر الدمج وPR القديمة (بدون بوابة المراجعة) انحذفت: كل دمج أو دفع يمر من merge-start وreview-pr بعد التحقق من الشروط
     if (LEGACY_MERGE_COMMANDS.has(cmd.type as string)) throw new Error("الدمج وفتح PR صاروا من صفحة المراجعة فقط (#/review/<الجلسة>)، بعد اعتماد الـ diff ونجاح الفحوص الإلزامية.");
     return handleSession(cmd, reply);
@@ -716,7 +716,7 @@ export async function startServer({
   }
 
   /** لوحة الدمج وPR من المراجعة؛ الرفض يرجع للطالب كـ merge-result (أو pr-result) برسالته، والمراجعة تُبث بعد كل تغيير */
-  async function handleMerge(cmd: Extract<ClientCommand, { type: `merge-${string}` | "review-pr" }>, reply: (e: ServerEvent) => void) {
+  async function handleMerge(cmd: Extract<ClientCommand, { type: `merge-${string}` | "review-pr" | "review-cleanup" }>, reply: (e: ServerEvent) => void) {
     const s = sessions.get(cmd.sessionId);
     if (!s) throw new Error("الجلسة غير موجودة");
     const known = (err: unknown) => err instanceof ReviewError || err instanceof WorkspaceError || err instanceof TaskError;
@@ -736,6 +736,16 @@ export async function startServer({
         if (!known(err)) throw err;
         log.warn("رُفض فتح PR من المراجعة", { sessionId: s.id, data: { reason: (err as Error).message.slice(0, 200) } });
         reply({ type: "pr-result", sessionId: s.id, ok: false, message: (err as Error).message });
+      }
+      return review.broadcastView(s);
+    }
+    if (cmd.type === "review-cleanup") {
+      try {
+        reply({ type: "merge-result", sessionId: s.id, action: "cleanup", ...(await review.cleanup(s)) });
+      } catch (err) {
+        if (!known(err)) throw err;
+        log.warn("رُفض حذف النسخة والفرع", { sessionId: s.id, data: { reason: (err as Error).message.slice(0, 200) } });
+        reply({ type: "merge-result", sessionId: s.id, action: "cleanup", ok: false, message: (err as Error).message });
       }
       return review.broadcastView(s);
     }

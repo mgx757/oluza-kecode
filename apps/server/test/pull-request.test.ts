@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkspaceInfo } from "@kecode/shared";
 import { findUrl, isPermissionError, openPullRequest, type GhRunner } from "../src/pullRequest.js";
-import { createWorktree, discardWorktree } from "../src/workspace.js";
+import { cleanupProblem, createWorktree, discardWorktree } from "../src/workspace.js";
 import { removeDirs } from "./tmp-helper.js";
 
 let dataDir: string;
@@ -78,6 +78,25 @@ describe("pull request", () => {
     // المجلد الأصلي ما تغيّر، والنسخة باقية
     expect(sh(repo, "log", "-1", "--format=%s")).toBe("init");
     expect(sh(repo, "status", "--porcelain")).toBe("");
+    await discardWorktree(workspace);
+  });
+
+  it("حذف النسخة بعد PR: مسموح فقط لو الفرع مدفوع بنفس الـ commit وبدون ملفات ما انحفظت", async () => {
+    setup(true);
+    const { workspace, cwd } = await createWorktree(repo, "abcd1234");
+    writeFileSync(path.join(cwd, "new.txt"), "x\n");
+    // قبل الدفع: ملف النسخة ما انحفظ ولا اندفع: مرفوض
+    expect(await cleanupProblem(workspace, { pushed: true })).toContain("ما انحفظت");
+    await createPullRequest(workspace, "t", fakeGh({ code: 0, stdout: "https://github.com/o/r/pull/7\n" }).run);
+    expect(await cleanupProblem(workspace, { pushed: true })).toBeNull();
+    // شغل بعد الـ PR: ملف ما انحفظ، ثم commit ما اندفع
+    writeFileSync(path.join(cwd, "later.txt"), "y\n");
+    expect(await cleanupProblem(workspace, { pushed: true })).toContain("ما انحفظت");
+    sh(cwd, "add", "-A");
+    sh(cwd, "commit", "-q", "-m", "later");
+    expect(await cleanupProblem(workspace, { pushed: true })).toContain("ما اندفعت");
+    // الدمج: الفرع مو داخل main
+    expect(await cleanupProblem(workspace, { merged: "main" })).toContain("ما اندمجت");
     await discardWorktree(workspace);
   });
 

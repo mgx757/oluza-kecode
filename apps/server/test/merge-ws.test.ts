@@ -8,6 +8,7 @@ import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, typ
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { gatedMerge } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 
 vi.setConfig({ testTimeout: 120_000 });
@@ -110,6 +111,66 @@ describe("ما فيه دمج ولا دفع بدون بوابة المراجعة"
     expect(pr.ok).toBe(false);
     expect(sh(repo, "rev-parse", "HEAD")).toBe(sh(repo, "rev-parse", "refs/heads/main"));
     expect(existsSync(path.join(repo, "b.txt"))).toBe(false);
+  });
+});
+
+describe("حذف النسخة والفرع بعد الدمج", () => {
+  const cleanup = (c: Awaited<ReturnType<typeof boot>>, sessionId: string) => c.merge({ type: "review-cleanup", sessionId });
+
+  it("قبل أي دمج أو PR: مرفوض والنسخة تبقى", async () => {
+    const c = await boot();
+    const s = await c.start();
+    expect(await cleanup(c, s.id)).toMatchObject({ ok: false, action: "cleanup", message: expect.stringContaining("ما فيه دمج") });
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
+  });
+
+  it("بعد دمج ناجح: تنحذف النسخة وفرعها، وتنتهي الجلسة كـ «اندمجت»، والدمج يبقى", async () => {
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.workspace.worktreePath!, "b.txt"), "b\n");
+    const merged = await (await gatedMerge(c, s.id, "release")).result();
+    expect(merged).toMatchObject({ ok: true });
+    // الدمج وحده ما يحذف شي
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
+    expect(sh(repo, "branch", "--list", s.workspace.branch!)).not.toBe("");
+    const r = await cleanup(c, s.id);
+    expect(r).toMatchObject({ ok: true, action: "cleanup" });
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+    expect(sh(repo, "branch", "--list", s.workspace.branch!)).toBe("");
+    expect(sh(repo, "rev-parse", "refs/heads/release")).toBe(merged.commit);
+    expect(c.of("session").filter((e) => e.session.id === s.id).at(-1)!.session.workspace.state).toBe("merged");
+    expect(readActivity().find((e) => e.type === "review-cleanup")).toMatchObject({ sessionId: s.id, after: "merge" });
+    // مرة ثانية: ما عاد فيه نسخة تنشاف من المراجعة
+    expect((await cleanup(c, s.id)).ok).toBe(false);
+  });
+
+  it("شغل جديد في النسخة بعد الدمج: مرفوض ما يضيع شي", async () => {
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.workspace.worktreePath!, "b.txt"), "b\n");
+    await (await gatedMerge(c, s.id, "release")).result();
+    writeFileSync(path.join(s.workspace.worktreePath!, "later.txt"), "after merge\n");
+    expect(await cleanup(c, s.id)).toMatchObject({ ok: false, message: expect.stringContaining("ما انحفظت") });
+    sh(s.workspace.worktreePath!, "add", "-A");
+    sh(s.workspace.worktreePath!, "commit", "-q", "-m", "later");
+    expect(await cleanup(c, s.id)).toMatchObject({ ok: false, message: expect.stringContaining("ما اندمجت") });
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
+    expect(sh(repo, "branch", "--list", s.workspace.branch!)).not.toBe("");
+  });
+
+  it("والدمج معلّق: مرفوض، وبعد إلغاء الدمج ما فيه دمج ناجح فيبقى مرفوض", async () => {
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.workspace.worktreePath!, "a.txt"), "one\nAGENT\nthree\n");
+    writeFileSync(path.join(repo, "a.txt"), "one\nMINE\nthree\n");
+    sh(repo, "commit", "-q", "-am", "mine");
+    const g = await gatedMerge(c, s.id);
+    expect(await g.result()).toMatchObject({ ok: true, conflicts: ["a.txt"] });
+    expect(await cleanup(c, s.id)).toMatchObject({ ok: false, message: expect.stringContaining("دمج معلّق") });
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
+    await c.merge({ type: "merge-abort", sessionId: s.id });
+    expect(await cleanup(c, s.id)).toMatchObject({ ok: false });
+    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
   });
 });
 

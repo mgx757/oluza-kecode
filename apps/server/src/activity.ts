@@ -48,6 +48,8 @@ export type ActivityEvent =
   | { type: "merge-aborted"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; by: "user" | "external"; problem?: string }
   /** «رفع الفرع وفتح PR»: الرابط، أو السبب لو فشل */
   | { type: "review-pr"; project: string; sessionId: string; taskId?: string; base: string; result: "opened" | "failed"; url?: string; reason?: string }
+  /** «حذف النسخة والفرع» بعد دمج أو PR: after = merge أو pr */
+  | { type: "review-cleanup"; project: string; sessionId: string; taskId?: string; after: "merge" | "pr"; branch: string }
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
   | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
 
