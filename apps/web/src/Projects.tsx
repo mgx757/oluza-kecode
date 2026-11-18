@@ -3,7 +3,6 @@ import { ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconTrash, IconWarn } from "./icons";
 import { Modal } from "./Modal";
-import { PageHead } from "./PageParts";
 import { SOURCE_FILTERS, SOURCE_LABEL, agoLabel, filterEntries, gitSummary, liveCounts, type SourceFilter } from "./projectsModel";
 import { num } from "./sessionUi";
 import type { FeedItem } from "./useServer";
@@ -156,25 +155,6 @@ export function Projects(props: {
 
   return (
     <div className="page projects-page">
-      <PageHead
-        title=""
-        actions={
-          <>
-            <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>
-              <IconRetry size={14} />
-              تحديث
-            </button>
-            <button type="button" className="btn small" disabled={!props.connected} onClick={props.onImport}>
-              استيراد من GitHub
-            </button>
-            <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
-              <IconFolderPlus size={14} />
-              إضافة مشروع محلي
-            </button>
-          </>
-        }
-      />
-
       <div className="pj-toolbar">
         <div className="seg" role="radiogroup" aria-label="المصدر">
           {SOURCE_FILTERS.map((f) => (
@@ -186,8 +166,21 @@ export function Projects(props: {
         <label className="sb-search pj-search">
           <IconSearch size={13} />
           <span className="sr-only">بحث باسم المشروع</span>
-          <input type="search" placeholder="ابحث باسم المشروع" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input type="search" placeholder="بحث باسم المشروع" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
+        <div className="pj-actions">
+          <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>
+            <IconRetry size={14} />
+            تحديث
+          </button>
+          <button type="button" className="btn small" disabled={!props.connected} onClick={props.onImport}>
+            استيراد من GitHub
+          </button>
+          <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
+            <IconFolderPlus size={14} />
+            إضافة مشروع محلي
+          </button>
+        </div>
       </div>
 
       {props.error && (
