@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { BrainEditor } from "./Brain";
 import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
@@ -9,7 +10,7 @@ import { PageHead, serverCheckStatus } from "./PageParts";
 import { checkForUpdate, type UpdateResult } from "./updates";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
-import type { EnginesInfo } from "./useServer";
+import type { BrainState, EnginesInfo } from "./useServer";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
@@ -281,7 +282,12 @@ export function SettingsPage(props: {
   onClearKeyTest: () => void;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
+  brain: BrainState | null;
 }) {
+  const { send, connected } = props;
+  useEffect(() => {
+    if (connected) send({ type: "brain-get" });
+  }, [connected, send]);
   return (
     <div className="page settings">
       <PageHead title="الإعدادات" sub="المظهر والتنبيهات واتصال Claude والخادم." />
@@ -307,6 +313,16 @@ export function SettingsPage(props: {
       <div className="card settings-card">
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
       </div>
+
+      <section aria-labelledby="set-rules" className="card settings-card">
+        <h2 id="set-rules">القواعد العامة</h2>
+        <p className="muted">قواعد تنضاف لتعليمات كل جلسة جديدة في كل مشاريعك، قبل وثائق المشروع (عقل المشروع).</p>
+        {props.brain ? (
+          <BrainEditor saved={props.brain.global} error={props.brain.error} connected={connected} emptyHint="ما فيه قواعد عامة بعد. أضف وثيقة (مثلاً: أسلوب الكتابة، ما تبي الوكيل يسويه)." onSave={(docs) => send({ type: "brain-save", scope: "global", docs })} />
+        ) : (
+          <p className="muted">جارٍ التحميل…</p>
+        )}
+      </section>
 
       <ServerCheck connected={props.connected} checking={props.checking} checkedAt={props.engines?.checkedAt} onCheck={props.onRecheck} />
 

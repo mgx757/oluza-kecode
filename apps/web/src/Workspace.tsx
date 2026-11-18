@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { ENGINES, modelLabel, type BrainApplied, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { AppliedRules } from "./Brain";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
@@ -139,6 +140,8 @@ export function StartDialog(props: {
   engines: EnginesInfo | null;
   onStart: (isolation: Isolation, copyFiles?: string[]) => void;
   onSaveCopy: (patterns: string[]) => void;
+  /** «القواعد المطبّقة»: وثائق العقل اللي تنضاف لهذي الجلسة (null = لسا ما وصل الرد) */
+  applied: BrainApplied[] | null;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
   /** نموذج الجلسة (للمحرّكات اللي تدعم اختياره) */
@@ -263,6 +266,7 @@ export function StartDialog(props: {
             {info.git && isolation === "worktree" && info.copy && <CopySection copy={info.copy} copyNow={copyNow} onCopyNow={setCopyNow} onSave={props.onSaveCopy} />}
           </>
         )}
+        <AppliedRules applied={props.applied} />
       </div>
       <footer className="modal-foot">
         <button type="button" className="btn" onClick={props.onClose}>

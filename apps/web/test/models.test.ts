@@ -101,6 +101,7 @@ describe("واجهة اختيار النموذج", () => {
           dir: "C:\\p",
           engine,
           info: null,
+          applied: null,
           engines: null,
           model: "haiku",
           models: LIST,

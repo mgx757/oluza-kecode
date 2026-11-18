@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type BrainApplied, type BrainDoc, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -11,6 +11,16 @@ export interface EnginesInfo {
 }
 
 /** آخر رد على get-changes لكل جلسة */
+/** آخر رد brain من الخادم: العامة، ووثائق المشروع (path)، والمطبّق؛ error لرفض آخر حفظ */
+export interface BrainState {
+  path?: string;
+  global: BrainDoc[];
+  project: BrainDoc[];
+  applied: BrainApplied[];
+  error?: string;
+  at: number;
+}
+
 export interface ChangesInfo {
   files: ChangedFile[];
   error?: string;
@@ -185,6 +195,7 @@ export function reducer(state: State, action: Action): State {
     case "dir-listing":
     case "engines-status":
     case "folder-info":
+    case "brain":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
@@ -213,6 +224,7 @@ export function useServer() {
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  const [brain, setBrain] = useState<BrainState | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
@@ -308,6 +320,7 @@ export function useServer() {
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, error: event.error, at: Date.now() });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
@@ -420,6 +433,7 @@ export function useServer() {
     engines,
     checking,
     folderInfo,
+    brain,
     changes,
     confirm,
     clearConfirm: () => setConfirm(null),

@@ -31,10 +31,9 @@ export function ComingSoon(props: { page: string; icon: NavIconName; title: stri
 }
 
 /** الصفحات الفاضية: المحتوى (وصف ما بيجي) لكل قسم */
-export const COMING_SOON: Record<"overview" | "tasks" | "brain" | "activity", { icon: NavIconName; title: string; text: string }> = {
+export const COMING_SOON: Record<"overview" | "tasks" | "activity", { icon: NavIconName; title: string; text: string }> = {
   overview: { icon: "overview", title: "نظرة عامة", text: "ملخص مشاريعك وجلساتك الشغّالة وما ينتظر قرارك، في مكان واحد." },
   tasks: { icon: "tasks", title: "المهام", text: "قائمة مهام المشروع وربطها بجلسات الوكلاء." },
-  brain: { icon: "brain", title: "عقل المشروع", text: "عقود وقواعد وقرارات المشروع محفوظة ومشتركة مع كل وكيل." },
   activity: { icon: "activity", title: "النشاط", text: "سجل الأحداث والتغييرات وقرارات المراجعة بترتيبها الزمني." },
 };
 

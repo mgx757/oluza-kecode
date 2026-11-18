@@ -144,3 +144,25 @@
 .ws-head .tabs { margin-block-end: 0; }
 .merge-link { text-decoration: none; color: var(--accent-text); border: 1px solid var(--border); }
 .merge-link:hover { background: var(--bg-2); }
+
+/* عقل المشروع */
+.brain-project { display: flex; flex-direction: column; gap: var(--space-2); max-width: 420px; margin-block-end: var(--space-4); }
+.brain-editor { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: var(--space-4); min-width: 0; }
+.brain-list { display: flex; flex-direction: column; gap: var(--space-1); align-items: stretch; }
+.brain-item { text-align: start; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brain-item:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.brain-item.on { background: var(--bg-1); border-color: var(--border); font-weight: var(--fw-semibold); }
+.brain-pane { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.brain-bar { display: flex; align-items: center; gap: var(--space-2); }
+.brain-title { font-size: var(--fs-14); font-weight: var(--fw-semibold); margin-inline-end: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.brain-title-input { flex: 1; min-width: 0; height: 28px; padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-1); }
+.brain-text { width: 100%; min-height: 320px; resize: vertical; padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-1); font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 13px; line-height: 1.6; }
+.brain-foot { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; font-size: var(--fs-12, 12px); }
+.brain-error { color: var(--danger); }
+.brain-empty { padding: var(--space-4) 0; }
+.applied-rules { margin-block-start: var(--space-4); border-block-start: 1px solid var(--border-subtle); padding-block-start: var(--space-3); }
+.applied-toggle { display: inline-flex; align-items: center; gap: var(--space-2); background: transparent; border: 0; cursor: pointer; font-size: 13px; }
+.applied-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
+.applied-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.applied-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 13px; }
+@media (max-width: 720px) { .brain-editor { grid-template-columns: 1fr; } }

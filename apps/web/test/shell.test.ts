@@ -83,8 +83,8 @@ describe("RTL في الهيكل", () => {
 });
 
 describe("الصفحات الفاضية «قريباً»", () => {
-  it("نظرة عامة والمهام وعقل المشروع والنشاط: نفس تصميم الحالة الفاضية", () => {
-    for (const page of ["overview", "tasks", "brain", "activity"] as const) {
+  it("نظرة عامة والمهام والنشاط: نفس تصميم الحالة الفاضية", () => {
+    for (const page of ["overview", "tasks", "activity"] as const) {
       const c = COMING_SOON[page];
       const html = renderToStaticMarkup(createElement(ComingSoon, { page, ...c }));
       expect(html).toContain('class="empty"');

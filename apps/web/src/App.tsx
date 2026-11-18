@@ -11,6 +11,7 @@ import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
+import { BrainPage } from "./Brain";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
 import { Shell } from "./Shell";
@@ -150,6 +151,7 @@ export function App() {
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
+    send({ type: "brain-get", path: d });
   };
 
   // الخادم يطلب تأكيداً: فيه ملفات ما اندمجت بتنحذف مع الجلسة (العدد عنده هو المرجع)
@@ -335,8 +337,11 @@ export function App() {
             onClearKeyTest={server.clearKeyTest}
             connected={connected}
             send={send}
+            brain={server.brain}
           />
         );
+      case "brain":
+        return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       default: {
         const c = COMING_SOON[route.page];
         return <ComingSoon page={route.page} icon={c.icon} title={c.title} text={c.text} />;
@@ -391,6 +396,7 @@ export function App() {
           models={models}
           onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
+          applied={server.brain?.path && projectKey(server.brain.path) === projectKey(starting.dir) ? server.brain.applied : null}
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
