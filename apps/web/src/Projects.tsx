@@ -158,7 +158,6 @@ export function Projects(props: {
     <div className="page projects-page">
       <PageHead
         title="المشاريع"
-        sub="كل مشاريعك في مكان واحد: حالة git، وطلبات الموافقة، والمهام، والوكلاء الشغّالين."
         actions={
           <>
             <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>
