@@ -44,8 +44,7 @@ import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
 import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
-import { createPullRequest } from "./pullRequest.js";
-import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
+import { discardWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, SavedAttachment, ToolResult } from "./engines/types.js";
 
 type Emit = (event: ServerEvent) => void;
@@ -300,7 +299,7 @@ export class Session {
 
   /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
   private get workspaceOpBlock(): string | null {
-    if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "merging") return "جاري دمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.workspaceOp === "pr") return "جاري إنشاء pull request؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
@@ -332,7 +331,7 @@ export class Session {
   /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
   workspaceForClear(): WorkspaceInfo {
     // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
-    if (this.workspaceOp === "merging") throw new Error("جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
+    if (this.workspaceOp === "merging") throw new Error("جاري دمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
     if (this.workspaceOp === "deleting" || this.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
     if (this.workspace.mode === "worktree" && !this.hasActiveWorktree) throw new Error(this.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
     const { missing: _m, sharedBy: _s, ...ws } = this.workspace;
@@ -913,7 +912,6 @@ export class Session {
     if (!this.hasActiveWorktree) throw new Error(this.unusable ?? "الجلسة ما لها نسخة مستقلة.");
   }
 
-  /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
   /** يعلّم بداية عملية على النسخة أو نهايتها ويبثها، فتقفل الواجهة الإرسال والموافقات طول العملية */
   private setWorkspaceOp(op: WorkspaceOp | null) {
     this.workspaceOp = op;
@@ -935,50 +933,9 @@ export class Session {
     this.guardWorkspaceOp();
     this.setWorkspaceOp(op);
     try {
+      // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الدمج (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
+      if (op === "merging") await this.releaseWorkspace();
       return await fn();
-    } finally {
-      this.setWorkspaceOp(null);
-    }
-  }
-
-  /** «Pull request»: commit ودفع فرع الجلسة وفتح PR؛ النسخة والجلسة تبقى. الفشل يرمي برسالة عربية */
-  async createPr(title: string): Promise<{ ok: boolean; message: string; url?: string }> {
-    this.guardWorkspaceOp();
-    this.setWorkspaceOp("pr");
-    try {
-      const r = await createPullRequest(this.workspace, title);
-      this.log.info(r.ok ? "انفتح pull request" : "ما فيه شي للـ pull request", { data: { branch: this.workspace.branch, into: this.workspace.baseBranch } });
-      return r;
-    } catch (err) {
-      this.log.warn("تعذّر إنشاء pull request", { err });
-      throw err;
-    } finally {
-      this.setWorkspaceOp(null);
-    }
-  }
-
-  async merge(message: string): Promise<{ ok: boolean; message: string }> {
-    this.guardWorkspaceOp();
-    const others = this.sharers().length;
-    if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
-    this.setWorkspaceOp("merging");
-    try {
-      // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
-      // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
-      await this.releaseWorkspace();
-      const r = await mergeWorktree(this.workspace, message);
-      this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
-      if (!r.merged) return { ok: false, message: r.message };
-      // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
-      await this.adapter.close();
-      const problem = await removeMergedWorktree(this.workspace);
-      if (problem) this.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
-      const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${this.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
-      this.endWorkspace("merged", text);
-      return { ok: true, message: text };
-    } catch (err) {
-      this.log.warn("تعذّر الحفظ والدمج", { err });
-      throw err;
     } finally {
       this.setWorkspaceOp(null);
     }

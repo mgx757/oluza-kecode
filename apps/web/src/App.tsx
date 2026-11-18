@@ -28,17 +28,17 @@ import { searchItems, type SearchItem } from "./searchModel";
 import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, prBlockReason, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
-import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
+import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport } from "./useServer";
 import { Welcome } from "./Welcome";
 
 // xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
-import { DeleteSessionDialog, MergeDialog, PullRequestDialog, StartDialog, UndoDialog } from "./Workspace";
+import { DeleteSessionDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent";
@@ -47,7 +47,7 @@ export function App() {
   const server = useServer();
   const [route, navigate] = useRoute();
   const [quickOpen, setQuickOpen] = useState(false);
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, result, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -71,10 +71,8 @@ export function App() {
   /** طلبنا تعديلات النسخة للحذف ولسا ما وصل الرد */
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
   /** «حفظ ودمج أولاً» من نافذة الحذف */
-  const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
   /** نافذة الاستهلاك و«pull request» من القائمة الجانبية (للجلسة المفتوحة) */
   const [usageOpen, setUsageOpen] = useState(false);
-  const [prOpen, setPrOpen] = useState(false);
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => navigate({ page: "settings" })), [navigate]);
   const [theme, setTheme] = useTheme();
@@ -247,8 +245,6 @@ export function App() {
         engines={engines}
         checking={checking}
         changes={changes[active.id]}
-        result={result?.sessionId === active.id ? result : null}
-        onClearResult={server.clearResult}
         onPickFolder={() => setPicker("session")}
         onPickEngine={(engine) => startSession(projectDir(active), engine)}
         sessions={list}
@@ -380,15 +376,6 @@ export function App() {
               setActiveId(id);
               navigate({ page: "chats" });
             }}
-            onMerge={(s) => {
-              send({ type: "get-changes", sessionId: s.id });
-              server.clearResult();
-              setMergeFor(s);
-            }}
-            onPullRequest={() => {
-              server.clearPrResult();
-              setPrOpen(true);
-            }}
             onUsage={() => {
               if (!active) return;
               send({ type: "get-usage", sessionId: active.id });
@@ -514,38 +501,14 @@ export function App() {
             setDeleteFor(null);
           }}
           onMerge={() => {
-            // النتيجة تظهر في الجلسة نفسها، فنفتحها
-            setActiveId(deleteFor.id);
-            setMergeFor(deleteFor);
+            // الدمج وPR من صفحة المراجعة فقط
+            navigate({ page: "review", session: deleteFor.id });
             setDeleteFor(null);
           }}
         />
       )}
 
-      {mergeFor && sessions[mergeFor.id] && activeWorktree(sessions[mergeFor.id]) && (
-        <MergeDialog
-          session={sessions[mergeFor.id]}
-          changes={changes[mergeFor.id]}
-          onClose={() => setMergeFor(null)}
-          onMerge={(message) => {
-            server.clearResult();
-            send({ type: "merge-workspace", sessionId: mergeFor.id, message });
-            setMergeFor(null);
-          }}
-        />
-      )}
-
       {usageOpen && active && <UsageDialog session={active} sessions={list} report={server.usage[active.id]} onClose={() => setUsageOpen(false)} />}
-
-      {prOpen && active && activeWorktree(active) && (
-        <PullRequestDialog
-          session={active}
-          defaultTitle={titleOf(active)}
-          result={server.prResult?.sessionId === active.id ? server.prResult : null}
-          onCreate={(title) => send({ type: "create-pr", sessionId: active.id, title })}
-          onClose={() => setPrOpen(false)}
-        />
-      )}
 
       {ghOpen && (
         <GithubImport
@@ -638,8 +601,6 @@ export function SessionView(props: {
   engines: EnginesInfo | null;
   checking: boolean;
   changes?: ChangesInfo;
-  result?: WorkspaceResult | null;
-  onClearResult?: () => void;
   onPickFolder: () => void;
   onPickEngine: (e: Engine) => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
@@ -822,15 +783,6 @@ export function SessionView(props: {
           {lock}
         </p>
       )}
-      {props.result && (
-        <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
-          <span>{props.result.message}</span>
-          <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={props.onClearResult}>
-            <IconClose size={14} />
-          </button>
-        </div>
-      )}
-
       {showUsage && <UsageDialog session={session} sessions={props.sessions} report={props.usage} onClose={() => setShowUsage(false)} />}
       {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
 

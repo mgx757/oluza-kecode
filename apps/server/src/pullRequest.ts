@@ -7,11 +7,11 @@ import { scrub } from "./github.js";
 import { WorkspaceError } from "./workspace.js";
 
 /**
- * «Pull request» لجلسة نسخة مستقلة (worktree). بطلب صريح من المستخدم فقط، وبالترتيب:
+ * «Pull request» لجلسة نسخة مستقلة (worktree). من صفحة المراجعة فقط وبعد تحقق شروطها، وبالترتيب:
  *   1. commit لتغييرات النسخة في فرع الجلسة (kecode/xxxx) برسالة = عنوان الـ PR
  *   2. git push -u origin <فرع الجلسة>  (دفع عادي، بدون force)
  *   3. gh pr create --head <فرع الجلسة> --base <الفرع الأصلي>
- * المجلد الأصلي ما يتلمس، والنسخة تبقى والجلسة تكمّل (على عكس «حفظ ودمج»). كل وسيط يدخل كعنصر مستقل بدون shell.
+ * المجلد الأصلي ما يتلمس، والنسخة تبقى والجلسة تكمّل (بدون دمج). كل وسيط يدخل كعنصر مستقل بدون shell.
  */
 
 const LONG_MS = 5 * 60_000;
@@ -72,12 +72,6 @@ export interface PrOptions {
   base: string;
   title: string;
   body: string;
-}
-
-/** «Pull request» بفرع البداية ونص ثابت (زر الجلسة القديم) */
-export async function createPullRequest(ws: WorkspaceInfo, title: string, runGhCmd: GhRunner = runGh): Promise<{ ok: boolean; message: string; url?: string }> {
-  if (!ws.baseBranch && ws.mode === "worktree" && ws.state === "active") throw new WorkspaceError("المجلد الأصلي كان على HEAD منفصل (بدون فرع) لما بدأت الجلسة، فما في فرع نفتح PR عليه.");
-  return openPullRequest(ws, { base: ws.baseBranch ?? "", title, body: "أُنشئ من Kecode." }, runGhCmd);
 }
 
 /**

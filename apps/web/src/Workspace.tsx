@@ -6,7 +6,7 @@ import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { activeWorktree, num } from "./sessionUi";
-import type { ChangesInfo, EnginesInfo, FeedItem, PrResult, UndoConfirm } from "./useServer";
+import type { ChangesInfo, EnginesInfo, FeedItem, UndoConfirm } from "./useServer";
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const filesWord = (n: number) => (n === 1 ? "ملف" : "ملفات");
@@ -233,7 +233,7 @@ export function StartDialog(props: {
                     نسخة مستقلة {info.git && <span className="accent small-text">· الموصى به</span>}
                   </strong>
                   <small className="muted">
-                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">kecode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تختار «حفظ ودمج» أو «حذف النسخة».
+                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">kecode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تراجع التغييرات وتدمجها من صفحة المراجعة، أو تحذف النسخة.
                   </small>
                 </span>
               </label>
@@ -395,124 +395,9 @@ export function ChangesPanel(props: {
   );
 }
 
-/** رسالة commit مقترحة من أسماء الملفات */
-export function suggestMessage(files: ChangedFile[]): string {
-  if (!files.length) return "تعديلات جلسة Kecode";
-  const names = files.slice(0, 3).map((f) => baseName(f.path));
-  return `تعديل ${names.join("، ")}${files.length > 3 ? ` و${files.length - 3} ملفات أخرى` : ""}`;
-}
-/**
- * «Pull request»: commit لتغييرات النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh. النسخة والجلسة تبقى (بدون دمج).
- * الدفع يطلع من جهازك لمستودعك البعيد، فنقول هذا صراحة قبل التأكيد.
- */
-export function PullRequestDialog(props: { session: SessionInfo; defaultTitle: string; result: PrResult | null; onCreate: (title: string) => void; onClose: () => void }) {
-  const ws = props.session.workspace;
-  const [title, setTitle] = useState(props.defaultTitle);
-  const [sent, setSent] = useState(false);
-  const pending = sent && !props.result;
-  const done = !!props.result;
-  return (
-    <Modal title="Pull request" onClose={props.onClose}>
-      <div className="modal-body">
-        <p>
-          بنسوي commit لتغييرات النسخة في الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>، وندفعه إلى <bdi dir="ltr" className="mono">origin</bdi>، وبعدها نفتح pull request على <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> بأداة <bdi dir="ltr" className="mono">gh</bdi>.
-        </p>
-        <p className="muted">الدفع يرسل الفرع إلى مستودعك البعيد. ما ندمج شي في مجلدك الأصلي، والجلسة والنسخة تبقى شغّالة.</p>
-        {!done && (
-          <div className="field">
-            <label className="field-label" htmlFor="pr-title">
-              عنوان الـ pull request
-            </label>
-            <input id="pr-title" className="input" dir="auto" value={title} disabled={sent} maxLength={250} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-        )}
-        {pending && <p className="muted">جاري الدفع وإنشاء الـ pull request…</p>}
-        {props.result && (
-          <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
-            <span>{props.result.message}</span>
-          </div>
-        )}
-        {props.result?.url && (
-          <p>
-            <a href={props.result.url} target="_blank" rel="noreferrer noopener" dir="ltr" className="mono">
-              {props.result.url}
-            </a>
-          </p>
-        )}
-      </div>
-      <footer className="modal-foot">
-        <button type="button" className="btn" onClick={props.onClose}>
-          {done ? "إغلاق" : "إلغاء"}
-        </button>
-        {!done && (
-          <button
-            type="button"
-            className="btn primary"
-            disabled={!title.trim() || sent}
-            onClick={() => {
-              setSent(true);
-              props.onCreate(title.trim());
-            }}
-          >
-            ادفع وافتح PR
-          </button>
-        )}
-      </footer>
-    </Modal>
-  );
-}
-
-/** «حفظ ودمج»: رسالة الـ commit (مع اقتراح) وتأكيد */
-export function MergeDialog(props: { session: SessionInfo; changes?: ChangesInfo; onMerge: (message: string) => void; onClose: () => void }) {
-  const ws = props.session.workspace;
-  const files = props.changes?.files;
-  const [message, setMessage] = useState("");
-  const [touched, setTouched] = useState(false);
-  useEffect(() => {
-    if (files && !touched) setMessage(suggestMessage(files));
-  }, [files, touched]);
-  return (
-    <Modal title="حفظ ودمج" onClose={props.onClose}>
-      <div className="modal-body">
-        <p>
-          بنسوي commit لكل تغييرات النسخة في الفرع <bdi dir="ltr" className="mono">{ws.branch}</bdi>، ثم ندمجه في <bdi dir="ltr" className="mono">{ws.baseBranch}</bdi> داخل المجلد الأصلي.
-        </p>
-        <p className="muted">
-          الدمج ما يصير إلا والمجلد الأصلي على نفس الفرع وبدون تعديلات على ملفاتك المتتبَّعة (الملفات الجديدة غير المتتبَّعة ما تمنعه، إلا لو الدمج بيكتب فوق واحد منها: نرفض ونوريك أسماءها). لو صار تعارض نلغي الدمج والمجلد الأصلي يرجع زي ما كان. بعد الدمج تنحذف النسخة وتنتهي الجلسة.
-        </p>
-        {files ? <p>{files.length ? `${num(files.length)} ${filesWord(files.length)} تغيّرت.` : "ما فيه تغييرات غير محفوظة في النسخة."}</p> : <p className="muted">جاري حساب التغييرات…</p>}
-        <div className="field">
-          <label className="field-label" htmlFor="commit-msg">
-            رسالة الـ commit
-          </label>
-          <textarea
-            id="commit-msg"
-            className="textarea"
-            dir="auto"
-            rows={3}
-            value={message}
-            onChange={(e) => {
-              setTouched(true);
-              setMessage(e.target.value);
-            }}
-          />
-        </div>
-      </div>
-      <footer className="modal-foot">
-        <button type="button" className="btn" onClick={props.onClose}>
-          إلغاء
-        </button>
-        <button type="button" className="btn primary" disabled={!message.trim()} onClick={() => props.onMerge(message.trim())}>
-          حفظ ودمج
-        </button>
-      </footer>
-    </Modal>
-  );
-}
-
 /**
  * حذف الجلسة (من الشريط العلوي أو القائمة الجانبية): تأكيد واحد. جلسة نسخة مستقلة فيها ملفات ما اندمجت:
- * نعرضها بأسمائها وتأكيد الحذف صريح (يرجع للخادم بالعدد نفسه)، مع خيار «حفظ ودمج أولًا».
+ * نعرضها بأسمائها وتأكيد الحذف صريح (يرجع للخادم بالعدد نفسه)، مع خيار «افتح المراجعة» (الدمج وPR من صفحة المراجعة فقط).
  * count = العدد اللي أكّده الخادم لو سبق وطلب تأكيداً (هو المرجع، وقائمة الملفات قد تكون أقصر لجلسة داخل مجلد فرعي)
  */
 export function DeleteSessionDialog(props: { session: SessionInfo; title: string; files?: ChangedFile[]; loading: boolean; count?: number; onDelete: (confirmFiles?: number) => void; onMerge: () => void; onClose: () => void }) {
@@ -546,7 +431,7 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
                 ))}
               </ul>
             )}
-            <p className="muted">«حفظ ودمج أولًا» يدمجها في فرعك الأصلي، وبعدها تقدر تحذف الجلسة.</p>
+            <p className="muted">«افتح المراجعة» تدمجها أو ترفعها كـ PR بعد اعتماد الـ diff والفحوص، وبعدها تقدر تحذف الجلسة.</p>
           </>
         ) : (
           <>
@@ -561,7 +446,7 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
         </button>
         {pending && (
           <button type="button" className="btn" onClick={props.onMerge}>
-            حفظ ودمج أولًا
+            افتح المراجعة
           </button>
         )}
         <button type="button" className="btn danger-solid" disabled={checking} onClick={() => props.onDelete(pending ? count : undefined)}>

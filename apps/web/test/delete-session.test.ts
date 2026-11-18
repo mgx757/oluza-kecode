@@ -25,13 +25,13 @@ const render = (props: Partial<Parameters<typeof DeleteSessionDialog>[0]> & { se
   renderToStaticMarkup(createElement(DeleteSessionDialog, { title: "إصلاح الدخول", loading: false, onDelete: () => {}, onMerge: () => {}, onClose: () => {}, ...props }));
 
 describe("نافذة حذف الجلسة", () => {
-  it("فيه ملفات ما اندمجت: العدد والقائمة وثلاثة أزرار (حفظ ودمج أولًا، احذف نهائيًا، إلغاء)", () => {
+  it("فيه ملفات ما اندمجت: العدد والقائمة وثلاثة أزرار (افتح المراجعة، احذف نهائيًا، إلغاء)", () => {
     const html = render({ session: session("a", "D:\p"), files: [file("src/a.ts"), file("b.txt", "added")] });
     expect(html).toContain("فيه 2 ملفات ما اندمجت، بتضيع لو حذفت");
     expect(html).toContain("src/a.ts");
     expect(html).toContain("b.txt");
     expect(html).toContain("احذف نهائيًا");
-    expect(html).toContain("حفظ ودمج أولًا");
+    expect(html).toContain("افتح المراجعة");
     expect(html).toContain("إلغاء");
     expect(html).toContain("danger-solid");
   });

@@ -3,7 +3,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPullRequest, findUrl, isPermissionError, openPullRequest, type GhRunner } from "../src/pullRequest.js";
+import type { WorkspaceInfo } from "@kecode/shared";
+import { findUrl, isPermissionError, openPullRequest, type GhRunner } from "../src/pullRequest.js";
 import { createWorktree, discardWorktree } from "../src/workspace.js";
 import { removeDirs } from "./tmp-helper.js";
 
@@ -55,6 +56,9 @@ afterEach(async () => {
   else process.env.KECODE_DATA_DIR = prevData;
   await removeDirs([dataDir, repo, remote]);
 });
+
+/** فتح PR على فرع البداية بنص ثابت (اختصار للاختبار؛ المسار الحقيقي من المراجعة وراه بوابة) */
+const createPullRequest = (ws: WorkspaceInfo, title: string, run: GhRunner) => openPullRequest(ws, { base: ws.baseBranch ?? "main", title, body: "أُنشئ من Kecode." }, run);
 
 describe("pull request", () => {
   it("يسوي commit، يدفع فرع الجلسة إلى origin، ويفتح PR بـ gh على الفرع الأصلي", async () => {

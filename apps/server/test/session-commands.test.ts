@@ -11,6 +11,7 @@ import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { Session, WORKSPACE_GONE_MESSAGE } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
@@ -239,37 +240,20 @@ describe("/clear (clear-session)", () => {
     expect(branches(repo)).toEqual(["main"]);
   }, 20_000);
 
-  it("حفظ ودمج من جلسة والنسخة مشتركة: يُرفض برسالة واضحة، وبعد حذف الثانية يشتغل", async () => {
-    const { h } = await boot();
-    const c = await connect(h);
-    const old = await startIn(c, repo);
-    writeFileSync(path.join(old.cwd, "a.txt"), "hello\nchanged\n");
-    const fresh = await clearFrom(c, old.id);
-
-    const refused = await c.ask({ type: "merge-workspace", sessionId: fresh.id, message: "merge" }, "workspace-result");
-    expect(refused.ok).toBe(false);
-    expect(refused.message).toContain("جلسة ثانية");
-    expect(existsSync(fresh.workspace.worktreePath!)).toBe(true);
-
-    c.send({ type: "delete-session", sessionId: old.id });
-    await waitFor(() => c.of("session-deleted").length === 1, "حذف القديمة");
-    const done = await c.ask({ type: "merge-workspace", sessionId: fresh.id, message: "merge" }, "workspace-result");
-    expect(done.ok).toBe(true);
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
-  }, 20_000);
-
-  it("/clear أثناء حفظ ودمج النسخة: الخادم يرفضه، وما تنشأ جلسة على نسخة بتنحذف", async () => {
+  it("/clear أثناء دمج النسخة: الخادم يرفضه، وما تنشأ جلسة على نسخة بتنحذف", async () => {
     const { h } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     writeFileSync(path.join(s.cwd, "a.txt"), "hello merged");
+    slowCommitHook(repo);
+    const g = await gatedMerge(c, s.id);
     const errors = c.of("error").length;
-    // ورا بعض في نفس اللحظة (مثل نافذتين): الدمج يقفل النسخة قبل ما يوصل /clear
-    c.send({ type: "merge-workspace", sessionId: s.id, message: "x" });
+    c.send(g.cmd);
+    await waitFor(() => c.of("session").some((e) => e.session.id === s.id && e.session.workspaceOp === "merging"), "بدء الدمج");
     c.send({ type: "clear-session", sessionId: s.id });
-    await waitFor(() => c.of("error").length > errors && c.of("workspace-result").length > 0, "رفض /clear ونتيجة الدمج");
+    await waitFor(() => c.of("error").length > errors && c.of("merge-result").length > 0, "رفض /clear ونتيجة الدمج");
     expect(c.of("error").at(-1)!.message).toContain("/clear");
-    expect(c.of("workspace-result").at(-1)!.ok).toBe(true);
+    expect(c.of("merge-result").at(-1)!.ok).toBe(true);
     expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
   }, 20_000);
 
@@ -295,15 +279,9 @@ describe("/clear (clear-session)", () => {
   });
 
   it("نسخة انتهت (اندمجت): ما يمدي /clear عليها", async () => {
-    const { h } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "a.txt"), "hello merged");
-    const merged = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "x" }, "workspace-result");
-    expect(merged.ok).toBe(true);
-    const errors = c.of("error").length;
-    c.send({ type: "clear-session", sessionId: s.id });
-    await waitFor(() => c.of("error").length > errors, "رفض");
-    expect(c.of("error").at(-1)!.message).toContain("انتهت");
-  }, 20_000);
+    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "kecode/gone", state: "merged" as const };
+    const s = new Session(repo, () => {}, "claude-code", new FakeAdapter(), { workspace });
+    sessions.push(s);
+    expect(() => s.workspaceForClear()).toThrow(/انتهت/);
+  });
 });

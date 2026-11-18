@@ -174,10 +174,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .usage-cost dd { font-weight: 600; color: var(--ink); }
 .usage-tok { display: flex; gap: 4px; color: var(--muted); }
 .notice-bar { padding: 7px 18px; font-size: 12px; color: var(--signal); background: var(--raised); border-bottom: 1px solid var(--line); }
-.ws-result { display: flex; justify-content: space-between; align-items: center; gap: 9px; padding: 7px 18px; font-size: 13px; border-bottom: 1px solid var(--line); }
-.ws-result span { white-space: pre-line; overflow-wrap: anywhere; }
-.ws-result.ok { background: var(--add-bg); color: var(--oluza); }
-.ws-result.bad { background: var(--del-bg); color: var(--danger); }
 
 /* ===== المحادثة ===== */
 .chat { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; min-height: 0; height: 100%; }
@@ -681,7 +677,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* ---- الإشعارات ---- */
 .notice-bar { display: flex; align-items: center; gap: 8px; padding: 8px 20px; background: color-mix(in srgb, var(--signal) 8%, var(--raised)); border-bottom-color: color-mix(in srgb, var(--signal) 25%, var(--line)); }
-.ws-result { padding: 8px 20px; }
 
 /* ---- الحالة الفارغة ---- */
 .session-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 6vh; padding-bottom: 8px; }

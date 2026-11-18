@@ -16,7 +16,7 @@ import {
   type Task,
 } from "@kecode/shared";
 import { DiffView } from "./DiffView";
-import { IconMerge, IconPullRequest, IconSettings, IconTrash, IconUsage, NavIcon } from "./icons";
+import { IconSettings, IconTrash, IconUsage, NavIcon } from "./icons";
 import { Modal } from "./Modal";
 import type { Route } from "./nav";
 import { PageHead } from "./PageParts";
@@ -36,7 +36,7 @@ import {
   type ChangeFilter,
   type FileScope,
 } from "./reviewModel";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, prBlockReason, workspaceOpLabel } from "./sessionUi";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, workspaceOpLabel } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
 import { MergePanel } from "./MergePanel";
@@ -203,8 +203,6 @@ export function ReviewPage(props: {
   task?: Task;
   send: Send;
   onSelect: (sessionId: string) => void;
-  onMerge: (s: SessionInfo) => void;
-  onPullRequest: () => void;
   onUsage: () => void;
   onDelete: (s: SessionInfo) => void;
   onNavigate: (r: Route) => void;
@@ -306,8 +304,6 @@ export function ReviewPage(props: {
   const busy = isBusy(s.status);
   const op = workspaceOpLabel(s);
   const lock = op ?? (!props.connected ? OFFLINE_MESSAGE : null);
-  const prBlock = !props.connected ? "الخادم غير متصل" : prBlockReason(s);
-  const mergeBlock = busy ? "أوقف الجلسة أولاً" : s.install?.running ? "تثبيت الحزم شغّال" : lock;
   const loading = askedAt > (rv?.at ?? 0);
   const running = !!rv?.running?.length;
   const ws = s.workspace;
@@ -364,16 +360,6 @@ export function ReviewPage(props: {
           </span>
         </div>
         <div className="rv-top-actions">
-          {worktree && (
-            <button type="button" className="btn small primary merge" disabled={!!mergeBlock} title={mergeBlock ?? "commit في النسخة ثم دمج في الفرع الأصلي"} onClick={() => props.onMerge(s)}>
-              <IconMerge size={14} />
-              حفظ ودمج
-            </button>
-          )}
-          <button type="button" className="btn small" disabled={!!prBlock} title={prBlock ?? "Pull request"} onClick={props.onPullRequest}>
-            <IconPullRequest size={14} />
-            Pull request
-          </button>
           <button type="button" className="btn small" disabled={!props.connected} title={props.connected ? "الاستهلاك" : "الخادم غير متصل"} onClick={props.onUsage}>
             <IconUsage size={14} />
             الاستهلاك

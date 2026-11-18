@@ -9,6 +9,7 @@ import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, terminalEnv, type PtyProcess, type PtySpawnOptions, type SpawnPty } from "../src/terminal.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { gatedMerge } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد Kecode نفسه
@@ -328,9 +329,14 @@ describe("الطرفية المدمجة", () => {
     wt = s.cwd;
     writeFileSync(path.join(s.cwd, "a.txt"), "hello\nchanged\n");
     const id = await openTerminal(c, s.id);
-    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
-    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
-    expect(c.of("workspace-result")[0].ok).toBe(true);
+    const ask = async <T extends ServerEvent["type"]>(cmd: ClientCommand, t: T) => {
+      const n = c.of(t).length;
+      c.send(cmd);
+      await waitFor(() => c.of(t).length > n, t);
+      return c.of(t).at(-1)!;
+    };
+    const g = await gatedMerge({ ask }, s.id);
+    expect(await g.result()).toMatchObject({ ok: true });
     expect(c.of("terminal-exit").some((e) => e.terminalId === id)).toBe(true);
     // انقتلت والنسخة لسا على commit البداية (قبل commit الدمج)
     expect(commitsAtKill).toEqual([1]);

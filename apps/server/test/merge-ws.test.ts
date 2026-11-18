@@ -80,6 +80,39 @@ async function boot() {
   return { ask, of, send, start, review, merge, setChecks, runChecks, approve };
 }
 
+describe("ما فيه دمج ولا دفع بدون بوابة المراجعة", () => {
+  it("الخادم يرفض أوامر «حفظ ودمج» و«Pull request» القديمة ولا يغيّر شي", async () => {
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.workspace.worktreePath!, "b.txt"), "b\n");
+    const before = sh(repo, "rev-parse", "HEAD");
+    for (const type of ["merge-workspace", "create-pr"]) {
+      const n = c.of("error").length;
+      c.send({ type, sessionId: s.id, message: "x", title: "x" } as unknown as ClientCommand);
+      await waitFor(() => c.of("error").length > n, "رفض " + type);
+      expect(c.of("error").at(-1)!.message).toContain("صفحة المراجعة");
+    }
+    expect(c.of("merge-result")).toEqual([]);
+    expect(c.of("pr-result")).toEqual([]);
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(sh(repo, "branch", "--list", "kecode/*").split("\n").length).toBe(1);
+    expect(existsSync(path.join(repo, "b.txt"))).toBe(false);
+  });
+
+  it("الأوامر الجديدة نفسها ما تدمج بدون اعتماد، ولا تفتح PR بدون اعتماد", async () => {
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.workspace.worktreePath!, "b.txt"), "b\n");
+    const plan = (await c.ask({ type: "merge-plan", sessionId: s.id }, "merge-plan")).plan;
+    const hash = (await c.review(s.id)).diffHash!;
+    expect(await c.merge({ type: "merge-start", sessionId: s.id, target: "main", targetHead: plan.targetHead!, diffHash: hash })).toMatchObject({ ok: false });
+    const pr = await c.ask({ type: "review-pr", sessionId: s.id, base: "main", diffHash: hash }, "pr-result");
+    expect(pr.ok).toBe(false);
+    expect(sh(repo, "rev-parse", "HEAD")).toBe(sh(repo, "rev-parse", "refs/heads/main"));
+    expect(existsSync(path.join(repo, "b.txt"))).toBe(false);
+  });
+});
+
 describe("الدمج من المراجعة", () => {
   it("«دمج» ممنوع بدون اعتماد، ومع فحص إلزامي فاشل، ومع هدف تغيّر؛ ويتم في نسخة مؤقتة لما الهدف مو مفتوح", async () => {
     const c = await boot();

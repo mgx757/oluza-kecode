@@ -16,6 +16,7 @@ import { SnapshotTimeout, takeSnapshot } from "../src/snapshot.js";
 import { SessionStore } from "../src/store.js";
 import { createWorktree, discardWorktree, worktreesRoot } from "../src/workspace.js";
 import { FakeAdapter } from "./fake-adapter.js";
+import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
@@ -197,90 +198,6 @@ describe("نسخة لكل جلسة (worktree)", () => {
   });
 });
 
-describe("حفظ ودمج", () => {
-  it("دمج نظيف: التعديل يوصل للفرع الأصلي، والنسخة وفرعها ينحذفون، والجلسة تنتهي", async () => {
-    const { h, adapters } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
-    writeFileSync(path.join(s.cwd, "added.txt"), "new\n");
-
-    const changes = await c.ask({ type: "get-changes", sessionId: s.id }, "workspace-changes");
-    expect(changes.files.map((f) => [f.path, f.status]).sort()).toEqual([["a.txt", "modified"], ["added.txt", "added"]]);
-    expect(changes.files.find((f) => f.path === "a.txt")).toMatchObject({ before: "hello\nworld\n", after: "hello\nkecode\n" });
-
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "تعديل من الجلسة" }, "workspace-result");
-    expect(r).toMatchObject({ action: "merge", ok: true });
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nkecode\n");
-    expect(readFileSync(path.join(repo, "added.txt"), "utf8")).toBe("new\n");
-    expect(sh(repo, "log", "-1", "--format=%s")).toBe("تعديل من الجلسة");
-    expect(status(repo)).toBe("");
-    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
-    expect(branches(repo)).toEqual(["main"]);
-    expect(c.session(s.id).workspace.state).toBe("merged");
-    expect(adapters[0].closed).toBe(true);
-    // الجلسة المنتهية ما تقبل رسائل
-    c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
-    await waitFor(() => c.of("error").length > 0, "رفض الرسالة");
-    expect(c.of("error").at(-1)!.message).toContain("انتهت هذه الجلسة");
-  });
-
-  it("تعارض: الدمج يُلغى والمجلد الأصلي يبقى زي ما كان، والنسخة باقية", async () => {
-    const { h } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nfrom session\n");
-    // المستخدم عدّل نفس السطر في المجلد الأصلي وحفظه
-    writeFileSync(path.join(repo, "a.txt"), "hello\nfrom user\n");
-    sh(repo, "commit", "-q", "-am", "user change");
-    const before = head(repo);
-
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result");
-    expect(r.ok).toBe(false);
-    expect(r.message).toContain("تعارض");
-    expect(r.message).toContain("a.txt");
-    expect(r.message).toContain("رجع زي ما كان");
-    expect(head(repo)).toBe(before);
-    expect(status(repo)).toBe("");
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nfrom user\n");
-    expect(existsSync(path.join(repo, ".git", "MERGE_HEAD"))).toBe(false);
-    // النسخة وفرعها باقيين، والجلسة لسا شغّالة
-    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
-    expect(branches(repo)).toContain(s.workspace.branch);
-    expect(c.session(s.id).workspace.state).toBe("active");
-  });
-
-  it("المجلد الأصلي مو نظيف: الدمج يُرفض قبل أي تغيير", async () => {
-    const { h } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "keep.txt"), "from session\n");
-    writeFileSync(path.join(repo, "a.txt"), "uncommitted user work\n");
-    const before = head(repo);
-
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result");
-    expect(r.ok).toBe(false);
-    expect(r.message).toContain("نظيف");
-    expect(head(repo)).toBe(before);
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("uncommitted user work\n");
-    expect(readFileSync(path.join(repo, "keep.txt"), "utf8")).toBe("keep\n");
-    // ما صار commit في النسخة بعد (الشروط تتفحص قبل)
-    expect(sh(repo, "rev-parse", s.workspace.branch!)).toBe(before);
-  });
-
-  it("المجلد الأصلي على فرع ثاني: الدمج يُرفض وما نغيّر الفرع", async () => {
-    const { h } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "keep.txt"), "x\n");
-    sh(repo, "switch", "-q", "-c", "other");
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
-    expect(r.ok).toBe(false);
-    expect(r.message).toContain("other");
-    expect(sh(repo, "branch", "--show-current")).toBe("other");
-  });
-});
-
 describe("تأكيد استلام الرسالة (prompt-ack)", () => {
   it("المرسل يوصله prompt-ack بنفس clientId بعد ما توصل الرسالة للمحرّك، والنوافذ الثانية لا", async () => {
     const { h, adapters } = await boot();
@@ -299,30 +216,35 @@ describe("تأكيد استلام الرسالة (prompt-ack)", () => {
     const c = await connect(h);
     const s = await startIn(c, repo);
     writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
-    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
+    slowCommitHook(repo);
+    const g = await gatedMerge(c, s.id);
+    c.send(g.cmd);
+    await waitFor(() => c.of("session").some((e) => e.session.id === s.id && e.session.workspaceOp === "merging"), "بدء الدمج");
     const err = await c.ask({ type: "prompt", sessionId: s.id, text: "كمّل", clientId: "m2" }, "error");
     expect(err).toMatchObject({ sessionId: s.id, clientId: "m2" });
     expect(c.of("prompt-ack")).toEqual([]);
-    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
+    await waitFor(() => c.of("merge-result").length > 0, "نتيجة الدمج");
   });
 });
 
 describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
-  it("رسالة أثناء «حفظ ودمج»: تنرفض بخطأ واضح وما توصل للمحرّك، والحالة تنبث للواجهة", async () => {
+  it("رسالة أثناء الدمج: تنرفض بخطأ واضح وما توصل للمحرّك، والحالة تنبث للواجهة", async () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
     const errors = c.of("error").length;
 
-    // ورا بعض على نفس الاتصال: الخادم يبدأ الدمج قبل ما يوصل للرسالة
-    c.send({ type: "merge-workspace", sessionId: s.id, message: "دمج" });
+    slowCommitHook(repo);
+    const g = await gatedMerge(c, s.id);
+    c.send(g.cmd);
+    await waitFor(() => c.of("session").some((e) => e.session.id === s.id && e.session.workspaceOp === "merging"), "بدء الدمج");
     c.send({ type: "prompt", sessionId: s.id, text: "وأضف اختبار لهذا" });
-    await waitFor(() => c.of("workspace-result").length > 0, "نتيجة الدمج");
+    await waitFor(() => c.of("merge-result").length > 0, "نتيجة الدمج");
     await waitFor(() => c.of("error").length > errors, "رفض الرسالة");
 
-    expect(c.of("workspace-result").at(-1)).toMatchObject({ action: "merge", ok: true });
-    expect(c.of("error").at(-1)!.message).toContain("جاري حفظ ودمج النسخة");
+    expect(c.of("merge-result").at(-1)).toMatchObject({ action: "start", ok: true });
+    expect(c.of("error").at(-1)!.message).toContain("جاري دمج النسخة");
     expect(adapters[0].sent).not.toContain("وأضف اختبار لهذا");
     const ops = c.of("session").filter((e) => e.session.id === s.id).map((e) => e.session.workspaceOp);
     expect(ops).toContain("merging");

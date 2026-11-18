@@ -32,7 +32,6 @@ export interface ChangesInfo {
 }
 
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
-export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 export type PrResult = Extract<ServerEvent, { type: "pr-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
@@ -220,7 +219,6 @@ export function reducer(state: State, action: Action): State {
     case "merge-plan":
     case "merge-result":
     case "workspace-confirm":
-    case "workspace-result":
     case "pr-result":
     case "shell-undo-confirm":
     case "models":
@@ -276,10 +274,7 @@ export function useServer() {
   const [deleting, setDeleting] = useState<Record<string, true>>({});
   /** آخر طلب تأكيد ثاني من الخادم (حذف جلسة نسختها فيها تغييرات ما اندمجت) */
   const [confirm, setConfirm] = useState<WorkspaceConfirm | null>(null);
-  /** آخر نتيجة «حفظ ودمج» */
-  const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** آخر نتيجة «pull request» */
-  const [prResult, setPrResult] = useState<PrResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
@@ -398,10 +393,9 @@ export function useServer() {
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
-        if (event.type === "workspace-result") return setResult(event);
         if (event.type === "pr-result") {
           setMerges((m) => ({ ...m, [event.sessionId]: { ...m[event.sessionId], pr: { ...event, at: Date.now() } } }));
-          return setPrResult(event);
+          return;
         }
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
@@ -516,10 +510,6 @@ export function useServer() {
     merges,
     confirm,
     clearConfirm: () => setConfirm(null),
-    result,
-    clearResult: () => setResult(null),
-    prResult,
-    clearPrResult: () => setPrResult(null),
     undoConfirm,
     username,
     chatsDir,

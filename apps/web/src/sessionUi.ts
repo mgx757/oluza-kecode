@@ -23,18 +23,6 @@ export function workspaceOpLabel(s: SessionInfo): string | null {
   return null;
 }
 
-/** ليش ما نقدر نفتح pull request لهذي الجلسة الحين؛ null = نقدر */
-export function prBlockReason(s: SessionInfo | undefined): string | null {
-  if (!s) return "افتح جلسة أولاً";
-  const ws = s.workspace;
-  if (ws.mode !== "worktree") return "الـ pull request لجلسات النسخة المستقلة (worktree) فقط";
-  if (ws.state !== "active" || ws.missing) return "نسخة الجلسة انتهت أو مفقودة";
-  if (!ws.baseBranch) return "ما فيه فرع أصلي نفتح عليه PR";
-  if (s.workspaceOp) return "فيه عملية شغّالة على النسخة";
-  if (s.status === "running" || s.status === "awaiting-approval" || s.status === "awaiting-answer") return "الجلسة تعمل الحين؛ أوقفها أو انتظرها";
-  return null;
-}
-
 /** الدور شغّال: يعمل أو ينتظر موافقة أو جواب */
 export const isBusy = (status: SessionStatus) => status === "running" || status === "awaiting-approval" || status === "awaiting-answer";
 

@@ -82,7 +82,7 @@ describe("صفحة المراجعة", () => {
   };
   const render = (extra: Record<string, unknown> = {}) =>
     renderToStaticMarkup(
-      createElement(ReviewPage, { session: s1, sessions: [s1, session("s2", { engine: "codex" })], titleOf: (s: SessionInfo) => `جلسة ${s.id}`, lost: {}, connected: true, review, patch: null, send: () => true, onSelect: () => {}, onMerge: () => {}, onPullRequest: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {}, onOpenChat: () => {}, ...extra }),
+      createElement(ReviewPage, { session: s1, sessions: [s1, session("s2", { engine: "codex" })], titleOf: (s: SessionInfo) => `جلسة ${s.id}`, lost: {}, connected: true, review, patch: null, send: () => true, onSelect: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {}, onOpenChat: () => {}, ...extra }),
     );
 
   it("ثلاث لوحات بالترتيب (الملفات ثم الـ diff ثم الفحوص والقرار)، ومسار النسخة LTR، وA/M/D و+/-", () => {

@@ -10,7 +10,6 @@ import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { ProjectConfigError, copyConfiguredFiles, matchFiles, normalizePattern, projectsDir, readProjectConfig, sourceProblem, writeProjectConfig } from "../src/projects.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { Session } from "../src/session.js";
-import { parseOverwriteList } from "../src/workspace.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
 
@@ -456,8 +455,9 @@ describe("تثبيت الحزم بزر", () => {
     c.send({ type: "install-packages", sessionId: s.id });
     await waitFor(() => c.of("error").length > n, "رفض التثبيت الثاني");
     expect(c.of("error").at(-1)!.message).toContain("شغّال");
-    const merge = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
+    const merge = await c.ask({ type: "merge-start", sessionId: s.id, target: "main", targetHead: "0".repeat(40), diffHash: "x" }, "merge-result");
     expect(merge.ok).toBe(false);
+    expect(merge.message).toContain("تثبيت");
 
     c.send({ type: "stop-install", sessionId: s.id });
     await waitFor(() => c.of("install-result").length > 0, "نتيجة الإيقاف");
@@ -492,115 +492,6 @@ describe("تثبيت الحزم بزر", () => {
   });
 });
 
-// ================================================================ 3) تخفيف شرط الدمج
-
-describe("الدمج: الملفات غير المتتبَّعة", () => {
-  async function sessionWith(files: Record<string, string>) {
-    const { h } = await boot();
-    const c = await connect(h);
-    const s = await startIn(c, repo);
-    for (const [f, content] of Object.entries(files)) {
-      mkdirSync(path.dirname(path.join(s.cwd, f)), { recursive: true });
-      writeFileSync(path.join(s.cwd, f), content);
-    }
-    return { c, s };
-  }
-
-  it("ملف غير متتبَّع في الأصلي ما يتعارض: الدمج ينجح والملف يبقى", async () => {
-    const { c, s } = await sessionWith({ "a.txt": "hello\nfrom session\n", "added.txt": "new\n" });
-    writeFileSync(path.join(repo, "my-notes.txt"), "personal\n");
-    mkdirSync(path.join(repo, "scratch"));
-    writeFileSync(path.join(repo, "scratch", "x.txt"), "x\n");
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result");
-    expect(r).toMatchObject({ ok: true });
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nfrom session\n");
-    expect(readFileSync(path.join(repo, "added.txt"), "utf8")).toBe("new\n");
-    expect(readFileSync(path.join(repo, "my-notes.txt"), "utf8")).toBe("personal\n");
-    expect(readFileSync(path.join(repo, "scratch", "x.txt"), "utf8")).toBe("x\n");
-    expect(status(repo).split(/\r?\n/).sort()).toEqual(["?? my-notes.txt", "?? scratch/"]);
-  });
-
-  it("ملف غير متتبَّع بيندهس: الدمج يُرفض بأسمائه والأصلي ما يتغير، وبعد ما ينشال ينجح", async () => {
-    const { c, s } = await sessionWith({ "new.txt": "from session\n", "deep/inner.txt": "inner\n", "a.txt": "hello\nchanged\n" });
-    writeFileSync(path.join(repo, "new.txt"), "MY OWN WORK\n");
-    mkdirSync(path.join(repo, "deep"));
-    writeFileSync(path.join(repo, "deep", "inner.txt"), "MY INNER\n");
-    const before = head(repo);
-    const statusBefore = status(repo);
-
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result");
-    expect(r.ok).toBe(false);
-    expect(r.files!.sort()).toEqual(["deep/inner.txt", "new.txt"]);
-    expect(r.message).toContain("new.txt");
-    expect(r.message).toContain("deep/inner.txt");
-    expect(r.message).toContain("ما تغيّر");
-    // الأصلي زي ما كان بالضبط
-    expect(head(repo)).toBe(before);
-    expect(status(repo)).toBe(statusBefore);
-    expect(readFileSync(path.join(repo, "new.txt"), "utf8")).toBe("MY OWN WORK\n");
-    expect(readFileSync(path.join(repo, "deep", "inner.txt"), "utf8")).toBe("MY INNER\n");
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nworld\n");
-    expect(existsSync(path.join(repo, ".git", "MERGE_HEAD"))).toBe(false);
-    // النسخة والفرع باقيين، والجلسة شغّالة
-    expect(existsSync(s.workspace.worktreePath!)).toBe(true);
-    expect(branches(repo)).toContain(s.workspace.branch);
-    expect(c.session(s.id).workspace.state).toBe("active");
-
-    // المستخدم ينقل ملفاته ويعيد المحاولة
-    rmSync(path.join(repo, "new.txt"));
-    rmSync(path.join(repo, "deep"), { recursive: true });
-    const again = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result");
-    expect(again).toMatchObject({ ok: true });
-    expect(readFileSync(path.join(repo, "new.txt"), "utf8")).toBe("from session\n");
-  });
-
-  it("ملف متتبَّع معدّل (أو staged) يرفض الدمج بأسمائه", async () => {
-    const { c, s } = await sessionWith({ "keep.txt": "from session\n" });
-    writeFileSync(path.join(repo, "a.txt"), "uncommitted\n");
-    const before = head(repo);
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
-    expect(r.ok).toBe(false);
-    expect(r.files).toEqual(["a.txt"]);
-    expect(r.message).toContain("a.txt");
-    expect(head(repo)).toBe(before);
-    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("uncommitted\n");
-
-    // staged بدون تعديل بعده
-    sh(repo, "add", "a.txt");
-    const r2 = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
-    expect(r2.ok).toBe(false);
-    expect(r2.files).toEqual(["a.txt"]);
-    expect(sh(repo, "diff", "--cached", "--name-only")).toBe("a.txt");
-    expect(sh(repo, "rev-parse", s.workspace.branch!)).toBe(before);
-
-    // staged لملف جديد (متتبَّع الحين) برضو يمنع
-    sh(repo, "reset", "-q", "a.txt");
-    writeFileSync(path.join(repo, "a.txt"), "hello\nworld\n");
-    writeFileSync(path.join(repo, "brand-new.txt"), "x\n");
-    sh(repo, "add", "brand-new.txt");
-    const r3 = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
-    expect(r3.ok).toBe(false);
-    expect(r3.files).toEqual(["brand-new.txt"]);
-  });
-
-  it("مسار ملف مقابل مجلد: git يرفض بصيغة ثانية، والأصلي يبقى زي ما كان", async () => {
-    const { c, s } = await sessionWith({ "dir/x.txt": "x\n" });
-    writeFileSync(path.join(repo, "dir"), "i am a file\n");
-    const before = head(repo);
-    const r = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "م" }, "workspace-result");
-    // الدمج إما ينجح (ما نتوقعه) أو يُرفض؛ المهم ما نضيّع ملف المستخدم
-    expect(r.ok).toBe(false);
-    expect(head(repo)).toBe(before);
-    expect(readFileSync(path.join(repo, "dir"), "utf8")).toBe("i am a file\n");
-    expect(status(repo)).toBe("?? dir");
-  });
-
-  it("قراءة أسماء الملفات من رفض git", () => {
-    const stderr = "error: The following untracked working tree files would be overwritten by merge:\n\ta.txt\n\tdir/b c.txt\nPlease move or remove them before you merge.\nAborting\n";
-    expect(parseOverwriteList(stderr)).toEqual(["a.txt", "dir/b c.txt"]);
-    expect(parseOverwriteList("CONFLICT (content): Merge conflict in a.txt")).toEqual([]);
-  });
-});
 
 // ================================================================ 4) التراجع بعد تغيّر الملف
 

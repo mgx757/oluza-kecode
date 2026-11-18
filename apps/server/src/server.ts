@@ -25,7 +25,7 @@ import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
-import { MergeRefused, WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
+import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity } from "./activity.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
@@ -679,6 +679,8 @@ export async function startServer({
     }
     if (cmd.type === "review-get" || cmd.type === "review-decide" || cmd.type === "review-run-checks" || cmd.type === "review-patch") return handleReview(cmd, reply);
     if (cmd.type === "merge-plan" || cmd.type === "merge-start" || cmd.type === "merge-resolve" || cmd.type === "merge-run-checks" || cmd.type === "merge-approve" || cmd.type === "merge-complete" || cmd.type === "merge-abort" || cmd.type === "review-pr") return handleMerge(cmd, reply);
+    // أوامر الدمج وPR القديمة (بدون بوابة المراجعة) انحذفت: كل دمج أو دفع يمر من merge-start وreview-pr بعد التحقق من الشروط
+    if (LEGACY_MERGE_COMMANDS.has(cmd.type as string)) throw new Error("الدمج وفتح PR صاروا من صفحة المراجعة فقط (#/review/<الجلسة>)، بعد اعتماد الـ diff ونجاح الفحوص الإلزامية.");
     return handleSession(cmd, reply);
   }
 
@@ -1032,31 +1034,6 @@ export async function startServer({
           log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
           return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
         }
-      case "merge-workspace":
-        try {
-          const r = await s.merge(String(cmd.message ?? ""));
-          // «حفظ ودمج» في المراجعة = اعتماد مهمة الجلسة (بانتظار المراجعة → مكتملة)
-          if (r.ok && s.task) {
-            const dir = s.info().workspace.originalDir;
-            // يفك انتظار المهام المعتمدة عليها (approve يبث بنفسه)
-            try {
-              taskRunner.approve(dir, s.task.id, s.id);
-            } catch (err) {
-              if (!(err instanceof TaskError)) throw err;
-            }
-          }
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
-        } catch (err) {
-          // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها
-          const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
-        }
-      case "create-pr":
-        try {
-          return reply({ type: "pr-result", sessionId: s.id, ...(await s.createPr(String(cmd.title ?? ""))) });
-        } catch (err) {
-          return reply({ type: "pr-result", sessionId: s.id, ok: false, message: (err as Error).message });
-        }
       case "undo-shell": {
         const id = String(cmd.id ?? "");
         // بدون acknowledged: نجهّز التأكيد فقط (فيه الملفات اللي تغيّرت بعد الأمر)؛ معها: نتراجع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
@@ -1144,6 +1121,9 @@ function fsFailure(cmd: FsCommand, message: string, problem?: FsReadProblem): Fs
       return { type: "fs-status", reqId, git: false, files: {}, readOnly: false, error: message };
   }
 }
+
+/** أوامر قديمة تدمج أو تدفع بدون بوابة المراجعة؛ الخادم يرفضها صراحة */
+const LEGACY_MERGE_COMMANDS = new Set(["merge-workspace", "create-pr"]);
 
 /** نفتح المنفذ مع إعادة محاولة إذا كان محجوز مؤقتاً (مثلاً أثناء إعادة التشغيل التلقائي) */
 function listen(http: Server, port: number, host: string): Promise<void> {

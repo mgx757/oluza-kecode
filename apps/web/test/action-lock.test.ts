@@ -33,7 +33,7 @@ const render = (s: SessionInfo, connected = true) =>
 
 const review = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(ReviewPage, { session: s, sessions: [s], titleOf: () => "ج", lost: {}, connected, patch: null, send: () => {}, onSelect: () => {}, onMerge: () => {}, onPullRequest: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {}, onOpenChat: () => {} }),
+    createElement(ReviewPage, { session: s, sessions: [s], titleOf: () => "ج", lost: {}, connected, patch: null, send: () => {}, onSelect: () => {}, onUsage: () => {}, onDelete: () => {}, onNavigate: () => {}, onOpenChat: () => {} }),
   );
 
 describe("«حفظ ودمج» في صفحة المراجعة فقط", () => {
@@ -42,11 +42,11 @@ describe("«حفظ ودمج» في صفحة المراجعة فقط", () => {
     expect(html).toContain("راجع وادمج");
     expect(html).not.toContain("حفظ ودمج");
   });
-  it("الدمج شغّال أو الاتصال مقطوع: زر الدمج معطّل، وبدونهم مفتوح", () => {
-    const off = /<button[^>]*class="btn small primary merge"[^>]*disabled=""/;
-    expect(review(session({ workspaceOp: "merging" }))).toMatch(off);
-    expect(review(session({ status: "idle" }), false)).toMatch(off);
-    expect(review(session({ status: "idle" }))).not.toMatch(off);
+  it("صفحة المراجعة بدون زري «حفظ ودمج» و«Pull request» القديمين؛ الدمج وPR من لوحة الدمج المقفولة بشروطها", () => {
+    const html = review(session({ status: "idle" }));
+    expect(html).not.toContain("حفظ ودمج");
+    expect(html).not.toContain("Pull request");
+    expect(html).toContain('aria-label="الدمج"');
   });
 });
 

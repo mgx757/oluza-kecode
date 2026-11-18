@@ -595,8 +595,6 @@ export type ServerEvent =
    * action: delete = حذف الجلسة مع نسختها
    */
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
-  /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] }
   /** نتيجة create-pr (للطالب فقط)؛ url = رابط الـ PR */
   | { type: "pr-result"; sessionId: string; ok: boolean; message: string; url?: string }
   /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
@@ -771,10 +769,6 @@ export type ClientCommand =
   | { type: "merge-abort"; sessionId: string }
   /** «رفع الفرع وفتح PR» على base بعنوان ونص من المهمة وملاحظة المراجعة؛ الرد pr-result */
   | { type: "review-pr"; sessionId: string; base: string; diffHash: string }
-  /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
-  | { type: "merge-workspace"; sessionId: string; message: string }
-  /** «Pull request»: commit في النسخة ودفع فرع الجلسة إلى origin وفتح PR بـ gh (بدون دمج؛ النسخة تبقى)؛ الرد pr-result */
-  | { type: "create-pr"; sessionId: string; title: string }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
    * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.
