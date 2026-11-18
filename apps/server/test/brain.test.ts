@@ -2,9 +2,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@kecode/shared";
-import { BrainError, brainDir, brainPreview, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
+import { BrainError, brainDir, brainPreview, setGitRunnerForTests, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
 
 const doc = (title: string, content = "x") => ({ id: title, title, content, updatedAt: 0 });
 let proj: string;
@@ -171,5 +171,40 @@ describe("ميزانية الحقن (32 كيلوبايت مشتركة)", () => {
     expect(buildBrainPrompt(proj)).toBeNull();
     expect(brainPreview(proj).budget.dropped.map((d) => d.title)).toEqual(["Huge"]);
     expect(() => saveDocs("global", [big("TooBig", 101)])).toThrow(BrainError);
+  });
+});
+
+describe("ذاكرة مفتاح المشروع", () => {
+  afterEach(() => setGitRunnerForTests());
+  const ROOT = "a".repeat(40);
+
+  it("النجاح يُخزَّن لكل مسار: النداء الثاني يتخطى git", () => {
+    let calls = 0;
+    setGitRunnerForTests(() => (calls++, ROOT));
+    const k1 = projectKey(proj);
+    const k2 = projectKey(proj);
+    expect(k1).toBe(k2);
+    expect(k1).not.toBe(pathKey(proj));
+    expect(calls).toBe(1);
+    projectKey(path.join(proj, "other"));
+    expect(calls).toBe(2);
+  });
+
+  it("فشل git أو مهلته: مفتاح المسار لهذي المرة بدون تخزين، والنجاح بعده يتخزّن", () => {
+    let calls = 0;
+    let fail = true;
+    setGitRunnerForTests(() => {
+      calls++;
+      if (fail) throw Object.assign(new Error("timed out"), { code: "ETIMEDOUT" });
+      return ROOT;
+    });
+    expect(projectKey(proj)).toBe(pathKey(proj));
+    expect(projectKey(proj)).toBe(pathKey(proj));
+    expect(calls).toBe(2); // الفشل ما انخزّن
+    fail = false;
+    const good = projectKey(proj);
+    expect(good).not.toBe(pathKey(proj));
+    expect(projectKey(proj)).toBe(good);
+    expect(calls).toBe(3);
   });
 });

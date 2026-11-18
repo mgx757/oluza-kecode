@@ -30,10 +30,22 @@ export function pathKey(dir: string): string {
   return sha32(process.platform === "win32" ? norm.toLowerCase() : norm);
 }
 
+type GitRunner = (dir: string) => string;
+const defaultGit: GitRunner = (dir) => execFileSync("git", ["-C", dir, "rev-list", "--max-parents=0", "HEAD"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+let runGit: GitRunner = defaultGit;
+/** للاختبارات فقط: يستبدل تشغيل git (بدون وسيط = الأصلي) ويفرّغ الذاكرة */
+export function setGitRunnerForTests(fn?: GitRunner) {
+  runGit = fn ?? defaultGit;
+  keyCache.clear();
+}
+
+/** مفاتيح المشاريع الناجحة (مسار مُحلَّل → مفتاح) طوال عمر الخادم؛ الفشل ما ينخزّن */
+const keyCache = new Map<string, string>();
+
 /** أول سطر من git rev-list --max-parents=0 HEAD (أول commit في المستودع)، أو null لو المجلد مو مستودع أو بدون commit */
 export function gitRootCommit(dir: string): string | null {
   try {
-    const out = execFileSync("git", ["-C", path.resolve(dir), "rev-list", "--max-parents=0", "HEAD"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const out = runGit(path.resolve(dir));
     const first = out.split(/\r?\n/)[0]?.trim().toLowerCase() ?? "";
     return /^[0-9a-f]{40,64}$/.test(first) ? first : null;
   } catch {
@@ -43,11 +55,19 @@ export function gitRootCommit(dir: string): string | null {
 
 /**
  * هوية المشروع: أول commit في المستودع (نفس المفتاح لنسخ الجلسات worktree ولنقل المجلد أو إعادة تسميته)،
- * وإلا بصمة مسار المجلد. الفشل ما نخزّنه: المجلد ممكن يصير مستودعاً بعدين.
+ * وإلا بصمة مسار المجلد. النجاح يُخزَّن لكل مسار طوال عمر الخادم (التالي يتخطى git)؛ الفشل ما نخزّنه: المجلد ممكن يصير مستودعاً بعدين.
  */
 export function projectKey(dir: string): string {
-  const root = gitRootCommit(dir);
-  return root ? sha32("git:" + root) : pathKey(dir);
+  const resolved = path.resolve(dir);
+  const cacheKey = process.platform === "win32" ? resolved.toLowerCase() : resolved;
+  const hit = keyCache.get(cacheKey);
+  if (hit) return hit;
+  const root = gitRootCommit(resolved);
+  // مهلة git أو فشله = مفتاح المسار لهذي المرة فقط، بدون تخزين (ممكن ينجح في المرة الجاية)
+  if (!root) return pathKey(resolved);
+  const key = sha32("git:" + root);
+  keyCache.set(cacheKey, key);
+  return key;
 }
 
 function storeFile(scope: BrainScope, dir?: string): string {
