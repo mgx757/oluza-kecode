@@ -231,6 +231,22 @@
 .task-preview-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .task-preview-group li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .task-dialog { width: min(620px, calc(100vw - 32px)); }
+/* «إنشاء خطة»: المسودة جدول أعرض */
+.task-dialog.plan-dialog-wide { width: min(960px, calc(100vw - 32px)); }
+.task-preview .push { margin-inline-start: auto; }
+.plan-table-wrap { max-height: 55vh; overflow: auto; }
+.plan-table input, .plan-table select, .plan-row-detail textarea { width: 100%; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-1); font: inherit; }
+.plan-table .plan-title { min-width: 220px; }
+.plan-row-actions { white-space: nowrap; }
+.plan-row-detail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 560px) { .plan-row-detail { grid-template-columns: 1fr; } }
+.plan-deps { position: relative; }
+.plan-deps summary { cursor: pointer; white-space: nowrap; }
+.plan-deps-pop { position: absolute; inset-inline-start: 0; z-index: 5; min-width: 240px; max-height: 240px; overflow: auto; padding: var(--space-2); background: var(--bg-0, var(--bg-1)); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-md, 0 4px 16px rgb(0 0 0 / 0.2)); }
+.plan-deps-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.plan-deps-pop label { display: flex; align-items: center; gap: var(--space-2); }
+.plan-deps-pop input { width: auto; }
+.plan-raw { max-height: 240px; overflow: auto; white-space: pre-wrap; padding: var(--space-2); background: var(--bg-1); border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); font-size: var(--fs-12, 12px); }
 .task-form { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); }
 .task-form input, .task-form textarea, .task-form select { width: 100%; padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-1); }
 .task-form textarea { resize: vertical; }

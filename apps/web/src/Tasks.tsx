@@ -19,6 +19,7 @@ import {
 } from "@kecode/shared";
 import { IconChevron, IconClose, IconPlus, IconRetry, IconTrash } from "./icons";
 import { Modal } from "./Modal";
+import { PlanDialog } from "./PlanDialog";
 import { hashFor } from "./nav";
 import { PageHead } from "./PageParts";
 import { groupProjects, projectKey } from "./sidebarModel";
@@ -41,7 +42,7 @@ import {
   type StatusFilter,
   type TaskFilter,
 } from "./tasksModel";
-import type { TasksState } from "./useServer";
+import type { PlanEvent, TasksState } from "./useServer";
 
 type Send = (c: ClientCommand) => boolean;
 type Cmd = (c: ClientCommand) => void;
@@ -470,7 +471,7 @@ function TaskDetails(props: { task: Task; tasks: Task[]; lists: TaskList[]; path
 }
 
 /** صفحة المهام: جدول مهام المشروع مع فلترة، ولوحة تفاصيل، وتشغيل بمعاينة */
-export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
+export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
   const chatsKey = props.chatsDir ? projectKey(props.chatsDir) : null;
   const projects = useMemo(() => {
     const fromSessions = groupProjects(props.sessions).filter((p) => p.key !== chatsKey);
@@ -489,6 +490,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const [preview, setPreview] = useState<string[] | null>(null);
   const [schedule, setSchedule] = useState(false);
+  const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
     if (connected && curDir) send({ type: "tasks-get", path: curDir });
@@ -621,6 +623,9 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
           <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default" })}>
             <IconPlus size={14} />
             مهمة جديدة
+          </button>
+          <button type="button" className="btn small" disabled={!connected || !state} title="المخطّط يقرأ المشروع ويقترح مهاماً بمسودة تعدّلها قبل الحفظ" onClick={() => setPlanning(true)}>
+            إنشاء خطة
           </button>
           <button type="button" className="btn small primary" disabled={!connected || !ready.length} title={ready.length ? `معاينة ${ready.length} مهمة جديدة في ${scope} قبل التشغيل` : `ما فيه مهام جديدة في ${scope}`} onClick={() => setPreview(ready.map((t) => t.id))}>
             تشغيل القائمة{ready.length ? ` (${ready.length})` : ""}
@@ -801,6 +806,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
         />
       )}
       {schedule && <ScheduleDialog onClose={() => setSchedule(false)} />}
+      {planning && state && <PlanDialog path={path} lists={state.lists} listId={curList?.id ?? state.lists[0]?.id ?? "default"} plans={props.plans ?? {}} connected={connected} send={cmd} onClose={() => setPlanning(false)} />}
     </div>
   );
 }

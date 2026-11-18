@@ -403,7 +403,7 @@ export function App() {
           />
         );
       case "tasks":
-        return <TasksPage initialDir={tasksDir} registered={server.projects} sessions={list} tasks={server.tasks} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
+        return <TasksPage initialDir={tasksDir} registered={server.projects} sessions={list} tasks={server.tasks} plans={server.plans} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       default: {
