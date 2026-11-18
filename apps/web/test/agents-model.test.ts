@@ -36,3 +36,27 @@ describe("لوحة الوكلاء", () => {
     expect(liveTail([{ kind: "turn", key: "t" }])).toEqual([]);
   });
 });
+
+import { reportedErrors, sessionLog, testRuns } from "../src/agentsModel";
+
+describe("اللوحة السفلية", () => {
+  const feed: FeedItem[] = [
+    { kind: "user", key: "u", text: "شغّل الاختبارات" },
+    { kind: "tool", key: "t1", tool: "Bash", summary: "pnpm test" },
+    { kind: "tool", key: "t2", tool: "Bash", summary: "ls -la" },
+    { kind: "tool", key: "t3", tool: "Bash", summary: "npx vitest run" },
+    { kind: "error", key: "e", text: "فشل الاتصال\nتفاصيل" },
+    { kind: "assistant", key: "a", text: "تم" },
+  ];
+  it("السجل يشمل الطلب والأدوات والأخطاء", () => {
+    expect(sessionLog(feed).map((l) => l.key)).toEqual(["u", "t1", "t2", "t3", "e", "a"]);
+    expect(sessionLog(feed)[0].text).toBe("> شغّل الاختبارات");
+  });
+  it("الاختبارات: أوامر الاختبار فقط", () => {
+    expect(testRuns(feed).map((l) => l.key)).toEqual(["t1", "t3"]);
+  });
+  it("الأخطاء المبلَّغ عنها", () => {
+    expect(reportedErrors(feed)).toEqual([{ key: "e", kind: "error", text: "فشل الاتصال\nتفاصيل" }]);
+    expect(reportedErrors(undefined)).toEqual([]);
+  });
+});

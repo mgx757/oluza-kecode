@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import type { ClientCommand, ProjectEntry, SessionInfo } from "@kecode/shared";
 import { AgentsPanel } from "./AgentsPanel";
+import { BottomPanel } from "./BottomPanel";
 import type { FeedItem } from "./useServer";
 import { EditorPane } from "./EditorPane";
 import type { AgentTarget } from "./AgentEdit";
@@ -241,12 +242,12 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
             <BottomSplitter value={sizes.bottom} onChange={(bottom) => set({ bottom })} />
             <div className="ed-panel-head">
               <IconTerminal size={14} />
-              <strong className="small-text">الطرفية</strong>
+              <strong className="small-text">السجل والنتائج</strong>
               <button type="button" className="icon-btn small push" aria-label="إخفاء اللوحة السفلية" onClick={() => set({ bottomOpen: false })}>
                 <IconClose size={14} />
               </button>
             </div>
-            <p className="muted ed-pad">الطرفية والمخرجات هنا قريباً.</p>
+            <BottomPanel sessions={project ? projectSessions(project, props.sessions) : []} feeds={props.feeds} titleOf={props.titleOf} preferred={resolved.kind === "session" ? resolved.ws : undefined} />
           </div>
         )}
         <div className="ed-status">

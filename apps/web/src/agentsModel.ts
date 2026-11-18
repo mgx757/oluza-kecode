@@ -82,3 +82,37 @@ export function liveTail(feed: FeedItem[] | undefined, n = 40): { key: string; k
   }
   return out.slice(-n);
 }
+
+// ---------------------------------------------------------------- اللوحة السفلية (من سجل الجلسة الموجود)
+
+export interface LogLine {
+  key: string;
+  kind: FeedItem["kind"];
+  text: string;
+}
+
+/** سجل الجلسة: رسائل المستخدم والوكيل والأدوات والتنبيهات والأخطاء */
+export function sessionLog(feed: FeedItem[] | undefined): LogLine[] {
+  const out: LogLine[] = [];
+  for (const it of feed ?? []) {
+    if (it.kind === "user") out.push({ key: it.key, kind: it.kind, text: `> ${clip(firstLine(it.text), 400)}` });
+    else if (it.kind === "assistant") out.push({ key: it.key, kind: it.kind, text: clip(it.text.trim(), 2000) });
+    else {
+      const l = feedLine(it);
+      if (l) out.push({ key: it.key, kind: it.kind, text: clip(l, 400) });
+    }
+  }
+  return out;
+}
+
+const TEST_CMD = /\b(vitest|jest|pytest|mocha|playwright|cargo test|go test|(pnpm|npm|yarn|bun)( run)? test|test)\b/i;
+
+/** تشغيلات الاختبار: أوامر الأدوات اللي شكلها اختبار (السجل ما يحفظ مخرجات الأمر، فنعرض الأمر نفسه) */
+export function testRuns(feed: FeedItem[] | undefined): LogLine[] {
+  return (feed ?? []).filter((it): it is Extract<FeedItem, { kind: "tool" }> => it.kind === "tool" && TEST_CMD.test(it.summary)).map((it) => ({ key: it.key, kind: it.kind, text: `${it.tool}: ${it.summary}` }));
+}
+
+/** الأخطاء المبلَّغ عنها في السجل */
+export function reportedErrors(feed: FeedItem[] | undefined): LogLine[] {
+  return (feed ?? []).filter((it): it is Extract<FeedItem, { kind: "error" }> => it.kind === "error").map((it) => ({ key: it.key, kind: it.kind, text: it.text }));
+}
