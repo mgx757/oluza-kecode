@@ -1,9 +1,10 @@
-import { mkdtempSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@kecode/shared";
-import { BrainError, buildBrainPrompt, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
+import { BrainError, brainDir, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
 
 const doc = (title: string, content = "x") => ({ id: title, title, content, updatedAt: 0 });
 let proj: string;
@@ -75,5 +76,61 @@ describe("حدث النشاط", () => {
     saveDocs("global", []);
     off();
     expect(events.map((e) => [e.added, e.changed, e.removed])).toEqual([[["A"], [], []], [[], ["A"], []], [[], [], ["A"]]]);
+  });
+});
+
+describe("هوية المشروع: أول commit في المستودع", () => {
+  const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const mkRepo = () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-repo-"));
+    sh(dir, "init", "-q", "-b", "main");
+    for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+    writeFileSync(path.join(dir, "a.txt"), "1\n");
+    sh(dir, "add", "-A");
+    sh(dir, "commit", "-q", "-m", "first");
+    writeFileSync(path.join(dir, "a.txt"), "2\n");
+    sh(dir, "commit", "-qam", "second");
+    return dir;
+  };
+
+  it("مستودع: المفتاح من أول commit، وgitRootCommit يرجّعه", () => {
+    const repo = mkRepo();
+    expect(gitRootCommit(repo)).toBe(sh(repo, "rev-list", "--max-parents=0", "HEAD").split("\n")[0]);
+    expect(projectKey(repo)).not.toBe(pathKey(repo));
+  });
+
+  it("نسخة worktree وclone ونقل المجلد = نفس المفتاح ونفس الوثائق", () => {
+    const repo = mkRepo();
+    saveDocs("project", [doc("P", "shared")], repo);
+    const wt = path.join(os.tmpdir(), "kecode-brain-wt-" + Math.random().toString(36).slice(2));
+    sh(repo, "worktree", "add", "-q", "-b", "wt", wt);
+    const clone = path.join(os.tmpdir(), "kecode-brain-clone-" + Math.random().toString(36).slice(2));
+    sh(os.tmpdir(), "clone", "-q", repo, clone);
+    expect(projectKey(wt)).toBe(projectKey(repo));
+    expect(projectKey(clone)).toBe(projectKey(repo));
+    expect(readDocs("project", wt).map((d) => d.title)).toEqual(["P"]);
+    expect(buildBrainPrompt(wt)).toContain("shared");
+  });
+
+  it("مجلد غير git (أو git بدون commit): بصمة المسار", () => {
+    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-plain-"));
+    expect(gitRootCommit(plain)).toBeNull();
+    expect(projectKey(plain)).toBe(pathKey(plain));
+    const empty = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-empty-"));
+    sh(empty, "init", "-q");
+    expect(projectKey(empty)).toBe(pathKey(empty));
+  });
+
+  it("هجرة: مخزن قديم بمفتاح المسار ينتقل لمفتاح المستودع عند أول تحميل", () => {
+    const repo = mkRepo();
+    const legacy = path.join(brainDir(), "projects", `${pathKey(repo)}.json`);
+    mkdirSync(path.dirname(legacy), { recursive: true });
+    writeFileSync(legacy, JSON.stringify({ v: 1, docs: [doc("Old", "legacy text")] }));
+    expect(readDocs("project", repo).map((d) => d.title)).toEqual(["Old"]);
+    expect(existsSync(legacy)).toBe(false);
+    expect(existsSync(path.join(brainDir(), "projects", `${projectKey(repo)}.json`))).toBe(true);
+    // ما نكتب فوق مخزن جديد موجود
+    writeFileSync(legacy, JSON.stringify({ v: 1, docs: [doc("Stale")] }));
+    expect(readDocs("project", repo).map((d) => d.title)).toEqual(["Old"]);
   });
 });

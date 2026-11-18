@@ -1,4 +1,5 @@
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainDoc, type BrainScope } from "@kecode/shared";
@@ -21,16 +22,58 @@ export class BrainError extends Error {}
 
 export const brainDir = () => path.join(userDataDir(), "brain");
 
-/** بصمة ثابتة لمجلد المشروع (ويندوز غير حساس لحالة الحروف) */
-export function projectKey(dir: string): string {
+const sha32 = (s: string) => createHash("sha256").update(s).digest("hex").slice(0, 32);
+
+/** بصمة المسار (ويندوز غير حساس لحالة الحروف): مفتاح المجلدات غير git، ومفتاح المخازن القديمة قبل الهجرة */
+export function pathKey(dir: string): string {
   const norm = path.resolve(dir);
-  return createHash("sha256").update(process.platform === "win32" ? norm.toLowerCase() : norm).digest("hex").slice(0, 32);
+  return sha32(process.platform === "win32" ? norm.toLowerCase() : norm);
+}
+
+/** أول سطر من git rev-list --max-parents=0 HEAD (أول commit في المستودع)، أو null لو المجلد مو مستودع أو بدون commit */
+export function gitRootCommit(dir: string): string | null {
+  try {
+    const out = execFileSync("git", ["-C", path.resolve(dir), "rev-list", "--max-parents=0", "HEAD"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    const first = out.split(/\r?\n/)[0]?.trim().toLowerCase() ?? "";
+    return /^[0-9a-f]{40,64}$/.test(first) ? first : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * هوية المشروع: أول commit في المستودع (نفس المفتاح لنسخ الجلسات worktree ولنقل المجلد أو إعادة تسميته)،
+ * وإلا بصمة مسار المجلد. الفشل ما نخزّنه: المجلد ممكن يصير مستودعاً بعدين.
+ */
+export function projectKey(dir: string): string {
+  const root = gitRootCommit(dir);
+  return root ? sha32("git:" + root) : pathKey(dir);
 }
 
 function storeFile(scope: BrainScope, dir?: string): string {
   if (scope === "global") return path.join(brainDir(), "global.json");
   if (!dir) throw new BrainError("مسار المشروع مطلوب.");
-  return path.join(brainDir(), "projects", `${projectKey(dir)}.json`);
+  return projectFile(dir);
+}
+
+/** ملف المشروع. أول تحميل بعد الترقية: مخزن قديم بمفتاح المسار ينتقل لمفتاح المستودع (لو الجديد ما وُجد) */
+function projectFile(dir: string): string {
+  const key = projectKey(dir);
+  const file = path.join(brainDir(), "projects", `${key}.json`);
+  const legacyKey = pathKey(dir);
+  if (key !== legacyKey && !existsSync(file)) {
+    const legacy = path.join(brainDir(), "projects", `${legacyKey}.json`);
+    if (existsSync(legacy)) {
+      try {
+        mkdirSync(path.dirname(file), { recursive: true });
+        renameSync(legacy, file);
+        log.info("نُقل عقل المشروع من مفتاح المسار إلى مفتاح المستودع");
+      } catch (err) {
+        log.warn("تعذّر نقل عقل المشروع للمفتاح الجديد", { data: { reason: (err as Error).message } });
+      }
+    }
+  }
+  return file;
 }
 
 const bytesOf = (docs: BrainDoc[]) => docs.reduce((n, d) => n + Buffer.byteLength(d.title) + Buffer.byteLength(d.content), 0);
