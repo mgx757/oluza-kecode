@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -18,6 +18,7 @@ import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig
 import { normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
+import { TaskError, TaskRunner, approveTask, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, transition, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
@@ -195,6 +196,23 @@ export async function startServer({
     }
   }
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
+
+  /** مهام مشروع كما تراها الواجهة */
+  const tasksEvent = (dir: string): Extract<ServerEvent, { type: "tasks" }> => {
+    const board = readBoard(dir);
+    return { type: "tasks", path: dir, lists: board.lists, tasks: board.tasks, concurrency: readConcurrency() };
+  };
+  /** المهام تشغّل جلسات بنفس مسار start-session، في نسخة مستقلة دائماً، والعقل ينحقن من Session نفسها */
+  const taskRunner = new TaskRunner({
+    concurrency: readConcurrency,
+    changed: (dir) => broadcast(tasksEvent(dir)),
+    start: async (dir, task, onEnd) => {
+      const s = await openSession({ cwd: dir, engine: task.engine, isolation: "worktree", approvalMode: task.approvalMode, task: { id: task.id, title: task.title } });
+      s.onRunEnd(onEnd);
+      await s.send(taskPrompt(task));
+      return { sessionId: s.id };
+    },
+  });
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -404,6 +422,89 @@ export async function startServer({
     }
 
     if (cmd.type === "start-session") {
+      await openSession({ cwd: cmd.cwd, engine: cmd.engine, isolation: cmd.isolation, copyFiles: cmd.copyFiles, model: cmd.model, approvalMode: cmd.approvalMode });
+      return;
+    }
+
+    if (
+      cmd.type === "tasks-get" ||
+      cmd.type === "task-save" ||
+      cmd.type === "task-delete" ||
+      cmd.type === "task-list-save" ||
+      cmd.type === "task-list-delete" ||
+      cmd.type === "task-run" ||
+      cmd.type === "task-run-list" ||
+      cmd.type === "task-dequeue" ||
+      cmd.type === "task-approve" ||
+      cmd.type === "task-reset" ||
+      cmd.type === "tasks-set-concurrency"
+    ) {
+      const dir = path.resolve(String(cmd.path ?? ""));
+      if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+      try {
+        await handleTask(cmd, dir);
+      } catch (err) {
+        // التحقق والحالة يرجعون للطالب بسببهم؛ غيره خطأ حقيقي
+        if (!(err instanceof TaskError)) throw err;
+        log.warn("رُفض أمر مهام", { data: { command: cmd.type, reason: err.message } });
+        return reply({ ...tasksEvent(dir), error: err.message });
+      }
+      if (cmd.type === "tasks-get") return reply(tasksEvent(dir));
+      // run/dequeue تبث بنفسها عبر المشغّل؛ الباقي نبثه هنا
+      return broadcast(tasksEvent(dir));
+    }
+    return handleSession(cmd, reply);
+  }
+
+  /** أوامر المهام (المسار متحقق منه) */
+  async function handleTask(cmd: Extract<ClientCommand, { path: string; type: `task${string}` }>, dir: string) {
+    switch (cmd.type) {
+      case "tasks-get":
+        return;
+      case "task-save":
+        return void saveTask(dir, cmd.task);
+      case "task-delete":
+        taskRunner.dequeue(dir, String(cmd.taskId));
+        return deleteTask(dir, String(cmd.taskId));
+      case "task-list-save":
+        return void saveList(dir, cmd.list);
+      case "task-list-delete":
+        return deleteList(dir, String(cmd.listId));
+      case "task-run": {
+        const t = readBoard(dir).tasks.find((x) => x.id === cmd.taskId);
+        if (!t) throw new TaskError("المهمة غير موجودة.");
+        if (t.status !== "new") throw new TaskError("ما تشتغل إلا المهام الجديدة.");
+        taskRunner.enqueue(dir, [t.id]);
+        return;
+      }
+      case "task-run-list": {
+        const ids = readBoard(dir).tasks.filter((t) => t.listId === cmd.listId && t.status === "new" && !t.queued).map((t) => t.id);
+        if (!ids.length) throw new TaskError("ما فيه مهام جديدة في هذي القائمة.");
+        taskRunner.enqueue(dir, ids);
+        return;
+      }
+      case "task-dequeue":
+        taskRunner.dequeue(dir, String(cmd.taskId));
+        return;
+      case "task-approve":
+        return void approveTask(dir, String(cmd.taskId));
+      case "task-reset":
+        return void resetTask(dir, String(cmd.taskId));
+      case "tasks-set-concurrency":
+        writeConcurrency(cmd.value);
+        // سقف أعلى: يبدأ اللي في الانتظار
+        void taskRunner.pump();
+        return;
+    }
+  }
+
+  /**
+   * يبدأ جلسة (من نافذة البدء أو من مهمة): فحص المحرّك والمجلد والنسخة، ثم Session جديدة تُبث للجميع.
+   * يرمي برسالة عربية لو تعذّر البدء، وما تبقى نسخة يتيمة.
+   */
+  async function openSession(opts: { cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; model?: string; approvalMode?: ApprovalMode; task?: { id: string; title: string } }): Promise<Session> {
+    const cmd = opts;
+    {
       const engine = cmd.engine ?? "claude-code";
       // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
       await initialCheck;
@@ -424,6 +525,7 @@ export async function startServer({
         if (endpoint) throw new Error(endpoint);
       }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      if (cmd.approvalMode !== undefined && cmd.approvalMode !== "manual" && cmd.approvalMode !== "protected") throw new Error("وضع الموافقة غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
       const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
@@ -433,6 +535,7 @@ export async function startServer({
       // الافتراضي: نسخة مستقلة لو المجلد مستودع git
       const isolation = cmd.isolation ?? (folder.git ? "worktree" : "direct");
       if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
+      if (cmd.approvalMode === "protected" && isolation !== "worktree") throw new Error("وضع «محمي» لجلسات النسخة المستقلة (worktree) فقط.");
       const id = randomUUID();
       let cwd = dir;
       let workspace: WorkspaceInfo;
@@ -453,12 +556,14 @@ export async function startServer({
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
         workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings, approvalMode: cmd.approvalMode, ...(cmd.task ? { task: cmd.task } : {}) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
-      return;
+      return s;
     }
+  }
 
+  async function handleSession(cmd: Extract<ClientCommand, { sessionId: string }>, reply: (e: ServerEvent) => void) {
     const s = sessions.get(cmd.sessionId);
     if (!s) throw new Error("الجلسة غير موجودة");
     switch (cmd.type) {
@@ -475,6 +580,8 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "set-approval-mode":
+        return s.setApprovalMode(cmd.mode);
       case "get-commands":
         try {
           return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
@@ -520,6 +627,11 @@ export async function startServer({
       case "merge-workspace":
         try {
           const r = await s.merge(String(cmd.message ?? ""));
+          // «حفظ ودمج» في المراجعة = اعتماد مهمة الجلسة (بانتظار المراجعة → مكتملة)
+          if (r.ok && s.task) {
+            const dir = s.info().workspace.originalDir;
+            if (transition(dir, s.task.id, "done", { sessionId: s.id })) broadcast(tasksEvent(dir));
+          }
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
         } catch (err) {
           // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها
@@ -569,11 +681,14 @@ export async function startServer({
 
   const actualPort = (http.address() as AddressInfo).port;
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid } });
+  // مهام «قيد التنفيذ» وقت توقف الخادم = فشلت، و«في الانتظار» ترجع للطابور
+  taskRunner.restore();
 
   let stopping: Promise<void> | null = null;
   const stop = () =>
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
+      taskRunner.stop();
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
