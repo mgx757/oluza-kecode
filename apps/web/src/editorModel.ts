@@ -169,3 +169,20 @@ export function detectEol(text: string): Eol {
 export const toDisk = (text: string, eol: Eol) => (eol === "\r\n" ? text.replace(/\r?\n/g, "\r\n") : text);
 
 export const baseName = (p: string) => p.split("/").pop() ?? p;
+
+/** عدد التبويبات اللي فيها تعديلات ما انحفظت */
+export const unsavedCount = (tabs: readonly { dirty: boolean }[]) => tabs.filter((t) => t.dirty).length;
+
+/**
+ * تحذير قبل إغلاق النافذة أو التطبيق (beforeunload، وElectron يمرّره لنفس الحدث) لو في تبويب فيه تعديلات غير محفوظة.
+ * يقرأ العدد لحظة الإغلاق (مو لحظة التركيب) فما يفوته تعديل جاء بعدها. يرجع دالة الإزالة.
+ */
+export function installCloseGuard(unsaved: () => number, target: Pick<Window, "addEventListener" | "removeEventListener">): () => void {
+  const warn = (e: BeforeUnloadEvent) => {
+    if (unsaved() <= 0) return;
+    e.preventDefault();
+    e.returnValue = ""; // المتصفحات القديمة وElectron يحتاجونها لعرض التأكيد
+  };
+  target.addEventListener("beforeunload", warn);
+  return () => target.removeEventListener("beforeunload", warn);
+}

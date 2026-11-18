@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ProjectEntry, SessionInfo } from "@kecode/shared";
 import type { CodeEditorHandle } from "./CodeEditor";
-import { baseName, detectEol, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
+import { baseName, detectEol, installCloseGuard, unsavedCount, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
 import { fsStore } from "./fsStore";
 import { IconClose, IconWarn } from "./icons";
 import { AgentEditDialog, type AgentTarget } from "./AgentEdit";
@@ -43,15 +43,10 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
   const editor = useRef<CodeEditorHandle>(null);
   const patch = (id: string, p: Partial<Tab>) => setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
 
-  const dirtyCount = tabs.filter((t) => t.dirty).length;
-
-  // تحذير قبل إغلاق النافذة وفيه ملفات ما انحفظت
-  useEffect(() => {
-    if (!dirtyCount) return;
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirtyCount]);
+  // تحذير قبل إغلاق النافذة/التطبيق وفيه ملفات ما انحفظت (يقرأ آخر حالة للتبويبات لحظة الإغلاق)
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
+  useEffect(() => installCloseGuard(() => unsavedCount(tabsRef.current), window), []);
 
   /** القراءة والحفظ دائماً من جذر التبويب نفسه (مو المساحة المختارة الحين) */
   const load = async (t: Tab) => {

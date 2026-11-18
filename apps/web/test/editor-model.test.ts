@@ -96,3 +96,43 @@ describe("طلبات الملفات", () => {
     await expect(store.request({ type: "fs-status", root: { kind: "project", path: "/p" } })).rejects.toThrow(/متصل/);
   });
 });
+
+import { installCloseGuard, unsavedCount } from "../src/editorModel";
+
+describe("تحذير إغلاق النافذة", () => {
+  /** نافذة وهمية: نخزّن المستمع ونشغّله بحدث بسيط */
+  const fakeWindow = () => {
+    let fn: ((e: BeforeUnloadEvent) => void) | null = null;
+    return {
+      addEventListener: (_t: string, f: (e: BeforeUnloadEvent) => void) => void (fn = f),
+      removeEventListener: () => void (fn = null),
+      fire() {
+        const e = { prevented: false, returnValue: undefined as unknown, preventDefault() { this.prevented = true; } };
+        fn?.(e as unknown as BeforeUnloadEvent);
+        return e;
+      },
+    };
+  };
+  it("تبويب غير محفوظ: يمنع الإغلاق بتأكيد، وبدونه لا", () => {
+    const w = fakeWindow();
+    let dirty = 0;
+    installCloseGuard(() => dirty, w as unknown as Window);
+    expect(w.fire().prevented).toBe(false);
+    dirty = 1; // تعديل جاء بعد التركيب
+    const e = w.fire();
+    expect(e.prevented).toBe(true);
+    expect(e.returnValue).toBe("");
+    dirty = 0; // انحفظ
+    expect(w.fire().prevented).toBe(false);
+  });
+  it("الإزالة توقف التحذير", () => {
+    const w = fakeWindow();
+    const off = installCloseGuard(() => 2, w as unknown as Window);
+    off();
+    expect(w.fire().prevented).toBe(false);
+  });
+  it("العدّ: التبويبات المعدّلة فقط", () => {
+    expect(unsavedCount([{ dirty: true }, { dirty: false }, { dirty: true }])).toBe(2);
+    expect(unsavedCount([])).toBe(0);
+  });
+});
