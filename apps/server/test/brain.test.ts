@@ -207,4 +207,26 @@ describe("ذاكرة مفتاح المشروع", () => {
     expect(projectKey(proj)).toBe(good);
     expect(calls).toBe(3);
   });
+
+  it("«مو مستودع git» نهائي: يتخزّن مفتاح المسار والنداء الثاني يتخطى git", () => {
+    let calls = 0;
+    setGitRunnerForTests(() => {
+      calls++;
+      throw Object.assign(new Error("Command failed"), { status: 128, stderr: "fatal: not a git repository (or any of the parent directories): .git" });
+    });
+    expect(projectKey(proj)).toBe(pathKey(proj));
+    expect(projectKey(proj)).toBe(pathKey(proj));
+    expect(calls).toBe(1);
+  });
+
+  it("مستودع بدون commit ما يتخزّن (ممكن يصير فيه commit)", () => {
+    let calls = 0;
+    setGitRunnerForTests(() => {
+      calls++;
+      throw Object.assign(new Error("Command failed"), { status: 128, stderr: "fatal: ambiguous argument 'HEAD': unknown revision" });
+    });
+    projectKey(proj);
+    projectKey(proj);
+    expect(calls).toBe(2);
+  });
 });

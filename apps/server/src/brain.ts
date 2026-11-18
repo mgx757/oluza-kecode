@@ -31,7 +31,7 @@ export function pathKey(dir: string): string {
 }
 
 type GitRunner = (dir: string) => string;
-const defaultGit: GitRunner = (dir) => execFileSync("git", ["-C", dir, "rev-list", "--max-parents=0", "HEAD"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+const defaultGit: GitRunner = (dir) => execFileSync("git", ["-C", dir, "rev-list", "--max-parents=0", "HEAD"], { encoding: "utf8", timeout: 5000, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 let runGit: GitRunner = defaultGit;
 /** للاختبارات فقط: يستبدل تشغيل git (بدون وسيط = الأصلي) ويفرّغ الذاكرة */
 export function setGitRunnerForTests(fn?: GitRunner) {
@@ -39,34 +39,44 @@ export function setGitRunnerForTests(fn?: GitRunner) {
   keyCache.clear();
 }
 
-/** مفاتيح المشاريع الناجحة (مسار مُحلَّل → مفتاح) طوال عمر الخادم؛ الفشل ما ينخزّن */
+/** مفاتيح المشاريع (مسار مُحلَّل → مفتاح) طوال عمر الخادم: النجاح و«مو مستودع git» (نهائي)؛ المهلة وغيرها ما تنخزّن */
 const keyCache = new Map<string, string>();
 
-/** أول سطر من git rev-list --max-parents=0 HEAD (أول commit في المستودع)، أو null لو المجلد مو مستودع أو بدون commit */
-export function gitRootCommit(dir: string): string | null {
+/** «مو مستودع git» نتيجة نهائية (بخلاف المهلة أو مستودع بدون commit) */
+const notARepo = (err: unknown) => {
+  const e = err as { stderr?: unknown; message?: unknown } | null;
+  return /not a git repository/i.test(`${e?.stderr ?? ""} ${e?.message ?? ""}`);
+};
+
+/** نتيجة git: أول commit، أو null؛ definitive = النتيجة نهائية وتنخزّن */
+function probeRoot(dir: string): { root: string | null; definitive: boolean } {
   try {
     const out = runGit(path.resolve(dir));
     const first = out.split(/\r?\n/)[0]?.trim().toLowerCase() ?? "";
-    return /^[0-9a-f]{40,64}$/.test(first) ? first : null;
-  } catch {
-    return null;
+    return /^[0-9a-f]{40,64}$/.test(first) ? { root: first, definitive: true } : { root: null, definitive: false };
+  } catch (err) {
+    return { root: null, definitive: notARepo(err) };
   }
+}
+
+/** أول سطر من git rev-list --max-parents=0 HEAD (أول commit في المستودع)، أو null لو المجلد مو مستودع أو بدون commit */
+export function gitRootCommit(dir: string): string | null {
+  return probeRoot(dir).root;
 }
 
 /**
  * هوية المشروع: أول commit في المستودع (نفس المفتاح لنسخ الجلسات worktree ولنقل المجلد أو إعادة تسميته)،
- * وإلا بصمة مسار المجلد. النجاح يُخزَّن لكل مسار طوال عمر الخادم (التالي يتخطى git)؛ الفشل ما نخزّنه: المجلد ممكن يصير مستودعاً بعدين.
+ * وإلا بصمة مسار المجلد. يُخزَّن لكل مسار طوال عمر الخادم: النجاح، و«مو مستودع git» (نهائي).
+ * المهلة أو مستودع بدون commit ما نخزّنه: مفتاح المسار لهذي المرة فقط (ممكن ينجح في المرة الجاية).
  */
 export function projectKey(dir: string): string {
   const resolved = path.resolve(dir);
   const cacheKey = process.platform === "win32" ? resolved.toLowerCase() : resolved;
   const hit = keyCache.get(cacheKey);
   if (hit) return hit;
-  const root = gitRootCommit(resolved);
-  // مهلة git أو فشله = مفتاح المسار لهذي المرة فقط، بدون تخزين (ممكن ينجح في المرة الجاية)
-  if (!root) return pathKey(resolved);
-  const key = sha32("git:" + root);
-  keyCache.set(cacheKey, key);
+  const { root, definitive } = probeRoot(resolved);
+  const key = root ? sha32("git:" + root) : pathKey(resolved);
+  if (definitive) keyCache.set(cacheKey, key);
   return key;
 }
 
