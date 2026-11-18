@@ -505,6 +505,9 @@ export interface TasksState {
   lists: TaskList[];
   tasks: Task[];
   concurrency: number;
+  /** على مستوى الخادم: المهام اللي تشغل مكاناً، واللي في الطابور (لمعاينة التشغيل) */
+  active?: number;
+  queued?: number;
   error?: string;
   at: number;
 }
