@@ -98,3 +98,18 @@
    (كلها بخلفيات صلبة أصلاً؛ هنا فقط اللي كانت شفافة فوق --bg-0 وصارت فوق التوهّج) */
 :root[data-glass="on"] :is(.tasks-table-wrap, .ed-ws) { background: var(--bg-0); }
 :root[data-glass="on"] :is(.act-filters select, .act-filters input, .act-keep input) { background: var(--bg-0); }
+
+/* ── احتياطات: بلا دعم backdrop-filter → الأسطح المضبّبة صلبة (--bg-1)؛
+   «تقليل الشفافية» من النظام (أو .glass-reduced من theme.ts) → كل الأسطح صلبة وبلا توهّج ── */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-glass="on"] { --glass-bg-strong: var(--bg-1); }
+}
+:root.glass-reduced[data-glass="on"] { --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-glow: transparent; --glass-blur: 0px; --glass-saturate: 100%; }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass="on"] { --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-glow: transparent; --glass-blur: 0px; --glass-saturate: 100%; }
+}
+:root.glass-reduced[data-glass="on"] *,
+:root.glass-reduced[data-glass="on"] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass="on"] *, :root[data-glass="on"] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+}

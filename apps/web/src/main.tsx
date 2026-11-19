@@ -15,7 +15,7 @@ import "@fontsource/jetbrains-mono/latin-500.css";
 import { App } from "./App";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
-import { initTheme } from "./theme";
+import { initGlass, initTheme } from "./theme";
 import "./tokens.css";
 import "./styles.css";
 import "./shell.css";
@@ -27,6 +27,7 @@ import "./glass.css";
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
 initTheme();
+initGlass();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

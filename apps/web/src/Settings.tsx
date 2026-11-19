@@ -10,7 +10,7 @@ import { KecodeIcon } from "./icons";
 import { PageHead, serverCheckStatus } from "./PageParts";
 import { checkForUpdate, type UpdateResult } from "./updates";
 import { num } from "./sessionUi";
-import type { Theme } from "./theme";
+import { prefersReducedTransparency, useGlass, type Theme } from "./theme";
 import type { BrainState, EnginesInfo } from "./useServer";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
@@ -277,6 +277,21 @@ export function ServerCheck(props: { connected: boolean; checking: boolean; chec
   );
 }
 
+/** «المظهر الزجاجي»: مفعّل افتراضياً ومحفوظ؛ الإيقاف يرجّع الأسطح الصلبة */
+function GlassToggle() {
+  const [glass, setGlass] = useGlass();
+  const reduced = prefersReducedTransparency();
+  return (
+    <>
+      <label className="check-row">
+        <input type="checkbox" checked={glass} onChange={(e) => setGlass(e.target.checked)} />
+        المظهر الزجاجي
+      </label>
+      {reduced && <p className="muted small-text">نظامك يطلب تقليل الشفافية، فالأسطح تبقى صلبة.</p>}
+    </>
+  );
+}
+
 /** صفحة الإعدادات: المظهر، التنبيهات، Claude، الخادم، المحرّكات، التكلفة، وحول */
 export function SettingsPage(props: {
   sessions: SessionInfo[];
@@ -315,6 +330,7 @@ export function SettingsPage(props: {
               </label>
             ))}
           </div>
+          <GlassToggle />
         </fieldset>
       </section>
 
