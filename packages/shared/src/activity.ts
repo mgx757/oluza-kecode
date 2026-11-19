@@ -10,7 +10,7 @@ export interface ActivityRecord {
   [field: string]: unknown;
 }
 
-export type ActivityGroupId = "approvals" | "tasks" | "review" | "merge" | "brain" | "manual" | "schedule";
+export type ActivityGroupId = "approvals" | "tasks" | "review" | "merge" | "brain" | "manual" | "schedule" | "command";
 
 export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: readonly string[] }[] = [
   // الموافقات اليدوية والرفض ما تنكتب في السجل حالياً؛ لما تنكتب تنضاف أنواعها هنا
@@ -21,6 +21,7 @@ export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: reado
   { id: "brain", label: "عقل المشروع", types: ["brain-changed"] },
   { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit"] },
   { id: "schedule", label: "الجدولة", types: ["schedule-run"] },
+  { id: "command", label: "شريط الأوامر", types: ["command-asked", "command-executed", "command-cancelled"] },
 ];
 
 export const ACTIVITY_TYPE_GROUP: Record<string, ActivityGroupId> = Object.fromEntries(ACTIVITY_GROUPS.flatMap((g) => g.types.map((t) => [t, g.id])));
@@ -110,6 +111,10 @@ export function activityTone(rec: ActivityRecord): ActivityTone {
       return rec.result === "cloned" ? "success" : rec.result === "failed" ? "danger" : "warning";
     case "schedule-run":
       return rec.result === "started" ? "success" : rec.result === "failed" ? "danger" : "warning";
+    case "command-executed":
+      return "success";
+    case "command-asked":
+      return "accent";
     default:
       return "neutral";
   }
@@ -177,6 +182,12 @@ export function activitySummary(rec: ActivityRecord): string {
       return `حفظ يدوي: ${base(rec.file)}`;
     case "schedule-run":
       return `موعد مجدول: ${SCHEDULE_RESULT[str(rec.result)] ?? str(rec.result)}${typeof rec.tasks === "number" ? ` (${rec.tasks} مهمة)` : ""}`;
+    case "command-asked":
+      return `طلب في شريط الأوامر: ${str(rec.text)}`;
+    case "command-executed":
+      return `نُفّذ من شريط الأوامر: ${str(rec.summary)}`;
+    case "command-cancelled":
+      return `أُلغي من شريط الأوامر: ${str(rec.summary)}`;
     default:
       return rec.type;
   }
@@ -282,6 +293,17 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
       add("القائمة", rec.listId, true);
       add("الموعد", new Date(Number(rec.slot) || 0).toLocaleString("ar"));
       add("السبب", rec.reason);
+      break;
+    case "command-asked":
+      add("الطلب", rec.text);
+      add("الصفحة", rec.page, true);
+      add("المقترح", rec.proposed);
+      add("النتيجة", rec.result);
+      break;
+    case "command-executed":
+    case "command-cancelled":
+      add("الإجراء", rec.summary);
+      add("القيم", rec.values, true);
       break;
   }
   return out;

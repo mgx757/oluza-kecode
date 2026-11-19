@@ -4,6 +4,8 @@
 import type { ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
 export * from "./constants.js";
+export * from "./commandBar.js";
+import type { CommandAction, CommandBarEvent } from "./commandBar.js";
 
 /** ملف واحد داخل طلب تعديل */
 export interface EditFile {
@@ -620,6 +622,10 @@ export type ServerEvent =
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
+  /** نتيجة طلب شريط الأوامر (للطالب فقط) */
+  | CommandBarEvent
+  /** نموذج شريط الأوامر (عند الاتصال وبعد التغيير يُبث للجميع) */
+  | { type: "command-bar-settings"; model: string }
   /** ردود ملفات مساحة العمل (للطالب فقط، بنفس reqId) */
   | FsEvent;
 
@@ -668,7 +674,7 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode }
+  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode; /** رسالة أولى تُرسل للجلسة بعد ما تبدأ (من شريط الأوامر بعد «تنفيذ») */ prompt?: string }
   /** يغيّر وضع موافقة الجلسة (محمي يُطبَّق فوراً على الطلبات المعلّقة الآمنة) */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   /** يفحص gh وتسجيل الدخول؛ الرد github-status */
@@ -830,6 +836,14 @@ export type ClientCommand =
   | { type: "delete-claude-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
+  /** طلب لشريط الأوامر؛ page = الصفحة الحالية. الرد command-bar بنفس reqId (running ثم النتيجة) */
+  | { type: "command-bar-ask"; reqId: string; text: string; page: string }
+  /** يوقف طلباً شغّالاً */
+  | { type: "command-bar-cancel"; reqId: string }
+  /** للسجل فقط: المستخدم نفّذ إجراءً مقترحاً (بالقيم بعد التعديل) أو ألغاه؛ التنفيذ نفسه بأوامر التطبيق الموجودة */
+  | { type: "command-bar-outcome"; reqId: string; outcome: "executed" | "cancelled"; action: CommandAction }
+  /** نموذج شريط الأوامر */
+  | { type: "command-bar-settings-set"; model: string }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** ملفات مساحة العمل (المستكشف والمحرر) */
