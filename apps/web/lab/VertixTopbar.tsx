@@ -198,7 +198,7 @@ export function VertixTopbar(props: {
     <header className="vx-topbar">
       <a className="vx-brand" href={hashFor({ page: "overview" })} aria-label="Kecode — نظرة عامة" onClick={(e) => (e.preventDefault(), props.onNavigate({ page: "overview" }))}>
         <span className="vx-brand-mark" aria-hidden="true">
-          <KecodeMark size={25} />
+          <KecodeMark size={28} />
         </span>
         <span className="vx-brand-name" dir="ltr">
           Kecode
