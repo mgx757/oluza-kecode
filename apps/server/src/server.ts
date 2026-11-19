@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -26,7 +26,9 @@ import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, 
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns } from "./usage.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
-import { appendActivity } from "./activity.js";
+import { appendActivity, onActivity } from "./activity.js";
+import { archiveFile, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
+import { listRegistry } from "./projectRegistry.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 
@@ -528,6 +530,27 @@ export async function startServer({
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
       return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
+    }
+
+    if (cmd.type === "activity-get" || cmd.type === "activity-export") {
+      const reqId = String(cmd.reqId ?? "");
+      const filter = sanitizeActivityFilter(cmd.filter);
+      const file = cmd.archive === undefined ? undefined : isArchiveMonth(cmd.archive) ? archiveFile(cmd.archive) : null;
+      if (file === null) return reply({ type: "activity-page", reqId, events: [], next: null, projects: {}, archives: listArchives(), keepDays: readKeepDays() });
+      if (cmd.type === "activity-export") {
+        const format = cmd.format === "csv" ? "csv" : "json";
+        return reply({ type: "activity-export", reqId, format, ...exportActivity({ filter, format, ...(file ? { file } : {}) }) });
+      }
+      const page = readActivityPage({ filter, ...(typeof cmd.cursor === "string" ? { cursor: cmd.cursor } : {}), ...(file ? { file } : {}) });
+      const projects = Object.fromEntries(listRegistry({ includeHidden: true }).map((p) => [p.key, { name: p.name, dir: p.dir }]));
+      return reply({ type: "activity-page", reqId, ...page, projects, archives: listArchives(), keepDays: readKeepDays() });
+    }
+
+    if (cmd.type === "activity-settings-get") return reply({ type: "activity-settings", keepDays: readKeepDays(), archives: listArchives() });
+    if (cmd.type === "activity-settings-set") {
+      const days = writeKeepDays(cmd.keepDays);
+      if (days === null) return reply({ type: "activity-settings", keepDays: readKeepDays(), archives: listArchives(), error: "المدة لازم تكون عدداً صحيحاً بين 1 و3650 يوماً." });
+      return broadcast({ type: "activity-settings", keepDays: days, rotated: rotateActivity({ keepDays: days }), archives: listArchives() });
     }
 
     if (cmd.type === "brain-get" || cmd.type === "brain-save") {
@@ -1088,12 +1111,28 @@ export async function startServer({
   // مواعيد فاتت والخادم مطفي تنعلّم «فات» (ما تُشغَّل)، وبعدها يبدأ الفحص الدوري
   scheduler.start();
 
+  // النشاط: بث كل حدث جديد للواجهات، وأرشفة الأقدم من مدة الاحتفاظ عند البدء وكل 6 ساعات
+  const offActivity = onActivity((rec) => broadcast({ type: "activity-event", rec }));
+  const rotate = () => {
+    try {
+      const n = rotateActivity();
+      if (n > 0) broadcast({ type: "activity-settings", keepDays: readKeepDays(), rotated: n, archives: listArchives() });
+    } catch (err) {
+      log.warn("تعذّرت أرشفة سجل النشاط", { data: { reason: (err as Error).message } });
+    }
+  };
+  rotate();
+  const rotateTimer = setInterval(rotate, 6 * 3_600_000);
+  rotateTimer.unref();
+
   let stopping: Promise<void> | null = null;
   const stop = () =>
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
       scheduler.stop();
+      offActivity();
+      clearInterval(rotateTimer);
       review.stopAll();
       for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
@@ -1157,4 +1196,25 @@ function listen(http: Server, port: number, host: string): Promise<void> {
     });
     http.listen(port, host);
   });
+}
+
+/** مرشّحات النشاط من العميل: نقبل الأنواع الصحيحة فقط (ما نثق بالشكل) */
+function sanitizeActivityFilter(raw: unknown): ActivityFilter {
+  const x = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const s = (v: unknown, max = 300) => (typeof v === "string" && v ? v.slice(0, max) : undefined);
+  const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  const group = ACTIVITY_GROUPS.find((g) => g.id === x.group)?.id;
+  const out: ActivityFilter = {};
+  const set = <K extends keyof ActivityFilter>(k: K, v: ActivityFilter[K] | undefined) => {
+    if (v !== undefined) out[k] = v;
+  };
+  set("project", s(x.project));
+  set("session", s(x.session));
+  set("task", s(x.task));
+  set("group", group);
+  set("type", s(x.type, 60));
+  set("from", n(x.from));
+  set("to", n(x.to));
+  set("q", s(x.q));
+  return out;
 }

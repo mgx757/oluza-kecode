@@ -53,10 +53,25 @@ export type ActivityEvent =
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
   | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string };
 
+const listeners = new Set<(rec: { at: number } & ActivityEvent) => void>();
+/** يستمع للأحداث الجديدة بعد كتابتها (للبث الحي)؛ يرجّع دالة الإلغاء */
+export function onActivity(fn: (rec: { at: number } & ActivityEvent) => void): () => void {
+  listeners.add(fn);
+  return () => void listeners.delete(fn);
+}
+
 export function appendActivity(event: ActivityEvent, at = Date.now()) {
   try {
     mkdirSync(path.dirname(activityFile()), { recursive: true });
-    appendFileSync(activityFile(), JSON.stringify({ at, ...event }) + "\n");
+    const rec = { at, ...event };
+    appendFileSync(activityFile(), JSON.stringify(rec) + "\n");
+    for (const fn of listeners) {
+      try {
+        fn(rec);
+      } catch {
+        // مستمع معطوب ما يوقف التسجيل
+      }
+    }
   } catch (err) {
     log.warn("تعذّر تسجيل حدث في سجل النشاط", { data: { type: event.type, reason: (err as Error).message } });
   }

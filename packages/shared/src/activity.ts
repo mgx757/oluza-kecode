@@ -1,0 +1,306 @@
+/**
+ * صفحة النشاط: نموذج مشترك بين الخادم (التصفية والتصدير) والواجهة (العرض).
+ * الأحداث تُقرأ من سجل النشاط كما هي (سطر JSON لكل حدث: at + type + حقوله).
+ */
+
+/** حدث كما هو مخزّن: الوقت (ms) والنوع، وباقي الحقول حسب النوع */
+export interface ActivityRecord {
+  at: number;
+  type: string;
+  [field: string]: unknown;
+}
+
+export type ActivityGroupId = "approvals" | "tasks" | "review" | "merge" | "brain" | "manual" | "schedule";
+
+export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: readonly string[] }[] = [
+  // الموافقات اليدوية والرفض ما تنكتب في السجل حالياً؛ لما تنكتب تنضاف أنواعها هنا
+  { id: "approvals", label: "الموافقات", types: ["auto-approved"] },
+  { id: "tasks", label: "المهام", types: ["task-status", "task-blocked", "task-unblocked", "task-retry", "plan-created", "plan-approved", "plan-discarded"] },
+  { id: "review", label: "المراجعة", types: ["review-decision", "review-invalidated", "review-checks"] },
+  { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import"] },
+  { id: "brain", label: "عقل المشروع", types: ["brain-changed"] },
+  { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit"] },
+  { id: "schedule", label: "الجدولة", types: ["schedule-run"] },
+];
+
+export const ACTIVITY_TYPE_GROUP: Record<string, ActivityGroupId> = Object.fromEntries(ACTIVITY_GROUPS.flatMap((g) => g.types.map((t) => [t, g.id])));
+export const activityGroupOf = (type: string): ActivityGroupId | undefined => ACTIVITY_TYPE_GROUP[type];
+
+export interface ActivityFilter {
+  /** مفتاح المشروع (project في الحدث) */
+  project?: string;
+  session?: string;
+  task?: string;
+  group?: ActivityGroupId;
+  /** نوع حدث محدد (يتقدّم على group لو الاثنين موجودين: لازم يتطابقان) */
+  type?: string;
+  /** ms، شاملة */
+  from?: number;
+  /** ms، شاملة */
+  to?: number;
+  /** بحث نصي (حروف صغيرة/كبيرة سواء) في الملخص وقيم الحقول */
+  q?: string;
+}
+
+export const ACTIVITY_PAGE_SIZE = 50;
+
+const str = (v: unknown): string => (typeof v === "string" ? v : "");
+
+/** كل نص وأرقام داخل الحدث (للبحث): القيم فقط بدون أسماء الحقول */
+function collect(v: unknown, out: string[], depth = 0) {
+  if (depth > 4 || v === null || v === undefined) return;
+  if (typeof v === "string") out.push(v);
+  else if (typeof v === "number" || typeof v === "boolean") out.push(String(v));
+  else if (Array.isArray(v)) for (const x of v) collect(x, out, depth + 1);
+  else if (typeof v === "object") for (const [k, x] of Object.entries(v)) if (k !== "at") collect(x, out, depth + 1);
+}
+
+export function matchActivity(rec: ActivityRecord, f: ActivityFilter): boolean {
+  if (f.project && rec.project !== f.project) return false;
+  if (f.session && rec.sessionId !== f.session) return false;
+  if (f.task) {
+    const ids = Array.isArray(rec.taskIds) ? (rec.taskIds as unknown[]) : [];
+    if (rec.taskId !== f.task && !ids.includes(f.task)) return false;
+  }
+  if (f.type && rec.type !== f.type) return false;
+  if (f.group && activityGroupOf(rec.type) !== f.group) return false;
+  if (typeof f.from === "number" && rec.at < f.from) return false;
+  if (typeof f.to === "number" && rec.at > f.to) return false;
+  const q = f.q?.trim().toLowerCase();
+  if (q) {
+    const parts: string[] = [activitySummary(rec), rec.type];
+    collect(rec, parts);
+    if (!parts.join("\n").toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+
+/** هل القرار آلي (النظام وافق نيابة عنك)؟ للتمييز البصري عن قرارات البشر */
+export const isAutoDecision = (rec: ActivityRecord) => rec.type === "auto-approved";
+/** هل القرار من إنسان (مراجعة، دمج، إلغاء، تعديل يدوي…) */
+export const isHumanDecision = (rec: ActivityRecord) => rec.type === "review-decision" || rec.type === "manual-edit" || (rec.type === "merge-aborted" && rec.by === "user");
+
+export type ActivityTone = "success" | "danger" | "warning" | "accent" | "neutral";
+
+export function activityTone(rec: ActivityRecord): ActivityTone {
+  switch (rec.type) {
+    case "auto-approved":
+      return "accent";
+    case "task-status":
+      return rec.to === "done" ? "success" : rec.to === "failed" ? "danger" : rec.to === "stopped" ? "warning" : "neutral";
+    case "task-blocked":
+      return "warning";
+    case "review-decision":
+      return rec.decision === "approved" ? "success" : rec.decision === "rejected" ? "danger" : "warning";
+    case "review-invalidated":
+      return "warning";
+    case "review-checks": {
+      const rs = Array.isArray(rec.results) ? (rec.results as { required?: boolean; exitCode?: number | null }[]) : [];
+      return rs.some((r) => r.required && r.exitCode !== 0) ? "danger" : "success";
+    }
+    case "merge-done":
+      return "success";
+    case "merge-conflicts":
+      return "danger";
+    case "merge-aborted":
+      return rec.problem ? "danger" : "warning";
+    case "review-pr":
+      return rec.result === "opened" ? "success" : "danger";
+    case "github-import":
+      return rec.result === "cloned" ? "success" : rec.result === "failed" ? "danger" : "warning";
+    case "schedule-run":
+      return rec.result === "started" ? "success" : rec.result === "failed" ? "danger" : "warning";
+    default:
+      return "neutral";
+  }
+}
+
+const TASK_LABEL: Record<string, string> = {
+  new: "جديدة",
+  queued: "في الطابور",
+  blocked: "بانتظار مهمة أخرى",
+  running: "قيد التنفيذ",
+  review: "بانتظار المراجعة",
+  done: "مكتملة",
+  failed: "فشلت",
+  stopped: "توقفت",
+};
+const taskLabel = (s: unknown) => TASK_LABEL[str(s)] ?? str(s);
+const DECISION: Record<string, string> = { approved: "اعتماد", "changes-requested": "طلب تعديلات", rejected: "رفض" };
+const SCHEDULE_RESULT: Record<string, string> = { started: "بدأ", skipped: "تخطّى", failed: "فشل", missed: "فات والخادم مطفي" };
+const base = (p: unknown) => str(p).split(/[\\/]/).filter(Boolean).pop() ?? str(p);
+const short = (h: unknown) => str(h).slice(0, 8);
+
+/** ملخص من سطر واحد بالعربية (بدون اسم المشروع والجلسة: الواجهة تعرضهما كشارات) */
+export function activitySummary(rec: ActivityRecord): string {
+  switch (rec.type) {
+    case "auto-approved":
+      return `موافقة تلقائية على ${str(rec.tool)}${rec.file ? ` ‎${base(rec.file)}` : ""}`;
+    case "task-status":
+      return `المهمة «${str(rec.title)}»: ${rec.from ? `${taskLabel(rec.from)} ← ` : ""}${taskLabel(rec.to)}`;
+    case "task-blocked":
+      return `المهمة «${str(rec.title)}» تنتظر ${(Array.isArray(rec.waitingOn) ? rec.waitingOn.length : 0) || ""} مهمة`.replace(/ {2,}/g, " ");
+    case "task-unblocked":
+      return `المهمة «${str(rec.title)}» اكتملت اعتمادياتها ودخلت الطابور`;
+    case "task-retry":
+      return `إعادة محاولة «${str(rec.title)}» (المحاولة ${Number(rec.attempt) || "؟"})`;
+    case "plan-created":
+      return `خطة جديدة: ${Number(rec.tasks) || 0} مهمة — ${str(rec.goal)}`;
+    case "plan-approved":
+      return `اعتماد خطة: ${Array.isArray(rec.taskIds) ? rec.taskIds.length : 0} مهمة`;
+    case "plan-discarded":
+      return `تجاهل خطة (${Number(rec.tasks) || 0} مهمة)`;
+    case "review-decision":
+      return `قرار المراجعة: ${DECISION[str(rec.decision)] ?? str(rec.decision)}`;
+    case "review-invalidated":
+      return "تغيّر الكود بعد المراجعة فرجعت «بانتظار المراجعة»";
+    case "review-checks": {
+      const rs = Array.isArray(rec.results) ? (rec.results as { exitCode?: number | null }[]) : [];
+      const bad = rs.filter((r) => r.exitCode !== 0).length;
+      return `تشغيل الفحوص: ${rs.length - bad} نجح${bad ? `، ${bad} فشل` : ""}`;
+    }
+    case "merge-done":
+      return `دمج إلى ${str(rec.target)}${rec.afterConflicts ? " بعد حل تعارض" : ""}`;
+    case "merge-conflicts":
+      return `دمج إلى ${str(rec.target)} توقّف بتعارضات (${Array.isArray(rec.files) ? rec.files.length : 0} ملف)`;
+    case "merge-aborted":
+      return `إلغاء دمج ${str(rec.target)}${rec.by === "external" ? " (انتهى من خارج Kecode)" : ""}`;
+    case "review-pr":
+      return rec.result === "opened" ? `فتح PR إلى ${str(rec.base)}` : `فشل فتح PR إلى ${str(rec.base)}`;
+    case "review-cleanup":
+      return `حذف النسخة والفرع بعد ${rec.after === "merge" ? "الدمج" : "الـ PR"}`;
+    case "github-import":
+      return `استيراد ${str(rec.repo)}: ${rec.result === "cloned" ? "تم" : rec.result === "cancelled" ? "أُلغي" : "فشل"}`;
+    case "brain-changed":
+      return `عقل المشروع (${rec.scope === "global" ? "عام" : "المشروع"}): ${Array.isArray(rec.added) ? rec.added.length : 0} جديدة، ${Array.isArray(rec.changed) ? rec.changed.length : 0} معدّلة، ${Array.isArray(rec.removed) ? rec.removed.length : 0} محذوفة`;
+    case "manual-edit":
+      return `حفظ يدوي: ${base(rec.file)}`;
+    case "schedule-run":
+      return `موعد مجدول: ${SCHEDULE_RESULT[str(rec.result)] ?? str(rec.result)}${typeof rec.tasks === "number" ? ` (${rec.tasks} مهمة)` : ""}`;
+    default:
+      return rec.type;
+  }
+}
+
+export interface ActivityDetail {
+  label: string;
+  value: string;
+  /** مسار أو بصمة أو أمر: يُعرض من اليسار لليمين */
+  ltr?: boolean;
+}
+
+/** تفاصيل مقروءة (بدون JSON) للصف المفتوح */
+export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
+  const out: ActivityDetail[] = [];
+  const add = (label: string, value: unknown, ltr = false) => {
+    const v = Array.isArray(value) ? value.map(String).join("، ") : value === undefined || value === null ? "" : String(value);
+    if (v) out.push({ label, value: v, ...(ltr ? { ltr } : {}) });
+  };
+  switch (rec.type) {
+    case "auto-approved":
+      add("الأداة", rec.tool, true);
+      add("الملف", rec.file, true);
+      add("الطلب", rec.requestId, true);
+      break;
+    case "task-status":
+      add("المهمة", rec.title);
+      add("من", rec.from ? taskLabel(rec.from) : "");
+      add("إلى", taskLabel(rec.to));
+      add("السبب", rec.reason);
+      break;
+    case "task-blocked":
+      add("المهمة", rec.title);
+      add("تنتظر", (Array.isArray(rec.waitingOn) ? (rec.waitingOn as { title: string; status: string }[]) : []).map((w) => `«${w.title}» ${taskLabel(w.status)}`));
+      add("السبب", rec.reason);
+      break;
+    case "task-unblocked":
+    case "task-retry":
+      add("المهمة", rec.title);
+      add("المحاولة", rec.attempt);
+      break;
+    case "plan-created":
+      add("الهدف", rec.goal);
+      add("المهام", rec.tasks);
+      add("المحرّك", rec.engine, true);
+      break;
+    case "plan-approved":
+      add("المهام", rec.taskIds, true);
+      break;
+    case "review-decision":
+      add("القرار", DECISION[str(rec.decision)] ?? str(rec.decision));
+      add("الملاحظة", rec.note);
+      add("بصمة الـ diff", rec.diffHash, true);
+      break;
+    case "review-invalidated":
+      add("القرار السابق", DECISION[str(rec.decision)] ?? str(rec.decision));
+      add("البصمة وقت المراجعة", rec.reviewedHash, true);
+      add("البصمة الحالية", rec.diffHash, true);
+      break;
+    case "review-checks":
+      add("بصمة الـ diff", rec.diffHash, true);
+      for (const r of Array.isArray(rec.results) ? (rec.results as { command: string; required: boolean; exitCode: number | null; durationMs: number }[]) : [])
+        add(r.required ? "فحص إلزامي" : "فحص", `${r.command} — ${r.exitCode === 0 ? "نجح" : `رمز ${r.exitCode ?? "؟"}`} (${(r.durationMs / 1000).toFixed(1)}ث)`, true);
+      break;
+    case "merge-done":
+      add("الهدف", rec.target, true);
+      add("الـ commit", rec.commit, true);
+      add("المكان", rec.where === "project" ? "مجلد المشروع" : "نسخة مؤقتة");
+      add("بصمة الـ diff", rec.diffHash, true);
+      break;
+    case "merge-conflicts":
+      add("الهدف", rec.target, true);
+      add("الملفات", rec.files, true);
+      break;
+    case "merge-aborted":
+      add("الهدف", rec.target, true);
+      add("بواسطة", rec.by === "user" ? "المستخدم" : "من خارج Kecode");
+      add("مشكلة", rec.problem);
+      break;
+    case "review-pr":
+      add("الفرع الهدف", rec.base, true);
+      add("الرابط", rec.url, true);
+      add("السبب", rec.reason);
+      break;
+    case "review-cleanup":
+      add("الفرع", rec.branch, true);
+      break;
+    case "github-import":
+      add("المستودع", rec.repo, true);
+      add("المجلد", rec.folder, true);
+      add("السبب", rec.reason);
+      break;
+    case "brain-changed":
+      add("جديدة", rec.added);
+      add("معدّلة", rec.changed);
+      add("محذوفة", rec.removed);
+      break;
+    case "manual-edit":
+      add("الجذر", rec.root, true);
+      add("الملف", rec.file, true);
+      break;
+    case "schedule-run":
+      add("القائمة", rec.listId, true);
+      add("الموعد", new Date(Number(rec.slot) || 0).toLocaleString("ar"));
+      add("السبب", rec.reason);
+      break;
+  }
+  return out;
+}
+
+/** تصدير: أعمدة CSV */
+export const ACTIVITY_CSV_COLUMNS = ["time", "group", "type", "project", "session", "task", "summary", "details"] as const;
+
+const csvCell = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/** خلية تبدأ بـ = + - @ تُفسَّر صيغة في Excel؛ نسبقها بفاصلة علوية */
+const safeCell = (v: string) => csvCell(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
+export function activityCsvRow(rec: ActivityRecord): string {
+  const group = ACTIVITY_GROUPS.find((g) => g.id === activityGroupOf(rec.type))?.label ?? "";
+  const details = activityDetails(rec).map((d) => `${d.label}: ${d.value}`).join(" | ");
+  return [new Date(rec.at).toISOString(), group, rec.type, str(rec.project), str(rec.sessionId), str(rec.taskId), activitySummary(rec), details].map((c) => safeCell(c)).join(",");
+}
+
+export const activityCsvHeader = () => ACTIVITY_CSV_COLUMNS.join(",");
+
+/** مفاتيح الاستعلام في الرابط: #/activity?project=…&group=…&q=… */
+export const ACTIVITY_QUERY_KEYS = ["project", "session", "task", "group", "type", "from", "to", "q"] as const;

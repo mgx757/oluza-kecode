@@ -1,6 +1,8 @@
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
+import type { ActivityFilter, ActivityRecord } from "./activity.js";
+export * from "./activity.js";
 export * from "./constants.js";
 
 /** ملف واحد داخل طلب تعديل */
@@ -445,6 +447,14 @@ export const isOpenTask = (t: { status: string }) => t.status === "new" || t.sta
 export type ServerEvent =
   /** سجل المشاريع (يُبث للجميع بعد أي تغيير)؛ error = سبب رفض آخر أمر (للطالب فقط) */
   | { type: "projects"; projects: ProjectEntry[]; error?: string }
+  /** رد activity-get: صفحة من سجل النشاط (الأحدث أولاً)؛ next = مؤشر الصفحة الأقدم أو null؛ projects = أسماء المشاريع بمفاتيحها */
+  | { type: "activity-page"; reqId: string; events: { id: string; rec: ActivityRecord }[]; next: string | null; projects: Record<string, { name: string; dir: string }>; archives: { month: string; bytes: number }[]; keepDays: number }
+  /** حدث نشاط جديد انكتب الحين (يُبث للجميع؛ الواجهة تطبّق مرشّحاتها) */
+  | { type: "activity-event"; rec: ActivityRecord }
+  /** رد activity-export: محتوى التصدير؛ truncated = انقطع عند السقف */
+  | { type: "activity-export"; reqId: string; format: "json" | "csv"; content: string; count: number; truncated: boolean }
+  /** رد activity-settings-set/get: مدة الاحتفاظ وما أُرشف في هذه العملية (rotated) أو error لو القيمة مرفوضة */
+  | { type: "activity-settings"; keepDays: number; archives: { month: string; bytes: number }[]; rotated?: number; error?: string }
   /** حالة GitHub CLI: missing = غير مثبّت، logged-out = ما سجّلت دخول؛ defaultParent = آخر مجلد أب استُخدم للنسخ */
   | { type: "github-status"; state: "missing" | "logged-out" | "ready"; login?: string; orgs?: string[]; defaultParent?: string; error?: string }
   /** رد github-repos: مستودعات المالك (owner فاضي = المستخدم) */
@@ -734,6 +744,13 @@ export type ClientCommand =
   | { type: "stop-install"; sessionId: string }
   /** يطلب عقل المشروع (path بدونه = العامة فقط)؛ الرد brain */
   | { type: "brain-get"; path?: string }
+  /** صفحة من سجل النشاط (50)؛ cursor من next السابق؛ archive = شهر أرشيف YYYY-MM بدل السجل الحالي؛ الرد activity-page بنفس reqId */
+  | { type: "activity-get"; reqId: string; filter?: ActivityFilter; cursor?: string; archive?: string }
+  /** يصدّر العرض المصفّى كله (سقف 20000)؛ الرد activity-export */
+  | { type: "activity-export"; reqId: string; format: "json" | "csv"; filter?: ActivityFilter; archive?: string }
+  /** مدة الاحتفاظ (أيام) والأرشيفات؛ keepDays يحفظ ويؤرشف الأقدم فوراً؛ الرد activity-settings */
+  | { type: "activity-settings-get" }
+  | { type: "activity-settings-set"; keepDays: number }
   /** يحفظ قائمة الوثائق كاملة (تستبدل القديمة) للعامة أو للمشروع (path مطلوب)؛ الرد brain */
   | { type: "brain-save"; scope: BrainScope; path?: string; docs: BrainDoc[] }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
