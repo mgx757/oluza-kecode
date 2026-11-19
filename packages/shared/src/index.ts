@@ -3,6 +3,8 @@
 
 import type { ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
+export * from "./overview.js";
+import type { Overview } from "./overview.js";
 export * from "./constants.js";
 export * from "./commandBar.js";
 import type { CommandAction, CommandBarEvent } from "./commandBar.js";
@@ -626,6 +628,8 @@ export type ServerEvent =
   | CommandBarEvent
   /** نموذج شريط الأوامر (عند الاتصال وبعد التغيير يُبث للجميع) */
   | { type: "command-bar-settings"; model: string }
+  /** نظرة عامة (رد overview-get ثم بث حي للمشتركين) */
+  | { type: "overview"; overview: Overview }
   /** ردود ملفات مساحة العمل (للطالب فقط، بنفس reqId) */
   | FsEvent;
 
@@ -844,6 +848,8 @@ export type ClientCommand =
   | { type: "command-bar-outcome"; reqId: string; outcome: "executed" | "cancelled"; action: CommandAction }
   /** نموذج شريط الأوامر */
   | { type: "command-bar-settings-set"; model: string }
+  /** نظرة عامة: يرد overview فوراً ويشترك الاتصال بالتحديثات الحية */
+  | { type: "overview-get" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** ملفات مساحة العمل (المستكشف والمحرر) */

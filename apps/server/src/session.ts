@@ -350,6 +350,16 @@ export class Session {
     return this.status === "running" || this.status === "awaiting-approval" || this.status === "awaiting-answer";
   }
 
+  /** الطلبات المعلّقة الحين: أسئلة وموافقات (للنظرة العامة) */
+  pendingCounts(): { approvals: number; questions: number } {
+    let questions = 0;
+    for (const w of this.waiters.values()) if (w.questions) questions++;
+    return { approvals: this.waiters.size - questions, questions };
+  }
+
+  /** آخر سطر من ناتج المحرّك في هذي العملية (بدون تخزين؛ للنظرة العامة فقط) */
+  lastLine = "";
+
   /** الحالة وقت الدور الشغّال حسب المعلّق: سؤال يتقدّم على الموافقة لأنه يحتاج كتابة من المستخدم */
   private waitingStatus(): SessionStatus {
     const all = [...this.waiters.values()];
@@ -973,6 +983,8 @@ export class Session {
   private host: EngineHost = {
     onText: (text) => {
       this.engineLog.content("نص ردّ المحرّك", text);
+      const line = text.split("\n").map((l) => l.trim()).filter(Boolean).pop();
+      if (line) this.lastLine = line.slice(0, 200);
       this.publish({ type: "assistant-text", sessionId: this.id, text });
     },
 
