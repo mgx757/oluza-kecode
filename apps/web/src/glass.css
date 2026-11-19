@@ -1,0 +1,15 @@
+/* المظهر الزجاجي: طبقة فوق الداكن والفاتح. كل القواعد تحت :root[data-glass="on"]،
+   فإيقافه يرجّع الشكل الصلب الحالي حرفياً. القيم من tokens.css (--glass-*).
+   القاعدة: ضبابية حقيقية للهيكل والنوافذ فقط، وزجاج بلا ضبابية للبطاقات، ولا ضبابية فوق ضبابية. */
+
+/* ── الأدوات ── */
+:root[data-glass="on"] :is(.glass, .glass-strong) {
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+:root[data-glass="on"] .glass { background: var(--glass-bg); }
+:root[data-glass="on"] .glass-strong {
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}

@@ -107,6 +107,16 @@
   --shadow-2: 0 12px 32px rgb(0 0 0 / 45%);
   --shadow-3: 0 24px 64px rgb(0 0 0 / 55%);
 
+  /* Glass: طبقة فوق الوضعين، تُفعَّل بـ data-glass="on" على الجذر (glass.css). strong للهيكل والنوافذ، والعادي للبطاقات */
+  --glass-bg-strong: color-mix(in srgb, var(--bg-1) 70%, transparent);
+  --glass-bg: color-mix(in srgb, var(--bg-1) 55%, transparent);
+  --glass-border: rgb(255 255 255 / 8%);
+  --glass-highlight: rgb(255 255 255 / 6%);
+  --glass-blur: 20px;
+  --glass-saturate: 150%;
+  --glass-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 12px 40px rgb(0 0 0 / 28%);
+  --glass-glow: color-mix(in srgb, var(--accent) 12%, transparent);
+
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 120ms;
@@ -181,5 +191,11 @@
   --shadow-1: 0 4px 12px rgb(10 14 20 / 12%);
   --shadow-2: 0 12px 32px rgb(10 14 20 / 16%);
   --shadow-3: 0 24px 64px rgb(10 14 20 / 22%);
+  --glass-bg-strong: color-mix(in srgb, #ffffff 72%, transparent);
+  --glass-bg: color-mix(in srgb, #ffffff 60%, transparent);
+  --glass-border: rgb(255 255 255 / 70%);
+  --glass-highlight: rgb(255 255 255 / 90%);
+  --glass-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 8px 32px rgb(16 24 40 / 10%);
+  --glass-glow: color-mix(in srgb, var(--accent) 8%, transparent);
   --mark-arrow: #0a0c0f;
 }
