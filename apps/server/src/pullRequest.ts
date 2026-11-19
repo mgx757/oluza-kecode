@@ -79,6 +79,9 @@ export interface PrOptions {
  * «رفع الفرع وفتح PR»: commit في النسخة، ثم push لفرع الجلسة، ثم gh pr create على base.
  * العنوان والنص يدخلان بصيغة --title=… و--body=… (وسيط واحد لكل خيار)، فما ينقرأ أي نص يبدأ بشرطة كخيار.
  */
+/** الفرع المدفوع هو الفرع الافتراضي (main/master أو origin/HEAD) */
+export const isDefaultBranch = (branch: string, originHead: string) => branch === originHead || (!originHead && (branch === "main" || branch === "master"));
+
 export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhCmd: GhRunner = runGh): Promise<{ ok: boolean; message: string; url?: string }> {
   if (ws.mode !== "worktree" || ws.state !== "active" || !ws.worktreePath || !ws.branch) throw new WorkspaceError("الـ pull request متوفر لجلسات النسخة المستقلة (worktree) الشغّالة فقط.");
   const t = opts.title.replace(/[\r\n]+/g, " ").trim();
@@ -117,6 +120,11 @@ export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhC
   const baseRef = (await git(["rev-parse", "-q", "--verify", `refs/heads/${base}`], { cwd, allowFail: true, timeoutMs: 10_000 })).code === 0 ? `refs/heads/${base}` : `refs/remotes/origin/${base}`;
   const ahead = Number((await git(["rev-list", "--count", `${baseRef}..refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: 60_000 })).stdout.toString("utf8").trim() || "1");
   if (!ahead) return { ok: false, message: `ما فيه تغييرات للـ pull request: ${base} فيه كل تغييرات الجلسة.` };
+
+  // ما ندفع أبداً للفرع الافتراضي على origin (حتى لو فرع الجلسة تسمّى باسمه)
+  const head = await git(["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"], { cwd, allowFail: true, timeoutMs: 10_000 });
+  const defaultBranch = head.code === 0 ? head.stdout.toString("utf8").trim().replace(/^origin\//, "") : "";
+  if (isDefaultBranch(branch, defaultBranch)) throw new WorkspaceError(`ما ندفع للفرع الافتراضي ${defaultBranch} مباشرة؛ التغييرات ترجع بـ PR من فرع الجلسة.`);
 
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
   if (push.code !== 0) {

@@ -1747,6 +1747,8 @@ export interface MergePlan {
   targetProblem?: string;
   /** المستودع على GitHub: owner/repo وحالة gh */
   github?: { slug: string; gh: "missing" | "logged-out" | "ready" };
+  /** المشروع نسخة مُدارة من GitHub: الدمج المحلي مخفي، و«رفع الفرع وفتح PR» هو الإجراء */
+  managed?: boolean;
 }
 
 /** دمج معلّق بتعارضات: الملفات، ونتيجة الدمج الحالية (بصمتها)، وفحوصها واعتمادها */

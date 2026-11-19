@@ -171,6 +171,8 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   // ------------------------------------------------ اختيار الهدف و«دمج»
   const chosen = target ?? plan?.target ?? undefined;
   const gh = plan?.github;
+  /** نسخة مُدارة: «رفع الفرع وفتح PR» هو الإجراء الافتراضي والدمج المحلي مخفي */
+  const managedPlan = plan?.managed === true;
   const prBlock = offline ?? lock ?? blockReasons[0] ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
   return (
     <section className="rv-card rv-merge" aria-label="الدمج">
@@ -247,18 +249,21 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
           )}
         </>
       )}
+      {managedPlan && <p className="small-text muted">مشروع GitHub بنسخة مُدارة: التغييرات ترجع بـ PR من فرع الجلسة. ما فيه دمج محلي، وما ندفع للفرع الافتراضي مباشرة.</p>}
       <div className="rv-decide">
-        <button
-          type="button"
-          className={`btn small primary merge ${pending === "start" ? "is-loading" : ""}`}
-          disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
-          onClick={() => plan?.target && plan.targetHead && rv?.diffHash && act("start", { type: "merge-start", sessionId: s.id, target: plan.target, targetHead: plan.targetHead, diffHash: rv.diffHash })}
-        >
-          <IconMerge size={14} />
-          دمج
-        </button>
+        {!managedPlan && (
+          <button
+            type="button"
+            className={`btn small primary merge ${pending === "start" ? "is-loading" : ""}`}
+            disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
+            onClick={() => plan?.target && plan.targetHead && rv?.diffHash && act("start", { type: "merge-start", sessionId: s.id, target: plan.target, targetHead: plan.targetHead, diffHash: rv.diffHash })}
+          >
+            <IconMerge size={14} />
+            دمج
+          </button>
+        )}
         {gh && (
-          <button type="button" className={`btn small ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`} onClick={() => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash })}>
+          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`} onClick={() => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash })}>
             <IconPullRequest size={14} />
             رفع الفرع وفتح PR
           </button>

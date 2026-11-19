@@ -32,6 +32,7 @@ import { userDataDir } from "./datadir.js";
 import { killTree } from "./engines/check.js";
 import { cleanOutput, installEnv } from "./install.js";
 import { scope } from "./log.js";
+import { isManagedDir } from "./managedRepos.js";
 import { trackProcess } from "./procs.js";
 import type { Session } from "./session.js";
 import { githubSlug, type GhStatus } from "./github.js";
@@ -423,7 +424,7 @@ export class ReviewService {
     const ws = s.info().workspace;
     const plan = await asReview(planMerge(ws, typeof target === "string" && target ? target : undefined));
     const github = await this.github(await asReview(projectTop(ws.originalDir))).catch(() => undefined);
-    return { ...plan, ...(github ? { github } : {}) };
+    return { ...plan, ...(github ? { github } : {}), ...(isManagedDir(ws.originalDir) ? { managed: true } : {}) };
   }
 
   /**
@@ -435,6 +436,8 @@ export class ReviewService {
     if (typeof input.target !== "string" || typeof input.targetHead !== "string" || typeof input.diffHash !== "string") throw new ReviewError("طلب دمج ناقص.");
     const dir = projectDir(s);
     const ws = s.info().workspace;
+    // النسخة المُدارة نسخة من GitHub: التغييرات ترجع بـ PR فقط، ما ندمج فيها محلياً
+    if (isManagedDir(ws.originalDir)) throw new ReviewError("هذا مشروع GitHub بنسخة مُدارة: الدمج المحلي غير متاح؛ استخدم «رفع الفرع وفتح PR».");
     const rec = readReview(dir);
     const own = rec.sessions[s.id];
     if (own?.merge) throw new ReviewError("فيه دمج معلّق لهذي الجلسة؛ كمّله أو ألغه أولاً.");
