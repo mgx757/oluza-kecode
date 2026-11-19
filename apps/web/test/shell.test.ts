@@ -153,7 +153,7 @@ describe("قائمة الأيقونات: موضع التلميح", () => {
     expect(bottom.center).toBe(776);
     expect(bottom.dy).toBe(14);
   });
-  it("CSS: جهة inline-end بفجوة 10px، شريط accent 2px على جهة الأيقونة، وانتقال 120ms", () => {
+  it("CSS: جهة inline-end بفجوة 12px من حافة القائمة، شريط accent 2px على جهة الأيقونة، وانتقال 120ms", () => {
     const css = read("../src/shell.css");
     expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 12px\)/);
     expect(css).toMatch(/\.menu-tip-card \{[^}]*border-inline-start: 2px solid var\(--accent\)/);
@@ -196,12 +196,12 @@ describe("تثبيت القائمة", () => {
     expect(src).toMatch(/setNavPinned\(\(v\) => !v\)/);
     expect(src).toMatch(/if \(navPinned\) \{\s*setNavPinned\(false\)/);
   });
-  it("CSS: المحتوى ينزاح 92px بانتقال 220ms، وفي الشاشة الضيقة (<900px) يُغطّى بدل الدفع", () => {
+  it("CSS: المحتوى ينزاح 76px بانتقال 220ms، وفي الشاشة الضيقة (<900px) يُغطّى بدل الدفع", () => {
     const css = read("../src/shell.css");
-    expect(css).toMatch(/\.is-nav-pinned \.main-col \{ padding-inline-start: 92px; \}/);
+    expect(css).toMatch(/\.is-nav-pinned \.main-col \{ padding-inline-start: 76px; \}/);
     expect(css).toMatch(/\.main-col \{ transition: padding-inline-start 220ms/);
     expect(css).toMatch(/max-width: 899px\) \{ \.is-nav-pinned \.main-col \{ padding-inline-start: 0/);
-    expect(css).toMatch(/\.menu-rail\[data-pinned="true"\] \{ position: fixed;[^}]*inset-inline-start: 16px/);
+    expect(css).toMatch(/\.menu-rail\[data-pinned="true"\] \{ position: fixed;[^}]*inset-inline-start: 8px/);
   });
   it("زر القائمة يتحوّل ✕ عند الفتح (الشريطان ±45° والأوسط يخفت، 200ms)", () => {
     const css = read("../src/shell.css");
@@ -218,6 +218,42 @@ describe("تثبيت القائمة", () => {
     expect(css).toMatch(/border-radius: 18px/);
     expect(css).toMatch(/rail-in 220ms cubic-bezier\(0\.2, 0\.9, 0\.25, 1\.05\)/);
     expect(css).toMatch(/calc\(var\(--i, 0\) \* 30ms\)/);
+  });
+});
+
+describe("محاذاة الزر والقائمة (محور واحد)", () => {
+  const css = read("../src/shell.css");
+  const px = (re: RegExp) => Number(css.match(re)?.[1]);
+  it("خانة الزر والقائمة بنفس العرض (60px) ونفس إزاحة البداية، والزر في منتصف الخانة", () => {
+    const slotW = px(/\.menu-wrap \{[^}]*width: (\d+)px/);
+    const railW = px(/\.menu-rail \{[^}]*width: (\d+)px/);
+    const btnW = px(/\.menu-btn \{[^}]*width: (\d+)px/);
+    expect(slotW).toBe(60);
+    expect(railW).toBe(slotW);
+    expect(css).toMatch(/\.menu-wrap \{[^}]*place-items: center/);
+    expect(css).toMatch(/\.menu-rail \{[^}]*inset-inline-start: 0/);
+    expect(css).toMatch(/\.topbar \{[^}]*padding-inline: 8px /);
+    // مركز الزر = مركز القائمة في LTR وRTL (تناظر منطقي): ±0.5px
+    const start = 8;
+    for (const dir of ["ltr", "rtl"]) {
+      const slotL = start, railL = start;
+      const btnCenter = slotL + (slotW - btnW) / 2 + btnW / 2;
+      const railCenter = railL + railW / 2;
+      expect(Math.abs(btnCenter - railCenter), dir).toBeLessThanOrEqual(0.5);
+    }
+    // العناصر 44px مع حشوة 7px + حد 1px = 60
+    expect(px(/\.menu-item \{[^}]*width: (\d+)px/) + 2 * (px(/\.menu-rail \{[^}]*padding: (\d+)px/) + 1)).toBe(railW);
+  });
+  it("عمود واحد: الخانة تأخذ زجاج القائمة بزاويتين علويتين، والقائمة بزاويتين علويتين مربعتين وبلا حد علوي", () => {
+    expect(css).toMatch(/\.menu-wrap::before \{[^}]*border-start-start-radius: 18px; border-start-end-radius: 18px/);
+    expect(css).toMatch(/\.menu-wrap\[data-open="true"\]::before \{ opacity: 1/);
+    expect(css).toMatch(/\.menu-rail \{[^}]*border-start-start-radius: 0; border-start-end-radius: 0/);
+    expect(css).toMatch(/\.menu-rail \{[^}]*border-block-start: 0/);
+    expect(css).toMatch(/\.menu-rail \{[^}]*inset-block-start: calc\(100% \+ 1px\)/);
+    expect(css).toMatch(/\.menu-wrap::after/);
+  });
+  it("الخانة تحمل data-open", () => {
+    expect(shell()).toMatch(/class="menu-wrap" data-open="false"/);
   });
 });
 

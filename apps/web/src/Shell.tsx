@@ -278,6 +278,7 @@ export function Shell(props: {
       <header className="topbar">
         <div
           className="menu-wrap"
+          data-open={open ? "true" : "false"}
           ref={wrapRef}
           onMouseEnter={onEnter}
           onMouseLeave={onLeave}
