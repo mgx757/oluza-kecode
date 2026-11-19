@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
 import { emptyUsage } from "@kecode/shared";
 import { NotificationList } from "../src/Notifications";
-import { Shell } from "../src/Shell";
+import { AppShell } from "../src/shell/AppShell";
 import { DEFAULT_NOTIF_TYPES, badgeText, bellLabel, buildNotifications, loadRead, saveRead, tabItems, unreadCount, withRead, type BuildInput, type Notif } from "../src/notificationsModel";
 import type { FeedItem } from "../src/useServer";
 
@@ -15,8 +15,8 @@ const reqItem = (key: string, state: "pending" | "approved" = "pending"): FeedIt
 const input = (over: Partial<BuildInput> = {}): BuildInput => ({ sessions: [], feeds: {}, lost: {}, rows: [], projects: {}, titleOf: (s) => `جلسة ${s.id}`, seenAt: () => 1000, types: DEFAULT_NOTIF_TYPES, projectOf: (s) => s.id, ...over });
 const rec = (type: string, extra: Record<string, unknown> = {}, at = 5000) => ({ id: `${type}${at}`, rec: { at, type, ...extra } });
 
-const shell = (over: Partial<Parameters<typeof Shell>[0]> = {}) =>
-  renderToStaticMarkup(createElement(Shell, { route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }));
+const shell = (over: Partial<Parameters<typeof AppShell>[0]> = {}) =>
+  renderToStaticMarkup(createElement(AppShell, { theme: "light", onTheme: () => {}, claudeAuth: null, send: () => true, route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }));
 
 describe("الشريط العلوي: بدون مبدّل مشروع", () => {
   it("لا مبدّل ولا «اختر مشروعاً» ولا نقطة اتصال دائمة", () => {
@@ -40,18 +40,17 @@ describe("شريط الانقطاع", () => {
     expect(css).toMatch(/\.conn-banner \{[^}]*var\(--danger-bg\)[^}]*color: var\(--danger\)[^}]*font-size: 13px/);
   });
   it("الزر يستدعي onReconnect (الخادم يلغي مهلة الانتظار ويحاول فوراً)", () => {
-    expect(read("../src/Shell.tsx")).toMatch(/onClick=\{props\.onReconnect\}/);
+    expect(read("../src/shell/AppShell.tsx")).toMatch(/onClick=\{props\.onReconnect\}/);
     expect(read("../src/useServer.ts")).toMatch(/reconnectRef\.current = \(\) => \{[^}]*clearTimeout\(retry\)[^}]*void connect\(\)/);
   });
 });
 
 describe("جرس التنبيهات: الزر", () => {
-  it("آخر عنصر بعد الإعدادات، aria-label بالعدد وhaspopup=dialog وexpanded=false", () => {
+  it("زر الجرس: aria-label بالعدد وhaspopup=dialog وexpanded=false", () => {
     const items: Notif[] = buildNotifications(input({ sessions: [sess("a", "awaiting-approval")] }));
     const html = shell({ notifs: { items, read: [], onMarkRead: () => {}, onOpen: () => {}, onHistory: () => {} } });
-    expect(html).toMatch(/class="icon-btn notif-btn" aria-label="التنبيهات \(1 غير مقروءة\)" aria-haspopup="dialog" aria-expanded="false"/);
-    expect(html.indexOf('aria-label="الإعدادات" title')).toBeLessThan(html.indexOf("notif-btn"));
-    expect(html.indexOf("notif-btn")).toBeGreaterThan(html.indexOf('class="search-trigger"'));
+    expect(html).toMatch(/class="vx-icon-button" aria-label="التنبيهات \(1 غير مقروءة\)" aria-haspopup="dialog" aria-expanded="false"/);
+    expect(html).toContain('class="vx-dot"');
     expect(html).not.toContain("notif-pop");
   });
   it("العدّاد: بدون شارة عند الصفر، و«9+» عند الزيادة، وحلقة 2px من --bg-1", () => {

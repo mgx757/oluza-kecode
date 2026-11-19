@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { PAGES, hashFor } from "../src/nav";
 import { useTheme } from "../src/theme";
 import { AppShell } from "../src/shell/AppShell";
 import { Sidebar, themeToggle } from "../src/shell/Sidebar";
@@ -131,5 +132,39 @@ describe("هيكل التطبيق (Shell)", () => {
     expect(css).not.toMatch(/https?:|@import/);
     const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*|@keyframes vx-.*)$/.test(s));
     for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-)/);
+  });
+
+  it("الصفحات العشر كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط", () => {
+    for (const page of PAGES) {
+      const html = render({ route: { page } });
+      expect(html, page).toContain(`href="${hashFor({ page })}"`);
+      expect(html.match(/aria-current="page"/g) ?? [], page).toHaveLength(1);
+      expect(html, page).toMatch(new RegExp(`data-nav="${page}"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="${page}"`));
+    }
+    expect(PAGES).toHaveLength(10);
+  });
+
+  it("تلميح (data-tip) لكل عنصر في الشريط الجانبي", () => {
+    const side = render().slice(render().indexOf("vx-sidebar-main"));
+    for (const id of ["review", "brain", "agents", "activity", "settings"]) expect(side).toMatch(new RegExp(`data-tip="[^"]+"[^>]*data-nav="${id}"|data-nav="${id}"[^>]*data-tip="[^"]+"`));
+  });
+
+  it("لا بقايا من القائمة القديمة: لا مفتاح kecode.nav.pinned ولا ملف Shell.tsx القديم", () => {
+    expect(render()).not.toMatch(/menu-rail|menu-wrap|is-nav-pinned/);
+    for (const f of ["../src/shell.css", "../src/shell/AppShell.tsx", "../src/App.tsx"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/nav\.pinned|\.menu-rail|layout="vertix"/);
+  });
+
+  it("RTL/LTR: خصائص منطقية في الأنماط، وعكس الاتجاه عبر --vx-dir", () => {
+    const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).toMatch(/\[dir="rtl"\] \.vx-shell \{ --vx-dir: -1/);
+    expect(css).toMatch(/\.vx-sidebar \{[^}]*inset-inline|padding-inline/);
+  });
+
+  it("الجوال (≤700px): الشريط الجانبي يتحول إلى صف أفقي بأول أربعة عناصر", () => {
+    const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8");
+    const mobile = css.slice(css.indexOf("@media (max-width: 700px)"), css.indexOf("@media (max-width: 375px)"));
+    expect(mobile).toMatch(/\.vx-layout \{ flex-direction: column/);
+    expect(mobile).toMatch(/\.vx-sidebar-main \{ flex-direction: row/);
+    expect(mobile).toMatch(/\.vx-sidebar-main \.vx-side-button:nth-child\(n \+ 5\) \{ display: none/);
   });
 });
