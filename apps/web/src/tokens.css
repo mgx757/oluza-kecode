@@ -115,7 +115,7 @@
   /* Layout */
   --sidebar-w: 248px;
   --sidebar-w-collapsed: 56px;
-  --topbar-h: 48px;
+  --topbar-h: 52px;
   --control-h: 32px;
   --control-h-sm: 26px;
   --row-py: var(--space-3);

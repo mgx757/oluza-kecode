@@ -6,7 +6,7 @@ import type { SessionInfo } from "@kecode/shared";
 import { emptyUsage } from "@kecode/shared";
 import { COMING_SOON, ComingSoon, serverCheckStatus } from "../src/PageParts";
 import { filterSearch, searchItems } from "../src/searchModel";
-import { Shell, initialCollapsed } from "../src/Shell";
+import { MENU_CLOSED, Shell, clampTip, isMenuOpen, menuNextIndex, menuReduce } from "../src/Shell";
 import { groupProjects } from "../src/sidebarModel";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -16,7 +16,7 @@ const shell = (over: Partial<Parameters<typeof Shell>[0]> = {}) =>
     createElement(Shell, { route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], projects: [], projectKey: null, onSelectProject: () => {}, connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }),
   );
 
-describe("الهيكل: القائمة والشريط العلوي", () => {
+describe("الهيكل: الشريط العلوي وقائمة الأيقونات", () => {
   it("الأقسام العشرة في ثلاث مجموعات بعناوينها العربية، وبدون ما يبان شي بالإنجليزي كعنوان قسم", () => {
     const html = shell();
     for (const g of ["العمل", "الكود", "النظام"]) expect(html).toContain(`aria-label="${g}"`);
@@ -40,8 +40,10 @@ describe("الهيكل: القائمة والشريط العلوي", () => {
   });
 
   it("شارة «تنتظر قرارك» على مساحة العمل بس لما يكون فيه شي ينتظر", () => {
-    expect(shell({ waiting: 0 })).not.toContain("nav-count");
-    expect(shell({ waiting: 3 })).toMatch(/<b class="nav-count" aria-label="3 تنتظر قرارك">3<\/b>/);
+    expect(shell({ waiting: 0 })).not.toContain("menu-dot");
+    const html = shell({ waiting: 3 });
+    expect(html).toContain("menu-dot");
+    expect(html).toContain('aria-label="مساحة العمل، 3 تنتظر قرارك"');
   });
 
   it("اختيار المشروع يعرض المشاريع المتاحة", () => {
@@ -53,16 +55,112 @@ describe("الهيكل: القائمة والشريط العلوي", () => {
   });
 });
 
-describe("الهيكل: حالة الطي", () => {
-  it("المحفوظ يغلب، وبدونه تنطوي القائمة في الشاشة الضيقة بس", () => {
-    expect(initialCollapsed("1", false)).toBe(true);
-    expect(initialCollapsed("0", true)).toBe(false);
-    expect(initialCollapsed(null, true)).toBe(true);
-    expect(initialCollapsed(null, false)).toBe(false);
+describe("الهيكل: بدون قائمة جانبية", () => {
+  it("لا aside ولا طي ولا مفتاح تخزين، والمحتوى بكامل العرض", () => {
+    const html = shell();
+    expect(html).not.toMatch(/<aside|class="sidebar|is-collapsed|data-collapsed|toggle-sidebar/);
+    const src = read("../src/Shell.tsx");
+    expect(src).not.toMatch(/SIDEBAR_KEY|kecode\.sidebar|initialCollapsed|lsSet|lsGet/);
+    const css = read("../src/shell.css");
+    expect(css).not.toMatch(/\.sidebar|var\(--sidebar-w/);
+    expect(css).toMatch(/\.shell \{ display: flex; flex-direction: column/);
   });
-  it("الشكل المبدئي مفتوح (لا يوجد localStorage في الاختبار)", () => {
-    expect(shell()).toContain('data-collapsed="false"');
-    expect(shell()).toContain('aria-expanded="true"');
+  it("الشريط العلوي بارتفاع 52px بخلفية --bg-1", () => {
+    expect(read("../src/tokens.css")).toMatch(/--topbar-h: 52px/);
+    expect(read("../src/shell.css")).toMatch(/\.topbar \{[^}]*background: var\(--bg-1\)[^}]*border-block-end: 1px solid var\(--border-subtle\)/);
+  });
+});
+
+describe("قائمة الأيقونات: الوصول والمعاني", () => {
+  const html = shell();
+  it("الزر: aria-label «القائمة» وhaspopup وcontrols وexpanded=false مبدئياً، والشعار بعده", () => {
+    expect(html).toMatch(/<button[^>]*class="menu-btn"[^>]*aria-label="القائمة"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"[^>]*aria-controls="app-menu"/);
+    expect(html.indexOf('class="menu-btn"')).toBeLessThan(html.indexOf('class="brand"'));
+    expect(html.indexOf('class="brand"')).toBeLessThan(html.indexOf('class="crumbs"'));
+  });
+  it("القائمة role=menu مغلقة مبدئياً، وكل عنصر role=menuitem بـ aria-label", () => {
+    expect(html).toMatch(/id="app-menu" class="menu-rail" role="menu"[^>]*data-open="false"/);
+    expect([...html.matchAll(/role="menuitem"/g)]).toHaveLength(10);
+    expect(html).toMatch(/role="menuitem" class="menu-item" data-nav="overview" aria-label="نظرة عامة"/);
+  });
+  it("عنصر واحد فقط في ترتيب Tab (roving)", () => {
+    expect([...html.matchAll(/class="menu-item"[^>]*tabindex="0"/g)]).toHaveLength(1);
+  });
+  it("فواصل بين المجموعات فقط، والتلميح موجود مخفياً", () => {
+    expect([...html.matchAll(/class="menu-sep"/g)]).toHaveLength(2);
+    expect(html).toContain('class="menu-tip"');
+    expect(html).toContain('data-show="false"');
+  });
+});
+
+describe("قائمة الأيقونات: فتح وإغلاق", () => {
+  it("التحويم يفتح دون تثبيت، وانتهاء المهلة يغلق", () => {
+    let s = menuReduce(MENU_CLOSED, "enter");
+    expect(isMenuOpen(s)).toBe(true);
+    expect(s.pinned).toBe(false);
+    s = menuReduce(s, "leave");
+    expect(isMenuOpen(s)).toBe(false);
+  });
+  it("النقر يثبّت (يبقى مفتوحاً بعد خروج المؤشر)، والنقر الثاني يغلق", () => {
+    let s = menuReduce(MENU_CLOSED, "toggle");
+    expect(s.pinned).toBe(true);
+    s = menuReduce(s, "leave");
+    expect(isMenuOpen(s)).toBe(true);
+    expect(isMenuOpen(menuReduce(s, "toggle"))).toBe(false);
+  });
+  it("Esc/نقر خارجي/اختيار عنصر (close) يغلق حتى المثبّت", () => {
+    expect(menuReduce(menuReduce(MENU_CLOSED, "toggle"), "close")).toEqual(MENU_CLOSED);
+  });
+  it("الفتح بالكيبورد يثبّت", () => {
+    expect(menuReduce(MENU_CLOSED, "pin").pinned).toBe(true);
+  });
+  it("المؤقتات: التلميح الأول 80ms والإغلاق 250ms والتنقل بين الأيقونات فوري", () => {
+    const src = read("../src/Shell.tsx");
+    expect(src).toMatch(/setTimeout\(\(\) => setTip\(\{ id, warm: false \}\), 80\)/);
+    expect(src).toMatch(/\}, 250\)/);
+    expect(src).toMatch(/if \(tip \|\| instant\) setTip/);
+  });
+});
+
+describe("قائمة الأيقونات: لوحة المفاتيح", () => {
+  it("الأسهم تلتف، وHome/End يقفزان", () => {
+    expect(menuNextIndex(0, "ArrowDown", 10)).toBe(1);
+    expect(menuNextIndex(9, "ArrowDown", 10)).toBe(0);
+    expect(menuNextIndex(0, "ArrowUp", 10)).toBe(9);
+    expect(menuNextIndex(4, "Home", 10)).toBe(0);
+    expect(menuNextIndex(4, "End", 10)).toBe(9);
+    expect(menuNextIndex(4, "x", 10)).toBe(4);
+  });
+  it("Esc يعيد التركيز للزر، وEnter/Space على الزر يفتح ويركّز العنصر النشط", () => {
+    const src = read("../src/Shell.tsx");
+    expect(src).toMatch(/closeAll\(true\)/);
+    expect(src).toMatch(/btnRef\.current\?\.focus\(\)/);
+    expect(src).toMatch(/e\.key === "Enter" \|\| e\.key === " "/);
+    expect(src).toMatch(/focusItem\(activeIdx\)/);
+  });
+  it("التلميح يظهر عند التركيز أيضاً", () => {
+    expect(read("../src/Shell.tsx")).toMatch(/onFocus=\{\(\) => \{[^}]*showTip\(i\.id, true\)/);
+  });
+});
+
+describe("قائمة الأيقونات: موضع التلميح", () => {
+  it("يتمركز على الأيقونة، ويُحصر داخل الشاشة مع بقاء السهم متجهاً لها", () => {
+    expect(clampTip(300, 32, 800)).toEqual({ center: 300, dy: 0 });
+    const top = clampTip(5, 32, 800);
+    expect(top.center).toBe(24);
+    expect(top.dy).toBe(5 - 24);
+    const bottom = clampTip(790, 32, 800);
+    expect(bottom.center).toBe(776);
+    expect(bottom.dy).toBe(14);
+  });
+  it("CSS: جهة inline-end بفجوة 10px، شريط accent 2px على جهة الأيقونة، وانتقال 120ms", () => {
+    const css = read("../src/shell.css");
+    expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 10px\)/);
+    expect(css).toMatch(/\.menu-tip \{[^}]*border-inline-start: 2px solid var\(--accent\)/);
+    expect(css).toMatch(/transform 120ms/);
+  });
+  it("حركة مخفّضة: الشفافية فقط", () => {
+    expect(read("../src/shell.css")).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.menu-rail[^}]*transform: none/);
   });
 });
 
