@@ -6,7 +6,7 @@ import type { SessionInfo } from "@kecode/shared";
 import { emptyUsage } from "@kecode/shared";
 import { COMING_SOON, ComingSoon, serverCheckStatus } from "../src/PageParts";
 import { filterSearch, searchItems } from "../src/searchModel";
-import { MENU_CLOSED, Shell, clampTip, isMenuOpen, menuNextIndex, menuReduce } from "../src/Shell";
+import { MENU_CLOSED, NAV_PIN_KEY, Shell, clampTip, isMenuOpen, loadNavPinned, menuNextIndex, menuReduce, saveNavPinned } from "../src/Shell";
 import { groupProjects } from "../src/sidebarModel";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -81,13 +81,13 @@ describe("قائمة الأيقونات: الوصول والمعاني", () => {
   it("القائمة role=menu مغلقة مبدئياً، وكل عنصر role=menuitem بـ aria-label", () => {
     expect(html).toMatch(/id="app-menu" class="menu-rail" role="menu"[^>]*data-open="false"/);
     expect([...html.matchAll(/role="menuitem"/g)]).toHaveLength(10);
-    expect(html).toMatch(/role="menuitem" class="menu-item" data-nav="overview" aria-label="نظرة عامة"/);
+    expect(html).toMatch(/role="menuitem" class="menu-item" data-nav="overview" data-key="overview" aria-label="نظرة عامة"/);
   });
   it("عنصر واحد فقط في ترتيب Tab (roving)", () => {
     expect([...html.matchAll(/class="menu-item"[^>]*tabindex="0"/g)]).toHaveLength(1);
   });
   it("فواصل بين المجموعات فقط، والتلميح موجود مخفياً", () => {
-    expect([...html.matchAll(/class="menu-sep"/g)]).toHaveLength(2);
+    expect([...html.matchAll(/class="menu-sep"/g)]).toHaveLength(3);
     expect(html).toContain('class="menu-tip"');
     expect(html).toContain('data-show="false"');
   });
@@ -116,7 +116,7 @@ describe("قائمة الأيقونات: فتح وإغلاق", () => {
   });
   it("المؤقتات: التلميح الأول 80ms والإغلاق 250ms والتنقل بين الأيقونات فوري", () => {
     const src = read("../src/Shell.tsx");
-    expect(src).toMatch(/setTimeout\(\(\) => setTip\(\{ id, warm: false \}\), 80\)/);
+    expect(src).toMatch(/setTimeout\(\(\) => setTip\(\{ key, warm: false \}\), 80\)/);
     expect(src).toMatch(/\}, 250\)/);
     expect(src).toMatch(/if \(tip \|\| instant\) setTip/);
   });
@@ -139,7 +139,7 @@ describe("قائمة الأيقونات: لوحة المفاتيح", () => {
     expect(src).toMatch(/focusItem\(activeIdx\)/);
   });
   it("التلميح يظهر عند التركيز أيضاً", () => {
-    expect(read("../src/Shell.tsx")).toMatch(/onFocus=\{\(\) => \{[^}]*showTip\(i\.id, true\)/);
+    expect(read("../src/Shell.tsx")).toMatch(/onFocus=\{\(\) => \{[^}]*focusHover\(i\.id, true\)/);
   });
 });
 
@@ -155,12 +155,69 @@ describe("قائمة الأيقونات: موضع التلميح", () => {
   });
   it("CSS: جهة inline-end بفجوة 10px، شريط accent 2px على جهة الأيقونة، وانتقال 120ms", () => {
     const css = read("../src/shell.css");
-    expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 10px\)/);
-    expect(css).toMatch(/\.menu-tip \{[^}]*border-inline-start: 2px solid var\(--accent\)/);
+    expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 12px\)/);
+    expect(css).toMatch(/\.menu-tip-card \{[^}]*border-inline-start: 2px solid var\(--accent\)/);
     expect(css).toMatch(/transform 120ms/);
   });
   it("حركة مخفّضة: الشفافية فقط", () => {
-    expect(read("../src/shell.css")).toMatch(/prefers-reduced-motion: reduce\) \{\s*\.menu-rail[^}]*transform: none/);
+    expect(read("../src/shell.css")).toMatch(/prefers-reduced-motion: reduce\) \{[\s\S]*rail-fade[\s\S]*\.menu-item \{ animation: none/);
+  });
+});
+
+describe("تثبيت القائمة", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+  };
+  it("المفتاح kecode.nav.pinned، والحفظ والاسترجاع، والمبدئي غير مثبّت", () => {
+    expect(NAV_PIN_KEY).toBe("kecode.nav.pinned");
+    const st = mem();
+    expect(loadNavPinned(st)).toBe(false);
+    saveNavPinned(true, st);
+    expect(st.m.get(NAV_PIN_KEY)).toBe("1");
+    expect(loadNavPinned(st)).toBe(true);
+    saveNavPinned(false, st);
+    expect(loadNavPinned(st)).toBe(false);
+  });
+  it("التخزين المعطّل لا يرمي خطأ", () => {
+    const bad = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); } };
+    expect(loadNavPinned(bad)).toBe(false);
+    expect(() => saveNavPinned(true, bad)).not.toThrow();
+    expect(loadNavPinned(undefined)).toBe(false);
+  });
+  it("زر التثبيت في آخر القائمة بعد فاصل: aria-pressed وaria-label", () => {
+    const html = shell();
+    expect(html).toMatch(/data-key="pin" aria-label="تثبيت القائمة" aria-pressed="false"/);
+    expect(html.indexOf('data-key="pin"')).toBeGreaterThan(html.indexOf('data-nav="settings"'));
+  });
+  it("Ctrl+\ يبدّل التثبيت، والنقر على زر القائمة المثبّتة يلغيه", () => {
+    const src = read("../src/Shell.tsx");
+    expect(src).toMatch(/e\.key === "\\\\"/);
+    expect(src).toMatch(/setNavPinned\(\(v\) => !v\)/);
+    expect(src).toMatch(/if \(navPinned\) \{\s*setNavPinned\(false\)/);
+  });
+  it("CSS: المحتوى ينزاح 92px بانتقال 220ms، وفي الشاشة الضيقة (<900px) يُغطّى بدل الدفع", () => {
+    const css = read("../src/shell.css");
+    expect(css).toMatch(/\.is-nav-pinned \.main-col \{ padding-inline-start: 92px; \}/);
+    expect(css).toMatch(/\.main-col \{ transition: padding-inline-start 220ms/);
+    expect(css).toMatch(/max-width: 899px\) \{ \.is-nav-pinned \.main-col \{ padding-inline-start: 0/);
+    expect(css).toMatch(/\.menu-rail\[data-pinned="true"\] \{ position: fixed;[^}]*inset-inline-start: 16px/);
+  });
+  it("زر القائمة يتحوّل ✕ عند الفتح (الشريطان ±45° والأوسط يخفت، 200ms)", () => {
+    const css = read("../src/shell.css");
+    expect(css).toMatch(/\.menu-btn\[data-open="true"\] \.menu-bars i:nth-child\(1\) \{ transform: translateY\(6px\) rotate\(45deg\)/);
+    expect(css).toMatch(/nth-child\(3\) \{ transform: translateY\(-6px\) rotate\(-45deg\)/);
+    expect(css).toMatch(/nth-child\(2\) \{ opacity: 0/);
+    expect(css).toMatch(/transform 200ms var\(--ease\)/);
+  });
+  it("زجاج القائمة وأبعادها وحركة الفتح", () => {
+    const css = read("../src/shell.css");
+    expect(css).toMatch(/color-mix\(in srgb, var\(--bg-1\) 82%, transparent\)/);
+    expect(css).toMatch(/backdrop-filter: blur\(18px\) saturate\(140%\)/);
+    expect(css).toMatch(/@supports not/);
+    expect(css).toMatch(/border-radius: 18px/);
+    expect(css).toMatch(/rail-in 220ms cubic-bezier\(0\.2, 0\.9, 0\.25, 1\.05\)/);
+    expect(css).toMatch(/calc\(var\(--i, 0\) \* 30ms\)/);
   });
 });
 
