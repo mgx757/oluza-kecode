@@ -765,6 +765,8 @@ export type ClientCommand =
   | { type: "github-remote-get"; refresh?: boolean }
   /** إعداد القائمة: الملّاك المستبعدون، إخفاء/إظهار مستودع (node id) */
   | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string }
+  /** تصفح مستودع عن بعد بدون نسخ؛ sha = commit (tree/commits) أو tree أو blob. الرد github-browse */
+  | { type: "github-browse"; reqId: string; repo: string; what: GithubBrowseWhat; sha?: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

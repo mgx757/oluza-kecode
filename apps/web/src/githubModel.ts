@@ -1,7 +1,13 @@
-import type { GithubRemoteState, GithubRepo, ServerEvent } from "@kecode/shared";
+import type { GithubBrowseResult, GithubBrowseWhat, GithubRemoteState, GithubRepo, ServerEvent } from "@kecode/shared";
 
 export type GithubStatus = Extract<ServerEvent, { type: "github-status" }>;
 export type CloneState = Extract<ServerEvent, { type: "github-clone" }>;
+
+/** رد تصفح عن بعد: النتيجة أو الخطأ */
+export interface BrowseEntry {
+  result?: GithubBrowseResult;
+  error?: string;
+}
 
 /** حالة الاستيراد من GitHub كما تحفظها الواجهة (ما فيها توكن: الخادم ما يرسله أصلاً) */
 export interface GithubState {
@@ -12,8 +18,16 @@ export interface GithubState {
   clones: Record<string, CloneState>;
   /** القائمة التلقائية (null = ما وصلت بعد) */
   remote: GithubRemoteState | null;
+  /** ردود التصفح عن بعد بمعرّف الطلب (browseId) */
+  browse: Record<string, BrowseEntry>;
 }
-export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {}, remote: null });
+export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {}, remote: null, browse: {} });
+
+/** معرّف طلب تصفح ثابت: نفس الطلب = نفس الرد المخزّن */
+export const browseId = (repo: string, what: GithubBrowseWhat, sha?: string) => `${repo.toLowerCase()}|${what}|${sha ?? ""}`;
+
+/** أقصى ردود تصفح نحتفظ فيها بالواجهة (الأقدم يطلع) */
+const MAX_BROWSE = 300;
 
 /** نسخ جارٍ (ما انتهى) */
 export const cloneBusy = (c: CloneState | undefined) => c?.state === "running";
@@ -39,5 +53,17 @@ export function applyGithubEvent(state: GithubState, e: ServerEvent): GithubStat
     void _t;
     return { ...state, remote };
   }
+  if (e.type === "github-browse") {
+    const entries = Object.entries(state.browse).filter(([k]) => k !== e.reqId);
+    const kept = entries.slice(Math.max(0, entries.length - MAX_BROWSE + 1));
+    return { ...state, browse: { ...Object.fromEntries(kept), [e.reqId]: e.error ? { error: e.error } : { ...(e.result ? { result: e.result } : {}) } } };
+  }
   return state;
+}
+
+/** حجم بايتات مختصر */
+export function sizeLabel(n: number): string {
+  if (n < 1024) return `${n} بايت`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} ك.ب`;
+  return `${(n / 1024 / 1024).toFixed(1)} م.ب`;
 }

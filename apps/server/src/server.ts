@@ -22,6 +22,7 @@ import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } 
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
+import { RemoteBrowser } from "./githubBrowse.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -235,6 +236,8 @@ export async function startServer({
     // أي تغيّر يعيد بث المشاريع (بيانات GitHub على البطاقات) والقائمة البعيدة معها
     changed: () => projectsSvc.notify(),
   });
+  /** تصفح المستودعات عن بعد (قراءة فقط، كاش بالـ sha) */
+  const remoteBrowser = new RemoteBrowser();
   /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً ويرث هوية المشروع البعيد */
   const clones = new CloneManager({
     emit: (e) => broadcast({ type: "github-clone", ...e }),
@@ -844,6 +847,17 @@ export async function startServer({
       reply({ type: "github-remote", ...githubRemote.state() });
       void githubRemote.refresh();
       return;
+    }
+    if (cmd.type === "github-browse") {
+      const reqId = String(cmd.reqId ?? "").slice(0, 200);
+      const repo = String(cmd.repo ?? "");
+      try {
+        const result = await remoteBrowser.browse(repo, cmd.what, cmd.sha);
+        return reply({ type: "github-browse", reqId, repo, result });
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        return reply({ type: "github-browse", reqId, repo, error: err.message });
+      }
     }
     if (cmd.type === "github-remote-settings") {
       try {

@@ -18,6 +18,7 @@ import type { StatusFilter } from "./tasksModel";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
 import { GithubImport } from "./GithubImport";
+import { RemoteBrowser } from "./RemoteBrowser";
 import { pendingOf } from "./projectsModel";
 import { AppShell } from "./shell/AppShell";
 import { QuickSearch } from "./QuickSearch";
@@ -362,6 +363,20 @@ export function App() {
   const page = (() => {
     switch (route.page) {
       case "projects":
+        if (route.remote) {
+          const slug = route.remote;
+          return (
+            <RemoteBrowser
+              key={slug.toLowerCase()}
+              slug={slug}
+              repo={server.github.remote?.repos.find((r) => r.nameWithOwner.toLowerCase() === slug.toLowerCase())}
+              browse={server.github.browse}
+              connected={connected}
+              send={send}
+              onBack={() => navigate({ page: "projects" })}
+            />
+          );
+        }
         return (
           <Projects
             projects={server.projects.filter((p) => !chatsKey || projectKey(p.dir) !== chatsKey)}
