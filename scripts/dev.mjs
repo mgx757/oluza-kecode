@@ -15,6 +15,9 @@ const apps = [
   { name: "web", cwd: "apps/web", script: "node_modules/vite/bin/vite.js", args: [] },
 ];
 
+// DEMO: remove before release
+if (process.argv.includes("--demo")) process.env.KECODE_DEMO = "1";
+
 const children = [];
 let stopping = false;
 

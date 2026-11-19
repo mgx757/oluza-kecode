@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, activityGroupOf, activitySummary, activityTone, type ActivityRecord, type ClientCommand, type Overview, type OverviewAgent, type OverviewAttention, type OverviewProject, type ProjectEntry, type SessionStatus } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconPlus, NavIcon, type NavIconName } from "./icons";
@@ -321,7 +321,21 @@ export function OverviewPage(props: {
   onOpenChat: (id: string) => void;
   onNavigate: (r: Route) => void;
 }) {
-  const { overview: o, connected, send } = props;
+  const { overview: o, connected } = props;
+  // DEMO: remove before release
+  // بيانات تجريبية: الأزرار تتنقّل فقط أو تعرض «عنصر تجريبي»، وما ينفَّذ شي
+  const demo = !!o?.demo;
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>();
+  const demoToast = () => {
+    setToast("عنصر تجريبي");
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 2500);
+  };
+  useEffect(() => () => clearTimeout(toastTimer.current), []);
+  const send = demo ? (c: ClientCommand) => (c.type === "overview-get" ? props.send(c) : demoToast()) : props.send;
+  const onOpenSession = demo ? () => demoToast() : props.onOpenSession;
+  const onOpenChat = demo ? () => demoToast() : props.onOpenChat;
   // اشتراك الصفحة بالتحديثات الحية؛ يتجدد مع كل اتصال
   useEffect(() => {
     if (connected) send({ type: "overview-get" });
@@ -340,6 +354,17 @@ export function OverviewPage(props: {
   return (
     <div className="page overview" data-page="overview">
       <PageHead title={greeting()} sub="هذا ملخص شغلك الحين: ما ينتظرك، ومن يشتغل، وآخر ما صار." actions={actions} />
+      {/* DEMO: remove before release */}
+      {demo && (
+        <div className="ov-demo-banner" role="status">
+          بيانات تجريبية — KECODE_DEMO
+        </div>
+      )}
+      {toast && (
+        <div className="ov-toast" role="status">
+          {toast}
+        </div>
+      )}
       {!connected && (
         <div className="banner tone-danger" role="alert">
           <div>
@@ -359,8 +384,8 @@ export function OverviewPage(props: {
               <Kpis o={o} />
               <div className="ov-grid">
                 <div className="ov-col">
-                  <Attention o={o} projects={props.projects} connected={connected} send={send} onOpenSession={props.onOpenSession} onNavigate={props.onNavigate} />
-                  <Agents agents={o.agents} onOpenChat={props.onOpenChat} />
+                  <Attention o={o} projects={props.projects} connected={connected} send={send} onOpenSession={onOpenSession} onNavigate={props.onNavigate} />
+                  <Agents agents={o.agents} onOpenChat={onOpenChat} />
                 </div>
                 <div className="ov-col">
                   <Projects projects={o.projects} total={o.projectCount} />

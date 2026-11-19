@@ -184,7 +184,12 @@ export async function startServer({
   };
   /** أدوار الجلسة المحسوبة (تتجدّد لما يتغيّر آخر نشاط): قراءة سجل القرص مرة لكل تغيّر لا لكل تحديث */
   const turnCache = new Map<string, { at: number; turns: { ts: number; costUsd?: number }[] }>();
+  // DEMO: remove before release
+  // الوضع التجريبي: تُحمَّل الوحدة فقط لما KECODE_DEMO=1 (وليس production)، فلا تُستورد في التشغيل العادي
+  const demoOverview = process.env.KECODE_DEMO === "1" && process.env.NODE_ENV !== "production" ? (await import("./demo/overviewFixture.js")).buildDemoOverview : null;
   const overviewNow = () =>
+    // DEMO: remove before release
+    demoOverview?.() ??
     buildOverview({
       now: () => Date.now(),
       projects: () => projectsSvc.entries(),

@@ -101,6 +101,9 @@ export interface Overview {
   names: Record<string, string>;
   onboarding: OverviewOnboarding;
   totalTasks: number;
+  // DEMO: remove before release
+  /** بيانات تجريبية (KECODE_DEMO=1): لا شي منها حقيقي ولا ينفَّذ */
+  demo?: true;
 }
 
 /** حالات المهمة اللي تدخل «يحتاج انتباهك» */

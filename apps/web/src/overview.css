@@ -87,3 +87,7 @@ a.ov-chip:hover { color: var(--text-1); background: var(--bg-2); }
   .ov-row-title { white-space: normal; overflow-wrap: anywhere; }
   .overview .page-actions { inline-size: 100%; }
 }
+
+/* DEMO: remove before release */
+.ov-demo-banner { padding: var(--space-2) var(--space-4); background: var(--warning-bg); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); border-radius: var(--radius-pill); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: center; }
+.ov-toast { position: fixed; inset-block-end: var(--space-6); inset-inline-start: var(--space-6); z-index: 50; padding: var(--space-2) var(--space-5); border-radius: var(--radius-pill); background: var(--text-1); color: var(--bg-0); font-size: var(--fs-13); box-shadow: var(--shadow-2); }
