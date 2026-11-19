@@ -207,7 +207,7 @@ export async function startServer({
           }
           return { info, pending: x.pendingCounts(), lastLine: x.lastLine, turns: c.turns };
         }),
-      schedule: (dir) => scheduleView(readSchedule(dir), Date.now()),
+      schedule: (dir) => scheduleView(readSchedule(dir), scheduleClock()),
       recent: (limit) => readActivityPage({ limit }).events.map((r) => r.rec),
       brainDocs: (dir) => readDocs(dir ? "project" : "global", dir ?? undefined).length,
     });
@@ -327,7 +327,9 @@ export async function startServer({
 
   /** مهام دخلت من جدول (في الذاكرة): تنشال لما ينتهي تشغيلها */
   const scheduledTasks = new Set<string>();
-  const scheduleEvent = (dir: string): Extract<ServerEvent, { type: "schedule" }> => ({ type: "schedule", path: dir, schedule: scheduleView(readSchedule(dir), Date.now()) });
+  /** ساعة الجدولة: الاختبارات تحقن ساعتها، ولازم نفس الساعة تحسب «الموعد الجاي» وتحفظ الجدول (وإلا يتغيّر الناتج مع الوقت الحقيقي) */
+  const scheduleClock = schedule?.now ?? Date.now;
+  const scheduleEvent = (dir: string): Extract<ServerEvent, { type: "schedule" }> => ({ type: "schedule", path: dir, schedule: scheduleView(readSchedule(dir), scheduleClock()) });
   const scheduler = new Scheduler({
     enqueue: (dir, ids) => taskRunner.enqueue(dir, ids),
     freeSlots: () => Math.max(0, readConcurrency() - taskRunner.runningCount),
@@ -720,7 +722,7 @@ export async function startServer({
       if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
       if (cmd.type === "schedule-get") return reply(scheduleEvent(dir));
       try {
-        saveSchedule(dir, cmd.schedule);
+        saveSchedule(dir, cmd.schedule, scheduleClock());
       } catch (err) {
         if (!(err instanceof TaskError)) throw err;
         log.warn("رُفض حفظ الجدول", { data: { reason: err.message } });

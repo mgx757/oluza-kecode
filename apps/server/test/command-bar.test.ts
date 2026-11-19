@@ -104,8 +104,14 @@ describe("شريط الأوامر: الأدوات المسموحة", () => {
     expect(o.persistSession).toBe(false);
     expect(Object.keys(o.mcpServers ?? {})).toEqual(["kecode"]);
     const opts = { signal: new AbortController().signal, toolUseID: "t" } as Parameters<NonNullable<typeof o.canUseTool>>[2];
-    for (const b of ["Bash", "Read", "Write", "WebFetch", "mcp__other__x"]) expect((await o.canUseTool!(b, {}, opts)).behavior).toBe("deny");
-    expect((await o.canUseTool!("mcp__kecode__list_tasks", {}, opts)).behavior).toBe("allow");
+    // القرار يجب أن يوجد (ليس null) ثم نقارن سلوكه
+    const decide = async (name: string) => {
+      const r = await o.canUseTool!(name, {}, opts);
+      expect(r).not.toBeNull();
+      return r?.behavior;
+    };
+    for (const b of ["Bash", "Read", "Write", "WebFetch", "mcp__other__x"]) expect(await decide(b)).toBe("deny");
+    expect(await decide("mcp__kecode__list_tasks")).toBe("allow");
   });
 
   it("حد 6 استدعاءات للطلب", async () => {

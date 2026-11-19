@@ -8,7 +8,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/index.js --external:@anthropic-ai/claude-agent-sdk --external:ws --external:node-pty --external:@napi-rs/keyring",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --maxWorkers=2",
     "gen:codex-protocol": "node scripts/gen-codex-protocol.mjs"
   },
   "dependencies": {
