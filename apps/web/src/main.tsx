@@ -19,6 +19,7 @@ import { initTheme } from "./theme";
 import "./tokens.css";
 import "./styles.css";
 import "./shell.css";
+import "./shell/shell-vx.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();

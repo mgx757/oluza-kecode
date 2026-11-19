@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import type { NotifTab } from "../src/notificationsModel";
-import { bellLabel, unreadCount } from "../src/notificationsModel";
-import { NotificationList, type NotificationsProps } from "../src/Notifications";
-import { KecodeMark } from "../src/icons";
-import { Modal } from "../src/Modal";
-import { NAV, hashFor, type PageId, type Route } from "../src/nav";
-import type { LabShellProps } from "../src/App";
-import { VxIcon } from "./vertix-icons";
+import type { NotifTab } from "../notificationsModel";
+import { bellLabel, unreadCount } from "../notificationsModel";
+import { NotificationList, type NotificationsProps } from "../Notifications";
+import { KecodeMark } from "../icons";
+import { Modal } from "../Modal";
+import { NAV, hashFor, type PageId, type Route } from "../nav";
+import type { ShellProps } from "./AppShell";
+import { VxIcon } from "./shellIcons";
 
 /** أقسام الشريط العلوي = مجموعة «العمل» */
 export const TOP_ITEMS = NAV.find((g) => g.group === "العمل")!.items;
@@ -38,7 +38,7 @@ export function useDismiss(open: boolean, close: (focusBack: boolean) => void, r
 }
 
 /** اسم الحساب ووصفه من حالة Claude (لا يوجد اسم أو بريد في الحالة؛ نعرض طريقة الدخول) */
-export function accountOf(auth: LabShellProps["claudeAuth"]): { name: string; sub: string; signedIn: boolean } {
+export function accountOf(auth: ShellProps["claudeAuth"]): { name: string; sub: string; signedIn: boolean } {
   const info = auth?.info;
   if (!info || (info.mode === "apiKey" && !info.keySaved)) return { name: "غير مسجّل", sub: "Claude", signedIn: false };
   if (info.mode === "apiKey") return { name: "Claude", sub: `مفتاح API ••••${info.keyHint ?? ""}`, signedIn: true };
@@ -89,7 +89,7 @@ function Bell(props: NotificationsProps) {
   );
 }
 
-function UserMenu(props: { auth: LabShellProps["claudeAuth"]; connected: boolean; send: LabShellProps["send"]; onNavigate: (r: Route) => void }) {
+function UserMenu(props: { auth: ShellProps["claudeAuth"]; connected: boolean; send: ShellProps["send"]; onNavigate: (r: Route) => void }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -182,7 +182,7 @@ function UserMenu(props: { auth: LabShellProps["claudeAuth"]; connected: boolean
   );
 }
 
-export function VertixTopbar(props: {
+export function Topbar(props: {
   route: Route;
   onNavigate: (r: Route) => void;
   waiting: number;
@@ -190,9 +190,9 @@ export function VertixTopbar(props: {
   onSearch: () => void;
   onAbout: () => void;
   aboutOpen: boolean;
-  auth: LabShellProps["claudeAuth"];
+  auth: ShellProps["claudeAuth"];
   connected: boolean;
-  send: LabShellProps["send"];
+  send: ShellProps["send"];
 }) {
   return (
     <header className="vx-topbar">

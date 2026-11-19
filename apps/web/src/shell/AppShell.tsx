@@ -1,15 +1,40 @@
 import { useEffect, useRef, useState } from "react";
-import type { LabShellProps } from "../src/App";
-import { inTerminal } from "../src/keys";
-import { AboutCard } from "../src/Settings";
-import { VertixSidebar } from "./VertixSidebar";
-import { VertixTopbar, useDismiss } from "./VertixTopbar";
-import { VxIcon } from "./vertix-icons";
+import type { ReactNode } from "react";
+import type { Theme } from "../theme";
+import type { Route } from "../nav";
+import type { NotificationsProps } from "../Notifications";
+import type { useServer } from "../useServer";
+import { inTerminal } from "../keys";
+import { AboutCard } from "../Settings";
+import { Sidebar } from "./Sidebar";
+import { Topbar, useDismiss } from "./Topbar";
+import { VxIcon } from "./shellIcons";
+
+type Server = ReturnType<typeof useServer>;
+
+export interface ShellProps {
+  route: Route;
+  onNavigate: (r: Route) => void;
+  crumbs: string[];
+  connected: boolean;
+  /** «إعادة الاتصال» في شريط الانقطاع */
+  onReconnect?: () => void;
+  notifs?: NotificationsProps;
+  /** عدد الجلسات التي تنتظر قرارك */
+  waiting: number;
+  onSearch: () => void;
+  banner?: ReactNode;
+  children: ReactNode;
+  theme: Theme;
+  onTheme: (t: Theme) => void;
+  claudeAuth: Server["claudeAuth"];
+  send: Server["send"];
+}
 
 const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 
 /** هيكل Vertix التجريبي (lab/vertix.html): شريط علوي بأقراص، وشريط جانبي 106px. كل الأنماط تحت .vx-shell */
-export function VertixShell(props: LabShellProps) {
+export function AppShell(props: ShellProps) {
   const [about, setAbout] = useState<null | "about" | "help">(null);
   /** حركة تبديل أيقونة المظهر تبدأ بعد أول نقرة فقط (لا حركة عند التحميل) */
   const [themeSwapped, setThemeSwapped] = useState(false);
@@ -68,7 +93,7 @@ export function VertixShell(props: LabShellProps) {
         تخطَّ إلى المحتوى
       </a>
       <div className="vx-top-wrap">
-        <VertixTopbar
+        <Topbar
           route={props.route}
           onNavigate={props.onNavigate}
           waiting={props.waiting}
@@ -90,7 +115,7 @@ export function VertixShell(props: LabShellProps) {
         )}
       </div>
       <div className="vx-layout">
-        <VertixSidebar
+        <Sidebar
           route={props.route}
           onNavigate={props.onNavigate}
           theme={props.theme}

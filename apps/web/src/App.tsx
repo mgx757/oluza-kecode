@@ -18,7 +18,7 @@ import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
 import { GithubImport } from "./GithubImport";
 import { pendingOf } from "./projectsModel";
-import { Shell } from "./Shell";
+import { AppShell } from "./shell/AppShell";
 import { QuickSearch } from "./QuickSearch";
 import { ComingSoon, COMING_SOON } from "./PageParts";
 import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
@@ -45,17 +45,7 @@ import { DeleteSessionDialog, StartDialog, UndoDialog } from "./Workspace";
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent";
 
-/** هيكل بديل (تجربة lab/): نفس خصائص Shell ومعها المظهر وحالة Claude */
-export type LabShellProps = React.ComponentProps<typeof Shell> & {
-  theme: Theme;
-  onTheme: (t: Theme) => void;
-  claudeAuth: ReturnType<typeof useServer>["claudeAuth"];
-  send: Send;
-};
-
-/** layout="vertix" مع shell = الهيكل التجريبي؛ الافتراضي هو الهيكل الحالي كما هو */
-export function App(props: { layout?: "default" | "vertix"; shell?: React.ComponentType<LabShellProps> } = {}) {
-  const LabShell = props.layout === "vertix" ? props.shell : undefined;
+export function App() {
   const server = useServer();
   const [route, navigate] = useRoute();
   const [quickOpen, setQuickOpen] = useState(false);
@@ -469,11 +459,9 @@ export function App(props: { layout?: "default" | "vertix"; shell?: React.Compon
     }
   })();
 
-  // الهيكل الحالي يتجاهل الخصائص الإضافية (المظهر وClaude) فيبقى كما هو
-  const ShellView: React.ComponentType<LabShellProps> = LabShell ?? Shell;
   return (
     <>
-      <ShellView
+      <AppShell
         theme={theme}
         onTheme={setTheme}
         claudeAuth={server.claudeAuth}
@@ -500,7 +488,7 @@ export function App(props: { layout?: "default" | "vertix"; shell?: React.Compon
         }
       >
         {page}
-      </ShellView>
+      </AppShell>
 
       {quickOpen && <QuickSearch items={searchItems(list, titleOf, chatsKey)} onPick={pickSearch} onClose={() => setQuickOpen(false)} />}
 

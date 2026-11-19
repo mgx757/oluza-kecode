@@ -4,11 +4,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { useTheme } from "../src/theme";
-import { VertixShell } from "./VertixShell";
-import { VertixSidebar, themeToggle } from "./VertixSidebar";
+import { AppShell } from "../src/shell/AppShell";
+import { Sidebar, themeToggle } from "../src/shell/Sidebar";
 
 type El = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
-/** يمشي على شجرة العناصر (VertixSidebar بلا hooks فيُستدعى مباشرة) */
+/** يمشي على شجرة العناصر (Sidebar بلا hooks فيُستدعى مباشرة) */
 function findAll(node: ReactNode, pred: (e: El) => boolean, out: El[] = []): El[] {
   if (Array.isArray(node)) node.forEach((n) => findAll(n, pred, out));
   else if (isValidElement(node)) {
@@ -18,12 +18,12 @@ function findAll(node: ReactNode, pred: (e: El) => boolean, out: El[] = []): El[
   }
   return out;
 }
-import { accountOf } from "./VertixTopbar";
-import type { LabShellProps } from "../src/App";
+import { accountOf } from "../src/shell/Topbar";
+import type { ShellProps } from "../src/shell/AppShell";
 
-const render = (over: Partial<LabShellProps> = {}) =>
+const render = (over: Partial<ShellProps> = {}) =>
   renderToStaticMarkup(
-    createElement(VertixShell, {
+    createElement(AppShell, {
       route: { page: "workspace", tab: "parallel" },
       onNavigate: () => {},
       crumbs: ["kecode", "مساحة العمل"],
@@ -39,7 +39,7 @@ const render = (over: Partial<LabShellProps> = {}) =>
     }),
   );
 
-describe("هيكل Vertix التجريبي", () => {
+describe("هيكل التطبيق (Shell)", () => {
   it("الشريط العلوي = «العمل» والجانبي = «الكود» و«النظام»، والحالي عليه aria-current", () => {
     const html = render();
     const top = html.slice(html.indexOf("vx-top-nav"), html.indexOf("vx-top-actions"));
@@ -76,7 +76,7 @@ describe("هيكل Vertix التجريبي", () => {
   it("النقر يبدّل الوضع (فاتح ↔ داكن)", () => {
     const click = (theme: "light" | "dark") => {
       let got: string | undefined;
-      const tree = VertixSidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
+      const tree = Sidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
       const btn = findAll(tree, (e) => typeof e.props?.className === "string" && e.props.className.includes("vx-theme-toggle"));
       expect(btn).toHaveLength(1);
       btn[0].props.onClick!();
@@ -127,7 +127,7 @@ describe("هيكل Vertix التجريبي", () => {
   });
 
   it("الأنماط محصورة تحت .vx-shell وبدون روابط خارجية", () => {
-    const css = readFileSync(new URL("./vertix.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/https?:|@import/);
     const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*|@keyframes vx-.*)$/.test(s));
     for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-shell)/);

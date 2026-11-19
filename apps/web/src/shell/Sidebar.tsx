@@ -1,6 +1,6 @@
-import { NAV, hashFor, type PageId, type Route } from "../src/nav";
-import type { Theme } from "../src/theme";
-import { VxIcon, type VxIconName } from "./vertix-icons";
+import { NAV, hashFor, type PageId, type Route } from "../nav";
+import type { Theme } from "../theme";
+import { VxIcon, type VxIconName } from "./shellIcons";
 
 /** أيقونات الشريط الجانبي = مجموعتا «الكود» و«النظام» */
 export const SIDE_ITEMS = NAV.filter((g) => g.group === "الكود" || g.group === "النظام").flatMap((g) => g.items);
@@ -12,7 +12,7 @@ export function themeToggle(theme: Theme): { next: Theme; label: string } {
   return theme === "dark" ? { next: "light", label: "التبديل إلى الفاتح" } : { next: "dark", label: "التبديل إلى الداكن" };
 }
 
-export function VertixSidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean }) {
+export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean }) {
   const t = themeToggle(props.theme);
   const icon = (name: VxIconName, on: boolean) => <VxIcon name={name} className={`vx-theme-icon${on ? " on" : ""}`} />;
   return (
