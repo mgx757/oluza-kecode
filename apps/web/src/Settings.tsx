@@ -300,6 +300,23 @@ function GlassToggle() {
   );
 }
 
+/** «إعادة الإعداد»: يفتح الإعداد الأول (#/welcome) من الخطوة الأولى */
+export function RerunOnboarding(props: { onRerun: () => void }) {
+  return (
+    <section aria-labelledby="set-onboarding" className="card settings-card">
+      <div className="row">
+        <div>
+          <h2 id="set-onboarding">الإعداد الأول</h2>
+          <p className="muted small-text">افتح خطوات الترحيب والربط والجاهزية من جديد.</p>
+        </div>
+        <button type="button" className="btn small push" onClick={props.onRerun}>
+          إعادة الإعداد
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /** صفحة الإعدادات: المظهر، التنبيهات، Claude، الخادم، المحرّكات، التكلفة، وحول */
 export function SettingsPage(props: {
   sessions: SessionInfo[];
@@ -318,6 +335,8 @@ export function SettingsPage(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
   brain: BrainState | null;
+  /** «إعادة الإعداد»: يفتح #/welcome */
+  onRerunOnboarding?: () => void;
 }) {
   const { send, connected } = props;
   useEffect(() => {
@@ -376,6 +395,8 @@ export function SettingsPage(props: {
         <h2 id="set-cost">التكلفة</h2>
         <TotalCost sessions={props.sessions} />
       </section>
+
+      {props.onRerunOnboarding && <RerunOnboarding onRerun={props.onRerunOnboarding} />}
 
       <AboutCard />
     </div>

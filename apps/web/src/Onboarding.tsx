@@ -4,9 +4,10 @@ import type { AlertSettings } from "./alerts";
 import { CREDITS } from "./brand";
 import { CopyButton } from "./EngineUi";
 import { EngineLogo } from "./engineLogos";
+import { FolderPicker } from "./FolderPicker";
 import type { GithubStatus } from "./githubModel";
-import { IconCheck, KecodeIcon } from "./icons";
-import { engineCard, initialStep, githubCard, type ToolCard } from "./onboardingModel";
+import { IconCheck, IconWarn, KecodeIcon } from "./icons";
+import { GIT_DOWNLOAD_URL, GIT_INSTALL, engineCard, initialStep, githubCard, notifPermission, readiness, readinessSummary, type NotifPermission, type ReadinessItem, type ToolCard } from "./onboardingModel";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import type { Theme } from "./theme";
 import type { DirListing, EnginesInfo } from "./useServer";
@@ -157,7 +158,7 @@ export function Onboarding(props: OnboardingProps) {
           <div key={step} className={`ob-panel ob-enter ${dir === 1 ? "fwd" : "back"}`}>
             {step === 1 && <StepWelcome {...props} ev={ev} at={ob!.at} headRef={headRef} onNext={(profile) => go(2, { profile })} />}
             {step === 2 && <StepConnect {...props} headRef={headRef} onBack={() => go(1)} onNext={() => go(3)} />}
-            {step === 3 && <p className="muted">الجاهزية قريباً.</p>}
+            {step === 3 && <StepReady {...props} ev={ev} at={ob!.at} headRef={headRef} onBack={() => go(2)} onJump={(s) => go(s)} />}
           </div>
         )}
       </main>
@@ -394,6 +395,182 @@ function StepConnect(props: OnboardingProps & { headRef: HeadRef; onBack: () => 
           التالي
         </button>
       </footer>
+    </div>
+  );
+}
+
+/* ─────────────── الخطوة 3: الجاهزية ─────────────── */
+
+function Mark({ status }: { status: ReadinessItem["status"] }) {
+  const label = status === "ok" ? "تم" : status === "warn" ? "اختياري" : status === "err" ? "مطلوب" : "جارٍ الفحص";
+  return (
+    <span className={`ob-mark ${status}`} role="img" aria-label={label}>
+      {status === "ok" ? <IconCheck size={14} /> : status === "warn" ? <IconWarn size={14} /> : status === "err" ? <Ico d="M7 7l10 10M17 7 7 17" size={14} /> : <span className="ob-dot" />}
+    </span>
+  );
+}
+
+function StepReady(props: OnboardingProps & { ev: OnboardingEvent; at: number; headRef: HeadRef; onBack: () => void; onJump: (s: OnboardingStep) => void }) {
+  const { send, engines, ev } = props;
+  const [perm, setPerm] = useState<NotifPermission>(notifPermission);
+  const [picking, setPicking] = useState(false);
+  const [completingAt, setCompletingAt] = useState(0);
+  const st = (id: string) => engines?.statuses.find((s) => s.engine === id);
+
+  // حالة الإذن تتغيّر من إعدادات المتصفح: نعيد قراءتها لما ترجع النافذة
+  useEffect(() => {
+    const read = () => setPerm(notifPermission());
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, []);
+
+  // «ابدأ» نجح: الخادم بث حالة فيها completedAt بعد طلبنا
+  useEffect(() => {
+    if (completingAt && props.at >= completingAt && ev.state.completedAt && !ev.error) props.onDone();
+  }, [completingAt, props.at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startError = completingAt && props.at >= completingAt ? ev.error : undefined;
+
+  const items = readiness({
+    profile: ev.profile,
+    git: engines?.git,
+    checked: !!engines,
+    github: props.github,
+    claude: st("claude-code"),
+    codex: st("codex"),
+    dataDir: ev.dataDir,
+    dataDirWritable: ev.dataDirWritable,
+    notify: perm,
+    projectsDir: ev.state.projectsDir,
+  });
+  const summary = readinessSummary(items);
+
+  const requestNotify = async () => {
+    if (typeof Notification === "undefined") return;
+    const p = await Notification.requestPermission();
+    setPerm(p as NotifPermission);
+    if (p === "granted") props.onAlerts({ ...props.alerts, notify: true });
+  };
+
+  const fixButton = (it: ReadinessItem) => {
+    const f = it.fix;
+    if (!f) return null;
+    switch (f.kind) {
+      case "step":
+        return (
+          <button type="button" className="btn small" onClick={() => props.onJump(f.step)}>
+            {f.label}
+          </button>
+        );
+      case "notify":
+        return (
+          <button type="button" className="btn small" onClick={() => void requestNotify()}>
+            طلب الإذن
+          </button>
+        );
+      case "folder":
+        return (
+          <button type="button" className="btn small" disabled={!props.connected} onClick={() => setPicking(true)}>
+            {f.label}
+          </button>
+        );
+      case "recheck":
+        return (
+          <button type="button" className="btn small" disabled={!props.connected} onClick={() => send({ type: "onboarding-get" })}>
+            إعادة الفحص
+          </button>
+        );
+      case "git":
+        return (
+          <button type="button" className="btn small" disabled={!props.connected || props.checking} onClick={() => send({ type: "check-engines" })}>
+            {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
+          </button>
+        );
+    }
+  };
+
+  return (
+    <div className="ob-step-body" aria-labelledby="ob-h3">
+      <div className="ob-head">
+        <h1 id="ob-h3" ref={props.headRef} tabIndex={-1}>
+          الجاهزية
+        </h1>
+        <p className="muted">نظرة أخيرة قبل البدء. Git وحده مطلوب، والباقي تقدر تكمله بعدين.</p>
+      </div>
+
+      <ul className="card ob-checklist" aria-label="قائمة الجاهزية">
+        {items.map((it) => (
+          <li key={it.id} className={`ob-check ${it.status}`} data-check={it.id}>
+            <Mark status={it.status} />
+            <div className="ob-check-text">
+              <strong>
+                {it.label}
+                {it.blocking && it.status !== "ok" && <span className="ob-required"> (مطلوب)</span>}
+              </strong>
+              <span className="muted small-text">
+                {it.id === "datadir" || it.id === "projects" || it.id === "git" ? <bdi dir={it.status === "ok" ? "ltr" : undefined}>{it.detail}</bdi> : it.detail}
+              </span>
+              {it.id === "git" && it.status === "err" && (
+                <div className="ob-git-fix">
+                  <a className="btn small primary" href={GIT_DOWNLOAD_URL} target="_blank" rel="noreferrer noopener">
+                    تنزيل Git
+                  </a>
+                  <span className="muted small-text">أو في الطرفية:</span>
+                  <div className="cmd-row">
+                    <code dir="ltr">{GIT_INSTALL}</code>
+                    <CopyButton text={GIT_INSTALL} />
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="ob-check-fix">{fixButton(it)}</div>
+          </li>
+        ))}
+      </ul>
+
+      <p className={`ob-summary ${summary.canStart ? (summary.remaining ? "warn" : "ok") : "err"}`} role="status" aria-live="polite">
+        {summary.text}
+      </p>
+      {startError && (
+        <p className="form-error" role="alert">
+          {startError}
+        </p>
+      )}
+
+      <footer className="ob-actions">
+        <button type="button" className="btn large" onClick={props.onBack}>
+          السابق
+        </button>
+        <button
+          type="button"
+          className="btn primary large"
+          disabled={!summary.canStart || !props.connected || (!!completingAt && !startError)}
+          aria-describedby={!summary.canStart ? "ob-start-why" : undefined}
+          onClick={() => {
+            setCompletingAt(Date.now());
+            send({ type: "onboarding-complete" });
+          }}
+        >
+          ابدأ
+        </button>
+        {!summary.canStart && (
+          <span id="ob-start-why" className="sr-only">
+            {summary.text}
+          </span>
+        )}
+      </footer>
+
+      <FolderPicker
+        open={picking}
+        initialPath={ev.state.projectsDir ?? ""}
+        listing={props.dirListing}
+        requestList={(path) => send({ type: "list-dir", path })}
+        chooseLabel="اختيار هذا المجلد"
+        onClose={() => setPicking(false)}
+        onChoose={(path) => {
+          send({ type: "onboarding-save", projectsDir: path });
+          setPicking(false);
+        }}
+      />
     </div>
   );
 }

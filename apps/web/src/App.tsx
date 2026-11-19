@@ -483,6 +483,7 @@ export function App() {
             connected={connected}
             send={send}
             brain={server.brain}
+            onRerunOnboarding={() => navigate({ page: "welcome" })}
           />
         );
       case "tasks":
