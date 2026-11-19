@@ -46,7 +46,7 @@ describe("هيكل التطبيق (Shell)", () => {
     const top = html.slice(html.indexOf("vx-top-nav"), html.indexOf("vx-top-actions"));
     expect([...top.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "projects", "workspace", "chats", "tasks"]);
     const side = html.slice(html.indexOf("vx-sidebar-main"));
-    expect([...side.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["review", "brain", "agents", "activity", "settings"]);
+    expect([...side.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["review", "brain", "skills", "agents", "activity", "settings"]);
     expect(html).toMatch(/aria-current="page"[^>]*data-nav="workspace"|data-nav="workspace"[^>]*aria-current="page"/);
     expect(html).toContain('href="#/workspace/parallel"');
   });
@@ -134,19 +134,19 @@ describe("هيكل التطبيق (Shell)", () => {
     for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-)/);
   });
 
-  it("الصفحات العشر كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط", () => {
+  it("الصفحات الإحدى عشرة كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط", () => {
     for (const page of PAGES) {
       const html = render({ route: { page } });
       expect(html, page).toContain(`href="${hashFor({ page })}"`);
       expect(html.match(/aria-current="page"/g) ?? [], page).toHaveLength(1);
       expect(html, page).toMatch(new RegExp(`data-nav="${page}"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="${page}"`));
     }
-    expect(PAGES).toHaveLength(10);
+    expect(PAGES).toHaveLength(11);
   });
 
   it("تلميح (data-tip) لكل عنصر في الشريط الجانبي", () => {
     const side = render().slice(render().indexOf("vx-sidebar-main"));
-    for (const id of ["review", "brain", "agents", "activity", "settings"]) expect(side).toMatch(new RegExp(`data-tip="[^"]+"[^>]*data-nav="${id}"|data-nav="${id}"[^>]*data-tip="[^"]+"`));
+    for (const id of ["review", "brain", "skills", "agents", "activity", "settings"]) expect(side).toMatch(new RegExp(`data-tip="[^"]+"[^>]*data-nav="${id}"|data-nav="${id}"[^>]*data-tip="[^"]+"`));
   });
 
   it("لا بقايا من القائمة القديمة: لا مفتاح kecode.nav.pinned ولا ملف Shell.tsx القديم", () => {

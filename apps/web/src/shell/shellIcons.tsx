@@ -74,6 +74,12 @@ const PATHS = {
       <path d="M12.5 5.6a2.6 2.6 0 0 1 2-1.4" {...S} strokeWidth="1.7" strokeLinecap="round" />
     </>
   ),
+  skills: (
+    <>
+      <path d="M5.5 5.5A2.5 2.5 0 0 1 8 3h9.5v14.5H8A2.5 2.5 0 0 0 5.5 20Z" {...S} strokeWidth="1.7" strokeLinejoin="round" />
+      <path d="M5.5 20A2.5 2.5 0 0 0 8 22.5h9.5M9.5 8h4.5M9.5 11.5h4.5" {...S} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...S} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
   // شريط الأوامر: نجمة ✦ وسهم الإرسال (للأعلى حتى ما ينعكس مع RTL)
   spark: <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" {...S} strokeWidth="1.7" strokeLinejoin="round" />,

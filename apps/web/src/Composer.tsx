@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
+import { appendInvocation } from "./skillsModel";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
@@ -95,6 +96,9 @@ export function Composer(props: {
   loadCommands: () => Promise<EngineCommand[]>;
   /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
   onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
+  /** نص يُدرج في الخانة (من صفحة المهارات): ما يُرسل، ويُستهلك مرة وحدة */
+  insert?: { text: string } | null;
+  onInserted?: () => void;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
@@ -114,6 +118,16 @@ export function Composer(props: {
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLDivElement>(null);
+
+  const insertRef = useRef(props.onInserted);
+  insertRef.current = props.onInserted;
+  const pendingInsert = props.insert?.text;
+  useEffect(() => {
+    if (!pendingInsert) return;
+    setText((t) => appendInvocation(t, pendingInsert));
+    insertRef.current?.();
+    inputRef.current?.focus();
+  }, [pendingInsert]);
 
   const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);

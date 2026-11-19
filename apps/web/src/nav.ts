@@ -2,7 +2,7 @@ import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilte
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
-export type PageId = "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "agents" | "activity" | "settings";
+export type PageId = "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
 
 export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = [
   {
@@ -20,6 +20,7 @@ export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = 
     items: [
       { id: "review", label: "المراجعة وGit" },
       { id: "brain", label: "عقل المشروع" },
+      { id: "skills", label: "المهارات" },
     ],
   },
   {

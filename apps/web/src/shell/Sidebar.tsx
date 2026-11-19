@@ -7,7 +7,7 @@ import type { ShellProps } from "./AppShell";
 /** أيقونات الشريط الجانبي = مجموعتا «الكود» و«النظام» */
 export const SIDE_ITEMS = NAV.filter((g) => g.group === "الكود" || g.group === "النظام").flatMap((g) => g.items);
 
-const ICON: Partial<Record<PageId, VxIconName>> = { review: "branch", brain: "brain", agents: "users", activity: "pulse", settings: "settings" };
+const ICON: Partial<Record<PageId, VxIconName>> = { review: "branch", brain: "brain", skills: "skills", agents: "users", activity: "pulse", settings: "settings" };
 
 /** زر المظهر الواحد: الأيقونة تعرض الوضع الحالي، والتلميح يصف ما سيحدث عند النقر */
 export function themeToggle(theme: Theme): { next: Theme; label: string } {

@@ -20,6 +20,7 @@ import "./tokens.css";
 import "./styles.css";
 import "./shell.css";
 import "./overview.css";
+import "./skills.css";
 import "./shell/shell-vx.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui

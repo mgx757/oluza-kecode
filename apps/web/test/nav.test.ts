@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_PAGE, NAV, PAGES, breadcrumbs, hashFor, parseHash } from "../src/nav";
 
 describe("التنقل: الأقسام", () => {
-  it("ثلاث مجموعات بالترتيب المطلوب وعشر صفحات", () => {
+  it("ثلاث مجموعات بالترتيب المطلوب وإحدى عشرة صفحة", () => {
     expect(NAV.map((g) => g.group)).toEqual(["العمل", "الكود", "النظام"]);
     expect(NAV.map((g) => g.items.map((i) => i.id))).toEqual([
       ["overview", "projects", "workspace", "chats", "tasks"],
-      ["review", "brain"],
+      ["review", "brain", "skills"],
       ["agents", "activity", "settings"],
     ]);
-    expect(PAGES).toHaveLength(10);
+    expect(PAGES).toHaveLength(11);
   });
 });
 

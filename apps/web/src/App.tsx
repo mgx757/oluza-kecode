@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry, type UsageTotals } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -22,6 +22,8 @@ import { pendingOf } from "./projectsModel";
 import { AppShell } from "./shell/AppShell";
 import { QuickSearch } from "./QuickSearch";
 import { OverviewPage } from "./Overview";
+import { SkillsPage, type SkillTarget } from "./Skills";
+import { insertText } from "./skillsModel";
 import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
 import { ReviewPage } from "./Review";
 import { EditorWorkspace } from "./EditorWorkspace";
@@ -276,6 +278,8 @@ export function App() {
         mode={mode}
         session={active}
         title={titleOf(active)}
+        composerInsert={composerInsert?.sessionId === active.id ? composerInsert : null}
+        onInserted={() => setComposerInsert(null)}
         lost={!!lost[active.id]}
         feed={feeds[active.id] ?? []}
         send={send}
@@ -298,6 +302,28 @@ export function App() {
     );
 
   /** «عدّل بالوكيل» من المحرر: جلسة موجودة، أو جلسة جديدة نرسل لها الطلب أول ما تظهر في المشروع */
+  /** «استخدم في جلسة» من المهارات: النص يُدرج في خانة الكتابة (ما يُرسل). جلسة جديدة: ينتظر ظهورها في مشروعها */
+  const [composerInsert, setComposerInsert] = useState<{ sessionId: string; text: string } | null>(null);
+  const pendingSkill = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
+  const useSkill = (skill: SkillEntry, target: SkillTarget) => {
+    const text = insertText(skill);
+    if ("sessionId" in target) {
+      setComposerInsert({ sessionId: target.sessionId, text });
+      setActiveId(target.sessionId);
+      navigate({ page: "chats" });
+      return;
+    }
+    pendingSkill.current = { key: projectKey(target.newInDir), text, known: new Set(list.map((s) => s.id)) };
+    startSession(target.newInDir, skill.engine);
+  };
+  useEffect(() => {
+    const p = pendingSkill.current;
+    if (!p) return;
+    const fresh = list.find((s) => !p.known.has(s.id) && projectKey(projectDir(s)) === p.key && !unusableReason(s));
+    if (!fresh) return;
+    pendingSkill.current = null;
+    setComposerInsert({ sessionId: fresh.id, text: p.text });
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   const pendingAgent = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
   const agentEdit = async (p: ProjectEntry, target: string, text: string) => {
     if (target !== "new") return server.sendPrompt(target, text, []);
@@ -449,6 +475,21 @@ export function App() {
         );
       case "tasks":
         return <TasksPage key={hashFor(route)} initialDir={route.tasks?.project ? (server.projects.find((p) => projectKey(p.dir) === route.tasks!.project)?.dir ?? tasksDir) : tasksDir} initialStatus={route.tasks?.status as StatusFilter | undefined} openNew={route.tasks?.new} registered={server.projects} sessions={list} tasks={server.tasks} schedules={server.schedules} plans={server.plans} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
+      case "skills":
+        return (
+          <SkillsPage
+            state={server.skills}
+            details={server.skillDetails}
+            folder={server.skillFolder}
+            connected={connected}
+            send={send}
+            sessions={list}
+            projects={server.projects}
+            titleOf={titleOf}
+            dirOfSession={projectDir}
+            onUse={useSkill}
+          />
+        );
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       case "activity":
@@ -645,6 +686,8 @@ function ApprovalModeSwitch(props: { session: SessionInfo; disabled: boolean; se
 }
 
 export function SessionView(props: {
+  composerInsert?: { text: string } | null;
+  onInserted?: () => void;
   session: SessionInfo;
   title: string;
   lost?: boolean;
@@ -912,6 +955,8 @@ export function SessionView(props: {
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
+              insert={props.composerInsert}
+              onInserted={props.onInserted}
             />}
           </footer>
           {showTerminal && (

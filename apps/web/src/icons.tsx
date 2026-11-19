@@ -211,6 +211,7 @@ const NAV_ICON_PATHS = {
   tasks: "M5 4h14v16H5z M8.5 12l2.5 2.5 4.5-5",
   review: "M6 7v10m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0-10a2 2 0 1 0 0-4 2 2 0 0 0 0 4m0 8c1-5 12-2 12-7m0 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
   brain: "M6 3h9l4 4v14H6z M9 7h3 M9 11h7 M9 15h7",
+  skills: "M5 5a2 2 0 0 1 2-2h11v15H7a2 2 0 0 0-2 2z M5 20a2 2 0 0 0 2 2h11 M9 8h5 M9 11.5h5",
   agents: "M5 8h14v11H5z M12 4v4 M9 13.5v.01 M15 13.5v.01 M9 16.5h6",
   activity: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4",

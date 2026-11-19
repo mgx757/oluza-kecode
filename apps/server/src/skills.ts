@@ -153,8 +153,8 @@ interface Internal {
 export function skillRoots(input: DiscoverInput): SkillRoot[] {
   const r = (label: string, p: string): SkillRoot => ({ label, path: p, exists: existsSync(p) });
   return [
-    r("Claude Code — شخصي", path.join(input.home, ".claude", "skills")),
-    r("Claude Code — إضافات", path.join(input.home, ".claude", "plugins")),
+    r("Claude — شخصي", path.join(input.home, ".claude", "skills")),
+    r("Claude — إضافات", path.join(input.home, ".claude", "plugins")),
     r("Codex", path.join(input.home, ".codex", "skills")),
     ...input.projects.map((p) => r(`مشروع ${p.name}`, path.join(p.dir, ".claude", "skills"))),
   ];

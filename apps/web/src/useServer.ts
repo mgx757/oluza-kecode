@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -236,6 +236,9 @@ export function reducer(state: State, action: Action): State {
     case "command-bar":
     case "command-bar-settings":
     case "overview":
+    case "skills":
+    case "skill-detail":
+    case "skill-folder":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
     case "terminal-output":
@@ -311,6 +314,10 @@ export function useServer() {
   const [commandBarModel, setCommandBarModel] = useState<string>(COMMAND_BAR_DEFAULT_MODEL);
   /** النظرة العامة: آخر تجميع من الخادم (يتجدّد حياً بعد اشتراك الصفحة) */
   const [overview, setOverview] = useState<Overview | null>(null);
+  /** المهارات (قراءة فقط): القائمة، والتفاصيل المطلوبة، ونتيجة آخر «فتح المجلد» */
+  const [skills, setSkills] = useState<{ skills: SkillEntry[]; roots: SkillRoot[]; at: number } | null>(null);
+  const [skillDetails, setSkillDetails] = useState<Record<string, SkillDetail>>({});
+  const [skillFolder, setSkillFolder] = useState<{ id: string; ok: boolean; error?: string } | null>(null);
   /** طلبات brain-get من شريط الأوامر تنتظر ردها (بالترتيب) */
   const brainWaiters = useRef<{ path?: string; fn: (b: { global: BrainDoc[]; project: BrainDoc[] }) => void }[]>([]);
   /** طلبات get-commands اللي تنتظر ردها */
@@ -417,6 +424,12 @@ export function useServer() {
         if (event.type === "command-bar") return setCommandBar((m) => ({ ...m, [event.reqId]: event }));
         if (event.type === "command-bar-settings") return setCommandBarModel(event.model);
         if (event.type === "overview") return setOverview(event.overview);
+        if (event.type === "skills") return setSkills({ skills: event.skills, roots: event.roots, at: event.at });
+        if (event.type === "skill-detail") {
+          const d = event.detail ?? { id: event.id, body: "", frontmatter: [], files: [], path: "", file: "", error: event.error ?? "تعذّر قراءة المهارة." };
+          return setSkillDetails((m) => ({ ...m, [event.id]: d }));
+        }
+        if (event.type === "skill-folder") return setSkillFolder({ id: event.id, ok: event.ok, error: event.error });
         if (event.type === "brain") {
           // نفس المسار اللي طلبناه (العامة: بدون مسار)؛ ردود صفحة العقل لمشروع ثاني ما تخص الانتظار
           const i = brainWaiters.current.findIndex((w) => (w.path ?? "") === (event.path ?? ""));
@@ -618,6 +631,9 @@ export function useServer() {
     commandBar,
     commandBarModel,
     overview,
+    skills,
+    skillDetails,
+    skillFolder,
     fetchBrain,
     keyTest,
     clearKeyTest: () => setKeyTest(null),
