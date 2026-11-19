@@ -6,7 +6,8 @@ import { validateProfile, type EngineStatus, type OnboardingEvent } from "@kecod
 import { Onboarding, type OnboardingProps } from "../src/Onboarding";
 import { hashFor, parseHash } from "../src/nav";
 import { ONBOARDING_COMMANDS, engineCard, firstRunRedirect, githubCard, initialStep, needsOnboarding, readiness, readinessSummary, type ReadinessInput } from "../src/onboardingModel";
-import { SettingsPage } from "../src/Settings";
+import { AboutCard, SettingsPage } from "../src/Settings";
+import { CREDITS } from "../src/brand";
 import type { EnginesInfo } from "../src/useServer";
 
 const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -267,5 +268,13 @@ describe("إعادة الإعداد من الإعدادات", () => {
     expect(initialStep(ev({}, { step: 3, completedAt: 9 }))).toEqual({ step: 1, furthest: 3 });
     const { html } = render(ev({ profile: { name: "صالح", email: "s@example.com" } }, { step: 3, completedAt: 9 }));
     expect(html).toContain("مرحباً بك في Kecode");
+  });
+});
+
+describe("الاعتمادات في «حول»", () => {
+  it("الموقع والتواصل ما يظهرون وهم فاضيين (بدون «قريباً»)", () => {
+    const html = renderToStaticMarkup(createElement(AboutCard));
+    expect(html).toContain(CREDITS.developer);
+    expect(html).not.toMatch(/الموقع:|التواصل:|قريباً/);
   });
 });

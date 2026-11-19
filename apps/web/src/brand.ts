@@ -7,8 +7,8 @@ export const CREDITS = {
   org: "Oluza",
   developer: "صالح المالكي",
   handle: "@swi323",
-  /** placeholder: يُعرض «قريباً» بدون رابط */
+  /** فاضي = ما يُعرض أبداً (لين يتوفر الرابط الفعلي) */
   website: "",
-  /** placeholder: يُعرض «قريباً» بدون رابط */
+  /** فاضي = ما يُعرض أبداً */
   contact: "",
 } as const;

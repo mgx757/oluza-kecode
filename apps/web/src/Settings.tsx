@@ -241,8 +241,12 @@ export function AboutCard() {
         <bdi dir="ltr" className="mono">
           {CREDITS.handle}
         </bdi>
-        <br />
-        الموقع: {CREDITS.website || "قريباً"} · التواصل: {CREDITS.contact || "قريباً"}
+        {(CREDITS.website || CREDITS.contact) && (
+          <>
+            <br />
+            {[CREDITS.website && `الموقع: ${CREDITS.website}`, CREDITS.contact && `التواصل: ${CREDITS.contact}`].filter(Boolean).join(" · ")}
+          </>
+        )}
       </p>
       {update && update !== "checking" && (
         <p className="about-update" role="status" aria-live="polite">
