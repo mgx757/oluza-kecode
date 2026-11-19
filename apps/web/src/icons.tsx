@@ -214,8 +214,6 @@ const NAV_ICON_PATHS = {
   agents: "M5 8h14v11H5z M12 4v4 M9 13.5v.01 M15 13.5v.01 M9 16.5h6",
   activity: "M3 12h4l3-7 4 14 3-7h4",
   settings: "M4 7h16M4 12h16M4 17h16 M8 5v4m8 1v4m-6 1v4",
-  pin: "M12 16v5 M8 3h8l-1 6 3 4v3H6v-3l3-4z",
-  pinOff: "M12 16v5 M8 3h8l-1 6 3 4v3H6v-3l3-4z M4 4l16 16",
   panelLeft: "M3 4h18v16H3z M9 4v16",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13m5 11.5 5 5",
   chevronDown: "m6 9 6 6 6-6",
