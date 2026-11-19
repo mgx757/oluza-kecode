@@ -19,7 +19,7 @@ function findAll(node: ReactNode, pred: (e: El) => boolean, out: El[] = []): El[
   }
   return out;
 }
-import { accountOf } from "../src/shell/Topbar";
+import { accountOf } from "../src/shell/Account";
 import type { ShellProps } from "../src/shell/AppShell";
 
 const render = (over: Partial<ShellProps> = {}) =>
