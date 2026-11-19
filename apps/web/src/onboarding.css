@@ -107,6 +107,8 @@
 .ob-facts > div { display: grid; grid-template-columns: 6.5em minmax(0, 1fr); gap: var(--space-2); }
 .ob-facts dt { color: var(--text-3); }
 .ob-facts dd { margin: 0; color: var(--text-1); overflow-wrap: anywhere; }
+.ob-facts > .small { font-size: var(--fs-11); }
+.ob-facts > .small dd { color: var(--text-2); font-family: var(--font-mono, ui-monospace, monospace); }
 /* «قريباً»: صف واحد مضغوط بعرض الشبكة */
 .ob-tool.soon { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); opacity: .6; }
 .ob-tool.soon h3 { margin: 0; flex: 1; font-size: var(--fs-14); font-weight: 600; }

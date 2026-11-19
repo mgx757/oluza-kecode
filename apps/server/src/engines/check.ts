@@ -4,6 +4,7 @@ import path from "node:path";
 import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
+import { refreshToolPaths, toolPath, type ToolName } from "../toolPath.js";
 
 const log = scope("check");
 
@@ -63,7 +64,8 @@ export const realRunner: Runner = (command, args) =>
     if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
       return resolve({ kind: "failed", message: "وسائط غير آمنة" });
     }
-    const resolved = resolveCommand(command);
+    // المسار المحلول بـ PATH حديث (لو الأداة انثبّتت وKecode شغّال)، وإلا PATH العملية
+    const resolved = toolPath(command as ToolName) ?? resolveCommand(command);
     if (!resolved) return resolve({ kind: "not-found" });
 
     // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
@@ -200,7 +202,7 @@ function parseVersion(text: string): string | undefined {
   return text.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0];
 }
 
-async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform): Promise<EngineStatus> {
+async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform, locate?: (command: string) => string | null): Promise<EngineStatus> {
   const base = {
     engine: spec.engine,
     installCommand: spec.installCommand(platform),
@@ -224,7 +226,8 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
         };
       }
       const login = await spec.login((args) => run(command, args));
-      return { ...base, version, ...login };
+      const where = locate?.(command);
+      return { ...base, version, ...login, ...(where ? { path: where } : {}) };
     }
     return { ...base, state: "not-installed" };
   } catch (err) {
@@ -270,7 +273,10 @@ export const gitProblem = (s: GitStatus | null | undefined): string | undefined 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
-  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform)));
+  // المشغّل الحقيقي: نعيد حلّ المسارات بـ PATH حديث عند كل فحص (أداة انثبّتت وKecode شغّال)
+  const real = run === realRunner;
+  if (real) await refreshToolPaths(SPECS.flatMap((s) => s.commands) as ToolName[]);
+  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform, real ? (c) => toolPath(c as ToolName) ?? resolveCommand(c) : undefined)));
   statuses.forEach(logResult);
   return statuses;
 }

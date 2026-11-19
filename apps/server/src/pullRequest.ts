@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import { PR_MAX_BODY, PR_MAX_TITLE, type WorkspaceInfo } from "@kecode/shared";
 import { killTree } from "./engines/check.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, git } from "./git.js";
-import { scrub } from "./github.js";
+import { ghEnv, scrub } from "./github.js";
+import { toolPath } from "./toolPath.js";
 import { WorkspaceError } from "./workspace.js";
 
 /**
@@ -31,7 +32,7 @@ export const runGh: GhRunner = (args, cwd) => {
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn("gh", [...args], { cwd, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" } });
+      child = spawn(toolPath("gh") ?? "gh", [...args], { cwd, shell: false, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"], env: ghEnv({ GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1" }) });
     } catch (err) {
       return resolve({ kind: "failed", message: (err as Error).message });
     }

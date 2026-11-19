@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ScopedLogger } from "../log.js";
 import { clip } from "../log.js";
 import { resolveCommand } from "./check.js";
+import { toolPath } from "../toolPath.js";
 import type { RequestId } from "./codex-protocol/RequestId.js";
 
 /**
@@ -24,7 +25,8 @@ export interface LaunchSpec {
  * فنشغّل سكربت الحزمة (bin/codex.js) بـ node مباشرة؛ وإذا ما لقيناه نمرّر الملف لـ cmd.exe بوسائط ثابتة.
  */
 export function codexLaunchSpec(platform: NodeJS.Platform = process.platform): LaunchSpec | null {
-  const resolved = resolveCommand("codex", platform);
+  // المسار المحلول بآخر فحص (PATH حديث) يغلب PATH العملية
+  const resolved = (platform === process.platform ? toolPath("codex") : null) ?? resolveCommand("codex", platform);
   if (!resolved) return null;
   if (platform === "win32" && /\.(cmd|bat)$/i.test(resolved)) {
     const js = path.join(path.dirname(resolved), "node_modules", "@openai", "codex", "bin", "codex.js");

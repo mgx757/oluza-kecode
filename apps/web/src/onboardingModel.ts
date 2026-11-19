@@ -39,6 +39,17 @@ export interface CardFact {
   value: string;
   /** قيمة لاتينية (بريد، إصدار، صلاحيات): تُعرض من اليسار */
   ltr?: boolean;
+  /** سطر ثانوي بخط أصغر (المسار) */
+  small?: boolean;
+}
+
+/** مسار الأداة المحلول (يظهر في كل بطاقة عرفنا فيها مكان الأداة) */
+const pathFact = (p: string | undefined): CardFact[] => (p ? [{ label: "المسار", value: p, ltr: true, small: true }] : []);
+
+/** يضيف سطر المسار لبطاقة */
+function withPath(card: ToolCard, p: string | undefined): ToolCard {
+  const facts = [...(card.facts ?? []), ...pathFact(p)];
+  return facts.length ? { ...card, facts } : card;
 }
 
 export const GH_INSTALL = "winget install GitHub.cli";
@@ -47,6 +58,11 @@ export const GIT_INSTALL = "winget install --id Git.Git -e";
 export const GIT_DOWNLOAD_URL = "https://git-scm.com/downloads/win";
 
 export function githubCard(st: GithubStatus | null): ToolCard {
+  const card = githubCardBase(st);
+  return st ? withPath(card, st.path) : card;
+}
+
+function githubCardBase(st: GithubStatus | null): ToolCard {
   if (!st) return { tone: "idle", label: "جارٍ الفحص…" };
   if (st.error && st.state !== "ready") return { tone: "err", label: "تعذّر الفحص", detail: st.error };
   if (st.state === "missing") return { tone: "warn", label: "غير مثبّت", command: GH_INSTALL, commandTitle: "للتثبيت، شغّل في الطرفية:" };
@@ -77,6 +93,10 @@ export function engineFacts(st: EngineStatus): CardFact[] {
 /** حالة محرّك من فحص المحرّكات نفسه (المصدر الوحيد)؛ بدون فحص بعد = «جارٍ الفحص» */
 export function engineCard(st: EngineStatus | undefined): ToolCard {
   if (!st) return { tone: "idle", label: "جارٍ الفحص…" };
+  return withPath(engineCardBase(st), st.path);
+}
+
+function engineCardBase(st: EngineStatus): ToolCard {
   switch (st.state) {
     case "ready":
       return { tone: "ok", label: "جاهز", facts: engineFacts(st) };

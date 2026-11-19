@@ -322,7 +322,7 @@ function Facts({ card }: { card: ToolCard }) {
   return (
     <dl className="ob-facts">
       {card.facts.map((f) => (
-        <div key={f.label}>
+        <div key={f.label} className={f.small ? "small" : undefined}>
           <dt>{f.label}</dt>
           <dd>{f.ltr ? <bdi dir="ltr">{f.value}</bdi> : f.value}</dd>
         </div>
@@ -346,7 +346,7 @@ function ToolBox(props: { id: string; logo: React.ReactNode; title: string; card
         <span className="engine-logo">{props.logo}</span>
         <div className="ob-tool-id">
           <h3 id={`ob-tool-${props.id}`}>{props.title}</h3>
-          {props.card.detail && !props.card.facts && (
+          {props.card.detail && props.card.tone !== "ok" && (
             <span className="muted small-text ob-tool-detail">
               <bdi>{props.card.detail}</bdi>
             </span>

@@ -8,6 +8,7 @@ import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { killTree } from "./engines/check.js";
 import { scope } from "./log.js";
+import { freshPathValue, refreshToolPaths, toolPath } from "./toolPath.js";
 
 /**
  * الاستيراد من GitHub عبر GitHub CLI (gh). القواعد:
@@ -41,8 +42,20 @@ export interface GhProc {
 }
 export type GhSpawn = (args: string[], opts: { timeoutMs: number; onStderr?: (chunk: string) => void }) => GhProc;
 
+/** بيئة أبناء gh: PATH الحديث (gh يشغّل git اللي ممكن انثبّت بعد تشغيل Kecode) */
+export function ghEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
+  const fresh = freshPathValue();
+  if (fresh) {
+    for (const k of Object.keys(env)) if (k.toLowerCase() === "path") delete env[k];
+    env.PATH = fresh;
+  }
+  return env;
+}
+
 const realSpawn: GhSpawn = (args, opts) => {
-  const child = spawn("gh", args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32", env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" } });
+  // المسار المطلق المحلول بآخر فحص (بدون shell، وسائط مصفوفة)
+  const child = spawn(toolPath("gh") ?? "gh", args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32", env: ghEnv({ GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1" }) });
   const done = new Promise<GhResult>((resolve) => {
     let stdout = "";
     let stderr = "";
@@ -133,6 +146,8 @@ export interface GhStatus {
   orgs?: string[];
   /** صلاحيات التوكن من «gh auth status» (الأسماء فقط) */
   scopes?: string[];
+  /** المسار المطلق لـ gh كما انحلّ */
+  path?: string;
   error?: string;
 }
 
@@ -145,20 +160,24 @@ export function parseGhScopes(out: string): string[] | undefined {
 
 /** يكتشف gh وتسجيل الدخول. ما يرجّع أي مخرجات خام: الحالة والمعرّف والمنظمات فقط */
 export async function ghStatus(): Promise<GhStatus> {
+  // كل فحص يعيد حلّ مسار gh بـ PATH حديث (انثبّت وKecode شغّال)؛ مع مشغّل الاختبارات الوهمي ما نلمس الجهاز
+  if (spawnGh === realSpawn) await refreshToolPaths(["gh"]);
+  const at = spawnGh === realSpawn ? toolPath("gh") : null;
+  const where = at ? { path: at } : {};
   const v = await run(["--version"], GH_QUICK_TIMEOUT_MS);
   if (v.missing) return { state: "missing" };
   if (v.code === null) return { state: "missing", error: "انتهت مهلة gh" };
   if (v.code !== 0) return { state: "missing", error: "تعذّر تشغيل gh" };
   const a = await run(["auth", "status", "--hostname", "github.com"], GH_QUICK_TIMEOUT_MS);
   if (a.code === null) return { state: "logged-out", error: "انتهت مهلة فحص تسجيل الدخول" };
-  if (a.code !== 0) return { state: "logged-out" };
+  if (a.code !== 0) return { state: "logged-out", ...where };
   const me = await run(["api", "user", "--jq", ".login"], GH_QUICK_TIMEOUT_MS);
   const login = me.code === 0 ? me.stdout.trim() : "";
   const orgsRes = await run(["api", "user/orgs", "--paginate", "--jq", ".[].login"], GH_QUICK_TIMEOUT_MS);
   const orgs = orgsRes.code === 0 ? orgsRes.stdout.split(/\r?\n/).map((l) => l.trim()).filter((l) => OWNER.test(l)) : [];
   const scopes = parseGhScopes(`${a.stdout}
 ${a.stderr}`);
-  return { state: "ready", ...(OWNER.test(login) ? { login } : {}), orgs, ...(scopes ? { scopes } : {}) };
+  return { state: "ready", ...(OWNER.test(login) ? { login } : {}), orgs, ...(scopes ? { scopes } : {}), ...where };
 }
 
 // ---------------------------------------------------------------- القائمة

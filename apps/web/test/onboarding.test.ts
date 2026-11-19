@@ -150,6 +150,9 @@ describe("ربط الأدوات", () => {
     expect(facts(engineCard({ engine: "codex", state: "ready", version: "0.162.1", loginVia: "account" }))).toEqual({ الإصدار: "v0.162.1", الدخول: "حساب ChatGPT" });
     expect(facts(githubCard({ type: "github-status", state: "ready", login: "octo", scopes: ["repo", "read:org"] }))).toEqual({ الحساب: "octo", الصلاحيات: "repo, read:org" });
     expect(engineCard({ engine: "codex", state: "not-installed" }).facts).toBeUndefined();
+    // المسار المحلول يظهر (LTR، صغير) حتى لو الأداة ما سجّلت دخول
+    expect(engineCard({ engine: "codex", state: "needs-login", path: "C:\npm\codex.cmd" }).facts).toEqual([{ label: "المسار", value: "C:\npm\codex.cmd", ltr: true, small: true }]);
+    expect(githubCard({ type: "github-status", state: "ready", login: "octo", path: "/opt/homebrew/bin/gh" }).facts?.at(-1)).toMatchObject({ label: "المسار", value: "/opt/homebrew/bin/gh", ltr: true });
   });
   it("Cursor «قريباً» معطّل، «تحقق من الكل» موجود، و«التالي» دائماً مفعّل", () => {
     const { html } = render(ev({ profile: { name: "صالح", email: "s@example.com" } }, { step: 2 }), { engines: null, github: null });
