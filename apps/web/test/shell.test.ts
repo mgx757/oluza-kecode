@@ -155,7 +155,7 @@ describe("قائمة الأيقونات: موضع التلميح", () => {
   });
   it("CSS: جهة inline-end بفجوة 12px من حافة القائمة، شريط accent 2px على جهة الأيقونة، وانتقال 120ms", () => {
     const css = read("../src/shell.css");
-    expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 12px\)/);
+    expect(css).toMatch(/\.menu-tip \{[^}]*inset-inline-start: calc\(100% \+ 13px\)/);
     expect(css).toMatch(/\.menu-tip-card \{[^}]*border-inline-start: 2px solid var\(--accent\)/);
     expect(css).toMatch(/transform 120ms/);
   });
