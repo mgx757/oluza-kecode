@@ -23,7 +23,7 @@
 
 /* القياسات */
 .ov-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
-.ov-tile { --tone: var(--text-2); position: relative; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-5); background: var(--bg-1); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-1); color: var(--text-1); text-decoration: none; transition: transform .16s, border-color .16s; }
+.ov-tile { --tone: var(--text-2); display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding: var(--space-4) var(--space-5); background: var(--bg-1); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-1); color: var(--text-1); text-decoration: none; transition: transform .16s, border-color .16s; }
 .ov-tile:hover { transform: translateY(-2px); border-color: var(--border-strong); }
 .ov-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ov-tile-label { font-size: var(--fs-12); font-weight: var(--fw-medium); color: var(--text-2); }
@@ -31,7 +31,7 @@
 .ov-tile-sub { font-size: var(--fs-11); color: var(--text-3); }
 .ov-tile.tone-warning { background: var(--warning-bg); border-color: color-mix(in srgb, var(--warning) 45%, var(--border)); }
 .ov-tile.tone-warning .ov-tile-value, .ov-tile.tone-warning .ov-tile-label { color: var(--warning); }
-.ov-spark { position: absolute; inset-inline-end: var(--space-4); inset-block-start: var(--space-4); inline-size: 80px; block-size: 28px; }
+.ov-spark { display: block; inline-size: 100%; block-size: 26px; margin-block: var(--space-1); }
 .ov-spark-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .ov-spark-area { fill: var(--accent-muted); stroke: none; }
 
