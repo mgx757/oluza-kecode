@@ -7,19 +7,21 @@ export const SIDE_ITEMS = NAV.filter((g) => g.group === "الكود" || g.group 
 
 const ICON: Partial<Record<PageId, VxIconName>> = { review: "branch", brain: "brain", agents: "users", activity: "pulse", settings: "settings" };
 
-export function VertixSidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>> }) {
-  const themes: { id: Theme; label: string; icon: VxIconName }[] = [
-    { id: "light", label: "الوضع الفاتح", icon: "sun" },
-    { id: "dark", label: "الوضع الداكن", icon: "moon" },
-  ];
+/** زر المظهر الواحد: الأيقونة تعرض الوضع الحالي، والتلميح يصف ما سيحدث عند النقر */
+export function themeToggle(theme: Theme): { next: Theme; label: string } {
+  return theme === "dark" ? { next: "light", label: "التبديل إلى الفاتح" } : { next: "dark", label: "التبديل إلى الداكن" };
+}
+
+export function VertixSidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean }) {
+  const t = themeToggle(props.theme);
+  const icon = (name: VxIconName, on: boolean) => <VxIcon name={name} className={`vx-theme-icon${on ? " on" : ""}`} />;
   return (
     <aside className="vx-sidebar" aria-label="تنقّل سريع">
-      <div className="vx-theme-buttons" role="group" aria-label="المظهر">
-        {themes.map((t) => (
-          <button key={t.id} type="button" className={`vx-side-button vx-tip${props.theme === t.id ? " theme-selected" : ""}`} data-tip={t.label} aria-label={t.label} aria-pressed={props.theme === t.id} onClick={() => props.onTheme(t.id)}>
-            <VxIcon name={t.icon} />
-          </button>
-        ))}
+      <div className="vx-theme-buttons">
+        <button type="button" className="vx-side-button vx-tip theme-selected vx-theme-toggle" data-tip={t.label} data-anim={props.animate ? "true" : "false"} aria-label={t.label} aria-pressed={props.theme === "dark"} onClick={() => props.onTheme(t.next)}>
+          {icon("sun", props.theme === "light")}
+          {icon("moon", props.theme === "dark")}
+        </button>
       </div>
       <nav className="vx-sidebar-main" aria-label="الكود والنظام">
         {SIDE_ITEMS.map((i) => {

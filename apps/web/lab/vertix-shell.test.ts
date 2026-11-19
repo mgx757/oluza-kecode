@@ -1,8 +1,23 @@
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { useTheme } from "../src/theme";
 import { VertixShell } from "./VertixShell";
+import { VertixSidebar, themeToggle } from "./VertixSidebar";
+
+type El = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
+/** يمشي على شجرة العناصر (VertixSidebar بلا hooks فيُستدعى مباشرة) */
+function findAll(node: ReactNode, pred: (e: El) => boolean, out: El[] = []): El[] {
+  if (Array.isArray(node)) node.forEach((n) => findAll(n, pred, out));
+  else if (isValidElement(node)) {
+    const e = node as El;
+    if (pred(e)) out.push(e);
+    findAll(e.props.children, pred, out);
+  }
+  return out;
+}
 import { accountOf } from "./VertixTopbar";
 import type { LabShellProps } from "../src/App";
 
@@ -35,11 +50,66 @@ describe("هيكل Vertix التجريبي", () => {
     expect(html).toContain('href="#/workspace/parallel"');
   });
 
-  it("الشعار Kecode ولا يظهر Vertix؛ أزرار المظهر مربوطة بالوضع الحالي", () => {
+  it("الشعار Kecode ولا يظهر Vertix", () => {
     const html = render({ theme: "dark" });
     expect(html).toContain("Kecode");
     expect(html).not.toMatch(/Vertix/i);
-    expect(html).toMatch(/aria-label="الوضع الداكن" aria-pressed="true"/);
+  });
+
+  it("زر مظهر واحد: الأيقونة = الوضع الحالي، والتلميح وaria-label = الوجهة، وaria-pressed = الداكن", () => {
+    for (const [theme, label, on] of [
+      ["light", "التبديل إلى الداكن", "sun"],
+      ["dark", "التبديل إلى الفاتح", "moon"],
+    ] as const) {
+      const html = render({ theme });
+      const box = html.slice(html.indexOf("vx-theme-buttons"), html.indexOf("vx-sidebar-main"));
+      expect(box.match(/<button/g)).toHaveLength(1);
+      expect(box).toContain(`data-tip="${label}"`);
+      expect(box).toContain(`aria-label="${label}"`);
+      expect(box).toContain(`aria-pressed="${theme === "dark"}"`);
+      expect(box.match(/vx-theme-icon on/g)).toHaveLength(1);
+      expect(box).toContain('data-anim="false"');
+      expect(on === "sun" ? "light" : "dark").toBe(theme);
+    }
+  });
+
+  it("النقر يبدّل الوضع (فاتح ↔ داكن)", () => {
+    const click = (theme: "light" | "dark") => {
+      let got: string | undefined;
+      const tree = VertixSidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
+      const btn = findAll(tree, (e) => typeof e.props?.className === "string" && e.props.className.includes("vx-theme-toggle"));
+      expect(btn).toHaveLength(1);
+      btn[0].props.onClick!();
+      return got;
+    };
+    expect(click("light")).toBe("dark");
+    expect(click("dark")).toBe("light");
+    expect(themeToggle("light").next).toBe("dark");
+  });
+
+  it("الاختيار يُحفظ بنفس طريقة التطبيق (kecode.theme وdata-theme)", () => {
+    const store = new Map<string, string>();
+    const attrs = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    vi.stubGlobal("document", { documentElement: { setAttribute: (k: string, v: string) => attrs.set(k, v), removeAttribute: (k: string) => attrs.delete(k) } });
+    try {
+      let set!: (t: "light" | "dark") => void;
+      const Probe = () => {
+        const [theme, s] = useTheme();
+        set = s;
+        return createElement("i", null, theme);
+      };
+      expect(renderToStaticMarkup(createElement(Probe))).toBe("<i>dark</i>");
+      set(themeToggle("dark").next);
+      expect(store.get("kecode.theme")).toBe("light");
+      expect(attrs.get("data-theme")).toBe("light");
+      expect(renderToStaticMarkup(createElement(Probe))).toBe("<i>light</i>");
+      set(themeToggle("light").next);
+      expect(store.get("kecode.theme")).toBe("dark");
+      expect(attrs.has("data-theme")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("نقطة الانتظار على مساحة العمل، ونقطة الجرس من غير المقروء", () => {
@@ -59,7 +129,7 @@ describe("هيكل Vertix التجريبي", () => {
   it("الأنماط محصورة تحت .vx-shell وبدون روابط خارجية", () => {
     const css = readFileSync(new URL("./vertix.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/https?:|@import/);
-    const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*)$/.test(s));
+    const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*|@keyframes vx-.*)$/.test(s));
     for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-shell)/);
   });
 });

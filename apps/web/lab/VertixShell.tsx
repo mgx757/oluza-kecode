@@ -11,6 +11,8 @@ const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(naviga
 /** هيكل Vertix التجريبي (lab/vertix.html): شريط علوي بأقراص، وشريط جانبي 106px. كل الأنماط تحت .vx-shell */
 export function VertixShell(props: LabShellProps) {
   const [about, setAbout] = useState<null | "about" | "help">(null);
+  /** حركة تبديل أيقونة المظهر تبدأ بعد أول نقرة فقط (لا حركة عند التحميل) */
+  const [themeSwapped, setThemeSwapped] = useState(false);
   const aboutRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const { onSearch } = props;
@@ -88,7 +90,16 @@ export function VertixShell(props: LabShellProps) {
         )}
       </div>
       <div className="vx-layout">
-        <VertixSidebar route={props.route} onNavigate={props.onNavigate} theme={props.theme} onTheme={props.onTheme} onHelp={() => toggle("help")} helpOpen={about === "help"} />
+        <VertixSidebar
+          route={props.route}
+          onNavigate={props.onNavigate}
+          theme={props.theme}
+          animate={themeSwapped}
+          onTheme={(t) => {
+            setThemeSwapped(true);
+            props.onTheme(t);
+          }}
+          onHelp={() => toggle("help")} helpOpen={about === "help"} />
         <div className="vx-content">
           {props.banner}
           <main className="vx-main" id="main" tabIndex={-1} ref={mainRef} aria-label={props.crumbs[1] ?? undefined}>

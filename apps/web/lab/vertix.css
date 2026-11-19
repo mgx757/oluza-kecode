@@ -132,7 +132,17 @@
 .vx-side-button.active { background: var(--vx-active-bg); color: var(--vx-active-ink); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1); }
 .vx-side-button.theme-selected { color: var(--vx-theme-sel); }
 .vx-side-button .vx-badge { inset-block-start: 9px; inset-inline-end: 8px; }
-.vx-sidebar-main { display: flex; flex-direction: column; gap: 10px; margin-block-start: 53px; align-items: center; }
+/* زر المظهر الواحد: الأيقونتان فوق بعض، الظاهرة = الوضع الحالي. الخارجة تدور −90° وتخفت، والداخلة من 90° */
+.vx-theme-toggle > .vx-theme-icon { grid-area: 1 / 1; opacity: 0; }
+.vx-theme-toggle > .vx-theme-icon.on { opacity: 1; }
+.vx-theme-toggle[data-anim="true"] > .vx-theme-icon { animation: vx-icon-out 220ms var(--ease) both; }
+.vx-theme-toggle[data-anim="true"] > .vx-theme-icon.on { animation: vx-icon-in 220ms var(--ease) both; }
+@keyframes vx-icon-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: rotate(-90deg); } }
+@keyframes vx-icon-in { from { opacity: 0; transform: rotate(90deg); } to { opacity: 1; transform: none; } }
+@keyframes vx-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes vx-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* المرجع: حاوية بزرّين (8+43+1+43+8) ثم 53px؛ بزرّ واحد (8+43+8) نضيف الفرق 44px فلا تنزاح العناصر تحتها */
+.vx-sidebar-main { display: flex; flex-direction: column; gap: 10px; margin-block-start: 97px; align-items: center; }
 .vx-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; align-items: center; margin-block-start: auto; }
 
 /* تلميح المرجع (::after من data-tip)، نحو inline-end */
@@ -189,4 +199,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .vx-top-nav a, .vx-side-button, .vx-icon-button, .vx-tip::after { transition: none; }
+  .vx-theme-toggle[data-anim="true"] > .vx-theme-icon { animation-name: vx-fade-out; }
+  .vx-theme-toggle[data-anim="true"] > .vx-theme-icon.on { animation-name: vx-fade-in; }
 }
