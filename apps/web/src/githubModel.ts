@@ -1,4 +1,4 @@
-import type { GithubRepo, ServerEvent } from "@kecode/shared";
+import type { GithubRemoteState, GithubRepo, ServerEvent } from "@kecode/shared";
 
 export type GithubStatus = Extract<ServerEvent, { type: "github-status" }>;
 export type CloneState = Extract<ServerEvent, { type: "github-clone" }>;
@@ -10,8 +10,10 @@ export interface GithubState {
   repos: Record<string, { repos: GithubRepo[]; error?: string }>;
   /** آخر حالة نسخ لكل مستودع (owner/repo) */
   clones: Record<string, CloneState>;
+  /** القائمة التلقائية (null = ما وصلت بعد) */
+  remote: GithubRemoteState | null;
 }
-export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {} });
+export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {}, remote: null });
 
 /** نسخ جارٍ (ما انتهى) */
 export const cloneBusy = (c: CloneState | undefined) => c?.state === "running";
@@ -32,5 +34,10 @@ export function applyGithubEvent(state: GithubState, e: ServerEvent): GithubStat
   if (e.type === "github-status") return { ...state, status: e };
   if (e.type === "github-repos") return { ...state, repos: { ...state.repos, [e.owner]: { repos: e.repos, ...(e.error ? { error: e.error } : {}) } } };
   if (e.type === "github-clone") return { ...state, clones: { ...state.clones, [e.repo]: e } };
+  if (e.type === "github-remote") {
+    const { type: _t, ...remote } = e;
+    void _t;
+    return { ...state, remote };
+  }
   return state;
 }

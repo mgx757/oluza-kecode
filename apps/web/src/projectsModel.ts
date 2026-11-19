@@ -1,4 +1,4 @@
-import type { Engine, ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { Engine, GithubRemoteRepo, ProjectEntry, SessionInfo } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 import { projectDir, projectKey } from "./sidebarModel";
 
@@ -16,6 +16,59 @@ const norm = (s: string) => s.trim().toLowerCase();
 export function filterEntries(entries: ProjectEntry[], source: SourceFilter, query: string): ProjectEntry[] {
   const q = norm(query);
   return entries.filter((p) => (source === "all" || p.source === source) && (!q || norm(p.name).includes(q)));
+}
+
+// ---------------------------------------------------------------- المحلي + GitHub عن بعد
+
+export type WhereFilter = "all" | "local" | "remote";
+export const WHERE_FILTERS: { id: WhereFilter; label: string }[] = [
+  { id: "all", label: "الكل" },
+  { id: "local", label: "على الجهاز" },
+  { id: "remote", label: "عن بعد" },
+];
+export type VisibilityFilter = "all" | "private" | "public";
+export const VISIBILITY_FILTERS: { id: VisibilityFilter; label: string }[] = [
+  { id: "all", label: "خاص وعام" },
+  { id: "private", label: "خاص" },
+  { id: "public", label: "عام" },
+];
+
+export interface ProjectFilters {
+  where: WhereFilter;
+  visibility: VisibilityFilter;
+  /** "" = كل الملّاك */
+  owner: string;
+  query: string;
+}
+export const DEFAULT_FILTERS: ProjectFilters = { where: "all", visibility: "all", owner: "", query: "" };
+
+export type ProjectItem = { kind: "local"; key: string; p: ProjectEntry; pushedAt: number } | { kind: "remote"; key: string; r: GithubRemoteRepo; pushedAt: number };
+
+/** وقت الترتيب: آخر push على GitHub، وإلا آخر commit محلي، وإلا وقت الإضافة */
+const localPushed = (p: ProjectEntry) => p.github?.pushedAt || p.git?.lastCommitAt || p.addedAt;
+
+/** المحلي (ومعه بيانات GitHub لو انطابق) + البعيد اللي ما له نسخة، مصفّى ومرتّب بآخر push */
+export function projectItems(locals: ProjectEntry[], remotes: GithubRemoteRepo[], f: ProjectFilters): ProjectItem[] {
+  const q = norm(f.query);
+  const owner = f.owner.toLowerCase();
+  const items: ProjectItem[] = [];
+  if (f.where !== "remote")
+    for (const p of locals) {
+      const g = p.github;
+      if (owner && g?.owner.toLowerCase() !== owner) continue;
+      if (f.visibility !== "all" && (!g || g.isPrivate !== (f.visibility === "private"))) continue;
+      const hay = [p.name, g?.description ?? "", g ? `${g.owner}/${p.name}` : ""].map(norm);
+      if (q && !hay.some((h) => h.includes(q))) continue;
+      items.push({ kind: "local", key: p.key, p, pushedAt: localPushed(p) });
+    }
+  if (f.where !== "local")
+    for (const r of remotes) {
+      if (owner && r.owner.toLowerCase() !== owner) continue;
+      if (f.visibility !== "all" && r.isPrivate !== (f.visibility === "private")) continue;
+      if (q && !norm(r.nameWithOwner).includes(q) && !norm(r.description ?? "").includes(q)) continue;
+      items.push({ kind: "remote", key: `gh:${r.id}`, r, pushedAt: r.pushedAt });
+    }
+  return items.sort((a, b) => b.pushedAt - a.pushedAt);
 }
 
 /** طلبات الموافقة/الصلاحيات/الأسئلة المعلّقة في جلسة: من سجلها، وإلا 1 لو حالتها تنتظر (السجل ما وصل بعد) */

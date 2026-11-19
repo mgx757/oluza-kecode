@@ -440,6 +440,8 @@ export interface ProjectEntry {
   openTasks: number;
   /** المجلد موجود على القرص */
   exists: boolean;
+  /** المستودع المطابق على GitHub (لو gh مسجّل دخول وorigin يطابق) */
+  github?: ProjectGithubMeta;
 }
 
 /** مستودع GitHub في قائمة الاستيراد (حقول محددة من gh؛ ما فيه توكن أبداً) */
@@ -453,6 +455,55 @@ export interface GithubRepo {
   /** مشروع محلي مسجّل له نفس origin */
   localDir?: string;
 }
+
+/** مستودع GitHub في القائمة التلقائية (حقول محددة من GitHub API عبر gh؛ ما فيه توكن أبداً) */
+export interface GithubRemoteRepo {
+  /** معرّف GitHub الثابت (node_id) */
+  id: string;
+  /** هوية المشروع: مفتاح أول commit لو انربط بنسخة محلية، وإلا بصمة node id */
+  key: string;
+  nameWithOwner: string;
+  owner: string;
+  name: string;
+  isPrivate: boolean;
+  defaultBranch?: string;
+  /** آخر push بالملي ثانية */
+  pushedAt: number;
+  description?: string;
+  htmlUrl: string;
+  /** undefined = ما انحسبت بعد */
+  openPrs?: number;
+  openIssues?: number;
+}
+
+/** حالة القائمة التلقائية لمستودعات GitHub */
+export interface GithubRemoteState {
+  /** المستودعات اللي ما لها نسخة محلية مسجّلة (بدون المخفية) */
+  repos: GithubRemoteRepo[];
+  /** كل الملّاك المعروفين (المستخدم + منظماته + ملّاك مستودعات المشاركة) */
+  owners: string[];
+  excludedOwners: string[];
+  /** المخفية: معرّف واسم للعرض في الإعدادات */
+  hidden: { id: string; nameWithOwner: string }[];
+  fetchedAt: number;
+  refreshing: boolean;
+  /** gh غير جاهز أو تعذّر الجلب (منها حد الطلبات) */
+  error?: string;
+  /** gh ما سجّل دخول: القائمة فاضية بدون خطأ */
+  signedOut?: boolean;
+}
+
+/** نتيجة تصفح مستودع عن بعد (قراءة فقط) */
+export type GithubBrowseResult =
+  | { what: "branches"; branches: { name: string; sha: string; protected: boolean }[]; truncated: boolean }
+  | { what: "tree"; sha: string; entries: { name: string; type: "blob" | "tree" | "commit"; sha: string; size?: number }[]; truncated: boolean }
+  | { what: "blob"; sha: string; size: number; text?: string; binary?: boolean; tooLarge?: boolean }
+  | { what: "commits"; sha: string; commits: { sha: string; message: string; author: string; date: number; url: string }[] }
+  | { what: "pulls"; pulls: { number: number; title: string; author: string; url: string; draft: boolean; updatedAt: number; head: string }[] };
+export type GithubBrowseWhat = GithubBrowseResult["what"];
+
+/** بيانات GitHub لمشروع محلي انطابق مع مستودع */
+export type ProjectGithubMeta = Pick<GithubRemoteRepo, "id" | "owner" | "isPrivate" | "pushedAt" | "defaultBranch" | "openPrs" | "openIssues" | "description">;
 
 /** مهمة مفتوحة: جديدة (ومنها في الانتظار) أو قيد التنفيذ أو بانتظار المراجعة */
 export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "queued" || t.status === "blocked" || t.status === "running" || t.status === "review";
@@ -477,6 +528,10 @@ export type ServerEvent =
   | { type: "github-repos"; owner: string; repos: GithubRepo[]; error?: string }
   /** تقدّم نسخ مستودع (يُبث للجميع)؛ رفض التحقق يرجع بحالة failed */
   | { type: "github-clone"; id: string; repo: string; state: "running" | "done" | "failed" | "cancelled"; percent?: number; dir?: string; error?: string }
+  /** القائمة التلقائية لمستودعات GitHub (تُبث للجميع بعد أي جلب أو تغيير إعداد) */
+  | ({ type: "github-remote" } & GithubRemoteState)
+  /** رد github-browse (قراءة فقط) */
+  | { type: "github-browse"; reqId: string; repo: string; result?: GithubBrowseResult; error?: string }
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
@@ -706,6 +761,10 @@ export type ClientCommand =
   /** ينسخ owner/repo إلى <parent>/<repo> ويسجّله مشروعاً؛ التقدّم github-clone */
   | { type: "github-clone"; repo: string; parent: string }
   | { type: "github-clone-cancel"; id: string }
+  /** القائمة التلقائية؛ تتحدّث من GitHub مرة كل 5 دقائق كحد أقصى. الرد github-remote */
+  | { type: "github-remote-get"; refresh?: boolean }
+  /** إعداد القائمة: الملّاك المستبعدون، إخفاء/إظهار مستودع (node id) */
+  | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

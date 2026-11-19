@@ -380,6 +380,7 @@ export function App() {
               navigate({ page: "tasks" });
             }}
             reviewChecks={server.reviewChecks}
+            remote={server.github.remote}
           />
         );
       case "workspace":
@@ -483,6 +484,7 @@ export function App() {
             connected={connected}
             send={send}
             brain={server.brain}
+            githubRemote={server.github.remote}
             onRerunOnboarding={() => navigate({ page: "welcome" })}
           />
         );

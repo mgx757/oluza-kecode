@@ -20,6 +20,8 @@ import { normalizeModel, Session } from "./session.js";
 import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent, writeCloneParent } from "./github.js";
 import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
+import { GithubCatalog } from "./githubRemote.js";
+import { remoteKey } from "./githubIdentity.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -220,6 +222,11 @@ export async function startServer({
     broadcast,
   });
   /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً */
+  /** القائمة التلقائية لمستودعات GitHub (تُبث للجميع بعد أي تغيّر) */
+  const githubRemote = new GithubCatalog({
+    keyFor: remoteKey,
+    changed: () => broadcast({ type: "github-remote", ...githubRemote.state() }),
+  });
   const clones = new CloneManager({
     emit: (e) => broadcast({ type: "github-clone", ...e }),
     registered: (dir) => void projectsSvc.add(dir),
@@ -812,6 +819,20 @@ export async function startServer({
       } catch (err) {
         if (!(err instanceof GithubError)) throw err;
         reply({ type: "github-clone", id: "", repo: String(cmd.repo ?? ""), state: "failed", error: err.message });
+      }
+      return;
+    }
+    if (cmd.type === "github-remote-get") {
+      reply({ type: "github-remote", ...githubRemote.state() });
+      void githubRemote.refresh();
+      return;
+    }
+    if (cmd.type === "github-remote-settings") {
+      try {
+        githubRemote.settings(cmd);
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        reply({ type: "github-remote", ...githubRemote.state(), error: err.message });
       }
       return;
     }

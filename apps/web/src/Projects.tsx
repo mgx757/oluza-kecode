@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn } from "./icons";
 import { Modal } from "./Modal";
-import { SOURCE_FILTERS, SOURCE_LABEL, agoLabel, filterEntries, gitSummary, liveCounts, type SourceFilter } from "./projectsModel";
+import { DEFAULT_FILTERS, SOURCE_LABEL, VISIBILITY_FILTERS, WHERE_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { ChecksDialog } from "./Review";
 import { num } from "./sessionUi";
 import { projectKey } from "./sidebarModel";
@@ -61,7 +61,13 @@ function ProjectCard(props: {
         <h2 className="pj-name" title={p.name}>
           <bdi dir="ltr">{p.name}</bdi>
         </h2>
-        <span className={`badge ${p.source === "github" ? "tone-accent" : "tone-neutral"}`}>{SOURCE_LABEL[p.source]}</span>
+        {p.github ? (
+          <span className="badge tone-accent" title={`${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`}>
+            على الجهاز
+          </span>
+        ) : (
+          <span className={`badge ${p.source === "github" ? "tone-accent" : "tone-neutral"}`}>{SOURCE_LABEL[p.source]}</span>
+        )}
         <button type="button" className="icon-btn small" aria-label={`تحديث ${p.name}`} title="تحديث" disabled={!props.connected || props.refreshing} onClick={props.onRefresh}>
           <IconRetry size={14} />
         </button>
@@ -115,6 +121,64 @@ function ProjectCard(props: {
   );
 }
 
+/** مستودع على GitHub بدون نسخة محلية مسجّلة */
+function RemoteCard(props: { r: GithubRemoteRepo; now: number; connected: boolean; onHide: () => void; onOpen?: () => void }) {
+  const { r } = props;
+  return (
+    <article className="card pj-card pj-remote-card" aria-label={r.nameWithOwner}>
+      <header className="pj-head">
+        <h2 className="pj-name" title={r.nameWithOwner}>
+          <bdi dir="ltr">{r.name}</bdi>
+        </h2>
+        <span className="badge tone-neutral">GitHub · عن بعد</span>
+        <button type="button" className="icon-btn small" aria-label={`إخفاء ${r.nameWithOwner}`} title="إخفاء من القائمة (ترجّعه من الإعدادات › GitHub)" disabled={!props.connected} onClick={props.onHide}>
+          <IconTrash size={14} />
+        </button>
+      </header>
+      <a className="pj-remote" href={r.htmlUrl} target="_blank" rel="noopener noreferrer" dir="ltr" title={r.htmlUrl}>
+        {shortUrl(r.htmlUrl)}
+      </a>
+      <div className="pj-git">
+        <bdi className="muted" dir="ltr">
+          {r.owner}
+        </bdi>
+        <span className="badge tone-neutral">{r.isPrivate ? "خاص" : "عام"}</span>
+        {r.defaultBranch && (
+          <span className="pj-branch" dir="ltr" title="الفرع الافتراضي">
+            <IconBranch size={13} />
+            {r.defaultBranch}
+          </span>
+        )}
+        {r.pushedAt > 0 && <span className="muted pj-when">آخر push {agoLabel(r.pushedAt, props.now)}</span>}
+      </div>
+      {r.description && <p className="pj-desc muted">{r.description}</p>}
+      {props.onOpen && (
+        <button type="button" className="btn primary pj-open" disabled={!props.connected} onClick={props.onOpen}>
+          فتح
+        </button>
+      )}
+    </article>
+  );
+}
+
+/** حالة القائمة التلقائية تحت الشريط (جلب جارٍ أو خطأ) */
+function RemoteNote({ remote }: { remote: GithubRemoteState | null }) {
+  if (!remote) return null;
+  if (remote.error)
+    return (
+      <p className="card-note" role="alert">
+        GitHub: {remote.error}
+      </p>
+    );
+  if (remote.refreshing && !remote.fetchedAt)
+    return (
+      <p className="muted pj-note" role="status">
+        جارٍ جلب مستودعات GitHub…
+      </p>
+    );
+  return null;
+}
+
 /** صفحة المشاريع: بطاقات لكل مشروع مسجّل (حالة git، طلبات بانتظارك، مهام، وكلاء نشطون) */
 export function Projects(props: {
   projects: ProjectEntry[];
@@ -133,9 +197,13 @@ export function Projects(props: {
   onOpenTasks: (p: ProjectEntry) => void;
   /** فحوص المراجعة لكل مشروع (بمفتاحه) */
   reviewChecks?: Record<string, ReviewChecksState>;
+  /** القائمة التلقائية من GitHub (null = ما وصلت بعد) */
+  remote: GithubRemoteState | null;
+  /** «فتح» مستودع عن بعد */
+  onOpenRemote?: (r: GithubRemoteRepo) => void;
 }) {
-  const [source, setSource] = useState<SourceFilter>("all");
-  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<ProjectFilters>(DEFAULT_FILTERS);
+  const setF = (patch: Partial<ProjectFilters>) => setFilters((f) => ({ ...f, ...patch }));
   const [removing, setRemoving] = useState<ProjectEntry | null>(null);
   const [checksFor, setChecksFor] = useState<ProjectEntry | null>(null);
   /** بطاقات ننتظر تحديثها: المفتاح → checkedAt وقت الطلب */
@@ -147,10 +215,14 @@ export function Projects(props: {
   }, []);
   const { send } = props;
   useEffect(() => {
-    if (props.connected) send({ type: "projects-get" });
+    if (!props.connected) return;
+    send({ type: "projects-get" });
+    send({ type: "github-remote-get" });
   }, [props.connected, send]);
 
-  const shown = useMemo(() => filterEntries(props.projects, source, query), [props.projects, source, query]);
+  const remotes = useMemo(() => props.remote?.repos ?? [], [props.remote]);
+  const shown = useMemo(() => projectItems(props.projects, remotes, filters), [props.projects, remotes, filters]);
+  const owners = (props.remote?.owners ?? []).filter((o) => !props.remote?.excludedOwners.includes(o));
   const isWaiting = (p: ProjectEntry) => p.key in waiting && (p.git?.checkedAt ?? 0) <= waiting[p.key];
   const refresh = (p: ProjectEntry) => {
     setWaiting((w) => ({ ...w, [p.key]: p.git?.checkedAt ?? 0 }));
@@ -159,26 +231,46 @@ export function Projects(props: {
   const refreshAll = () => {
     setWaiting(Object.fromEntries(props.projects.map((p) => [p.key, p.git?.checkedAt ?? 0])));
     void send({ type: "projects-refresh", fetch: true });
+    void send({ type: "github-remote-get", refresh: true });
   };
   const anyWaiting = props.projects.some(isWaiting);
 
   return (
     <div className="page projects-page">
       <div className="pj-toolbar">
-        <div className="seg" role="radiogroup" aria-label="المصدر">
-          {SOURCE_FILTERS.map((f) => (
-            <button key={f.id} type="button" role="radio" aria-checked={source === f.id} className={`seg-btn ${source === f.id ? "on" : ""}`} onClick={() => setSource(f.id)}>
+        <div className="seg" role="radiogroup" aria-label="المكان">
+          {WHERE_FILTERS.map((f) => (
+            <button key={f.id} type="button" role="radio" aria-checked={filters.where === f.id} className={`seg-btn ${filters.where === f.id ? "on" : ""}`} onClick={() => setF({ where: f.id })}>
               {f.label}
             </button>
           ))}
         </div>
+        {owners.length > 0 && (
+          <>
+            <select className="pj-select" value={filters.owner} onChange={(e) => setF({ owner: e.target.value })} aria-label="المالك">
+              <option value="">كل الملّاك</option>
+              {owners.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            <select className="pj-select" value={filters.visibility} onChange={(e) => setF({ visibility: e.target.value as VisibilityFilter })} aria-label="خاص أو عام">
+              {VISIBILITY_FILTERS.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.label}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <label className="sb-search pj-search">
           <IconSearch size={13} />
-          <span className="sr-only">بحث باسم المشروع</span>
-          <input type="search" placeholder="بحث باسم المشروع" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <span className="sr-only">بحث بالاسم أو الوصف</span>
+          <input type="search" placeholder="بحث بالاسم أو الوصف" value={filters.query} onChange={(e) => setF({ query: e.target.value })} />
         </label>
         <div className="pj-actions">
-          <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !props.projects.length} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)" onClick={refreshAll}>
+          <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !!props.remote?.refreshing} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)، ويجلب مستودعات GitHub (مرة كل 5 دقائق كحد أقصى)" onClick={refreshAll}>
             <IconRetry size={14} />
             تحديث
           </button>
@@ -198,7 +290,9 @@ export function Projects(props: {
         </p>
       )}
 
-      {props.projects.length === 0 ? (
+      <RemoteNote remote={props.remote} />
+
+      {props.projects.length === 0 && remotes.length === 0 ? (
         <div className="empty" role="status">
           <h2>ما فيه مشاريع بعد</h2>
           <p>ابدأ جلسة في أي مجلد وتنضاف تلقائياً، أو أضف مجلداً محلياً الحين.</p>
@@ -208,10 +302,16 @@ export function Projects(props: {
           </button>
         </div>
       ) : shown.length === 0 ? (
-        <p className="muted sb-empty">ما فيه مشاريع تطابق التصفية{query.trim() ? <> «{query.trim()}»</> : null}.</p>
+        <p className="muted sb-empty">ما فيه مشاريع تطابق التصفية{filters.query.trim() ? <> «{filters.query.trim()}»</> : null}.</p>
       ) : (
         <div className="pj-grid">
-          {shown.map((p) => (
+          {shown.map((it) => {
+            if (it.kind === "remote") {
+              const r = it.r;
+              return <RemoteCard key={it.key} r={r} now={now} connected={props.connected} onHide={() => void send({ type: "github-remote-settings", hide: r.id })} {...(props.onOpenRemote ? { onOpen: () => props.onOpenRemote!(r) } : {})} />;
+            }
+            const p = it.p;
+            return (
             <ProjectCard
               key={p.key}
               p={p}
@@ -228,7 +328,8 @@ export function Projects(props: {
               onTasks={() => props.onOpenTasks(p)}
               onChecks={() => setChecksFor(p)}
             />
-          ))}
+            );
+          })}
         </div>
       )}
 

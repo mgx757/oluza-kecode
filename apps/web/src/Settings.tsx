@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BrainEditor } from "./Brain";
-import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type GithubRemoteState, type SessionInfo } from "@kecode/shared";
 import { NOTIF_GROUPS, type NotifTypes } from "./notificationsModel";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
@@ -304,6 +304,57 @@ function GlassToggle() {
   );
 }
 
+/** الإعدادات › GitHub: أي ملّاك ومنظمات تظهر مستودعاتهم في المشاريع، والمستودعات المخفية */
+export function GithubSection(props: { remote: GithubRemoteState | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+  const { remote, send } = props;
+  const excluded = new Set(remote?.excludedOwners ?? []);
+  const toggle = (owner: string, include: boolean) => {
+    const next = new Set(excluded);
+    if (include) next.delete(owner);
+    else next.add(owner);
+    send({ type: "github-remote-settings", excludedOwners: [...next] });
+  };
+  return (
+    <section aria-labelledby="set-github" className="card settings-card">
+      <h2 id="set-github">GitHub</h2>
+      {!remote ? (
+        <p className="muted">جارٍ التحميل…</p>
+      ) : remote.signedOut || (!remote.owners.length && !remote.error) ? (
+        <p className="muted">سجّل دخول GitHub CLI (gh auth login) وتظهر مستودعاتك في المشاريع تلقائياً.</p>
+      ) : (
+        <>
+          <p className="muted">مستودعات هؤلاء الملّاك تظهر في صفحة المشاريع تلقائياً.</p>
+          {remote.error && <p className="card-note">{remote.error}</p>}
+          <fieldset className="gh-owners" disabled={!props.connected}>
+            <legend className="sr-only">الملّاك والمنظمات</legend>
+            {[...new Set([...remote.owners, ...remote.excludedOwners])].map((o) => (
+              <label key={o}>
+                <input type="checkbox" checked={!excluded.has(o)} onChange={(e) => toggle(o, e.target.checked)} />
+                <bdi dir="ltr">{o}</bdi>
+              </label>
+            ))}
+          </fieldset>
+          <h3 className="small-text">المستودعات المخفية</h3>
+          {remote.hidden.length === 0 ? (
+            <p className="muted small-text">ما فيه مستودعات مخفية.</p>
+          ) : (
+            <ul className="gh-hidden">
+              {remote.hidden.map((h) => (
+                <li key={h.id}>
+                  <bdi dir="ltr">{h.nameWithOwner}</bdi>
+                  <button type="button" className="btn small push" disabled={!props.connected} onClick={() => send({ type: "github-remote-settings", unhide: h.id })}>
+                    إظهار
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** «إعادة الإعداد»: يفتح الإعداد الأول (#/welcome) من الخطوة الأولى */
 export function RerunOnboarding(props: { onRerun: () => void }) {
   return (
@@ -339,12 +390,16 @@ export function SettingsPage(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
   brain: BrainState | null;
+  /** القائمة التلقائية من GitHub (الملّاك والمخفية) */
+  githubRemote?: GithubRemoteState | null;
   /** «إعادة الإعداد»: يفتح #/welcome */
   onRerunOnboarding?: () => void;
 }) {
   const { send, connected } = props;
   useEffect(() => {
-    if (connected) send({ type: "brain-get" });
+    if (!connected) return;
+    send({ type: "brain-get" });
+    send({ type: "github-remote-get" });
   }, [connected, send]);
   return (
     <div className="page settings">
@@ -382,6 +437,8 @@ export function SettingsPage(props: {
           <p className="muted">جارٍ التحميل…</p>
         )}
       </section>
+
+      <GithubSection remote={props.githubRemote ?? null} connected={connected} send={send} />
 
       <ServerCheck connected={props.connected} checking={props.checking} checkedAt={props.engines?.checkedAt} onCheck={props.onRecheck} />
 

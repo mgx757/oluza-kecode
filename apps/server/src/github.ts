@@ -102,11 +102,15 @@ export function scrub(text: string): string {
 }
 
 const run = (args: string[], timeoutMs: number) => spawnGh(args, { timeoutMs }).done;
+/** تشغيل gh بوسائط مصفوفة ومهلة (للوحدات الثانية: githubApi) */
+export const ghRun = run;
 
 // ---------------------------------------------------------------- التحقق من المدخلات
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const REPO_NAME = /^[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
+/** معرّف GraphQL لمستودع (node_id) */
+export const NODE_ID = /^[A-Za-z0-9_=-]{4,100}$/;
 
 export function assertOwner(owner: string): string {
   if (typeof owner !== "string" || !OWNER.test(owner)) throw new GithubError("اسم المالك غير صالح.");
@@ -247,21 +251,43 @@ export function markLocal(repos: GithubRepo[], locals: { dir: string; remoteUrl?
 
 const settingsFile = () => path.join(userDataDir(), "github.json");
 
-export function readCloneParent(): string | undefined {
-  try {
-    const v = (JSON.parse(readFileSync(settingsFile(), "utf8")) as { cloneParent?: unknown }).cloneParent;
-    return typeof v === "string" && v && path.isAbsolute(v) ? v : undefined;
-  } catch {
-    return undefined;
-  }
+/** إعداد GitHub المحفوظ: مجلد النسخ الافتراضي، الملّاك المستبعدون من القائمة التلقائية، المستودعات المخفية (node id) */
+export interface GithubSettings {
+  cloneParent?: string;
+  excludedOwners: string[];
+  hiddenRepos: string[];
 }
-export function writeCloneParent(parent: string) {
+
+export function readGithubSettings(): GithubSettings {
+  let raw: Record<string, unknown> = {};
+  try {
+    raw = JSON.parse(readFileSync(settingsFile(), "utf8")) as Record<string, unknown>;
+  } catch {
+    /* ما فيه إعداد */
+  }
+  const list = (v: unknown, re: RegExp) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && re.test(x)))].slice(0, 2000) : []);
+  const cp = raw.cloneParent;
+  return {
+    ...(typeof cp === "string" && cp && path.isAbsolute(cp) ? { cloneParent: cp } : {}),
+    excludedOwners: list(raw.excludedOwners, OWNER),
+    hiddenRepos: list(raw.hiddenRepos, NODE_ID),
+  };
+}
+
+export function writeGithubSettings(patch: Partial<GithubSettings>): GithubSettings {
+  const next = { ...readGithubSettings(), ...patch };
   try {
     mkdirSync(userDataDir(), { recursive: true });
-    atomicWriteFileSync(settingsFile(), JSON.stringify({ v: 1, cloneParent: parent }));
+    atomicWriteFileSync(settingsFile(), JSON.stringify({ v: 1, ...next }));
   } catch (err) {
-    log.warn("تعذّر حفظ مجلد النسخ الافتراضي", { data: { reason: (err as Error).message } });
+    log.warn("تعذّر حفظ إعداد GitHub", { data: { reason: (err as Error).message } });
   }
+  return next;
+}
+
+export const readCloneParent = (): string | undefined => readGithubSettings().cloneParent;
+export function writeCloneParent(parent: string) {
+  writeGithubSettings({ cloneParent: parent });
 }
 
 // ---------------------------------------------------------------- النسخ

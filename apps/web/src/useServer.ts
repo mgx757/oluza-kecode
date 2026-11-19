@@ -219,6 +219,8 @@ export function reducer(state: State, action: Action): State {
     case "github-status":
     case "github-repos":
     case "github-clone":
+    case "github-remote":
+    case "github-browse":
     case "workspace-changes":
     case "review":
     case "review-checks":
@@ -440,7 +442,7 @@ export function useServer() {
         }
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
         if (event.type === "onboarding") return setOnboarding({ ev: event, at: Date.now() });
-        if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone") return setGithub((g) => applyGithubEvent(g, event));
+        if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone" || event.type === "github-remote") return setGithub((g) => applyGithubEvent(g, event));
         if (event.type === "projects") {
           setProjects(event.projects);
           return setProjectsError(event.error ?? null);
