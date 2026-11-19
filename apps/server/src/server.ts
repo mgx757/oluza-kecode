@@ -31,6 +31,7 @@ import { archiveFile, exportActivity, isArchiveMonth, listArchives, readActivity
 import { listRegistry } from "./projectRegistry.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
+import { CommandBar, outcomeRecord, type ModelRunner } from "./commandBar.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -66,6 +67,8 @@ export interface ServerOptions {
   claudeAuth?: ClaudeAuth;
   /** ساعة الجدولة وفاصل فحصها؛ تُستبدل في الاختبارات */
   schedule?: { now?: () => number; tickMs?: number };
+  /** مشغّل نموذج شريط الأوامر ومهلته؛ يُستبدلان في الاختبارات بدل Claude الحقيقي */
+  commandBar?: { runModel?: ModelRunner; timeoutMs?: number };
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -132,6 +135,7 @@ export async function startServer({
   spawnPty,
   claudeAuth,
   schedule,
+  commandBar: commandBarOpts,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -291,6 +295,28 @@ export async function startServer({
     ...(schedule?.tickMs ? { tickMs: schedule.tickMs } : {}),
   });
 
+  /** شريط الأوامر: Claude بأدوات Kecode فقط؛ الإجراءات المعدِّلة ترجع اقتراحات تنفّذها الواجهة بأوامرها الموجودة */
+  const commandBar = new CommandBar({
+    projects: () => projectsSvc.entries().filter((p) => p.exists).map((p) => ({ key: p.key, name: p.name, dir: p.dir })),
+    board: (dir) => readBoard(dir),
+    sessions: () =>
+      [...sessions.values()].map((s) => {
+        const i = s.info();
+        return { id: i.id, project: path.basename(i.workspace.originalDir), engine: i.engine, status: i.status, ...(i.task ? { title: i.task.title } : {}) };
+      }),
+    signedIn: () => {
+      const info = auth.info();
+      if (info.mode === "apiKey") return info.keySaved ? null : NO_KEY_MESSAGE;
+      const st = enginesEvent?.statuses.find((x) => x.engine === "claude-code");
+      if (st?.state === "not-installed" || st?.state === "needs-login") return "Claude غير مسجّل الدخول على هذا الجهاز. افتح الإعدادات لاختيار طريقة الاتصال.";
+      return null;
+    },
+    launch: () => auth.launch(),
+    endpointProblem: (cwd) => auth.endpointProblem(cwd),
+    ...(commandBarOpts?.runModel ? { runModel: commandBarOpts.runModel } : {}),
+    ...(commandBarOpts?.timeoutMs ? { timeoutMs: commandBarOpts.timeoutMs } : {}),
+  });
+
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
     res.end("kecode server ok");
@@ -341,6 +367,7 @@ export async function startServer({
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "command-bar-settings", model: commandBar.getModel() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "projects", projects: projectsSvc.entries() } satisfies ServerEvent));
     projectsSvc.notify();
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
@@ -590,8 +617,39 @@ export async function startServer({
     }
 
     if (cmd.type === "start-session") {
-      await openSession({ cwd: cmd.cwd, engine: cmd.engine, isolation: cmd.isolation, copyFiles: cmd.copyFiles, model: cmd.model, approvalMode: cmd.approvalMode });
+      const s = await openSession({ cwd: cmd.cwd, engine: cmd.engine, isolation: cmd.isolation, copyFiles: cmd.copyFiles, model: cmd.model, approvalMode: cmd.approvalMode });
+      // رسالة أولى (من شريط الأوامر بعد «تنفيذ»): نفس مسار prompt
+      if (typeof cmd.prompt === "string" && cmd.prompt.trim()) await s.send(cmd.prompt);
       return;
+    }
+
+    if (cmd.type === "command-bar-ask") {
+      const reqId = String(cmd.reqId ?? "");
+      if (!/^[\w-]{1,64}$/.test(reqId)) throw new Error("معرّف الطلب غير صالح.");
+      reply({ type: "command-bar", reqId, state: "running" });
+      const ev = await commandBar.ask(reqId, cmd.text, cmd.page);
+      // السجل: نص الطلب (مقصوص) وما اقتُرح؛ ما يُنفَّذ منه شي هنا
+      if (typeof cmd.text === "string" && cmd.text.trim())
+        appendActivity({
+          type: "command-asked",
+          reqId,
+          text: clip(cmd.text.trim(), 500),
+          page: typeof cmd.page === "string" ? clip(cmd.page, 40) : "",
+          proposed: (ev.actions ?? []).map((a) => outcomeRecord(a)?.summary ?? a.kind),
+          result: ev.choices ? "choices" : ev.state,
+          ...(ev.actions?.[0] && "project" in ev.actions[0] && ev.actions[0].project ? { project: ev.actions[0].project } : {}),
+        });
+      return reply(ev);
+    }
+    if (cmd.type === "command-bar-cancel") return commandBar.cancel(String(cmd.reqId ?? ""));
+    if (cmd.type === "command-bar-outcome") {
+      const rec = outcomeRecord(cmd.action);
+      if (!rec || (cmd.outcome !== "executed" && cmd.outcome !== "cancelled")) throw new Error("نتيجة إجراء غير صالحة.");
+      appendActivity({ type: cmd.outcome === "executed" ? "command-executed" : "command-cancelled", reqId: clip(String(cmd.reqId ?? ""), 64), ...rec });
+      return;
+    }
+    if (cmd.type === "command-bar-settings-set") {
+      return broadcast({ type: "command-bar-settings", model: commandBar.setModel(cmd.model) });
     }
 
     if (cmd.type === "schedule-get" || cmd.type === "schedule-save") {
