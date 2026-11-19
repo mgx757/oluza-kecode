@@ -103,6 +103,11 @@
 .ob-tool-detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ob-tool-foot { display: flex; justify-content: flex-end; margin-block-start: auto; }
 .ob-tool.soon { opacity: .6; }
+/* ألوان الحالة نفسها اللي في قائمة الجاهزية (الخطوة 3): نجاح/تحذير/خطر، للنقطة والنص */
+.ob-tool .engine-state.ok { color: var(--success); }
+.ob-tool .engine-state.ok i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
+.ob-tool .engine-state.warn { color: var(--warning); }
+.ob-tool .engine-state.err { color: var(--danger); }
 .ob-tool.soon .engine-logo { filter: grayscale(1); }
 .ob-claude-auth { border-block-start: 1px solid var(--border); padding-block-start: var(--space-3); }
 .ob-claude-auth summary { cursor: pointer; font-size: var(--fs-13); font-weight: 600; color: var(--accent-text); }

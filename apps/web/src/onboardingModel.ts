@@ -41,7 +41,7 @@ export function githubCard(st: GithubStatus | null): ToolCard {
   if (!st) return { tone: "idle", label: "جارٍ الفحص…" };
   if (st.error && st.state !== "ready") return { tone: "err", label: "تعذّر الفحص", detail: st.error };
   if (st.state === "missing") return { tone: "warn", label: "غير مثبّت", command: GH_INSTALL, commandTitle: "للتثبيت، شغّل في الطرفية:" };
-  if (st.state === "logged-out") return { tone: "warn", label: "ما سجّلت دخول", command: GH_LOGIN, commandTitle: "لتسجيل الدخول، شغّل في الطرفية:" };
+  if (st.state === "logged-out") return { tone: "warn", label: "غير مسجّل", command: GH_LOGIN, commandTitle: "لتسجيل الدخول، شغّل في الطرفية:" };
   return { tone: "ok", label: "متصل", ...(st.login ? { detail: st.login } : {}) };
 }
 
@@ -54,7 +54,7 @@ export function engineCard(st: EngineStatus | undefined): ToolCard {
     case "not-installed":
       return { tone: "warn", label: "غير مثبّت", command: st.installCommand, commandTitle: "للتثبيت، شغّل في الطرفية:" };
     case "needs-login":
-      return { tone: "warn", label: "ما سجّلت دخول", command: st.loginCommand, commandTitle: "لتسجيل الدخول، شغّل في الطرفية:" };
+      return { tone: "warn", label: "غير مسجّل", command: st.loginCommand, commandTitle: "لتسجيل الدخول، شغّل في الطرفية:" };
     case "needs-api-key":
       return { tone: "warn", label: "يحتاج مفتاح API", detail: st.message };
     case "unsupported":
