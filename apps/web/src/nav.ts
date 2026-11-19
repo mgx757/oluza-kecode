@@ -1,3 +1,5 @@
+import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, type ActivityFilter } from "@kecode/shared";
+
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
 export type PageId = "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "agents" | "activity" | "settings";
@@ -53,6 +55,37 @@ export interface Route {
   file?: string;
   /** المراجعة: جلسة محددة (#/review/<sessionId>) */
   session?: string;
+  /** النشاط: المرشّحات (#/activity?project=…&group=…) */
+  filter?: ActivityFilter;
+}
+
+const NUMERIC_FILTERS = new Set(["from", "to"]);
+
+/** مرشّحات النشاط → سلسلة استعلام (بدون ?)؛ الفارغ يُحذف */
+export function filterToQuery(f: ActivityFilter): string {
+  const q = new URLSearchParams();
+  for (const k of ACTIVITY_QUERY_KEYS) {
+    const v = f[k];
+    if (v !== undefined && v !== "") q.set(k, String(v));
+  }
+  return q.toString();
+}
+
+/** استعلام → مرشّحات؛ القيم الغريبة (مجموعة مجهولة، رقم فاسد) تُتجاهل */
+export function queryToFilter(query: string): ActivityFilter {
+  const q = new URLSearchParams(query);
+  const out: Record<string, string | number> = {};
+  for (const k of ACTIVITY_QUERY_KEYS) {
+    const v = q.get(k);
+    if (!v) continue;
+    if (NUMERIC_FILTERS.has(k)) {
+      const n = Number(v);
+      if (Number.isFinite(n)) out[k] = n;
+    } else if (k === "group") {
+      if (ACTIVITY_GROUPS.some((g) => g.id === v)) out[k] = v;
+    } else out[k] = v;
+  }
+  return out as ActivityFilter;
 }
 
 const dec = (s: string | undefined) => {
@@ -66,7 +99,8 @@ const dec = (s: string | undefined) => {
 
 /** يحلّل الـ hash. أي شي مجهول يرجع للصفحة الافتراضية (بدون رمي خطأ) */
 export function parseHash(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  const [path, query = ""] = hash.replace(/^#\/?/, "").split("?", 2);
+  const parts = path.split("/").filter(Boolean);
   const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : DEFAULT_PAGE;
   if (page === "workspace") {
     const second = parts[1];
@@ -83,6 +117,10 @@ export function parseHash(hash: string): Route {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
   }
+  if (page === "activity") {
+    const filter = queryToFilter(query);
+    return Object.keys(filter).length ? { page, filter } : { page };
+  }
   return { page };
 }
 
@@ -93,6 +131,10 @@ export function hashFor(route: Route): string {
     return `#/workspace/${route.tab ?? "parallel"}`;
   }
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
+  if (route.page === "activity" && route.filter) {
+    const q = filterToQuery(route.filter);
+    if (q) return `#/activity?${q}`;
+  }
   return `#/${route.page}`;
 }
 

@@ -51,7 +51,7 @@ const seed = (n: number) => {
 describe("النشاط عبر WebSocket", () => {
   it("صفحات بمؤشر (الأحدث أولاً) ثم التصفية والتصدير", async () => {
     seed(60);
-    appendActivity({ type: "merge-done", sessionId: "s1", target: "main", commit: "abc", where: "project", diffHash: "h" });
+    appendActivity({ type: "merge-done", project: "p1", sessionId: "s1", target: "main", commit: "abc", where: "project", diffHash: "h" });
     const c = await boot();
     const p1 = await c.ask({ type: "activity-get", reqId: "a" }, "activity-page");
     expect(p1.reqId).toBe("a");

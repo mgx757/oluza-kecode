@@ -11,6 +11,7 @@ import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
+import { ActivityPage } from "./Activity";
 import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
 import { SettingsPage } from "./Settings";
@@ -409,8 +410,10 @@ export function App() {
         return <TasksPage initialDir={tasksDir} registered={server.projects} sessions={list} tasks={server.tasks} schedules={server.schedules} plans={server.plans} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
+      case "activity":
+        return <ActivityPage route={route} server={server} connected={connected} send={send} onNavigate={navigate} />;
       default: {
-        const c = COMING_SOON[route.page];
+        const c = COMING_SOON[route.page as "overview"];
         return <ComingSoon page={route.page} icon={c.icon} title={c.title} text={c.text} />;
       }
     }

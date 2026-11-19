@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { applyLive, applyPage, applySettings, emptyActivity, type ActivityState } from "./activityModel";
 import { terminalStore } from "./terminals";
 import { fsStore } from "./fsStore";
 import { projectKey } from "./sidebarModel";
@@ -204,6 +205,10 @@ export function reducer(state: State, action: Action): State {
     case "engines-status":
     case "folder-info":
     case "brain":
+    case "activity-page":
+    case "activity-event":
+    case "activity-export":
+    case "activity-settings":
     case "tasks":
     case "schedule":
     case "task-attention":
@@ -250,6 +255,12 @@ export function useServer() {
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
   const [brain, setBrain] = useState<BrainState | null>(null);
+  const [activity, setActivity] = useState<ActivityState>(emptyActivity);
+  /** المرشّحات الحالية للصفحة المفتوحة (للحدث الحي)؛ والصفحة تضيف الصفوف بدل استبدالها لما يكون الطلب «المزيد» */
+  const activityFilterRef = useRef<ActivityFilter>({});
+  const activityAppendRef = useRef(new Set<string>());
+  /** تنزيل التصدير: reqId → اسم الملف؛ الرد ينزل ملفاً بدل ما يدخل الحالة */
+  const [activityExport, setActivityExport] = useState<Extract<ServerEvent, { type: "activity-export" }> | null>(null);
   /** آخر مهام لكل مشروع (بمفتاح مسار المشروع)؛ error = سبب رفض آخر أمر مهام */
   const [tasks, setTasks] = useState<Record<string, TasksState>>({});
   /** جدول كل مشروع (بمفتاح المشروع)؛ null = ما فيه جدول */
@@ -365,6 +376,10 @@ export function useServer() {
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "activity-page") return setActivity((a) => applyPage(a, event, activityAppendRef.current.delete(event.reqId)));
+        if (event.type === "activity-event") return setActivity((a) => applyLive(a, event.rec, activityFilterRef.current));
+        if (event.type === "activity-settings") return setActivity((a) => applySettings(a, event));
+        if (event.type === "activity-export") return setActivityExport(event);
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
         if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone") return setGithub((g) => applyGithubEvent(g, event));
         if (event.type === "projects") {
@@ -495,6 +510,12 @@ export function useServer() {
     checking,
     folderInfo,
     brain,
+    activity,
+    setActivity,
+    activityFilterRef,
+    activityAppendRef,
+    activityExport,
+    clearActivityExport: () => setActivityExport(null),
     tasks,
     schedules,
     attention,

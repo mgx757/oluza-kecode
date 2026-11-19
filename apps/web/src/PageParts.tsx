@@ -31,9 +31,8 @@ export function ComingSoon(props: { page: string; icon: NavIconName; title: stri
 }
 
 /** الصفحات الفاضية: المحتوى (وصف ما بيجي) لكل قسم */
-export const COMING_SOON: Record<"overview" | "activity", { icon: NavIconName; title: string; text: string }> = {
+export const COMING_SOON: Record<"overview", { icon: NavIconName; title: string; text: string }> = {
   overview: { icon: "overview", title: "نظرة عامة", text: "ملخص مشاريعك وجلساتك الشغّالة وما ينتظر قرارك، في مكان واحد." },
-  activity: { icon: "activity", title: "النشاط", text: "سجل الأحداث والتغييرات وقرارات المراجعة بترتيبها الزمني." },
 };
 
 /** حالة «تحقق من الخادم» (الإعدادات): نص وطابع (tone) من حالة الاتصال */
