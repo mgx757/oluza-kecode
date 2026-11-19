@@ -1,0 +1,192 @@
+/* هيكل Vertix التجريبي. المرجع: design-reference/vertix-dashboard-v14.html (القيم منقولة كما هي للوضع الفاتح).
+   كل شي تحت .vx-shell وبمتغيرات --vx-* فلا يتسرّب للصفحات (tokens.css يستخدم --surface و--ink لأشياء أخرى).
+   الخصائص منطقية: الشريط الجانبي في inline-start (يمين في RTL) والتلميح نحو inline-end. */
+
+/* الداكن (افتراضي التطبيق): مشتق من tokens.css الداكنة، بنفس البنية ولون البرتقالي */
+.vx-shell {
+  --vx-page: var(--bg-0);
+  --vx-surface: var(--bg-1);
+  --vx-surface-soft: var(--bg-2);
+  --vx-surface-soft2: var(--bg-2);
+  --vx-ink: var(--text-1);
+  --vx-muted: var(--text-3);
+  --vx-line: var(--border-subtle);
+  --vx-orange: #f05a37;
+  --vx-orange-dark: #e34a25;
+  --vx-nav-text: var(--text-2);
+  --vx-nav-hover: var(--bg-2);
+  --vx-active-bg: var(--text-1);
+  --vx-active-ink: var(--bg-0);
+  --vx-active-shadow: 0 4px 12px rgb(0 0 0 / 35%);
+  --vx-icon: var(--text-2);
+  --vx-side: var(--text-3);
+  --vx-side-hover-bg: var(--bg-2);
+  --vx-side-hover-ink: var(--text-1);
+  --vx-theme-sel: #f07a52;
+  --vx-tip-bg: var(--bg-3);
+  --vx-tip-ink: var(--text-1);
+  --vx-user-sub: var(--text-3);
+  --vx-chevron: var(--text-3);
+  --vx-avatar-bg: color-mix(in srgb, #f05a37 22%, var(--bg-2));
+  --vx-avatar-ink: #ffc2ad;
+  --vx-dot: #ee654c;
+  --vx-nav-shadow: 0 2px 23px rgb(0 0 0 / 20%);
+  --vx-pop-shadow: 0 18px 70px rgb(0 0 0 / 55%);
+  --vx-font: Inter, "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --vx-dir: 1;
+}
+/* الفاتح: قيم المرجع حرفياً */
+:root[data-theme="light"] .vx-shell {
+  --vx-page: #f8f7f9;
+  --vx-surface: #ffffff;
+  --vx-surface-soft: #faf9fc;
+  --vx-surface-soft2: #f5f3f8;
+  --vx-ink: #151318;
+  --vx-muted: #96929c;
+  --vx-line: #f1eff3;
+  --vx-nav-text: #615d66;
+  --vx-nav-hover: #f5f3f8;
+  --vx-active-bg: #181619;
+  --vx-active-ink: #ffffff;
+  --vx-active-shadow: 0 4px 12px rgba(10, 7, 12, 0.11);
+  --vx-icon: #424047;
+  --vx-side: #79747f;
+  --vx-side-hover-bg: #f7f5f8;
+  --vx-side-hover-ink: #161316;
+  --vx-theme-sel: #d96c43;
+  --vx-tip-bg: #17161b;
+  --vx-tip-ink: #ffffff;
+  --vx-user-sub: #b8b3bb;
+  --vx-chevron: #aaa5ad;
+  --vx-avatar-bg: #efe0d9;
+  --vx-avatar-ink: #332726;
+  --vx-nav-shadow: 0 2px 23px rgba(80, 70, 100, 0.017);
+  --vx-pop-shadow: 0 18px 70px #15111b23;
+}
+[dir="rtl"] .vx-shell { --vx-dir: -1; }
+
+.vx-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--vx-page); color: var(--vx-ink); }
+.vx-shell svg { flex-shrink: 0; display: block; }
+.vx-top-wrap { position: relative; z-index: 30; flex: none; }
+.vx-topbar, .vx-sidebar, .vx-popover { font-family: var(--vx-font); -webkit-font-smoothing: antialiased; }
+:where(.vx-topbar, .vx-sidebar, .vx-popover) :where(button, a) { font: inherit; cursor: pointer; }
+.vx-shell :is(.vx-topbar, .vx-sidebar, .vx-popover) :is(button, a):focus-visible { outline: 2px solid var(--vx-orange); outline-offset: 2px; }
+
+/* ── الشريط العلوي ── */
+.vx-topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 112px; padding-block: 25px 20px; padding-inline: 49px; }
+.vx-brand { display: inline-flex; align-items: center; gap: 11px; min-width: 186px; color: var(--vx-ink); text-decoration: none; font-size: 17px; font-weight: 800; letter-spacing: -0.65px; }
+.vx-brand-mark { --mark-arrow: #ffffff; --oluza: #ffe1d6; width: 41px; height: 41px; flex: none; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(140deg, #ff845e 0%, #f15a37 60%, #c83921 100%); box-shadow: inset -2px -3px 7px rgba(109, 26, 7, 0.18), 0 6px 18px rgba(238, 88, 52, 0.13); }
+.vx-brand-mark svg { width: 25px; height: 25px; }
+.vx-brand-name { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; transform: translateY(1px); }
+
+.vx-top-nav { display: flex; align-items: center; gap: 2px; padding: 5px; background: var(--vx-surface); border-radius: 50px; box-shadow: var(--vx-nav-shadow); }
+.vx-top-nav a { position: relative; display: block; background: transparent; border: 0; color: var(--vx-nav-text); padding: 13px 19px; border-radius: 30px; font-size: 13px; font-weight: 620; line-height: normal; text-align: center; text-decoration: none; white-space: nowrap; transition: 0.18s ease; }
+.vx-top-nav a:hover { background: var(--vx-nav-hover); color: var(--vx-ink); }
+.vx-top-nav a.active { background: var(--vx-active-bg); color: var(--vx-active-ink); box-shadow: var(--vx-active-shadow); }
+.vx-badge { position: absolute; inset-block-start: 8px; inset-inline-end: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--vx-dot); box-shadow: 0 0 0 1px var(--vx-surface); }
+
+.vx-top-actions { min-width: 315px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+.vx-action-group { display: flex; align-items: center; gap: 0; background: var(--vx-surface); border-radius: 35px; padding: 3px 7px; }
+.vx-icon-button { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; color: var(--vx-icon); background: transparent; border: 0; border-radius: 50%; transition: background 0.15s; }
+.vx-icon-button svg { width: 18px; height: 18px; }
+.vx-icon-button:hover, .vx-icon-button[aria-expanded="true"] { background: var(--vx-surface-soft2); }
+.vx-dot { position: absolute; inset-block-start: 11px; inset-inline-end: 11px; width: 6px; height: 6px; background: var(--vx-dot); border-radius: 50%; border: 1px solid var(--vx-surface); }
+.vx-bell, .vx-user { position: relative; }
+.vx-notif-pop { inset-block-start: calc(100% + 10px); }
+
+.vx-user-pill { display: flex; align-items: center; gap: 10px; border: 0; border-radius: 40px; padding-block: 5px; padding-inline: 5px 11px; background: var(--vx-surface); color: var(--vx-ink); white-space: nowrap; text-align: start; min-width: 176px; }
+.vx-avatar { height: 37px; width: 37px; flex: none; border-radius: 50%; background: var(--vx-avatar-bg); color: var(--vx-avatar-ink); display: grid; place-items: center; overflow: hidden; font-size: 16px; font-weight: 700; }
+.vx-avatar svg { width: 18px; height: 18px; }
+.vx-user-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.vx-user-text strong { font-size: 12px; letter-spacing: -0.14px; line-height: normal; }
+.vx-user-text small { color: var(--vx-user-sub); font-size: 9px; line-height: normal; }
+.vx-chevron { color: var(--vx-chevron); width: 14px; height: 14px; margin-inline-start: auto; }
+
+/* نوافذ منبثقة بنمط المرجع (.popover) */
+.vx-popover { z-index: 40; padding: 17px; border-radius: 18px; background: var(--vx-surface); color: var(--vx-ink); box-shadow: var(--vx-pop-shadow); border: 1px solid var(--vx-line); }
+.vx-popover:focus { outline: none; }
+.vx-popover p { font-size: 12px; color: var(--vx-muted); line-height: 1.6; margin: 0 0 12px; }
+.vx-popover kbd { font: 600 11px var(--vx-font); padding: 1px 6px; border-radius: 6px; background: var(--vx-surface-soft2); color: var(--vx-ink); }
+.vx-popover-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block-end: 12px; }
+.vx-popover-title { font-size: 14px; margin: 0; }
+.vx-icon-button.vx-small { width: 30px; height: 30px; }
+.vx-icon-button.vx-small svg { width: 15px; height: 15px; }
+.vx-about { position: fixed; inset-block-start: 87px; inset-inline-end: 48px; width: min(340px, calc(100vw - 24px)); }
+.vx-about[data-kind="help"] { inset-block-start: auto; inset-block-end: 38px; inset-inline-end: auto; inset-inline-start: 118px; }
+.vx-about .about-box { padding: 12px; border: 0; border-radius: 12px; background: var(--vx-surface-soft); box-shadow: none; }
+.vx-user-menu { position: absolute; inset-block-start: calc(100% + 10px); inset-inline-end: 0; min-width: 210px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column; }
+.vx-user-menu button { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 0; color: var(--vx-ink); text-align: start; padding: 9px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; }
+.vx-user-menu button svg { width: 16px; height: 16px; color: var(--vx-side); }
+.vx-user-menu button:hover:not(:disabled) { background: var(--vx-surface-soft2); }
+.vx-user-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
+.vx-user-menu .vx-danger, .vx-user-menu .vx-danger svg { color: var(--vx-orange-dark); }
+.vx-menu-sep { height: 1px; margin: 4px 6px; background: var(--vx-line); }
+
+/* ── التخطيط والشريط الجانبي ── */
+.vx-layout { flex: 1; min-height: 0; display: flex; width: 100%; }
+.vx-sidebar { position: relative; z-index: 20; width: 106px; flex: 0 0 106px; display: flex; flex-direction: column; align-items: center; padding-block: 14px 38px; }
+.vx-theme-buttons { background: var(--vx-surface); border-radius: 28px; padding: 8px 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+.vx-side-button { position: relative; width: 40px; height: 43px; flex: none; border: 0; border-radius: 15px; background: transparent; display: grid; place-items: center; color: var(--vx-side); text-decoration: none; transition: 0.18s ease; }
+.vx-side-button svg { width: 18px; height: 18px; }
+.vx-side-button:hover { background: var(--vx-side-hover-bg); color: var(--vx-side-hover-ink); }
+.vx-side-button.active { background: var(--vx-active-bg); color: var(--vx-active-ink); box-shadow: 0 6px 16px rgba(0, 0, 0, 0.1); }
+.vx-side-button.theme-selected { color: var(--vx-theme-sel); }
+.vx-side-button .vx-badge { inset-block-start: 9px; inset-inline-end: 8px; }
+.vx-sidebar-main { display: flex; flex-direction: column; gap: 10px; margin-block-start: 53px; align-items: center; }
+.vx-sidebar-bottom { display: flex; flex-direction: column; gap: 9px; align-items: center; margin-block-start: auto; }
+
+/* تلميح المرجع (::after من data-tip)، نحو inline-end */
+.vx-tip::after { content: attr(data-tip); position: absolute; inset-inline-start: calc(100% + 12px); top: 50%; transform: translate(calc(-5px * var(--vx-dir)), -50%); border-radius: 8px; background: var(--vx-tip-bg); color: var(--vx-tip-ink); font-size: 11px; font-weight: 600; line-height: normal; padding: 8px 10px; box-shadow: 0 8px 15px #00000014; pointer-events: none; opacity: 0; white-space: nowrap; z-index: 30; transition: 0.16s ease; }
+.vx-tip:hover::after, .vx-tip:focus-visible::after { transform: translate(0, -50%); opacity: 1; }
+
+/* المحتوى: حشوة المرجع (.content: 17 50 55 8 في LTR) */
+.vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 17px; padding-inline: 8px 50px; }
+.vx-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.vx-main:focus { outline: none; }
+
+@media (max-width: 1360px) {
+  .vx-topbar { padding-inline: 35px; }
+  .vx-top-actions { min-width: 264px; gap: 8px; }
+  .vx-brand { min-width: 133px; }
+  .vx-top-nav a { padding: 12px 14px; }
+  .vx-content { padding-inline-end: 33px; }
+}
+@media (max-width: 1080px) {
+  .vx-topbar { flex-wrap: wrap; min-height: auto; row-gap: 17px; }
+  .vx-top-nav { order: 3; width: 100%; justify-content: center; }
+  .vx-top-nav a { flex: 1; }
+  .vx-content { padding-block-start: 25px; }
+}
+@media (max-width: 700px) {
+  .vx-topbar { padding-block: 18px 8px; padding-inline: 16px; gap: 12px; }
+  .vx-brand { min-width: auto; font-size: 16px; }
+  .vx-brand-mark { width: 35px; height: 35px; }
+  .vx-brand-mark svg { width: 21px; height: 21px; }
+  .vx-top-actions { min-width: unset; gap: 4px; }
+  .vx-action-group { padding: 1px; }
+  .vx-action-group .vx-icon-button { width: 32px; height: 36px; }
+  .vx-action-group .vx-icon-button svg { width: 16px; height: 16px; }
+  .vx-dot { inset-inline-end: 6px; inset-block-start: 9px; }
+  .vx-user-pill { min-width: unset; padding: 3px; }
+  .vx-avatar { width: 33px; height: 33px; }
+  .vx-user-text, .vx-user-pill > .vx-chevron { display: none; }
+  .vx-top-nav { justify-content: flex-start; overflow-x: auto; border-radius: 15px; padding: 4px; scrollbar-width: none; }
+  .vx-top-nav a { padding: 10px 13px; font-size: 11px; flex: initial; }
+  .vx-layout { flex-direction: column; }
+  .vx-sidebar { width: auto; flex: none; min-height: 0; padding: 10px 14px; height: 62px; flex-direction: row; justify-content: space-between; background: var(--vx-page); overflow: visible; }
+  .vx-theme-buttons { flex-direction: row; padding: 2px; }
+  .vx-side-button { width: 35px; height: 35px; border-radius: 10px; }
+  .vx-sidebar-main { flex-direction: row; margin: 0; gap: 2px; overflow: auto; }
+  .vx-sidebar-main .vx-side-button:nth-child(n + 5) { display: none; }
+  .vx-sidebar-bottom { display: none; }
+  .vx-tip::after { display: none; }
+  .vx-content { padding-block-start: 18px; padding-inline: 14px; }
+  .vx-about { inset-block-start: 70px; inset-inline-end: 10px; }
+  .vx-about[data-kind="help"] { inset-block: 70px auto; inset-inline: auto 10px; }
+}
+@media (max-width: 375px) {
+  .vx-top-nav a { padding: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-top-nav a, .vx-side-button, .vx-icon-button, .vx-tip::after { transition: none; }
+}
