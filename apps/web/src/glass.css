@@ -13,3 +13,18 @@
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
+
+/* ── الخلفية: --bg-0 + توهّجان ثابتان من --accent (أعلى inline-start وأسفل inline-end) + ضجيج 3% ضد التدرّج.
+   .vx-shell بارتفاع الشاشة والتمرير داخل .vx-main، فالخلفية ثابتة بلا إعادة رسم عند التمرير، وبلا حركة. ── */
+:root[data-glass="on"] .vx-shell {
+  --glass-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.03'/%3E%3C/svg%3E");
+  --glass-glow-start: 0% 0%;
+  --glass-glow-end: 100% 100%;
+  background:
+    var(--glass-noise),
+    radial-gradient(55% 60% at var(--glass-glow-start), var(--glass-glow), transparent 70%),
+    radial-gradient(50% 55% at var(--glass-glow-end), var(--glass-glow), transparent 70%),
+    var(--bg-0);
+}
+:root[data-glass="on"] [dir="rtl"] .vx-shell,
+:root[data-glass="on"][dir="rtl"] .vx-shell { --glass-glow-start: 100% 0%; --glass-glow-end: 0% 100%; }
