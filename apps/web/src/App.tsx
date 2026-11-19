@@ -16,7 +16,7 @@ import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
 import type { StatusFilter } from "./tasksModel";
 import { SettingsPage } from "./Settings";
-import { Projects } from "./Projects";
+import { Projects, rememberUse, takeUse } from "./Projects";
 import { GithubImport } from "./GithubImport";
 import { RemoteBrowser } from "./RemoteBrowser";
 import { pendingOf } from "./projectsModel";
@@ -266,6 +266,19 @@ export function App() {
     if (mine.length) openSession(mine[0].id);
     else startSession(p.dir);
   };
+  /** انتهى تنزيل نسخة مُدارة طلبها «تشغيل وكيل» أو «مساحة العمل»: نكمل الإجراء على المجلد الجديد */
+  useEffect(() => {
+    for (const m of Object.values(server.github.managed)) {
+      if (m.state !== "done" && m.state !== "failed" && m.state !== "cancelled") continue;
+      const use = takeUse(m.repo);
+      if (!use || m.state !== "done" || !m.dir) continue;
+      if (use === "agent") startSession(m.dir);
+      else {
+        openProjectWorkspace({ dir: m.dir } as ProjectEntry);
+        navigate({ page: "workspace", tab: "parallel" });
+      }
+    }
+  }, [server.github.managed]); // eslint-disable-line react-hooks/exhaustive-deps
   /** الطلبات المعلّقة: بطاقات مساحة العمل مصفّاة للمشروع، وأول جلسة فيها طلب تنفتح */
   const openProjectPending = (p: ProjectEntry) => {
     const key = projectKey(p.dir);
@@ -397,6 +410,11 @@ export function App() {
             reviewChecks={server.reviewChecks}
             remote={server.github.remote}
             onOpenRemote={(r) => navigate({ page: "projects", remote: r.nameWithOwner })}
+            managedClones={server.github.managed}
+            onUseRemote={(r, action, confirmLarge) => {
+              rememberUse(r.nameWithOwner, action);
+              send({ type: "github-managed-clone", repo: r.nameWithOwner, ...(confirmLarge ? { confirmLarge: true } : {}) });
+            }}
           />
         );
       case "workspace":

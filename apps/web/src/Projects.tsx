@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { DEFAULT_FILTERS, SOURCE_LABEL, VISIBILITY_FILTERS, WHERE_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { ChecksDialog } from "./Review";
+import { sizeLabel } from "./githubModel";
 import { num } from "./sessionUi";
 import { projectKey } from "./sidebarModel";
 import type { FeedItem, ReviewChecksState } from "./useServer";
@@ -122,15 +123,27 @@ function ProjectCard(props: {
 }
 
 /** مستودع على GitHub بدون نسخة محلية مسجّلة */
-function RemoteCard(props: { r: GithubRemoteRepo; now: number; connected: boolean; onHide: () => void; onOpen?: () => void }) {
-  const { r } = props;
+function RemoteCard(props: {
+  r: GithubRemoteRepo;
+  now: number;
+  connected: boolean;
+  onHide: () => void;
+  onOpen?: () => void;
+  /** حالة النسخة المُدارة (لو بدأ تنزيلها) */
+  clone?: ManagedCloneState;
+  /** «تشغيل وكيل» / «مساحة العمل»: ينسخ أول مرة ثم يكمل */
+  onUse?: (action: RemoteUse, confirmLarge?: boolean) => void;
+  onCancelClone?: () => void;
+}) {
+  const { r, clone } = props;
+  const downloading = clone?.state === "running";
   return (
     <article className="card pj-card pj-remote-card" aria-label={r.nameWithOwner}>
       <header className="pj-head">
         <h2 className="pj-name" title={r.nameWithOwner}>
           <bdi dir="ltr">{r.name}</bdi>
         </h2>
-        <span className="badge tone-neutral">GitHub · عن بعد</span>
+        <span className={`badge ${downloading ? "tone-warning" : "tone-neutral"}`}>{downloading ? "يتم التنزيل…" : "GitHub · عن بعد"}</span>
         <button type="button" className="icon-btn small" aria-label={`إخفاء ${r.nameWithOwner}`} title="إخفاء من القائمة (ترجّعه من الإعدادات › GitHub)" disabled={!props.connected} onClick={props.onHide}>
           <IconTrash size={14} />
         </button>
@@ -162,14 +175,62 @@ function RemoteCard(props: { r: GithubRemoteRepo; now: number; connected: boolea
           <span>قضايا مفتوحة</span>
         </a>
       </div>
-      {props.onOpen && (
-        <button type="button" className="btn primary pj-open" disabled={!props.connected} onClick={props.onOpen}>
-          فتح
-        </button>
+      {downloading && (
+        <div className="pj-progress" role="status">
+          <progress max={100} value={clone.percent ?? 0} aria-label="تقدّم التنزيل" />
+          <span className="muted small-text">
+            يتم التنزيل لنسخة مُدارة… {num(clone.percent ?? 0)}%{clone.sizeBytes ? ` من ${sizeLabel(clone.sizeBytes)}` : ""}
+          </span>
+          <button type="button" className="btn small" onClick={props.onCancelClone}>
+            إلغاء
+          </button>
+        </div>
       )}
+      {clone?.state === "confirm" && (
+        <p className="card-note" role="alert">
+          المستودع كبير ({sizeLabel(clone.sizeBytes ?? 0)})، أكبر من 1 غيغابايت. تبي تنزّله؟{" "}
+          <button type="button" className="btn small" onClick={() => props.onUse?.(pendingUse(r) ?? "agent", true)}>
+            نزّله
+          </button>
+        </p>
+      )}
+      {clone?.state === "failed" && clone.error && (
+        <p className="card-note" role="alert">
+          تعذّر التنزيل: {clone.error}
+        </p>
+      )}
+      <div className="pj-remote-actions">
+        {props.onUse && (
+          <>
+            <button type="button" className="btn primary small" disabled={!props.connected || downloading} title="ينزّل نسخة مُدارة أول مرة ثم يبدأ جلسة" onClick={() => props.onUse!("agent")}>
+              تشغيل وكيل
+            </button>
+            <button type="button" className="btn small" disabled={!props.connected || downloading} title="ينزّل نسخة مُدارة أول مرة ثم يفتح مساحة العمل" onClick={() => props.onUse!("workspace")}>
+              مساحة العمل
+            </button>
+          </>
+        )}
+        {props.onOpen && (
+          <button type="button" className="btn small" disabled={!props.connected} title="تصفح بدون تنزيل" onClick={props.onOpen}>
+            فتح
+          </button>
+        )}
+      </div>
     </article>
   );
 }
+
+/** «تشغيل وكيل» أو «مساحة العمل» على مشروع عن بعد */
+export type RemoteUse = "agent" | "workspace";
+/** الإجراء اللي ينتظر انتهاء التنزيل لكل مستودع (يبقى لين يكمل أو يفشل) */
+const pendingUses = new Map<string, RemoteUse>();
+const pendingUse = (r: GithubRemoteRepo) => pendingUses.get(r.nameWithOwner.toLowerCase());
+export const rememberUse = (repo: string, use: RemoteUse) => pendingUses.set(repo.toLowerCase(), use);
+export const takeUse = (repo: string) => {
+  const u = pendingUses.get(repo.toLowerCase());
+  pendingUses.delete(repo.toLowerCase());
+  return u;
+};
 
 /** حالة القائمة التلقائية تحت الشريط (جلب جارٍ أو خطأ) */
 function RemoteNote({ remote }: { remote: GithubRemoteState | null }) {
@@ -211,6 +272,10 @@ export function Projects(props: {
   remote: GithubRemoteState | null;
   /** «فتح» مستودع عن بعد */
   onOpenRemote?: (r: GithubRemoteRepo) => void;
+  /** «تشغيل وكيل»/«مساحة العمل» على مشروع عن بعد (ينزّل نسخة مُدارة أول مرة) */
+  onUseRemote?: (r: GithubRemoteRepo, action: RemoteUse, confirmLarge?: boolean) => void;
+  /** حالة النسخ المُدارة بـ owner/repo (حروف صغيرة) */
+  managedClones?: Record<string, ManagedCloneState>;
 }) {
   const [filters, setFilters] = useState<ProjectFilters>(DEFAULT_FILTERS);
   const setF = (patch: Partial<ProjectFilters>) => setFilters((f) => ({ ...f, ...patch }));
@@ -318,7 +383,7 @@ export function Projects(props: {
           {shown.map((it) => {
             if (it.kind === "remote") {
               const r = it.r;
-              return <RemoteCard key={it.key} r={r} now={now} connected={props.connected} onHide={() => void send({ type: "github-remote-settings", hide: r.id })} {...(props.onOpenRemote ? { onOpen: () => props.onOpenRemote!(r) } : {})} />;
+              return <RemoteCard key={it.key} r={r} now={now} connected={props.connected} onHide={() => void send({ type: "github-remote-settings", hide: r.id })} {...(props.onOpenRemote ? { onOpen: () => props.onOpenRemote!(r) } : {})} clone={props.managedClones?.[r.nameWithOwner.toLowerCase()]} {...(props.onUseRemote ? { onUse: (a: RemoteUse, big?: boolean) => props.onUseRemote!(r, a, big) } : {})} onCancelClone={() => void send({ type: "github-managed-cancel", repo: r.nameWithOwner })} />;
             }
             const p = it.p;
             return (

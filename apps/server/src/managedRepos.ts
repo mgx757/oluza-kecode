@@ -1,0 +1,266 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+import { appendActivity } from "./activity.js";
+import { atomicWriteFileSync } from "./atomic.js";
+import { userDataDir } from "./datadir.js";
+import { killTree } from "./engines/check.js";
+import { git } from "./git.js";
+import { GithubError, assertRepo, parseProgress, scrub } from "./github.js";
+import { ghApi, parseJson } from "./githubApi.js";
+import { scope } from "./log.js";
+import { toolPath } from "./toolPath.js";
+
+/**
+ * النسخ المُدارة: أول «تشغيل وكيل» أو «مساحة العمل» لمشروع عن بعد ينسخه في
+ *   <مجلد البيانات>/repos/<owner>/<repo>
+ * بـ git clone --filter=blob:none (الملفات تنزل لما تنطلب)، وgh مساعد بيانات الدخول (ما نخزّن توكن ولا نقرأه).
+ * بعدها المشروع يتصرف كأي مشروع محلي (الجلسات تاخذ نسخ worktree منه).
+ *   <مجلد البيانات>/repos/index.json   { v: 1, repos: { "<مفتاح المشروع>": { repo, dir, nodeId?, clonedAt, lastUsedAt } } }
+ */
+
+const log = scope("project");
+
+export const MANAGED_CLONE_TIMEOUT_MS = 60 * 60_000;
+export const MANAGED_FETCH_TIMEOUT_MS = 120_000;
+/** فوق هذا الحجم نطلب تأكيداً قبل النسخ */
+export const LARGE_REPO_BYTES = 1024 * 1024 * 1024;
+
+export const reposRoot = () => path.join(userDataDir(), "repos");
+const indexFile = () => path.join(reposRoot(), "index.json");
+
+/** مجلد النسخة المُدارة لمستودع (owner/repo متحقق منهم) */
+export function managedDir(full: string): string {
+  const r = assertRepo(full);
+  return path.join(reposRoot(), r.owner, r.name);
+}
+
+const norm = (p: string) => (process.platform === "win32" ? path.resolve(p).toLowerCase() : path.resolve(p));
+
+/** المجلد نسخة مُدارة (داخل repos/<owner>/<repo> بالضبط) */
+export function isManagedDir(dir: string): boolean {
+  const rel = path.relative(norm(reposRoot()), norm(dir));
+  return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel) && rel.split(/[\\/]/).length === 2;
+}
+
+// ---------------------------------------------------------------- مساعد بيانات الدخول
+
+/**
+ * وسائط git اللي تخلي gh مساعد بيانات الدخول الوحيد لهذا الأمر:
+ *   -c credential.helper=            يفرّغ المساعدات الموروثة (مدير ويندوز وغيره)
+ *   -c credential.helper=!'<gh>' auth git-credential
+ * git يشغّل القيمة اللي تبدأ بـ ! عبر sh: المسار بين علامتي ' (حرفي)، وعلى ويندوز بشرطات / عشان sh.
+ * مسار فيه ' أو سطر جديد مرفوض (ما يمدي نقتبسه بأمان).
+ */
+export function credentialArgs(ghPath: string, platform: NodeJS.Platform = process.platform): string[] {
+  if (!ghPath || /['\0\r\n]/.test(ghPath)) throw new GithubError("مسار gh غير صالح لمساعد بيانات الدخول.");
+  const p = platform === "win32" ? ghPath.replace(/\\/g, "/") : ghPath;
+  return ["-c", "credential.helper=", "-c", `credential.helper=!'${p}' auth git-credential`];
+}
+
+/** وسائط المساعد بمسار gh المحلول (أو gh من PATH) */
+export const ghCredentialArgs = () => credentialArgs(toolPath("gh") ?? "gh");
+
+// ---------------------------------------------------------------- الفهرس
+
+export interface ManagedRecord {
+  repo: string;
+  dir: string;
+  nodeId?: string;
+  clonedAt: number;
+  lastUsedAt: number;
+  /** آخر أسباب منعت الحذف التلقائي (للعرض) */
+  blockers?: string[];
+}
+
+export function readManaged(): Record<string, ManagedRecord> {
+  try {
+    const raw = (JSON.parse(readFileSync(indexFile(), "utf8")) as { repos?: unknown }).repos;
+    if (!raw || typeof raw !== "object") return {};
+    const out: Record<string, ManagedRecord> = {};
+    for (const [key, v] of Object.entries(raw as Record<string, Partial<ManagedRecord>>)) {
+      if (!/^[0-9a-f]{32}$/.test(key) || typeof v?.repo !== "string" || typeof v.dir !== "string" || !isManagedDir(v.dir)) continue;
+      out[key] = { repo: v.repo, dir: v.dir, ...(typeof v.nodeId === "string" ? { nodeId: v.nodeId } : {}), clonedAt: Number(v.clonedAt) || 0, lastUsedAt: Number(v.lastUsedAt) || 0, ...(Array.isArray(v.blockers) ? { blockers: v.blockers.filter((b): b is string => typeof b === "string") } : {}) };
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeManaged(all: Record<string, ManagedRecord>) {
+  mkdirSync(reposRoot(), { recursive: true });
+  atomicWriteFileSync(indexFile(), JSON.stringify({ v: 1, repos: all }, null, 2));
+}
+
+export function updateManaged(key: string, fn: (r: ManagedRecord | undefined) => ManagedRecord | undefined) {
+  const all = readManaged();
+  const next = fn(all[key]);
+  if (next) all[key] = next;
+  else delete all[key];
+  writeManaged(all);
+}
+
+/** سجل النسخة المُدارة لمجلد (أو undefined) */
+export function managedOf(dir: string): { key: string; rec: ManagedRecord } | undefined {
+  if (!isManagedDir(dir)) return undefined;
+  const n = norm(dir);
+  for (const [key, rec] of Object.entries(readManaged())) if (norm(rec.dir) === n) return { key, rec };
+  return undefined;
+}
+
+/** «استُخدم الحين» (بداية جلسة أو فتح مساحة العمل): يأخّر الحذف التلقائي */
+export function touchManaged(dir: string) {
+  const m = managedOf(dir);
+  if (m) updateManaged(m.key, (r) => r && { ...r, lastUsedAt: Date.now() });
+}
+
+// ---------------------------------------------------------------- تشغيل git مع التقدّم (قابل للاستبدال في الاختبارات)
+
+export interface GitProc {
+  done: Promise<{ code: number | null; stderr: string }>;
+  kill(): void;
+}
+export type GitSpawn = (args: string[], opts: { cwd: string; timeoutMs: number; onStderr?: (chunk: string) => void }) => GitProc;
+
+const realGitSpawn: GitSpawn = (args, opts) => {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
+  const child = spawn("git", args, { cwd: opts.cwd, shell: false, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32", env: { ...env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } });
+  const done = new Promise<{ code: number | null; stderr: string }>((resolve) => {
+    let stderr = "";
+    let settled = false;
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve({ code, stderr });
+    };
+    const timer = setTimeout(() => {
+      if (child.pid) killTree(child.pid);
+      finish(null);
+    }, opts.timeoutMs);
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (d: string) => {
+      stderr = (stderr + d).slice(-20_000);
+      opts.onStderr?.(d);
+    });
+    child.on("error", () => finish(-1));
+    child.on("close", (code) => finish(code ?? -1));
+  });
+  return { done, kill: () => void (child.pid && killTree(child.pid)) };
+};
+
+let spawnGit: GitSpawn = realGitSpawn;
+/** للاختبارات فقط */
+export function setGitSpawnForTests(fn?: GitSpawn) {
+  spawnGit = fn ?? realGitSpawn;
+}
+
+/** أوامر النسخ والجلب: وسائط المساعد أولاً ثم الأمر */
+export function cloneArgs(full: string, target: string, cred: string[]): string[] {
+  const r = assertRepo(full);
+  return [...cred, "clone", "--filter=blob:none", "--progress", "--", `https://github.com/${r.owner}/${r.name}.git`, target];
+}
+
+// ---------------------------------------------------------------- النسخ
+
+export type ManagedEvent = { repo: string; state: "confirm" | "running" | "done" | "failed" | "cancelled"; percent?: number; dir?: string; error?: string; sizeBytes?: number };
+
+/** حجم المستودع من GitHub (بالبايت؛ GitHub يرجعه بالكيلوبايت) أو null */
+export async function remoteSize(full: string): Promise<number | null> {
+  const r = assertRepo(full);
+  const raw = parseJson<{ size?: unknown }>((await ghApi(`repos/${r.owner}/${r.name}`, { cache: true })).body);
+  return typeof raw.size === "number" ? raw.size * 1024 : null;
+}
+
+export class ManagedCloner {
+  private readonly jobs = new Map<string, { proc: GitProc; target: string; cancelled: boolean }>();
+
+  constructor(
+    private readonly deps: {
+      emit: (e: ManagedEvent) => void;
+      /** بعد نجاح النسخ: تسجيل المشروع وربط الهوية؛ يرجّع مفتاح المشروع */
+      registered: (dir: string, repo: string) => Promise<{ key: string; nodeId?: string }>;
+      size?: (full: string) => Promise<number | null>;
+    },
+  ) {}
+
+  running(full: string) {
+    return this.jobs.has(full.toLowerCase());
+  }
+
+  /** يبدأ النسخ (أو يرجّع done لو موجود). المستودع الأكبر من 1 غيغابايت يحتاج confirmLarge */
+  async start(full: string, confirmLarge = false): Promise<void> {
+    const repo = assertRepo(full);
+    const id = repo.full.toLowerCase();
+    if (this.jobs.has(id)) return;
+    const target = managedDir(repo.full);
+    if (existsSync(path.join(target, ".git"))) {
+      const { key, nodeId } = await this.deps.registered(target, repo.full);
+      if (!readManaged()[key]) updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
+      return this.deps.emit({ repo: repo.full, state: "done", dir: target, percent: 100 });
+    }
+    let size: number | null = null;
+    try {
+      size = await (this.deps.size ?? remoteSize)(repo.full);
+    } catch (err) {
+      if (!(err instanceof GithubError)) throw err;
+      return this.deps.emit({ repo: repo.full, state: "failed", error: err.message });
+    }
+    if (size !== null && size > LARGE_REPO_BYTES && !confirmLarge) return this.deps.emit({ repo: repo.full, state: "confirm", sizeBytes: size });
+    // بقايا نسخة ناقصة (بدون .git) تنمسح؛ المجلد داخل repos حقنا فقط
+    if (existsSync(target)) rmSync(target, { recursive: true, force: true });
+    mkdirSync(path.dirname(target), { recursive: true });
+    let last = -1;
+    const proc = spawnGit(cloneArgs(repo.full, target, ghCredentialArgs()), {
+      cwd: reposRoot(),
+      timeoutMs: MANAGED_CLONE_TIMEOUT_MS,
+      onStderr: (chunk) => {
+        const p = parseProgress(chunk);
+        if (p !== null && p !== last) {
+          last = p;
+          this.deps.emit({ repo: repo.full, state: "running", percent: p });
+        }
+      },
+    });
+    const job = { proc, target, cancelled: false };
+    this.jobs.set(id, job);
+    this.deps.emit({ repo: repo.full, state: "running", percent: 0, ...(size !== null ? { sizeBytes: size } : {}) });
+    const res = await proc.done;
+    this.jobs.delete(id);
+    if (job.cancelled || res.code !== 0) {
+      rmSync(target, { recursive: true, force: true });
+      const reason = job.cancelled ? undefined : res.code === null ? "انتهت مهلة النسخ" : scrub(res.stderr.trim().split(/\r?\n/).filter((l) => !/\d+%/.test(l)).at(-1) ?? "فشل النسخ");
+      appendActivity({ type: "managed-clone", repo: repo.full, folder: target, result: job.cancelled ? "cancelled" : "failed", ...(reason ? { reason } : {}) });
+      return this.deps.emit({ repo: repo.full, state: job.cancelled ? "cancelled" : "failed", ...(reason ? { error: reason } : {}) });
+    }
+    // الجلب والدفع اللاحقة (من الجلسات وPR) تمر بنفس المساعد: نحفظه في إعداد النسخة المحلي
+    await setLocalCredentialHelper(target).catch((err: unknown) => log.warn("تعذّر حفظ مساعد بيانات الدخول في النسخة", { data: { reason: (err as Error).message } }));
+    const { key, nodeId } = await this.deps.registered(target, repo.full);
+    updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
+    appendActivity({ type: "managed-clone", project: key, repo: repo.full, folder: target, result: "cloned" });
+    log.info("نُسخ مستودع كنسخة مُدارة", { data: { repo: repo.full } });
+    this.deps.emit({ repo: repo.full, state: "done", percent: 100, dir: target });
+  }
+
+  cancel(full: string): boolean {
+    const j = this.jobs.get(String(full).toLowerCase());
+    if (!j) return false;
+    j.cancelled = true;
+    j.proc.kill();
+    return true;
+  }
+
+  closeAll() {
+    for (const id of [...this.jobs.keys()]) this.cancel(id);
+  }
+}
+
+/** مساعد gh في إعداد النسخة (local): يفرّغ الموروث ثم يضيف gh */
+async function setLocalCredentialHelper(dir: string) {
+  const [, empty, , helper] = ghCredentialArgs();
+  const value = (s: string) => s.slice("credential.helper=".length);
+  await git(["config", "--local", "--replace-all", "credential.helper", value(empty!)], { cwd: dir, timeoutMs: 10_000 });
+  await git(["config", "--local", "--add", "credential.helper", value(helper!)], { cwd: dir, timeoutMs: 10_000 });
+}

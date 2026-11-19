@@ -32,6 +32,14 @@ export type ActivityEvent =
   | { type: "schedule-run"; project: string; listId: string; slot: number; result: "started" | "skipped" | "failed" | "missed"; reason?: string; tasks?: number }
   /** استيراد مستودع من GitHub (نسخ بـ gh): المستودع والمجلد والنتيجة */
   | { type: "github-import"; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
+  /** نسخة مُدارة لمشروع عن بعد (<مجلد البيانات>/repos) */
+  | { type: "managed-clone"; project?: string; repo: string; folder: string; result: "cloned" | "failed" | "cancelled"; reason?: string }
+  /** جلب النسخة المُدارة قبل جلسة جديدة: behind = كم commit كانت متأخرة، forwarded = تقدّمت للأحدث */
+  | { type: "managed-fetch"; project: string; repo: string; result: "updated" | "failed"; behind?: number; forwarded?: boolean; reason?: string }
+  /** نقل النسخة المُدارة لمجلد المستخدم (نفس المفتاح والعقل والمهام) */
+  | { type: "managed-move"; project: string; repo: string; from: string; to: string; result: "moved" | "failed"; reason?: string }
+  /** حذف النسخة المُدارة: auto = الحذف التلقائي للنسخ غير المستخدمة؛ blocked = ما انحذفت والأسباب */
+  | { type: "managed-cleanup"; project: string; repo: string; folder: string; by: "auto" | "user"; result: "deleted" | "blocked" | "failed"; reasons?: string[] }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */
   | { type: "manual-edit"; root: string; file: string; sessionId?: string }
   /** قرار المراجعة مع الملاحظة وبصمة الـ diff اللي انراجع */

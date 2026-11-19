@@ -442,6 +442,29 @@ export interface ProjectEntry {
   exists: boolean;
   /** المستودع المطابق على GitHub (لو gh مسجّل دخول وorigin يطابق) */
   github?: ProjectGithubMeta;
+  /** نسخة مُدارة (Kecode نسخها في مجلد بياناته لمشروع عن بعد) */
+  managed?: ManagedInfo;
+}
+
+/** بيانات النسخة المُدارة على بطاقة المشروع */
+export interface ManagedInfo {
+  /** owner/repo */
+  repo: string;
+  /** حجم المجلد بالبايت (لو انحسب) */
+  sizeBytes?: number;
+  lastUsedAt: number;
+  /** ليش ما انحذفت تلقائياً (آخر محاولة) */
+  blockers?: string[];
+}
+
+/** تقدّم نسخ مُدار: confirm = المستودع أكبر من 1 غيغابايت ويحتاج تأكيد */
+export interface ManagedCloneState {
+  repo: string;
+  state: "confirm" | "running" | "done" | "failed" | "cancelled";
+  percent?: number;
+  dir?: string;
+  error?: string;
+  sizeBytes?: number;
 }
 
 /** مستودع GitHub في قائمة الاستيراد (حقول محددة من gh؛ ما فيه توكن أبداً) */
@@ -532,6 +555,8 @@ export type ServerEvent =
   | ({ type: "github-remote" } & GithubRemoteState)
   /** رد github-browse (قراءة فقط) */
   | { type: "github-browse"; reqId: string; repo: string; result?: GithubBrowseResult; error?: string }
+  /** تقدّم النسخة المُدارة (يُبث للجميع) */
+  | ({ type: "github-managed" } & ManagedCloneState)
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
@@ -767,6 +792,9 @@ export type ClientCommand =
   | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string }
   /** تصفح مستودع عن بعد بدون نسخ؛ sha = commit (tree/commits) أو tree أو blob. الرد github-browse */
   | { type: "github-browse"; reqId: string; repo: string; what: GithubBrowseWhat; sha?: string }
+  /** ينسخ مشروعاً عن بعد كنسخة مُدارة (أول تشغيل وكيل/مساحة عمل)؛ confirmLarge = وافق على مستودع أكبر من 1 غيغابايت. التقدّم github-managed */
+  | { type: "github-managed-clone"; repo: string; confirmLarge?: boolean }
+  | { type: "github-managed-cancel"; repo: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

@@ -23,6 +23,7 @@ import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
+import { ManagedCloner } from "./managedRepos.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -250,6 +251,17 @@ export async function startServer({
           projectsSvc.notify();
         })
         .catch((err: unknown) => log.warn("تعذّر ربط هوية المستودع المنسوخ", { data: { reason: (err as Error).message } }));
+    },
+  });
+  /** النسخ المُدارة لمشاريع عن بعد (<مجلد البيانات>/repos/<owner>/<repo>) */
+  const managed = new ManagedCloner({
+    emit: (e) => broadcast({ type: "github-managed", ...e }),
+    registered: async (dir, repo) => {
+      const p = projectsSvc.add(dir);
+      const id = await githubRemote.nodeIdOf(repo).catch(() => null);
+      if (id) linkIdentity(id, p.key, dir);
+      projectsSvc.notify();
+      return { key: p.key, ...(id ? { nodeId: id } : {}) };
     },
   });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
@@ -848,6 +860,19 @@ export async function startServer({
       void githubRemote.refresh();
       return;
     }
+    if (cmd.type === "github-managed-clone") {
+      const repo = String(cmd.repo ?? "");
+      // النسخ يطول: ما ننتظره هنا (التقدّم يوصل بالبث)
+      void managed.start(repo, cmd.confirmLarge === true).catch((err: unknown) => {
+        if (!(err instanceof GithubError)) log.warn("فشل النسخ المُدار", { data: { reason: (err as Error).message } });
+        reply({ type: "github-managed", repo, state: "failed", error: err instanceof GithubError ? err.message : "تعذّر النسخ." });
+      });
+      return;
+    }
+    if (cmd.type === "github-managed-cancel") {
+      managed.cancel(String(cmd.repo ?? ""));
+      return;
+    }
     if (cmd.type === "github-browse") {
       const reqId = String(cmd.reqId ?? "").slice(0, 200);
       const repo = String(cmd.repo ?? "");
@@ -1342,6 +1367,7 @@ export async function startServer({
       review.stopAll();
       for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
+      managed.closeAll();
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;

@@ -404,3 +404,6 @@ a.pj-stat { text-decoration: none; }
 .rb-item { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; }
 .rb-item:hover { background: var(--raised); }
 .rb-title { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.pj-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pj-progress progress { flex: 1 1 120px; height: 6px; }
+.pj-remote-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: auto; }
