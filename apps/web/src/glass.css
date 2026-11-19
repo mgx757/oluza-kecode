@@ -133,6 +133,8 @@
 /* مساحة المحرّر: الخلفية تبان، واللوحات فوقها زجاج */
 :root[data-glass="on"] .ed-ws { background: transparent; border-top-color: var(--glass-border); }
 :root[data-glass="on"] .ed-split { background: var(--glass-border); }
+/* الترحيب (المحادثات بدون جلسة): تدرّجه الداكن الصلب كان يغطي خلفية الزجاج */
+:root[data-glass="on"] .welcome-bg { background: transparent; }
 
 /* التحديد: --accent-muted فوق الزجاج */
 :root[data-glass="on"] :is(.sk-card.is-selected, .pane-card[aria-current="true"]) {
