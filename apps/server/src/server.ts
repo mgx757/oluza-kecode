@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -217,16 +217,23 @@ export async function startServer({
       brainDocs: (dir) => readDocs(dir ? "project" : "global", dir ?? undefined).length,
     });
   /** سجل المشاريع: يتحدّث من أحداث الجلسات والمهام الموجودة أصلاً */
-  const projectsSvc = new ProjectsService({
+  const projectsSvc: ProjectsService = new ProjectsService({
     sessionDirs: () => [...sessions.values()].map((x) => x.info().workspace.originalDir),
-    broadcast,
+    // تغيّر المشاريع يغيّر المطابقة: نبث القائمة البعيدة معها
+    broadcast: (e) => {
+      broadcast(e);
+      broadcast({ type: "github-remote", ...githubRemote.state() });
+    },
+    decorate: (entries): ProjectEntry[] => githubRemote.decorate(entries),
+  });
+  /** القائمة التلقائية لمستودعات GitHub؛ المطابَق مع مشروع محلي يظهر مرة وحدة كمشروع محلي */
+  const githubRemote: GithubCatalog = new GithubCatalog({
+    keyFor: remoteKey,
+    locals: (): ProjectEntry[] => projectsSvc.entries(),
+    // أي تغيّر يعيد بث المشاريع (بيانات GitHub على البطاقات) والقائمة البعيدة معها
+    changed: () => projectsSvc.notify(),
   });
   /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً */
-  /** القائمة التلقائية لمستودعات GitHub (تُبث للجميع بعد أي تغيّر) */
-  const githubRemote = new GithubCatalog({
-    keyFor: remoteKey,
-    changed: () => broadcast({ type: "github-remote", ...githubRemote.state() }),
-  });
   const clones = new CloneManager({
     emit: (e) => broadcast({ type: "github-clone", ...e }),
     registered: (dir) => void projectsSvc.add(dir),

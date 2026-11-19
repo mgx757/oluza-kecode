@@ -22,6 +22,8 @@ export class ProjectsService {
       /** مجلدات المشاريع الأصلية للجلسات الحيّة (للتسجيل التلقائي) */
       sessionDirs: () => string[];
       broadcast: (e: { type: "projects"; projects: ProjectEntry[] }) => void;
+      /** يضيف بيانات GitHub للمشاريع المطابقة (القائمة التلقائية) */
+      decorate?: (entries: ProjectEntry[]) => ProjectEntry[];
       timeoutMs?: number;
     },
   ) {}
@@ -58,7 +60,7 @@ export class ProjectsService {
         exists: existsSync(p.dir) && statSync(p.dir).isDirectory(),
       });
     }
-    return out;
+    return this.deps.decorate ? this.deps.decorate(out) : out;
   }
 
   /** يبث القائمة (مؤجَّل 150ms لتجميع التغيّرات المتتالية) ويقرأ حالة git للمشاريع الجديدة */

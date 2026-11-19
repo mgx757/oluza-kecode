@@ -1,5 +1,5 @@
-import type { GithubRemoteRepo, GithubRemoteState } from "@kecode/shared";
-import { GithubError, NODE_ID, assertOwner, assertRepo, ghStatus, readGithubSettings, writeGithubSettings, type GhStatus } from "./github.js";
+import type { GithubRemoteRepo, GithubRemoteState, ProjectEntry, ProjectGithubMeta } from "@kecode/shared";
+import { GithubError, NODE_ID, assertOwner, assertRepo, ghStatus, githubSlug, readGithubSettings, writeGithubSettings, type GhStatus } from "./github.js";
 import { GithubRateLimitError, ghApiPaged } from "./githubApi.js";
 import { scope } from "./log.js";
 
@@ -57,13 +57,70 @@ export function dedupeRepos(lists: GithubRemoteRepo[][]): GithubRemoteRepo[] {
   return [...seen.values()];
 }
 
-export const byPushed = (a: { pushedAt: number }, b: { pushedAt: number }) => b.pushedAt - a.pushedAt;
+export interface LocalRef {
+  key: string;
+  /** رابط ويب آمن لـ origin */
+  remoteUrl?: string;
+}
+
+/**
+ * يطابق المستودعات بالمشاريع المحلية المسجّلة: أولاً ربط الهوية المحفوظ (معرّف GitHub → مفتاح المشروع،
+ * يبقى صحيحاً لو تغيّر origin أو انتقل المستودع)، ثم origin على github.com بنفس owner/repo (بدون حساسية حروف).
+ * كل مستودع ينربط بمشروع واحد بالأكثر والعكس، والمطابَق يظهر مرة وحدة كمشروع محلي.
+ */
+export function matchRepos(repos: GithubRemoteRepo[], locals: LocalRef[], idMap: Record<string, string> = {}): { byLocal: Map<string, GithubRemoteRepo>; unmatched: GithubRemoteRepo[] } {
+  const localKeys = new Set(locals.map((l) => l.key));
+  const bySlug = new Map<string, string>();
+  for (const l of locals) {
+    const s = githubSlug(l.remoteUrl);
+    if (s && !bySlug.has(s)) bySlug.set(s, l.key);
+  }
+  const byLocal = new Map<string, GithubRemoteRepo>();
+  const matched = new Set<string>();
+  // جولتين: ربط الهوية يغلب origin لو الاثنين يشيرون لمشاريع مختلفة
+  for (const r of repos) {
+    const k = idMap[r.id];
+    if (k && localKeys.has(k) && !byLocal.has(k)) {
+      byLocal.set(k, r);
+      matched.add(r.id);
+    }
+  }
+  for (const r of repos) {
+    if (matched.has(r.id)) continue;
+    const k = bySlug.get(r.nameWithOwner.toLowerCase());
+    if (k && !byLocal.has(k)) {
+      byLocal.set(k, r);
+      matched.add(r.id);
+    }
+  }
+  return { byLocal, unmatched: repos.filter((r) => !matched.has(r.id)) };
+}
+
+/** بيانات GitHub اللي تنضاف لبطاقة المشروع المحلي المطابق */
+export function metaOf(r: GithubRemoteRepo): ProjectGithubMeta {
+  return {
+    id: r.id,
+    owner: r.owner,
+    isPrivate: r.isPrivate,
+    pushedAt: r.pushedAt,
+    ...(r.defaultBranch ? { defaultBranch: r.defaultBranch } : {}),
+    ...(r.description ? { description: r.description } : {}),
+    ...(r.openPrs !== undefined ? { openPrs: r.openPrs } : {}),
+    ...(r.openIssues !== undefined ? { openIssues: r.openIssues } : {}),
+  };
+}
+
+export const byPushed =(a: { pushedAt: number }, b: { pushedAt: number }) => b.pushedAt - a.pushedAt;
 
 export interface CatalogDeps {
   status?: () => Promise<GhStatus>;
   /** يُستدعى بعد أي تغيّر (جلب، بدء/نهاية تحديث، إعداد) */
   changed: () => void;
   keyFor: (id: string) => string;
+  /** المشاريع المحلية المسجّلة (للمطابقة) */
+  locals?: () => LocalRef[];
+  /** ربط الهوية: معرّف GitHub → مفتاح المشروع المحلي */
+  idMap?: () => Record<string, string>;
   now?: () => number;
 }
 
@@ -143,13 +200,29 @@ export class GithubCatalog {
     }
   }
 
-  /** الحالة للواجهة: المستودعات بدون المخفية والملّاك المستبعدين، الأحدث push أولاً */
+  /** المطابقة مع المحلي (المطابَق ما يظهر في القائمة البعيدة) */
+  match(locals: LocalRef[]) {
+    return matchRepos(this.all, locals, this.deps.idMap?.() ?? {});
+  }
+
+  /** يضيف بيانات GitHub لبطاقات المشاريع المحلية المطابقة */
+  decorate(entries: ProjectEntry[]): ProjectEntry[] {
+    if (!this.all.length) return entries;
+    const { byLocal } = this.match(entries);
+    return entries.map((e) => {
+      const r = byLocal.get(e.key);
+      return r ? { ...e, github: metaOf(r) } : e;
+    });
+  }
+
+  /** الحالة للواجهة: غير المطابقة بدون المخفية والملّاك المستبعدين، الأحدث push أولاً */
   state(): GithubRemoteState {
     const s = readGithubSettings();
     const hidden = new Set(s.hiddenRepos);
     const excluded = new Set(s.excludedOwners.map((o) => o.toLowerCase()));
+    const remote = this.deps.locals ? this.match(this.deps.locals()).unmatched : this.all;
     return {
-      repos: this.all.filter((r) => !hidden.has(r.id) && !excluded.has(r.owner.toLowerCase())).sort(byPushed),
+      repos: remote.filter((r) => !hidden.has(r.id) && !excluded.has(r.owner.toLowerCase())).sort(byPushed),
       owners: this.owners,
       excludedOwners: s.excludedOwners,
       hidden: s.hiddenRepos.map((id) => ({ id, nameWithOwner: this.byId(id)?.nameWithOwner ?? id })),
