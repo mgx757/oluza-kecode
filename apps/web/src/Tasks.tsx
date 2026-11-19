@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   APPROVAL_MODE_LABEL,
   SCHEDULE_RESULT_LABEL,
@@ -531,7 +531,7 @@ function TaskDetails(props: { task: Task; tasks: Task[]; lists: TaskList[]; path
 }
 
 /** صفحة المهام: جدول مهام المشروع مع فلترة، ولوحة تفاصيل، وتشغيل بمعاينة */
-export function TasksPage(props: { initialDir?: string | null; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; schedules?: Record<string, ScheduleState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
+export function TasksPage(props: { initialDir?: string | null; initialStatus?: StatusFilter; openNew?: boolean; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; schedules?: Record<string, ScheduleState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
   const chatsKey = props.chatsDir ? projectKey(props.chatsDir) : null;
   const projects = useMemo(() => {
     const fromSessions = groupProjects(props.sessions).filter((p) => p.key !== chatsKey);
@@ -544,7 +544,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
   const current = projects.find((p) => dir !== null && projectKey(p.dir) === projectKey(dir)) ?? projects[0];
   const curDir = current?.dir;
   const { send, connected } = props;
-  const [filter, setFilter] = useState<TaskFilter>(EMPTY_FILTER);
+  const [filter, setFilter] = useState<TaskFilter>({ ...EMPTY_FILTER, status: props.initialStatus ?? "all" });
   const [dialog, setDialog] = useState<{ task: Task | null; listId: string } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
@@ -558,6 +558,8 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
       send({ type: "schedule-get", path: curDir });
     }
   }, [curDir, connected, send]);
+  // «+ مهمة جديدة» من النظرة العامة: تفتح النافذة أول ما تجهز لوحة المشروع (مرة وحدة)
+  const wantNew = useRef(!!props.openNew);
   // مشروع ثاني: فلتر القائمة والاختيار ما ينطبقون
   useEffect(() => {
     setFilter((f) => ({ ...f, list: "all" }));
@@ -575,6 +577,11 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
   const view = useMemo(() => (filter.list === "all" || listOf.has(filter.list) ? filter : { ...filter, list: "all" }), [filter, listOf]);
   const shown = useMemo(() => filterTasks(tasks, view), [tasks, view]);
   const selTask = selected ? tasks.find((t) => t.id === selected) : undefined;
+  useEffect(() => {
+    if (!wantNew.current || !state) return;
+    wantNew.current = false;
+    setDialog({ task: null, listId: state.lists[0]?.id ?? "default" });
+  }, [state]);
 
   if (!current || !curDir) {
     return (
@@ -666,6 +673,7 @@ export function TasksPage(props: { initialDir?: string | null; registered?: { di
           <span>الحالة</span>
           <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as StatusFilter })}>
             <option value="all">الكل ({counts.all})</option>
+            <option value="open">المفتوحة ({counts.open})</option>
             {TASK_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {TASK_STATUS_LABEL[s]} ({counts[s]})

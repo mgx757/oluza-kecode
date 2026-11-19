@@ -1,4 +1,4 @@
-import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, type ActivityFilter } from "@kecode/shared";
+import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
@@ -57,6 +57,36 @@ export interface Route {
   session?: string;
   /** النشاط: المرشّحات (#/activity?project=…&group=…) */
   filter?: ActivityFilter;
+  /** المهام: المشروع (مفتاحه) والحالة (أو open = المفتوحة) و new = يفتح نافذة مهمة جديدة (#/tasks?project=…&status=…&new=1) */
+  tasks?: TasksQuery;
+}
+
+export interface TasksQuery {
+  project?: string;
+  status?: string;
+  new?: boolean;
+}
+
+/** حالات مرشّح المهام المقبولة في الرابط */
+export const TASKS_STATUS_QUERY: readonly string[] = ["open", ...TASK_STATUSES];
+
+export function tasksToQuery(t: TasksQuery): string {
+  const q = new URLSearchParams();
+  if (t.project) q.set("project", t.project);
+  if (t.status && TASKS_STATUS_QUERY.includes(t.status)) q.set("status", t.status);
+  if (t.new) q.set("new", "1");
+  return q.toString();
+}
+
+export function queryToTasks(query: string): TasksQuery {
+  const q = new URLSearchParams(query);
+  const out: TasksQuery = {};
+  const project = q.get("project");
+  const status = q.get("status");
+  if (project) out.project = project;
+  if (status && TASKS_STATUS_QUERY.includes(status)) out.status = status;
+  if (q.get("new") === "1") out.new = true;
+  return out;
 }
 
 const NUMERIC_FILTERS = new Set(["from", "to"]);
@@ -117,6 +147,10 @@ export function parseHash(hash: string): Route {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
   }
+  if (page === "tasks") {
+    const tasks = queryToTasks(query);
+    return Object.keys(tasks).length ? { page, tasks } : { page };
+  }
   if (page === "activity") {
     const filter = queryToFilter(query);
     return Object.keys(filter).length ? { page, filter } : { page };
@@ -131,6 +165,10 @@ export function hashFor(route: Route): string {
     return `#/workspace/${route.tab ?? "parallel"}`;
   }
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
+  if (route.page === "tasks" && route.tasks) {
+    const q = tasksToQuery(route.tasks);
+    if (q) return `#/tasks?${q}`;
+  }
   if (route.page === "activity" && route.filter) {
     const q = filterToQuery(route.filter);
     if (q) return `#/activity?${q}`;

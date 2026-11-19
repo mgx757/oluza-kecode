@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
 import { emptyUsage } from "@kecode/shared";
-import { COMING_SOON, ComingSoon, serverCheckStatus } from "../src/PageParts";
+import { ComingSoon, serverCheckStatus } from "../src/PageParts";
 import { filterSearch, searchItems } from "../src/searchModel";
 import { groupProjects } from "../src/sidebarModel";
 
@@ -23,9 +23,8 @@ describe("RTL في الهيكل", () => {
 
 describe("الصفحات الفاضية «قريباً»", () => {
   it("نظرة عامة: نفس تصميم الحالة الفاضية", () => {
-    for (const page of ["overview"] as const) {
-      const c = COMING_SOON[page];
-      const html = renderToStaticMarkup(createElement(ComingSoon, { page, ...c }));
+    for (const page of ["brain"] as const) {
+      const html = renderToStaticMarkup(createElement(ComingSoon, { page, icon: "brain", title: "عقل المشروع", text: "وصف" }));
       expect(html).toContain('class="empty"');
       expect(html).toContain("<h2>قريباً</h2>");
       expect(html).toContain(`data-page="${page}"`);

@@ -1,6 +1,7 @@
-import { ENGINES, TASK_STATUSES, TASK_STATUS_LABEL, blockedReason, canEditTask, canRetryTask, findDependencyCycle, planTaskRun, type Task, type TaskEngine, type TaskRun, type TaskStatus } from "@kecode/shared";
+import { ENGINES, TASK_STATUSES, isOpenTask, TASK_STATUS_LABEL, blockedReason, canEditTask, canRetryTask, findDependencyCycle, planTaskRun, type Task, type TaskEngine, type TaskRun, type TaskStatus } from "@kecode/shared";
 
-export type StatusFilter = TaskStatus | "all";
+/** open = المفتوحة (جديدة، طابور، انتظار، قيد التنفيذ، مراجعة) */
+export type StatusFilter = TaskStatus | "all" | "open";
 export type EngineFilter = TaskEngine | "all";
 
 export interface TaskFilter {
@@ -49,7 +50,7 @@ const norm = (s: string) =>
 
 export function matchesTask(t: Task, f: TaskFilter): boolean {
   if (f.list !== "all" && t.listId !== f.list) return false;
-  if (f.status !== "all" && t.status !== f.status) return false;
+  if (f.status === "open" ? !isOpenTask(t) : f.status !== "all" && t.status !== f.status) return false;
   if (f.engine !== "all" && t.engine !== f.engine) return false;
   const q = norm(f.query.trim());
   if (!q) return true;
@@ -60,8 +61,11 @@ export const filterTasks = (tasks: Task[], f: TaskFilter) => tasks.filter((t) =>
 
 /** عدد كل حالة (للفلتر) */
 export function statusCounts(tasks: Task[]): Record<StatusFilter, number> {
-  const c = Object.fromEntries([["all", tasks.length], ...TASK_STATUSES.map((s) => [s, 0])]) as Record<StatusFilter, number>;
-  for (const t of tasks) c[t.status]++;
+  const c = Object.fromEntries([["all", tasks.length], ["open", 0], ...TASK_STATUSES.map((s) => [s, 0])]) as Record<StatusFilter, number>;
+  for (const t of tasks) {
+    c[t.status]++;
+    if (isOpenTask(t)) c.open++;
+  }
   return c;
 }
 

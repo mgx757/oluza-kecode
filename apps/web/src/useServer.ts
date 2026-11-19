@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -235,6 +235,7 @@ export function reducer(state: State, action: Action): State {
     case "claude-key-test":
     case "command-bar":
     case "command-bar-settings":
+    case "overview":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
     case "terminal-output":
@@ -308,6 +309,8 @@ export function useServer() {
   /** نتائج شريط الأوامر بمعرّف الطلب، ونموذجه */
   const [commandBar, setCommandBar] = useState<Record<string, CommandBarEvent>>({});
   const [commandBarModel, setCommandBarModel] = useState<string>(COMMAND_BAR_DEFAULT_MODEL);
+  /** النظرة العامة: آخر تجميع من الخادم (يتجدّد حياً بعد اشتراك الصفحة) */
+  const [overview, setOverview] = useState<Overview | null>(null);
   /** طلبات brain-get من شريط الأوامر تنتظر ردها (بالترتيب) */
   const brainWaiters = useRef<{ path?: string; fn: (b: { global: BrainDoc[]; project: BrainDoc[] }) => void }[]>([]);
   /** طلبات get-commands اللي تنتظر ردها */
@@ -413,6 +416,7 @@ export function useServer() {
         if (event.type === "activity-export") return setActivityExport(event);
         if (event.type === "command-bar") return setCommandBar((m) => ({ ...m, [event.reqId]: event }));
         if (event.type === "command-bar-settings") return setCommandBarModel(event.model);
+        if (event.type === "overview") return setOverview(event.overview);
         if (event.type === "brain") {
           // نفس المسار اللي طلبناه (العامة: بدون مسار)؛ ردود صفحة العقل لمشروع ثاني ما تخص الانتظار
           const i = brainWaiters.current.findIndex((w) => (w.path ?? "") === (event.path ?? ""));
@@ -613,6 +617,7 @@ export function useServer() {
     claudeAuth,
     commandBar,
     commandBarModel,
+    overview,
     fetchBrain,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

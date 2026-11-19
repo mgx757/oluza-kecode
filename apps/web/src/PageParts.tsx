@@ -30,11 +30,6 @@ export function ComingSoon(props: { page: string; icon: NavIconName; title: stri
   );
 }
 
-/** الصفحات الفاضية: المحتوى (وصف ما بيجي) لكل قسم */
-export const COMING_SOON: Record<"overview", { icon: NavIconName; title: string; text: string }> = {
-  overview: { icon: "overview", title: "نظرة عامة", text: "ملخص مشاريعك وجلساتك الشغّالة وما ينتظر قرارك، في مكان واحد." },
-};
-
 /** حالة «تحقق من الخادم» (الإعدادات): نص وطابع (tone) من حالة الاتصال */
 export function serverCheckStatus(s: { connected: boolean; checking: boolean; checkedAt?: number }): { tone: "success" | "danger" | "warning"; text: string } {
   if (!s.connected) return { tone: "danger", text: "غير متصل بالخادم. الواجهة تعيد المحاولة تلقائياً؛ تأكد أن pnpm dev شغّال." };

@@ -14,13 +14,14 @@ import { onOpenSettingsRequest } from "./EngineUi";
 import { ActivityPage } from "./Activity";
 import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
+import type { StatusFilter } from "./tasksModel";
 import { SettingsPage } from "./Settings";
 import { Projects } from "./Projects";
 import { GithubImport } from "./GithubImport";
 import { pendingOf } from "./projectsModel";
 import { AppShell } from "./shell/AppShell";
 import { QuickSearch } from "./QuickSearch";
-import { ComingSoon, COMING_SOON } from "./PageParts";
+import { OverviewPage } from "./Overview";
 import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
 import { ReviewPage } from "./Review";
 import { EditorWorkspace } from "./EditorWorkspace";
@@ -447,15 +448,27 @@ export function App() {
           />
         );
       case "tasks":
-        return <TasksPage initialDir={tasksDir} registered={server.projects} sessions={list} tasks={server.tasks} schedules={server.schedules} plans={server.plans} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
+        return <TasksPage key={hashFor(route)} initialDir={route.tasks?.project ? (server.projects.find((p) => projectKey(p.dir) === route.tasks!.project)?.dir ?? tasksDir) : tasksDir} initialStatus={route.tasks?.status as StatusFilter | undefined} openNew={route.tasks?.new} registered={server.projects} sessions={list} tasks={server.tasks} schedules={server.schedules} plans={server.plans} connected={connected} send={send} chatsDir={server.chatsDir} onOpenSession={openSession} />;
       case "brain":
         return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
       case "activity":
         return <ActivityPage route={route} server={server} connected={connected} send={send} onNavigate={navigate} />;
-      default: {
-        const c = COMING_SOON[route.page as "overview"];
-        return <ComingSoon page={route.page} icon={c.icon} title={c.title} text={c.text} />;
-      }
+      case "overview":
+        return (
+          <OverviewPage
+            overview={server.overview}
+            connected={connected}
+            projects={server.projects}
+            send={send}
+            onNewSession={() => setPicker("new")}
+            onOpenSession={openSession}
+            onOpenChat={(id) => {
+              setActiveId(id);
+              navigate({ page: "chats" });
+            }}
+            onNavigate={navigate}
+          />
+        );
     }
   })();
 
