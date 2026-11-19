@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import type { Plugin } from "vite";
-import { DEV_TOKEN_PATH } from "@kecode/shared";
+import { DEV_TOKEN_PATH } from "../../packages/shared/src/constants";
 
 // نفس مكان الكتابة في apps/server/src/auth.ts (userDataDir)؛ منفصل لأن الواجهة ما تستورد كود الخادم
 export function defaultTokenFile(): string {

@@ -1,6 +1,8 @@
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
+export * from "./constants.js";
+
 /** ملف واحد داخل طلب تعديل */
 export interface EditFile {
   /** Delete = حذف الملف (Codex)؛ الباقي بصيغة أدوات Claude */
@@ -248,9 +250,6 @@ export const MAX_ATTACHMENTS = 4;
 
 /** حد الرسالة الواحدة على WebSocket: أقصى مرفقات بعد ترميز base64 (×4/3) + هامش للنص والـ JSON */
 export const MAX_MESSAGE_BYTES = Math.ceil((MAX_ATTACHMENTS * MAX_ATTACHMENT_BYTES * 4) / 3) + 1024 * 1024;
-
-/** مسار الواجهة في وضع التطوير اللي يقدّم رمز الاتصال (Vite middleware) */
-export const DEV_TOKEN_PATH = "/__kecode/token";
 
 /** بروتوكول فرعي ثابت يختاره الخادم؛ والرمز نفسه يُرسل كبروتوكول ثاني بهذه البادئة */
 export const WS_PROTOCOL = "kecode.v1";
