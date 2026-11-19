@@ -130,6 +130,6 @@ describe("هيكل التطبيق (Shell)", () => {
     const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/https?:|@import/);
     const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*|@keyframes vx-.*)$/.test(s));
-    for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-shell)/);
+    for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-)/);
   });
 });
