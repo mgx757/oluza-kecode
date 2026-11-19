@@ -213,6 +213,36 @@
   --diff-hunk-bg: color-mix(in srgb, var(--info) 10%, transparent);
 }
 
+/* ── العناصر التفاعلية: حقول، قوائم اختيار، أزرار ثانوية، مبدّلات، شرائح → زجاج خفيف بلا ضبابية.
+   حلقة التركيز كما هي، والأزرار الأساسية صلبة بالأكسنت. الحقول داخل غلاف (بحث، مربع الكتابة) تبقى شفافة. ── */
+:root[data-glass="on"] :is(
+  .input, .textarea, select, textarea:not(.brain-text, .vx-cmd-input),
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [type="hidden"])
+):not(:is(.sk-search, .input-wrap, .sb-search, .composer-box, .vx-cmd-pill, .seg, .xterm, .cm-editor) *),
+:root[data-glass="on"] :is(
+  .btn:not(.primary, .danger-solid, .merge), .seg, .chip-btn, .ov-chip, .attach-chip, .ed-chip, .crumb-project,
+  .q-option, .sk-search, .input-wrap, .tools-toggle, .working, .pill.engine, .session-bar-actions, .usage,
+  .composer-box, .choice, .box, .note, .engine-hint, .pj-stat:not(.warn)
+) {
+  background-color: var(--glass-ctl-bg);
+  border-color: var(--glass-ctl-border);
+}
+:root[data-glass="on"] :is(.btn:not(.primary, .danger-solid, .merge), .chip-btn, .tools-toggle, .q-option):hover:not(:disabled) { background-color: var(--glass-ctl-hover); }
+:root[data-glass="on"] .q-option.on, :root[data-glass="on"] .choice.on { background-color: var(--accent-muted); border-color: var(--accent); }
+:root[data-glass="on"] :is(.seg label.on, .seg .seg-btn.on) { background: var(--glass-c-bg); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+/* .sk-search حدّه ما كان بلون المرشّح؛ يرجع للأكسنت عند التركيز */
+:root[data-glass="on"] .sk-search:focus-within { border-color: var(--accent); }
+
+/* ── القوائم الطويلة: الصفوف ما تتضبّب أبداً، والحاوية تحصر الرسم وتتخطّى ما هو خارج الشاشة ── */
+:root[data-glass="on"] :is(.ov-rows, .act-list, .tasks-table-wrap, .notif-list, .ed-explorer-body > .ed-tree, .ag-list, .rv-file-list, .qs-list, .dir-list, .gh-list, .chat-col) {
+  contain: paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+/* نقاط الخط الزمني تطلع 6px برا القائمة: الحصر يقصّها، فنعطيها مجال داخلها */
+:root[data-glass="on"] .act-list { padding-inline-start: 8px; margin-inline-start: -8px; border-inline-start: 0; background: linear-gradient(var(--border), var(--border)) 6px 0 / 2px 100% no-repeat; }
+:root[data-glass="on"][dir="rtl"] .act-list { background-position: calc(100% - 6px) 0; }
+
 /* ── ممنوع ضبابية فوق ضبابية، ولا حبس للنوافذ:
    1) حاوية B/C فيها نافذة مفتوحة (منبثقة، حوار، إشعار عائم) تفقد ضبابيتها، فما تصير سياق تكديس ولا كتلة احتواء
       للعناصر الثابتة (الحوارات هنا مو portal)، والنافذة تضبّب الصفحة نفسها.
