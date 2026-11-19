@@ -14,17 +14,32 @@ export function themeToggle(theme: Theme): { next: Theme; label: string } {
   return theme === "dark" ? { next: "light", label: "التبديل إلى الفاتح" } : { next: "dark", label: "التبديل إلى الداكن" };
 }
 
-export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean; auth?: ShellProps["claudeAuth"]; connected?: boolean; send?: ShellProps["send"] }) {
+/** زر الشمس/القمر نفسه، يُستخدم في الشريط الجانبي وفي الإعداد الأول (tip = تلميح الشريط الجانبي، وإلا title) */
+export function ThemeToggle(props: { theme: Theme; onTheme: (t: Theme) => void; animate?: boolean; tip?: boolean }) {
   const t = themeToggle(props.theme);
   const icon = (name: VxIconName, on: boolean) => <VxIcon name={name} className={`vx-theme-icon${on ? " on" : ""}`} />;
   return (
+    <div className="vx-theme-buttons">
+      <button
+        type="button"
+        className={`vx-side-button${props.tip ? " vx-tip" : ""} theme-selected vx-theme-toggle`}
+        {...(props.tip ? { "data-tip": t.label } : { title: t.label })}
+        data-anim={props.animate ? "true" : "false"}
+        aria-label={t.label}
+        aria-pressed={props.theme === "dark"}
+        onClick={() => props.onTheme(t.next)}
+      >
+        {icon("sun", props.theme === "light")}
+        {icon("moon", props.theme === "dark")}
+      </button>
+    </div>
+  );
+}
+
+export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean; auth?: ShellProps["claudeAuth"]; connected?: boolean; send?: ShellProps["send"] }) {
+  return (
     <aside className="vx-sidebar" aria-label="تنقّل سريع">
-      <div className="vx-theme-buttons">
-        <button type="button" className="vx-side-button vx-tip theme-selected vx-theme-toggle" data-tip={t.label} data-anim={props.animate ? "true" : "false"} aria-label={t.label} aria-pressed={props.theme === "dark"} onClick={() => props.onTheme(t.next)}>
-          {icon("sun", props.theme === "light")}
-          {icon("moon", props.theme === "dark")}
-        </button>
-      </div>
+      <ThemeToggle theme={props.theme} onTheme={props.onTheme} animate={props.animate} tip />
       <nav className="vx-sidebar-main" aria-label="الكود والنظام">
         {SIDE_ITEMS.map((i) => {
           const cur = props.route.page === i.id;

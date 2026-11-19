@@ -9,6 +9,7 @@ import type { GithubStatus } from "./githubModel";
 import { IconCheck, IconWarn, KecodeIcon } from "./icons";
 import { GIT_DOWNLOAD_URL, GIT_INSTALL, engineCard, initialStep, githubCard, notifPermission, readiness, readinessSummary, type NotifPermission, type ReadinessItem, type ToolCard } from "./onboardingModel";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
+import { ThemeToggle } from "./shell/Sidebar";
 import type { Theme } from "./theme";
 import type { DirListing, EnginesInfo } from "./useServer";
 import "./onboarding.css";
@@ -56,6 +57,7 @@ export function Onboarding(props: OnboardingProps) {
   const ev = ob?.ev ?? null;
   const [step, setStep] = useState<OnboardingStep | null>(() => (ev ? initialStep(ev).step : null));
   const [dir, setDir] = useState<1 | -1>(1);
+  const [themeSwapped, setThemeSwapped] = useState(false);
   const [furthest, setFurthest] = useState<OnboardingStep>(() => (ev ? initialStep(ev).furthest : 1));
   const headRef = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
@@ -139,13 +141,8 @@ export function Onboarding(props: OnboardingProps) {
             })}
           </ol>
         </nav>
-        <div className="seg ob-theme" role="radiogroup" aria-label="المظهر">
-          {(["dark", "light"] as const).map((t) => (
-            <label key={t} className={props.theme === t ? "on" : ""}>
-              <input type="radio" name="ob-theme" checked={props.theme === t} onChange={() => props.onTheme(t)} />
-              {t === "dark" ? "داكن" : "فاتح"}
-            </label>
-          ))}
+        <div className="ob-theme vx-vars">
+          <ThemeToggle theme={props.theme} onTheme={(t) => (setThemeSwapped(true), props.onTheme(t))} animate={themeSwapped} />
         </div>
       </header>
 

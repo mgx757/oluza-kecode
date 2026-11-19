@@ -75,6 +75,11 @@ describe("التوجيه عند أول تشغيل", () => {
     expect(html).toContain('data-page="welcome"');
     expect(html).not.toMatch(/vx-top-nav|vx-sidebar|vx-shell/);
   });
+  it("المظهر: زر الشمس/القمر نفسه اللي في الشريط الجانبي، بدل «داكن / فاتح»", () => {
+    const { html } = render(ev());
+    expect(html).toMatch(/class="vx-side-button theme-selected vx-theme-toggle"[^>]*aria-label="التبديل إلى الفاتح"/);
+    expect(html).not.toMatch(/radiogroup|>داكن<|>فاتح</);
+  });
 });
 
 describe("يكمل من حيث وقف", () => {

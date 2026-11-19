@@ -3,7 +3,7 @@
    الخصائص منطقية: الشريط الجانبي في inline-start (يمين في RTL) والتلميح نحو inline-end. */
 
 /* الداكن (افتراضي التطبيق): مشتق من tokens.css الداكنة، بنفس البنية وتمييز التطبيق */
-.vx-shell {
+.vx-shell, .vx-vars {
   --vx-page: var(--bg-0);
   --vx-surface: var(--bg-1);
   --vx-surface-soft: var(--bg-2);
@@ -34,7 +34,7 @@
   --vx-dir: 1;
 }
 /* الفاتح: قيم المرجع حرفياً */
-:root[data-theme="light"] .vx-shell {
+:root[data-theme="light"] .vx-shell, :root[data-theme="light"] .vx-vars {
   --vx-page: #f8f7f9;
   --vx-surface: #ffffff;
   --vx-surface-soft: #faf9fc;
@@ -64,7 +64,7 @@
 [dir="rtl"] .vx-shell { --vx-dir: -1; }
 
 .vx-shell { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: var(--vx-page); color: var(--vx-ink); }
-.vx-shell svg { flex-shrink: 0; display: block; }
+.vx-shell svg, .vx-vars svg { flex-shrink: 0; display: block; }
 .vx-top-wrap { position: relative; z-index: 30; flex: none; }
 .vx-topbar, .vx-sidebar, .vx-popover { font-family: var(--vx-font); -webkit-font-smoothing: antialiased; }
 :where(.vx-topbar, .vx-sidebar, .vx-popover) :where(button, a) { font: inherit; cursor: pointer; }

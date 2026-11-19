@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PAGES, hashFor } from "../src/nav";
 import { useTheme } from "../src/theme";
 import { AppShell } from "../src/shell/AppShell";
-import { Sidebar, themeToggle } from "../src/shell/Sidebar";
+import { Sidebar, ThemeToggle, themeToggle } from "../src/shell/Sidebar";
 
 type El = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
 /** يمشي على شجرة العناصر (Sidebar بلا hooks فيُستدعى مباشرة) */
@@ -77,7 +77,10 @@ describe("هيكل التطبيق (Shell)", () => {
   it("النقر يبدّل الوضع (فاتح ↔ داكن)", () => {
     const click = (theme: "light" | "dark") => {
       let got: string | undefined;
-      const tree = Sidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
+      const side = Sidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
+      const toggle = findAll(side, (e) => e.type === ThemeToggle);
+      expect(toggle).toHaveLength(1);
+      const tree = ThemeToggle(toggle[0].props as Parameters<typeof ThemeToggle>[0]);
       const btn = findAll(tree, (e) => typeof e.props?.className === "string" && e.props.className.includes("vx-theme-toggle"));
       expect(btn).toHaveLength(1);
       btn[0].props.onClick!();
@@ -131,7 +134,7 @@ describe("هيكل التطبيق (Shell)", () => {
     const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css).not.toMatch(/https?:|@import/);
     const selectors = [...css.matchAll(/(^|})\s*([^@{}][^{}]*)\{/g)].map((m) => m[2].trim()).filter((s) => !/^(from|to|\d+%|@media.*|@keyframes vx-.*)$/.test(s));
-    for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-shell|\[dir="rtl"\] \.vx-)/);
+    for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-(shell|vars)|\[dir="rtl"\] \.vx-)/);
   });
 
   it("الصفحات الإحدى عشرة كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط", () => {
