@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -215,6 +215,7 @@ export function reducer(state: State, action: Action): State {
     case "task-attention":
     case "plan":
     case "projects":
+    case "onboarding":
     case "github-status":
     case "github-repos":
     case "github-clone":
@@ -282,6 +283,8 @@ export function useServer() {
   /** سجل المشاريع (يتحدّث حياً من الخادم) */
   const [projects, setProjects] = useState<ProjectEntry[]>([]);
   const [github, setGithub] = useState<GithubState>(emptyGithub);
+  /** الإعداد الأول: آخر حالة من الخادم ووقت وصولها (الخطأ يخص آخر أمر أُرسل قبله) */
+  const [onboarding, setOnboarding] = useState<{ ev: OnboardingEvent; at: number } | null>(null);
   const [projectsError, setProjectsError] = useState<string | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** آخر مراجعة لكل جلسة (at = وقت الوصول، للتحميل) */
@@ -436,6 +439,7 @@ export function useServer() {
           if (i >= 0) brainWaiters.current.splice(i, 1)[0].fn({ global: event.global, project: event.project });
         }
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
+        if (event.type === "onboarding") return setOnboarding({ ev: event, at: Date.now() });
         if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone") return setGithub((g) => applyGithubEvent(g, event));
         if (event.type === "projects") {
           setProjects(event.projects);
@@ -607,6 +611,7 @@ export function useServer() {
     projects,
     projectsError,
     github,
+    onboarding,
     changes,
     reviews,
     reviewChecks,

@@ -55,7 +55,7 @@ export function QuickSearch(props: { items: SearchItem[]; onPick: (item: SearchI
           {results.map((r, i) => (
             <li key={r.key} id={`${listId}-${i}`} role="option" aria-selected={i === active}>
               <button type="button" tabIndex={-1} className={`qs-item ${i === active ? "is-active" : ""}`} onMouseMove={() => setIndex(i)} onClick={() => props.onPick(r)}>
-                {r.kind === "page" ? <NavIcon name={r.route.page} /> : r.kind === "project" ? <IconFolder size={16} /> : <NavIcon name="chats" />}
+                {r.kind === "page" ? <NavIcon name={r.route.page === "welcome" ? "overview" : r.route.page} /> : r.kind === "project" ? <IconFolder size={16} /> : <NavIcon name="chats" />}
                 <span className="qs-label">{r.label}</span>
                 {r.hint && (
                   <bdi dir={r.kind === "page" ? undefined : "ltr"} className={`qs-hint ${r.kind === "page" ? "" : "mono"}`}>

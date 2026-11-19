@@ -40,6 +40,8 @@ import { useAlerts } from "./useAlerts";
 import { buildNotifications, loadNotifTypes, loadRead, saveNotifTypes, saveRead, withRead, type Notif, type NotifTypes } from "./notificationsModel";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport } from "./useServer";
 import { Welcome } from "./Welcome";
+import { Onboarding } from "./Onboarding";
+import { firstRunRedirect } from "./onboardingModel";
 
 // xterm كبير: يتحمّل أول ما تنفتح لوحة الطرفية
 const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
@@ -77,6 +79,14 @@ export function App() {
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
   /** نافذة الاستهلاك من القائمة الجانبية (للجلسة المفتوحة) */
   const [usageOpen, setUsageOpen] = useState(false);
+  // الإعداد الأول: أول حالة من الخادم تقرر مرة وحدة (ما اكتمل أو KECODE_ONBOARDING=1 → #/welcome)
+  const firstRunDecided = useRef(false);
+  useEffect(() => {
+    const ev = server.onboarding?.ev ?? null;
+    if (!ev || firstRunDecided.current) return;
+    firstRunDecided.current = true;
+    if (firstRunRedirect(ev, route.page, false)) navigate({ page: "welcome" });
+  }, [server.onboarding]); // eslint-disable-line react-hooks/exhaustive-deps
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => navigate({ page: "settings" })), [navigate]);
   const [theme, setTheme] = useTheme();
@@ -450,6 +460,8 @@ export function App() {
             onNavigate={navigate}
           />
         );
+      case "welcome":
+        return null;
       case "agents":
         return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} />;
       case "settings":
@@ -498,6 +510,7 @@ export function App() {
         return (
           <OverviewPage
             overview={server.overview}
+            name={server.onboarding?.ev.profile?.name}
             connected={connected}
             projects={server.projects}
             send={send}
@@ -512,6 +525,28 @@ export function App() {
         );
     }
   })();
+
+  // الإعداد الأول: ملء الشاشة بدون الشريطين
+  if (route.page === "welcome")
+    return (
+      <Onboarding
+        ob={server.onboarding}
+        engines={engines}
+        checking={checking}
+        github={server.github.status}
+        claudeAuth={server.claudeAuth}
+        keyTest={server.keyTest}
+        onClearKeyTest={server.clearKeyTest}
+        connected={connected}
+        send={send}
+        theme={theme}
+        onTheme={setTheme}
+        alerts={alerts}
+        onAlerts={setAlerts}
+        dirListing={dirListing}
+        onDone={() => navigate({ page: "overview" })}
+      />
+    );
 
   return (
     <>

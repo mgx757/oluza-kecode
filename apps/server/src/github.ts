@@ -225,7 +225,7 @@ export function readCloneParent(): string | undefined {
     return undefined;
   }
 }
-function writeCloneParent(parent: string) {
+export function writeCloneParent(parent: string) {
   try {
     mkdirSync(userDataDir(), { recursive: true });
     atomicWriteFileSync(settingsFile(), JSON.stringify({ v: 1, cloneParent: parent }));

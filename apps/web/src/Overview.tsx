@@ -5,7 +5,7 @@ import { IconPlus, NavIcon, type NavIconName } from "./icons";
 import { hashFor, type Route } from "./nav";
 import { PageHead } from "./PageParts";
 import { agoLabel, SOURCE_LABEL } from "./projectsModel";
-import { ATTENTION_VIEW, attentionSlice, attentionTarget, greeting, kpiTiles, onboardingSteps, projectRoute, showOnboarding, sparkline } from "./overviewModel";
+import { ATTENTION_VIEW, attentionSlice, attentionTarget, greetingFor, kpiTiles, onboardingSteps, projectRoute, showOnboarding, sparkline } from "./overviewModel";
 import { engineName } from "./sessionUi";
 
 const STATUS_LABEL: Partial<Record<SessionStatus, { text: string; tone: string }>> = {
@@ -320,6 +320,8 @@ export function OverviewPage(props: {
   onOpenSession: (id: string) => void;
   onOpenChat: (id: string) => void;
   onNavigate: (r: Route) => void;
+  /** الاسم من الملف الشخصي (للتحية) */
+  name?: string;
 }) {
   const { overview: o, connected } = props;
   // DEMO: remove before release
@@ -353,7 +355,7 @@ export function OverviewPage(props: {
   );
   return (
     <div className="page overview" data-page="overview">
-      <PageHead title={greeting()} sub="هذا ملخص شغلك الحين: ما ينتظرك، ومن يشتغل، وآخر ما صار." actions={actions} />
+      <PageHead title={greetingFor(props.name)} sub="هذا ملخص شغلك الحين: ما ينتظرك، ومن يشتغل، وآخر ما صار." actions={actions} />
       {/* DEMO: remove before release */}
       {demo && (
         <div className="ov-demo-banner" role="status">

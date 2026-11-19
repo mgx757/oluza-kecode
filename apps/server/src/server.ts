@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -17,7 +17,8 @@ import { BrainError, brainPreview, buildBrainPrompt, projectKey, readDocs, saveD
 import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
-import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent } from "./github.js";
+import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent, writeCloneParent } from "./github.js";
+import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
@@ -415,6 +416,8 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "command-bar-settings", model: commandBar.getModel() } satisfies ServerEvent));
+    // الإعداد الأول: محلي فقط (الملف الشخصي ما يطلع من الجهاز)
+    ws.send(JSON.stringify(onboardingEvent() satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "projects", projects: projectsSvc.entries() } satisfies ServerEvent));
     projectsSvc.notify();
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
@@ -476,6 +479,16 @@ export async function startServer({
         });
         return;
       }
+      if (cmd.type === "onboarding-get" || cmd.type === "onboarding-save" || cmd.type === "onboarding-complete") {
+        // الاسم والبريد ما يُكتبون في السجل؛ نوع الأمر والسبب فقط
+        handleOnboarding(cmd, reply).catch((err) => {
+          const known = err instanceof OnboardingError;
+          if (known) log.warn("رُفض أمر الإعداد الأول", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
+          else log.error("فشل أمر الإعداد الأول", { err, data: { command: cmd.type } });
+          reply(onboardingEvent(known ? (err as Error).message : "تعذّر حفظ الإعداد في مجلد البيانات."));
+        });
+        return;
+      }
       if (cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key") {
         // المفتاح ما يُكتب في السجل ولا يرجع في أي رد؛ الرفض يرجع للطالب بالسبب
         handleClaudeAuth(cmd, reply).catch((err) => {
@@ -484,7 +497,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -507,6 +520,21 @@ export async function startServer({
     const message = clip(cmd.message, UI_MAX_MESSAGE);
     const stack = typeof cmd.stack === "string" ? clip(cmd.stack, UI_MAX_STACK) : undefined;
     uiLog[level](message, { err: stack ? { name: "UIError", message, stack } : undefined, data: { origin } });
+  }
+
+  /** الإعداد الأول: الحفظ يُبث لكل النوافذ؛ «ابدأ» يُرفض بدون git */
+  async function handleOnboarding(cmd: OnboardingCommand, reply: (e: ServerEvent) => void) {
+    if (cmd.type === "onboarding-get") return reply(onboardingEvent());
+    if (cmd.type === "onboarding-save") {
+      const state = saveOnboarding(cmd);
+      // مجلد المشاريع يصير مجلد النسخ الافتراضي من GitHub لو ما فيه واحد محفوظ
+      if (state.projectsDir && !readCloneParent()) writeCloneParent(state.projectsDir);
+      return broadcast(onboardingEvent());
+    }
+    const problem = await currentGitProblem();
+    if (problem) throw new OnboardingError(`ما نقدر نبدأ بدون git: ${problem}`);
+    completeOnboarding();
+    return broadcast(onboardingEvent());
   }
 
   async function handleClaudeAuth(cmd: Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" }>, reply: (e: ServerEvent) => void) {
@@ -606,7 +634,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);

@@ -9,6 +9,12 @@ export function greeting(date: Date = new Date()): string {
   return h >= 5 && h < 12 ? "صباح الخير" : "مساء الخير";
 }
 
+/** التحية مع الاسم الأول من الملف الشخصي (محلي)، لو موجود */
+export function greetingFor(name: string | undefined, date: Date = new Date()): string {
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? `${greeting(date)}، ${first}` : greeting(date);
+}
+
 /** مرشّح «تنتظرك» في الجلسات المتوازية: ما فيه مرشّح حالة هناك، فنفتح صفحة الجلسات نفسها */
 const WAITING_ROUTE: Route = { page: "workspace", tab: "parallel" };
 

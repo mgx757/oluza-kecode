@@ -5,6 +5,8 @@ import type { ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
 export * from "./overview.js";
 export * from "./skills.js";
+export * from "./onboarding.js";
+import type { OnboardingCommand, OnboardingEvent } from "./onboarding.js";
 import type { SkillDetail, SkillEntry, SkillRoot } from "./skills.js";
 import type { Overview } from "./overview.js";
 export * from "./constants.js";
@@ -451,6 +453,8 @@ export const isOpenTask = (t: { status: string }) => t.status === "new" || t.sta
 
 /** رسائل الخادم → الواجهة */
 export type ServerEvent =
+  /** الإعداد الأول: الحالة والملف الشخصي (محلي فقط) */
+  | OnboardingEvent
   /** سجل المشاريع (يُبث للجميع بعد أي تغيير)؛ error = سبب رفض آخر أمر (للطالب فقط) */
   | { type: "projects"; projects: ProjectEntry[]; error?: string }
   /** رد activity-get: صفحة من سجل النشاط (الأحدث أولاً)؛ next = مؤشر الصفحة الأقدم أو null؛ projects = أسماء المشاريع بمفاتيحها */
@@ -867,7 +871,9 @@ export type ClientCommand =
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** ملفات مساحة العمل (المستكشف والمحرر) */
-  | FsCommand;
+  | FsCommand
+  /** الإعداد الأول (#/welcome) */
+  | OnboardingCommand;
 
 /** أقصى عدد طرفيات مفتوحة لكل جلسة */
 export const MAX_TERMINALS_PER_SESSION = 4;

@@ -2,7 +2,8 @@ import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilte
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
-export type PageId = "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
+/** welcome = الإعداد الأول (#/welcome): ملء الشاشة، خارج القائمة */
+export type PageId = "welcome" | "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
 
 export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = [
   {
@@ -33,8 +34,9 @@ export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = 
   },
 ];
 
+/** صفحات القائمة (الإعداد الأول مو منها) */
 export const PAGES: PageId[] = NAV.flatMap((g) => g.items.map((i) => i.id));
-export const PAGE_LABEL = Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))) as Record<PageId, string>;
+export const PAGE_LABEL = { ...Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))), welcome: "الإعداد الأول" } as Record<PageId, string>;
 export const DEFAULT_PAGE: PageId = "overview";
 
 /** تبويبات مساحة العمل */
@@ -132,6 +134,7 @@ const dec = (s: string | undefined) => {
 export function parseHash(hash: string): Route {
   const [path, query = ""] = hash.replace(/^#\/?/, "").split("?", 2);
   const parts = path.split("/").filter(Boolean);
+  if (parts[0] === "welcome") return { page: "welcome" };
   const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : DEFAULT_PAGE;
   if (page === "workspace") {
     const second = parts[1];

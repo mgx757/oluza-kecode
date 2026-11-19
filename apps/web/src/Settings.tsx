@@ -5,7 +5,7 @@ import { NOTIF_GROUPS, type NotifTypes } from "./notificationsModel";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
-import { KECODE_VERSION } from "./brand";
+import { CREDITS, KECODE_VERSION } from "./brand";
 import { KecodeIcon } from "./icons";
 import { PageHead, serverCheckStatus } from "./PageParts";
 import { checkForUpdate, type UpdateResult } from "./updates";
@@ -236,6 +236,14 @@ export function AboutCard() {
           {update === "checking" ? "جاري البحث…" : "فحص التحديث"}
         </button>
       </div>
+      <p className="about-credits muted small-text">
+        من تطوير {CREDITS.org} · المطوّر {CREDITS.developer}{" "}
+        <bdi dir="ltr" className="mono">
+          {CREDITS.handle}
+        </bdi>
+        <br />
+        الموقع: {CREDITS.website || "قريباً"} · التواصل: {CREDITS.contact || "قريباً"}
+      </p>
       {update && update !== "checking" && (
         <p className="about-update" role="status" aria-live="polite">
           {update.kind === "latest" ? (
