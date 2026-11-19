@@ -97,7 +97,7 @@ function UsePicker(props: { skill: SkillEntry; sessions: SessionInfo[]; projects
   );
 }
 
-function Details(props: {
+export function Details(props: {
   skill: SkillEntry;
   detail: SkillDetail | undefined;
   folder: { id: string; ok: boolean; error?: string } | null;
@@ -137,6 +137,11 @@ function Details(props: {
           <div>{dup}</div>
         </div>
       )}
+      {s.source === "account" && (
+        <div className="banner tone-info" role="note" data-readonly-note>
+          <div>للقراءة فقط — تُعدَّل من claude.ai</div>
+        </div>
+      )}
       {!s.error && (
         <div className="sk-actions">
           <button type="button" className="btn small primary" aria-expanded={picking} onClick={() => setPicking(!picking)}>
@@ -159,6 +164,11 @@ function Details(props: {
         <dd dir="ltr" className="mono" data-invoke>
           {s.invoke}
         </dd>
+        {s.aliases?.length ? (
+          <dd dir="ltr" className="mono ov-muted" data-aliases>
+            {s.aliases.join("  ")}
+          </dd>
+        ) : null}
         <dt>المسار</dt>
         <dd dir="ltr" className="mono">
           {d?.path ?? s.path}

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SKILL_MAX_BYTES, skillInvoke, type SkillDetail, type SkillEngine, type SkillEntry, type SkillRoot, type SkillSource } from "@kecode/shared";
+import { ACCOUNT_NAMESPACE, SKILL_MAX_BYTES, skillInvoke, type SkillDetail, type SkillEngine, type SkillEntry, type SkillRoot, type SkillSource } from "@kecode/shared";
 
 /**
  * اكتشاف المهارات (قراءة فقط). الجذور المعروفة بس:
@@ -308,15 +308,18 @@ export function nestedSkillDirs(projectDir: string): { dir: string; subdir: stri
   return out.sort((a, b) => a.subdir.localeCompare(b.subdir));
 }
 
-/** الأولوية لنفس الاسم غير المسبوق باسم مساحة: المؤسسة ثم الشخصي ثم الحساب ثم المشروع (الإضافات والمجلدات الفرعية لها مساحة اسم فما تتعارض) */
-const RANK: Record<SkillSource, number> = { enterprise: 0, user: 1, account: 2, project: 3, plugin: 4 };
+/** الأولوية للاسم المجرّد: المؤسسة ثم الشخصي ثم المشروع ثم الحساب (الأدنى). الإضافات والمجلدات الفرعية لها مساحة اسم فما تتعارض */
+const RANK: Record<SkillSource, number> = { enterprise: 0, user: 1, project: 2, account: 3, plugin: 4 };
 
-/** الأسماء المكررة داخل نفس المحرّك. المفتاح هو نص الاستدعاء الكامل، فمهارة إضافة (/p:x) أو مجلد فرعي (/apps/web:x) ما تتكرر مع /x */
+/** الصيغة المجرّدة (قبل تعديل الحساب المتغطّي إلى الصيغة ذات المساحة) */
+const shortInvoke = (e: SkillEntry) => (e.source === "account" ? skillInvoke(e.engine, e.name) : e.invoke);
+
+/** الأسماء المكررة داخل نفس المحرّك (بدون حساسية لحالة الأحرف). المفتاح هو نص الاستدعاء الكامل، فمهارة إضافة (/p:x) أو مجلد فرعي (/apps/web:x) ما تتكرر مع /x */
 export function markDuplicates(entries: SkillEntry[]) {
   const groups = new Map<string, SkillEntry[]>();
   for (const e of entries) {
     if (e.error) continue;
-    const k = `${e.engine}\n${e.invoke.toLowerCase()}`;
+    const k = `${e.engine}\n${shortInvoke(e).toLowerCase()}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(e);
   }
   for (const g of groups.values()) {
@@ -324,8 +327,17 @@ export function markDuplicates(entries: SkillEntry[]) {
     const best = g[0].engine === "claude-code" ? Math.min(...g.map((e) => RANK[e.source])) : null;
     const winners = best === null ? [] : g.filter((e) => RANK[e.source] === best);
     const decided = winners.length === 1 && winners.length < g.length;
-    for (const e of g) e.duplicate = { count: g.length, ...(decided ? { first: e === winners[0], winner: winners[0].source } : {}) };
+    for (const e of g) {
+      e.duplicate = { count: g.length, ...(decided ? { first: e === winners[0], winner: winners[0].source } : {}) };
+      // مهارة الحساب اللي غطّاها غيرها: ما تشتغل إلا باسم المساحة
+      if (e.source === "account" && decided && e !== winners[0]) {
+        e.shadowed = true;
+        e.invoke = skillInvoke(e.engine, e.name, ACCOUNT_NAMESPACE);
+      }
+    }
   }
+  // بدون تعارض: الصيغتان تشتغلان
+  for (const e of entries) if (e.source === "account" && !e.error && !e.shadowed) e.aliases = [skillInvoke(e.engine, e.name, ACCOUNT_NAMESPACE)];
 }
 
 /** كل المهارات من الجذور المعروفة */

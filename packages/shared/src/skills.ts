@@ -9,6 +9,8 @@ export const SKILL_MAX_BYTES = 256 * 1024;
 
 export type SkillSource = "enterprise" | "user" | "account" | "project" | "plugin";
 export const SKILL_SOURCE_LABEL: Record<SkillSource, string> = { enterprise: "المؤسسة", user: "شخصي", account: "الحساب", project: "مشروع", plugin: "إضافة" };
+/** مساحة اسم مهارات حساب claude.ai (synced) */
+export const ACCOUNT_NAMESPACE = "anthropic-skills";
 export type SkillEngine = Extract<Engine, "claude-code" | "codex">;
 
 export interface SkillEntry {
@@ -31,8 +33,12 @@ export interface SkillEntry {
   path: string;
   /** كل الملفات في مجلد المهارة، بما فيها SKILL.md */
   fileCount: number;
-  /** نص الاستدعاء اللي يُدرج في الرسالة: /name لـ Claude و$name لـ Codex */
+  /** نص الاستدعاء اللي يُدرج في الرسالة: /name لـ Claude و$name لـ Codex. مهارة الحساب المتغطّاة: /anthropic-skills:name لأنها الصيغة اللي تشتغل فعلاً */
   invoke: string;
+  /** صيغ ثانية تشغّل نفس المهارة (مهارة الحساب بدون تعارض: /anthropic-skills:name بجانب /name) */
+  aliases?: string[];
+  /** مهارة حساب غطّتها مهارة بنفس الاسم (مؤسسة/شخصي/مشروع): ما تشتغل بالاسم المجرّد */
+  shadowed?: boolean;
   /** سبب تعذّر قراءتها (حجم كبير، رابط خارج المجلد…) */
   error?: string;
   /** نفس الاسم موجود في مصادر ثانية لنفس المحرّك */

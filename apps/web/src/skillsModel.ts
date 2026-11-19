@@ -41,7 +41,7 @@ export function duplicateHint(s: SkillEntry): string | null {
   const d = s.duplicate;
   if (!d) return null;
   if (d.first === true) return `مكرر (${d.count}): هذي النسخة اللي يحمّلها Claude أولاً`;
-  if (d.first === false) return `مكرر (${d.count}): تتغطّى بنسخة «${d.winner ? SKILL_SOURCE_LABEL[d.winner] : "أخرى"}» يحمّلها Claude أولاً (المؤسسة ثم الشخصي ثم المشروع)`;
+  if (d.first === false) return `مكرر (${d.count}): تتغطّى بنسخة «${d.winner ? SKILL_SOURCE_LABEL[d.winner] : "أخرى"}» يحمّلها Claude أولاً (المؤسسة ثم الشخصي ثم المشروع ثم الحساب)${s.shadowed ? ` — تُستدعى بـ ${s.invoke}` : ""}`;
   return `مكرر (${d.count}): نفس الاسم في أكثر من مكان`;
 }
 
