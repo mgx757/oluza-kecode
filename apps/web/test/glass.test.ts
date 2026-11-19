@@ -68,7 +68,7 @@ describe("المظهر الزجاجي: الأنماط", () => {
     const body = glass.replace(/\/\*[\s\S]*?\*\//g, "");
     const selectors = [...body.matchAll(/(^|[}{])\s*([^{}@]+?)\s*\{/g)].map((m) => m[2].trim()).filter((s) => !s.startsWith("@") && !/^\(/.test(s));
     expect(selectors.length).toBeGreaterThan(10);
-    for (const sel of selectors) for (const part of sel.split(/,(?![^(]*\))/)) expect(part, part).toMatch(/:root(\.glass-reduced)?\[data-glass="on"\]/);
+    for (const sel of selectors) for (const part of sel.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^:root(\.glass-reduced|\[data-theme="light"\])?\[data-glass="on"\]/);
     expect(main.indexOf('import "./glass.css"')).toBeGreaterThan(main.indexOf('import "./shell/shell-vx.css"'));
   });
 

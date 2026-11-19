@@ -49,6 +49,8 @@
 }
 /* المنبثقات تُرسم فقط وهي مفتوحة، فـ will-change هنا ما يبقى على عنصر خامل */
 :root[data-glass="on"] .notif-pop { will-change: transform, opacity; }
+/* الحوار في الفاتح فوق ستارة داكنة: 72% يطلع رمادي باهت، فنرفع العتامة */
+:root[data-theme="light"][data-glass="on"] .modal { background: color-mix(in srgb, #ffffff 90%, transparent); }
 /* الحوار: رأسه وتذييله من نفس الزجاج بدل شريط صلب */
 :root[data-glass="on"] .modal-foot { background: color-mix(in srgb, var(--bg-0) 35%, transparent); border-top-color: var(--glass-border); }
 :root[data-glass="on"] .modal-head { border-bottom-color: var(--glass-border); }
