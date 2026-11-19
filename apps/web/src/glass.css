@@ -28,3 +28,73 @@
 }
 :root[data-glass="on"] [dir="rtl"] .vx-shell,
 :root[data-glass="on"][dir="rtl"] .vx-shell { --glass-glow-start: 100% 0%; --glass-glow-end: 0% 100%; }
+
+/* ── ضبابية حقيقية: الشريط العلوي، الشريط الجانبي، شريط الأوامر، النوافذ المنبثقة، الحوارات، الإشعارات العائمة، التلميحات ── */
+:root[data-glass="on"] :is(
+  .vx-top-nav, .vx-action-group, .vx-cmd-pill, .vx-cmd-trigger, .vx-theme-buttons,
+  .notif-pop, .vx-popover, .modal, .ov-toast
+),
+:root[data-glass="on"] .vx-tip:is(:hover, :focus-visible)::after {
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+:root[data-glass="on"] :is(.vx-top-nav, .vx-action-group, .vx-cmd-pill, .vx-cmd-trigger, .vx-theme-buttons) {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px var(--glass-border), var(--vx-nav-shadow);
+}
+:root[data-glass="on"] .vx-cmd-pill:focus-within { box-shadow: inset 0 1px 0 var(--glass-highlight), var(--vx-nav-shadow), 0 0 0 2px var(--accent); }
+:root[data-glass="on"] :is(.notif-pop, .vx-popover, .modal) {
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+/* المنبثقات تُرسم فقط وهي مفتوحة، فـ will-change هنا ما يبقى على عنصر خامل */
+:root[data-glass="on"] .notif-pop { will-change: transform, opacity; }
+/* الحوار: رأسه وتذييله من نفس الزجاج بدل شريط صلب */
+:root[data-glass="on"] .modal-foot { background: color-mix(in srgb, var(--bg-0) 35%, transparent); border-top-color: var(--glass-border); }
+:root[data-glass="on"] .modal-head { border-bottom-color: var(--glass-border); }
+/* الإشعار العائم والتلميح: كانا معكوسين (فاتح على داكن)؛ على الزجاج نص الوضع العادي */
+:root[data-glass="on"] .ov-toast { color: var(--text-1); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow); }
+:root[data-glass="on"] .vx-tip::after { background: var(--glass-bg-strong); color: var(--text-1); box-shadow: inset 0 0 0 1px var(--glass-border), var(--glass-shadow); }
+/* ورقة شريط الأوامر في الجوال تغطي أعلى الشاشة */
+:root[data-glass="on"] .vx-cmd[data-sheet="true"] {
+  background: var(--glass-bg-strong);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+}
+:root[data-glass="on"] .vx-cmd[data-sheet="true"] .vx-cmd-pill { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 700px) { :root[data-glass="on"] .vx-sidebar { background: transparent; } }
+
+/* ── ممنوع ضبابية فوق ضبابية: الطبقة الداخلية تأخذ لون الزجاج القوي بلا ضبابية،
+   والأب يفقد ضبابيته وقت ما تنفتح نافذته (المنبثقة داخل .vx-action-group مثلاً) فتشوف الصفحة لا الأب ── */
+:root[data-glass="on"] :is(.modal, .notif-pop, .vx-popover) :is(.notif-pop, .vx-popover) { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-1); }
+:root[data-glass="on"] .vx-theme-buttons .vx-tip::after { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-3); }
+:root[data-glass="on"] .vx-action-group:has(.notif-pop) { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--bg-1); }
+/* حوار مفتوح: الهيكل خلف الستارة فما يحتاج ضبابية (يبقى العدد ≤ 6) */
+:root[data-glass="on"]:has(.modal-backdrop) :is(.vx-top-nav, .vx-action-group, .vx-cmd-pill, .vx-theme-buttons) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* ── زجاج بلا ضبابية: لوحات الصفحات، بلاطات القياسات، البطاقات، لوحات «نظرة عامة» ── */
+:root[data-glass="on"] :is(
+  .card, .empty, .ov-panel, .ov-tile, .sk-card, .sk-detail, .task-details,
+  .rv-pane, .rv-card, .pane-card
+) {
+  background: var(--glass-bg);
+  border-color: var(--glass-border);
+}
+:root[data-glass="on"] :is(.card, .ov-panel, .ov-tile, .sk-card, .sk-detail, .task-details, .rv-pane, .rv-card, .pane-card) {
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+}
+:root[data-glass="on"] .empty { border-color: var(--border-strong); }
+/* .rv-side حاوية شفافة، مو لوحة */
+:root[data-glass="on"] .rv-side { background: transparent; border: 0; box-shadow: none; }
+/* التحديد: --accent-muted فوق الزجاج */
+:root[data-glass="on"] :is(.sk-card.is-selected, .pane-card[aria-current="true"]) {
+  background: linear-gradient(var(--accent-muted), var(--accent-muted)), var(--glass-bg);
+  border-color: var(--accent);
+}
+:root[data-glass="on"] .pane-card:hover:not([aria-current="true"]) { background: var(--glass-bg-strong); }
+:root[data-glass="on"] .ov-tile.tone-warning { background: linear-gradient(var(--warning-bg), var(--warning-bg)), var(--glass-bg); }
+
+/* ── يبقى صلباً: المحرّر، الـ diff، الطرفية واللوحة السفلية، محرّرات Markdown، أجسام الجداول الطويلة، حقول النماذج
+   (كلها بخلفيات صلبة أصلاً؛ هنا فقط اللي كانت شفافة فوق --bg-0 وصارت فوق التوهّج) */
+:root[data-glass="on"] :is(.tasks-table-wrap, .ed-ws) { background: var(--bg-0); }
+:root[data-glass="on"] :is(.act-filters select, .act-filters input, .act-keep input) { background: var(--bg-0); }
