@@ -4,6 +4,8 @@
 import type { ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
 export * from "./overview.js";
+export * from "./skills.js";
+import type { SkillDetail, SkillEntry, SkillRoot } from "./skills.js";
 import type { Overview } from "./overview.js";
 export * from "./constants.js";
 export * from "./commandBar.js";
@@ -630,6 +632,12 @@ export type ServerEvent =
   | { type: "command-bar-settings"; model: string }
   /** نظرة عامة (رد overview-get ثم بث حي للمشتركين) */
   | { type: "overview"; overview: Overview }
+  /** المهارات المكتشفة (رد skills-get) */
+  | { type: "skills"; skills: SkillEntry[]; roots: SkillRoot[]; at: number }
+  /** تفاصيل مهارة (رد skill-get)؛ error لو انحذفت أو رُفضت */
+  | { type: "skill-detail"; id: string; detail?: SkillDetail; error?: string }
+  /** نتيجة skill-open-folder */
+  | { type: "skill-folder"; id: string; ok: boolean; error?: string }
   /** ردود ملفات مساحة العمل (للطالب فقط، بنفس reqId) */
   | FsEvent;
 
@@ -850,6 +858,12 @@ export type ClientCommand =
   | { type: "command-bar-settings-set"; model: string }
   /** نظرة عامة: يرد overview فوراً ويشترك الاتصال بالتحديثات الحية */
   | { type: "overview-get" }
+  /** المهارات (قراءة فقط): refresh = إعادة الفحص بدل الكاش؛ الرد skills */
+  | { type: "skills-get"; refresh?: boolean }
+  /** تفاصيل مهارة بمعرّفها؛ الرد skill-detail */
+  | { type: "skill-get"; id: string }
+  /** يفتح مجلد المهارة في مدير الملفات؛ الرد skill-folder */
+  | { type: "skill-open-folder"; id: string }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** ملفات مساحة العمل (المستكشف والمحرر) */

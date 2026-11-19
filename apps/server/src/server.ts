@@ -32,6 +32,7 @@ import { listRegistry } from "./projectRegistry.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 import { buildOverview } from "./overview.js";
+import { SkillsService } from "./skills.js";
 import { CommandBar, outcomeRecord, type ModelRunner } from "./commandBar.js";
 
 const log = scope("server");
@@ -171,6 +172,8 @@ export async function startServer({
   /** النظرة العامة: المشتركون يستلمون نسخة جديدة بعد أي تغيّر، مؤجّلة 300ms لتجميع الأحداث المتتالية */
   const OVERVIEW_TRIGGERS = new Set<string>(["session", "session-deleted", "tasks", "projects", "schedule", "activity-event", "tool-request", "edit-request", "question-request", "approval-resolved", "turn-done"]);
   const overviewSubs = new Set<WebSocket>();
+  /** المهارات: اكتشاف قراءة فقط مع كاش (المشاريع المسجّلة + مجلدات المستخدم) */
+  const skills = new SkillsService({ projects: () => projectsSvc.entries().filter((p) => p.exists).map((p) => ({ key: p.key, name: p.name, dir: p.dir })) });
   let overviewTimer: NodeJS.Timeout | null = null;
   const scheduleOverview = () => {
     if (overviewTimer || !overviewSubs.size) return;
@@ -434,6 +437,18 @@ export async function startServer({
         return;
       }
       const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+      if (cmd.type === "skills-get" || cmd.type === "skill-get" || cmd.type === "skill-open-folder") {
+        // قراءة فقط: الواجهة ترسل معرّفاً من القائمة، والمسارات كلها من الكاش ومحصورة بجذورها
+        const id = "id" in cmd ? String(cmd.id ?? "") : "";
+        try {
+          if (cmd.type === "skills-get") reply({ type: "skills", ...skills.list(cmd.refresh === true) });
+          else if (cmd.type === "skill-get") reply({ type: "skill-detail", id, detail: skills.detail(id) });
+          else void skills.openFolder(id).then(() => reply({ type: "skill-folder", id, ok: true }), (err) => reply({ type: "skill-folder", id, ok: false, error: (err as Error).message }));
+        } catch (err) {
+          reply(cmd.type === "skill-get" ? { type: "skill-detail", id, error: (err as Error).message } : { type: "skill-folder", id, ok: false, error: (err as Error).message });
+        }
+        return;
+      }
       if (cmd.type === "overview-get") {
         overviewSubs.add(ws);
         reply({ type: "overview", overview: overviewNow() });
@@ -467,7 +482,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -589,7 +604,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
