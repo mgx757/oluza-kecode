@@ -2,17 +2,16 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { WorkspaceInfo } from "@kecode/shared";
 import { abortMerge, completeMerge, conflictedFiles, mergesRoot, planMerge, resolveConflict, resultHashOf, startMerge } from "../src/merge.js";
 import { createWorktree } from "../src/workspace.js";
 import { removeDirs } from "./tmp-helper.js";
 
-vi.setConfig({ testTimeout: 90_000 });
 
 let dataDir: string;
 let repo: string;
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 let n = 0;
 
 beforeEach(() => {

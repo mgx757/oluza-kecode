@@ -42,7 +42,7 @@ describe("تحليل git status", () => {
 describe("قراءة حالة git من مجلدات فعلية", () => {
   let tmp: string;
   beforeEach(() => void (tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-pg-"))));
-  const g = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe" });
+  const g = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe", timeout: 20_000 });
 
   it("مجلد غير git → ليس مستودعاً", async () => {
     expect(await readGitInfo(tmp)).toMatchObject({ isRepo: false });

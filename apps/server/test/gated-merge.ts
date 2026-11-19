@@ -25,7 +25,7 @@ export async function gatedMerge(c: Asker, sessionId: string, target?: string) {
 
 /** hook يبطّئ الـ commit (commit-msg) حتى تظهر حالة «جاري الدمج» وقتاً كافياً للاختبار */
 export function slowCommitHook(repo: string, seconds = 1) {
-  const file = path.join(path.resolve(repo, execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: repo, encoding: "utf8" }).trim()), "hooks", "commit-msg");
+  const file = path.join(path.resolve(repo, execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: repo, encoding: "utf8", timeout: 20_000 }).trim()), "hooks", "commit-msg");
   writeFileSync(file, `#!/bin/sh\nsleep ${seconds}\n`);
   chmodSync(file, 0o755);
 }

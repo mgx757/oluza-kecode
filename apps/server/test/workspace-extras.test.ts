@@ -12,6 +12,7 @@ import { startServer, type ServerHandle } from "../src/server.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
+import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
 // مستودعات ومجلدات بيانات مؤقتة فقط: ما نلمس مجلد Kecode ولا أي pnpm/محرّك حقيقي، والخادم على منفذ عشوائي (0)
 let dataDir: string;
@@ -26,7 +27,7 @@ const SECRET = "SUPER_SECRET_VALUE_9f3a";
 
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 }
 
 /** مستودع مؤقت: .env* متجاهلة، وpackage.json مع pnpm-lock.yaml متتبَّعين */
@@ -173,7 +174,7 @@ describe("ملفات تنسخ للنسخة", () => {
     expect(notice).toMatchObject({ text: expect.stringContaining(".env") });
     expect(JSON.stringify(c.of("history").at(-1)!.events)).not.toContain(SECRET);
     // نسختان (worktree) وخادم: ≈ 3 ثواني لحاله على ويندوز، و5 ثواني الافتراضية ما تكفي مع باقي الاختبارات
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("أنماط glob: **/.env* لكل المجلدات، والملفات المتتبَّعة ما تُنسخ (موجودة أصلاً)", async () => {
     writeProjectConfig(repo, ["**/.env"]);

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { readActivity } from "../src/activity.js";
@@ -11,12 +11,11 @@ import { FakeAdapter } from "./fake-adapter.js";
 import { gatedMerge } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 
-vi.setConfig({ testTimeout: 120_000 });
 
 let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 
 beforeEach(() => {

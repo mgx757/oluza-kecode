@@ -80,7 +80,7 @@ describe("حدث النشاط", () => {
 });
 
 describe("هوية المشروع: أول commit في المستودع", () => {
-  const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
   const mkRepo = () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-repo-"));
     sh(dir, "init", "-q", "-b", "main");

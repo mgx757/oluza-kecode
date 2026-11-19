@@ -13,7 +13,7 @@ import { removeDirs } from "./tmp-helper.js";
 let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
   dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-projws-data-"));
@@ -81,8 +81,9 @@ describe("سجل المشاريع عبر WebSocket", () => {
   it("المصدر من origin، والرابط بدون بيانات دخول وما يتسرّب الخام", async () => {
     sh(repo, "remote", "add", "origin", "https://user:secret@github.com/o/r.git");
     const c = await boot();
-    const r = await c.ask({ type: "project-add", path: repo } as ClientCommand, "projects").catch(() => null);
-    void r;
+    // ننتظر الشرط نفسه بدل «أول بث بعد الأمر»: بث المشاريع يجي أيضاً من تحديثات git الخلفية
+    c.send({ type: "project-add", path: repo });
+    await waitFor(() => !!last(c)?.some((p) => p.dir.toLowerCase() === repo.toLowerCase()), "إضافة");
     c.send({ type: "projects-refresh" });
     await waitFor(() => last(c).some((p) => p.source === "github"), "github");
     const p = last(c).find((x) => x.source === "github")!;
@@ -97,7 +98,10 @@ describe("سجل المشاريع عبر WebSocket", () => {
     c.send({ type: "project-remove", path: repo });
     await waitFor(() => !last(c).some((p) => p.dir.toLowerCase() === repo.toLowerCase()), "إزالة");
     expect(existsSync(path.join(repo, "a.txt"))).toBe(true);
-    const bad = await c.ask({ type: "project-add", path: path.join(repo, "nope") }, "projects");
-    expect(bad.error).toMatch(/غير موجود/);
+    // الرفض يرجع في حدث projects فيه error؛ ممكن يسبقه بث خلفي بدون خطأ، فننتظر الحدث اللي فيه الخطأ
+    const n = c.of("projects").length;
+    c.send({ type: "project-add", path: path.join(repo, "nope") });
+    await waitFor(() => c.of("projects").slice(n).some((e) => e.error), "رفض المجلد غير الموجود");
+    expect(c.of("projects").slice(n).find((e) => e.error)!.error).toMatch(/غير موجود/);
   });
 });

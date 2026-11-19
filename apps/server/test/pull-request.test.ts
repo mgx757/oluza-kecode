@@ -15,7 +15,7 @@ let prevData: string | undefined;
 
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 }
 
 /** مستودع بـ commit واحد، وorigin = مستودع bare محلي (الدفع الحقيقي بدون شبكة) */

@@ -12,7 +12,7 @@ import { FakeAdapter } from "./fake-adapter.js";
 let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
   dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ghws-data-"));

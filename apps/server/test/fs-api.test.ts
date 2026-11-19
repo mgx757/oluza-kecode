@@ -10,7 +10,7 @@ import { removeDir } from "./tmp-helper.js";
 let base: string;
 let root: string;
 let outside: string;
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
   base = mkdtempSync(path.join(os.tmpdir(), "kecode-fs-"));

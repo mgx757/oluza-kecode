@@ -2,21 +2,20 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { REVIEW_REJECT_REASON, WS_PROTOCOL, WS_TOKEN_PREFIX, sharedFiles, summarizeChecks, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
+import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
-// كل اختبار ينشئ نسخاً ولقطات git (بطيئة في ويندوز، وأبطأ مع باقي الاختبارات بالتوازي)
-vi.setConfig({ testTimeout: 90_000 });
 
 let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
   dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-review-data-"));
@@ -239,7 +238,7 @@ describe("المراجعة: الفحوص", () => {
     writeFileSync(path.join(s.cwd, "a.txt"), "again\n");
     const later = await c.review(s.id);
     expect(summarizeChecks(later.checks, later.runs, later.diffHash).rows.map((x) => x.state)).toEqual(["stale", "stale"]);
-  }, 90_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("سجل أدوات الجلسة وأوامرها، وأوامر الاختبار معلّمة", async () => {
     const c = await boot();

@@ -18,6 +18,7 @@ import { createWorktree, discardWorktree, worktreesRoot } from "../src/workspace
 import { FakeAdapter } from "./fake-adapter.js";
 import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
+import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
 let dataDir: string;
@@ -31,7 +32,7 @@ const FAKE_CODEX = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake
 /** git للاختبار نفسه، بدون أي متغيرات GIT_* موروثة */
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 }
 
 /** مستودع مؤقت بملفين وcommit واحد، وإعدادات محلية ثابتة (ما نلمس إعدادات المستخدم العامة) */
@@ -269,7 +270,7 @@ describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
     await waitFor(() => c.session(s.id).workspaceOp === undefined, "انتهاء العملية");
     c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
     await waitFor(() => adapters[0].sent.includes("كمّل"), "وصول الرسالة بعد العملية");
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 });
 
 describe("حذف الجلسة", () => {
@@ -313,7 +314,7 @@ describe("حذف الجلسة", () => {
     // المجلد الأصلي ما تأثر
     expect(status(repo)).toBe("");
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("hello\nworld\n");
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("بدون تعديلات: تنحذف مباشرة بدون تأكيد، ومعها النسخة والفرع", async () => {
     const { h } = await boot();
@@ -384,7 +385,7 @@ describe("حذف الجلسة", () => {
     expect(existsSync(s.workspace.worktreePath!)).toBe(false);
     expect(branches(repo)).toEqual(["main"]);
     expect(readdirSync(path.join(dataDir, "sessions"))).toEqual([]);
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 });
 
 describe("حفظ معلومات النسخة", () => {

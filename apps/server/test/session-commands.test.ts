@@ -13,6 +13,7 @@ import { Session, WORKSPACE_GONE_MESSAGE } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
+import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
 // كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
 let dataDir: string;
@@ -26,7 +27,7 @@ const FAKE_CODEX = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake
 /** git للاختبار نفسه، بدون أي متغيرات GIT_* موروثة */
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 }
 
 /** مستودع مؤقت بملفين وcommit واحد، وإعدادات محلية ثابتة (ما نلمس إعدادات المستخدم العامة) */
@@ -238,7 +239,7 @@ describe("/clear (clear-session)", () => {
     await waitFor(() => c.of("session-deleted").length === 2, "حذف الأخيرة");
     expect(existsSync(old.workspace.worktreePath!)).toBe(false);
     expect(branches(repo)).toEqual(["main"]);
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("دمج أو PR والنسخة مشتركة مع جلسة تعمل (أو عندها أداة معلّقة): مرفوض بذكر الجلسة، ويشتغل بعد ما تتوقف", async () => {
     const { h } = await boot();
@@ -263,7 +264,7 @@ describe("/clear (clear-session)", () => {
     await waitFor(() => c.of("session-deleted").length === 1, "حذف الثانية");
     expect(await g.result()).toMatchObject({ ok: true });
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("/clear أثناء دمج النسخة: الخادم يرفضه، وما تنشأ جلسة على نسخة بتنحذف", async () => {
     const { h } = await boot();
@@ -280,7 +281,7 @@ describe("/clear (clear-session)", () => {
     expect(c.of("error").at(-1)!.message).toContain("/clear");
     expect(c.of("merge-result").at(-1)!.ok).toBe(true);
     expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("/clear أثناء حذف الجلسة: الخادم يرفضه، والنسخة تنحذف بدون جلسة يتيمة عليها", async () => {
     const { h } = await boot();
@@ -293,7 +294,7 @@ describe("/clear (clear-session)", () => {
     expect(c.of("error").at(-1)!.message).toContain("/clear");
     expect(new Set(c.of("session").map((e) => e.session.id)).size).toBe(1);
     expect(existsSync(s.workspace.worktreePath!)).toBe(false);
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("جلسة قديمة بحالة discarded («حذف النسخة» القديم): رسالة صحيحة بدل «حُفظت ودُمجت»", async () => {
     const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "kecode/gone", state: "discarded" as unknown as "active" };

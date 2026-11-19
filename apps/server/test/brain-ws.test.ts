@@ -13,7 +13,7 @@ let dataDir: string;
 let repo: string;
 const servers: ServerHandle[] = [];
 
-const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 const doc = (title: string, content: string): BrainDoc => ({ id: title, title, content, updatedAt: 0 });
 
 beforeEach(() => {

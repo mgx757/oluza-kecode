@@ -11,6 +11,7 @@ import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, terminalEnv, type Pt
 import { FakeAdapter } from "./fake-adapter.js";
 import { gatedMerge } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
+import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
 // كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد Kecode نفسه
 let dataDir: string;
@@ -21,7 +22,8 @@ const servers: ServerHandle[] = [];
 
 function sh(cwd: string, ...args: string[]): string {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
-  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  // مهلة: git عالق يفشل برسالة بدل ما يجمّد عامل الاختبار
+  return execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 }
 
 function makeRepo(): string {
@@ -311,14 +313,19 @@ describe("الطرفية المدمجة", () => {
 
   it("حفظ ودمج: الطرفيات تنقفل قبل الـ commit (ما يعدّل أمر فيها ملفات النسخة وسط الدمج)", async () => {
     const ptys: FakePty[] = [];
-    /** عدد commits النسخة لحظة قتل كل طرفية */
-    const commitsAtKill: number[] = [];
-    let wt = "";
+    /** رأس فرع النسخة لحظة قتل كل طرفية. نقرأ ملف المرجع مباشرة بدل تشغيل git متزامن داخل نداء الخادم:
+     *  execFileSync هنا يوقف حلقة الأحداث كلها (والمهلة معها) لو تأخر git، وهذا كان يعلّق الاختبار دقائق */
+    const headsAtKill: string[] = [];
+    let refFile = "";
     const h = await boot((_f, _a, o) => {
       const p = new FakePty(o);
       const kill = p.kill.bind(p);
       p.kill = () => {
-        commitsAtKill.push(Number(sh(wt, "rev-list", "--count", "HEAD")));
+        let head = "missing";
+        try {
+          head = readFileSync(refFile, "utf8").trim();
+        } catch {}
+        headsAtKill.push(head);
         kill();
       };
       ptys.push(p);
@@ -326,7 +333,9 @@ describe("الطرفية المدمجة", () => {
     });
     const c = await connect(h);
     const s = await startIn(c, repo, "worktree");
-    wt = s.cwd;
+    const startHead = sh(s.cwd, "rev-parse", "HEAD");
+    refFile = path.join(path.resolve(s.cwd, sh(s.cwd, "rev-parse", "--git-common-dir")), sh(s.cwd, "symbolic-ref", "HEAD"));
+    expect(readFileSync(refFile, "utf8").trim()).toBe(startHead);
     writeFileSync(path.join(s.cwd, "a.txt"), "hello\nchanged\n");
     const id = await openTerminal(c, s.id);
     const ask = async <T extends ServerEvent["type"]>(cmd: ClientCommand, t: T) => {
@@ -339,9 +348,9 @@ describe("الطرفية المدمجة", () => {
     expect(await g.result()).toMatchObject({ ok: true });
     expect(c.of("terminal-exit").some((e) => e.terminalId === id)).toBe(true);
     // انقتلت والنسخة لسا على commit البداية (قبل commit الدمج)
-    expect(commitsAtKill).toEqual([1]);
+    expect(headsAtKill).toEqual([startHead]);
     expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toContain("changed");
-  }, 20_000);
+  }, GIT_TEST_TIMEOUT);
 
   it("الجلسة المحذوفة ما تنفتح لها طرفية", async () => {
     const h = await boot(() => {
