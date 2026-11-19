@@ -264,3 +264,47 @@ async function setLocalCredentialHelper(dir: string) {
   await git(["config", "--local", "--replace-all", "credential.helper", value(empty!)], { cwd: dir, timeoutMs: 10_000 });
   await git(["config", "--local", "--add", "credential.helper", value(helper!)], { cwd: dir, timeoutMs: 10_000 });
 }
+
+// ---------------------------------------------------------------- الحداثة
+
+export interface FreshResult {
+  /** كم commit كان الفرع الحالي متأخر عن upstream بعد الجلب */
+  behind: number;
+  /** تقدّم للأحدث (fast-forward) */
+  forwarded: boolean;
+}
+
+/**
+ * git fetch للنسخة المُدارة (بمساعد gh)، ولو forward: تقديم الفرع الحالي للأحدث بـ --ff-only
+ * لو النسخة نظيفة (الجلسات تشتغل في نسخ worktree، فالنسخة المُدارة نفسها ما تتعدّل عادةً).
+ * يرمي GithubError بسبب عربي لو فشل الجلب.
+ */
+export async function refreshManaged(dir: string, opts: { forward: boolean }): Promise<FreshResult> {
+  const fetch = await git([...ghCredentialArgs(), "fetch", "--prune", "--quiet", "origin"], { cwd: dir, allowFail: true, timeoutMs: MANAGED_FETCH_TIMEOUT_MS });
+  if (fetch.code !== 0) throw new GithubError(`تعذّر جلب آخر التغييرات من GitHub: ${scrub(fetch.stderr.trim().split(/\r?\n/).at(-1) ?? "")}`);
+  const count = await git(["rev-list", "--count", "HEAD..@{u}"], { cwd: dir, allowFail: true, timeoutMs: 30_000 });
+  const behind = count.code === 0 ? Number(count.stdout.toString("utf8").trim()) || 0 : 0;
+  if (!opts.forward || !behind) return { behind, forwarded: false };
+  const status = await git(["status", "--porcelain"], { cwd: dir, timeoutMs: 30_000 });
+  if (status.stdout.length) return { behind, forwarded: false };
+  const ff = await git(["merge", "--ff-only", "--quiet", "@{u}"], { cwd: dir, allowFail: true, timeoutMs: 60_000 });
+  return { behind, forwarded: ff.code === 0 };
+}
+
+/** قبل جلسة جديدة في نسخة مُدارة: جلب + تقديم، ونسجّل النشاط. الفشل ما يمنع الجلسة (يرجع سطر تنبيه) */
+export async function freshenForSession(dir: string): Promise<string | undefined> {
+  const m = managedOf(dir);
+  if (!m) return undefined;
+  touchManaged(dir);
+  try {
+    const r = await refreshManaged(m.rec.dir, { forward: true });
+    appendActivity({ type: "managed-fetch", project: m.key, repo: m.rec.repo, result: "updated", behind: r.behind, forwarded: r.forwarded });
+    if (r.behind && !r.forwarded) return `النسخة المُدارة متأخرة عن GitHub بـ ${r.behind} commit وما تقدّمت (فيها تغييرات محلية)؛ الجلسة تبدأ من آخر نسخة محلية.`;
+    return undefined;
+  } catch (err) {
+    const reason = (err as Error).message;
+    appendActivity({ type: "managed-fetch", project: m.key, repo: m.rec.repo, result: "failed", reason });
+    log.warn("تعذّر جلب النسخة المُدارة قبل الجلسة", { data: { reason } });
+    return `${reason} الجلسة تبدأ من آخر نسخة محلية.`;
+  }
+}

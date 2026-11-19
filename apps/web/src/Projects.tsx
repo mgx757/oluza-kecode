@@ -34,9 +34,17 @@ function GitLine({ p, now }: { p: ProjectEntry; now: number }) {
         </span>
       )}
       {git.lastCommitAt && <span className="muted pj-when">آخر commit {agoLabel(git.lastCommitAt, now)}</span>}
+      {behindGithub(p) > 0 && (
+        <span className="badge tone-warning" title="آخر جلب من GitHub (تحديث أو جلسة جديدة)">
+          متأخر عن GitHub بـ {num(behindGithub(p))} commits
+        </span>
+      )}
     </div>
   );
 }
+
+/** كم commit الفرع الحالي متأخر عن GitHub (من آخر fetch)؛ 0 لغير GitHub */
+const behindGithub = (p: ProjectEntry) => (p.source === "github" && p.git?.hasUpstream ? (p.git.behind ?? 0) : 0);
 
 function ProjectCard(props: {
   p: ProjectEntry;

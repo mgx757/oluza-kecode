@@ -23,7 +23,7 @@ import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
-import { ManagedCloner } from "./managedRepos.js";
+import { ManagedCloner, freshenForSession, isManagedDir } from "./managedRepos.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -1210,6 +1210,8 @@ export async function startServer({
       const isolation = cmd.isolation ?? (folder.git ? "worktree" : "direct");
       if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
       if (cmd.approvalMode === "protected" && isolation !== "worktree") throw new Error("وضع «محمي» لجلسات النسخة المستقلة (worktree) فقط.");
+      // النسخة المُدارة ما تتعدّل مباشرة: الجلسات في نسخ worktree منها وتنتهي بـ PR
+      if (isolation !== "worktree" && isManagedDir(dir)) throw new Error("مشروع GitHub عن بعد يشتغل بنسخة مستقلة (worktree) فقط، والتغييرات ترجع بـ PR.");
       const id = randomUUID();
       let cwd = dir;
       let workspace: WorkspaceInfo;
@@ -1221,10 +1223,12 @@ export async function startServer({
           const loc = await locateRepo(dir);
           if (loc && !readProjectConfig(loc.top)) writeProjectConfig(loc.top, cmd.copyFiles);
         }
+        // نسخة مُدارة: git fetch قبل كل جلسة جديدة وتقديم للأحدث، عشان الجلسة تبدأ من آخر GitHub
+        const fresh = await freshenForSession(dir);
         const created = await createWorktree(dir, id.slice(0, 8));
         cwd = created.cwd;
         workspace = created.workspace;
-        notice = describeCopy(created.copy) ?? undefined;
+        notice = [fresh, describeCopy(created.copy)].filter(Boolean).join(" ") || undefined;
         log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
       } else {
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
