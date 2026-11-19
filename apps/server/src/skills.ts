@@ -7,7 +7,8 @@ import { SKILL_MAX_BYTES, skillInvoke, type SkillDetail, type SkillEngine, type 
 
 /**
  * اكتشاف المهارات (قراءة فقط). الجذور المعروفة بس:
- *   Claude Code: ~/.claude/skills (شخصي)، <مشروع>/.claude/skills (لكل مشروع مسجّل)، ~/.claude/plugins/…/skills (إضافات)
+ *   Claude: ~/.claude/skills (شخصي)، ~/.claude/skills/synced (مهارات حساب claude.ai)، <مشروع>/.claude/skills وكل <مشروع>/…/.claude/skills (حتى عمق 4)،
+ *   ~/.claude/plugins/…/skills (إضافات، باسم /<إضافة>:<مهارة>)، ومجلد الإعدادات المُدارة (مؤسسة، أعلى أولوية)
  *   Codex: ~/.codex/skills
  * كل مسار يُحلّ (realpath) ويُحصر داخل جذره؛ رابط رمزي يخرج من الجذر ما يُقرأ.
  */
@@ -18,6 +19,11 @@ const MAX_FILES = 300;
 const MAX_FILE_DEPTH = 4;
 const PLUGIN_WALK_DEPTH = 8;
 const PLUGIN_WALK_BUDGET = 20_000;
+const NESTED_MAX_DEPTH = 4;
+const NESTED_BUDGET = 5_000;
+const NESTED_SKIP = new Set(["node_modules", ".git", "dist"]);
+/** مجلد مهارات الحساب داخل المجلد الشخصي: ما يُعامل مهارة بحد ذاته */
+export const SYNCED_DIR = "synced";
 
 // ---------------------------------------------------------------- frontmatter
 
@@ -140,7 +146,19 @@ export interface SkillProject {
 export interface DiscoverInput {
   home: string;
   projects: SkillProject[];
+  /** مجلد الإعدادات المُدارة (مؤسسة)؛ null = ما فيه. الافتراضي حسب النظام */
+  managedDir?: string | null;
 }
+
+/** مجلد Claude Code المُدار حسب النظام (الإعدادات والمهارات اللي تفرضها المؤسسة) */
+export function defaultManagedDir(): string {
+  if (process.platform === "win32") return path.join(process.env.ProgramFiles ?? "C:\\Program Files", "ClaudeCode");
+  if (process.platform === "darwin") return "/Library/Application Support/ClaudeCode";
+  return "/etc/claude-code";
+}
+
+/** أماكن مهارات المؤسسة داخل المجلد المُدار */
+const managedSkillRoots = (dir: string) => [path.join(dir, ".claude", "skills"), path.join(dir, "skills")];
 
 interface Internal {
   entry: SkillEntry;
@@ -153,22 +171,26 @@ interface Internal {
 export function skillRoots(input: DiscoverInput): SkillRoot[] {
   const r = (label: string, p: string): SkillRoot => ({ label, path: p, exists: existsSync(p) });
   return [
+    ...(input.managedDir === null ? [] : [r("Claude — المؤسسة", managedSkillRoots(input.managedDir ?? defaultManagedDir())[0])]),
     r("Claude — شخصي", path.join(input.home, ".claude", "skills")),
+    r("Claude — الحساب (synced)", path.join(input.home, ".claude", "skills", SYNCED_DIR)),
     r("Claude — إضافات", path.join(input.home, ".claude", "plugins")),
     r("Codex", path.join(input.home, ".codex", "skills")),
-    ...input.projects.map((p) => r(`مشروع ${p.name}`, path.join(p.dir, ".claude", "skills"))),
+    ...input.projects.map((p) => r(`مشروع ${p.name} (والمجلدات الفرعية)`, path.join(p.dir, ".claude", "skills"))),
   ];
 }
 
-/** مهارات الجذر: كل مجلد فرعي فيه SKILL.md */
-function scanRoot(rootPath: string, base: Pick<SkillEntry, "source" | "engine" | "project" | "plugin">, confineTo: string | null = null): Internal[] {
+type Base = Pick<SkillEntry, "source" | "engine" | "project" | "plugin" | "subdir">;
+
+/** مهارات الجذر: كل مجلد فرعي فيه SKILL.md (skip = أسماء مجلدات ما تُعامل مهارات) */
+function scanRoot(rootPath: string, base: Base, confineTo: string | null = null, skip: ReadonlySet<string> = new Set()): Internal[] {
   const root = real(rootPath);
   if (!root) return [];
   const confine = confineTo ?? root;
   let names: string[];
   try {
     names = readdirSync(root, { withFileTypes: true })
-      .filter((e) => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith("."))
+      .filter((e) => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith(".") && !skip.has(e.name))
       .map((e) => e.name)
       .sort();
   } catch {
@@ -183,7 +205,7 @@ function scanRoot(rootPath: string, base: Pick<SkillEntry, "source" | "engine" |
   return out;
 }
 
-function readOne(lexical: string, dirName: string, root: string, confine: string, base: Pick<SkillEntry, "source" | "engine" | "project" | "plugin">): Internal {
+function readOne(lexical: string, dirName: string, root: string, confine: string, base: Base): Internal {
   const dir = real(lexical) ?? lexical;
   const mk = (over: Partial<SkillEntry>): SkillEntry => ({
     id: createHash("sha1").update(dir.toLowerCase()).digest("hex").slice(0, 12),
@@ -192,7 +214,7 @@ function readOne(lexical: string, dirName: string, root: string, confine: string
     description: "",
     path: dir,
     fileCount: 0,
-    invoke: skillInvoke(base.engine, dirName, base.plugin),
+    invoke: skillInvoke(base.engine, dirName, base.plugin ?? base.subdir),
     ...base,
     ...over,
   });
@@ -219,7 +241,8 @@ function readOne(lexical: string, dirName: string, root: string, confine: string
   const { data, body } = parseFrontmatter(text);
   const name = fm(data, "name")?.trim() || dirName;
   const description = (fm(data, "description") ?? firstParagraph(body)).replace(/\s+/g, " ").trim().slice(0, MAX_DESC);
-  return { entry: mk({ name, description, fileCount, invoke: skillInvoke(base.engine, name, base.plugin) }), dir, root: confine };
+  const manualOnly = /^true$/i.test(fm(data, "disable-model-invocation")?.trim() ?? "");
+  return { entry: mk({ name, description, fileCount, invoke: skillInvoke(base.engine, name, base.plugin ?? base.subdir), ...(manualOnly ? { manualOnly: true } : {}) }), dir, root: confine };
 }
 
 /** مجلدات `skills` داخل ~/.claude/plugins بعمق وميزانية محدودين (بدون node_modules) */
@@ -260,14 +283,40 @@ function pluginName(skillsDir: string, pluginsRoot: string): string {
   return path.basename(path.dirname(skillsDir));
 }
 
-const RANK: Record<SkillSource, number> = { user: 0, project: 1, plugin: 2 };
+/** مجلدات .claude/skills المتداخلة داخل المشروع (بدون الجذر): subdir = المجلد اللي فيه .claude نسبةً لجذر المشروع */
+export function nestedSkillDirs(projectDir: string): { dir: string; subdir: string }[] {
+  const out: { dir: string; subdir: string }[] = [];
+  let budget = NESTED_BUDGET;
+  const walk = (d: string, rel: string[]) => {
+    if (budget-- <= 0) return;
+    let entries;
+    try {
+      entries = readdirSync(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      // الروابط الرمزية ما نمشي فيها (isDirectory تكون false لها)
+      if (!e.isDirectory() || NESTED_SKIP.has(e.name)) continue;
+      if (e.name === ".claude") {
+        const sk = path.join(d, ".claude", "skills");
+        if (rel.length > 0 && existsSync(sk)) out.push({ dir: sk, subdir: rel.join("/") });
+      } else if (!e.name.startsWith(".") && rel.length < NESTED_MAX_DEPTH) walk(path.join(d, e.name), [...rel, e.name]);
+    }
+  };
+  walk(projectDir, []);
+  return out.sort((a, b) => a.subdir.localeCompare(b.subdir));
+}
 
-/** الأسماء المكررة داخل نفس المحرّك. Claude Code: الشخصي يغطّي المشروع والمشروع يغطّي الإضافة */
+/** الأولوية لنفس الاسم غير المسبوق باسم مساحة: المؤسسة ثم الشخصي ثم الحساب ثم المشروع (الإضافات والمجلدات الفرعية لها مساحة اسم فما تتعارض) */
+const RANK: Record<SkillSource, number> = { enterprise: 0, user: 1, account: 2, project: 3, plugin: 4 };
+
+/** الأسماء المكررة داخل نفس المحرّك. المفتاح هو نص الاستدعاء الكامل، فمهارة إضافة (/p:x) أو مجلد فرعي (/apps/web:x) ما تتكرر مع /x */
 export function markDuplicates(entries: SkillEntry[]) {
   const groups = new Map<string, SkillEntry[]>();
   for (const e of entries) {
     if (e.error) continue;
-    const k = `${e.engine}\n${e.name.toLowerCase()}`;
+    const k = `${e.engine}\n${e.invoke.toLowerCase()}`;
     (groups.get(k) ?? groups.set(k, []).get(k)!).push(e);
   }
   for (const g of groups.values()) {
@@ -275,15 +324,26 @@ export function markDuplicates(entries: SkillEntry[]) {
     const best = g[0].engine === "claude-code" ? Math.min(...g.map((e) => RANK[e.source])) : null;
     const winners = best === null ? [] : g.filter((e) => RANK[e.source] === best);
     const decided = winners.length === 1 && winners.length < g.length;
-    for (const e of g) e.duplicate = { count: g.length, ...(decided ? { first: e === winners[0] } : {}) };
+    for (const e of g) e.duplicate = { count: g.length, ...(decided ? { first: e === winners[0], winner: winners[0].source } : {}) };
   }
 }
 
 /** كل المهارات من الجذور المعروفة */
 export function discoverSkills(input: DiscoverInput): Internal[] {
   const all: Internal[] = [];
-  all.push(...scanRoot(path.join(input.home, ".claude", "skills"), { source: "user", engine: "claude-code" }));
-  for (const p of input.projects) all.push(...scanRoot(path.join(p.dir, ".claude", "skills"), { source: "project", engine: "claude-code", project: { key: p.key, name: p.name } }));
+  // المؤسسة (أعلى أولوية): مجلد الإعدادات المُدارة لو موجود
+  if (input.managedDir !== null) for (const r of managedSkillRoots(input.managedDir ?? defaultManagedDir())) all.push(...scanRoot(r, { source: "enterprise", engine: "claude-code" }));
+  const userRoot = path.join(input.home, ".claude", "skills");
+  all.push(...scanRoot(userRoot, { source: "user", engine: "claude-code" }, null, new Set([SYNCED_DIR])));
+  // synced = مهارات حساب claude.ai: مصدر «الحساب»، ويبقى محصوراً بجذر المهارات الشخصي
+  const userReal = real(userRoot);
+  if (userReal) all.push(...scanRoot(path.join(userRoot, SYNCED_DIR), { source: "account", engine: "claude-code" }, userReal));
+  for (const p of input.projects) {
+    const project = { key: p.key, name: p.name };
+    all.push(...scanRoot(path.join(p.dir, ".claude", "skills"), { source: "project", engine: "claude-code", project }));
+    // المتداخلة تُحمَّل مع الجذر، وتُستدعى بمساحة اسم المجلد الفرعي
+    for (const n of nestedSkillDirs(p.dir)) all.push(...scanRoot(n.dir, { source: "project", engine: "claude-code", project, subdir: n.subdir }));
+  }
   const pluginsRoot = real(path.join(input.home, ".claude", "plugins"));
   if (pluginsRoot) {
     const seen = new Set<string>();
@@ -309,6 +369,8 @@ export function discoverSkills(input: DiscoverInput): Internal[] {
 export interface SkillsDeps {
   home?: () => string;
   projects: () => SkillProject[];
+  /** مجلد الإعدادات المُدارة (يُحقن في الاختبار)؛ null = ما فيه */
+  managedDir?: () => string | null;
   /** يفتح مجلداً في مدير الملفات (يُحقن في الاختبار) */
   open?: (dir: string) => Promise<void>;
 }
@@ -325,7 +387,7 @@ export class SkillsService {
   /** القائمة من الكاش؛ refresh = فحص جديد */
   list(refresh = false): { skills: SkillEntry[]; roots: SkillRoot[]; at: number } {
     if (!this.cache || refresh) {
-      const input = { home: this.home(), projects: this.deps.projects() };
+      const input = { home: this.home(), projects: this.deps.projects(), ...(this.deps.managedDir ? { managedDir: this.deps.managedDir() } : {}) };
       const found = discoverSkills(input);
       this.cache = new Map(found.map((i) => [i.entry.id, i]));
       this.roots = skillRoots(input);

@@ -30,7 +30,7 @@ const skill = (root: string, dir: string, content: string, extra: Record<string,
 };
 const md = (name: string, description: string, body = "# عنوان\n\nنص") => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 const userRoot = () => path.join(home, ".claude", "skills");
-const input = () => ({ home, projects: [{ key: "pk", name: "proj", dir: proj }] });
+const input = () => ({ home, managedDir: null, projects: [{ key: "pk", name: "proj", dir: proj }] });
 
 describe("frontmatter", () => {
   it("حقول بسيطة ومقتبسة، والحقول الثانية تبقى خام وبترتيبها", () => {
@@ -68,9 +68,11 @@ describe("جذور الاكتشاف", () => {
   it("لا شي: قائمة فاضية والجذور تُعرض كغير موجودة", () => {
     expect(discoverSkills(input())).toEqual([]);
     const roots = skillRoots(input());
-    expect(roots.map((r) => r.exists)).toEqual([false, false, false, false]);
+    expect(roots.map((r) => r.exists)).toEqual([false, false, false, false, false]);
     expect(roots[0].path).toBe(userRoot());
-    expect(roots[3].path).toBe(path.join(proj, ".claude", "skills"));
+    expect(roots[1].path).toBe(path.join(userRoot(), "synced"));
+    expect(roots[3].path).toBe(path.join(home, ".codex", "skills"));
+    expect(roots[4].path).toBe(path.join(proj, ".claude", "skills"));
   });
   it("مجلد بدون SKILL.md والمجلدات المخفية يُتجاهلون؛ الوصف الاحتياطي من أول فقرة", () => {
     mkdirSync(path.join(userRoot(), "empty"), { recursive: true });
@@ -82,7 +84,7 @@ describe("جذور الاكتشاف", () => {
   });
   it("الملفات الأخرى تُعدّ (الأسماء والأحجام بس)", () => {
     skill(userRoot(), "pdf", md("pdf", "d"), { "scripts/run.py": "print(1)", "ref.md": "abc" });
-    const svc = new SkillsService({ home: () => home, projects: () => [] });
+    const svc = new SkillsService({ home: () => home, managedDir: () => null, projects: () => [] });
     const e = svc.list().skills[0];
     expect(e.fileCount).toBe(3);
     const d = svc.detail(e.id);
@@ -104,7 +106,7 @@ describe("الحصر في الجذور", () => {
     const outside = skill(path.join(tmp, "outside"), "evil", md("evil", "سرّي"));
     mkdirSync(userRoot(), { recursive: true });
     symlinkSync(outside, path.join(userRoot(), "evil"), "junction");
-    const svc = new SkillsService({ home: () => home, projects: () => [] });
+    const svc = new SkillsService({ home: () => home, managedDir: () => null, projects: () => [] });
     const e = svc.list().skills[0];
     expect(e.error).toMatch(/خارج/);
     expect(e.description).toBe("");
@@ -114,14 +116,14 @@ describe("الحصر في الجذور", () => {
   });
   it("الواجهة ترسل معرّفاً فقط: معرّف غريب (مسار مثلاً) يُرفض", () => {
     skill(userRoot(), "ok", md("ok", "d"));
-    const svc = new SkillsService({ home: () => home, projects: () => [] });
+    const svc = new SkillsService({ home: () => home, managedDir: () => null, projects: () => [] });
     svc.list();
     for (const id of ["../../etc/passwd", path.join(userRoot(), "ok"), "", "zzz"]) expect(() => svc.detail(id)).toThrow(/غير موجودة/);
   });
   it("فتح المجلد: معرّف معروف فقط، ويمرّر المسار الحقيقي للمهارة", async () => {
     const d = skill(userRoot(), "ok", md("ok", "d"));
     const opened: string[] = [];
-    const svc = new SkillsService({ home: () => home, projects: () => [], open: async (x) => void opened.push(x) });
+    const svc = new SkillsService({ home: () => home, managedDir: () => null, projects: () => [], open: async (x) => void opened.push(x) });
     const id = svc.list().skills[0].id;
     await svc.openFolder(id);
     expect(path.resolve(opened[0]).toLowerCase()).toBe(path.resolve(d).toLowerCase());
@@ -134,7 +136,7 @@ describe("حد الحجم", () => {
   it("SKILL.md فوق 256KB: يظهر بخطأ وبدون محتوى، والتفاصيل ترفضه", () => {
     skill(userRoot(), "big", md("big", "كبير", "x".repeat(SKILL_MAX_BYTES + 10)));
     skill(userRoot(), "fine", md("fine", "عادي"));
-    const svc = new SkillsService({ home: () => home, projects: () => [] });
+    const svc = new SkillsService({ home: () => home, managedDir: () => null, projects: () => [] });
     const { skills } = svc.list();
     const big = skills.find((e) => e.dirName === "big")!;
     expect(big.error).toMatch(/256KB/);
@@ -150,14 +152,14 @@ describe("حد الحجم", () => {
 });
 
 describe("الأسماء المكررة", () => {
-  it("Claude Code: الشخصي يغطّي المشروع والإضافة، ويُعلَّم من يُحمَّل أولاً", () => {
+  it("الشخصي يغطّي المشروع، ويُعلَّم من يُحمَّل أولاً", () => {
     skill(userRoot(), "deploy", md("deploy", "شخصي"));
     skill(path.join(proj, ".claude", "skills"), "deploy", md("deploy", "مشروع"));
     const e = discoverSkills(input()).map((i) => i.entry);
     const user = e.find((x) => x.source === "user")!;
     const project = e.find((x) => x.source === "project")!;
-    expect(user.duplicate).toEqual({ count: 2, first: true });
-    expect(project.duplicate).toEqual({ count: 2, first: false });
+    expect(user.duplicate).toEqual({ count: 2, first: true, winner: "user" });
+    expect(project.duplicate).toEqual({ count: 2, first: false, winner: "user" });
   });
   it("مشروعان بنفس الاسم: مكرران بدون ترتيب؛ ونفس الاسم بين المحرّكين مو تكرار", () => {
     skill(path.join(proj, ".claude", "skills"), "a", md("same", "1"));

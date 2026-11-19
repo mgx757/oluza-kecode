@@ -6,7 +6,7 @@ import { Markdown } from "./markdown";
 import { PageHead } from "./PageParts";
 import { engineName } from "./sessionUi";
 import { agoLabel } from "./projectsModel";
-import { compatibleSessions, duplicateHint, EMPTY_SKILL_FILTER, filterSkills, SKILL_SOURCE_FILTERS, skillProjects, SOURCE_TEXT, type SkillFilter } from "./skillsModel";
+import { compatibleSessions, duplicateHint, EMPTY_SKILL_FILTER, filterSkills, SKILL_SOURCE_FILTERS, skillProjects, SOURCE_TEXT, SOURCE_TONE, type SkillFilter } from "./skillsModel";
 
 export interface SkillsState {
   skills: SkillEntry[];
@@ -36,7 +36,12 @@ function SkillCard(props: { s: SkillEntry; selected: boolean; onSelect: () => vo
         {s.error ? s.error : s.description || "بدون وصف"}
       </span>
       <span className="sk-meta">
-        <span className={`badge ${s.source === "user" ? "tone-accent" : s.source === "project" ? "tone-success" : "tone-neutral"}`}>{SOURCE_TEXT(s)}</span>
+        <span className={`badge tone-${SOURCE_TONE[s.source]}`}>{SOURCE_TEXT(s)}</span>
+        {s.manualOnly && (
+          <span className="badge tone-neutral" title="disable-model-invocation: ما يستدعيها النموذج بنفسه، تستدعيها أنت يدوياً">
+            يدوي فقط
+          </span>
+        )}
         {s.project && <span className="ov-chip">{s.project.name}</span>}
         {dup && (
           <span className="badge tone-warning" title={dup}>
@@ -120,7 +125,8 @@ function Details(props: {
         <div>
           <h2 dir="ltr">{s.name}</h2>
           <div className="sk-meta">
-            <span className="badge tone-accent">{SOURCE_TEXT(s)}</span>
+            <span className={`badge tone-${SOURCE_TONE[s.source]}`}>{SOURCE_TEXT(s)}</span>
+            {s.manualOnly && <span className="badge tone-neutral">يدوي فقط</span>}
             {s.project && <span className="ov-chip">{s.project.name}</span>}
             <span className="sk-files">{engineName(s.engine)}</span>
           </div>
@@ -149,6 +155,10 @@ function Details(props: {
       {picking && <UsePicker skill={s} sessions={props.sessions} projects={props.projects} titleOf={props.titleOf} dirOfSession={props.dirOfSession} onUse={props.onUse} />}
 
       <dl className="sk-path">
+        <dt>الاستدعاء</dt>
+        <dd dir="ltr" className="mono" data-invoke>
+          {s.invoke}
+        </dd>
         <dt>المسار</dt>
         <dd dir="ltr" className="mono">
           {d?.path ?? s.path}

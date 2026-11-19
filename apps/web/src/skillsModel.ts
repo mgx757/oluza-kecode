@@ -13,7 +13,7 @@ export const EMPTY_SKILL_FILTER: SkillFilter = { q: "", source: "all", engine: "
 
 export const SKILL_SOURCE_FILTERS: { id: SkillSource | "all"; label: string }[] = [
   { id: "all", label: "كل المصادر" },
-  ...(["user", "project", "plugin"] as const).map((id) => ({ id, label: SKILL_SOURCE_LABEL[id] })),
+  ...(["enterprise", "user", "account", "project", "plugin"] as const).map((id) => ({ id, label: SKILL_SOURCE_LABEL[id] })),
 ];
 
 const norm = (s: string) => s.toLowerCase();
@@ -40,12 +40,15 @@ export function skillProjects(skills: SkillEntry[]): { key: string; name: string
 export function duplicateHint(s: SkillEntry): string | null {
   const d = s.duplicate;
   if (!d) return null;
-  if (d.first === true) return `مكرر (${d.count}): هذي اللي يحمّلها Claude أولاً`;
-  if (d.first === false) return `مكرر (${d.count}): تتغطّى بمهارة بنفس الاسم يحمّلها Claude أولاً`;
+  if (d.first === true) return `مكرر (${d.count}): هذي النسخة اللي يحمّلها Claude أولاً`;
+  if (d.first === false) return `مكرر (${d.count}): تتغطّى بنسخة «${d.winner ? SKILL_SOURCE_LABEL[d.winner] : "أخرى"}» يحمّلها Claude أولاً (المؤسسة ثم الشخصي ثم المشروع)`;
   return `مكرر (${d.count}): نفس الاسم في أكثر من مكان`;
 }
 
-export const SOURCE_TEXT = (s: SkillEntry) => (s.source === "plugin" && s.plugin ? `${SKILL_SOURCE_LABEL.plugin}: ${s.plugin}` : SKILL_SOURCE_LABEL[s.source]);
+export const SOURCE_TEXT = (s: SkillEntry) => (s.source === "plugin" && s.plugin ? `${SKILL_SOURCE_LABEL.plugin}: ${s.plugin}` : s.source === "project" && s.subdir ? `${SKILL_SOURCE_LABEL.project} · ${s.subdir}` : SKILL_SOURCE_LABEL[s.source]);
+
+/** لون شارة المصدر */
+export const SOURCE_TONE: Record<SkillSource, "accent" | "success" | "warning" | "neutral" | "info"> = { enterprise: "warning", user: "accent", account: "info", project: "success", plugin: "neutral" };
 
 /** الجلسات اللي تقبل المهارة: نفس المحرّك، ومهارة المشروع لجلسات مشروعها فقط */
 export function compatibleSessions(skill: SkillEntry, sessions: SessionInfo[], dirOfSession: (s: SessionInfo) => string): SessionInfo[] {

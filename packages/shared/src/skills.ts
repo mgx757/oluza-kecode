@@ -7,8 +7,8 @@ import type { Engine } from "./index.js";
 /** أقصى حجم لملف SKILL.md */
 export const SKILL_MAX_BYTES = 256 * 1024;
 
-export type SkillSource = "user" | "project" | "plugin";
-export const SKILL_SOURCE_LABEL: Record<SkillSource, string> = { user: "شخصي", project: "مشروع", plugin: "إضافة" };
+export type SkillSource = "enterprise" | "user" | "account" | "project" | "plugin";
+export const SKILL_SOURCE_LABEL: Record<SkillSource, string> = { enterprise: "المؤسسة", user: "شخصي", account: "الحساب", project: "مشروع", plugin: "إضافة" };
 export type SkillEngine = Extract<Engine, "claude-code" | "codex">;
 
 export interface SkillEntry {
@@ -21,8 +21,12 @@ export interface SkillEntry {
   source: SkillSource;
   engine: SkillEngine;
   project?: { key: string; name: string };
-  /** اسم الإضافة (مهارات الإضافات فقط) */
+  /** اسم الإضافة (مهارات الإضافات فقط): الاستدعاء /<plugin>:<skill> */
   plugin?: string;
+  /** مهارة مشروع داخل مجلد فرعي (apps/web مثلاً): الاستدعاء /<subdir>:<skill> */
+  subdir?: string;
+  /** disable-model-invocation: true → يستدعيها المستخدم يدوياً فقط */
+  manualOnly?: boolean;
   /** مجلد المهارة (يُعرض LTR) */
   path: string;
   /** كل الملفات في مجلد المهارة، بما فيها SKILL.md */
@@ -32,7 +36,13 @@ export interface SkillEntry {
   /** سبب تعذّر قراءتها (حجم كبير، رابط خارج المجلد…) */
   error?: string;
   /** نفس الاسم موجود في مصادر ثانية لنفس المحرّك */
-  duplicate?: { count: number; /** true = اللي يحمّله Claude Code أولاً، false = يتغطّى، بدون قيمة = ما فيه ترتيب */ first?: boolean };
+  duplicate?: {
+    count: number;
+    /** true = اللي يحمّلها Claude أولاً، false = تتغطّى، بدون قيمة = ما فيه ترتيب */
+    first?: boolean;
+    /** مصدر النسخة الفائزة (لما يكون فيه ترتيب) */
+    winner?: SkillSource;
+  };
 }
 
 export interface SkillRoot {
@@ -59,4 +69,4 @@ export function skillInvoke(engine: SkillEngine, name: string, plugin?: string):
   return `/${plugin ? `${plugin}:` : ""}${name}`;
 }
 
-export const SKILLS_DOCS_URL = "https://docs.claude.com/en/docs/claude-code/skills";
+export const SKILLS_DOCS_URL = "https://code.claude.com/docs/en/skills";
