@@ -5,7 +5,7 @@ import type { GithubRemoteRepo } from "@kecode/shared";
 import { userDataDir } from "../src/datadir.js";
 import { setGhSpawnForTests, writeGithubSettings, type GhResult, type GhSpawn, type GhStatus } from "../src/github.js";
 import { etags } from "../src/githubApi.js";
-import { GithubCatalog, REMOTE_REFRESH_MS, dedupeRepos, matchRepos, toRemote } from "../src/githubRemote.js";
+import { GithubCatalog, REMOTE_REFRESH_MS, countsQuery, dedupeRepos, matchRepos, toRemote } from "../src/githubRemote.js";
 
 const repo = (full: string, id = `R_${full.replace(/\W/g, "")}`, pushedAt = 0): GithubRemoteRepo => {
   const [owner, name] = full.split("/") as [string, string];
@@ -112,13 +112,21 @@ describe("GithubCatalog", () => {
       if (e.startsWith("user/repos") && !e.includes("page=2")) return http(200, { Link: `<https://api.github.com/user/repos?per_page=100&page=2>; rel="next"` }, [raw("me/a", "R_a", "2026-01-01T00:00:00Z")]);
       if (e.startsWith("user/repos")) return http(200, {}, [raw("acme/x", "R_x", "2026-03-01T00:00:00Z")]);
       if (e.startsWith("orgs/acme/repos")) return http(200, {}, [raw("acme/x", "R_x", "2026-03-01T00:00:00Z"), raw("acme/y", "R_y", "2026-02-01T00:00:00Z")]);
+      if (e === "graphql") return http(200, {}, { data: { nodes: [{ id: "R_x", pullRequests: { totalCount: 3 }, issues: { totalCount: 7 } }, null] } });
       throw new Error(e);
     });
     const c = make();
     await c.refresh();
     expect(c.state().repos.map((r) => r.nameWithOwner)).toEqual(["acme/x", "acme/y", "me/a"]);
     expect(c.state().owners).toEqual(["me", "acme"]);
-    expect(calls.map((a) => a[2]!.split("?")[0])).toEqual(["user/repos", "user/repos", "orgs/acme/repos"]);
+    expect(calls.map((a) => a[2]!.split("?")[0])).toEqual(["user/repos", "user/repos", "orgs/acme/repos", "graphql"]);
+    // العدّادات من طلب GraphQL واحد
+    expect(c.state().repos[0]).toMatchObject({ openPrs: 3, openIssues: 7 });
+    expect(c.state().repos[1]!.openPrs).toBeUndefined();
+  });
+
+  it("استعلام العدّادات ما يقبل معرّفات فيها رموز", () => {
+    expect(countsQuery(["R_a", 'x"){evil}', "R_b"])).toContain('ids:["R_a","R_b"]');
   });
 
   it("مرة كل 5 دقائق كحد أقصى", async () => {

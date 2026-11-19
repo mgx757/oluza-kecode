@@ -152,6 +152,16 @@ function RemoteCard(props: { r: GithubRemoteRepo; now: number; connected: boolea
         {r.pushedAt > 0 && <span className="muted pj-when">آخر push {agoLabel(r.pushedAt, props.now)}</span>}
       </div>
       {r.description && <p className="pj-desc muted">{r.description}</p>}
+      <div className="pj-stats two">
+        <a className="pj-stat" href={`${r.htmlUrl}/pulls`} target="_blank" rel="noopener noreferrer" title="PRs المفتوحة على GitHub">
+          <span className="pj-num">{r.openPrs === undefined ? "—" : num(r.openPrs)}</span>
+          <span>PRs مفتوحة</span>
+        </a>
+        <a className="pj-stat" href={`${r.htmlUrl}/issues`} target="_blank" rel="noopener noreferrer" title="القضايا المفتوحة على GitHub">
+          <span className="pj-num">{r.openIssues === undefined ? "—" : num(r.openIssues)}</span>
+          <span>قضايا مفتوحة</span>
+        </a>
+      </div>
       {props.onOpen && (
         <button type="button" className="btn primary pj-open" disabled={!props.connected} onClick={props.onOpen}>
           فتح

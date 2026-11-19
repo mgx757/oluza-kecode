@@ -110,7 +110,27 @@ export function metaOf(r: GithubRemoteRepo): ProjectGithubMeta {
   };
 }
 
-export const byPushed =(a: { pushedAt: number }, b: { pushedAt: number }) => b.pushedAt - a.pushedAt;
+const COUNT_BATCH = 100;
+
+/** استعلام العدّادات: المعرّفات متحقق منها بنمط NODE_ID (ما فيها علامات تنصيص) */
+export function countsQuery(ids: string[]): string {
+  const list = ids.filter((id) => NODE_ID.test(id)).map((id) => `"${id}"`).join(",");
+  return `query{nodes(ids:[${list}]){... on Repository{id pullRequests(states:OPEN){totalCount} issues(states:OPEN){totalCount}}}}`;
+}
+
+export function parseCounts(body: string): { id: string; prs: number; issues: number }[] {
+  const nodes = parseJson<{ data?: { nodes?: unknown } }>(body).data?.nodes;
+  if (!Array.isArray(nodes)) return [];
+  const out: { id: string; prs: number; issues: number }[] = [];
+  for (const n of nodes as ({ id?: unknown; pullRequests?: { totalCount?: unknown }; issues?: { totalCount?: unknown } } | null)[]) {
+    const prs = n?.pullRequests?.totalCount;
+    const issues = n?.issues?.totalCount;
+    if (typeof n?.id === "string" && typeof prs === "number" && typeof issues === "number") out.push({ id: n.id, prs, issues });
+  }
+  return out;
+}
+
+export const byPushed = (a:{ pushedAt: number }, b: { pushedAt: number }) => b.pushedAt - a.pushedAt;
 
 export interface CatalogDeps {
   status?: () => Promise<GhStatus>;
@@ -202,6 +222,7 @@ export class GithubCatalog {
         lists.push(items.map((x) => toRemote(x, keyFor)).filter((r): r is GithubRemoteRepo => !!r));
       }
       this.all = dedupeRepos(lists).sort(byPushed);
+      await this.fillCounts();
       this.owners = [...new Set([...(st.login ? [st.login] : []), ...(st.orgs ?? []), ...this.all.map((r) => r.owner)])];
       this.fetchedAt = this.now();
       this.error = undefined;
@@ -231,6 +252,26 @@ export class GithubCatalog {
       if (idMap[r.id] !== e.key) this.deps.link?.(r.id, e.key, e.dir);
       return { ...e, github: metaOf(r) };
     });
+  }
+
+  /** عدد PRs والقضايا المفتوحة: GraphQL (nodes) بدفعات 100، طلب واحد لكل دفعة. الفشل ما يمنع القائمة */
+  private async fillCounts() {
+    const byId = new Map(this.all.map((r) => [r.id, r]));
+    const ids = [...byId.keys()];
+    for (let i = 0; i < ids.length; i += COUNT_BATCH) {
+      const batch = ids.slice(i, i + COUNT_BATCH);
+      try {
+        const res = await ghApi("graphql", { graphql: countsQuery(batch) });
+        for (const c of parseCounts(res.body)) {
+          const r = byId.get(c.id);
+          if (r) Object.assign(r, { openPrs: c.prs, openIssues: c.issues });
+        }
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        log.warn("تعذّر حساب PRs والقضايا المفتوحة", { data: { reason: err.message } });
+        if (err instanceof GithubRateLimitError) return;
+      }
+    }
   }
 
   /** الحالة للواجهة: غير المطابقة بدون المخفية والملّاك المستبعدين، الأحدث push أولاً */

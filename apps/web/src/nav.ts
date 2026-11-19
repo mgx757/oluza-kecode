@@ -62,7 +62,12 @@ export interface Route {
   filter?: ActivityFilter;
   /** المهام: المشروع (مفتاحه) والحالة (أو open = المفتوحة) و new = يفتح نافذة مهمة جديدة (#/tasks?project=…&status=…&new=1) */
   tasks?: TasksQuery;
+  /** المشاريع: مستودع GitHub مفتوح للتصفح عن بعد «owner/repo» (#/projects/remote/<owner>/<repo>) */
+  remote?: string;
 }
+
+/** «owner/repo» صالح للرابط (نفس قواعد الخادم تقريباً؛ الخادم يتحقق من جديد) */
+const REMOTE_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
 
 export interface TasksQuery {
   project?: string;
@@ -147,6 +152,10 @@ export function parseHash(hash: string): Route {
     }
     return { page, tab: second === "editor" ? "editor" : "parallel" };
   }
+  if (page === "projects" && parts[1] === "remote") {
+    const slug = `${dec(parts[2]) ?? ""}/${dec(parts[3]) ?? ""}`;
+    return REMOTE_SLUG.test(slug) ? { page, remote: slug } : { page };
+  }
   if (page === "review") {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
@@ -167,6 +176,10 @@ export function hashFor(route: Route): string {
   if (route.page === "workspace") {
     if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}${route.file ? `/${encodeURIComponent(route.file)}` : ""}`;
     return `#/workspace/${route.tab ?? "parallel"}`;
+  }
+  if (route.page === "projects" && route.remote && REMOTE_SLUG.test(route.remote)) {
+    const [o, r] = route.remote.split("/");
+    return `#/projects/remote/${encodeURIComponent(o!)}/${encodeURIComponent(r!)}`;
   }
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {

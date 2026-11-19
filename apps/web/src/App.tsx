@@ -381,6 +381,7 @@ export function App() {
             }}
             reviewChecks={server.reviewChecks}
             remote={server.github.remote}
+            onOpenRemote={(r) => navigate({ page: "projects", remote: r.nameWithOwner })}
           />
         );
       case "workspace":
