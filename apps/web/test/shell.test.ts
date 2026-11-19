@@ -13,7 +13,7 @@ const read = (p: string) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 const shell = (over: Partial<Parameters<typeof Shell>[0]> = {}) =>
   renderToStaticMarkup(
-    createElement(Shell, { route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], projects: [], projectKey: null, onSelectProject: () => {}, connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }),
+    createElement(Shell, { route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }),
   );
 
 describe("الهيكل: الشريط العلوي وقائمة الأيقونات", () => {
@@ -31,12 +31,12 @@ describe("الهيكل: الشريط العلوي وقائمة الأيقونا�
     expect(cur({ page: "settings" })).toEqual(["settings"]);
   });
 
-  it("الشريط العلوي: المسار، والبحث بـ Ctrl K، واختيار المشروع", () => {
+  it("الشريط العلوي: المسار، والبحث بـ Ctrl K، وبدون مبدّل مشروع", () => {
     const html = shell();
     expect(html).toContain('aria-label="المسار"');
     expect(html).toContain('aria-current="page"><span title="مساحة العمل">');
     expect(html).toMatch(/aria-keyshortcuts="Control\+K Meta\+K"/);
-    expect(html).toContain('aria-label="المشروع الحالي"');
+    expect(html).not.toMatch(/اختر مشروعاً|المشروع الحالي|class="switcher|<select|<option/);
   });
 
   it("شارة «تنتظر قرارك» على مساحة العمل بس لما يكون فيه شي ينتظر", () => {
@@ -46,13 +46,6 @@ describe("الهيكل: الشريط العلوي وقائمة الأيقونا�
     expect(html).toContain('aria-label="مساحة العمل، 3 تنتظر قرارك"');
   });
 
-  it("اختيار المشروع يعرض المشاريع المتاحة", () => {
-    const s = (id: string, dir: string): SessionInfo => ({ id, cwd: dir, workspace: { mode: "direct", originalDir: dir, git: false }, engine: "claude-code", status: "idle", usage: emptyUsage(), createdAt: 1, lastActivity: 1 });
-    const projects = groupProjects([s("a", "C:\\p\\alpha"), s("b", "C:\\p\\beta")]);
-    const html = shell({ projects, projectKey: projects[0].key });
-    expect(html).toContain("<option");
-    expect(html).toMatch(/<option value="[^"]+" selected="">/);
-  });
 });
 
 describe("الهيكل: بدون قائمة جانبية", () => {
@@ -265,11 +258,6 @@ describe("RTL في الهيكل", () => {
     const css = read("../src/shell.css").replace(/\/\*[\s\S]*?\*\//g, "");
     const bad = css.split("\n").filter((l) => /(^|[\s{;])(left|right)\s*:|(margin|padding|border)-(left|right)|text-align\s*:\s*(left|right)|float\s*:\s*(left|right)/.test(l));
     expect(bad).toEqual([]);
-  });
-  it("الكود والمسارات معزولة LTR داخل الواجهة: اسم المشروع bdi dir=ltr", () => {
-    const sess = { id: "a", cwd: "C:\\p\\alpha", workspace: { mode: "direct", originalDir: "C:\\p\\alpha", git: false }, engine: "claude-code", status: "idle", usage: emptyUsage(), createdAt: 1, lastActivity: 1 } as SessionInfo;
-    const [p] = groupProjects([sess]);
-    expect(shell({ projects: [p], projectKey: p.key })).toContain('<bdi dir="ltr" class="mono">alpha</bdi>');
   });
 });
 

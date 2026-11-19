@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { NAV, type PageId, type Route } from "./nav";
-import { IconFolder, KecodeMark, NavIcon } from "./icons";
+import { KecodeMark, NavIcon } from "./icons";
+import { NotificationBell, type NotificationsProps } from "./Notifications";
 import { inTerminal } from "./keys";
-import type { Project } from "./sidebarModel";
 
 const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 const MENU_ID = "app-menu";
@@ -77,16 +77,16 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 const PIN_KEY = "pin";
 type Tip = { key: string; warm: boolean };
 
-/** هيكل Kecode: شريط علوي بعرض الصفحة (قائمة أيقونات عائمة بالتحويم أو مثبّتة، الشعار، المسار، البحث، المشروع)، ومحتوى الصفحة */
+/** هيكل Kecode: شريط علوي بعرض الصفحة (قائمة أيقونات عائمة بالتحويم أو مثبّتة، الشعار، المسار، البحث، الإعدادات، التنبيهات)، ومحتوى الصفحة */
 export function Shell(props: {
   route: Route;
   onNavigate: (r: Route) => void;
   crumbs: string[];
-  projects: Project[];
-  /** مفتاح المشروع الحالي (من الجلسة المفتوحة) */
-  projectKey: string | null;
-  onSelectProject: (key: string) => void;
   connected: boolean;
+  /** «إعادة الاتصال» في شريط الانقطاع */
+  onReconnect?: () => void;
+  /** جرس التنبيهات (آخر عنصر في الشريط) */
+  notifs?: NotificationsProps;
   /** عدد الجلسات اللي تنتظر قرارك (موافقة أو جواب): نقطة على «مساحة العمل» */
   waiting: number;
   onSearch: () => void;
@@ -254,7 +254,6 @@ export function Shell(props: {
     props.onNavigate({ page: id, ...(id === "workspace" ? { tab: "parallel" as const } : {}) });
   };
 
-  const current = props.projects.find((p) => p.key === props.projectKey);
   const where = (id: PageId) => (props.route.page === id ? ({ "aria-current": "page" } as const) : {});
   const pending = (id: string) => (id === "workspace" && props.waiting > 0 ? `${props.waiting} تنتظر قرارك` : "");
   const pinLabel = navPinned ? "إلغاء التثبيت" : "تثبيت القائمة";
@@ -409,34 +408,25 @@ export function Shell(props: {
           </span>
         </button>
 
-        <div className="switcher" title={current?.dir ?? "لا يوجد مشروع مفتوح"}>
-          <IconFolder size={16} />
-          <span className="switcher-name">
-            {current ? (
-              <bdi dir="ltr" className="mono">
-                {current.name}
-              </bdi>
-            ) : (
-              "اختر مشروعاً"
-            )}
-          </span>
-          <NavIcon name="chevronDown" size={14} />
-          <select className="switcher-select" aria-label="المشروع الحالي" value={current?.key ?? ""} disabled={props.projects.length === 0} onChange={(e) => e.target.value && props.onSelectProject(e.target.value)}>
-            {!current && <option value="">{props.projects.length ? "اختر مشروعاً" : "لا توجد مشاريع"}</option>}
-            {props.projects.map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
         <button type="button" className="icon-btn" aria-label="الإعدادات" title="الإعدادات" onClick={() => select("settings")}>
           <NavIcon name="settings" size={18} />
         </button>
-        <div className={`connection ${props.connected ? "is-live" : "is-down"}`} role="status" aria-label={props.connected ? "متصل بالخادم" : "غير متصل بالخادم"} title={props.connected ? "متصل بالخادم" : "غير متصل بالخادم: شغّل pnpm dev"}>
-          <span className="dot" aria-hidden="true" />
-        </div>
+        <NotificationBell
+          items={props.notifs?.items ?? []}
+          read={props.notifs?.read ?? []}
+          onMarkRead={props.notifs?.onMarkRead ?? (() => {})}
+          onOpen={props.notifs?.onOpen ?? (() => {})}
+          onHistory={props.notifs?.onHistory ?? (() => props.onNavigate({ page: "activity" }))}
+        />
+        {/* متصل: لا شي. الانقطاع: شريط نحيف يطفو تحت الشريط العلوي (مطلق الموضع فلا يزيح الصفحة) */}
+        {!props.connected && (
+          <div className="conn-banner" role="status">
+            <span>انقطع الاتصال بالخادم — جارٍ إعادة المحاولة…</span>
+            <button type="button" className="conn-retry" onClick={props.onReconnect}>
+              إعادة الاتصال
+            </button>
+          </div>
+        )}
       </header>
       <div className="main-col">
         {props.banner}

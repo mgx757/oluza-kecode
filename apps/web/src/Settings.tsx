@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BrainEditor } from "./Brain";
 import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { NOTIF_GROUPS, type NotifTypes } from "./notificationsModel";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
@@ -33,7 +34,7 @@ export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
 }
 
 /** التنبيهات: الصوت ومستواه، وإشعارات المتصفح (الإذن يُطلب لما يتفعّل الإعداد أول مرة، مو عند فتح التطبيق) */
-function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: (a: AlertSettings) => void }) {
+function AlertsSection({ alerts, onAlerts, types, onTypes }: { alerts: AlertSettings; onAlerts: (a: AlertSettings) => void; types: NotifTypes; onTypes: (t: NotifTypes) => void }) {
   const [note, setNote] = useState<string | null>(null);
   const supported = notificationsSupported();
   const toggleNotify = async (on: boolean) => {
@@ -83,6 +84,15 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
           {note}
         </p>
       )}
+      <fieldset className="notif-types">
+        <legend className="muted small-text">أنواع التنبيهات (الجرس والصوت وإشعار المتصفح)</legend>
+        {NOTIF_GROUPS.map((g) => (
+          <label key={g.id} className="check-row">
+            <input type="checkbox" checked={types[g.id]} onChange={(e) => onTypes({ ...types, [g.id]: e.target.checked })} />
+            {g.label}
+          </label>
+        ))}
+      </fieldset>
     </section>
   );
 }
@@ -276,6 +286,8 @@ export function SettingsPage(props: {
   onTheme: (t: Theme) => void;
   alerts: AlertSettings;
   onAlerts: (a: AlertSettings) => void;
+  notifTypes: NotifTypes;
+  onNotifTypes: (t: NotifTypes) => void;
   onRecheck: () => void;
   claudeAuth: ClaudeAuthState;
   keyTest: KeyTestState;
@@ -307,7 +319,7 @@ export function SettingsPage(props: {
       </section>
 
       <div className="card settings-card">
-        <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+        <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} types={props.notifTypes} onTypes={props.onNotifTypes} />
       </div>
 
       <div className="card settings-card">

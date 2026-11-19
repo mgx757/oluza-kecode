@@ -219,6 +219,10 @@ const NAV_ICON_PATHS = {
   panelLeft: "M3 4h18v16H3z M9 4v16",
   search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13m5 11.5 5 5",
   chevronDown: "m6 9 6 6 6-6",
+  bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z M10 20.5a2.2 2.2 0 0 0 4 0",
+  check: "m5 12.5 4.5 4.5L19 7.5",
+  alert: "M12 4 2.8 19.5h18.4z M12 10v4.5 M12 17v.01",
+  question: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18 M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7 M12 16.5v.01",
   soon: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18m0-14v5l3 2",
 } as const;
 export type NavIconName = keyof typeof NAV_ICON_PATHS;

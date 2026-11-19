@@ -34,6 +34,7 @@ import { folderName, groupProjects, projectDir, projectKey } from "./sidebarMode
 import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
+import { buildNotifications, loadNotifTypes, loadRead, saveNotifTypes, saveRead, withRead, type Notif, type NotifTypes } from "./notificationsModel";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport } from "./useServer";
 import { Welcome } from "./Welcome";
 
@@ -81,6 +82,25 @@ export function App() {
     setAlertsState(a);
     saveAlertSettings(a);
   };
+  const [notifTypes, setNotifTypesState] = useState(loadNotifTypes);
+  const setNotifTypes = (t: NotifTypes) => {
+    setNotifTypesState(t);
+    saveNotifTypes(t);
+  };
+  const [readIds, setReadIds] = useState(loadRead);
+  const markRead = (ids: string[]) =>
+    setReadIds((r) => {
+      const next = withRead(r, ids);
+      if (next !== r) saveRead(next);
+      return next;
+    });
+  /** وقت أول ظهور للطلبات المعلّقة (ما لها وقت من الخادم) */
+  const firstSeen = useRef(new Map<string, number>());
+  const seenAt = (id: string) => {
+    let t = firstSeen.current.get(id);
+    if (t === undefined) firstSeen.current.set(id, (t = Date.now()));
+    return t;
+  };
   const titleOf = useSessionTitles(sessions, feeds);
   // الأحدث نشاطاً أولاً؛ الجلسة اللي طلبنا حذفها تختفي فوراً (وترجع لو فشل الحذف)
   const list = Object.values(sessions)
@@ -95,6 +115,7 @@ export function App() {
     lost,
     settings: alerts,
     attention: server.attention,
+    types: notifTypes,
     titleOf,
     onOpenSession: (id) => {
       setActiveId(id);
@@ -205,6 +226,23 @@ export function App() {
   const openSession = (id: string) => {
     setActiveId(id);
     navigate({ page: "workspace", tab: "parallel" });
+  };
+  const notifItems = buildNotifications({
+    sessions: list,
+    feeds,
+    lost,
+    engines: engines?.statuses,
+    enginesAt: engines?.checkedAt,
+    rows: server.bell.rows,
+    projects: server.bell.projects,
+    titleOf,
+    seenAt,
+    types: notifTypes,
+    projectOf: (s) => folderName(projectDir(s)),
+  });
+  const openNotif = (n: Notif) => {
+    if (n.sessionId) openSession(n.sessionId);
+    else navigate(n.route);
   };
   /** «فتح في مساحة العمل»: آخر جلسة في المشروع، وإلا جلسة جديدة فيه */
   const openProjectWorkspace = (p: ProjectEntry) => {
@@ -397,6 +435,8 @@ export function App() {
             onTheme={setTheme}
             alerts={alerts}
             onAlerts={setAlerts}
+            notifTypes={notifTypes}
+            onNotifTypes={setNotifTypes}
             onRecheck={() => send({ type: "check-engines" })}
             claudeAuth={server.claudeAuth}
             keyTest={server.keyTest}
@@ -425,13 +465,9 @@ export function App() {
         route={route}
         onNavigate={navigate}
         crumbs={crumbs}
-        projects={projectList}
-        projectKey={isChatSession ? null : activeKey}
-        onSelectProject={(key) => {
-          const p = groupProjects(list).find((x) => x.key === key);
-          if (p) openSession(p.sessions[0].id);
-        }}
         connected={connected}
+        onReconnect={server.reconnect}
+        notifs={{ items: notifItems, read: readIds, onMarkRead: markRead, onOpen: openNotif, onHistory: () => navigate({ page: "activity" }) }}
         waiting={waiting}
         onSearch={() => setQuickOpen(true)}
         banner={
