@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { ONBOARDING_STEPS, normalizeProfile, validateProfile, type ClientCommand, type OnboardingEvent, type OnboardingStep, type ProfileErrors } from "@kecode/shared";
 import type { AlertSettings } from "./alerts";
 import { CREDITS } from "./brand";
+import { CopyButton } from "./EngineUi";
+import { EngineLogo } from "./engineLogos";
 import type { GithubStatus } from "./githubModel";
 import { IconCheck, KecodeIcon } from "./icons";
-import { initialStep } from "./onboardingModel";
-import type { ClaudeAuthState, KeyTestState } from "./Settings";
+import { engineCard, initialStep, githubCard, type ToolCard } from "./onboardingModel";
+import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import type { Theme } from "./theme";
 import type { DirListing, EnginesInfo } from "./useServer";
 import "./onboarding.css";
@@ -154,7 +156,7 @@ export function Onboarding(props: OnboardingProps) {
         ) : (
           <div key={step} className={`ob-panel ob-enter ${dir === 1 ? "fwd" : "back"}`}>
             {step === 1 && <StepWelcome {...props} ev={ev} at={ob!.at} headRef={headRef} onNext={(profile) => go(2, { profile })} />}
-            {step === 2 && <p className="muted">ربط الأدوات قريباً.</p>}
+            {step === 2 && <StepConnect {...props} headRef={headRef} onBack={() => go(1)} onNext={() => go(3)} />}
             {step === 3 && <p className="muted">الجاهزية قريباً.</p>}
           </div>
         )}
@@ -290,5 +292,108 @@ function StepWelcome(props: OnboardingProps & { ev: OnboardingEvent; at: number;
         </button>
       </footer>
     </form>
+  );
+}
+
+/* ─────────────── الخطوة 2: ربط الأدوات ─────────────── */
+
+function StatusPill({ card }: { card: ToolCard }) {
+  return (
+    <span className={`engine-state ${card.tone}`} role="status">
+      <i aria-hidden="true" />
+      {card.label}
+    </span>
+  );
+}
+
+function CmdRow({ card }: { card: ToolCard }) {
+  if (!card.command) return null;
+  return (
+    <div className="engine-hint">
+      <span>{card.commandTitle}</span>
+      <div className="cmd-row">
+        <code dir="ltr">{card.command}</code>
+        <CopyButton text={card.command} />
+      </div>
+    </div>
+  );
+}
+
+function ToolBox(props: { id: string; logo: React.ReactNode; title: string; card: ToolCard; busy: boolean; onRecheck?: () => void; soon?: boolean; children?: React.ReactNode }) {
+  return (
+    <section className={`card ob-tool ${props.soon ? "soon" : props.card.tone}`} aria-labelledby={`ob-tool-${props.id}`} aria-disabled={props.soon || undefined}>
+      <div className="ob-tool-head">
+        <span className="engine-logo">{props.logo}</span>
+        <div className="ob-tool-id">
+          <h3 id={`ob-tool-${props.id}`}>{props.title}</h3>
+          {props.card.detail && (
+            <span className="muted small-text ob-tool-detail">
+              <bdi>{props.card.detail}</bdi>
+            </span>
+          )}
+        </div>
+        <StatusPill card={props.card} />
+      </div>
+      {!props.soon && <CmdRow card={props.card} />}
+      {props.children}
+      {props.onRecheck && !props.soon && (
+        <div className="ob-tool-foot">
+          <button type="button" className="btn small" disabled={props.busy} onClick={props.onRecheck} aria-label={`إعادة فحص ${props.title}`}>
+            {props.busy ? "جارٍ الفحص…" : "إعادة الفحص"}
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const GH_LOGO = "M12 2.5a9.5 9.5 0 0 0-3 18.5c.5.1.6-.2.6-.5v-1.7c-2.6.6-3.2-1.2-3.2-1.2-.4-1.1-1-1.4-1-1.4-.9-.6 0-.6 0-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.8.8.1-.6.4-1.1.7-1.3-2.1-.2-4.3-1-4.3-4.6 0-1 .4-1.9 1-2.6-.1-.2-.4-1.2.1-2.5 0 0 .8-.3 2.6 1a9 9 0 0 1 4.8 0c1.8-1.3 2.6-1 2.6-1 .5 1.3.2 2.3.1 2.5.6.7 1 1.6 1 2.6 0 3.7-2.2 4.4-4.3 4.6.3.3.6.9.6 1.8v2.6c0 .3.2.6.7.5A9.5 9.5 0 0 0 12 2.5";
+
+function StepConnect(props: OnboardingProps & { headRef: HeadRef; onBack: () => void; onNext: () => void }) {
+  const { send, engines } = props;
+  const [ghAsked, setGhAsked] = useState(0);
+  const ghBusy = ghAsked > 0 && Date.now() - ghAsked < 15_000 && !props.github;
+  const st = (id: string) => engines?.statuses.find((s) => s.engine === id);
+  const checkAll = () => {
+    send({ type: "check-engines" });
+    send({ type: "github-status-get" });
+    setGhAsked(Date.now());
+  };
+  const claude = engineCard(st("claude-code"));
+  return (
+    <div className="ob-step-body" aria-labelledby="ob-h2">
+      <div className="ob-head">
+        <h1 id="ob-h2" ref={props.headRef} tabIndex={-1}>
+          ربط الأدوات
+        </h1>
+        <p className="muted">كل أداة اختيارية وتقدر تربطها بعدين من الإعدادات. ثبّت أو سجّل دخول من الطرفية، وارجع هنا: الحالة تتحدّث تلقائياً.</p>
+        <button type="button" className="btn small ob-check-all" disabled={!props.connected || props.checking} onClick={checkAll}>
+          {props.checking ? "جارٍ الفحص…" : "تحقق من الكل"}
+        </button>
+      </div>
+
+      <div className="ob-tools">
+        <ToolBox id="gh" title="GitHub" logo={<Ico d={GH_LOGO} size={26} />} card={githubCard(props.github)} busy={ghBusy} onRecheck={() => (send({ type: "github-status-get" }), setGhAsked(Date.now()))} />
+        <ToolBox id="claude" title="Claude" logo={<EngineLogo engine="claude-code" size={26} />} card={claude} busy={props.checking} onRecheck={() => send({ type: "check-engines" })}>
+          {claude.tone !== "ok" && props.claudeAuth && (
+            <details className="ob-claude-auth" open={st("claude-code")?.state === "needs-api-key" || undefined}>
+              <summary>تسجيل الدخول أو مفتاح API</summary>
+              <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={send} />
+            </details>
+          )}
+        </ToolBox>
+        <ToolBox id="codex" title="Codex" logo={<EngineLogo engine="codex" size={26} />} card={engineCard(st("codex"))} busy={props.checking} onRecheck={() => send({ type: "check-engines" })} />
+        <ToolBox id="cursor" title="Cursor" logo={<EngineLogo engine="cursor" size={26} />} card={{ tone: "idle", label: "قريباً" }} busy={false} soon />
+      </div>
+
+      <footer className="ob-actions">
+        <button type="button" className="btn large" onClick={props.onBack}>
+          السابق
+        </button>
+        <button type="button" className="btn primary large" onClick={props.onNext}>
+          التالي
+        </button>
+      </footer>
+    </div>
   );
 }
