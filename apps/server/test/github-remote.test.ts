@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GithubRemoteRepo } from "@kecode/shared";
 import { userDataDir } from "../src/datadir.js";
 import { setGhSpawnForTests, writeGithubSettings, type GhResult, type GhSpawn, type GhStatus } from "../src/github.js";
-import { etags } from "../src/githubApi.js";
+import { etags, resetRateLimitForTests } from "../src/githubApi.js";
 import { GithubCatalog, REMOTE_REFRESH_MS, countsQuery, dedupeRepos, matchRepos, toRemote } from "../src/githubRemote.js";
 
 const repo = (full: string, id = `R_${full.replace(/\W/g, "")}`, pushedAt = 0): GithubRemoteRepo => {
@@ -100,6 +100,7 @@ describe("GithubCatalog", () => {
   beforeEach(() => {
     calls = [];
     etags.clear();
+    resetRateLimitForTests();
     now = 1_000_000;
     rmSync(path.join(userDataDir(), "github.json"), { force: true });
   });
@@ -175,5 +176,14 @@ describe("GithubCatalog", () => {
     await c.refresh();
     expect(c.state()).toMatchObject({ repos: [], signedOut: true });
     expect(calls).toHaveLength(0);
+  });
+
+  it("ما يطلع للواجهة إلا حقول محددة (لا توكن ولا رؤوس)، وكل الطلبات عبر gh api بوسائط مصفوفة", async () => {
+    const leak = "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123";
+    fakeGh((e) => (e.startsWith("user/repos") ? http(200, { Authorization: `token ${leak}` }, [{ ...raw("me/a", "R_a", "2026-01-01T00:00:00Z"), secret: leak, owner: { login: "me", token: leak } }]) : http(200, {}, [])));
+    const c = make();
+    await c.refresh();
+    expect(JSON.stringify(c.state())).not.toContain(leak);
+    expect(calls.every((a) => Array.isArray(a) && a[0] === "api" && !a.some((x) => /token|auth/i.test(x)))).toBe(true);
   });
 });

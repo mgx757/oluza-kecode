@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GithubError, setGhSpawnForTests, type GhResult, type GhSpawn } from "../src/github.js";
-import { GithubRateLimitError, etags, ghApi, ghApiPaged, nextPage, parseIncludeOutput, rateLimitMessage } from "../src/githubApi.js";
+import { GithubRateLimitError, etags, ghApi, ghApiPaged, nextPage, parseIncludeOutput, rateLimitMessage, resetRateLimitForTests } from "../src/githubApi.js";
 
 let calls: string[][];
 function fakeGh(handler: (args: string[]) => GhResult) {
@@ -24,6 +24,7 @@ const link = (next: string) => `<https://api.github.com/${next}>; rel="next", <h
 beforeEach(() => {
   calls = [];
   etags.clear();
+  resetRateLimitForTests();
 });
 afterEach(() => setGhSpawnForTests());
 
@@ -104,6 +105,12 @@ describe("الأخطاء وحد الطلبات", () => {
     expect(err).toBeInstanceOf(GithubRateLimitError);
     expect((err as GithubRateLimitError).resetAt).toBe(reset * 1000);
     expect((err as Error).message).toContain("حد طلبات GitHub");
+  });
+  it("بعد حد الطلبات ما نشغّل gh لين وقت التجدد", async () => {
+    fakeGh(() => http(403, { "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Math.floor(Date.now() / 1000) + 600) }, { message: "API rate limit exceeded" }));
+    await expect(ghApi("a")).rejects.toBeInstanceOf(GithubRateLimitError);
+    await expect(ghApi("b")).rejects.toBeInstanceOf(GithubRateLimitError);
+    expect(calls).toHaveLength(1);
   });
   it("429 secondary limit مع retry-after", async () => {
     fakeGh(() => http(429, { "Retry-After": "60" }, { message: "secondary rate limit" }));

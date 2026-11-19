@@ -104,6 +104,13 @@ export class EtagCache {
 
 export const etags = new EtagCache();
 
+/** بعد رد «تجاوزت الحد» ما نرسل طلبات لين وقت التجدد (كل طلب زيادة يمدّد الحظر الثانوي) */
+let blockedUntil = 0;
+/** للاختبارات فقط */
+export function resetRateLimitForTests() {
+  blockedUntil = 0;
+}
+
 export interface ApiOpts {
   timeoutMs?: number;
   /** GraphQL: الاستعلام يمرّ كوسيط -f query=... */
@@ -116,6 +123,7 @@ export interface ApiOpts {
 /** طلب واحد عبر gh؛ يرمي GithubError بسبب عربي (وGithubRateLimitError لحد الطلبات) */
 export async function ghApi(endpoint: string, opts: ApiOpts = {}): Promise<ApiResponse & { notModified?: boolean }> {
   if (!ENDPOINT.test(endpoint) || endpoint.startsWith("-") || endpoint.includes("..")) throw new GithubError("طلب GitHub غير صالح.");
+  if (Date.now() < blockedUntil) throw new GithubRateLimitError(blockedUntil);
   const args = ["api", "-i", endpoint];
   if (opts.accept) args.push("-H", `Accept: ${opts.accept}`);
   const cached = opts.cache && !opts.graphql ? etags.get(endpoint) : undefined;
@@ -131,7 +139,12 @@ export async function ghApi(endpoint: string, opts: ApiOpts = {}): Promise<ApiRe
     throw new GithubError(scrub(line));
   }
   if (res.status === 304 && cached) return { status: 200, headers: { ...cached.headers, ...pick(res.headers) }, body: cached.body, notModified: true };
-  if (isRateLimited(res)) throw new GithubRateLimitError(resetOf(res));
+  if (isRateLimited(res)) {
+    const reset = resetOf(res);
+    // بدون وقت تجدد معروف نوقف دقيقة (الحد الثانوي)
+    blockedUntil = Math.min(reset ?? Date.now() + 60_000, Date.now() + 60 * 60_000);
+    throw new GithubRateLimitError(reset);
+  }
   if (res.status === 401) throw new GithubError("جلسة gh انتهت؛ سجّل دخول من جديد (gh auth login).");
   if (res.status === 404) throw new GithubError("المستودع أو المسار غير موجود (أو ما عندك صلاحية).");
   if (res.status >= 400) throw new GithubError(scrub(messageOf(res.body) ?? `GitHub رد بخطأ ${res.status}.`));
