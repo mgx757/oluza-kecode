@@ -1,6 +1,6 @@
 import type { GithubRemoteRepo, GithubRemoteState, ProjectEntry, ProjectGithubMeta } from "@kecode/shared";
 import { GithubError, NODE_ID, assertOwner, assertRepo, ghStatus, githubSlug, readGithubSettings, writeGithubSettings, type GhStatus } from "./github.js";
-import { GithubRateLimitError, ghApiPaged } from "./githubApi.js";
+import { GithubRateLimitError, ghApi, ghApiPaged, parseJson } from "./githubApi.js";
 import { scope } from "./log.js";
 
 /**
@@ -121,6 +121,8 @@ export interface CatalogDeps {
   locals?: () => LocalRef[];
   /** ربط الهوية: معرّف GitHub → مفتاح المشروع المحلي */
   idMap?: () => Record<string, string>;
+  /** مطابقة بـ origin لمستودع ما له ربط هوية بعد (انسخ برا Kecode): نحفظ الربط وننقل المخازن */
+  link?: (id: string, localKey: string, dir: string) => void;
   now?: () => number;
 }
 
@@ -153,6 +155,16 @@ export class GithubCatalog {
     return this.all.find((r) => r.nameWithOwner.toLowerCase() === f);
   }
 
+  /** معرّف المستودع من القائمة، وإلا من GitHub (مستودع نُسخ قبل أول جلب) */
+  async nodeIdOf(full: string): Promise<string | null> {
+    const known = this.byName(full)?.id;
+    if (known) return known;
+    const { owner, name } = assertRepo(full);
+    const res = await ghApi(`repos/${owner}/${name}`, { cache: true });
+    const id = (parseJson<{ node_id?: unknown }>(res.body)).node_id;
+    return typeof id === "string" && NODE_ID.test(id) ? id : null;
+  }
+
   /** يجلب من GitHub لو مرّت 5 دقائق على آخر محاولة (فتح الصفحة و«تحديث» نفس الحد) */
   refresh(): Promise<void> {
     if (this.running) return this.running;
@@ -182,9 +194,12 @@ export class GithubCatalog {
       const orgs = (st.orgs ?? []).filter((o) => !excluded.has(o.toLowerCase()));
       const sources = ["user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator", ...orgs.map((o) => `orgs/${assertOwner(o)}/repos?per_page=100&sort=pushed&type=all`)];
       const lists: GithubRemoteRepo[][] = [];
+      // المستودع المربوط بنسخة محلية مفتاحه مفتاح المشروع المحلي (العقل والمهام نفسها)
+      const idMap = this.deps.idMap?.() ?? {};
+      const keyFor = (id: string) => idMap[id] ?? this.deps.keyFor(id);
       for (const src of sources) {
         const { items } = await ghApiPaged<RawRepo>(src);
-        lists.push(items.map((x) => toRemote(x, this.deps.keyFor)).filter((r): r is GithubRemoteRepo => !!r));
+        lists.push(items.map((x) => toRemote(x, keyFor)).filter((r): r is GithubRemoteRepo => !!r));
       }
       this.all = dedupeRepos(lists).sort(byPushed);
       this.owners = [...new Set([...(st.login ? [st.login] : []), ...(st.orgs ?? []), ...this.all.map((r) => r.owner)])];
@@ -208,10 +223,13 @@ export class GithubCatalog {
   /** يضيف بيانات GitHub لبطاقات المشاريع المحلية المطابقة */
   decorate(entries: ProjectEntry[]): ProjectEntry[] {
     if (!this.all.length) return entries;
-    const { byLocal } = this.match(entries);
+    const idMap = this.deps.idMap?.() ?? {};
+    const { byLocal } = matchRepos(this.all, entries, idMap);
     return entries.map((e) => {
       const r = byLocal.get(e.key);
-      return r ? { ...e, github: metaOf(r) } : e;
+      if (!r) return e;
+      if (idMap[r.id] !== e.key) this.deps.link?.(r.id, e.key, e.dir);
+      return { ...e, github: metaOf(r) };
     });
   }
 

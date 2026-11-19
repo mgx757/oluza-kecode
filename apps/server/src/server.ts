@@ -21,7 +21,7 @@ import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readClonePar
 import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
-import { remoteKey } from "./githubIdentity.js";
+import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -230,13 +230,24 @@ export async function startServer({
   const githubRemote: GithubCatalog = new GithubCatalog({
     keyFor: remoteKey,
     locals: (): ProjectEntry[] => projectsSvc.entries(),
+    idMap: readIdentityMap,
+    link: (id, key, dir) => void linkIdentity(id, key, dir),
     // أي تغيّر يعيد بث المشاريع (بيانات GitHub على البطاقات) والقائمة البعيدة معها
     changed: () => projectsSvc.notify(),
   });
-  /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً */
+  /** استيراد GitHub: النسخ يتقدّم ببث للجميع، وعند النجاح يُسجَّل المجلد مشروعاً ويرث هوية المشروع البعيد */
   const clones = new CloneManager({
     emit: (e) => broadcast({ type: "github-clone", ...e }),
-    registered: (dir) => void projectsSvc.add(dir),
+    registered: (dir, repo) => {
+      const p = projectsSvc.add(dir);
+      void githubRemote
+        .nodeIdOf(repo)
+        .then((id) => {
+          if (id) linkIdentity(id, p.key, dir);
+          projectsSvc.notify();
+        })
+        .catch((err: unknown) => log.warn("تعذّر ربط هوية المستودع المنسوخ", { data: { reason: (err as Error).message } }));
+    },
   });
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();

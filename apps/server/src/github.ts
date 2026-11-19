@@ -305,7 +305,7 @@ export function parseProgress(chunk: string): number | null {
 export class CloneManager {
   private readonly jobs = new Map<string, { repo: string; proc: GhProc; target: string; createdByUs: boolean; cancelled: boolean }>();
 
-  constructor(private readonly deps: { emit: (e: CloneEvent) => void; registered: (dir: string) => void }) {}
+  constructor(private readonly deps: { emit: (e: CloneEvent) => void; registered: (dir: string, repo: string) => void }) {}
 
   /** يبدأ النسخ؛ يرمي GithubError لو المدخلات أو المجلد مرفوضة (قبل أي تشغيل) */
   start(repoSpec: string, parent: string): string {
@@ -333,7 +333,7 @@ export class CloneManager {
       if (job.cancelled) return this.finish(id, job, "cancelled");
       if (res.code === 0) {
         writeCloneParent(path.resolve(parent));
-        this.deps.registered(target);
+        this.deps.registered(target, repo.full);
         appendActivity({ type: "github-import", repo: repo.full, folder: target, result: "cloned" });
         return this.deps.emit({ id, repo: repo.full, state: "done", percent: 100, dir: target });
       }
