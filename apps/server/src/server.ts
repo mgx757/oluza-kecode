@@ -86,7 +86,9 @@ export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth,
   return statuses.map((s) => {
     if (s.engine !== "claude-code") return s;
     if (mode === "claudeLogin") return { ...s, auth: mode };
-    return keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
+    // بالمفتاح: بريد حساب الأداة ما يخصّ هذا الاتصال؛ الإصدار يبقى للعرض
+    const version = s.version ? { version: s.version } : {};
+    return keySaved ? { engine: s.engine, state: "ready", auth: mode, ...version } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE, ...version };
   });
 }
 

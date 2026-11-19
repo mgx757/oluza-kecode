@@ -232,6 +232,10 @@ export interface EngineStatus {
   loginCommand?: string;
   /** Claude فقط: طريقة الاتصال اللي انفحصت بها الحالة */
   auth?: ClaudeAuthMode;
+  /** بريد الحساب المسجّل إن عرفناه من أمر الحالة الرسمي (يبقى على الجهاز؛ ما يُكتب في السجل) */
+  account?: string;
+  /** Codex: طريقة الدخول من «codex login status» (حساب ChatGPT أو مفتاح API) إن ذكرها */
+  loginVia?: "account" | "apiKey";
 }
 
 /** حالة git على الجهاز؛ بدونه نسخة الجلسة (worktree) ولقطات الأوامر ما تشتغل */
@@ -466,7 +470,7 @@ export type ServerEvent =
   /** رد activity-settings-set/get: مدة الاحتفاظ وما أُرشف في هذه العملية (rotated) أو error لو القيمة مرفوضة */
   | { type: "activity-settings"; keepDays: number; archives: { month: string; bytes: number }[]; rotated?: number; error?: string }
   /** حالة GitHub CLI: missing = غير مثبّت، logged-out = ما سجّلت دخول؛ defaultParent = آخر مجلد أب استُخدم للنسخ */
-  | { type: "github-status"; state: "missing" | "logged-out" | "ready"; login?: string; orgs?: string[]; defaultParent?: string; error?: string }
+  | { type: "github-status"; state: "missing" | "logged-out" | "ready"; login?: string; orgs?: string[]; scopes?: string[]; defaultParent?: string; error?: string }
   /** رد github-repos: مستودعات المالك (owner فاضي = المستخدم) */
   | { type: "github-repos"; owner: string; repos: GithubRepo[]; error?: string }
   /** تقدّم نسخ مستودع (يُبث للجميع)؛ رفض التحقق يرجع بحالة failed */

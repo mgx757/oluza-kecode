@@ -136,6 +136,15 @@ describe("ربط الأدوات", () => {
     expect(engineCard({ engine: "codex", state: "needs-login", loginCommand: "codex login" })).toMatchObject({ command: "codex login" });
     expect(engineCard(undefined).tone).toBe("idle");
   });
+  it("البطاقات الجاهزة تعرض تفاصيل بدل الفراغ", () => {
+    const facts = (c: { facts?: { label: string; value: string }[] }) => Object.fromEntries((c.facts ?? []).map((f) => [f.label, f.value]));
+    expect(facts(engineCard({ engine: "claude-code", state: "ready", version: "2.1.300", auth: "claudeLogin", account: "me@example.com" }))).toEqual({ الدخول: "حساب Claude", الحساب: "me@example.com", الإصدار: "v2.1.300" });
+    // بالمفتاح: بريد حساب الأداة ما يخص هذا الاتصال
+    expect(facts(engineCard({ engine: "claude-code", state: "ready", version: "2.1.300", auth: "apiKey", account: "me@example.com" }))).toEqual({ الدخول: "مفتاح API", الإصدار: "v2.1.300" });
+    expect(facts(engineCard({ engine: "codex", state: "ready", version: "0.162.1", loginVia: "account" }))).toEqual({ الإصدار: "v0.162.1", الدخول: "حساب ChatGPT" });
+    expect(facts(githubCard({ type: "github-status", state: "ready", login: "octo", scopes: ["repo", "read:org"] }))).toEqual({ الحساب: "octo", الصلاحيات: "repo, read:org" });
+    expect(engineCard({ engine: "codex", state: "not-installed" }).facts).toBeUndefined();
+  });
   it("Cursor «قريباً» معطّل، «تحقق من الكل» موجود، و«التالي» دائماً مفعّل", () => {
     const { html } = render(ev({ profile: { name: "صالح", email: "s@example.com" } }, { step: 2 }), { engines: null, github: null });
     expect(html).toMatch(/class="card ob-tool soon"[^>]*aria-disabled="true"/);

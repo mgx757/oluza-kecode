@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkEngines, realRunner, type RunResult, type Runner } from "../src/engines/check.js";
+import { checkEngines, claudeAccount, codexLoginVia, realRunner, type RunResult, type Runner } from "../src/engines/check.js";
 import { compareVersions, MIN_CODEX_VERSION } from "../src/engines/versions.js";
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
@@ -33,8 +33,11 @@ describe("checkEngines", () => {
     );
     expect(find(r, "claude-code")).toMatchObject({ state: "ready", version: "2.1.300" });
     expect(find(r, "codex")).toMatchObject({ state: "ready", version: "0.162.1" });
-    // مخرجات الأوامر (قد تحوي بريداً) لا تتسرب للنتيجة
-    expect(JSON.stringify(r)).not.toContain("a@b.c");
+    // من مخرجات الأوامر يطلع بريد الحساب وطريقة الدخول فقط، وبقيتها ما تتسرب للنتيجة
+    expect(find(r, "claude-code").account).toBe("a@b.c");
+    expect(find(r, "codex").loginVia).toBe("account");
+    expect(JSON.stringify(r)).not.toContain("loggedIn");
+    expect(JSON.stringify(r)).not.toContain("Logged in");
   });
 
   it("مثبّت وغير مسجّل: claude يحتاج دخول (كود 1 الموثّق)", async () => {
@@ -95,5 +98,19 @@ describe("realRunner", () => {
 
   it("أمر غير موجود = not-found", async () => {
     expect(await realRunner("kecode-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
+  });
+});
+
+describe("تفاصيل الحساب من أوامر الحالة", () => {
+  it("بريد Claude من JSON فقط، وأي شي ثاني يُهمل", () => {
+    expect(claudeAccount('{"loggedIn":true,"authMethod":"claude.ai","email":"me@example.com"}')).toBe("me@example.com");
+    expect(claudeAccount("Logged in as me@example.com")).toBeUndefined();
+    expect(claudeAccount('{"email":"not an email"}')).toBeUndefined();
+    expect(claudeAccount("{broken")).toBeUndefined();
+  });
+  it("طريقة دخول Codex: ChatGPT أو مفتاح API، وبدونها ما نخمّن", () => {
+    expect(codexLoginVia("Logged in using ChatGPT")).toBe("account");
+    expect(codexLoginVia("Logged in using an API key - sk-proj-***ABCD")).toBe("apiKey");
+    expect(codexLoginVia("ok")).toBeUndefined();
   });
 });

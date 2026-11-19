@@ -13,6 +13,7 @@ import {
   githubSlug,
   listRepos,
   markLocal,
+  parseGhScopes,
   parseProgress,
   readCloneParent,
   scrub,
@@ -232,5 +233,14 @@ describe("النسخ (clone)", () => {
     m.start("me/app", tmp);
     expect(() => m.start("me/app", tmp)).toThrow(/قيد النسخ/);
     m.closeAll();
+  });
+});
+
+describe("صلاحيات توكن gh", () => {
+  it("يستخرج الأسماء من «Token scopes» ويهمل الباقي", () => {
+    const out = "github.com\n  ✓ Logged in to github.com account me (keyring)\n  - Token: gho_************************************\n  - Token scopes: 'gist', 'read:org', 'repo', 'workflow'\n";
+    expect(parseGhScopes(out)).toEqual(["gist", "read:org", "repo", "workflow"]);
+    expect(parseGhScopes("  - Token scopes: none")).toEqual([]);
+    expect(parseGhScopes("no scopes line")).toBeUndefined();
   });
 });

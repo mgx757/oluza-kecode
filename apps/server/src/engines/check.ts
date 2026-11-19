@@ -110,7 +110,7 @@ interface EngineSpec {
   /** أسماء الأمر بالترتيب؛ أول واحد مثبّت هو المعتمد */
   commands: string[];
   /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
-  login(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
+  login(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message" | "account" | "loginVia">>;
   installCommand(platform: NodeJS.Platform): string;
   loginCommand: string;
   /** أقل إصدار مدعوم؛ الأقدم منه حالته unsupported (بروتوكول تجريبي يتغير بين الإصدارات) */
@@ -130,7 +130,10 @@ const SPECS: EngineSpec[] = [
       const r = await run(["auth", "status"]);
       if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
       if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
-      if (r.code === 0) return { state: "ready" };
+      if (r.code === 0) {
+        const account = claudeAccount(r.stdout);
+        return { state: "ready", ...(account ? { account } : {}) };
+      }
       if (r.code === 1) return { state: "needs-login" };
       return { state: "unknown", message: `أمر الحالة رجع كوداً غير متوقع (${r.code}).` };
     },
@@ -146,7 +149,11 @@ const SPECS: EngineSpec[] = [
       const r = await run(["login", "status"]);
       if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
       if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
-      if (r.code === 0) return { state: "ready" };
+      if (r.code === 0) {
+        const loginVia = codexLoginVia(`${r.stdout}
+${r.stderr}`);
+        return { state: "ready", ...(loginVia ? { loginVia } : {}) };
+      }
       return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
     },
     installCommand: () => "npm install -g @openai/codex",
@@ -166,6 +173,27 @@ const SPECS: EngineSpec[] = [
     loginCommand: "agent login",
   },
 ];
+
+const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
+
+/** بريد الحساب من JSON «claude auth status» (حقل email فقط؛ بقية المخرجات ما تطلع) */
+export function claudeAccount(stdout: string): string | undefined {
+  const start = stdout.indexOf("{");
+  if (start < 0) return undefined;
+  try {
+    const email = (JSON.parse(stdout.slice(start)) as { email?: unknown }).email;
+    return typeof email === "string" && email.length <= 254 && EMAIL.test(email) ? email : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** «Logged in using ChatGPT» أو «… using an API key …»؛ غير ذلك ما نخمّن */
+export function codexLoginVia(out: string): EngineStatus["loginVia"] {
+  if (/using\s+ChatGPT/i.test(out)) return "account";
+  if (/using\s+an?\s+API\s+key/i.test(out)) return "apiKey";
+  return undefined;
+}
 
 /** يستخرج رقم الإصدار من أول سطر يحويه */
 function parseVersion(text: string): string | undefined {

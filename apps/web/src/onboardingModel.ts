@@ -30,6 +30,15 @@ export interface ToolCard {
   /** أمر طرفية مع زر نسخ */
   command?: string;
   commandTitle?: string;
+  /** تفاصيل البطاقة الجاهزة (طريقة الدخول، الحساب، الإصدار، الصلاحيات) بدل الفراغ */
+  facts?: CardFact[];
+}
+
+export interface CardFact {
+  label: string;
+  value: string;
+  /** قيمة لاتينية (بريد، إصدار، صلاحيات): تُعرض من اليسار */
+  ltr?: boolean;
 }
 
 export const GH_INSTALL = "winget install GitHub.cli";
@@ -42,7 +51,27 @@ export function githubCard(st: GithubStatus | null): ToolCard {
   if (st.error && st.state !== "ready") return { tone: "err", label: "تعذّر الفحص", detail: st.error };
   if (st.state === "missing") return { tone: "warn", label: "غير مثبّت", command: GH_INSTALL, commandTitle: "للتثبيت، شغّل في الطرفية:" };
   if (st.state === "logged-out") return { tone: "warn", label: "غير مسجّل", command: GH_LOGIN, commandTitle: "لتسجيل الدخول، شغّل في الطرفية:" };
-  return { tone: "ok", label: "متصل", ...(st.login ? { detail: st.login } : {}) };
+  const facts: CardFact[] = [];
+  if (st.login) facts.push({ label: "الحساب", value: st.login, ltr: true });
+  if (st.scopes) facts.push(st.scopes.length ? { label: "الصلاحيات", value: st.scopes.join(", "), ltr: true } : { label: "الصلاحيات", value: "بدون صلاحيات إضافية" });
+  return { tone: "ok", label: "جاهز", ...(st.login ? { detail: st.login } : {}), ...(facts.length ? { facts } : {}) };
+}
+
+/** تفاصيل محرّك جاهز: Claude = طريقة الدخول + البريد + الإصدار؛ Codex = الإصدار + طريقة الدخول */
+export function engineFacts(st: EngineStatus): CardFact[] {
+  const facts: CardFact[] = [];
+  const version = st.version ? { label: "الإصدار", value: `v${st.version}`, ltr: true } : null;
+  if (st.engine === "claude-code") {
+    const viaKey = st.auth === "apiKey";
+    facts.push({ label: "الدخول", value: viaKey ? "مفتاح API" : "حساب Claude" });
+    if (!viaKey && st.account) facts.push({ label: "الحساب", value: st.account, ltr: true });
+    if (version) facts.push(version);
+  } else {
+    if (version) facts.push(version);
+    if (st.loginVia) facts.push({ label: "الدخول", value: st.loginVia === "apiKey" ? "مفتاح API" : "حساب ChatGPT" });
+    if (st.account) facts.push({ label: "الحساب", value: st.account, ltr: true });
+  }
+  return facts;
 }
 
 /** حالة محرّك من فحص المحرّكات نفسه (المصدر الوحيد)؛ بدون فحص بعد = «جارٍ الفحص» */
@@ -50,7 +79,7 @@ export function engineCard(st: EngineStatus | undefined): ToolCard {
   if (!st) return { tone: "idle", label: "جارٍ الفحص…" };
   switch (st.state) {
     case "ready":
-      return { tone: "ok", label: "جاهز", ...(st.version ? { detail: `v${st.version}` } : {}) };
+      return { tone: "ok", label: "جاهز", facts: engineFacts(st) };
     case "not-installed":
       return { tone: "warn", label: "غير مثبّت", command: st.installCommand, commandTitle: "للتثبيت، شغّل في الطرفية:" };
     case "needs-login":

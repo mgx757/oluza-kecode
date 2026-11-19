@@ -131,7 +131,16 @@ export interface GhStatus {
   state: GhState;
   login?: string;
   orgs?: string[];
+  /** صلاحيات التوكن من «gh auth status» (الأسماء فقط) */
+  scopes?: string[];
   error?: string;
+}
+
+/** «Token scopes: 'gist', 'read:org', 'repo'» → الأسماء؛ أي شي غير اسم صلاحية يُهمل */
+export function parseGhScopes(out: string): string[] | undefined {
+  const line = /Token scopes:\s*(.*)/i.exec(out)?.[1];
+  if (line === undefined) return undefined;
+  return [...line.matchAll(/'([a-z][a-z0-9:_-]{0,40})'/gi)].map((m) => m[1]!);
 }
 
 /** يكتشف gh وتسجيل الدخول. ما يرجّع أي مخرجات خام: الحالة والمعرّف والمنظمات فقط */
@@ -147,7 +156,9 @@ export async function ghStatus(): Promise<GhStatus> {
   const login = me.code === 0 ? me.stdout.trim() : "";
   const orgsRes = await run(["api", "user/orgs", "--paginate", "--jq", ".[].login"], GH_QUICK_TIMEOUT_MS);
   const orgs = orgsRes.code === 0 ? orgsRes.stdout.split(/\r?\n/).map((l) => l.trim()).filter((l) => OWNER.test(l)) : [];
-  return { state: "ready", ...(OWNER.test(login) ? { login } : {}), orgs };
+  const scopes = parseGhScopes(`${a.stdout}
+${a.stderr}`);
+  return { state: "ready", ...(OWNER.test(login) ? { login } : {}), orgs, ...(scopes ? { scopes } : {}) };
 }
 
 // ---------------------------------------------------------------- القائمة

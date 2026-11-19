@@ -320,14 +320,36 @@ function CmdRow({ card }: { card: ToolCard }) {
   );
 }
 
-function ToolBox(props: { id: string; logo: React.ReactNode; title: string; card: ToolCard; busy: boolean; onRecheck?: () => void; soon?: boolean; children?: React.ReactNode }) {
+function Facts({ card }: { card: ToolCard }) {
+  if (!card.facts?.length) return null;
   return (
-    <section className={`card ob-tool ${props.soon ? "soon" : props.card.tone}`} aria-labelledby={`ob-tool-${props.id}`} aria-disabled={props.soon || undefined}>
+    <dl className="ob-facts">
+      {card.facts.map((f) => (
+        <div key={f.label}>
+          <dt>{f.label}</dt>
+          <dd>{f.ltr ? <bdi dir="ltr">{f.value}</bdi> : f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ToolBox(props: { id: string; logo: React.ReactNode; title: string; card: ToolCard; busy: boolean; onRecheck?: () => void; soon?: boolean; children?: React.ReactNode }) {
+  if (props.soon)
+    return (
+      <section className="card ob-tool soon" aria-labelledby={`ob-tool-${props.id}`} aria-disabled="true">
+        <span className="engine-logo">{props.logo}</span>
+        <h3 id={`ob-tool-${props.id}`}>{props.title}</h3>
+        <StatusPill card={props.card} />
+      </section>
+    );
+  return (
+    <section className={`card ob-tool ${props.card.tone}`} aria-labelledby={`ob-tool-${props.id}`}>
       <div className="ob-tool-head">
         <span className="engine-logo">{props.logo}</span>
         <div className="ob-tool-id">
           <h3 id={`ob-tool-${props.id}`}>{props.title}</h3>
-          {props.card.detail && (
+          {props.card.detail && !props.card.facts && (
             <span className="muted small-text ob-tool-detail">
               <bdi>{props.card.detail}</bdi>
             </span>
@@ -335,9 +357,10 @@ function ToolBox(props: { id: string; logo: React.ReactNode; title: string; card
         </div>
         <StatusPill card={props.card} />
       </div>
-      {!props.soon && <CmdRow card={props.card} />}
+      <Facts card={props.card} />
+      <CmdRow card={props.card} />
       {props.children}
-      {props.onRecheck && !props.soon && (
+      {props.onRecheck && (
         <div className="ob-tool-foot">
           <button type="button" className="btn small" disabled={props.busy} onClick={props.onRecheck} aria-label={`إعادة فحص ${props.title}`}>
             {props.busy ? "جارٍ الفحص…" : "إعادة الفحص"}
