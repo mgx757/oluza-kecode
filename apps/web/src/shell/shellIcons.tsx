@@ -75,6 +75,9 @@ const PATHS = {
     </>
   ),
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...S} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
+  // شريط الأوامر: نجمة ✦ وسهم الإرسال (للأعلى حتى ما ينعكس مع RTL)
+  spark: <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" {...S} strokeWidth="1.7" strokeLinejoin="round" />,
+  arrowUp: <path d="M12 19V5M6 11l6-6 6 6" {...S} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
 } satisfies Record<string, ReactNode>;
 
 export type VxIconName = keyof typeof PATHS;

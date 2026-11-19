@@ -1,6 +1,8 @@
 import { NAV, hashFor, type PageId, type Route } from "../nav";
 import type { Theme } from "../theme";
 import { VxIcon, type VxIconName } from "./shellIcons";
+import { AccountButton } from "./Account";
+import type { ShellProps } from "./AppShell";
 
 /** أيقونات الشريط الجانبي = مجموعتا «الكود» و«النظام» */
 export const SIDE_ITEMS = NAV.filter((g) => g.group === "الكود" || g.group === "النظام").flatMap((g) => g.items);
@@ -12,7 +14,7 @@ export function themeToggle(theme: Theme): { next: Theme; label: string } {
   return theme === "dark" ? { next: "light", label: "التبديل إلى الفاتح" } : { next: "dark", label: "التبديل إلى الداكن" };
 }
 
-export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean }) {
+export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean; auth?: ShellProps["claudeAuth"]; connected?: boolean; send?: ShellProps["send"] }) {
   const t = themeToggle(props.theme);
   const icon = (name: VxIconName, on: boolean) => <VxIcon name={name} className={`vx-theme-icon${on ? " on" : ""}`} />;
   return (
@@ -48,6 +50,7 @@ export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; t
         <button type="button" className="vx-side-button vx-tip" data-about-trigger="" data-tip="المساعدة وحول Kecode" aria-label="المساعدة وحول Kecode" aria-haspopup="dialog" aria-expanded={props.helpOpen} onClick={props.onHelp}>
           <VxIcon name="info" />
         </button>
+        <AccountButton auth={props.auth ?? null} connected={props.connected ?? false} send={props.send ?? (() => false)} onNavigate={props.onNavigate} />
       </div>
     </aside>
   );

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { COMMAND_BAR_DEFAULT_MODEL } from "@kecode/shared";
 import type { Theme } from "../theme";
 import type { Route } from "../nav";
 import type { NotificationsProps } from "../Notifications";
@@ -8,6 +9,7 @@ import { inTerminal } from "../keys";
 import { AboutCard } from "../Settings";
 import { Sidebar } from "./Sidebar";
 import { Topbar, useDismiss } from "./Topbar";
+import { FOCUS_EVENT, type CommandBarProps } from "./CommandBar";
 import { VxIcon } from "./shellIcons";
 
 type Server = ReturnType<typeof useServer>;
@@ -29,6 +31,8 @@ export interface ShellProps {
   onTheme: (t: Theme) => void;
   claudeAuth: Server["claudeAuth"];
   send: Server["send"];
+  /** شريط الأوامر (✦): النتائج والنموذج وجلب وثائق العقل */
+  commandBar?: Pick<CommandBarProps, "results" | "model" | "fetchBrain">;
 }
 
 const modKey = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
@@ -42,12 +46,17 @@ export function AppShell(props: ShellProps) {
   const mainRef = useRef<HTMLElement>(null);
   const { onSearch } = props;
 
-  // Ctrl/⌘ + K: البحث السريع (داخل الطرفية الاختصار للصدفة)
+  // Ctrl/⌘ + K: البحث السريع، وCtrl/⌘ + J: شريط الأوامر (داخل الطرفية الاختصاران للصدفة)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && !inTerminal(e.target) && e.key.toLowerCase() === "k") {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || inTerminal(e.target)) return;
+      const k = e.key.toLowerCase();
+      if (k === "k") {
         e.preventDefault();
         onSearch();
+      } else if (k === "j") {
+        e.preventDefault();
+        window.dispatchEvent(new Event(FOCUS_EVENT));
       }
     };
     window.addEventListener("keydown", onKey);
@@ -101,9 +110,15 @@ export function AppShell(props: ShellProps) {
           onSearch={props.onSearch}
           onAbout={() => toggle("about")}
           aboutOpen={about === "about"}
-          auth={props.claudeAuth}
-          connected={props.connected}
-          send={props.send}
+          commandBar={{
+            connected: props.connected,
+            page: props.route.page,
+            results: props.commandBar?.results ?? {},
+            model: props.commandBar?.model ?? COMMAND_BAR_DEFAULT_MODEL,
+            send: props.send,
+            fetchBrain: props.commandBar?.fetchBrain ?? (() => Promise.reject(new Error("غير متصل بالخادم."))),
+            onNavigate: props.onNavigate,
+          }}
         />
         {!props.connected && (
           <div className="conn-banner" role="status">
@@ -124,7 +139,12 @@ export function AppShell(props: ShellProps) {
             setThemeSwapped(true);
             props.onTheme(t);
           }}
-          onHelp={() => toggle("help")} helpOpen={about === "help"} />
+          onHelp={() => toggle("help")}
+          helpOpen={about === "help"}
+          auth={props.claudeAuth}
+          connected={props.connected}
+          send={props.send}
+        />
         <div className="vx-content">
           {props.banner}
           <main className="vx-main" id="main" tabIndex={-1} ref={mainRef} aria-label={props.crumbs[1] ?? undefined}>
@@ -152,7 +172,7 @@ export function AppShell(props: ShellProps) {
           {about === "help" && (
             <p>
               ابحث في الجلسات والصفحات بـ{" "}
-              <kbd dir="ltr">{modKey} K</kbd>، وبدّل المظهر من أعلى الشريط الجانبي، وتابع ما ينتظر قرارك من الجرس.
+              <kbd dir="ltr">{modKey} K</kbd>، واطلب من Kecode بـ <kbd dir="ltr">{modKey} J</kbd>، وبدّل المظهر من أعلى الشريط الجانبي، وتابع ما ينتظر قرارك من الجرس.
             </p>
           )}
           <AboutCard />

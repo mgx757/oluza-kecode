@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, EngineStatus, type FolderInfo, type GitStatus, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -233,6 +233,8 @@ export function reducer(state: State, action: Action): State {
     case "usage-report":
     case "claude-auth":
     case "claude-key-test":
+    case "command-bar":
+    case "command-bar-settings":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
     case "terminal-output":
@@ -303,6 +305,11 @@ export function useServer() {
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
   const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
+  /** نتائج شريط الأوامر بمعرّف الطلب، ونموذجه */
+  const [commandBar, setCommandBar] = useState<Record<string, CommandBarEvent>>({});
+  const [commandBarModel, setCommandBarModel] = useState<string>(COMMAND_BAR_DEFAULT_MODEL);
+  /** طلبات brain-get من شريط الأوامر تنتظر ردها (بالترتيب) */
+  const brainWaiters = useRef<{ path?: string; fn: (b: { global: BrainDoc[]; project: BrainDoc[] }) => void }[]>([]);
   /** طلبات get-commands اللي تنتظر ردها */
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
@@ -404,6 +411,13 @@ export function useServer() {
         }
         if (event.type === "activity-settings") return setActivity((a) => applySettings(a, event));
         if (event.type === "activity-export") return setActivityExport(event);
+        if (event.type === "command-bar") return setCommandBar((m) => ({ ...m, [event.reqId]: event }));
+        if (event.type === "command-bar-settings") return setCommandBarModel(event.model);
+        if (event.type === "brain") {
+          // نفس المسار اللي طلبناه (العامة: بدون مسار)؛ ردود صفحة العقل لمشروع ثاني ما تخص الانتظار
+          const i = brainWaiters.current.findIndex((w) => (w.path ?? "") === (event.path ?? ""));
+          if (i >= 0) brainWaiters.current.splice(i, 1)[0].fn({ global: event.global, project: event.project });
+        }
         if (event.type === "brain") return setBrain({ path: event.path, global: event.global, project: event.project, applied: event.applied, budget: event.budget, error: event.error, at: Date.now() });
         if (event.type === "github-status" || event.type === "github-repos" || event.type === "github-clone") return setGithub((g) => applyGithubEvent(g, event));
         if (event.type === "projects") {
@@ -518,6 +532,27 @@ export function useServer() {
     [send],
   );
 
+  /** وثائق العقل الحالية (لإضافة وثيقة من شريط الأوامر بدون ما نستبدل الموجود) */
+  const fetchBrain = useCallback(
+    (path?: string): Promise<{ global: BrainDoc[]; project: BrainDoc[] }> =>
+      new Promise((resolve, reject) => {
+        if (!send({ type: "brain-get", ...(path ? { path } : {}) })) return reject(new Error("غير متصل بالخادم."));
+        const timer = setTimeout(() => {
+          brainWaiters.current = brainWaiters.current.filter((w) => w !== waiter);
+          reject(new Error("الخادم ما رد بوثائق العقل."));
+        }, 15_000);
+        const waiter = {
+          ...(path ? { path } : {}),
+          fn: (b: { global: BrainDoc[]; project: BrainDoc[] }) => {
+            clearTimeout(timer);
+            resolve(b);
+          },
+        };
+        brainWaiters.current.push(waiter);
+      }),
+    [send],
+  );
+
   /**
    * الجلسة المنقطعة تنشال من الواجهة فقط؛ غيرها يحذفها الخادم (الوكيل والنسخة والملفات).
    * تختفي من القائمة فوراً (deleting)، وترجع لو الخادم طلب تأكيداً أو فشل الحذف
@@ -576,6 +611,9 @@ export function useServer() {
     fetchCommands,
     usage,
     claudeAuth,
+    commandBar,
+    commandBarModel,
+    fetchBrain,
     keyTest,
     clearKeyTest: () => setKeyTest(null),
   };

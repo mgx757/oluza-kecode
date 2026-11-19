@@ -466,6 +466,7 @@ export function App() {
         onTheme={setTheme}
         claudeAuth={server.claudeAuth}
         send={send}
+        commandBar={{ results: server.commandBar, model: server.commandBarModel, fetchBrain: server.fetchBrain }}
         route={route}
         onNavigate={navigate}
         crumbs={crumbs}
