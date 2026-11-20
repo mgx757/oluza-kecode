@@ -54,7 +54,7 @@ const LANG: Record<LangId, () => Extension> = {
   python: () => python(),
 };
 
-const highlight = HighlightStyle.define([
+export const highlight = HighlightStyle.define([
   { tag: [t.keyword, t.modifier, t.controlKeyword, t.operatorKeyword], color: "var(--violet)" },
   { tag: [t.string, t.special(t.string), t.regexp], color: "var(--success)" },
   { tag: [t.number, t.bool, t.null, t.atom], color: "var(--warning)" },
@@ -68,7 +68,7 @@ const highlight = HighlightStyle.define([
   { tag: t.invalid, color: "var(--danger)" },
 ]);
 
-const theme = EditorView.theme({
+export const theme = EditorView.theme({
   "&": { height: "100%", backgroundColor: "var(--bg-1)", color: "var(--text-1)", fontSize: "var(--fs-13)" },
   ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55" },
   ".cm-content": { caretColor: "var(--accent)" },

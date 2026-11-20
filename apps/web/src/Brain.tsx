@@ -1,8 +1,19 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { IconChevron } from "./icons";
-import { SOURCE_LABEL, addDoc, addFilled, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, duplicateDoc, editDoc, moveDocTo, pickSelected, renameDoc } from "./brainModel";
+import { SOURCE_LABEL, addDoc, addFilled, docBytes, kb, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, duplicateDoc, editDoc, moveDocTo, pickSelected, renameDoc } from "./brainModel";
 import { BrainDocs, type MoveTarget } from "./BrainDocs";
+import { Markdown } from "./markdown";
+import { lsGet, lsSet } from "./sessionUi";
+
+const BrainMd = lazy(() => import("./BrainMd"));
+const MODE_KEY = "kecode.brain.mode";
+type EditMode = "write" | "preview" | "split";
+const EDIT_MODES: { id: EditMode; icon: string; label: string }[] = [
+  { id: "write", icon: "✎", label: "كتابة" },
+  { id: "preview", icon: "👁", label: "معاينة" },
+  { id: "split", icon: "◫", label: "جنباً إلى جنب" },
+];
 import { BrainRail, type BrainSel } from "./BrainRail";
 import "./brain.css";
 import { folderName, groupProjects, projectKey } from "./sidebarModel";
@@ -29,7 +40,17 @@ export function BrainWorkspace(props: {
   const [renaming, setRenaming] = useState(false);
   const savedKey = useMemo(() => JSON.stringify(props.saved), [props.saved]);
   const lastSaved = useRef(savedKey);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [mode, setMode] = useState<EditMode>(() => (EDIT_MODES.some((m) => m.id === lsGet(MODE_KEY)) ? (lsGet(MODE_KEY) as EditMode) : "write"));
+  const setEditMode = (m: EditMode) => {
+    setMode(m);
+    lsSet(MODE_KEY, m);
+  };
+  const focusEditor = () => requestAnimationFrame(() => document.querySelector<HTMLElement>(".br-cm .cm-content")?.focus());
+  // «إعادة تسمية» (من القائمة أو وثيقة جديدة): التركيز على العنوان
+  useEffect(() => {
+    if (renaming) requestAnimationFrame(() => titleRef.current?.select());
+  }, [renaming, sel]);
 
   // رد جديد من الخادم بوثائق مختلفة: نرجع المسودة منه (الرفض يرجّع نفس المحفوظ فيبقى عمل المستخدم)
   useEffect(() => {
@@ -45,6 +66,10 @@ export function BrainWorkspace(props: {
   const current = draft.find((d) => d.id === sel) ?? null;
   const canSave = dirty && !problem && props.connected;
   const canAdd = draft.length < BRAIN_MAX_DOCS;
+  // تنبيهات الحجم: الوثيقة أكبر من سقف الحقن، أو المخزن قرب حدّه
+  const warnings: string[] = [];
+  if (current && docBytes(current) > BRAIN_INJECT_MAX_BYTES) warnings.push(`الوثيقة (${kb(docBytes(current))}) أكبر من سقف الحقن (${kb(BRAIN_INJECT_MAX_BYTES)}): ما بتنحقن، ووثائق بعدها بعد.`);
+  if (usage.bytes <= BRAIN_MAX_BYTES && usage.bytes > BRAIN_MAX_BYTES * 0.85) warnings.push(`قربت من حد هذا المخزن: ${kb(usage.bytes)} من ${kb(BRAIN_MAX_BYTES)}.`);
   const save = () => {
     if (canSave) props.onSave(draft);
   };
@@ -102,7 +127,8 @@ export function BrainWorkspace(props: {
         onOpen={(id) => {
           setSel(id);
           setRenaming(false);
-          requestAnimationFrame(() => editorRef.current?.focus());
+          if (mode === "preview") setEditMode("write");
+          focusEditor();
         }}
         onAdd={add}
         onTemplate={(t) => {
@@ -130,33 +156,57 @@ export function BrainWorkspace(props: {
       <div className="br-editor">
         {current ? (
           <>
-            <div className="brain-bar">
-              {renaming ? (
-                <input
-                  className="brain-title-input"
-                  aria-label="عنوان الوثيقة"
-                  autoFocus
-                  value={current.title}
-                  onChange={(e) => setDraft(renameDoc(draft, current.id, e.target.value))}
-                  onBlur={() => setRenaming(false)}
-                  onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setRenaming(false)}
-                />
-              ) : (
-                <h2 className="brain-title" onDoubleClick={() => setRenaming(true)}>
-                  {current.title || "بدون عنوان"}
-                </h2>
+            <header className="br-ed-head">
+              <input
+                ref={titleRef}
+                className="br-title"
+                aria-label="عنوان الوثيقة"
+                dir="auto"
+                placeholder="بدون عنوان"
+                value={current.title}
+                onChange={(e) => setDraft(renameDoc(draft, current.id, e.target.value))}
+                onBlur={() => setRenaming(false)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" && e.key !== "Escape") return;
+                  e.preventDefault();
+                  setRenaming(false);
+                  focusEditor();
+                }}
+              />
+              <span className={`br-status ${dirty ? "dirty" : ""}`} role="status">
+                {dirty && <span className="br-dirty" aria-hidden="true" />}
+                {dirty ? "غير محفوظ" : "محفوظ"}
+              </span>
+              <div className="seg br-mode" role="radiogroup" aria-label="طريقة العرض">
+                {EDIT_MODES.map((m) => (
+                  <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={`seg-btn ${mode === m.id ? "on" : ""}`} title={m.label} onClick={() => setEditMode(m.id)}>
+                    <span aria-hidden="true">{m.icon}</span> {m.label}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="btn primary small" disabled={!canSave} onClick={save} title={problem ?? (props.connected ? "Ctrl+S" : "الخادم غير متصل")}>
+                حفظ
+              </button>
+            </header>
+            {warnings.length > 0 && (
+              <ul className="br-warn" role="alert">
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+            <div className={`br-ed-body mode-${mode}`}>
+              {mode !== "preview" && (
+                <Suspense fallback={<p className="muted br-cm-loading">جارٍ تحميل المحرر…</p>}>
+                  <BrainMd docKey={current.id} value={current.content} label={`محتوى ${current.title}`} onChange={(v) => setDraft((d) => editDoc(d, current.id, v))} />
+                </Suspense>
+              )}
+              {mode !== "write" && (
+                <div className="br-preview" role="region" aria-label="معاينة" dir="auto">
+                  {current.content.trim() ? <Markdown source={current.content} /> : <p className="muted">ما فيه محتوى للمعاينة.</p>}
+                </div>
               )}
             </div>
-            <textarea
-              ref={editorRef}
-              className="brain-text"
-              dir="auto"
-              spellCheck={false}
-              aria-label={`محتوى ${current.title}`}
-              value={current.content}
-              onChange={(e) => setDraft(editDoc(draft, current.id, e.target.value))}
-              placeholder="اكتب بصيغة markdown: قواعد، قرارات، سياق يحتاجه الوكيل…"
-            />
           </>
         ) : (
           <p className="muted brain-empty">{props.emptyHint}</p>
@@ -170,9 +220,6 @@ export function BrainWorkspace(props: {
               {problem ?? props.error}
             </span>
           )}
-          <button type="button" className="btn primary small push" disabled={!canSave} onClick={save} title="Ctrl+S">
-            {dirty ? "حفظ" : "محفوظ"}
-          </button>
         </div>
       </div>
     </div>
