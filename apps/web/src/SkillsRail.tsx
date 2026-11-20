@@ -43,18 +43,6 @@ export function SkillsRail(props: {
         </h3>
         <ul className="sk-rail-list" role="list">
           {item("user", "شخصي", SOURCE_ICON.user)}
-          {item("project", "المشروع", SOURCE_ICON.project)}
-          {props.projects.map((p) =>
-            item(
-              `project:${p.key}`,
-              <bdi dir="ltr">{p.name}</bdi>,
-              <span className="sk-rail-dot" />,
-              true,
-              p.name,
-            ),
-          )}
-          {item("plugin", "الإضافات", SOURCE_ICON.plugin)}
-          {plugins.map((name) => item(`plugin:${name}`, <bdi dir="ltr">{name}</bdi>, <span className="sk-rail-dot" />, true, name))}
           {item("account", "الحساب", SOURCE_ICON.account)}
           {item("enterprise", "المؤسسة", SOURCE_ICON.enterprise)}
         </ul>
@@ -75,6 +63,24 @@ export function SkillsRail(props: {
               </button>
             </li>
           ))}
+        </ul>
+      </section>
+      <section className="sk-rail-sec" aria-labelledby="sk-proj-h">
+        <h3 id="sk-proj-h" className="sk-rail-title">
+          المشروع
+        </h3>
+        <ul className="sk-rail-list" role="list">
+          {item("project", "كل المشاريع", SOURCE_ICON.project)}
+          {props.projects.map((p) => item(`project:${p.key}`, <bdi dir="ltr">{p.name}</bdi>, <span className="sk-rail-dot" />, true, p.name))}
+        </ul>
+      </section>
+      <section className="sk-rail-sec" aria-labelledby="sk-plug-h">
+        <h3 id="sk-plug-h" className="sk-rail-title">
+          الإضافات
+        </h3>
+        <ul className="sk-rail-list" role="list">
+          {item("plugin", "كل الإضافات", SOURCE_ICON.plugin)}
+          {plugins.map((name) => item(`plugin:${name}`, <bdi dir="ltr">{name}</bdi>, <span className="sk-rail-dot" />, true, name))}
         </ul>
       </section>
     </nav>
