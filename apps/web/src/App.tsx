@@ -27,7 +27,7 @@ import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
 import { AgentsPage, WorkspaceTabs } from "./Pages";
 import { ParallelRoom } from "./Parallel";
-import { ChatsPage } from "./Chats";
+import { ChatEmpty, ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
 import { ChatHeader } from "./ChatHeader";
@@ -45,7 +45,6 @@ import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { buildNotifications, loadNotifTypes, loadRead, saveNotifTypes, saveRead, withRead, type Notif, type NotifTypes } from "./notificationsModel";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport } from "./useServer";
-import { Welcome } from "./Welcome";
 import { Onboarding } from "./Onboarding";
 import { firstRunRedirect } from "./onboardingModel";
 
@@ -242,6 +241,12 @@ export function App() {
   const error = localError ?? lastError;
 
   const chatsKey = server.chatsDir ? projectKey(server.chatsDir) : null;
+  /** اسم المستخدم للتحية في المحادثة الجديدة */
+  const userName = server.onboarding?.ev.profile?.name ?? server.username;
+  /** المشاريع المسجّلة لاختيار مشروع المحادثة الجديدة */
+  const projectOptions = server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey)).map((p) => ({ dir: p.dir, label: folderName(p.dir) }));
+  /** مشروع المحادثة الجديدة (null = بدون مشروع) */
+  const [newChatDir, setNewChatDir] = useState<string | null>(null);
   const projectList = groupProjects(list).filter((p) => p.key !== chatsKey);
   const activeKey = active ? projectKey(projectDir(active)) : null;
   const waiting = list.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
@@ -334,6 +339,10 @@ export function App() {
         models={models}
         isChat={!!chatsKey && projectKey(projectDir(active)) === chatsKey}
         onDelete={() => requestDelete(active)}
+        userName={userName}
+        chatsDir={server.chatsDir}
+        projectOptions={projectOptions}
+        onPickProject={(d) => d && projectKey(d) !== projectKey(projectDir(active)) && startSession(d, active.engine)}
         skills={(server.skills?.skills ?? []).filter((k) => k.engine === active.engine && (!k.project || k.project.key === projectKey(projectDir(active))))}
       />
   );
@@ -343,6 +352,12 @@ export function App() {
   /** «استخدم في جلسة» من المهارات: النص يُدرج في خانة الكتابة (ما يُرسل). جلسة جديدة: ينتظر ظهورها في مشروعها */
   const [composerInsert, setComposerInsert] = useState<{ sessionId: string; text: string } | null>(null);
   const pendingSkill = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
+  /** محادثة جديدة بنص جاهز في مربع الكتابة (اقتراحات الحالة الفاضية): يُدرج أول ما تظهر الجلسة */
+  const startWithText = (dir: string, text: string) => {
+    if (!dir) return;
+    pendingSkill.current = { key: projectKey(dir), text, known: new Set(list.map((s) => s.id)) };
+    startSession(dir);
+  };
   const useSkill = (skill: SkillEntry, target: SkillTarget) => {
     const text = insertText(skill);
     if ("sessionId" in target) {
@@ -478,15 +493,21 @@ export function App() {
             {active ? (
               <div className="page-fill">{sessionView("chat")}</div>
             ) : (
-              <Welcome
-                sessions={list}
-                engines={engines}
-                checking={checking}
-                connected={connected}
-                onNewSession={() => setPicker("new")}
-                onRecheck={() => send({ type: "check-engines" })}
-                onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
-              />
+              <div className="page-fill ch-fresh">
+                <ChatEmpty
+                  name={userName}
+                  dir={newChatDir}
+                  chatsDir={server.chatsDir ?? null}
+                  projects={projectOptions}
+                  onDir={setNewChatDir}
+                  onSuggest={(text) => startWithText(newChatDir ?? server.chatsDir ?? "", text)}
+                  disabled={connected ? null : OFFLINE_MESSAGE}
+                >
+                  <button type="button" className="btn primary" disabled={!connected || !(newChatDir ?? server.chatsDir)} onClick={() => (newChatDir ?? server.chatsDir) && startSession((newChatDir ?? server.chatsDir)!)}>
+                    محادثة جديدة
+                  </button>
+                </ChatEmpty>
+              </div>
             )}
           </ChatsPage>
         );
@@ -748,20 +769,6 @@ export function App() {
   );
 }
 
-/** اقتراحات البداية في جلسة فاضية: عنوان قصير، وصف، والنص اللي يُرسل */
-const PROJECT_SUGGESTIONS = [
-  { title: "اشرح المشروع", hint: "بنية الملفات والأجزاء الرئيسية", prompt: "اشرح لي بنية هذا المشروع وأهم أجزائه باختصار." },
-  { title: "ابحث عن أخطاء", hint: "مشاكل محتملة في الكود", prompt: "راجع الكود وابحث عن أخطاء أو مشاكل محتملة، ورتّبها حسب الأهمية." },
-  { title: "اكتب اختبارات", hint: "للأجزاء الأهم", prompt: "اقترح اختبارات للأجزاء الأهم في المشروع واكتبها." },
-  { title: "حسّن الأداء", hint: "نقاط البطء الواضحة", prompt: "حلّل المشروع واقترح تحسينات أداء مع شرح كل واحد." },
-];
-const CHAT_SUGGESTIONS = [
-  { title: "خطّط لمشروع", hint: "من الفكرة للخطوات", prompt: "ساعدني أخطّط لمشروع جديد: اسألني عن الفكرة ثم اقترح الخطوات." },
-  { title: "اشرح لي مفهوماً", hint: "بأمثلة بسيطة", prompt: "اشرح لي مفهوماً برمجياً أختاره بعد قليل، بأمثلة بسيطة." },
-  { title: "اكتب سكربت", hint: "لمهمة صغيرة", prompt: "ساعدني أكتب سكربت صغير: اسألني أولاً عن المطلوب." },
-  { title: "راجع فكرتي", hint: "نقاط القوة والضعف", prompt: "أريد أن تراجع فكرة عندي وتقول لي نقاط القوة والضعف." },
-];
-
 /**
  * وضع الموافقة للجلسة: زر يبدّل بين يدوي ومحمي. محمي لجلسات النسخة المستقلة فقط،
  * والخطر وخارج المشروع والتثبيت وغير المعروف تنتظرك فيه دائماً.
@@ -826,6 +833,12 @@ export function SessionView(props: {
   onDelete?: () => void;
   /** مهارات المكتبة لقائمة / */
   skills?: SkillEntry[];
+  /** المحادثة الفاضية: اسم المستخدم للتحية، ومجلد الدردشات والمشاريع لاختيار المشروع */
+  userName?: string;
+  chatsDir?: string;
+  projectOptions?: { dir: string; label: string }[];
+  /** اختيار مشروع آخر من المحادثة الفاضية = محادثة جديدة فيه */
+  onPickProject?: (dir: string) => void;
 }) {
   const { session, feed, send } = props;
   const mode = props.mode ?? "chat";
@@ -955,25 +968,27 @@ export function SessionView(props: {
                   : undefined
               }
             >
-              {feed.length === 0 && (
-                <div className="session-empty">
-                  <span className="session-empty-logo">
-                    <EngineLogo engine={session.engine} size={30} />
-                  </span>
-                  <strong>من أين نبدأ الآن؟</strong>
-                  <p>{props.isChat ? "اسألني أي شي، أو ابدأ بفكرة." : `جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك أو جرّب أحد الاقتراحات.`}</p>
-                  {mode === "chat" && !unusable && !props.lost && !workspaceOp && !offline && (
-                    <div className="suggest" role="group" aria-label="اقتراحات للبدء">
-                      {(props.isChat ? CHAT_SUGGESTIONS : PROJECT_SUGGESTIONS).map((s) => (
-                        <button key={s.title} type="button" className="suggest-chip" onClick={() => void props.sendPrompt(session.id, s.prompt, [])}>
-                          <strong>{s.title}</strong>
-                          <span>{s.hint}</span>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
+              {feed.length === 0 &&
+                (mode === "chat" && !props.compact ? (
+                  <ChatEmpty
+                    name={props.userName}
+                    engine={session.engine}
+                    dir={projectDir(session)}
+                    chatsDir={props.chatsDir ?? null}
+                    projects={props.projectOptions ?? []}
+                    onDir={(d) => props.onPickProject?.(d)}
+                    onSuggest={(p) => void props.sendPrompt(session.id, p, []).catch(() => {})}
+                    disabled={unusable ?? workspaceOp ?? (props.lost ? "الجلسة منقطعة" : offline ? OFFLINE_MESSAGE : null)}
+                  />
+                ) : (
+                  <div className="session-empty">
+                    <span className="session-empty-logo">
+                      <EngineLogo engine={session.engine} size={30} />
+                    </span>
+                    <strong>من أين نبدأ الآن؟</strong>
+                    <p>{props.isChat ? "اسألني أي شي، أو ابدأ بفكرة." : `جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك.`}</p>
+                  </div>
+                ))}
               <ActionLock.Provider value={lock}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} onRetry={retry} />
               </ActionLock.Provider>

@@ -141,3 +141,16 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 .engine-group { padding: 6px 9px 3px; color: var(--text-3); font-size: 11.5px; font-weight: 600; }
 .engine-models { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
 .engine-list { min-width: 240px; max-height: min(480px, 70vh); overflow-y: auto; }
+
+/* ===== محادثة جديدة: تحية، اختيار المشروع، و4 اقتراحات ===== */
+.ch-fresh { overflow-y: auto; }
+.ch-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: 100%; max-width: 640px; margin: 10vh auto 0; padding: 0 var(--space-4) var(--space-5); text-align: center; }
+.chat-col > .ch-empty { margin-top: 8vh; }
+.ch-empty-logo { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: color-mix(in srgb, var(--text-1) 5%, transparent); border: 1px solid var(--border); }
+.ch-empty-hi { margin: 0; font-size: 26px; line-height: 36px; font-weight: 650; letter-spacing: -.005em; }
+.ch-empty > p { margin: 0; }
+.ch-empty-project { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding-inline: 10px 4px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-2); font-size: 12.5px; }
+.ch-empty-project:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ch-empty-project select { height: 28px; max-width: 260px; border: 0 !important; background: transparent !important; color: var(--text-1); font: inherit; outline: none; cursor: pointer; }
+.ch-suggest { margin-top: var(--space-2); }
+.ch-suggest .suggest-chip:disabled { opacity: .55; cursor: not-allowed; transform: none; }

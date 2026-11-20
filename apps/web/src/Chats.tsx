@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ClientCommand, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, Engine, SessionInfo } from "@kecode/shared";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, cardStatus, pendingItems, type CardStatus } from "./parallelModel";
 import { DATE_GROUP_LABEL, LIST_DEFAULT, clampListWidth, groupByDate, matches } from "./chatsModel";
 import { EngineLogo } from "./engineLogos";
-import { IconChatPlus, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
+import { IconChatPlus, IconFolder, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { engineName, lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
@@ -211,5 +211,83 @@ function ChatItem(props: { row: Row; open: boolean; active: boolean; send: (c: C
         ]}
       />
     </li>
+  );
+}
+
+/** اقتراحات البداية: عنوان قصير، وصف، والنص اللي يُرسل */
+export const PROJECT_SUGGESTIONS = [
+  { title: "اشرح المشروع", hint: "بنية الملفات والأجزاء الرئيسية", prompt: "اشرح لي بنية هذا المشروع وأهم أجزائه باختصار." },
+  { title: "ابحث عن أخطاء", hint: "مشاكل محتملة في الكود", prompt: "راجع الكود وابحث عن أخطاء أو مشاكل محتملة، ورتّبها حسب الأهمية." },
+  { title: "اكتب اختبارات", hint: "للأجزاء الأهم", prompt: "اقترح اختبارات للأجزاء الأهم في المشروع واكتبها." },
+  { title: "حسّن الأداء", hint: "نقاط البطء الواضحة", prompt: "حلّل المشروع واقترح تحسينات أداء مع شرح كل واحد." },
+];
+export const CHAT_SUGGESTIONS = [
+  { title: "خطّط لمشروع", hint: "من الفكرة للخطوات", prompt: "ساعدني أخطّط لمشروع جديد: اسألني عن الفكرة ثم اقترح الخطوات." },
+  { title: "اشرح لي مفهوماً", hint: "بأمثلة بسيطة", prompt: "اشرح لي مفهوماً برمجياً أختاره بعد قليل، بأمثلة بسيطة." },
+  { title: "اكتب سكربت", hint: "لمهمة صغيرة", prompt: "ساعدني أكتب سكربت صغير: اسألني أولاً عن المطلوب." },
+  { title: "راجع فكرتي", hint: "نقاط القوة والضعف", prompt: "أريد أن تراجع فكرة عندي وتقول لي نقاط القوة والضعف." },
+];
+
+/** تحية حسب الوقت */
+function greeting(name?: string): string {
+  const h = new Date().getHours();
+  const base = h >= 4 && h < 12 ? "صباح الخير" : "مساء الخير";
+  return name?.trim() ? `${base}، ${name.trim()}` : base;
+}
+
+/**
+ * محادثة جديدة: تحية باسم المستخدم، 4 اقتراحات، واختيار المشروع (بدون مشروع = دردشة منفصلة).
+ * الاقتراح يُرسل (أو يُدرج) عبر onSuggest، وتغيير المشروع عبر onDir.
+ */
+export function ChatEmpty(props: {
+  name?: string;
+  engine?: Engine;
+  /** المجلد المختار الآن */
+  dir: string | null;
+  /** مجلد الدردشات المنفصلة (خيار «بدون مشروع») */
+  chatsDir: string | null;
+  projects: { dir: string; label: string }[];
+  onDir: (dir: string) => void;
+  onSuggest: (prompt: string) => void;
+  /** سبب تعطيل الاقتراحات (منقطع، بلا اتصال…) */
+  disabled?: string | null;
+  children?: ReactNode;
+}) {
+  const isChat = !props.dir || (!!props.chatsDir && projectKey(props.dir) === projectKey(props.chatsDir));
+  const known = props.dir && !isChat && !props.projects.some((p) => projectKey(p.dir) === projectKey(props.dir!));
+  const options = [...(props.chatsDir ? [{ dir: props.chatsDir, label: "بدون مشروع (دردشة)" }] : []), ...(known ? [{ dir: props.dir!, label: folderName(props.dir!) }] : []), ...props.projects];
+  const value = props.dir ?? props.chatsDir ?? "";
+  return (
+    <div className="ch-empty">
+      <span className="ch-empty-logo" aria-hidden="true">
+        <EngineLogo engine={props.engine ?? "claude-code"} size={28} />
+      </span>
+      <h2 className="ch-empty-hi" dir="auto">
+        {greeting(props.name)}
+      </h2>
+      <p className="muted">{isChat ? "اسألني أي شي، أو ابدأ بفكرة." : "جاهز للعمل على مشروعك. اكتب طلبك أو جرّب أحد الاقتراحات."}</p>
+      {options.length > 0 && (
+        <label className="ch-empty-project">
+          <IconFolder size={14} />
+          <span className="sr-only">المشروع</span>
+          <select value={value} onChange={(e) => props.onDir(e.target.value)} aria-label="المشروع">
+            {options.map((o) => (
+              <option key={o.dir} value={o.dir}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="suggest ch-suggest" role="group" aria-label="اقتراحات للبدء">
+        {(isChat ? CHAT_SUGGESTIONS : PROJECT_SUGGESTIONS).map((s) => (
+          <button key={s.title} type="button" className="suggest-chip" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.onSuggest(s.prompt)}>
+            <strong>{s.title}</strong>
+            <span>{s.hint}</span>
+          </button>
+        ))}
+      </div>
+      {props.children}
+    </div>
   );
 }
