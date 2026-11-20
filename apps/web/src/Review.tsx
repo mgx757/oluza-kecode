@@ -41,6 +41,7 @@ import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
 import { MergePanel, useMerge } from "./MergePanel";
 import { ReviewRail } from "./ReviewRail";
+import { FilesColumn, useViewed } from "./ReviewFiles";
 import { ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
 import { ToolBtn } from "./TasksList";
 import "./tasks.css";
@@ -50,6 +51,8 @@ type Send = (cmd: ClientCommand) => boolean | void;
 
 const DECISION_STATUS_TONE = { pending: "tone-warning", approved: "tone-success", "changes-requested": "tone-accent", rejected: "tone-danger" } as const;
 const DIFF_MODE_KEY = "kecode.review.diffMode";
+const NO_FILES: ReviewState["files"] = [];
+const loading0 = (askedAt: number, rv?: ReviewState) => askedAt > (rv?.at ?? 0);
 const NO_REVIEWS: Record<string, ReviewState> = {};
 const RAIL_KEY = "kecode.review.rail";
 const SIDE_KEY = "kecode.review.side";
@@ -411,7 +414,35 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
   const stats = useMemo(() => new Map((rv?.files ?? []).map((f) => [f.path, f.binary || f.truncated ? null : lineCounts(f.before, f.after)])), [rv]);
   const sum = useMemo(() => totals(rv?.files ?? []), [rv]);
   const ownFile = rv?.files.find((f) => f.path === selected) ?? (selected === null ? rv?.files[0] : undefined);
-  const peerEntry = !ownFile && selected ? entries.find((e) => e.path === selected && !e.own) : undefined;
+  const viewed = useViewed(s.id, rv?.files ?? NO_FILES);
+  /** ملفات الجلسة كما تظهر في العمود (بعد التخصيص)، للتنقل بـ J/K */
+  const ownShown = useMemo(() => shown.filter((e) => e.own).map((e) => e.path), [shown]);
+  const filesStatus = !rv ? (loading0(askedAt, rv) ? "loading" : "none") : shown.length ? "ok" : rv.files.length || scope !== "session" ? "filtered" : "empty";
+  const pick = (path: string) => {
+    setSelected(path);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rv-file[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" }));
+  };
+  // لوحة المفاتيح: J/K الملف التالي/السابق، V «شوهد» للملف الحالي (خارج حقول الكتابة)
+  const keys = useRef({ ownShown, current: ownFile?.path, pick, toggle: viewed.toggle });
+  keys.current = { ownShown, current: ownFile?.path, pick, toggle: viewed.toggle };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='menu']")) return;
+      const k = e.key.toLowerCase();
+      if (k !== "j" && k !== "k" && k !== "v") return;
+      const { ownShown: list, current, pick: go, toggle } = keys.current;
+      if (!list.length) return;
+      e.preventDefault();
+      if (k === "v") return void (current && toggle(current));
+      const at = current ? list.indexOf(current) : -1;
+      const next = k === "j" ? Math.min(list.length - 1, at + 1) : Math.max(0, at < 0 ? 0 : at - 1);
+      go(list[next]!);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const engines = useMemo(() => [...new Set(entries.map((e) => e.engine))], [entries]);
 
   const op = workspaceOpLabel(s);
@@ -566,48 +597,7 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
           </div>
         ) : (
           <div className="rv-body">
-            <aside className="rv-files" aria-label="الملفات">
-              {!rv ? (
-                <p className="muted">{loading ? "جاري التحميل…" : "—"}</p>
-              ) : !shown.length ? (
-                <p className="muted">{rv.files.length || scope !== "session" ? "ما فيه ملفات تطابق التصفية." : "ما فيه تغييرات بعد."}</p>
-              ) : (
-                <ul className="rv-file-list">
-                  {shown.map((f) => {
-                    const st = f.own ? stats.get(f.path) : null;
-                    const current = f.own ? ownFile?.path === f.path : peerEntry?.sessionId === f.sessionId && peerEntry.path === f.path;
-                    return (
-                      <li key={`${f.sessionId}:${f.path}`} className={f.sessions.length > 1 ? "is-shared" : ""}>
-                        <button type="button" className="rv-file" aria-current={current ? "true" : undefined} onClick={() => setSelected(f.path)}>
-                          <span className={`file-letter ${f.status}`} title={CHANGE_NAME[f.status]}>
-                            {CHANGE_MARK[f.status]}
-                          </span>
-                          <span className="path-end mono" dir="rtl" title={f.path}>
-                            <bdi dir="ltr">{f.path}</bdi>
-                          </span>
-                          {st && (
-                            <span className="diff-stats" dir="ltr">
-                              <span className="plus">+{st.added}</span> <span className="minus">−{st.removed}</span>
-                            </span>
-                          )}
-                          {!f.own && <span className="badge tone-neutral">{engineName(f.engine)}</span>}
-                        </button>
-                        {f.sessions.length > 1 && (
-                          <div className="rv-shared" aria-label="جلسات تعدّل نفس الملف">
-                            <span className="small-text">تعدّله {num(f.sessions.length)} جلسات:</span>
-                            {f.sessions.map((x) => (
-                              <button key={x.sessionId} type="button" className={`chip-btn ${x.sessionId === s.id ? "on" : ""}`} disabled={x.sessionId === s.id && current} title={`${x.sessionId === s.id ? "هذي الجلسة" : "افتح diff هذي الجلسة"} (${CHANGE_NAME[x.status]})`} onClick={() => openPeer(x.sessionId, f.path)}>
-                                {engineName(x.engine)} {CHANGE_MARK[x.status]}
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </aside>
+            <FilesColumn sessionId={s.id} entries={shown} stats={stats} current={ownFile?.path ?? null} viewed={viewed} status={filesStatus} onPick={pick} onPeer={openPeer} />
 
             <section className="rv-diff" aria-label="الفرق">
               <div className="rv-diff-head">
@@ -625,13 +615,6 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
                 ) : (
                   <DiffView before={ownFile.before} after={ownFile.after} />
                 )
-              ) : peerEntry ? (
-                <div className="card-note">
-                  هذا الملف من جلسة ثانية ({engineName(peerEntry.engine)}).{" "}
-                  <button type="button" className="btn small" onClick={() => openPeer(peerEntry.sessionId, peerEntry.path)}>
-                    افتح مراجعتها
-                  </button>
-                </div>
               ) : (
                 <p className="muted">{rv?.files.length ? "اختر ملفاً من القائمة." : "ما فيه تغييرات بعد."}</p>
               )}

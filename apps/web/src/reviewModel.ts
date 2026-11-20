@@ -158,3 +158,36 @@ export function totals(files: readonly { before: string; after: string; binary?:
   }
   return { added, removed };
 }
+
+/** بصمة قصيرة لـ diff ملف (نوع التغيير والمحتوى قبل وبعد): «شوهد» يرجع لما تتغيّر */
+export function fileHash(f: { status: string; before: string; after: string; binary?: boolean }): string {
+  let h = 5381;
+  const feed = (t: string) => {
+    for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0;
+    h = ((h << 5) + h + 0x1f) | 0;
+  };
+  feed(f.status);
+  feed(f.binary ? "bin" : "");
+  feed(f.before);
+  feed(f.after);
+  return `${(h >>> 0).toString(36)}.${f.before.length}.${f.after.length}`;
+}
+
+/** «شوهد» المحفوظ لجلسة: المسار ← بصمة الـ diff وقت التعليم */
+export type ViewedMap = Record<string, string>;
+export const viewedKey = (sessionId: string) => `kecode.review.viewed.${sessionId}`;
+export function parseViewed(raw: string | null): ViewedMap {
+  try {
+    const v = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+/** اسم الملف ومجلده (المسار بفواصل /) */
+export function splitPath(path: string): { base: string; dir: string } {
+  const i = path.lastIndexOf("/");
+  return i < 0 ? { base: path, dir: "" } : { base: path.slice(i + 1), dir: path.slice(0, i) };
+}
