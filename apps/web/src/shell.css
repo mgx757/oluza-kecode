@@ -438,3 +438,12 @@ a.pj-stat { text-decoration: none; }
 .pj-tabs { margin-block-end: var(--space-4); }
 .pj-tabs .pj-actions { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-1); flex: none; }
 .pj-tabs .pj-actions .icon-btn { height: 36px; }
+.pj-status { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pj-status.ok { background: var(--success); }
+.pj-status.muted-dot { background: var(--muted); }
+.pj-menu { position: relative; flex: none; }
+.pj-menu-pop { min-width: 220px; padding: var(--space-1); gap: 0; z-index: 25; }
+.pj-menu-item { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; padding-inline: var(--space-3); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; font-size: var(--fs-13, 13px); text-align: start; cursor: pointer; }
+.pj-menu-item:hover:not(:disabled) { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.pj-menu-item:disabled { opacity: 0.5; cursor: default; }
+.pj-menu-item.danger { color: var(--danger); }

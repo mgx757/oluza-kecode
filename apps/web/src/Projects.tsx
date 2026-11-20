@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
+import { IconBranch, IconFolder, IconMore, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
 import { Modal } from "./Modal";
 import { DEFAULT_FILTERS, filtersActive, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { PROJECTS_TABS, type ProjectsTab } from "./nav";
@@ -39,6 +39,52 @@ function GitLine({ p, now }: { p: ProjectEntry; now: number }) {
         <span className="badge tone-warning" title="آخر جلب من GitHub (تحديث أو جلسة جديدة)">
           متأخر عن GitHub بـ {num(behindGithub(p))} commits
         </span>
+      )}
+    </div>
+  );
+}
+
+/** قائمة البطاقة (ثلاث نقاط عمودية): تحديث، إعدادات الفحوص، إزالة */
+function CardMenu({ name, items }: { name: string; items: { label: string; icon: React.ReactNode; disabled?: boolean; danger?: boolean; onClick: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div className="pj-menu" ref={box}>
+      <button type="button" className="icon-btn small" aria-label={`قائمة ${name}`} title="المزيد" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <IconMore size={16} />
+      </button>
+      {open && (
+        <div className="pj-pop pj-menu-pop" role="menu">
+          {items.map((it) => (
+            <button
+              key={it.label}
+              type="button"
+              role="menuitem"
+              className={`pj-menu-item ${it.danger ? "danger" : ""}`}
+              disabled={it.disabled}
+              onClick={() => {
+                setOpen(false);
+                it.onClick();
+              }}
+            >
+              {it.icon}
+              {it.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -83,25 +129,20 @@ function ProjectCard(props: {
           </span>
         ) : null}
         {p.managed ? (
-          <span className="badge tone-success" title="نسخة نزّلها Kecode في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR">
-            جاهز (نسخة مُدارة)
-          </span>
+          <span className="pj-status ok" role="img" aria-label="جاهز (نسخة مُدارة)" title="جاهز (نسخة مُدارة): نسخة نزّلها Kecode في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR" />
         ) : p.github ? (
-          <span className="badge tone-accent" title={`${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`}>
-            محلي
-          </span>
+          <span className="pj-status muted-dot" role="img" aria-label="محلي" title={`محلي · ${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`} />
         ) : (
           <span className={`badge ${p.source === "github" ? "tone-accent" : "tone-neutral"}`}>{SOURCE_LABEL[p.source]}</span>
         )}
-        <button type="button" className="icon-btn small" aria-label={`تحديث ${p.name}`} title="تحديث" disabled={!props.connected || props.refreshing} onClick={props.onRefresh}>
-          <IconRetry size={14} />
-        </button>
-        <button type="button" className="icon-btn small" aria-label={`إعدادات فحوص ${p.name}`} title="إعدادات الفحوص (أوامر المراجعة)" disabled={!props.connected || !p.exists} onClick={props.onChecks}>
-          <IconSettings size={14} />
-        </button>
-        <button type="button" className="icon-btn small" aria-label={`إزالة ${p.name} من القائمة`} title="إزالة من القائمة" disabled={!props.connected} onClick={props.onRemove}>
-          <IconTrash size={14} />
-        </button>
+        <CardMenu
+          name={p.name}
+          items={[
+            { label: "تحديث", icon: <IconRetry size={14} />, disabled: !props.connected || props.refreshing, onClick: props.onRefresh },
+            { label: "إعدادات الفحوص (أوامر المراجعة)", icon: <IconSettings size={14} />, disabled: !props.connected || !p.exists, onClick: props.onChecks },
+            { label: "إزالة من القائمة", icon: <IconTrash size={14} />, disabled: !props.connected, danger: true, onClick: props.onRemove },
+          ]}
+        />
       </header>
 
       {p.remoteUrl && (
