@@ -1,4 +1,4 @@
-import { ACTIVITY_CATEGORIES, ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
+import { SETTING_SECTIONS, type SettingSection, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
 import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallelQuery";
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
@@ -91,6 +91,8 @@ export interface Route {
   remote?: string;
   /** المهارات: المصدر والمحرّك والبحث والأعلام والترتيب والمختارة (#/skills?src=…&engine=…) */
   skills?: SkillsQuery;
+  /** الإعدادات: القسم (#/settings/<section>) */
+  settingsSection?: SettingSection;
   /** عقل المشروع: «القواعد العامة» مفتوحة (#/brain/global) */
   brainScope?: "global";
 }
@@ -245,6 +247,7 @@ export function parseHash(hash: string): Route {
     const skills = queryToSkills(query);
     return Object.keys(skills).length ? { page, skills } : { page };
   }
+  if (page === "settings") return SETTING_SECTIONS.some((x) => x.id === parts[1]) ? { page, settingsSection: parts[1] as SettingSection } : { page };
   if (page === "brain") return parts[1] === "global" ? { page, brainScope: "global" } : { page };
   if (page === "review") {
     const session = dec(parts[1]);
@@ -278,6 +281,7 @@ export function hashFor(route: Route): string {
     const q = skillsToQuery(route.skills);
     if (q) return `#/skills?${q}`;
   }
+  if (route.page === "settings" && route.settingsSection) return `#/settings/${route.settingsSection}`;
   if (route.page === "brain" && route.brainScope === "global") return "#/brain/global";
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {

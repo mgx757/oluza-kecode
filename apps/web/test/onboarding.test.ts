@@ -6,7 +6,8 @@ import { validateProfile, type EngineStatus, type OnboardingEvent } from "@kecod
 import { Onboarding, type OnboardingProps } from "../src/Onboarding";
 import { hashFor, parseHash } from "../src/nav";
 import { ONBOARDING_COMMANDS, engineCard, firstRunRedirect, githubCard, initialStep, needsOnboarding, readiness, readinessSummary, type ReadinessInput } from "../src/onboardingModel";
-import { AboutCard, SettingsPage } from "../src/Settings";
+import { AboutCard } from "../src/Settings";
+import { SettingsPage } from "../src/SettingsPage";
 import { CREDITS } from "../src/brand";
 import type { EnginesInfo } from "../src/useServer";
 
@@ -245,27 +246,19 @@ describe("إعادة الإعداد من الإعدادات", () => {
   it("زر «إعادة الإعداد» في الإعدادات", () => {
     const html = renderToStaticMarkup(
       createElement(SettingsPage, {
-        sessions: [],
-        engines: null,
-        checking: false,
-        theme: "dark",
-        onTheme: () => {},
-        alerts: { sound: true, volume: 0.5, notify: false },
-        onAlerts: () => {},
-        notifTypes: { approvals: true, questions: true, done: true, errors: true, tasks: true } as never,
-        onNotifTypes: () => {},
-        onRecheck: () => {},
-        claudeAuth: null,
-        keyTest: null,
-        onClearKeyTest: () => {},
+        section: "general",
+        onSection: () => {},
+        settings: null,
         connected: true,
         send: () => true,
-        brain: null,
+        github: null,
+        githubStatus: null,
+        diagnostics: null,
         onRerunOnboarding: () => {},
+        onNavigate: () => {},
       }),
     );
     expect(button(html, "إعادة الإعداد")).not.toBeNull();
-    expect(html).toContain("@swi323");
   });
   it("بعد الإكمال تبدأ من الخطوة الأولى وكل الخطوات مفتوحة", () => {
     expect(initialStep(ev({}, { step: 3, completedAt: 9 }))).toEqual({ step: 1, furthest: 3 });

@@ -16,7 +16,7 @@ import { ActivityPage } from "./Activity";
 import { BrainPage } from "./Brain";
 import { TasksPage } from "./Tasks";
 import type { StatusFilter } from "./tasksModel";
-import { SettingsPage } from "./Settings";
+import { SettingsPage } from "./SettingsPage";
 import { Projects, rememberUse, takeUse } from "./Projects";
 import { GithubLinkAdd } from "./GithubLinkAdd";
 import { RemoteBrowser } from "./RemoteBrowser";
@@ -559,24 +559,16 @@ export function App() {
       case "settings":
         return (
           <SettingsPage
-            sessions={list}
-            engines={engines}
-            checking={checking}
-            theme={theme}
-            onTheme={setTheme}
-            alerts={alerts}
-            onAlerts={setAlerts}
-            notifTypes={notifTypes}
-            onNotifTypes={setNotifTypes}
-            onRecheck={() => send({ type: "check-engines" })}
-            claudeAuth={server.claudeAuth}
-            keyTest={server.keyTest}
-            onClearKeyTest={server.clearKeyTest}
+            section={route.settingsSection}
+            onSection={(sec) => navigate({ page: "settings", settingsSection: sec })}
+            settings={server.settings}
             connected={connected}
             send={send}
-            brain={server.brain}
-            githubRemote={server.github.remote}
+            github={server.github.remote}
+            githubStatus={server.github.status}
+            diagnostics={server.diagnostics}
             onRerunOnboarding={() => navigate({ page: "welcome" })}
+            onNavigate={navigate}
           />
         );
       case "tasks":
