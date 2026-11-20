@@ -71,8 +71,8 @@
 .vx-shell :is(.vx-topbar, .vx-sidebar, .vx-popover) :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── الشريط العلوي ── */
-.vx-topbar { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; column-gap: 0; min-height: 52px; padding: 6px 14px; padding-inline-start: 0; }
-.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; justify-self: start; flex: none; color: var(--vx-ink); text-decoration: none; }
+.vx-topbar { display: grid; grid-template-columns: auto minmax(32px, 2fr) auto minmax(16px, 1fr) auto; align-items: center; column-gap: 0; min-height: 52px; padding: 6px 14px; padding-inline-start: 0; }
+.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; margin-inline-end: 12px; justify-self: start; flex: none; color: var(--vx-ink); text-decoration: none; }
 .vx-brand-mark { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
 .vx-brand-mark svg { width: 28px; height: 28px; }
 .vx-brand-name { position: absolute; inset-inline-start: auto; left: calc(50% + 22px); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px; line-height: 1; }
@@ -95,6 +95,7 @@
 .vx-tabs { animation: vx-tabs-fade 120ms var(--ease) backwards; }
 @keyframes vx-tabs-fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .vx-tabs { animation: none; } }
+.vx-topbar[data-compact] .vx-tab .muted { display: none; }
 .vx-tabs-probe { position: absolute; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; display: flex; gap: 4px; white-space: nowrap; }
 .vx-tabs { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; height: 44px; overflow-x: auto; scrollbar-width: none; }
 .vx-tabs::-webkit-scrollbar { display: none; }
@@ -226,6 +227,20 @@
 .vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 2px; padding-inline: 0 12px; }
 .vx-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 .vx-main:focus { outline: none; }
+
+/* احتياطي بالقياس: لا مكان للتبويبات في الصف نفسه → نفس تخطيط ≤1080 */
+.vx-topbar[data-stacked] { grid-template-columns: 72px minmax(0, 1fr) auto; min-height: auto; row-gap: 10px; }
+.vx-topbar[data-stacked] .vx-spacer { display: none; }
+.vx-topbar[data-stacked] .vx-center { display: contents; }
+.vx-topbar[data-stacked] .vx-brand { grid-column: 1; grid-row: 1; }
+.vx-topbar[data-stacked] .vx-top-actions { grid-column: 3; grid-row: 1; }
+.vx-topbar[data-stacked] .vx-top-nav { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: center; }
+.vx-topbar[data-stacked] .vx-top-nav a { flex: 1; }
+.vx-topbar[data-stacked] .vx-page-tabs { grid-column: 1 / -1; grid-row: 3; width: 100%; margin: 0; }
+.vx-topbar[data-stacked] .vx-page-tabs:empty { display: none; }
+.vx-topbar[data-stacked] .vx-page-tabs::before { display: none; }
+.vx-topbar[data-stacked] .vx-tabs { height: 36px; max-width: 100%; }
+.vx-topbar[data-stacked] .vx-tab { padding: 0 12px; }
 
 @media (max-width: 1360px) {
   .vx-topbar { grid-template-columns: 72px minmax(0, 1fr) auto; }

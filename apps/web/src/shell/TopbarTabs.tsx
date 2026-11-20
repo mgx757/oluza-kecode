@@ -18,12 +18,39 @@ export interface TopbarTab<T extends string> {
 export function TopbarSlot(props: { onNode: (el: HTMLElement | null) => void }) {
   const cb = useCallback((el: HTMLDivElement | null) => props.onNode(el), [props.onNode]);
   const probe = useRef<HTMLDivElement>(null);
-  // عرض مجموعة تبويبات المشاريع يُقاس مرة، ويُعاد فقط عند تغيّر الحجم أو تحميل الخطوط
+  // عرض الخانة المحجوزة = min(عرض مجموعة تبويبات المشاريع، المتاح − هوامش). يُقاس عند تغيّر الحجم أو تحميل الخطوط فقط.
+  // ما لا يتسع: نخفي العدّادات (data-compact)، ثم نرجع لتخطيط الصفّين (data-stacked)
   useLayoutEffect(() => {
     const el = probe.current;
     const bar = el?.closest<HTMLElement>(".vx-topbar");
     if (!el || !bar) return;
-    const measure = () => bar.style.setProperty("--tabs-slot-w", `${Math.ceil(el.scrollWidth)}px`);
+    const measure = () => {
+      bar.removeAttribute("data-stacked");
+      bar.removeAttribute("data-compact");
+      bar.style.setProperty("--tabs-slot-w", "0px");
+      if (window.matchMedia("(max-width: 1080px)").matches) return;
+      const brand = bar.querySelector<HTMLElement>(".vx-brand");
+      const end = bar.querySelector<HTMLElement>(".vx-top-actions");
+      const nav = bar.querySelector<HTMLElement>(".vx-top-nav");
+      if (!brand || !end || !nav) return;
+      const cs = getComputedStyle(bar);
+      const bcs = getComputedStyle(brand);
+      const inner = bar.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      // 32 + 16: أصغر الفراغين المرنين، 12: فجوة المجموعة، 5: الفاصل
+      const avail = inner - brand.offsetWidth - parseFloat(bcs.marginLeft) - parseFloat(bcs.marginRight) - end.offsetWidth - nav.scrollWidth - 48 - 12 - 5;
+      const full = Math.ceil(el.scrollWidth);
+      bar.setAttribute("data-compact", "");
+      const compact = Math.ceil(el.scrollWidth);
+      let w = full;
+      if (full <= avail) bar.removeAttribute("data-compact");
+      else if (compact <= avail) w = compact;
+      else {
+        bar.removeAttribute("data-compact");
+        bar.setAttribute("data-stacked", "");
+        w = 0;
+      }
+      bar.style.setProperty("--tabs-slot-w", `${Math.max(0, w)}px`);
+    };
     measure();
     window.addEventListener("resize", measure);
     void document.fonts?.ready.then(measure);
