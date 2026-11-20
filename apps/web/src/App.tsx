@@ -75,7 +75,6 @@ export function App() {
   /** النسخة المُدارة اللي ننقلها (اختيار المجلد الأب مفتوح) */
   const [moving, setMoving] = useState<ProjectEntry | null>(null);
   /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
-  const [ghOpen, setGhOpen] = useState(false);
   /** مشروع تفتحه صفحة المهام أولاً (من صفحة المشاريع) */
   const [tasksDir, setTasksDir] = useState<string | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
@@ -454,7 +453,20 @@ export function App() {
             onTab={(t) => navigate({ page: "projects", projectsTab: t })}
             onOpenSettings={() => navigate({ page: "settings" })}
             onAddLocal={() => setPicker("project")}
-            onImport={() => setGhOpen(true)}
+            renderLinkPanel={(close) => (
+              <GithubLinkAdd
+                github={server.github}
+                managedClones={server.github.managed}
+                projects={server.projects}
+                connected={connected}
+                send={send}
+                onClose={close}
+                onOpen={(p) => {
+                  close();
+                  openProjectWorkspace(p);
+                }}
+              />
+            )}
             onOpenWorkspace={openProjectWorkspace}
             onOpenPending={openProjectPending}
             onOpenTasks={(p) => {
@@ -734,21 +746,6 @@ export function App() {
       )}
 
       {usageOpen && active && <UsageDialog session={active} sessions={list} report={server.usage[active.id]} onClose={() => setUsageOpen(false)} />}
-
-      {ghOpen && (
-        <GithubLinkAdd
-          github={server.github}
-          managedClones={server.github.managed}
-          projects={server.projects}
-          connected={connected}
-          send={send}
-          onClose={() => setGhOpen(false)}
-          onOpen={(p) => {
-            setGhOpen(false);
-            openProjectWorkspace(p);
-          }}
-        />
-      )}
 
       <FolderPicker
         open={picker !== null}

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { parseGithubRepoInput, type ClientCommand, type ManagedCloneState, type ProjectEntry, type RepoPermission } from "@kecode/shared";
-import { Modal } from "./Modal";
+import { parseGithubRepoInput, type ClientCommand, type ManagedCloneState, type ProjectEntry } from "@kecode/shared";
 import { sizeLabel, type GithubState } from "./githubModel";
 
 type Send = (c: ClientCommand) => unknown;
 
-const PERMISSION_LABEL: Record<RepoPermission, string> = { admin: "مدير", maintain: "صيانة", write: "كتابة", triage: "فرز", read: "قراءة", none: "بدون صلاحية" };
-
-/** «إضافة من رابط GitHub»: لصق رابط → تحقق وجلب بيانات عبر gh → معاينة → «إضافة» تبدأ النسخة المُدارة بتقدّم */
+/**
+ * «إضافة من رابط GitHub»: لوحة منسدلة تحت الزر (بلا نافذة): حقل الرابط وزر «تحميل».
+ * «تحميل» يتحقق من الرابط عبر gh ثم يبدأ النسخة المُدارة مباشرة، بشريط تقدّم أخضر ونص حالة، والأخطاء داخل اللوحة.
+ */
 export function GithubLinkAdd(props: {
   github: GithubState;
   managedClones?: Record<string, ManagedCloneState>;
@@ -22,14 +22,29 @@ export function GithubLinkAdd(props: {
   const [input, setInput] = useState("");
   const [reqId, setReqId] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
+  /** المستودع اللي بدأنا نسخه من هذي اللوحة (ما نبدأ مرتين لنفس الرد) */
+  const started = useRef<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
 
   const answer = reqId ? props.github.links[reqId] : undefined;
   const repo = answer?.repo;
-  const checking = !!reqId && !answer;
+  const resolving = !!reqId && !answer;
 
-  const check = (value = input) => {
+  const key = repo?.nameWithOwner.toLowerCase();
+  const clone = key ? props.managedClones?.[key] : undefined;
+  const existing = repo ? props.projects.find((p) => p.key === repo.localKey || p.github?.id === repo.id || p.managed?.repo.toLowerCase() === key) : undefined;
+  const added = existing ?? (clone?.state === "done" ? props.projects.find((p) => clone.dir && p.dir === clone.dir) : undefined);
+  const running = clone?.state === "running";
+
+  // الرابط انحل: نبدأ التنزيل مباشرة (إلا لو المشروع موجود)
+  useEffect(() => {
+    if (!repo || !reqId || existing || started.current === reqId) return;
+    started.current = reqId;
+    void send({ type: "github-managed-clone", repo: repo.nameWithOwner });
+  }, [repo, reqId, existing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = (value = input) => {
     const parsed = parseGithubRepoInput(value);
     if (!parsed) {
       setReqId(null);
@@ -41,133 +56,94 @@ export function GithubLinkAdd(props: {
     void send({ type: "github-link-resolve", reqId: id, input: parsed.full });
   };
 
-  const key = repo?.nameWithOwner.toLowerCase();
-  const clone = key ? props.managedClones?.[key] : undefined;
-  const existing = repo ? props.projects.find((p) => p.key === repo.localKey || p.github?.id === repo.id || p.managed?.repo.toLowerCase() === key) : undefined;
-  const added = existing ?? (clone?.state === "done" ? props.projects.find((p) => clone.dir && p.dir === clone.dir) : undefined);
-  const running = clone?.state === "running";
-  const error = localError ?? answer?.error;
+  const error = localError ?? answer?.error ?? (clone?.state === "failed" ? (clone.error ?? "فشل النسخ") : null);
+  const pct = Math.max(0, Math.min(100, clone?.percent ?? 0));
+  const busy = resolving || running;
+  const status = resolving
+    ? "جاري التحقق من المستودع…"
+    : running
+      ? `جاري التنزيل… ${pct}%${clone?.sizeBytes ? ` من ${sizeLabel(clone.sizeBytes)}` : ""}`
+      : added
+        ? existing
+          ? "المشروع موجود عندك."
+          : "تمّ التنزيل وانضاف المشروع."
+        : null;
 
   return (
-    <Modal title="إضافة من رابط GitHub" onClose={props.onClose} className="gh-import">
-      <div className="modal-body">
-        <form
-          className="gh-bar"
-          onSubmit={(e) => {
-            e.preventDefault();
-            check();
+    <div className="pj-pop gh-pop" role="dialog" aria-label="إضافة من رابط GitHub">
+      <form
+        className="gh-pop-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) load();
+        }}
+      >
+        <input
+          ref={field}
+          type="text"
+          dir="ltr"
+          spellCheck={false}
+          autoComplete="off"
+          aria-label="رابط المستودع أو owner/repo"
+          placeholder="https://github.com/owner/repo"
+          value={input}
+          disabled={busy}
+          onChange={(e) => {
+            setInput(e.target.value);
+            setLocalError(null);
+            setReqId(null);
           }}
-        >
-          <label className="field compact" style={{ flex: 1 }}>
-            <span>رابط المستودع أو owner/repo</span>
-            <input
-              ref={field}
-              type="text"
-              dir="ltr"
-              spellCheck={false}
-              autoComplete="off"
-              placeholder="https://github.com/owner/repo"
-              value={input}
-              onChange={(e) => {
-                setInput(e.target.value);
-                setLocalError(null);
-                setReqId(null);
-              }}
-              onPaste={(e) => {
-                const text = e.clipboardData.getData("text");
-                if (parseGithubRepoInput(text)) {
-                  e.preventDefault();
-                  setInput(text.trim());
-                  check(text);
-                }
-              }}
-            />
-          </label>
-          <button type="submit" className={`btn small primary ${checking ? "is-loading" : ""}`} disabled={!props.connected || checking || !input.trim()}>
-            تحقق
-          </button>
-        </form>
+          onPaste={(e) => {
+            const text = e.clipboardData.getData("text");
+            if (parseGithubRepoInput(text)) {
+              e.preventDefault();
+              setInput(text.trim());
+              load(text);
+            }
+          }}
+        />
+        <button type="submit" className={`btn small primary ${resolving ? "is-loading" : ""}`} disabled={!props.connected || busy || !input.trim()}>
+          تحميل
+        </button>
+      </form>
 
-        {error && (
-          <p className="card-note" role="alert">
-            {error}
-          </p>
-        )}
-
-        {repo && (
-          <div className="card pj-card gh-preview" aria-label={repo.nameWithOwner}>
-            <div className="pj-head">
-              <h2 className="pj-name">
-                <bdi dir="ltr">{repo.nameWithOwner}</bdi>
-              </h2>
-              <span className="badge tone-neutral">{repo.isPrivate ? "خاص" : "عام"}</span>
-              {!repo.canPush && (
-                <span className="badge tone-warning" title="ما عندك صلاحية دفع: الـ PR يطلع عبر fork من حسابك">
-                  للقراءة فقط
-                </span>
-              )}
+      {(busy || status) && (
+        <div className="gh-pop-status" role="status">
+          {(running || resolving) && (
+            <div className="gh-progress" role="progressbar" aria-label="تقدّم التنزيل" aria-valuemin={0} aria-valuemax={100} aria-valuenow={running ? pct : undefined}>
+              <span className={resolving ? "indeterminate" : undefined} style={running ? { inlineSize: `${pct}%` } : undefined} />
             </div>
-            {repo.description && <p className="muted gh-desc">{repo.description}</p>}
-            <dl className="gh-meta">
-              <div>
-                <dt>المالك</dt>
-                <dd>
-                  <bdi dir="ltr">{repo.owner}</bdi>
-                </dd>
-              </div>
-              {repo.defaultBranch && (
-                <div>
-                  <dt>الفرع الافتراضي</dt>
-                  <dd>
-                    <bdi dir="ltr" className="mono">
-                      {repo.defaultBranch}
-                    </bdi>
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>صلاحيتك</dt>
-                <dd>{PERMISSION_LABEL[repo.permission]}</dd>
-              </div>
-            </dl>
-
-            <div className="gh-repo-act">
-              {added ? (
-                <>
-                  <span className="badge tone-success">{existing ? "موجود عندك" : "انضاف"}</span>
-                  <button type="button" className="btn primary small" onClick={() => props.onOpen(added)}>
-                    {existing ? "الانتقال للمشروع" : "فتح المشروع"}
-                  </button>
-                </>
-              ) : running ? (
-                <>
-                  <progress max={100} value={clone?.percent ?? 0} aria-label={`نسخ ${repo.nameWithOwner}`} />
-                  <bdi dir="ltr" className="mono">
-                    {clone?.percent ?? 0}%
-                  </bdi>
-                  <button type="button" className="btn small" onClick={() => void send({ type: "github-managed-cancel", repo: repo.nameWithOwner })}>
-                    إلغاء
-                  </button>
-                </>
-              ) : clone?.state === "confirm" ? (
-                <>
-                  <span className="muted">المستودع كبير{clone.sizeBytes ? ` (${sizeLabel(clone.sizeBytes)})` : ""}.</span>
-                  <button type="button" className="btn primary small" onClick={() => void send({ type: "github-managed-clone", repo: repo.nameWithOwner, confirmLarge: true })}>
-                    متابعة النسخ
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className="btn primary small" disabled={!props.connected} onClick={() => void send({ type: "github-managed-clone", repo: repo.nameWithOwner })}>
-                    إضافة
-                  </button>
-                  {clone?.state === "failed" && <span className="gh-err">{clone.error ?? "فشل النسخ"}</span>}
-                </>
-              )}
-            </div>
+          )}
+          <div className="gh-pop-line">
+            <span>{status}</span>
+            {running && repo && (
+              <button type="button" className="link-btn" onClick={() => void send({ type: "github-managed-cancel", repo: repo.nameWithOwner })}>
+                إلغاء
+              </button>
+            )}
+            {added && (
+              <button type="button" className="btn primary small" onClick={() => props.onOpen(added)}>
+                {existing ? "الانتقال للمشروع" : "فتح المشروع"}
+              </button>
+            )}
           </div>
-        )}
-      </div>
-    </Modal>
+        </div>
+      )}
+
+      {clone?.state === "confirm" && repo && (
+        <p className="gh-pop-line">
+          <span className="muted">المستودع كبير{clone.sizeBytes ? ` (${sizeLabel(clone.sizeBytes)})` : ""}.</span>
+          <button type="button" className="btn primary small" onClick={() => void send({ type: "github-managed-clone", repo: repo.nameWithOwner, confirmLarge: true })}>
+            متابعة التنزيل
+          </button>
+        </p>
+      )}
+
+      {error && (
+        <p className="gh-pop-error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

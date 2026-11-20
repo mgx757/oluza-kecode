@@ -444,6 +444,31 @@ function CustomizeButton({ filters, owners, onChange, onReset }: { filters: Proj
   );
 }
 
+/** «إضافة من رابط GitHub»: زر بلوحة منسدلة تحته؛ نقرة خارجها أو Esc تقفلها */
+function LinkAddButton({ connected, render }: { connected: boolean; render: (close: () => void) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return (
+    <div className="pj-custom" ref={box}>
+      <button type="button" className="icon-btn" title="إضافة من رابط GitHub" aria-label="إضافة من رابط GitHub" aria-haspopup="dialog" aria-expanded={open} disabled={!connected} onClick={() => setOpen((v) => !v)}>
+        <IconLink size={18} />
+      </button>
+      {open && render(() => setOpen(false))}
+    </div>
+  );
+}
+
 /** صفحة المشاريع: بطاقات لكل مشروع مسجّل (حالة git، طلبات بانتظارك، مهام، وكلاء نشطون) */
 export function Projects(props: {
   projects: ProjectEntry[];
@@ -459,8 +484,8 @@ export function Projects(props: {
   onOpenSettings: () => void;
   /** «إضافة مشروع محلي»: يفتح اختيار المجلد */
   onAddLocal: () => void;
-  /** «استيراد من GitHub» */
-  onImport: () => void;
+  /** «إضافة من رابط GitHub»: لوحة منسدلة تحت الزر (تُبنى في App وتُغلق بـ close) */
+  renderLinkPanel: (close: () => void) => React.ReactNode;
   /** «نقل لمجلد على جهازي» لنسخة مُدارة: يفتح اختيار المجلد الأب */
   onMoveManaged?: (p: ProjectEntry) => void;
   onOpenWorkspace: (p: ProjectEntry) => void;
@@ -562,9 +587,7 @@ export function Projects(props: {
         <div className="pj-actions" role="toolbar" aria-label="أدوات المشاريع">
           <SearchButton value={filters.query} onChange={(query) => setF({ query })} />
           {tab !== "hidden" && <CustomizeButton filters={filters} owners={owners} onChange={setF} onReset={() => setF({ owners: [], visibility: "all" })} />}
-          <button type="button" className="icon-btn" title="إضافة من رابط GitHub" aria-label="إضافة من رابط GitHub" disabled={!props.connected} onClick={props.onImport}>
-            <IconLink size={18} />
-          </button>
+          <LinkAddButton connected={props.connected} render={props.renderLinkPanel} />
           <button type="button" className="icon-btn" title="إضافة مشروع محلي" aria-label="إضافة مشروع محلي" disabled={!props.connected} onClick={props.onAddLocal}>
             <IconFolderPlus size={18} />
           </button>
