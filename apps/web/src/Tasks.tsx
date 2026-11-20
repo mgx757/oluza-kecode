@@ -27,6 +27,7 @@ import { SCHEDULE_TIME_ZONES, initialScheduleForm, lastRunText, lastRunTone, nex
 import { groupProjects, projectKey } from "./sidebarModel";
 import { lsGet, lsSet } from "./sessionUi";
 import { TasksRail, type TasksSel } from "./TasksRail";
+import { TaskDrawer } from "./TaskDrawer";
 import { EMPTY_VIEW_FILTER, MoveDialog, QuickAdd, TaskGroupSection, TaskRowItem, TasksHeader, type ViewFilter } from "./TasksList";
 import "./tasks.css";
 import {
@@ -347,203 +348,6 @@ function ScheduleDialog(props: { path: string; lists: TaskList[]; state: Schedul
   );
 }
 
-/** أزرار حالة المهمة (في السطر الموسّع وفي اللوحة) */
-function TaskButtons(props: { task: Task; path: string; cmd: Cmd; connected: boolean; onEdit: () => void }) {
-  const { task: t, path, cmd } = props;
-  const a = taskActions(t);
-  const off = !props.connected;
-  return (
-    <span className="task-actions">
-      {a.run && (
-        <button type="button" className="btn small primary" disabled={off} onClick={() => cmd({ type: "task-run", path, taskId: t.id })}>
-          تشغيل
-        </button>
-      )}
-      {a.retry && (
-        <button type="button" className="btn small primary" disabled={off} onClick={() => cmd({ type: "task-retry", path, taskId: t.id })}>
-          <IconRetry size={14} />
-          إعادة المحاولة
-        </button>
-      )}
-      {a.dequeue && (
-        <button type="button" className="btn small" disabled={off} onClick={() => cmd({ type: "task-dequeue", path, taskId: t.id })}>
-          {t.status === "blocked" ? "إلغاء الانتظار" : "إخراج من الطابور"}
-        </button>
-      )}
-      {a.approve && (
-        <button type="button" className="btn small primary" disabled={off} title="اعتماد المهمة بدون دمج؛ الدمج وPR من صفحة المراجعة فقط (قرار المراجعة يعتمدها كمان). الاعتماد يفك انتظار المهام المعتمدة عليها" onClick={() => cmd({ type: "task-approve", path, taskId: t.id })}>
-          اعتماد
-        </button>
-      )}
-      {a.edit && (
-        <button type="button" className="btn small" disabled={off} onClick={props.onEdit}>
-          تعديل
-        </button>
-      )}
-      {a.reset && (
-        <button type="button" className="btn small" disabled={off} onClick={() => cmd({ type: "task-reset", path, taskId: t.id })}>
-          إرجاع لجديدة
-        </button>
-      )}
-    </span>
-  );
-}
-
-function LastRunCell({ run }: { run?: TaskRun }) {
-  if (!run) return <span className="muted">—</span>;
-  return (
-    <span className="task-lastrun" title={fullTime(run.startedAt)}>
-      <span className="muted small-text">{ago(run.endedAt ?? run.startedAt)}</span>
-      <span className={`badge tone-${runTone(run)}`}>{RUN_RESULT_LABEL[run.result ?? "running"]}</span>
-    </span>
-  );
-}
-
-/** سبب الفشل أو التوقف: آخر خطأ والأمر الفاشل، و«إعادة المحاولة» */
-function FailureBox(props: { task: Task; onRetry?: () => void }) {
-  const t = props.task;
-  const fc = t.failedCommand;
-  return (
-    <div className="task-failure" role="alert">
-      <strong>{t.status === "stopped" ? "سبب التوقف" : "سبب الفشل"}</strong>
-      <p dir="auto">{t.error ?? "—"}</p>
-      {fc && (
-        <div className="task-failed-cmd">
-          <span className="muted small-text">آخر أمر فشل{fc.exitCode !== null ? ` (رمز الخروج ${fc.exitCode})` : ""}:</span>
-          <code dir="ltr">{fc.command}</code>
-          {fc.output && <pre dir="ltr">{fc.output}</pre>}
-        </div>
-      )}
-      <button type="button" className="btn small primary" disabled={!props.onRetry} onClick={props.onRetry}>
-        <IconRetry size={14} />
-        إعادة المحاولة
-      </button>
-    </div>
-  );
-}
-
-/** لوحة تفاصيل المهمة المختارة */
-function TaskDetails(props: { task: Task; tasks: Task[]; lists: TaskList[]; path: string; cmd: Cmd; connected: boolean; alive: Set<string>; onEdit: () => void; onSelect: (id: string) => void; onOpenSession: (id: string) => void; onClose: () => void }) {
-  const { task: t, tasks } = props;
-  const byId = new Map(tasks.map((x) => [x.id, x]));
-  const deps = (t.dependsOn ?? []).map((id) => byId.get(id)).filter((x): x is Task => !!x);
-  const dependents = tasks.filter((x) => x.dependsOn?.includes(t.id));
-  const reason = waitingReason(t, tasks);
-  const unmet = unmetDeps(t, tasks);
-  const runs = [...(t.runs ?? [])].reverse();
-  const listName = props.lists.find((l) => l.id === t.listId)?.name;
-  const taskLink = (x: Task) => (
-    <li key={x.id}>
-      <button type="button" className="task-title-btn" onClick={() => props.onSelect(x.id)} dir="auto">
-        {x.title}
-      </button>
-      <span className={`badge tone-${taskTone(x)}`}>{taskStatusLabel(x)}</span>
-    </li>
-  );
-  return (
-    <aside className="task-details" aria-label={`تفاصيل ${t.title}`}>
-      <header className="task-details-head">
-        <h2 dir="auto">{t.title}</h2>
-        <button type="button" className="icon-btn" aria-label="إغلاق التفاصيل" onClick={props.onClose}>
-          <IconClose size={14} />
-        </button>
-      </header>
-      <div className="task-details-meta">
-        <span className={`badge tone-${taskTone(t)}`}>{taskStatusLabel(t)}</span>
-        <span className="badge tone-neutral">{engineLabel(t.engine)}</span>
-        <span className={`badge ${t.approvalMode === "protected" ? "tone-success" : "tone-neutral"}`}>{APPROVAL_MODE_LABEL[t.approvalMode]}</span>
-        {listName && <span className="muted small-text">{listName}</span>}
-      </div>
-      <TaskButtons task={t} path={props.path} cmd={props.cmd} connected={props.connected} onEdit={props.onEdit} />
-      {!taskActions(t).edit && (
-        <p className="muted small-text">
-          التعديل وتغيير المحرّك متاح وهي «{TASK_STATUS_LABEL.new}» أو «{TASK_STATUS_LABEL.failed}» أو «{TASK_STATUS_LABEL.stopped}» فقط.
-        </p>
-      )}
-
-      {(t.status === "failed" || t.status === "stopped") && <FailureBox task={t} onRetry={props.connected ? () => props.cmd({ type: "task-retry", path: props.path, taskId: t.id }) : undefined} />}
-
-      {reason && (
-        <section className="task-section">
-          <h3>العوائق</h3>
-          <p className="task-blocked" dir="auto">
-            {reason}
-          </p>
-        </section>
-      )}
-
-      <section className="task-section">
-        <h3>الوصف</h3>
-        {t.description.trim() ? (
-          <p className="task-text" dir="auto">
-            {t.description}
-          </p>
-        ) : (
-          <p className="muted small-text">بدون وصف.</p>
-        )}
-      </section>
-      {t.acceptance && (
-        <section className="task-section">
-          <h3>معايير القبول</h3>
-          <p className="task-text" dir="auto">
-            {t.acceptance}
-          </p>
-        </section>
-      )}
-
-      <section className="task-section">
-        <h3>الاعتماديات</h3>
-        {deps.length ? <ul className="task-dep-list">{deps.map(taskLink)}</ul> : <p className="muted small-text">ما تعتمد على شي.</p>}
-        {deps.length > 0 && !unmet.length && <p className="muted small-text">كل اعتمادياتها مكتملة.</p>}
-        {dependents.length > 0 && (
-          <>
-            <h4>تعتمد عليها</h4>
-            <ul className="task-dep-list">{dependents.map(taskLink)}</ul>
-          </>
-        )}
-      </section>
-
-      <section className="task-section">
-        <h3>سجل التشغيل</h3>
-        {runs.length ? (
-          <ol className="task-runs">
-            {runs.map((r, i) => (
-              <li key={`${r.sessionId}-${i}`}>
-                <div className="task-run-head">
-                  <span className={`badge tone-${runTone(r)}`}>{RUN_RESULT_LABEL[r.result ?? "running"]}</span>
-                  <span className="muted small-text">{fullTime(r.startedAt)}</span>
-                  <span className="badge tone-neutral">{engineLabel(r.engine)}</span>
-                </div>
-                {r.error && (
-                  <p className="task-error small-text" dir="auto">
-                    {r.error}
-                  </p>
-                )}
-                <div className="task-actions">
-                  {props.alive.has(r.sessionId) ? (
-                    <>
-                      <button type="button" className="btn small" onClick={() => props.onOpenSession(r.sessionId)}>
-                        عرض التشغيل
-                      </button>
-                      <a className="btn small" href={hashFor({ page: "review", session: r.sessionId })}>
-                        مراجعة التغييرات
-                      </a>
-                    </>
-                  ) : (
-                    <span className="muted small-text">الجلسة محذوفة</span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="muted small-text">ما اشتغلت بعد.</p>
-        )}
-      </section>
-    </aside>
-  );
-}
-
 /** صف في القائمة: المهمة ومشروعها (العروض الذكية تجمع من كل المشاريع) */
 interface TaskRow {
   task: Task;
@@ -838,15 +642,16 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       {selRow && (
         <aside className="tk-drawer" aria-label={`تفاصيل ${selRow.task.title}`}>
           <div className="tk-resize" role="separator" aria-orientation="vertical" aria-label="عرض لوحة التفاصيل" aria-valuenow={drawerW} tabIndex={0} onPointerDown={startResize} onKeyDown={resizeByKey} />
-          <TaskDetails
+          <TaskDrawer
+            key={`${selRow.key}:${selRow.task.id}`}
             task={selRow.task}
             tasks={props.tasks[selRow.key]?.tasks ?? []}
             lists={props.tasks[selRow.key]?.lists ?? []}
             path={selRow.path}
+            project={sel.kind === "smart" ? selRow.project : undefined}
             cmd={cmd}
             connected={connected}
             alive={alive}
-            onEdit={() => setDialog({ task: selRow.task, listId: selRow.task.listId, path: selRow.path })}
             onSelect={(id) => setSelected({ key: selRow.key, id })}
             onOpenSession={props.onOpenSession}
             onClose={() => setSelected(null)}

@@ -113,3 +113,63 @@
 .tk-mark.run { color: var(--accent); }
 @media (max-width: 899px) { .tk-row-mode, .tk-row-run, .tk-row-wait { display: none; } }
 @media (prefers-reduced-motion: reduce) { .tk-dot.pulse::before, .tk-search { animation: none; } }
+
+/* ── محتوى لوحة التفاصيل ── */
+.tk-dr { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-5); min-width: 0; }
+.tk-dr-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.tk-dr-title { flex: 1; min-width: 0; margin: 0; font-size: 17px; line-height: 26px; font-weight: 650; overflow-wrap: anywhere; }
+.tk-dr-title-input { padding: 2px 6px; margin-inline-start: -6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent !important; color: var(--text-1); font: inherit; font-size: 17px; font-weight: 650; }
+.tk-dr-title-input:hover { border-color: var(--border); }
+.tk-dr-title-input:focus { border-color: var(--accent); outline: none; }
+.tk-dr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tk-dr-pick, .tk-dr-chip { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding-inline: 8px 4px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); font-size: 12px; }
+.tk-dr-chip { padding-inline: 8px; }
+.tk-dr-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tk-dr-pick select { height: 22px; border: 0 !important; background: transparent !important; color: var(--text-1); font: inherit; outline: none; cursor: pointer; }
+.tk-dr-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-dr-actions:empty { display: none; }
+.tk-dr-lock { margin: -4px 0 0; }
+.tk-dr-sec { display: flex; flex-direction: column; gap: 6px; padding-block-start: var(--space-3); border-block-start: 1px solid var(--border); }
+.tk-dr-sec h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.tk-dr-sec h4 { margin: 6px 0 0; font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.tk-dr-fail { padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--danger) 7%, transparent); }
+.tk-dr-fail h3 { color: var(--danger); }
+.tk-dr-fail p { margin: 0; font-size: 13px; }
+.tk-md-view { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.tk-md-view .md { width: 100%; }
+.tk-md-edit { display: flex; flex-direction: column; gap: 6px; }
+.tk-md-edit textarea { width: 100%; min-height: 140px; resize: vertical; padding: 8px 10px; border: 1px solid var(--accent); border-radius: var(--radius-md); background: transparent; color: var(--text-1); font: 12.5px/1.7 var(--mono); outline: none; }
+.tk-md-foot { display: flex; align-items: center; gap: 6px; }
+.tk-check { display: flex; flex-direction: column; gap: 4px; }
+.tk-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.tk-check-list li { display: flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 4px; border-radius: var(--radius-sm); }
+.tk-check-list li:hover { background: color-mix(in srgb, var(--text-1) 4%, transparent); }
+.tk-check-list li.done :is(span, .tk-check-text) { color: var(--text-3); text-decoration: line-through; }
+.tk-check-text { flex: 1; min-width: 0; height: 26px; padding: 0 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent !important; color: var(--text-1); font: inherit; font-size: 13px; }
+.tk-check-text:focus { border-color: var(--accent); outline: none; }
+.tk-check-add { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px; color: var(--text-3); border-radius: var(--radius-sm); }
+.tk-check-add:focus-within { outline: 1px solid var(--accent); }
+.tk-check-add input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent !important; color: var(--text-1); font: inherit; font-size: 13px; outline: none; }
+.tk-x { display: grid; place-items: center; flex: none; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
+.tk-x:hover { background: color-mix(in srgb, var(--text-1) 9%, transparent); color: var(--text-1); }
+.tk-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tk-chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; height: 26px; padding-inline: 10px 4px; border: 1px solid var(--border); border-radius: 999px; font-size: 12px; }
+.tk-chip::before { content: ""; flex: none; width: 6px; height: 6px; margin-inline-end: 6px; border-radius: 50%; background: var(--neutral); }
+.tk-chip.tone-success::before { background: var(--success); }
+.tk-chip.tone-warning::before { background: var(--warning); }
+.tk-chip.tone-accent::before { background: var(--accent); }
+.tk-chip.tone-danger::before { background: var(--danger); }
+.tk-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 4px 0 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tk-chip-name:hover { text-decoration: underline; }
+.tk-dep-add { align-self: flex-start; height: 28px; max-width: 100%; padding: 0 8px; border: 1px dashed var(--border); border-radius: 999px; background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.tk-dep-msg { margin: 0; color: var(--danger); font-size: 12px; }
+.tk-timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); border-inline-start: 2px solid var(--border); padding-inline-start: 14px; }
+.tk-timeline li { position: relative; display: flex; flex-direction: column; gap: 4px; }
+.tk-timeline li::before { content: ""; position: absolute; inset-inline-start: -19px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); box-shadow: 0 0 0 3px var(--bg-0); }
+.tk-timeline li.tone-success::before { background: var(--success); }
+.tk-timeline li.tone-warning::before { background: var(--warning); }
+.tk-timeline li.tone-accent::before { background: var(--accent); }
+.tk-timeline li.tone-danger::before { background: var(--danger); }
+.tk-tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tk-tl-engine { display: inline-flex; color: var(--text-3); }
+.tk-tl-actions { display: flex; gap: var(--space-3); font-size: 12px; }
