@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SKILLS_DOCS_URL, type ClientCommand, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry, type SkillRoot } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconRetry, IconSearch, IconSliders } from "./icons";
+import { IconClose, IconFolder, IconRetry, IconSearch, IconSliders } from "./icons";
+import { CopyButton } from "./EngineUi";
 import { Markdown } from "./markdown";
 import type { SkillsQuery } from "./nav";
 import { SOURCE_ICON, SkillsRail } from "./SkillsRail";
 import { engineName, lsGet, lsSet } from "./sessionUi";
 import { ToolBtn } from "./TasksList";
 import { agoLabel } from "./projectsModel";
-import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, isReadOnly, skillProjects, SOURCE_TEXT, SOURCE_TONE, srcTitle, viewSkills, type SkillFlags, type SkillView } from "./skillsModel";
+import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, isReadOnly, precedenceText, skillProjects, SOURCE_TEXT, SOURCE_TONE, srcTitle, viewSkills, type SkillFlags, type SkillView } from "./skillsModel";
 
 export interface SkillsState {
   skills: SkillEntry[];
@@ -157,30 +158,75 @@ export function Details(props: {
   onBack: () => void;
   onOpenFolder: () => void;
   onUse: (t: SkillTarget) => void;
+  /** مهارات ثانية بنفس الاسم والمحرّك (لشرح الأولوية) */
+  peers?: SkillEntry[];
 }) {
   const { skill: s, detail: d } = props;
   const [picking, setPicking] = useState(false);
+  useEffect(() => setPicking(false), [s.id]);
   const dup = duplicateHint(s);
+  const precedence = precedenceText(s, props.peers ?? []);
   return (
-    <aside className="sk-detail" aria-label={`تفاصيل ${s.name}`} data-detail={s.id}>
-      <button type="button" className="btn small sk-back" onClick={props.onBack}>
-        ← كل المهارات
-      </button>
+    <aside className="sk-detail" aria-label={`تفاصيل ${s.name}`} data-detail={s.id} tabIndex={-1}>
+      <div className="sk-detail-bar">
+        <button type="button" className="btn small sk-back" onClick={props.onBack}>
+          ← كل المهارات
+        </button>
+        <button type="button" className="icon-btn small sk-close" aria-label="إغلاق التفاصيل (Esc)" title="إغلاق (Esc)" onClick={props.onBack}>
+          <IconClose size={14} />
+        </button>
+      </div>
       <header className="sk-detail-head">
-        <span className="sk-engine">
-          <EngineLogo engine={s.engine} size={22} />
-        </span>
-        <div>
-          <h2 dir="ltr">{s.name}</h2>
-          <div className="sk-meta">
-            <span className={`badge tone-${SOURCE_TONE[s.source]}`}>{SOURCE_TEXT(s)}</span>
-            {s.manualOnly && <span className="badge tone-neutral">يدوي فقط</span>}
-            {s.project && <span className="ov-chip">{s.project.name}</span>}
-            <span className="sk-files">{engineName(s.engine)}</span>
-          </div>
+        <h2 dir="ltr">{s.name}</h2>
+        <div className="sk-meta">
+          <span className="sk-origin">
+            <span className="sk-src-ico" aria-hidden="true">
+              {SOURCE_ICON[s.source]}
+            </span>
+            <span className="sk-src">{SOURCE_TEXT(s)}</span>
+            {s.project && (
+              <bdi dir="ltr" className="ch-chip mono">
+                {s.project.name}
+              </bdi>
+            )}
+          </span>
+          <span className="sk-origin">
+            <EngineLogo engine={s.engine} size={13} />
+            {engineName(s.engine)}
+          </span>
+          {s.manualOnly && <span className="badge tone-neutral">يدوي فقط</span>}
         </div>
       </header>
-      {dup && (
+
+      <div className="sk-invoke" role="group" aria-label="الاستدعاء">
+        <div className="sk-invoke-row">
+          <code dir="ltr" className="sk-chip mono" data-invoke>{s.invoke}</code>
+          <CopyButton text={s.invoke} />
+        </div>
+        {s.aliases?.length ? (
+          <div className="sk-invoke-row alt">
+            <span className="muted small-text">أو</span>
+            <code dir="ltr" className="sk-chip mono" data-aliases>{s.aliases.join("  ")}</code>
+            <CopyButton text={s.aliases[0]!} />
+          </div>
+        ) : null}
+      </div>
+
+      {!s.error && (
+        <div className="sk-actions">
+          <button type="button" className="btn primary" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+            استخدم في جلسة
+          </button>
+        </div>
+      )}
+      {picking && <UsePicker skill={s} sessions={props.sessions} projects={props.projects} titleOf={props.titleOf} dirOfSession={props.dirOfSession} onUse={props.onUse} />}
+
+      {precedence && (
+        <div className={`banner ${s.duplicate?.first === false ? "tone-warning" : "tone-info"}`} role="note" title={dup ?? undefined}>
+          <div>{precedence}</div>
+        </div>
+      )}
+      {!precedence && dup && (
         <div className="banner tone-warning" role="note">
           <div>{dup}</div>
         </div>
@@ -190,38 +236,12 @@ export function Details(props: {
           <div>للقراءة فقط — تُعدَّل من claude.ai</div>
         </div>
       )}
-      {!s.error && (
-        <div className="sk-actions">
-          <button type="button" className="btn small primary" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-            استخدم في جلسة
-          </button>
-          <button type="button" className="btn small" disabled={!props.connected} onClick={props.onOpenFolder}>
-            فتح المجلد
-          </button>
-        </div>
-      )}
-      {props.folder && !props.folder.ok && (
-        <p className="ov-muted" role="alert">
-          تعذّر فتح المجلد: {props.folder.error}
+
+      {s.description && !s.error && (
+        <p className="sk-detail-desc" dir="auto">
+          {s.description}
         </p>
       )}
-      {picking && <UsePicker skill={s} sessions={props.sessions} projects={props.projects} titleOf={props.titleOf} dirOfSession={props.dirOfSession} onUse={props.onUse} />}
-
-      <dl className="sk-path">
-        <dt>الاستدعاء</dt>
-        <dd dir="ltr" className="mono" data-invoke>
-          {s.invoke}
-        </dd>
-        {s.aliases?.length ? (
-          <dd dir="ltr" className="mono ov-muted" data-aliases>
-            {s.aliases.join("  ")}
-          </dd>
-        ) : null}
-        <dt>المسار</dt>
-        <dd dir="ltr" className="mono">
-          {d?.path ?? s.path}
-        </dd>
-      </dl>
 
       {s.error || d?.error ? (
         <div className="banner tone-danger" role="alert">
@@ -233,8 +253,8 @@ export function Details(props: {
         </p>
       ) : (
         <>
-          <section aria-labelledby="sk-fm">
-            <h3 id="sk-fm">البيانات (frontmatter)</h3>
+          <details className="sk-fold">
+            <summary>البيانات (frontmatter) · {d.frontmatter.length}</summary>
             {d.frontmatter.length ? (
               <table className="sk-fm">
                 <tbody>
@@ -251,8 +271,8 @@ export function Details(props: {
             ) : (
               <p className="ov-muted">ما فيه frontmatter.</p>
             )}
-          </section>
-          <section aria-labelledby="sk-body">
+          </details>
+          <section aria-labelledby="sk-body" className="sk-body">
             <h3 id="sk-body">SKILL.md</h3>
             <Markdown source={d.body} />
           </section>
@@ -270,6 +290,21 @@ export function Details(props: {
             </ul>
           </section>
         </>
+      )}
+
+      <section className="sk-where" aria-label="المكان">
+        <code dir="ltr" className="mono sk-path-text" title={d?.path ?? s.path}>
+          {d?.path ?? s.path}
+        </code>
+        <button type="button" className="btn small" disabled={!props.connected} onClick={props.onOpenFolder}>
+          <IconFolder size={14} />
+          فتح المجلد
+        </button>
+      </section>
+      {props.folder && !props.folder.ok && (
+        <p className="ov-muted" role="alert">
+          تعذّر فتح المجلد: {props.folder.error}
+        </p>
       )}
     </aside>
   );
@@ -588,6 +623,7 @@ export function SkillsPage(props: {
           onBack={() => setSelected(null)}
           onOpenFolder={() => send({ type: "skill-open-folder", id: current.id })}
           onUse={(t) => props.onUse(current, t)}
+          peers={skills.filter((x) => x.id !== current.id && x.engine === current.engine && x.name === current.name)}
         />
       )}
     </div>

@@ -122,3 +122,21 @@ export function srcTitle(src: SkillSrc, projects: { key: string; name: string }[
 export function skillPlugins(skills: SkillEntry[]): string[] {
   return [...new Set(skills.filter((s) => s.source === "plugin" && s.plugin).map((s) => s.plugin!))].sort((a, b) => a.localeCompare(b));
 }
+
+/** اسم النسخة حسب مصدرها في جملة الأولوية */
+const COPY_NAME: Record<SkillSource, string> = { enterprise: "نسخة المؤسسة", user: "النسخة الشخصية", project: "نسخة المشروع", account: "نسخة الحساب", plugin: "نسخة الإضافة" };
+
+/**
+ * شرح الأولوية لما يتكرر الاسم: الفائزة «تتغلب على نسخة المشروع»، والمتغطّية «تتغلب عليها النسخة الشخصية»
+ * (مع الصيغة اللي تشتغل بها لو انغطّت)؛ null لو ما فيه تكرار أو ما فيه ترتيب معروف
+ */
+export function precedenceText(s: SkillEntry, peers: SkillEntry[]): string | null {
+  const d = s.duplicate;
+  if (!d || d.first === undefined) return null;
+  if (d.first) {
+    const losers = [...new Set(peers.map((p) => p.source))].filter((x) => x !== s.source);
+    return losers.length ? `تتغلب على ${losers.map((x) => COPY_NAME[x]).join(" و")} (Claude يحمّل المؤسسة ثم الشخصي ثم المشروع ثم الحساب).` : "هذي النسخة اللي يحمّلها Claude أولاً.";
+  }
+  const w = d.winner ? COPY_NAME[d.winner] : "نسخة ثانية";
+  return `تتغلب عليها ${w}، فـ Claude ما يحمّل هذي بالاسم المجرّد${s.shadowed ? `؛ تُستدعى بـ ${s.invoke}` : ""}.`;
+}
