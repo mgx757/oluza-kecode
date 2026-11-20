@@ -41,7 +41,7 @@ export function kpiTiles(o: Overview): KpiTile[] {
     { id: "agents", label: "وكلاء شغالين", value: String(o.running), tone: "neutral", to: WAITING_ROUTE },
     { id: "open", label: "مهام مفتوحة", value: String(o.openTasks), tone: "neutral", to: { page: "tasks", tasks: { status: "open" } } },
     { id: "review", label: "بانتظار المراجعة", value: String(o.review), tone: "neutral", to: { page: "tasks", tasks: { status: "review" } } },
-    { id: "cost", label: "تكلفة الأسبوع", value: money(o.cost.claudeWeek), tone: "neutral", sub: o.cost.codex ? "Codex: ضمن اشتراكك" : "Claude", to: { page: "settings" } },
+    { id: "cost", label: "تكلفة الأسبوع", value: money(o.cost.claudeWeek), tone: "neutral", sub: o.cost.codex ? "Codex: ضمن اشتراكك" : undefined, to: { page: "agents" } },
   ];
 }
 

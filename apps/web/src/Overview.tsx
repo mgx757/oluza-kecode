@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, activityGroupOf, activitySummary, activityTone, type ActivityRecord, type ClientCommand, type Overview, type OverviewAgent, type OverviewAttention, type OverviewProject, type ProjectEntry, type SessionStatus } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconPlus, NavIcon, type NavIconName } from "./icons";
+import { NavIcon, type NavIconName } from "./icons";
 import { hashFor, type Route } from "./nav";
 import { PageHead } from "./PageParts";
 import { agoLabel, SOURCE_LABEL } from "./projectsModel";
@@ -61,8 +61,8 @@ function Kpis({ o }: { o: Overview }) {
           <span className="ov-tile-value" dir="ltr">
             {t.value}
           </span>
-          {t.id === "cost" && <Spark values={o.cost.claudeDays} />}
           {t.sub && <span className="ov-tile-sub">{t.sub}</span>}
+          {t.id === "cost" && <Spark values={o.cost.claudeDays} />}
         </a>
       ))}
     </div>
@@ -343,19 +343,9 @@ export function OverviewPage(props: {
     if (connected) send({ type: "overview-get" });
   }, [connected, send]);
 
-  const actions = (
-    <>
-      <a className="btn small" href={link({ page: "tasks", tasks: { new: true } })} aria-disabled={!connected}>
-        <IconPlus size={14} /> مهمة جديدة
-      </a>
-      <button type="button" className="btn small primary" disabled={!connected} onClick={props.onNewSession}>
-        <IconPlus size={14} /> جلسة جديدة
-      </button>
-    </>
-  );
   return (
     <div className="page overview" data-page="overview">
-      <PageHead title={greetingFor(props.name)} sub="هذا ملخص شغلك الحين: ما ينتظرك، ومن يشتغل، وآخر ما صار." actions={actions} />
+      <PageHead title={greetingFor(props.name)} sub="هذا ملخص شغلك الحين: ما ينتظرك، ومن يشتغل، وآخر ما صار." />
       {/* DEMO: remove before release */}
       {demo && (
         <div className="ov-demo-banner" role="status">
