@@ -12,6 +12,7 @@ import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem 
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
+import { pickFolderNative } from "./nativeFolder.js";
 import { clip, engineSource, getLogger, scope } from "./log.js";
 import { BrainError, brainImports, brainPreview, buildBrainPrompt, moveDoc, projectKey, readDocs, saveDocs } from "./brain.js";
 import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
@@ -798,12 +799,28 @@ export async function startServer({
     }
   }
 
+  let nativePickBusy = false;
+
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
       if (listing.error) log.warn("تعذّر سرد مجلد", { data: { path: listing.path, error: listing.error } });
       return reply(listing);
+    }
+
+    if (cmd.type === "pick-folder-native") {
+      const reqId = String(cmd.reqId ?? "").slice(0, 64);
+      // نافذة وحدة بالوقت: طلب ثاني قبل ما تنقفل الأولى يرجع للمتصفح الداخلي
+      if (nativePickBusy) return reply({ type: "native-folder", reqId, unavailable: "نافذة اختيار المجلد مفتوحة." });
+      nativePickBusy = true;
+      try {
+        const r = await pickFolderNative(typeof cmd.initialPath === "string" ? { initialPath: cmd.initialPath } : {});
+        if ("unavailable" in r) log.warn("نافذة اختيار المجلد الأصلية ما اشتغلت", { data: { reason: r.unavailable } });
+        return reply({ type: "native-folder", reqId, ...r });
+      } finally {
+        nativePickBusy = false;
+      }
     }
 
     if (cmd.type === "check-engines") {

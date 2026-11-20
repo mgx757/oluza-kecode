@@ -654,6 +654,8 @@ export type ServerEvent =
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
+  /** رد على pick-folder-native (للطالب فقط): path = اختار، cancelled = ألغى، unavailable = النافذة الأصلية ما اشتغلت (السبب) فنرجع للمتصفح الداخلي */
+  | { type: "native-folder"; reqId: string; path?: string; cancelled?: boolean; unavailable?: string }
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
   /** عقل المشروع (للطالب فقط): القواعد العامة، ووثائق المشروع لو طُلب path، والمطبّق بترتيب الحقن؛ error لرفض الحفظ */
@@ -982,6 +984,8 @@ export type ClientCommand =
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
+  /** نافذة اختيار المجلد الأصلية للنظام (على جهاز الخادم)؛ الرد native-folder */
+  | { type: "pick-folder-native"; reqId: string; initialPath?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   /**

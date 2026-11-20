@@ -72,6 +72,8 @@ export function App() {
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
+  /** «إضافة مشروع محلي»: طلب نافذة النظام الأصلية الجاري (رده في server.nativeFolder) */
+  const nativeReq = useRef<string | null>(null);
   /** النسخة المُدارة اللي ننقلها (اختيار المجلد الأب مفتوح) */
   const [moving, setMoving] = useState<ProjectEntry | null>(null);
   /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
@@ -235,6 +237,26 @@ export function App() {
     setDeleteCount(confirm.files);
     setDeleteFor(s);
   }, [confirm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** «إضافة مشروع محلي»: نافذة اختيار المجلد الأصلية للنظام، وإن ما اشتغلت نرجع لمتصفح المجلدات الداخلي */
+  const addLocalProject = () => {
+    const reqId = `nf-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    nativeReq.current = reqId;
+    if (!send({ type: "pick-folder-native", reqId, ...(cwd ? { initialPath: cwd } : {}) })) {
+      nativeReq.current = null;
+      setPicker("project");
+    }
+  };
+  const nativeAnswer = server.nativeFolder;
+  useEffect(() => {
+    if (!nativeAnswer || nativeAnswer.reqId !== nativeReq.current) return;
+    nativeReq.current = null;
+    if (nativeAnswer.path) {
+      setCwd(nativeAnswer.path);
+      lsSet("kecode.cwd", nativeAnswer.path);
+      send({ type: "project-add", path: nativeAnswer.path });
+    } else if (nativeAnswer.unavailable) setPicker("project");
+  }, [nativeAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** «حذف» من قائمة الجلسة في القائمة الجانبية = حذف الجلسة، بعد نافذة تأكيد */
   /** «دردشة جديدة منفصلة»: جلسة بدون مشروع، في مجلد الدردشات المنفصلة اللي يجهّزه الخادم */
@@ -452,7 +474,7 @@ export function App() {
             tab={route.projectsTab ?? "all"}
             onTab={(t) => navigate({ page: "projects", projectsTab: t })}
             onOpenSettings={() => navigate({ page: "settings" })}
-            onAddLocal={() => setPicker("project")}
+            onAddLocal={addLocalProject}
             renderLinkPanel={(close) => (
               <GithubLinkAdd
                 github={server.github}

@@ -46,6 +46,7 @@ export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
+export type NativeFolder = Extract<ServerEvent, { type: "native-folder" }>;
 
 const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
 
@@ -215,6 +216,7 @@ export function reducer(state: State, action: Action): State {
       return next;
     }
     case "dir-listing":
+    case "native-folder":
     case "engines-status":
     case "folder-info":
     case "brain":
@@ -278,6 +280,8 @@ export function useServer() {
   const [connected, setConnected] = useState(false);
   const [lastError, setLastError] = useState<string | null>(null);
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
+  /** آخر رد على نافذة اختيار المجلد الأصلية */
+  const [nativeFolder, setNativeFolder] = useState<NativeFolder | null>(null);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
@@ -429,6 +433,7 @@ export function useServer() {
           setDeleting((d) => (d[id] ? without(d, id) : d));
         }
         if (event.type === "dir-listing") return setDirListing(event);
+        if (event.type === "native-folder") return setNativeFolder(event);
         if (event.type === "engines-status") {
           setChecking(false);
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
@@ -618,6 +623,7 @@ export function useServer() {
     connected,
     lastError,
     dirListing,
+    nativeFolder,
     engines,
     checking,
     folderInfo,
