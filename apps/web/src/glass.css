@@ -179,7 +179,7 @@
   backdrop-filter: blur(var(--glass-c-blur)) saturate(var(--glass-c-saturate));
 }
 /* أسطح قراءة صغيرة داخل حاويات (كتل كود، مخرجات، أوامر): لون C بلا ضبابية */
-:root[data-glass="on"] :is(.code-fig, .tool-input, .rv-output pre, .bp-out, .plan-raw, .gh-cmd, .crash pre, .task-failed-cmd :is(code, pre), .edit-file-head, .copy-list, .undo-list) {
+:root[data-glass="on"] :is(.code-fig, .tool-input, .rv-output pre, .plan-raw, .gh-cmd, .crash pre, .task-failed-cmd :is(code, pre), .edit-file-head, .copy-list, .undo-list) {
   background: var(--glass-c-bg);
   border-color: var(--glass-border);
 }
@@ -191,8 +191,7 @@
 :root[data-glass="on"] .ed-tabs { background: transparent; border-bottom-color: var(--glass-border); }
 :root[data-glass="on"] .ed-tab { border-inline-end-color: var(--glass-border); }
 :root[data-glass="on"] .ed-tab.on { background: var(--glass-row-hover); }
-:root[data-glass="on"] .ed-bottom { background: transparent; border-top-color: var(--glass-border); }
-:root[data-glass="on"] .ed-panel-head, :root[data-glass="on"] .bp-bar { border-bottom-color: var(--glass-border); }
+:root[data-glass="on"] .ed-panel-head { border-bottom-color: var(--glass-border); }
 /* الجداول: الرأس والصفوف فوق سطح C */
 :root[data-glass="on"] .tasks-table th { background: color-mix(in srgb, var(--text-1) 4%, transparent); border-block-end-color: var(--glass-border); }
 :root[data-glass="on"] .tasks-table td { border-block-end-color: var(--glass-border); }

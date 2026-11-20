@@ -35,7 +35,7 @@ export const RO_BANNER = "الوكيل يعمل هنا — للقراءة فقط
  * تبويبات الملفات والمحرر: فتح من المستكشف (openPath)، نقطة للملف غير المحفوظ، Ctrl+S للحفظ،
  * وتعارض الحفظ يعرض «استبدال / إعادة تحميل». للقراءة فقط: شريط تنبيه والمحرر ما يقبل كتابة.
  */
-export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; /** الملف الحالي وتحديده (يغذّي سياق لوحة «مهام الوكلاء») */ onContext?: (ctx: { path: string; selection: LineRange | null } | null) => void }) {
+export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; /** سطر وعمود يُنقل لهما بعد الفتح (من رابط في الطرفية) */ openLine?: { line: number; col?: number } | null; /** الملف الحالي وتحديده (يغذّي سياق لوحة «مهام الوكلاء») */ onContext?: (ctx: { path: string; selection: LineRange | null } | null) => void }) {
   const [sel, setSel] = useState<LineRange | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -117,6 +117,15 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
 
   const active = tabs.find((t) => t.id === activeId) ?? null;
   const ready = active && !active.loading && !active.error;
+  // الانتقال للسطر المطلوب أول ما يجهز الملف
+  const gotoDone = useRef(-1);
+  useEffect(() => {
+    if (!ready || !props.openLine || gotoDone.current === props.openSeq) return;
+    gotoDone.current = props.openSeq;
+    const l = props.openLine;
+    // بعد ما يركّب CodeMirror حالة التبويب
+    requestAnimationFrame(() => requestAnimationFrame(() => editor.current?.goto(active.id, l.line, l.col)));
+  }, [ready, active?.id, props.openSeq]); // eslint-disable-line react-hooks/exhaustive-deps
   // سياق الوكيل: الملف المفتوح الجاهز وتحديده؛ يتصفّر التحديد مع تبديل التبويب
   useEffect(() => setSel(null), [activeId]);
   const onContext = useRef(props.onContext);

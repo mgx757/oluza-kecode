@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
+import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -163,7 +163,13 @@ export async function startServer({
   };
   const store = new SessionStore(sessionsDir);
   // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
-  const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
+  const terminals = new TerminalManager({
+    emit: (e) => broadcast(e),
+    spawn: spawnPty,
+    secrets: [token],
+    // النشاط: المجلد فقط (بدون أوامر ولا مخرجات)
+    onLifecycle: (e) => appendActivity({ type: e.kind === "opened" ? "terminal-opened" : "terminal-closed", root: e.cwd, ...(e.owner.startsWith(PROJECT_TERMINAL_PREFIX) ? {} : { sessionId: e.owner }) }),
+  });
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
     sessions.set(s.id, s);
@@ -630,7 +636,15 @@ export async function startServer({
     if (problem) throw new Error(problem);
     switch (cmd.type) {
       case "terminal-open": {
-        const s = sessions.get(cmd.sessionId);
+        if (cmd.projectPath !== undefined) {
+          // «المجلد المحلي»: لازم مشروع مسجّل (المسار ما يجي حراً من الواجهة)
+          const want = path.resolve(cmd.projectPath).toLowerCase();
+          const proj = listRegistry({ includeHidden: true }).find((p) => path.resolve(p.dir).toLowerCase() === want);
+          if (!proj) throw new Error("المجلد مو مشروعاً مسجّلاً.");
+          terminals.open(`${PROJECT_TERMINAL_PREFIX}${proj.dir}`, proj.dir, cmd.cols, cmd.rows);
+          return;
+        }
+        const s = sessions.get(cmd.sessionId!);
         if (!s) throw new Error("الجلسة غير موجودة");
         const blocked = s.terminalBlock;
         if (blocked) throw new Error(blocked);

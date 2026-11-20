@@ -828,6 +828,8 @@ export function SessionView(props: {
   const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const terminalUnavailable = !!props.lost || !!unusable;
   useEffect(() => {
+    // المضغوط (لوحة المحرر): Ctrl+` للوحة الطرفية في المحرر نفسه
+    if (props.compact) return;
     // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
     const onKey = (e: KeyboardEvent) => {
       if (!isTerminalToggle(e)) return;
@@ -837,7 +839,7 @@ export function SessionView(props: {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [terminalUnavailable]);
+  }, [terminalUnavailable, props.compact]);
   /** نوافذ أوامر Kecode: /usage و/help */
   const [showUsage, setShowUsage] = useState(false);
   const [showHelp, setShowHelp] = useState(false);

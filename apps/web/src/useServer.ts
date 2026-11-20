@@ -507,7 +507,7 @@ export function useServer() {
   /** false = ما انرسل (الجلسة منقطعة أو الاتصال مو مفتوح) */
   const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
-    if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
+    if ("sessionId" in cmd && cmd.sessionId && lostRef.current[cmd.sessionId]) return false;
     if (!sendIfOpen(wsRef.current, cmd)) return false;
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);

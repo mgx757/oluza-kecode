@@ -28,6 +28,7 @@
     "@kecode/shared": "workspace:*",
     "@lezer/highlight": "^1.2.5",
     "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
     "@xterm/xterm": "^6.0.0",
     "diff": "^7.0.0",
     "react": "^18.3.1",

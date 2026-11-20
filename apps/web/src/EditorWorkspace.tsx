@@ -1,17 +1,21 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import type { Attachment, ClientCommand, ProjectEntry, SessionInfo } from "@kecode/shared";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { PROJECT_TERMINAL_PREFIX, type Attachment, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { AgentChatPanel, type AgentContext } from "./AgentChatPanel";
-import { BottomPanel } from "./BottomPanel";
+import { isTerminalToggle } from "./keys";
+import { isBusy } from "./sessionUi";
+import type { TerminalEntry } from "./terminals";
 import type { FeedItem } from "./useServer";
 import { EditorPane } from "./EditorPane";
 import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
-import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
+import { LAYOUT_KEY, LIMITS, loadSizes, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
 import type { Route } from "./nav";
 import { lsGet, lsSet } from "./sessionUi";
 import { projectKey } from "./sidebarModel";
 import { LOCAL, LOCAL_LABEL, MERGE_PREFIX, pickProject, projectSessions, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
+
+const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ default: m.TerminalPanel })));
 
 const KEY_STEP = 16;
 
@@ -54,42 +58,6 @@ function Splitter(props: { value: number; side: "start" | "end"; limits: { min: 
       tabIndex={0}
       onPointerDown={onPointerDown}
       onKeyDown={onKeyDown}
-    />
-  );
-}
-
-/** فاصل اللوحة السفلية (نفس شكل فاصل الطرفية) */
-function BottomSplitter(props: { value: number; onChange: (v: number) => void }) {
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
-    const y0 = e.clientY;
-    const start = props.value;
-    const move = (ev: PointerEvent) => props.onChange(resizeBottom(start, ev.clientY - y0));
-    const up = () => {
-      el.removeEventListener("pointermove", move);
-      el.removeEventListener("pointerup", up);
-      el.removeEventListener("pointercancel", up);
-    };
-    el.addEventListener("pointermove", move);
-    el.addEventListener("pointerup", up);
-    el.addEventListener("pointercancel", up);
-  };
-  return (
-    <div
-      className="term-resize"
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="تغيير ارتفاع اللوحة السفلية"
-      aria-valuenow={props.value}
-      tabIndex={0}
-      onPointerDown={onPointerDown}
-      onKeyDown={(e) => {
-        if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-        e.preventDefault();
-        props.onChange(resizeBottom(props.value, e.key === "ArrowUp" ? -KEY_STEP : KEY_STEP));
-      }}
     />
   );
 }
@@ -213,7 +181,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const readOnly = rootReadOnly(root, props.sessions);
   const wsSelect = useRef<HTMLSelectElement>(null);
   /** الملف المختار في المستكشف (يرجع فاضي مع كل جذر جديد) */
-  const [selected, setSelected] = useState<{ root: string; path: string; n: number } | null>(null);
+  const [selected, setSelected] = useState<{ root: string; path: string; n: number; pos?: { line: number; col?: number } } | null>(null);
   const rk = root ? rootKey(root) : "";
   const selectedPath = selected?.root === rk ? selected.path : null;
   /** سياق الوكيل: الملف المفتوح وتحديده */
@@ -240,6 +208,60 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const startNew = () => project && props.onStartNew(project.dir);
   const projSessions = project ? projectSessions(project, props.sessions) : [];
 
+  // ── الطرفية: الطرفيات الجديدة تتبع المساحة المختارة، والموجودة تبقى في مجلدها ──
+  const termTarget = resolved.kind === "session" ? { sessionId: resolved.ws } : resolved.kind === "local" && project ? { projectPath: project.dir } : null;
+  const termOwner = termTarget ? ("sessionId" in termTarget ? termTarget.sessionId : `${PROJECT_TERMINAL_PREFIX}${termTarget.projectPath}`) : null;
+  const termOwners = useMemo(() => new Set([...projSessions.map((s) => s.id), ...(project ? [`${PROJECT_TERMINAL_PREFIX}${project.dir}`] : [])]), [projSessions, project]);
+  // Ctrl+` يفتح الطرفية ويقفلها (التقاط قبل المحرر وقبل xterm نفسه)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!isTerminalToggle(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setSizes((s) => ({ ...s, bottomOpen: !s.bottomOpen }));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  const ownerRoot = (owner: string): { dir: string; key: string; ws: string } | null => {
+    if (owner.startsWith(PROJECT_TERMINAL_PREFIX)) {
+      const dir = owner.slice(PROJECT_TERMINAL_PREFIX.length);
+      return { dir, key: rootKey({ kind: "project", path: dir }), ws: LOCAL };
+    }
+    const s = props.sessions.find((x) => x.id === owner);
+    return s ? { dir: s.cwd, key: rootKey({ kind: "session", sessionId: s.id }), ws: s.id } : null;
+  };
+  const placeOf = (t: TerminalEntry) => {
+    if (t.sessionId.startsWith(PROJECT_TERMINAL_PREFIX)) return LOCAL_LABEL;
+    const s = props.sessions.find((x) => x.id === t.sessionId);
+    return s ? props.titleOf(s) : "";
+  };
+  /** رابط ملف في مخرجات الطرفية: نسبي لمجلد الطرفية (أو مطلق داخله) ويفتح في المحرر عند السطر */
+  const openFromTerminal = (t: TerminalEntry, raw: string, line?: number, col?: number) => {
+    const r = ownerRoot(t.sessionId);
+    if (!r) return;
+    const norm = (p: string) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+    let rel = norm(raw);
+    if (/^([A-Za-z]:)?\//.test(rel)) {
+      const base = norm(r.dir);
+      if (!rel.toLowerCase().startsWith(`${base.toLowerCase()}/`)) return;
+      rel = rel.slice(base.length + 1);
+    }
+    rel = rel.replace(/^\.\//, "");
+    if (!rel) return;
+    setSelected((s) => ({ root: r.key, path: rel, n: (s?.n ?? 0) + 1, ...(line ? { pos: { line, ...(col ? { col } : {}) } } : {}) }));
+    if (r.key !== rk && projectKeyNow) props.onNavigate({ page: "workspace", tab: "editor", project: projectKeyNow, ws: r.ws });
+  };
+  /** الوكيل يعمل في نسخة هذي الطرفية: تنبيه رفيع */
+  const bannerFor = (t: TerminalEntry | null) => {
+    const s = t && !t.sessionId.startsWith(PROJECT_TERMINAL_PREFIX) ? props.sessions.find((x) => x.id === t.sessionId) : undefined;
+    return s && isBusy(s.status) ? (
+      <p className="term-warn" role="status">
+        الوكيل يعمل هنا — أوامرك قد تتعارض مع تعديلاته
+      </p>
+    ) : null;
+  };
+
   return (
     <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
     <div className="ed-ws">
@@ -264,29 +286,33 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         <div className="ed-editor">
           {/* يبقى مركّباً حتى مع مساحة فارغة: تبويباته (وتعديلاته غير المحفوظة) تظل لمساحاتها */}
           <div className="ed-editor-pane" hidden={!root}>
-            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} onContext={setCtx} />
+            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} openLine={selected?.root === rk ? (selected.pos ?? null) : null} onContext={setCtx} />
           </div>
           {!root && <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />}
         </div>
         {sizes.bottomOpen && (
-          <div className="ed-bottom" style={{ blockSize: sizes.bottom }}>
-            <BottomSplitter value={sizes.bottom} onChange={(bottom) => set({ bottom })} />
-            <div className="ed-panel-head">
-              <IconTerminal size={14} />
-              <strong className="small-text">السجل والنتائج</strong>
-              <button type="button" className="icon-btn small push" aria-label="إخفاء اللوحة السفلية" onClick={() => set({ bottomOpen: false })}>
-                <IconClose size={14} />
-              </button>
-            </div>
-            <BottomPanel sessions={projSessions} feeds={props.feeds} titleOf={props.titleOf} preferred={resolved.kind === "session" ? resolved.ws : undefined} />
-          </div>
+          <Suspense fallback={<div className="ed-empty muted">جاري تحميل الطرفية…</div>}>
+            <TerminalPanel
+              sessionId={termOwner ?? ""}
+              send={props.send}
+              disabled={termTarget ? null : "اختر مساحة عمل (المجلد المحلي أو جلسة لها نسخة) لفتح طرفية فيها."}
+              onClose={() => set({ bottomOpen: false })}
+              show={(t) => termOwners.has(t.sessionId)}
+              openTarget={termTarget ?? undefined}
+              heightKey="kecode.editor.terminal.height"
+              maximizable
+              placeOf={placeOf}
+              onOpenFile={openFromTerminal}
+              banner={bannerFor}
+            />
+          </Suspense>
         )}
         <div className="ed-status">
           {readOnly && <span className="ed-ro-pill">للقراءة فقط</span>}
           <span className="muted small-text">{props.connected ? "" : "غير متصل بالخادم"}</span>
-          <button type="button" className="btn small push" aria-expanded={sizes.bottomOpen} onClick={() => set({ bottomOpen: !sizes.bottomOpen })}>
+          <button type="button" className="btn small push" aria-expanded={sizes.bottomOpen} title="الطرفية (Ctrl+`)" aria-keyshortcuts="Control+`" onClick={() => set({ bottomOpen: !sizes.bottomOpen })}>
             <IconTerminal size={13} />
-            {sizes.bottomOpen ? "إخفاء اللوحة" : "اللوحة السفلية"}
+            {sizes.bottomOpen ? "إخفاء الطرفية" : "الطرفية"}
             <span className={sizes.bottomOpen ? "" : "ed-flip"}>
               <IconChevron size={12} />
             </span>

@@ -14,6 +14,8 @@ export interface TerminalEntry {
   shell: string;
   /** انتهت الصدفة؛ code = null لو انتهت بدون كود (قتل، أو أُعيد تشغيل الخادم) */
   exited?: { code: number | null };
+  /** آخر وصول مخرجات (ms): تقدير لـ«فيه شي شغّال» */
+  lastOutputAt?: number;
 }
 
 export type TerminalDataEvent = { kind: "data"; data: string } | { kind: "reset" };
@@ -58,6 +60,11 @@ export class TerminalStore {
 
   private emitData(id: string, e: TerminalDataEvent) {
     for (const fn of this.dataListeners.get(id) ?? []) fn(e);
+  }
+
+  /** الطرفيات المطابقة (بترتيب فتحها): المحرر يعرض كل طرفيات المشروع */
+  listWhere(pred: (t: TerminalEntry) => boolean): TerminalEntry[] {
+    return [...this.entries.values()].filter(pred);
   }
 
   /** طرفيات الجلسة بترتيب فتحها */
@@ -114,6 +121,7 @@ export class TerminalStore {
         const t = this.entries.get(e.terminalId);
         if (!t) return true;
         t.chunks.push(e.data);
+        t.lastOutputAt = Date.now();
         t.chars += e.data.length;
         while (t.chars > CLIENT_BUFFER_CHARS && t.chunks.length > 1) t.chars -= t.chunks.shift()!.length;
         this.emitData(e.terminalId, { kind: "data", data: e.data });

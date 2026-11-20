@@ -41,6 +41,8 @@ export type ActivityEvent =
   /** حذف النسخة المُدارة: auto = الحذف التلقائي للنسخ غير المستخدمة؛ blocked = ما انحذفت والأسباب */
   | { type: "managed-cleanup"; project: string; repo: string; folder: string; by: "auto" | "user"; result: "deleted" | "blocked" | "failed"; reasons?: string[] }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */
+  /** طرفية انفتحت أو انغلقت: المجلد فقط (بدون أي أمر أو مخرجات) */
+  | { type: "terminal-opened" | "terminal-closed"; root: string; sessionId?: string }
   /** إعادة تسمية جلسة من الواجهة */
   | { type: "session-renamed"; sessionId: string; from: string; to: string }
   | { type: "manual-edit"; root: string; file: string; sessionId?: string }

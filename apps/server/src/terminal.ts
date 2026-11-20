@@ -87,6 +87,7 @@ interface Terminal {
   closing: boolean;
   /** حدث الخروج انبث (مرة وحدة) */
   ended: boolean;
+  cwd: string;
 }
 
 export interface TerminalManagerOptions {
@@ -96,6 +97,8 @@ export interface TerminalManagerOptions {
   /** قيم سرية (رمز الاتصال) ما تنتقل لبيئة الصدفة */
   secrets?: readonly string[];
   shell?: () => { file: string; args: string[] };
+  /** فتح/إغلاق (المجلد فقط، ما فيه أوامر ولا مخرجات): للسجل والنشاط */
+  onLifecycle?: (e: { kind: "opened" | "closed"; owner: string; cwd: string }) => void;
 }
 
 export class TerminalManager {
@@ -130,7 +133,7 @@ export class TerminalManager {
     }
     const name = path.basename(shell.file).replace(/\.exe$/i, "");
     let resolveExit!: (code: number | null) => void;
-    const t: Terminal = { id, sessionId, shell: name, pty, buffer: [], bufferBytes: 0, pending: "", timer: null, exited: new Promise((r) => (resolveExit = r)), closing: false, ended: false };
+    const t: Terminal = { id, sessionId, shell: name, pty, buffer: [], bufferBytes: 0, pending: "", timer: null, exited: new Promise((r) => (resolveExit = r)), closing: false, ended: false, cwd };
     this.terminals.set(id, t);
     // سجل العمليات: لو الخادم طاح، التشغيل التالي يقتل الصدفة وأبناءها
     trackProcess({ pid: pty.pid, once: (_e, cb) => t.exited.then(cb) }, shell.file);
@@ -157,7 +160,9 @@ export class TerminalManager {
       this.terminals.delete(id);
       log.info("انتهت الطرفية", { sessionId, data: { terminalId: id, code, killed: t.closing } });
       this.opts.emit({ type: "terminal-exit", terminalId: id, code });
+      this.opts.onLifecycle?.({ kind: "closed", owner: t.sessionId, cwd: t.cwd });
     });
+    this.opts.onLifecycle?.({ kind: "opened", owner: sessionId, cwd });
     log.info("انفتحت طرفية", { sessionId, data: { terminalId: id, shell: name, pid: pty.pid, cols, rows } });
     this.opts.emit({ type: "terminal-opened", terminalId: id, sessionId, shell: name });
     return { terminalId: id, shell: name };
@@ -238,6 +243,7 @@ export class TerminalManager {
       this.terminals.delete(id);
       log.warn("الطرفية ما أبلغت عن خروجها بعد القتل", { sessionId: t.sessionId, data: { terminalId: id, pid: t.pty.pid } });
       this.opts.emit({ type: "terminal-exit", terminalId: id, code: null });
+      this.opts.onLifecycle?.({ kind: "closed", owner: t.sessionId, cwd: t.cwd });
     }
   }
 

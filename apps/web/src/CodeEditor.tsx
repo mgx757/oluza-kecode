@@ -30,6 +30,8 @@ export interface CodeEditorHandle {
   focus(): void;
   /** أسطر التحديد الحالي (1-based)؛ null = ما فيه تحديد أو التبويب مو الحالي */
   selection(key: string): { from: number; to: number } | null;
+  /** ينقل المؤشر للسطر (والعمود) في التبويب الحالي ويمرّره للمنتصف */
+  goto(key: string, line: number, col?: number): void;
 }
 
 export interface CodeEditorProps {
@@ -197,6 +199,14 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     },
     focus() {
       view.current?.focus();
+    },
+    goto(key, line, col) {
+      const v = view.current;
+      if (!v || key !== currentKey.current) return;
+      const ln = v.state.doc.line(Math.min(Math.max(1, line), v.state.doc.lines));
+      const pos = Math.min(ln.to, ln.from + Math.max(0, (col ?? 1) - 1));
+      v.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      v.focus();
     },
     selection(key) {
       const v = view.current;

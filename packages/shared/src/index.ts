@@ -956,7 +956,7 @@ export type ClientCommand =
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
-  | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
+  | { type: "terminal-open"; sessionId?: string; /** مجلد مشروع مسجّل (مساحة «المجلد المحلي» في المحرر)؛ يتحقق منه الخادم، وليس مساراً حراً */ projectPath?: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
   | { type: "terminal-input"; terminalId: string; data: string }
   | { type: "terminal-resize"; terminalId: string; cols: number; rows: number }
@@ -993,7 +993,9 @@ export type ClientCommand =
   | OnboardingCommand;
 
 /** أقصى عدد طرفيات مفتوحة لكل جلسة */
-export const MAX_TERMINALS_PER_SESSION = 4;
+export const MAX_TERMINALS_PER_SESSION = 5;
+/** مالك طرفيات مجلد مشروع (بدون جلسة): project:<المسار> */
+export const PROJECT_TERMINAL_PREFIX = "project:";
 /** حد رسالة الإدخال الواحدة للطرفية (لصق نص طويل يتقسّم في الواجهة) */
 export const MAX_TERMINAL_INPUT_CHARS = 64 * 1024;
 /** حدود حجم الطرفية (أعمدة وصفوف) */
@@ -1010,7 +1012,9 @@ const isId = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <
 export function checkTerminalCommand(cmd: { type: string } & Record<string, unknown>): string | null {
   switch (cmd.type) {
     case "terminal-open":
-      if (!isId(cmd.sessionId)) return "معرّف الجلسة غير صالح.";
+      if ((cmd.sessionId === undefined) === (cmd.projectPath === undefined)) return "حدّد جلسة أو مجلد مشروع، واحداً فقط.";
+      if (cmd.sessionId !== undefined && !isId(cmd.sessionId)) return "معرّف الجلسة غير صالح.";
+      if (cmd.projectPath !== undefined && (typeof cmd.projectPath !== "string" || !cmd.projectPath || cmd.projectPath.length > 1000)) return "مجلد المشروع غير صالح.";
       if ("cwd" in cmd || "path" in cmd) return "الطرفية تنفتح في مجلد الجلسة فقط؛ ما يُقبل مسار من الواجهة.";
       if (!isSize(cmd.cols, TERMINAL_COLS) || !isSize(cmd.rows, TERMINAL_ROWS)) return "حجم الطرفية غير صالح.";
       return null;

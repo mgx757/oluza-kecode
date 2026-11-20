@@ -19,7 +19,7 @@ export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: reado
   { id: "review", label: "المراجعة", types: ["review-decision", "review-invalidated", "review-checks"] },
   { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import", "managed-clone", "managed-fetch", "managed-move", "managed-cleanup"] },
   { id: "brain", label: "عقل المشروع", types: ["brain-changed"] },
-  { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit", "session-renamed"] },
+  { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit", "session-renamed", "terminal-opened", "terminal-closed"] },
   { id: "schedule", label: "الجدولة", types: ["schedule-run"] },
   { id: "command", label: "شريط الأوامر", types: ["command-asked", "command-executed", "command-cancelled"] },
 ];
@@ -193,6 +193,10 @@ export function activitySummary(rec: ActivityRecord): string {
       return `استيراد ${str(rec.repo)}: ${rec.result === "cloned" ? "تم" : rec.result === "cancelled" ? "أُلغي" : "فشل"}`;
     case "brain-changed":
       return `عقل المشروع (${rec.scope === "global" ? "عام" : "المشروع"}): ${Array.isArray(rec.added) ? rec.added.length : 0} جديدة، ${Array.isArray(rec.changed) ? rec.changed.length : 0} معدّلة، ${Array.isArray(rec.removed) ? rec.removed.length : 0} محذوفة`;
+    case "terminal-opened":
+      return `فُتحت طرفية في ${base(rec.root)}`;
+    case "terminal-closed":
+      return `أُغلقت طرفية في ${base(rec.root)}`;
     case "session-renamed":
       return `إعادة تسمية الجلسة: «${str(rec.from)}» ← «${str(rec.to)}»`;
     case "manual-edit":
@@ -319,6 +323,10 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
       add("جديدة", rec.added);
       add("معدّلة", rec.changed);
       add("محذوفة", rec.removed);
+      break;
+    case "terminal-opened":
+    case "terminal-closed":
+      add("المجلد", rec.root, true);
       break;
     case "session-renamed":
       add("من", rec.from);
