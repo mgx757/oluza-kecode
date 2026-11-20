@@ -17,7 +17,7 @@ export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: reado
   { id: "approvals", label: "الموافقات", types: ["auto-approved"] },
   { id: "tasks", label: "المهام", types: ["task-status", "task-blocked", "task-unblocked", "task-retry", "plan-created", "plan-approved", "plan-discarded"] },
   { id: "review", label: "المراجعة", types: ["review-decision", "review-invalidated", "review-checks"] },
-  { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import"] },
+  { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import", "managed-clone", "managed-fetch", "managed-move", "managed-cleanup"] },
   { id: "brain", label: "عقل المشروع", types: ["brain-changed"] },
   { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit"] },
   { id: "schedule", label: "الجدولة", types: ["schedule-run"] },
@@ -108,7 +108,14 @@ export function activityTone(rec: ActivityRecord): ActivityTone {
     case "review-pr":
       return rec.result === "opened" ? "success" : "danger";
     case "github-import":
+    case "managed-clone":
       return rec.result === "cloned" ? "success" : rec.result === "failed" ? "danger" : "warning";
+    case "managed-fetch":
+      return rec.result === "failed" ? "warning" : "success";
+    case "managed-move":
+      return rec.result === "moved" ? "success" : "danger";
+    case "managed-cleanup":
+      return rec.result === "deleted" ? "success" : rec.result === "blocked" ? "warning" : "danger";
     case "schedule-run":
       return rec.result === "started" ? "success" : rec.result === "failed" ? "danger" : "warning";
     case "command-executed":
@@ -174,6 +181,14 @@ export function activitySummary(rec: ActivityRecord): string {
       return rec.result === "opened" ? `فتح PR إلى ${str(rec.base)}` : `فشل فتح PR إلى ${str(rec.base)}`;
     case "review-cleanup":
       return `حذف النسخة والفرع بعد ${rec.after === "merge" ? "الدمج" : "الـ PR"}`;
+    case "managed-clone":
+      return `تنزيل نسخة مُدارة من ${str(rec.repo)}: ${rec.result === "cloned" ? "تم" : rec.result === "cancelled" ? "أُلغي" : "فشل"}`;
+    case "managed-fetch":
+      return rec.result === "failed" ? `تعذّر جلب ${str(rec.repo)} قبل الجلسة` : `جلب ${str(rec.repo)} قبل الجلسة${typeof rec.behind === "number" && rec.behind ? ` (${rec.behind} commit جديد${rec.forwarded ? "، تقدّمت النسخة" : ""})` : " (محدّثة)"}`;
+    case "managed-move":
+      return rec.result === "moved" ? `نقل ${str(rec.repo)} لمجلد على الجهاز` : `تعذّر نقل ${str(rec.repo)}`;
+    case "managed-cleanup":
+      return `${rec.result === "deleted" ? "حذف" : rec.result === "blocked" ? "ما انحذفت" : "تعذّر حذف"} النسخة المُدارة لـ ${str(rec.repo)}${rec.by === "auto" ? " (تلقائي)" : ""}`;
     case "github-import":
       return `استيراد ${str(rec.repo)}: ${rec.result === "cloned" ? "تم" : rec.result === "cancelled" ? "أُلغي" : "فشل"}`;
     case "brain-changed":
@@ -276,9 +291,27 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
       add("الفرع", rec.branch, true);
       break;
     case "github-import":
+    case "managed-clone":
       add("المستودع", rec.repo, true);
       add("المجلد", rec.folder, true);
       add("السبب", rec.reason);
+      break;
+    case "managed-fetch":
+      add("المستودع", rec.repo, true);
+      add("متأخرة بـ", rec.behind);
+      add("السبب", rec.reason);
+      break;
+    case "managed-move":
+      add("المستودع", rec.repo, true);
+      add("من", rec.from, true);
+      add("إلى", rec.to, true);
+      add("السبب", rec.reason);
+      break;
+    case "managed-cleanup":
+      add("المستودع", rec.repo, true);
+      add("المجلد", rec.folder, true);
+      add("بواسطة", rec.by === "auto" ? "تلقائي" : "المستخدم");
+      add("الأسباب", rec.reasons);
       break;
     case "brain-changed":
       add("جديدة", rec.added);
