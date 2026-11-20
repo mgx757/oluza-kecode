@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { appendInvocation } from "./skillsModel";
-import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { buildMenu, filterMenu, withSkills, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
@@ -103,12 +103,13 @@ export function Composer(props: {
   compact?: boolean;
   /** أدوات إضافية في الشريط قبل زر الإرسال (مفتاح الوضع يدوي/محمي) */
   tools?: React.ReactNode;
+  /** مهارات المكتبة المناسبة لهذي الجلسة: تظهر أول قائمة / وتُدرج صيغة استدعائها */
+  skills?: readonly { name: string; description: string; invoke: string }[];
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [modelOpen, setModelOpen] = useState(false);
   const [sending, setSending] = useState(false);
   /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdBtn, setCmdBtn] = useState(false);
@@ -121,7 +122,6 @@ export function Composer(props: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const modelRef = useRef<HTMLDivElement>(null);
 
   const insertRef = useRef(props.onInserted);
   insertRef.current = props.onInserted;
@@ -142,7 +142,7 @@ export function Composer(props: {
 
   const slashQuery = menuQuery(text);
   const cmdOpen = !props.disabled && !cmdDismissed && (cmdBtn || slashQuery !== null);
-  const cmdItems = cmdOpen ? filterMenu(buildMenu(props.commands ?? []), slashQuery ?? "") : [];
+  const cmdItems = cmdOpen ? filterMenu(withSkills(buildMenu(props.commands ?? []), props.skills ?? []), slashQuery ?? "") : [];
   const wasOpen = useRef(false);
   // كل ما انفتحت القائمة نجيب أوامر المحرّك من جديد (سكل جديد يطلع تلقائياً)
   useEffect(() => {
@@ -163,11 +163,18 @@ export function Composer(props: {
   const runKecode = (name: KecodeCommandName) => {
     if (name !== "model") return props.onKecodeCommand(name as Exclude<KecodeCommandName, "model">);
     if (!modelSupported) return setNotice("قريباً: اختيار النموذج لـ " + engineLabel);
-    setModelOpen(true);
+    setMenuOpen(true);
   };
 
   const choose = (c: MenuCommand) => {
     setCmdBtn(false);
+    // مهارة: صيغة الاستدعاء في المربع والمستخدم يكمّل طلبه
+    if (c.group === "skills" && c.invoke) {
+      setText(`${c.invoke} `);
+      setNotice(null);
+      inputRef.current?.focus();
+      return;
+    }
     if (c.group === "kecode") {
       setText("");
       setNotice(null);
@@ -183,10 +190,9 @@ export function Composer(props: {
   };
 
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
-  useDismiss(modelRef, modelOpen, () => setModelOpen(false));
 
   const pickModel = (m: string) => {
-    setModelOpen(false);
+    setMenuOpen(false);
     rememberModel(m);
     if (m !== current) props.onPickModel(m);
   };
@@ -219,7 +225,7 @@ export function Composer(props: {
       if (!modelSupported) return setNotice(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`);
       setText("");
       setNotice(null);
-      if (cmd.kind === "open") setModelOpen(true);
+      if (cmd.kind === "open") setMenuOpen(true);
       else if (cmd.kind === "set") pickModel(cmd.model);
       else setNotice(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`);
       return;
@@ -373,12 +379,16 @@ export function Composer(props: {
         </button>
 
         <div className="engine-menu" ref={menuRef}>
-          <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title="المحرّك">
-            <span>{engineLabel}</span>
+          <button type="button" className="tool-btn engine-pill" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title={modelSupported ? "المحرّك والنموذج (النموذج يطبّق من الرسالة الجاية) · أو اكتب /model" : "المحرّك"}>
+            <span>
+              {engineLabel}
+              {modelSupported && <span className="engine-pill-model"> · {modelLabel(current, props.models)}</span>}
+            </span>
             <IconChevron />
           </button>
           {menuOpen && (
-            <div className="menu engine-list" role="menu">
+            <div className="menu engine-list" role="menu" aria-label="المحرّك والنموذج">
+              <div className="engine-group">المحرّك</div>
               {ENGINES.map((e) => {
                 const st = props.engines?.statuses.find((x) => x.engine === e.id);
                 const hint = st ? hintFor(st) : null;
@@ -422,6 +432,20 @@ export function Composer(props: {
                   </div>
                 );
               })}
+              {modelSupported && (
+                <div className="engine-models" role="group" aria-label="النموذج">
+                  <div className="engine-group">النموذج · يطبّق من الرسالة الجاية</div>
+                  {(props.models.some((m) => m.value === current) ? props.models : [{ value: current, label: modelLabel(current, props.models) }, ...props.models]).map((m) => (
+                    <button key={m.value} type="button" role="menuitemradio" aria-checked={m.value === current} className="menu-item" onClick={() => pickModel(m.value)}>
+                      <span className="menu-check">{m.value === current && <IconCheck />}</span>
+                      <span className="menu-label">
+                        {m.label}
+                        {m.description && <small className="muted model-desc">{m.description}</small>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="engine-foot">
                 <button type="button" className="btn small" disabled={props.checking} onClick={props.onRecheck}>
                   {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
@@ -431,15 +455,6 @@ export function Composer(props: {
           )}
         </div>
 
-        {modelSupported && (
-          <div className="engine-menu" ref={modelRef}>
-            <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => setModelOpen((v) => !v)} title="النموذج (يطبّق من الرسالة الجاية) · أو اكتب /model">
-              <span>{modelLabel(current, props.models)}</span>
-              <IconChevron />
-            </button>
-            {modelOpen && <ModelMenu models={props.models} current={current} onPick={pickModel} />}
-          </div>
-        )}
 
           </>
         )}

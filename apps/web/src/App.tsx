@@ -334,6 +334,7 @@ export function App() {
         models={models}
         isChat={!!chatsKey && projectKey(projectDir(active)) === chatsKey}
         onDelete={() => requestDelete(active)}
+        skills={(server.skills?.skills ?? []).filter((k) => k.engine === active.engine && (!k.project || k.project.key === projectKey(projectDir(active))))}
       />
   );
   const sessionView = (mode: "chat" | "workspace") => active && sessionViewFor(active, mode);
@@ -376,6 +377,11 @@ export function App() {
     pendingAgent.current = null;
     setNewAgentSession((x) => ({ id: fresh.id, n: (x?.n ?? 0) + 1 }));
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // مكتبة المهارات لقائمة / في مربع الكتابة: تنجاب مرة بعد الاتصال
+  useEffect(() => {
+    if (connected && !server.skills) send({ type: "skills-get" });
+  }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // #/review/<sessionId>: المراجعة تُصفّى على هذي الجلسة
   useEffect(() => {
@@ -818,6 +824,8 @@ export function SessionView(props: {
   onNavigate?: (r: Route) => void;
   /** «حذف» من قائمة ⋮ في رأس المحادثة */
   onDelete?: () => void;
+  /** مهارات المكتبة لقائمة / */
+  skills?: SkillEntry[];
 }) {
   const { session, feed, send } = props;
   const mode = props.mode ?? "chat";
@@ -1015,6 +1023,7 @@ export function SessionView(props: {
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
+              skills={props.skills}
               tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : undefined}
               insert={props.composerInsert}
               onInserted={props.onInserted}

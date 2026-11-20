@@ -4,8 +4,8 @@ export type { KecodeCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
 export { terminalOnlyMessage };
 
-/** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص */
-export type CommandGroup = "kecode" | "engine";
+/** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص، skills = من مكتبة المهارات (تُدرج صيغة استدعائها في المربع) */
+export type CommandGroup = "kecode" | "engine" | "skills";
 
 export interface MenuCommand {
   group: CommandGroup;
@@ -14,6 +14,16 @@ export interface MenuCommand {
   description: string;
   argumentHint?: string;
   aliases?: string[];
+  /** المهارات: نص الاستدعاء كما يُدرج (/name لـ Claude و$name لـ Codex) */
+  invoke?: string;
+}
+
+/** مهارات المكتبة في القائمة (أولاً)، وأوامر المحرّك اللي بنفس الاسم ما تتكرر بعدها */
+export function withSkills(menu: MenuCommand[], skills: readonly { name: string; description: string; invoke: string }[]): MenuCommand[] {
+  if (!skills.length) return menu;
+  const own = skills.map((s): MenuCommand => ({ group: "skills", name: s.invoke.replace(/^[/$]/, ""), description: s.description, invoke: s.invoke }));
+  const names = new Set(own.map((s) => s.name.toLowerCase()));
+  return [...own, ...menu.filter((c) => c.group !== "engine" || !names.has(c.name.toLowerCase()))];
 }
 
 /** قائمة القائمة المنسدلة: أوامر Kecode أولاً ثم أوامر المحرّك وسكلزه */

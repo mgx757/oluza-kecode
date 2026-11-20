@@ -5,7 +5,7 @@ import type { MenuCommand } from "./commands";
 export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i}`;
 
 /** عنوان كل مجموعة في القائمة */
-export const groupTitle = (group: MenuCommand["group"], engineLabel: string) => (group === "kecode" ? "أوامر Kecode" : `أوامر وسكلز ${engineLabel}`);
+export const groupTitle = (group: MenuCommand["group"], engineLabel: string) => (group === "kecode" ? "أوامر Kecode" : group === "skills" ? "المهارات" : `أوامر وسكلز ${engineLabel}`);
 
 /**
  * قائمة الأوامر فوق مربع الكتابة: الاسم (LTR) والوصف والـ argument-hint.
@@ -44,7 +44,7 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
               onMouseEnter={() => props.onHover(i)}
             >
               <bdi dir="ltr" className="cmd-name mono">
-                /{c.name}
+                {c.invoke ?? `/${c.name}`}
               </bdi>
               {c.argumentHint && (
                 <bdi dir="ltr" className="cmd-hint mono muted">

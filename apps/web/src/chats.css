@@ -128,3 +128,16 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 
 /* «Claude يفكر… 12 ث» */
 .working-time { color: var(--text-3); font-size: 11.5px; }
+
+/* ===== مربع الكتابة: لاصق بالأسفل، في الوسط بعرض 760px، زجاج B، زوايا 18px ===== */
+.ch-main .composer { position: sticky; bottom: 0; flex: none; padding: 0 var(--space-4) var(--space-4); }
+.ch-main .composer > * { max-width: 760px; margin-inline: auto; }
+.ch-main .composer-box { border-radius: 18px; padding: 10px 12px 8px; }
+:root[data-glass="on"] .ch-main .composer-box { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ch-main .composer-box:focus-within { border-color: var(--accent); }
+.ch-main .composer-bar .approval-mode { height: 28px; }
+.engine-pill { font-weight: 600; color: var(--text-1); }
+.engine-pill-model { font-weight: 400; color: var(--text-2); }
+.engine-group { padding: 6px 9px 3px; color: var(--text-3); font-size: 11.5px; font-weight: 600; }
+.engine-models { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+.engine-list { min-width: 240px; max-height: min(480px, 70vh); overflow-y: auto; }
