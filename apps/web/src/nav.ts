@@ -1,7 +1,7 @@
 import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
 import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallelQuery";
 
-/** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
+/** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
 
 /** welcome = الإعداد الأول (#/welcome): ملء الشاشة، خارج القائمة */
 export type PageId = "welcome" | "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
@@ -41,9 +41,9 @@ export const PAGE_LABEL = { ...Object.fromEntries(NAV.flatMap((g) => g.items.map
 export const DEFAULT_PAGE: PageId = "overview";
 
 /** تبويبات مساحة العمل */
-export type WorkspaceTab = "parallel" | "editor";
+export type WorkspaceTab = "sessions" | "editor";
 export const WORKSPACE_TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: "parallel", label: "الجلسات المتوازية" },
+  { id: "sessions", label: "الجلسات" },
   { id: "editor", label: "المحرر" },
 ];
 
@@ -62,7 +62,7 @@ export interface Route {
   projectsTab?: ProjectsTab;
   /** تبويب مساحة العمل (للصفحات الباقية يبقى undefined) */
   tab?: WorkspaceTab;
-  /** الجلسات المتوازية: العرض والمرشّحات والجلسات المختارة (#/workspace/parallel?view=…) */
+  /** الجلسات المتوازية: العرض والمرشّحات والجلسات المختارة (#/workspace/sessions?s=…) */
   parallel?: ParallelQuery;
   /** المحرر: مفتاح المشروع المختار */
   project?: string;
@@ -158,15 +158,15 @@ export function parseHash(hash: string): Route {
   if (page === "workspace") {
     const second = parts[1];
     // #/workspace/<project>/<ws> = المحرر مع مساحة مختارة (واي اسم غير التبويبين المعروفين هو مفتاح مشروع)
-    if (second && second !== "parallel" && second !== "editor") {
+    if (second && second !== "sessions" && second !== "parallel" && second !== "editor") {
       const project = dec(second);
       const ws = dec(parts[2]);
       const file = dec(parts.slice(3).join("/"));
-      return project && ws ? { page, tab: "editor", project, ws, ...(file ? { file } : {}) } : { page, tab: "parallel" };
+      return project && ws ? { page, tab: "editor", project, ws, ...(file ? { file } : {}) } : { page, tab: "sessions" };
     }
     if (second === "editor") return { page, tab: "editor" };
     const parallel = queryToParallel(query);
-    return Object.keys(parallel).length ? { page, tab: "parallel", parallel } : { page, tab: "parallel" };
+    return Object.keys(parallel).length ? { page, tab: "sessions", parallel } : { page, tab: "sessions" };
   }
   if (page === "projects" && parts[1] === "remote") {
     const slug = `${dec(parts[2]) ?? ""}/${dec(parts[3]) ?? ""}`;
@@ -196,7 +196,7 @@ export function hashFor(route: Route): string {
   if (route.page === "workspace") {
     if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}${route.file ? `/${encodeURIComponent(route.file)}` : ""}`;
     const q = route.tab !== "editor" && route.parallel ? parallelToQuery(route.parallel) : "";
-    return `#/workspace/${route.tab ?? "parallel"}${q ? `?${q}` : ""}`;
+    return `#/workspace/${route.tab ?? "sessions"}${q ? `?${q}` : ""}`;
   }
   if (route.page === "projects" && route.remote && REMOTE_SLUG.test(route.remote)) {
     const [o, r] = route.remote.split("/");

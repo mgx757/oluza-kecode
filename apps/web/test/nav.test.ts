@@ -18,19 +18,19 @@ describe("التنقل: الـ hash", () => {
     for (const page of PAGES) {
       const r = parseHash(hashFor({ page }));
       expect(r.page).toBe(page);
-      expect(hashFor(r)).toBe(hashFor({ page, tab: page === "workspace" ? "parallel" : undefined }));
+      expect(hashFor(r)).toBe(hashFor({ page, tab: page === "workspace" ? "sessions" : undefined }));
     }
   });
   it("الرابط يتغيّر مع الصفحة", () => {
     expect(hashFor({ page: "review" })).toBe("#/review");
-    expect(hashFor({ page: "workspace" })).toBe("#/workspace/parallel");
+    expect(hashFor({ page: "workspace" })).toBe("#/workspace/sessions");
     expect(hashFor({ page: "workspace", tab: "editor" })).toBe("#/workspace/editor");
   });
   it("hash فاضي أو مجهول يرجع للصفحة الافتراضية، وتبويب مجهول يرجع للمتوازية", () => {
     expect(parseHash("")).toEqual({ page: DEFAULT_PAGE });
     expect(parseHash("#")).toEqual({ page: DEFAULT_PAGE });
     expect(parseHash("#/nope/x")).toEqual({ page: DEFAULT_PAGE });
-    expect(parseHash("#/workspace/zzz")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(parseHash("#/workspace/zzz")).toEqual({ page: "workspace", tab: "sessions" });
     expect(parseHash("#/workspace/editor")).toEqual({ page: "workspace", tab: "editor" });
     expect(parseHash("#settings")).toEqual({ page: "settings" });
   });

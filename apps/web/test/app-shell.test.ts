@@ -25,7 +25,7 @@ import type { ShellProps } from "../src/shell/AppShell";
 const render = (over: Partial<ShellProps> = {}) =>
   renderToStaticMarkup(
     createElement(AppShell, {
-      route: { page: "workspace", tab: "parallel" },
+      route: { page: "workspace", tab: "sessions" },
       onNavigate: () => {},
       crumbs: ["kecode", "مساحة العمل"],
       connected: true,
@@ -48,7 +48,7 @@ describe("هيكل التطبيق (Shell)", () => {
     const side = html.slice(html.indexOf("vx-sidebar-main"));
     expect([...side.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["review", "brain", "skills", "agents", "activity", "settings"]);
     expect(html).toMatch(/aria-current="page"[^>]*data-nav="workspace"|data-nav="workspace"[^>]*aria-current="page"/);
-    expect(html).toContain('href="#/workspace/parallel"');
+    expect(html).toContain('href="#/workspace/sessions"');
   });
 
   it("الشعار Kecode ولا يظهر Vertix", () => {

@@ -148,7 +148,7 @@ export function buildNotifications(i: BuildInput): Notif[] {
     if (i.lost[s.id]) continue;
     const pending = (i.feeds[s.id] ?? []).filter((f): f is Extract<FeedItem, { kind: "edit" | "request" | "question" }> => (f.kind === "edit" || f.kind === "request" || f.kind === "question") && f.state === "pending");
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
-    const common = { needsAction: true, session: i.titleOf(s), project: i.projectOf(s), sessionId: s.id, route: { page: "workspace", tab: "parallel" } as Route };
+    const common = { needsAction: true, session: i.titleOf(s), project: i.projectOf(s), sessionId: s.id, route: { page: "workspace", tab: "sessions" } as Route };
     for (const it of pending) {
       const id = `act:${s.id}:${it.key}`;
       const isQ = it.kind === "question";

@@ -16,7 +16,7 @@ export function greetingFor(name: string | undefined, date: Date = new Date()): 
 }
 
 /** مرشّح «تنتظرك» في الجلسات المتوازية: ما فيه مرشّح حالة هناك، فنفتح صفحة الجلسات نفسها */
-const WAITING_ROUTE: Route = { page: "workspace", tab: "parallel" };
+const WAITING_ROUTE: Route = { page: "workspace", tab: "sessions" };
 
 export interface KpiTile {
   id: "waiting" | "agents" | "open" | "review" | "cost";
@@ -86,7 +86,7 @@ export function attentionTarget(a: OverviewAttention): { route?: Route; openSess
   switch (a.kind) {
     case "question":
     case "approval":
-      return a.sessionId ? { openSession: a.sessionId } : { route: { page: "workspace", tab: "parallel" } };
+      return a.sessionId ? { openSession: a.sessionId } : { route: { page: "workspace", tab: "sessions" } };
     case "review":
       return { route: a.sessionId ? { page: "review", session: a.sessionId } : { page: "tasks", tasks: { project: a.project.key, status: "review" } } };
     case "failed":

@@ -113,8 +113,8 @@ describe("الروابط تحمل المرشّحات", () => {
   it("بلاطات القياس روابط لصفحاتها المرشّحة", () => {
     const html = render(filled());
     const href = (id: string) => new RegExp(`data-kpi="${id}" href="([^"]+)"`).exec(html)?.[1];
-    expect(href("waiting")).toBe("#/workspace/parallel");
-    expect(href("agents")).toBe("#/workspace/parallel");
+    expect(href("waiting")).toBe("#/workspace/sessions");
+    expect(href("agents")).toBe("#/workspace/sessions");
     expect(href("open")).toBe("#/tasks?status=open");
     expect(href("review")).toBe("#/tasks?status=review");
     expect(href("cost")).toBe("#/settings");

@@ -14,7 +14,7 @@ export const TOP_ITEMS = NAV.find((g) => g.group === "العمل")!.items;
 
 export { useDismiss };
 
-export const routeFor = (id: PageId): Route => ({ page: id, ...(id === "workspace" ? { tab: "parallel" as const } : {}) });
+export const routeFor = (id: PageId): Route => ({ page: id, ...(id === "workspace" ? { tab: "sessions" as const } : {}) });
 
 function Bell(props: NotificationsProps) {
   const [open, setOpen] = useState(false);

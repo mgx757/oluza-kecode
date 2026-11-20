@@ -27,14 +27,14 @@ describe("مساحة العمل: حالة الرابط", () => {
     expect(parseHash(hashFor({ ...r, ws: LOCAL }))).toEqual({ ...r, ws: LOCAL });
   });
   it("بدون مساحة ما فيه اختيار، والتبويبات القديمة سليمة", () => {
-    expect(parseHash("#/workspace/c%3A%2Fp%2Fapp")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(parseHash("#/workspace/c%3A%2Fp%2Fapp")).toEqual({ page: "workspace", tab: "sessions" });
     expect(hashFor({ page: "workspace", tab: "editor", project: "c:/p/app" })).toBe("#/workspace/editor");
     expect(parseHash("#/workspace/editor")).toEqual({ page: "workspace", tab: "editor" });
-    expect(parseHash("#/workspace/parallel")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(parseHash("#/workspace/sessions")).toEqual({ page: "workspace", tab: "sessions" });
     expect(hashFor({ page: "workspace", tab: "editor" })).toBe("#/workspace/editor");
   });
   it("ترميز تالف لا يرمي", () => {
-    expect(parseHash("#/workspace/%E0%A4%A/x")).toEqual({ page: "workspace", tab: "parallel" });
+    expect(parseHash("#/workspace/%E0%A4%A/x")).toEqual({ page: "workspace", tab: "sessions" });
   });
   it("المراجعة تحمل جلسة", () => {
     expect(hashFor({ page: "review", session: "s1" })).toBe("#/review/s1");

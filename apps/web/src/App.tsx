@@ -134,7 +134,7 @@ export function App() {
     titleOf,
     onOpenSession: (id) => {
       setActiveId(id);
-      navigate({ page: "workspace", tab: "parallel", parallel: { view: "focus", s: id } });
+      navigate({ page: "workspace", tab: "sessions", parallel: { s: id } });
     },
   });
 
@@ -150,8 +150,8 @@ export function App() {
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // عرض «تركيز» في الجلسات المتوازية: الجلسة المختارة في الرابط هي المفتوحة
-  const focusId = route.page === "workspace" && route.tab !== "editor" && route.parallel?.view === "focus" ? route.parallel.s : undefined;
+  // الجلسات: الجلسة المختارة في الرابط هي المفتوحة
+  const focusId = route.page === "workspace" && route.tab !== "editor" ? route.parallel?.s : undefined;
   useEffect(() => {
     if (focusId && sessions[focusId] && focusId !== activeId) setActiveId(focusId);
   }, [focusId, !!sessions[focusId ?? ""]]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -244,12 +244,12 @@ export function App() {
   const waiting = list.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
   const isChatSession = !!active && activeKey === chatsKey;
   const crumbs = breadcrumbs(route, { project: active ? (isChatSession ? "دردشات منفصلة" : folderName(projectDir(active))) : undefined, session: active ? titleOf(active) : undefined });
-  /** الجلسات المتوازية بعرض/مرشّحات معيّنة (تنحفظ في الرابط) */
-  const openParallel = (parallel: ParallelQuery) => navigate({ page: "workspace", tab: "parallel", parallel });
-  /** فتح جلسة = عرض «تركيز» عليها، مع إبقاء مرشّحات الرابط الحالية */
+  /** صفحة الجلسات بمرشّحات وجلسة مختارة (تنحفظ في الرابط) */
+  const openParallel = (parallel: ParallelQuery) => navigate({ page: "workspace", tab: "sessions", parallel });
+  /** فتح جلسة = اختيارها في صفحة الجلسات، مع إبقاء مرشّحات الرابط الحالية */
   const openSession = (id: string, extra: ParallelQuery = {}) => {
     setActiveId(id);
-    openParallel({ ...(route.page === "workspace" ? route.parallel : undefined), ...extra, view: "focus", s: id });
+    openParallel({ ...(route.page === "workspace" ? route.parallel : undefined), ...extra, s: id });
   };
   const notifItems = buildNotifications({
     sessions: list,
@@ -284,7 +284,7 @@ export function App() {
       if (use === "agent") startSession(m.dir);
       else {
         openProjectWorkspace({ dir: m.dir } as ProjectEntry);
-        navigate({ page: "workspace", tab: "parallel" });
+        navigate({ page: "workspace", tab: "sessions" });
       }
     }
   }, [server.github.managed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -435,7 +435,7 @@ export function App() {
       case "workspace":
         return (
           <div className="page-fill">
-            <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
+            <WorkspaceTabs tab={route.tab ?? "sessions"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             {route.tab === "editor" ? (
               <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
             ) : (
@@ -455,11 +455,6 @@ export function App() {
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
                 onNewIn={(dir) => startSession(dir)}
-                onChat={(id) => {
-                  setActiveId(id);
-                  navigate({ page: "chats" });
-                }}
-                onReview={(id) => navigate({ page: "review", session: id })}
                 onDelete={requestDelete}
                 focusView={active && sessionView("workspace")}
               />

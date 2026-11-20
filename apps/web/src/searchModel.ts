@@ -14,7 +14,7 @@ export const norm = (s: string) => s.toLowerCase().replace(/[ً-ٟـ]/g, "").tri
 /** كل ما يُبحث فيه: الأقسام، ثم المشاريع (بآخر جلسة لكل مشروع)، ثم الجلسات */
 export function searchItems(sessions: SessionInfo[], titleOf: (s: SessionInfo) => string, chatsKey?: string | null): SearchItem[] {
   const items: SearchItem[] = [];
-  for (const g of NAV) for (const i of g.items) items.push({ kind: "page", key: `page:${i.id}`, label: i.label, hint: g.group, route: { page: i.id, ...(i.id === "workspace" ? { tab: "parallel" as const } : {}) } });
+  for (const g of NAV) for (const i of g.items) items.push({ kind: "page", key: `page:${i.id}`, label: i.label, hint: g.group, route: { page: i.id, ...(i.id === "workspace" ? { tab: "sessions" as const } : {}) } });
   for (const p of groupProjects(sessions)) {
     if (p.key !== chatsKey) items.push({ kind: "project", key: `project:${p.key}`, label: p.name, hint: p.dir, sessionId: p.sessions[0].id });
   }

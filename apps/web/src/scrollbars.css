@@ -17,5 +17,5 @@
 }
 
 /* الموضع: الشريط العمودي على الحافة اليسرى الفيزيائية. الحاويات direction: rtl، وفي LTR يعود المحتوى الداخلي لاتجاهه */
-.vx-main, .chat-scroll, .work, .pr-rail-list, .pr-col-feed, .pr-grid, .pr-empty, .popover, .cmd-menu, .menu, .qs-list, .notif-list, .gh-list, .pj-pop, .vx-popover, .sb-tree, .panel, .modal-body, .dir-list, .welcome, .ed-tree, .ag-list, .rv-files, .rv-side { direction: rtl; }
-:root[dir="ltr"] :is(.chat-scroll, .work, .pr-rail-list, .pr-col-feed, .pr-grid, .pr-empty, .popover, .cmd-menu, .menu, .qs-list, .notif-list, .gh-list, .pj-pop, .vx-popover, .sb-tree, .panel, .modal-body, .dir-list, .welcome, .ed-tree, .ag-list, .rv-files, .rv-side) > * { direction: ltr; }
+.vx-main, .chat-scroll, .work, .pr-rail-list, .pr-empty, .popover, .cmd-menu, .menu, .qs-list, .notif-list, .gh-list, .pj-pop, .vx-popover, .sb-tree, .panel, .modal-body, .dir-list, .welcome, .ed-tree, .ag-list, .rv-files, .rv-side { direction: rtl; }
+:root[dir="ltr"] :is(.chat-scroll, .work, .pr-rail-list, .pr-empty, .popover, .cmd-menu, .menu, .qs-list, .notif-list, .gh-list, .pj-pop, .vx-popover, .sb-tree, .panel, .modal-body, .dir-list, .welcome, .ed-tree, .ag-list, .rv-files, .rv-side) > * { direction: ltr; }

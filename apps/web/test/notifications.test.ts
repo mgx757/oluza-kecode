@@ -16,7 +16,7 @@ const input = (over: Partial<BuildInput> = {}): BuildInput => ({ sessions: [], f
 const rec = (type: string, extra: Record<string, unknown> = {}, at = 5000) => ({ id: `${type}${at}`, rec: { at, type, ...extra } });
 
 const shell = (over: Partial<Parameters<typeof AppShell>[0]> = {}) =>
-  renderToStaticMarkup(createElement(AppShell, { theme: "light", onTheme: () => {}, claudeAuth: null, send: () => true, route: { page: "workspace", tab: "parallel" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }));
+  renderToStaticMarkup(createElement(AppShell, { theme: "light", onTheme: () => {}, claudeAuth: null, send: () => true, route: { page: "workspace", tab: "sessions" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, onSearch: () => {}, children: createElement("p", null, "x"), ...over }));
 
 describe("الشريط العلوي: بدون مبدّل مشروع", () => {
   it("لا مبدّل ولا «اختر مشروعاً» ولا نقطة اتصال دائمة", () => {
@@ -162,7 +162,7 @@ describe("التوجيه عند الضغط", () => {
       }),
     );
     const by = (t: string) => items.find((n) => n.type === t)!;
-    expect(by("permission")).toMatchObject({ sessionId: "a", route: { page: "workspace", tab: "parallel" } });
+    expect(by("permission")).toMatchObject({ sessionId: "a", route: { page: "workspace", tab: "sessions" } });
     expect(by("task-review").route).toEqual({ page: "review", session: "s9" });
     expect(by("task-done").route).toEqual({ page: "tasks" });
     expect(by("merge").route).toEqual({ page: "review", session: "s9" });

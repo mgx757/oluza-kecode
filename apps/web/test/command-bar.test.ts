@@ -126,7 +126,7 @@ describe("شريط الأوامر: الاختيارات والصفحات وال�
 
   it("open_page → مسار الواجهة بمرشّحاته", () => {
     expect(routeOf({ page: "activity", project: "k1", group: "tasks" })).toEqual({ page: "activity", filter: { project: "k1", group: "tasks" } });
-    expect(routeOf({ page: "workspace" })).toEqual({ page: "workspace", tab: "parallel" });
+    expect(routeOf({ page: "workspace" })).toEqual({ page: "workspace", tab: "sessions" });
     expect(routeOf({ page: "review", session: "s1" })).toEqual({ page: "review", session: "s1" });
     expect(routeOf({ page: "brain" })).toEqual({ page: "brain" });
   });

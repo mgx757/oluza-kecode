@@ -106,7 +106,7 @@ export function appendDoc(existing: readonly BrainDoc[], doc: { title: string; c
 export function routeOf(n: CommandNavigate): Route {
   switch (n.page) {
     case "workspace":
-      return { page: "workspace", tab: "parallel" };
+      return { page: "workspace", tab: "sessions" };
     case "review":
       return n.session ? { page: "review", session: n.session } : { page: "review" };
     case "activity": {
