@@ -89,12 +89,13 @@
 .vx-center { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .vx-center .vx-top-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .vx-center .vx-top-nav::-webkit-scrollbar { display: none; }
-.vx-page-tabs { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; animation: vx-tabs-in 200ms var(--ease) backwards; }
-@keyframes vx-tabs-in { from { opacity: 0; max-width: 0; } to { opacity: 1; max-width: 480px; } }
-@media (prefers-reduced-motion: reduce) { .vx-page-tabs { animation: none; } }
-.vx-page-tabs:empty { display: none; }
+.vx-page-tabs { display: flex; align-items: center; justify-content: flex-start; min-width: 0; flex: 0 1 auto; width: calc(var(--tabs-slot-w, 0px) + 5px); }
+.vx-page-tabs:empty::before { visibility: hidden; }
 .vx-page-tabs::before { content: ""; align-self: center; width: 1px; height: 20px; margin-inline: 0 4px; background: color-mix(in srgb, var(--text-1) 10%, transparent); flex: none; }
-.vx-page-tabs:empty::before { display: none; }
+.vx-tabs { animation: vx-tabs-fade 120ms var(--ease) backwards; }
+@keyframes vx-tabs-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .vx-tabs { animation: none; } }
+.vx-tabs-probe { position: absolute; visibility: hidden; pointer-events: none; height: 0; overflow: hidden; display: flex; gap: 4px; white-space: nowrap; }
 .vx-tabs { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; height: 44px; overflow-x: auto; scrollbar-width: none; }
 .vx-tabs::-webkit-scrollbar { display: none; }
 .vx-tab { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 16px; background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--text-2); font-size: 13px; font-weight: 400; white-space: nowrap; transition: color 0.18s var(--ease); }
@@ -243,7 +244,8 @@
   .vx-brand { grid-column: 1; grid-row: 1; }
   .vx-top-actions { grid-column: 3; grid-row: 1; }
   .vx-top-nav { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: center; }
-  .vx-page-tabs { grid-column: 1 / -1; grid-row: 3; width: 100%; margin: 0; animation: none; }
+  .vx-page-tabs { grid-column: 1 / -1; grid-row: 3; width: 100%; margin: 0; }
+  .vx-page-tabs:empty { display: none; }
   .vx-page-tabs::before { display: none; }
   .vx-tabs { height: 36px; max-width: 100%; }
   .vx-tab { padding: 0 12px; }

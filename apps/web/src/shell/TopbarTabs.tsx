@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { PROJECTS_TABS } from "../nav";
 
 /** عنصر الخانة في الشريط العلوي (null قبل التركيب). الصفحات تسجّل تبويباتها فيها عبر <TopbarTabs> */
 export const TopbarSlotContext = createContext<HTMLElement | null>(null);
@@ -16,7 +17,30 @@ export interface TopbarTab<T extends string> {
 /** خانة التبويبات بين قرص التنقل ومجموعة الأيقونات: فارغة = لا تُعرض ولا فراغ */
 export function TopbarSlot(props: { onNode: (el: HTMLElement | null) => void }) {
   const cb = useCallback((el: HTMLDivElement | null) => props.onNode(el), [props.onNode]);
-  return <div ref={cb} className="vx-page-tabs" />;
+  const probe = useRef<HTMLDivElement>(null);
+  // عرض مجموعة تبويبات المشاريع يُقاس مرة، ويُعاد فقط عند تغيّر الحجم أو تحميل الخطوط
+  useLayoutEffect(() => {
+    const el = probe.current;
+    const bar = el?.closest<HTMLElement>(".vx-topbar");
+    if (!el || !bar) return;
+    const measure = () => bar.style.setProperty("--tabs-slot-w", `${Math.ceil(el.scrollWidth)}px`);
+    measure();
+    window.addEventListener("resize", measure);
+    void document.fonts?.ready.then(measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  return (
+    <>
+      <div ref={cb} className="vx-page-tabs" />
+      <div ref={probe} className="vx-tabs-probe" aria-hidden="true">
+        {PROJECTS_TABS.map((t) => (
+          <span key={t.id} className="vx-tab">
+            {t.label} <span className="muted">(00)</span>
+          </span>
+        ))}
+      </div>
+    </>
+  );
 }
 
 export function TopbarTabs<T extends string>(props: { label: string; tabs: TopbarTab<T>[]; active: T; onChange: (id: T) => void }) {
