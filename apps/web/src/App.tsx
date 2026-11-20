@@ -939,7 +939,6 @@ export function SessionView(props: {
           changed={worktree ? changedCount(feed, props.changes && !props.changes.error ? props.changes.files.length : undefined) : 0}
           reviewHref={hashFor({ page: "review", session: session.id })}
           onRename={(t) => send({ type: "rename-session", sessionId: session.id, title: t, from: props.title })}
-          terminal={{ open: showTerminal, blocked: terminalBlock, unavailable: terminalUnavailable, toggle: () => setShowTerminal((v) => !v) }}
           onUsage={() => kecodeCommand("usage")}
           onDelete={props.onDelete}
         />
@@ -1051,6 +1050,7 @@ export function SessionView(props: {
               onKecodeCommand={kecodeCommand}
               skills={props.skills}
               tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : undefined}
+              terminal={mode === "chat" ? { open: showTerminal, unavailable: terminalUnavailable, toggle: () => setShowTerminal((v) => !v) } : undefined}
               insert={props.composerInsert}
               onInserted={props.onInserted}
             />

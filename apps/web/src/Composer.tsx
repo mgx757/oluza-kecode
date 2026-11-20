@@ -7,7 +7,7 @@ import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { CopyButton, OpenSettingsButton, STATE_LABEL, hintFor } from "./EngineUi";
-import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop } from "./icons";
+import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop, IconTerminal } from "./icons";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
@@ -103,6 +103,8 @@ export function Composer(props: {
   compact?: boolean;
   /** أدوات إضافية في الشريط قبل زر الإرسال (مفتاح الوضع يدوي/محمي) */
   tools?: React.ReactNode;
+  /** زر الطرفية بجانب الإرسال (يظهر لو مُرّر) */
+  terminal?: { open: boolean; unavailable: boolean; toggle: () => void };
   /** مهارات المكتبة المناسبة لهذي الجلسة: تظهر أول قائمة / وتُدرج صيغة استدعائها */
   skills?: readonly { name: string; description: string; invoke: string }[];
 }) {
@@ -481,6 +483,21 @@ export function Composer(props: {
         </div>
 
         {props.tools}
+
+        {props.terminal && (
+          <button
+            type="button"
+            className={`tool-btn icon-only${props.terminal.open ? " on" : ""}`}
+            aria-pressed={props.terminal.open}
+            aria-label={props.terminal.open ? "إخفاء الطرفية" : "الطرفية"}
+            aria-keyshortcuts="Control+`"
+            title={props.terminal.open ? "إخفاء الطرفية (Ctrl+`)" : props.terminal.unavailable ? "الطرفية غير متاحة" : "الطرفية (Ctrl+`)"}
+            disabled={props.terminal.unavailable && !props.terminal.open}
+            onClick={props.terminal.toggle}
+          >
+            <IconTerminal size={16} />
+          </button>
+        )}
 
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (

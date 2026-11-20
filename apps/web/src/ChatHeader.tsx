@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, ENGINES, modelLabel, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
 import { costLabel, usdFull } from "./cost";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconInfo, IconMerge, IconMore, IconPencil, IconTerminal, IconTrash, IconUsage } from "./icons";
+import { IconBranch, IconFolder, IconInfo, IconMerge, IconMore, IconPencil, IconTrash, IconUsage } from "./icons";
 import { InlineRename, ItemMenu, useItemMenu, type MenuAction } from "./SessionMenu";
 import { engineName, num } from "./sessionUi";
 import type { StatusKind } from "./sessionUi";
 
 /**
  * رأس المحادثة النحيف (48px): العنوان (نقرتان لإعادة التسمية) وشريحة المشروع، ثم عند نهاية السطر
- * «مراجعة التغييرات» (لما فيه تغييرات بس)، وⓘ للتفاصيل، و⋮ للإجراءات (الطرفية والتسمية والاستهلاك والحذف).
+ * «مراجعة التغييرات» (لما فيه تغييرات بس)، وⓘ للتفاصيل، و⋮ للإجراءات (التسمية والاستهلاك والحذف).
  */
 export function ChatHeader(props: {
   session: SessionInfo;
@@ -21,7 +21,6 @@ export function ChatHeader(props: {
   changed: number;
   reviewHref: string;
   onRename: (title: string) => void;
-  terminal: { open: boolean; blocked: string | null; unavailable: boolean; toggle: () => void };
   onUsage: () => void;
   onDelete?: () => void;
 }) {
@@ -29,12 +28,6 @@ export function ChatHeader(props: {
   const [renaming, setRenaming] = useState(false);
   const menu = useItemMenu();
   const actions: MenuAction[] = [
-    {
-      id: "terminal",
-      label: props.terminal.open ? "إخفاء الطرفية (Ctrl+`)" : props.terminal.unavailable ? `الطرفية غير متاحة` : "الطرفية (Ctrl+`)",
-      icon: <IconTerminal size={15} />,
-      onSelect: () => !(props.terminal.unavailable && !props.terminal.open) && props.terminal.toggle(),
-    },
     { id: "rename", label: "إعادة تسمية", icon: <IconPencil size={15} />, onSelect: () => setRenaming(true) },
     { id: "usage", label: "الاستهلاك", icon: <IconUsage size={15} />, onSelect: props.onUsage },
     ...(props.onDelete ? [{ id: "delete", label: "حذف", icon: <IconTrash size={15} />, danger: true, divider: true, onSelect: props.onDelete }] : []),
@@ -42,6 +35,12 @@ export function ChatHeader(props: {
   return (
     <header className="ch-head">
       <div className="ch-head-where">
+        <span className="ch-head-project" title={session.workspace?.originalDir ?? session.cwd}>
+          <IconFolder size={13} />
+          <bdi dir="ltr" className="mono">
+            {props.project}
+          </bdi>
+        </span>
         {renaming ? (
           <InlineRename
             value={props.title}
@@ -56,12 +55,6 @@ export function ChatHeader(props: {
             {props.title}
           </h1>
         )}
-        <span className="ch-head-project" title={session.workspace?.originalDir ?? session.cwd}>
-          <IconFolder size={13} />
-          <bdi dir="ltr" className="mono">
-            {props.project}
-          </bdi>
-        </span>
       </div>
       <div className="ch-head-end">
         {props.changed > 0 && (
@@ -75,7 +68,7 @@ export function ChatHeader(props: {
         <button
           ref={menu.kebab}
           type="button"
-          className={`icon-btn ${props.terminal.open ? "on" : ""}`}
+          className="icon-btn"
           aria-label="خيارات المحادثة"
           aria-haspopup="menu"
           aria-expanded={menu.open}
