@@ -3,10 +3,11 @@ import { SKILLS_DOCS_URL, type ClientCommand, type ProjectEntry, type SessionInf
 import { EngineLogo } from "./engineLogos";
 import { IconRetry, IconSearch } from "./icons";
 import { Markdown } from "./markdown";
-import { PageHead } from "./PageParts";
+import type { SkillsQuery } from "./nav";
+import { SkillsRail } from "./SkillsRail";
 import { engineName } from "./sessionUi";
 import { agoLabel } from "./projectsModel";
-import { compatibleSessions, duplicateHint, EMPTY_SKILL_FILTER, filterSkills, SKILL_SOURCE_FILTERS, skillProjects, SOURCE_TEXT, SOURCE_TONE, type SkillFilter } from "./skillsModel";
+import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, skillProjects, SOURCE_TEXT, SOURCE_TONE, viewSkills, type SkillView } from "./skillsModel";
 
 export interface SkillsState {
   skills: SkillEntry[];
@@ -250,6 +251,23 @@ function EmptyState({ roots }: { roots: SkillRoot[] }) {
   );
 }
 
+/** العرض من الرابط (أو حالة محلية لو الصفحة بدون رابط) */
+function useSkillView(query: SkillsQuery | undefined, onQuery: ((q: SkillsQuery) => void) | undefined) {
+  const [local, setLocal] = useState<SkillsQuery>({});
+  const q = onQuery ? (query ?? {}) : local;
+  const flagSet = new Set((q.flags ?? "").split(",").filter(Boolean));
+  const view: SkillView = { src: q.src ?? "all", engine: q.engine ?? "all", q: q.q ?? "", flags: { manual: flagSet.has("manual"), dup: flagSet.has("dup"), ro: flagSet.has("ro") }, sort: q.sort === "mtime" ? "mtime" : "name" };
+  const set = (patch: Partial<SkillView> & { sel?: string | null }) => {
+    const v = { ...view, ...patch };
+    const flags = (["manual", "dup", "ro"] as const).filter((f) => v.flags[f]).join(",");
+    const sel = patch.sel === undefined ? q.sel : patch.sel ?? undefined;
+    const next: SkillsQuery = { ...(v.src !== "all" ? { src: v.src } : {}), ...(v.engine !== "all" ? { engine: v.engine } : {}), ...(v.q ? { q: v.q } : {}), ...(flags ? { flags } : {}), ...(v.sort === "mtime" ? { sort: "mtime" as const } : {}), ...(sel ? { sel } : {}) };
+    if (onQuery) onQuery(next);
+    else setLocal(next);
+  };
+  return { view, sel: q.sel ?? null, set };
+}
+
 export function SkillsPage(props: {
   state: SkillsState | null;
   details: Record<string, SkillDetail>;
@@ -261,10 +279,13 @@ export function SkillsPage(props: {
   titleOf: (s: SessionInfo) => string;
   dirOfSession: (s: SessionInfo) => string;
   onUse: (skill: SkillEntry, target: SkillTarget) => void;
+  /** حالة العرض في الرابط (#/skills?src=…) */
+  query?: SkillsQuery;
+  onQuery?: (q: SkillsQuery) => void;
 }) {
   const { send, connected, state } = props;
-  const [filter, setFilter] = useState<SkillFilter>(EMPTY_SKILL_FILTER);
-  const [selected, setSelected] = useState<string | null>(null);
+  const { view, sel: selected, set } = useSkillView(props.query, props.onQuery);
+  const setSelected = (id: string | null) => set({ sel: id });
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => {
     if (connected) send({ type: "skills-get" });
@@ -275,130 +296,96 @@ export function SkillsPage(props: {
   }, [connected, selected, send]);
 
   const skills = state?.skills ?? [];
-  const shown = useMemo(() => filterSkills(skills, filter), [skills, filter]);
-  const projects = useMemo(() => skillProjects(skills), [skills]);
+  const shown = useMemo(() => viewSkills(skills, view), [skills, view.src, view.engine, view.q, view.flags.manual, view.flags.dup, view.flags.ro, view.sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** المشاريع المسجّلة ومشاريع المهارات (بدون تكرار) */
+  const railProjects = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const p of props.projects) m.set(p.key, p.name);
+    for (const p of skillProjects(skills)) if (!m.has(p.key)) m.set(p.key, p.name);
+    return [...m].map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [props.projects, skills]);
   const current = selected ? skills.find((s) => s.id === selected) : undefined;
-  // المحدّدة اختفت بعد تحديث: نرجع للقائمة
+  // المحدّدة اختفت بعد تحديث: نقفل اللوحة
   useEffect(() => {
     if (selected && state && !current) setSelected(null);
-  }, [selected, state, current]);
-  const filtered = filter.q.trim() || filter.source !== "all" || filter.engine !== "all" || filter.project !== "all";
+  }, [selected, state, current]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = !!view.q.trim() || view.src !== "all" || view.engine !== "all" || flagsActive(view.flags);
+  const refresh = () => {
+    setRefreshing(true);
+    send({ type: "skills-get", refresh: true });
+  };
 
   return (
-    <div className={`page skills-page ${current ? "has-detail" : ""}`} data-page="skills">
-      <PageHead
-        title="المهارات"
-        sub="مهارات Claude وCodex المثبّتة على جهازك: شخصية ومشاريع وإضافات. للقراءة والاستخدام فقط."
-        actions={
-          <button
-            type="button"
-            className={`btn small ${refreshing ? "is-loading" : ""}`}
-            disabled={!connected || refreshing}
-            onClick={() => {
-              setRefreshing(true);
-              send({ type: "skills-get", refresh: true });
-            }}
-          >
-            <IconRetry size={14} />
-            {refreshing ? "جارٍ الفحص…" : "تحديث"}
-          </button>
-        }
-      />
-      {!connected && (
-        <div className="banner tone-danger" role="alert">
-          <div>
-            <strong>الخادم غير متصل.</strong> ما نقدر نقرأ المهارات الحين.
+    <div className={`sk-page ${current ? "with-drawer" : ""}`} data-page="skills">
+      {state && skills.length > 0 && <SkillsRail skills={skills} projects={railProjects} src={view.src} engine={view.engine} onSrc={(src) => set({ src })} onEngine={(engine) => set({ engine })} />}
+      <section className="sk-center" aria-label="المهارات">
+        {!connected && (
+          <div className="banner tone-danger" role="alert">
+            <div>
+              <strong>الخادم غير متصل.</strong> ما نقدر نقرأ المهارات الحين.
+            </div>
           </div>
-        </div>
-      )}
-      {!state ? (
-        <p className="ov-loading" role="status">
-          {connected ? "جارٍ فحص المهارات…" : "بانتظار الاتصال بالخادم…"}
-        </p>
-      ) : skills.length === 0 ? (
-        <EmptyState roots={state.roots} />
-      ) : (
-        <div className="sk-layout">
-          <div className="sk-list">
+        )}
+        {!state ? (
+          <p className="ov-loading" role="status">
+            {connected ? "جارٍ فحص المهارات…" : "بانتظار الاتصال بالخادم…"}
+          </p>
+        ) : skills.length === 0 ? (
+          <EmptyState roots={state.roots} />
+        ) : (
+          <>
             <div className="sk-toolbar" role="search">
               <label className="sk-search">
                 <IconSearch size={14} />
-                <input type="search" placeholder="بحث في المهارات…" aria-label="بحث في المهارات" value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} dir="auto" />
+                <input type="search" placeholder="بحث في المهارات…" aria-label="بحث في المهارات" value={view.q} onChange={(e) => set({ q: e.target.value })} dir="auto" />
               </label>
-              <label className="field compact">
-                <span>المصدر</span>
-                <select value={filter.source} onChange={(e) => setFilter({ ...filter, source: e.target.value as SkillFilter["source"] })}>
-                  {SKILL_SOURCE_FILTERS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field compact">
-                <span>المحرّك</span>
-                <select value={filter.engine} onChange={(e) => setFilter({ ...filter, engine: e.target.value as SkillFilter["engine"] })}>
-                  <option value="all">الكل</option>
-                  <option value="claude-code">Claude</option>
-                  <option value="codex">Codex</option>
-                </select>
-              </label>
-              {projects.length > 0 && (
-                <label className="field compact">
-                  <span>المشروع</span>
-                  <select value={filter.project} onChange={(e) => setFilter({ ...filter, project: e.target.value })}>
-                    <option value="all">الكل</option>
-                    {projects.map((p) => (
-                      <option key={p.key} value={p.key}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
               <span className="ov-muted sk-count" role="status">
                 {shown.length} من {skills.length} · آخر فحص {agoLabel(state.at)}
               </span>
+              <button type="button" className={`btn small ${refreshing ? "is-loading" : ""}`} disabled={!connected || refreshing} onClick={refresh}>
+                <IconRetry size={14} />
+                {refreshing ? "جارٍ الفحص…" : "تحديث"}
+              </button>
             </div>
-            {shown.length === 0 ? (
-              <div className="empty" role="status">
-                <h2>ما فيه نتائج</h2>
-                <p>{filtered ? "ما لقينا مهارة تطابق البحث والمرشّحات." : "ما فيه مهارات."}</p>
-                {filtered && (
-                  <button type="button" className="btn small" onClick={() => setFilter(EMPTY_SKILL_FILTER)}>
-                    مسح المرشّحات
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="sk-grid" role="list">
-                {shown.map((s) => (
-                  <div key={s.id} role="listitem">
-                    <SkillCard s={s} selected={s.id === selected} onSelect={() => setSelected(s.id)} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-          {current && (
-            <Details
-              skill={current}
-              detail={props.details[current.id]}
-              folder={props.folder?.id === current.id ? props.folder : null}
-              sessions={props.sessions}
-              projects={props.projects}
-              titleOf={props.titleOf}
-              dirOfSession={props.dirOfSession}
-              connected={connected}
-              onBack={() => setSelected(null)}
-              onOpenFolder={() => send({ type: "skill-open-folder", id: current.id })}
-              onUse={(t) => props.onUse(current, t)}
-            />
-          )}
-        </div>
+            <div className="sk-scroll">
+              {shown.length === 0 ? (
+                <div className="empty" role="status">
+                  <h2>ما فيه نتائج</h2>
+                  <p>{filtered ? "ما لقينا مهارة تطابق البحث والمرشّحات." : "ما فيه مهارات."}</p>
+                  {filtered && (
+                    <button type="button" className="btn small" onClick={() => set({ ...DEFAULT_SKILL_VIEW })}>
+                      مسح المرشّحات
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="sk-grid" role="list">
+                  {shown.map((s) => (
+                    <div key={s.id} role="listitem">
+                      <SkillCard s={s} selected={s.id === selected} onSelect={() => setSelected(s.id)} />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+      {current && (
+        <Details
+          skill={current}
+          detail={props.details[current.id]}
+          folder={props.folder?.id === current.id ? props.folder : null}
+          sessions={props.sessions}
+          projects={props.projects}
+          titleOf={props.titleOf}
+          dirOfSession={props.dirOfSession}
+          connected={connected}
+          onBack={() => setSelected(null)}
+          onOpenFolder={() => send({ type: "skill-open-folder", id: current.id })}
+          onUse={(t) => props.onUse(current, t)}
+        />
       )}
     </div>
   );
 }
-
-

@@ -1,12 +1,6 @@
 /* المهارات: بطاقات بأسلوب Vertix (نفس لوحات «نظرة عامة») وألوان tokens.css. خصائص منطقية فقط (RTL). */
 
-.skills-page .page-actions { display: flex; gap: var(--space-2); }
-.skills-page .btn { border-radius: var(--radius-pill); text-decoration: none; }
-.skills-page .btn.primary { background: var(--accent); color: var(--on-accent); }
 
-.sk-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-items: start; }
-.has-detail .sk-layout { grid-template-columns: minmax(0, 1fr) minmax(0, 520px); }
-.sk-list { min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
 
 .sk-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
 .sk-search { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 220px; min-inline-size: 0; height: 35px; padding-inline: var(--space-3); background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-3); }
@@ -29,8 +23,6 @@
 .sk-files { color: var(--text-3); font-size: var(--fs-11); }
 
 /* التفاصيل */
-.sk-detail { min-width: 0; background: var(--bg-1); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-1); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); position: sticky; inset-block-start: var(--space-4); max-block-size: calc(100vh - var(--space-8)); overflow-y: auto; }
-.sk-back { display: none; align-self: flex-start; }
 .sk-detail-head { display: flex; align-items: center; gap: var(--space-3); }
 .sk-detail-head h2 { font-family: var(--font-mono); font-size: var(--fs-16); font-weight: var(--fw-semibold); text-align: start; overflow-wrap: anywhere; }
 .sk-detail h3 { font-size: var(--fs-13); font-weight: var(--fw-semibold); color: var(--text-2); margin-block-end: var(--space-2); }
@@ -69,14 +61,41 @@
 .md-table table { border-collapse: collapse; font-size: var(--fs-12); }
 .md-table th, .md-table td { padding: var(--space-1) var(--space-3); border: 1px solid var(--border); text-align: start; }
 
-@media (max-width: 1080px) {
-  .has-detail .sk-layout { grid-template-columns: minmax(0, 1fr); }
-  .has-detail .sk-list { display: none; }
+
+/* ── التخطيط: شريط المصادر (240px) · المهارات · لوحة التفاصيل (420px، تنفتح بالاختيار)؛ شفافة بلا صناديق ── */
+.vx-main:has(.sk-page) { overflow: hidden; }
+.sk-page { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.sk-page.with-drawer { grid-template-columns: 240px minmax(0, 1fr) 420px; }
+.sk-page:not(:has(.sk-rail)) { grid-template-columns: minmax(0, 1fr); }
+.sk-page:not(:has(.sk-rail)).with-drawer { grid-template-columns: minmax(0, 1fr) 420px; }
+.sk-center { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.sk-center > .banner, .sk-center > .ov-loading, .sk-center > .empty { margin: var(--space-4); }
+.sk-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-5); direction: rtl; }
+:root[dir="ltr"] .sk-scroll > * { direction: ltr; }
+.sk-toolbar { padding: var(--space-2) var(--space-4); }
+.sk-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); border-inline-start: 1px solid var(--border); overflow-y: auto; }
+.sk-back { display: none; align-self: flex-start; }
+
+/* ── الشريط ── */
+.sk-rail { min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-2); overflow-y: auto; direction: rtl; }
+:root[dir="ltr"] .sk-rail > * { direction: ltr; }
+.sk-rail-sec { display: flex; flex-direction: column; gap: 2px; }
+.sk-rail-title { margin: 0 0 2px; padding-inline: var(--space-2); font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.sk-rail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.sk-rail-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 32px; padding: 5px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; }
+.sk-rail-item.nested { min-height: 28px; padding-inline-start: calc(var(--space-2) + 18px); font-size: 12.5px; color: var(--text-2); }
+.sk-rail-item:hover { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.sk-rail-item:is([aria-current="true"], [aria-pressed="true"]) { background: var(--accent-muted); color: var(--text-1); font-weight: 600; }
+.sk-rail-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sk-rail-ico { flex: none; display: grid; place-items: center; width: 18px; font-size: 13px; }
+.sk-rail-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--text-3); }
+.sk-rail-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+
+@media (max-width: 1199px) { .sk-page.with-drawer { grid-template-columns: 52px minmax(0, 1fr) min(420px, 55vw); } .sk-page.with-drawer .sk-rail :is(.sk-rail-name, .sk-rail-title, .tk-count, .nested) { display: none; } .sk-page.with-drawer .sk-rail-item { justify-content: center; } }
+@media (max-width: 899px) {
+  .sk-page, .sk-page.with-drawer { grid-template-columns: minmax(0, 1fr); }
+  .sk-rail { display: none; }
+  .sk-page.with-drawer .sk-center { display: none; }
   .sk-back { display: inline-flex; }
-  .sk-detail { position: static; max-block-size: none; }
-}
-@media (max-width: 700px) {
-  .sk-grid { grid-template-columns: minmax(0, 1fr); }
-  .sk-count { margin-inline-start: 0; inline-size: 100%; }
-  .sk-detail { padding: var(--space-4); }
+  .sk-detail { border-inline-start: 0; }
 }

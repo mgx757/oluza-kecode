@@ -223,10 +223,12 @@ function readOne(lexical: string, dirName: string, root: string, confine: string
   const file = real(path.join(dir, SKILL_FILE));
   if (!file || !isInside(dir, file)) return fail("ملف SKILL.md رابط يشير إلى خارج مجلد المهارة؛ ما نقرأه.");
   let size = 0;
+  let updatedAt = 0;
   try {
     const st = lstatSync(file);
     if (!st.isFile()) return fail("SKILL.md مو ملف عادي.");
     size = st.size;
+    updatedAt = Math.round(st.mtimeMs);
   } catch {
     return fail("تعذّرت قراءة SKILL.md.");
   }
@@ -242,7 +244,7 @@ function readOne(lexical: string, dirName: string, root: string, confine: string
   const name = fm(data, "name")?.trim() || dirName;
   const description = (fm(data, "description") ?? firstParagraph(body)).replace(/\s+/g, " ").trim().slice(0, MAX_DESC);
   const manualOnly = /^true$/i.test(fm(data, "disable-model-invocation")?.trim() ?? "");
-  return { entry: mk({ name, description, fileCount, invoke: skillInvoke(base.engine, name, base.plugin ?? base.subdir), ...(manualOnly ? { manualOnly: true } : {}) }), dir, root: confine };
+  return { entry: mk({ name, description, fileCount, invoke: skillInvoke(base.engine, name, base.plugin ?? base.subdir), ...(manualOnly ? { manualOnly: true } : {}), ...(updatedAt ? { updatedAt } : {}) }), dir, root: confine };
 }
 
 /** مجلدات `skills` داخل ~/.claude/plugins بعمق وميزانية محدودين (بدون node_modules) */

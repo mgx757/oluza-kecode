@@ -78,12 +78,51 @@ export interface Route {
   tasks?: TasksQuery;
   /** المشاريع: مستودع GitHub مفتوح للتصفح عن بعد «owner/repo» (#/projects/remote/<owner>/<repo>) */
   remote?: string;
+  /** المهارات: المصدر والمحرّك والبحث والأعلام والترتيب والمختارة (#/skills?src=…&engine=…) */
+  skills?: SkillsQuery;
   /** عقل المشروع: «القواعد العامة» مفتوحة (#/brain/global) */
   brainScope?: "global";
 }
 
 /** «owner/repo» صالح للرابط (نفس قواعد الخادم تقريباً؛ الخادم يتحقق من جديد) */
 const REMOTE_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
+
+export interface SkillsQuery {
+  src?: string;
+  engine?: "claude-code" | "codex";
+  q?: string;
+  /** أعلام مفصولة بفاصلة: manual, dup, ro */
+  flags?: string;
+  sort?: "mtime";
+  /** معرّف المهارة المفتوحة */
+  sel?: string;
+}
+
+const SKILL_FLAGS = new Set(["manual", "dup", "ro"]);
+export function skillsToQuery(v: SkillsQuery): string {
+  const q = new URLSearchParams();
+  if (v.src && v.src !== "all") q.set("src", v.src);
+  if (v.engine) q.set("engine", v.engine);
+  if (v.q) q.set("q", v.q);
+  if (v.flags) q.set("flags", v.flags);
+  if (v.sort === "mtime") q.set("sort", "mtime");
+  if (v.sel) q.set("sel", v.sel);
+  return q.toString();
+}
+export function queryToSkills(query: string): SkillsQuery {
+  const q = new URLSearchParams(query);
+  const out: SkillsQuery = {};
+  const src = q.get("src");
+  const engine = q.get("engine");
+  const flags = (q.get("flags") ?? "").split(",").filter((f) => SKILL_FLAGS.has(f));
+  if (src && src.length < 300) out.src = src;
+  if (engine === "claude-code" || engine === "codex") out.engine = engine;
+  if (q.get("q")) out.q = q.get("q")!.slice(0, 200);
+  if (flags.length) out.flags = flags.join(",");
+  if (q.get("sort") === "mtime") out.sort = "mtime";
+  if (q.get("sel")) out.sel = q.get("sel")!.slice(0, 200);
+  return out;
+}
 
 export interface TasksQuery {
   project?: string;
@@ -178,6 +217,10 @@ export function parseHash(hash: string): Route {
     const t = parts[1];
     return t === "all" || t === "local" || t === "github" || t === "hidden" ? { page, projectsTab: t } : { page };
   }
+  if (page === "skills") {
+    const skills = queryToSkills(query);
+    return Object.keys(skills).length ? { page, skills } : { page };
+  }
   if (page === "brain") return parts[1] === "global" ? { page, brainScope: "global" } : { page };
   if (page === "review") {
     const session = dec(parts[1]);
@@ -206,6 +249,10 @@ export function hashFor(route: Route): string {
     return `#/projects/remote/${encodeURIComponent(o!)}/${encodeURIComponent(r!)}`;
   }
   if (route.page === "projects" && route.projectsTab) return `#/projects/${route.projectsTab}`;
+  if (route.page === "skills" && route.skills) {
+    const q = skillsToQuery(route.skills);
+    if (q) return `#/skills?${q}`;
+  }
   if (route.page === "brain" && route.brainScope === "global") return "#/brain/global";
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {

@@ -33,6 +33,8 @@ export interface SkillEntry {
   path: string;
   /** كل الملفات في مجلد المهارة، بما فيها SKILL.md */
   fileCount: number;
+  /** آخر تعديل لملف SKILL.md (ملي ثانية) للترتيب */
+  updatedAt?: number;
   /** نص الاستدعاء اللي يُدرج في الرسالة: /name لـ Claude و$name لـ Codex. مهارة الحساب المتغطّاة: /anthropic-skills:name لأنها الصيغة اللي تشتغل فعلاً */
   invoke: string;
   /** صيغ ثانية تشغّل نفس المهارة (مهارة الحساب بدون تعارض: /anthropic-skills:name بجانب /name) */

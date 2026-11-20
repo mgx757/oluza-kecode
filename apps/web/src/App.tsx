@@ -582,6 +582,8 @@ export function App() {
             titleOf={titleOf}
             dirOfSession={projectDir}
             onUse={useSkill}
+            query={route.skills}
+            onQuery={(q) => navigate({ page: "skills", ...(Object.keys(q).length ? { skills: q } : {}) })}
           />
         );
       case "brain":
