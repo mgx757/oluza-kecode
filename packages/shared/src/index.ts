@@ -1795,6 +1795,10 @@ export interface MergeTarget {
   inProject?: boolean;
   /** مفتوح في مجلد ثاني (worktree ثاني): ما ندمج فيه */
   elsewhere?: string;
+  /** commits فرع الجلسة اللي مو في هذا الهدف (اللي بتندمج) */
+  ahead?: number;
+  /** commits في الهدف مو في فرع الجلسة */
+  behind?: number;
 }
 
 export interface MergeCommit {

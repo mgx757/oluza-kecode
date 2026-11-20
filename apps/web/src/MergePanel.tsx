@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { TargetPicker } from "./TargetPicker";
 import { MERGE_WHERE_LABEL, completeGate, mergeGate, summarizeChecks, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { IconCheck, IconClose, IconMerge, IconPullRequest, IconTrash } from "./icons";
 import type { Route } from "./nav";
@@ -367,18 +368,10 @@ function MergeBody(props: PanelProps & { ctl: MergeCtl; steps?: { review: RouteS
             )}
           </div>
           {!props.steps && <Reasons reasons={[...blockReasons, ...gate.reasons]} />}
-          <label className="field rv-target">
-            <span>الفرع الهدف</span>
-            <select id={`rv-target-${s.id}`} value={chosen ?? ""} disabled={!plan?.targets.length} onChange={(e) => ctl.pickTarget(e.target.value)}>
-              {!plan && <option value="">جاري التحميل…</option>}
-              {plan?.targets.map((t) => (
-                <option key={t.name} value={t.name}>
-                  {t.name}
-                  {t.inProject ? " (مفتوح في المشروع)" : t.elsewhere ? " (مفتوح في مجلد ثاني)" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="field rv-target">
+            <label htmlFor={`rv-target-${s.id}`}>الفرع الهدف</label>
+            <TargetPicker id={`rv-target-${s.id}`} targets={plan?.targets ?? []} value={chosen} loading={!plan} onPick={ctl.pickTarget} />
+          </div>
           {managedPlan && <p className="small-text muted">مشروع GitHub بنسخة مُدارة: التغييرات ترجع بـ PR من فرع الجلسة. ما فيه دمج محلي، وما ندفع للفرع الافتراضي مباشرة.</p>}
           {plan && (
             <>

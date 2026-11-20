@@ -130,6 +130,18 @@ export async function projectTop(originalDir: string): Promise<string> {
   return loc.top;
 }
 
+/** لكل هدف: كم commit يسبق فرع الجلسة وكم commit يتأخر عنه (أول 40 هدفاً؛ الفشل يترك الأعداد فاضية) */
+async function withCounts(top: string, targets: MergeTarget[], branch: string): Promise<MergeTarget[]> {
+  return Promise.all(
+    targets.map(async (t, i) => {
+      if (i >= 40) return t;
+      const r = await git(["rev-list", "--left-right", "--count", `refs/heads/${t.name}...refs/heads/${branch}`], { cwd: top, allowFail: true, timeoutMs: 10_000 });
+      const m = r.code === 0 ? /^(\d+)\s+(\d+)/.exec(r.stdout.toString("utf8").trim()) : null;
+      return m ? { ...t, behind: Number(m[1]), ahead: Number(m[2]) } : t;
+    }),
+  );
+}
+
 /** commits فرع الجلسة اللي مو في الهدف (الأحدث أولاً) */
 async function commitsBetween(top: string, target: string, branch: string): Promise<MergeCommit[]> {
   const out = await git(["log", "-z", `--max-count=${MAX_COMMITS}`, "--format=%H%x1f%s%x1f%an%x1f%at", `refs/heads/${target}..refs/heads/${branch}`], { cwd: top, timeoutMs: 60_000 });
@@ -146,7 +158,7 @@ async function commitsBetween(top: string, target: string, branch: string): Prom
 export async function planMerge(ws: WorkspaceInfo, target?: string): Promise<Omit<MergePlan, "github">> {
   const { worktreePath, branch, originalDir } = sessionRepo(ws);
   const top = await projectTop(originalDir);
-  const targets = await listTargets(top);
+  const targets = await withCounts(top, await listTargets(top), branch);
   const want = target ?? (ws.baseBranch && targets.some((t) => t.name === ws.baseBranch) ? ws.baseBranch : targets[0]?.name) ?? null;
   const uncommitted = (await dirtyFiles(worktreePath)).length;
   const empty = { targets, uncommitted, commits: [], dirty: [], where: null, targetHead: null };
