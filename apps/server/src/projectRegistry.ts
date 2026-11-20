@@ -96,3 +96,15 @@ export function removeProject(dir: string): boolean {
 export function clearRegistryForTests() {
   rmSync(registryDir(), { recursive: true, force: true });
 }
+
+/**
+ * نقل مشروع لمجلد جديد بنفس المفتاح (نقل النسخة المُدارة لمجلد المستخدم): العقل والمهام مربوطة بالمفتاح فتبقى.
+ * يرجّع false لو المفتاح غير مسجّل.
+ */
+export function relocateProject(key: string, newDir: string): boolean {
+  const p = listRegistry({ includeHidden: true }).find((x) => x.key === key);
+  if (!p) return false;
+  write({ ...p, dir: path.resolve(newDir), hidden: false });
+  log.info("انتقل مشروع لمجلد جديد", { data: { key } });
+  return true;
+}

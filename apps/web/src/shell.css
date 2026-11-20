@@ -407,3 +407,4 @@ a.pj-stat { text-decoration: none; }
 .pj-progress { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .pj-progress progress { flex: 1 1 120px; height: 6px; }
 .pj-remote-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: auto; }
+.pj-managed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

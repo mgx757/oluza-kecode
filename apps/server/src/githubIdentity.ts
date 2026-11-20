@@ -89,11 +89,20 @@ export function linkIdentity(nodeId: string, localKey: string, dir: string): Lin
 }
 
 /** المخزن اللي يحفظ آخر مسار للمشروع (dir) يتحدّث للمسار المحلي */
-function retargetDir(file: string, dir: string) {
+export function retargetDir(file: string, dir: string) {
   try {
     const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     if (raw && typeof raw === "object" && "dir" in raw) atomicWriteFileSync(file, JSON.stringify({ ...raw, dir: path.resolve(dir) }, null, 2));
   } catch {
     /* ملف بدون JSON صالح: نخليه */
+  }
+}
+
+/** يحدّث آخر مسار معروف في كل مخازن مشروع (بعد نقل مجلده)؛ المفتاح نفسه ما يتغيّر */
+export function retargetStores(key: string, dir: string) {
+  if (!KEY.test(key)) return;
+  for (const store of keyedStores()) {
+    const file = path.join(store, `${key}.json`);
+    if (existsSync(file)) retargetDir(file, dir);
   }
 }

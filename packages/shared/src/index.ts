@@ -795,6 +795,8 @@ export type ClientCommand =
   /** ينسخ مشروعاً عن بعد كنسخة مُدارة (أول تشغيل وكيل/مساحة عمل)؛ confirmLarge = وافق على مستودع أكبر من 1 غيغابايت. التقدّم github-managed */
   | { type: "github-managed-clone"; repo: string; confirmLarge?: boolean }
   | { type: "github-managed-cancel"; repo: string }
+  /** «نقل لمجلد على جهازي»: النسخة المُدارة تنتقل لـ <parent>/<repo> بنفس المفتاح (العقل والمهام تبقى) */
+  | { type: "managed-move"; path: string; parent: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, promises as fsp, readFileSync, renameSync, rmSync, rmdirSync } from "node:fs";
+import type { ManagedInfo } from "@kecode/shared";
 import path from "node:path";
 import { appendActivity } from "./activity.js";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { killTree } from "./engines/check.js";
 import { git } from "./git.js";
-import { GithubError, assertRepo, parseProgress, scrub } from "./github.js";
+import { GithubError, assertRepo, parseProgress, scrub, validateTarget } from "./github.js";
+import { retargetStores } from "./githubIdentity.js";
+import { relocateProject } from "./projectRegistry.js";
 import { ghApi, parseJson } from "./githubApi.js";
 import { scope } from "./log.js";
 import { toolPath } from "./toolPath.js";
@@ -307,4 +310,110 @@ export async function freshenForSession(dir: string): Promise<string | undefined
     log.warn("تعذّر جلب النسخة المُدارة قبل الجلسة", { data: { reason } });
     return `${reason} الجلسة تبدأ من آخر نسخة محلية.`;
   }
+}
+
+// ---------------------------------------------------------------- الحجم وبيانات البطاقة
+
+/** حجم مجلد (بدون الروابط الرمزية)، مع حد للملفات حتى ما يعلّق على مستودع ضخم */
+export async function dirSize(dir: string, maxEntries = 300_000): Promise<number> {
+  let total = 0;
+  let seen = 0;
+  const stack = [dir];
+  while (stack.length && seen < maxEntries) {
+    const d = stack.pop()!;
+    let list: import("node:fs").Dirent[];
+    try {
+      list = await fsp.readdir(d, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const e of list) {
+      seen++;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) stack.push(p);
+      else if (e.isFile()) total += (await fsp.stat(p).catch(() => ({ size: 0 }))).size;
+    }
+  }
+  return total;
+}
+
+const SIZE_TTL_MS = 10 * 60_000;
+const sizes = new Map<string, { bytes: number; at: number }>();
+const sizing = new Set<string>();
+
+/**
+ * يضيف بيانات النسخة المُدارة لبطاقات المشاريع. الحجم ينحسب بالخلفية (كل 10 دقائق كحد أقصى)
+ * وonSized يعيد البث لما يجهز.
+ */
+export function withManaged<T extends { key: string; dir: string }>(entries: T[], onSized: () => void): (T & { managed?: ManagedInfo })[] {
+  const index = readManaged();
+  return entries.map((e) => {
+    const rec = index[e.key];
+    if (!rec || !isManagedDir(e.dir)) return e;
+    const s = sizes.get(e.key);
+    if ((!s || Date.now() - s.at > SIZE_TTL_MS) && !sizing.has(e.key)) {
+      sizing.add(e.key);
+      void dirSize(rec.dir)
+        .then((bytes) => {
+          sizes.set(e.key, { bytes, at: Date.now() });
+          onSized();
+        })
+        .finally(() => sizing.delete(e.key));
+    }
+    return { ...e, managed: { repo: rec.repo, lastUsedAt: rec.lastUsedAt, ...(s ? { sizeBytes: s.bytes } : {}), ...(rec.blockers?.length ? { blockers: rec.blockers } : {}) } };
+  });
+}
+
+// ---------------------------------------------------------------- النقل لمجلد المستخدم
+
+/** عدد نسخ worktree المرتبطة بالمستودع (غير المجلد الرئيسي) */
+export async function linkedWorktrees(dir: string): Promise<number> {
+  const r = await git(["worktree", "list", "--porcelain"], { cwd: dir, allowFail: true, timeoutMs: 30_000 });
+  if (r.code !== 0) return 0;
+  return Math.max(0, r.stdout.toString("utf8").split(/\r?\n/).filter((l) => l.startsWith("worktree ")).length - 1);
+}
+
+/** ينقل مجلداً (rename، وبين الأقراص نسخ ثم حذف) */
+function moveDir(from: string, to: string) {
+  // ويندوز ما يقبل rename فوق مجلد فاضي موجود
+  if (existsSync(to)) rmdirSync(to);
+  try {
+    renameSync(from, to);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+    cpSync(from, to, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
+    rmSync(from, { recursive: true, force: true });
+  }
+}
+
+/**
+ * «نقل لمجلد على جهازي»: النسخة المُدارة تنتقل لـ <parent>/<اسم المستودع> وتصير مشروعاً محلياً عادياً
+ * بنفس المفتاح (أول commit)، فالعقل والمهام والجداول تبقى؛ آخر مسار في المخازن يتحدّث.
+ * ممنوع وفيه جلسات شغّالة أو نسخ worktree منها (روابطها تنكسر بالنقل).
+ */
+export async function moveManaged(dir: string, parent: string, deps: { activeSessions: (dir: string) => number }): Promise<{ key: string; to: string }> {
+  const m = managedOf(dir);
+  if (!m) throw new GithubError("هذا المجلد مو نسخة مُدارة.");
+  const { name } = assertRepo(m.rec.repo);
+  const to = validateTarget(parent, name);
+  if (isManagedDir(to) || norm(to).startsWith(norm(reposRoot()) + path.sep)) throw new GithubError("اختر مجلداً برا مجلد بيانات Kecode.");
+  const active = deps.activeSessions(m.rec.dir);
+  if (active) throw new GithubError(`فيه ${active === 1 ? "جلسة شغّالة" : `${active} جلسات شغّالة`} على المشروع؛ أوقفها أولاً.`);
+  const wts = await linkedWorktrees(m.rec.dir);
+  if (wts) throw new GithubError(`فيه ${wts} نسخة جلسة (worktree) من هذا المشروع؛ احذفها من المراجعة أولاً، وإلا تنكسر بالنقل.`);
+  const from = m.rec.dir;
+  try {
+    moveDir(from, to);
+  } catch (err) {
+    const reason = (err as NodeJS.ErrnoException).code === "EBUSY" || (err as NodeJS.ErrnoException).code === "EPERM" ? "ملف في النسخة مفتوح في برنامج ثاني؛ سكّره وجرّب." : (err as Error).message;
+    appendActivity({ type: "managed-move", project: m.key, repo: m.rec.repo, from, to, result: "failed", reason });
+    throw new GithubError(`تعذّر النقل: ${reason}`);
+  }
+  relocateProject(m.key, to);
+  retargetStores(m.key, to);
+  updateManaged(m.key, () => undefined);
+  sizes.delete(m.key);
+  appendActivity({ type: "managed-move", project: m.key, repo: m.rec.repo, from, to, result: "moved" });
+  log.info("انتقلت نسخة مُدارة لمجلد المستخدم", { data: { repo: m.rec.repo } });
+  return { key: m.key, to };
 }

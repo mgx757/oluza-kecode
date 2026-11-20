@@ -15,6 +15,7 @@ export const GIT_TEST_FILES = [
   "fs-api",
   "fs-ws",
   "github-ws",
+  "managed-git",
   "merge",
   "merge-ws",
   "overview-ws",

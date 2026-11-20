@@ -23,7 +23,7 @@ import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
-import { ManagedCloner, freshenForSession, isManagedDir } from "./managedRepos.js";
+import { ManagedCloner, freshenForSession, isManagedDir, moveManaged, withManaged } from "./managedRepos.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -226,7 +226,7 @@ export async function startServer({
       broadcast(e);
       broadcast({ type: "github-remote", ...githubRemote.state() });
     },
-    decorate: (entries): ProjectEntry[] => githubRemote.decorate(entries),
+    decorate: (entries): ProjectEntry[] => withManaged(githubRemote.decorate(entries), () => projectsSvc.notify()),
   });
   /** القائمة التلقائية لمستودعات GitHub؛ المطابَق مع مشروع محلي يظهر مرة وحدة كمشروع محلي */
   const githubRemote: GithubCatalog = new GithubCatalog({
@@ -253,6 +253,14 @@ export async function startServer({
         .catch((err: unknown) => log.warn("تعذّر ربط هوية المستودع المنسوخ", { data: { reason: (err as Error).message } }));
     },
   });
+  /** جلسات المشروع اللي تمنع نقل أو حذف نسخته: شغّالة أو تنتظر، أو لها نسخة worktree نشطة */
+  const activeSessionsIn = (dir: string): number => {
+    const key = projectKey(path.resolve(dir));
+    return [...sessions.values()].filter((s) => {
+      const st = s.info().status;
+      return projectKey(s.info().workspace.originalDir) === key && (s.hasActiveWorktree || st === "running" || st === "awaiting-approval" || st === "awaiting-answer");
+    }).length;
+  };
   /** النسخ المُدارة لمشاريع عن بعد (<مجلد البيانات>/repos/<owner>/<repo>) */
   const managed = new ManagedCloner({
     emit: (e) => broadcast({ type: "github-managed", ...e }),
@@ -873,6 +881,16 @@ export async function startServer({
       managed.cancel(String(cmd.repo ?? ""));
       return;
     }
+    if (cmd.type === "managed-move") {
+      try {
+        await moveManaged(String(cmd.path ?? ""), String(cmd.parent ?? ""), { activeSessions: activeSessionsIn });
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        return reply({ type: "projects", projects: projectsSvc.entries(), error: err.message });
+      }
+      projectsSvc.notify();
+      return;
+    }
     if (cmd.type === "github-browse") {
       const reqId = String(cmd.reqId ?? "").slice(0, 200);
       const repo = String(cmd.repo ?? "");
@@ -1225,6 +1243,8 @@ export async function startServer({
         }
         // نسخة مُدارة: git fetch قبل كل جلسة جديدة وتقديم للأحدث، عشان الجلسة تبدأ من آخر GitHub
         const fresh = await freshenForSession(dir);
+        // البطاقة («متأخر عن GitHub») تتحدّث بعد الجلب
+        if (isManagedDir(dir)) void projectsSvc.refresh(dir).catch(() => {});
         const created = await createWorktree(dir, id.slice(0, 8));
         cwd = created.cwd;
         workspace = created.workspace;

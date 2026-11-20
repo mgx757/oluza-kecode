@@ -60,6 +60,8 @@ function ProjectCard(props: {
   onPending: () => void;
   onTasks: () => void;
   onChecks: () => void;
+  /** نسخة مُدارة: «نقل لمجلد على جهازي» */
+  onMove?: () => void;
 }) {
   const { p } = props;
   const live = liveCounts(p, props.sessions, props.feeds, props.lost);
@@ -70,7 +72,11 @@ function ProjectCard(props: {
         <h2 className="pj-name" title={p.name}>
           <bdi dir="ltr">{p.name}</bdi>
         </h2>
-        {p.github ? (
+        {p.managed ? (
+          <span className="badge tone-success" title="نسخة نزّلها Kecode في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR">
+            جاهز (نسخة مُدارة)
+          </span>
+        ) : p.github ? (
           <span className="badge tone-accent" title={`${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`}>
             على الجهاز
           </span>
@@ -94,6 +100,18 @@ function ProjectCard(props: {
         </a>
       )}
       <GitLine p={p} now={props.now} />
+      {p.managed && (
+        <div className="pj-managed">
+          <span className="muted small-text">
+            نسخة مُدارة{p.managed.sizeBytes !== undefined ? ` · ${sizeLabel(p.managed.sizeBytes)}` : ""} · آخر استخدام {agoLabel(p.managed.lastUsedAt, props.now)}
+          </span>
+          {props.onMove && (
+            <button type="button" className="btn small" disabled={!props.connected} title="ينقل النسخة لمجلد تختاره ويصير مشروعاً محلياً عادياً (نفس العقل والمهام)" onClick={props.onMove}>
+              نقل لمجلد على جهازي
+            </button>
+          )}
+        </div>
+      )}
       <p className="pj-path" dir="ltr" title={p.exists ? p.dir : `${p.dir} (المجلد غير موجود)`}>
         <IconFolder size={13} />
         <span>{p.dir}</span>
@@ -271,6 +289,8 @@ export function Projects(props: {
   onAddLocal: () => void;
   /** «استيراد من GitHub» */
   onImport: () => void;
+  /** «نقل لمجلد على جهازي» لنسخة مُدارة: يفتح اختيار المجلد الأب */
+  onMoveManaged?: (p: ProjectEntry) => void;
   onOpenWorkspace: (p: ProjectEntry) => void;
   onOpenPending: (p: ProjectEntry) => void;
   onOpenTasks: (p: ProjectEntry) => void;
@@ -410,6 +430,7 @@ export function Projects(props: {
               onPending={() => props.onOpenPending(p)}
               onTasks={() => props.onOpenTasks(p)}
               onChecks={() => setChecksFor(p)}
+              {...(props.onMoveManaged && p.managed ? { onMove: () => props.onMoveManaged!(p) } : {})}
             />
             );
           })}

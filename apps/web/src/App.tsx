@@ -49,7 +49,7 @@ const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ defaul
 import { DeleteSessionDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
-type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent";
+type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent" | "managed-move";
 
 export function App() {
   const server = useServer();
@@ -61,6 +61,8 @@ export function App() {
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
+  /** النسخة المُدارة اللي ننقلها (اختيار المجلد الأب مفتوح) */
+  const [moving, setMoving] = useState<ProjectEntry | null>(null);
   /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
   const [ghOpen, setGhOpen] = useState(false);
   const [ghParent, setGhParent] = useState<string | null>(null);
@@ -411,6 +413,10 @@ export function App() {
             remote={server.github.remote}
             onOpenRemote={(r) => navigate({ page: "projects", remote: r.nameWithOwner })}
             managedClones={server.github.managed}
+            onMoveManaged={(p) => {
+              setMoving(p);
+              setPicker("managed-move");
+            }}
             onUseRemote={(r, action, confirmLarge) => {
               rememberUse(r.nameWithOwner, action);
               send({ type: "github-managed-clone", repo: r.nameWithOwner, ...(confirmLarge ? { confirmLarge: true } : {}) });
@@ -699,11 +705,15 @@ export function App() {
         initialPath={picker === "session" && active ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
-        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : picker === "gh-parent" ? "النسخ إلى هذا المجلد" : "اختيار هذا المجلد"}
+        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : picker === "gh-parent" ? "النسخ إلى هذا المجلد" : picker === "managed-move" ? "النقل إلى هذا المجلد" : "اختيار هذا المجلد"}
         onClose={() => setPicker(null)}
         onChoose={(path) => {
           if (picker === "project") send({ type: "project-add", path });
           else if (picker === "gh-parent") setGhParent(path);
+          else if (picker === "managed-move" && moving) {
+            send({ type: "managed-move", path: moving.dir, parent: path });
+            setMoving(null);
+          }
           else if (picker === "session") startSession(path, active?.engine);
           else if (picker === "dialog" && starting) {
             // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)
