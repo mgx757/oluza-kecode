@@ -31,11 +31,11 @@ export const VISIBILITY_FILTERS: { id: VisibilityFilter; label: string }[] = [
 export interface ProjectFilters {
   where: WhereFilter;
   visibility: VisibilityFilter;
-  /** "" = كل الملّاك */
-  owner: string;
+  /** فاضي = كل الملّاك (اختيار متعدد) */
+  owners: string[];
   query: string;
 }
-export const DEFAULT_FILTERS: ProjectFilters = { where: "all", visibility: "all", owner: "", query: "" };
+export const DEFAULT_FILTERS: ProjectFilters = { where: "all", visibility: "all", owners: [], query: "" };
 
 export type ProjectItem = { kind: "local"; key: string; p: ProjectEntry; pushedAt: number } | { kind: "remote"; key: string; r: GithubRemoteRepo; pushedAt: number };
 
@@ -45,12 +45,12 @@ const localPushed = (p: ProjectEntry) => p.github?.pushedAt || p.git?.lastCommit
 /** المحلي (ومعه بيانات GitHub لو انطابق) + البعيد اللي ما له نسخة، مصفّى ومرتّب بآخر push */
 export function projectItems(locals: ProjectEntry[], remotes: GithubRemoteRepo[], f: ProjectFilters): ProjectItem[] {
   const q = norm(f.query);
-  const owner = f.owner.toLowerCase();
+  const owners = new Set(f.owners.map((o) => o.toLowerCase()));
   const items: ProjectItem[] = [];
   if (f.where !== "remote")
     for (const p of locals) {
       const g = p.github;
-      if (owner && g?.owner.toLowerCase() !== owner) continue;
+      if (owners.size && !owners.has(g?.owner.toLowerCase() ?? "")) continue;
       if (f.visibility !== "all" && (!g || g.isPrivate !== (f.visibility === "private"))) continue;
       const hay = [p.name, g?.description ?? "", g ? `${g.owner}/${p.name}` : ""].map(norm);
       if (q && !hay.some((h) => h.includes(q))) continue;
@@ -58,7 +58,7 @@ export function projectItems(locals: ProjectEntry[], remotes: GithubRemoteRepo[]
     }
   if (f.where !== "local")
     for (const r of remotes) {
-      if (owner && r.owner.toLowerCase() !== owner) continue;
+      if (owners.size && !owners.has(r.owner.toLowerCase())) continue;
       if (f.visibility !== "all" && r.isPrivate !== (f.visibility === "private")) continue;
       if (q && !norm(r.nameWithOwner).includes(q) && !norm(r.description ?? "").includes(q)) continue;
       items.push({ kind: "remote", key: `gh:${r.id}`, r, pushedAt: r.pushedAt });
@@ -124,3 +124,6 @@ export function gitSummary(p: ProjectEntry): { state: "unknown" | "notRepo" | "e
   }
   return { state: "ok", clean: !g.changed, changed: g.changed ?? 0, sync: parts.join(" ") };
 }
+
+/** فيه تصفية فعّالة في نافذة «تخصيص»؟ (للنقطة على الأيقونة) */
+export const filtersActive = (f: ProjectFilters) => f.owners.length > 0 || f.visibility !== "all";

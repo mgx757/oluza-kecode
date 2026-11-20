@@ -233,3 +233,21 @@ export function NavIcon({ name, size = 16, stroke = 1.5 }: { name: NavIconName; 
     </svg>
   );
 }
+
+/** تخصيص (منزلقات) */
+export const IconSliders = icon(
+  <>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </>,
+  2,
+);
+/** رابط */
+export const IconLink = icon(
+  <>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+  </>,
+  2,
+);

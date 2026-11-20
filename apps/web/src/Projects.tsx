@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn } from "./icons";
+import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
 import { Modal } from "./Modal";
-import { DEFAULT_FILTERS, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
+import { DEFAULT_FILTERS, filtersActive, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { PROJECTS_TABS, type ProjectsTab } from "./nav";
 import { ChecksDialog } from "./Review";
 import { sizeLabel } from "./githubModel";
@@ -285,6 +285,121 @@ function RemoteNote({ remote }: { remote: GithubRemoteState | null }) {
   return null;
 }
 
+/** بحث: أيقونة تتوسّع لحقل في مكانها (Esc أو تفريغه يطويه)، و«/» يركّز عليه */
+function SearchButton({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const expanded = open || value !== "";
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      setOpen(true);
+      requestAnimationFrame(() => input.current?.focus());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <div className={`pj-search-x ${expanded ? "open" : ""}`}>
+      <input
+        ref={input}
+        type="search"
+        className="pj-search-input"
+        placeholder="بحث بالاسم أو الوصف"
+        aria-label="بحث بالاسم أو الوصف"
+        tabIndex={expanded ? 0 : -1}
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value);
+          if (e.target.value === "") setOpen(false);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            onChange("");
+            setOpen(false);
+          }
+        }}
+        onBlur={() => {
+          if (!value) setOpen(false);
+        }}
+      />
+      <button
+        type="button"
+        className="icon-btn"
+        title="بحث ( / )"
+        aria-label="بحث"
+        aria-expanded={expanded}
+        onClick={() => {
+          setOpen(true);
+          requestAnimationFrame(() => input.current?.focus());
+        }}
+      >
+        <IconSearch size={18} />
+      </button>
+    </div>
+  );
+}
+
+/** تخصيص: المالك (متعدد) والخاص/العام، ونقطة على الأيقونة لو فيه تصفية فعّالة */
+function CustomizeButton({ filters, owners, onChange, onReset }: { filters: ProjectFilters; owners: string[]; onChange: (patch: Partial<ProjectFilters>) => void; onReset: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDoc);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  const active = filtersActive(filters);
+  const toggle = (o: string) => onChange({ owners: filters.owners.includes(o) ? filters.owners.filter((x) => x !== o) : [...filters.owners, o] });
+  return (
+    <div className="pj-custom" ref={box}>
+      <button type="button" className="icon-btn" title="تخصيص" aria-label={active ? "تخصيص (فيه تصفية فعّالة)" : "تخصيص"} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <IconSliders size={18} />
+        {active && <span className="pj-dot" aria-hidden="true" />}
+      </button>
+      {open && (
+        <div className="pj-pop" role="dialog" aria-label="تخصيص العرض">
+          {owners.length > 0 && (
+            <fieldset className="pj-pop-group">
+              <legend>المالك</legend>
+              {owners.map((o) => (
+                <label key={o} className="pj-check">
+                  <input type="checkbox" checked={filters.owners.includes(o)} onChange={() => toggle(o)} />
+                  <bdi dir="ltr">{o}</bdi>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <fieldset className="pj-pop-group">
+            <legend>الظهور</legend>
+            {VISIBILITY_FILTERS.map((v) => (
+              <label key={v.id} className="pj-check">
+                <input type="radio" name="pj-vis" checked={filters.visibility === v.id} onChange={() => onChange({ visibility: v.id })} />
+                {v.id === "all" ? "الكل" : v.label}
+              </label>
+            ))}
+          </fieldset>
+          <button type="button" className="btn small" disabled={!active} onClick={onReset}>
+            إعادة ضبط
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** صفحة المشاريع: بطاقات لكل مشروع مسجّل (حالة git، طلبات بانتظارك، مهام، وكلاء نشطون) */
 export function Projects(props: {
   projects: ProjectEntry[];
@@ -354,51 +469,18 @@ export function Projects(props: {
     setWaiting((w) => ({ ...w, [p.key]: p.git?.checkedAt ?? 0 }));
     void send({ type: "projects-refresh", path: p.dir });
   };
-  const refreshAll = () => {
-    setWaiting(Object.fromEntries(props.projects.map((p) => [p.key, p.git?.checkedAt ?? 0])));
-    void send({ type: "projects-refresh", fetch: true });
-    void send({ type: "github-remote-get", refresh: true });
-  };
-  const anyWaiting = props.projects.some(isWaiting);
 
   return (
     <div className="page projects-page">
       <div className="pj-toolbar">
-        {owners.length > 0 && tab !== "hidden" && (
-          <>
-            <select className="pj-select" value={filters.owner} onChange={(e) => setF({ owner: e.target.value })} aria-label="المالك">
-              <option value="">كل الملّاك</option>
-              {owners.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-            <select className="pj-select" value={filters.visibility} onChange={(e) => setF({ visibility: e.target.value as VisibilityFilter })} aria-label="خاص أو عام">
-              {VISIBILITY_FILTERS.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
-        <label className="sb-search pj-search">
-          <IconSearch size={13} />
-          <span className="sr-only">بحث بالاسم أو الوصف</span>
-          <input type="search" placeholder="بحث بالاسم أو الوصف" value={filters.query} onChange={(e) => setF({ query: e.target.value })} />
-        </label>
-        <div className="pj-actions">
-          <button type="button" className="btn small" disabled={!props.connected || anyWaiting || !!props.remote?.refreshing} title="يحدّث كل المشاريع ويفحص الشبكة (git fetch)، ويجلب مستودعات GitHub (مرة كل 5 دقائق كحد أقصى)" onClick={refreshAll}>
-            <IconRetry size={14} />
-            تحديث
+        <div className="pj-actions" role="toolbar" aria-label="أدوات المشاريع">
+          <SearchButton value={filters.query} onChange={(query) => setF({ query })} />
+          {tab !== "hidden" && <CustomizeButton filters={filters} owners={owners} onChange={setF} onReset={() => setF({ owners: [], visibility: "all" })} />}
+          <button type="button" className="icon-btn" title="إضافة من رابط GitHub" aria-label="إضافة من رابط GitHub" disabled={!props.connected} onClick={props.onImport}>
+            <IconLink size={18} />
           </button>
-          <button type="button" className="btn small" disabled={!props.connected} onClick={props.onImport}>
-            استيراد من GitHub
-          </button>
-          <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
-            <IconFolderPlus size={14} />
-            إضافة مشروع محلي
+          <button type="button" className="icon-btn" title="إضافة مشروع محلي" aria-label="إضافة مشروع محلي" disabled={!props.connected} onClick={props.onAddLocal}>
+            <IconFolderPlus size={18} />
           </button>
         </div>
       </div>
@@ -447,7 +529,7 @@ export function Projects(props: {
             اربط GitHub
           </button>
         </div>
-      ) : tab === "github" && remotes.length === 0 && !q && filters.owner === "" && filters.visibility === "all" ? (
+      ) : tab === "github" && remotes.length === 0 && !q && filters.owners.length === 0 && filters.visibility === "all" ? (
         <div className="empty" role="status">
           <h2>ما فيه مستودعات عن بعد</h2>
           <p>كل مستودعاتك منسوخة على جهازك، أو ما انجلبت بعد. جرّب «تحديث» أو «استيراد من GitHub».</p>
