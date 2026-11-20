@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SKILLS_DOCS_URL, type ClientCommand, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry, type SkillRoot } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconRetry, IconSearch } from "./icons";
+import { IconRetry, IconSearch, IconSliders } from "./icons";
 import { Markdown } from "./markdown";
 import type { SkillsQuery } from "./nav";
 import { SkillsRail } from "./SkillsRail";
-import { engineName } from "./sessionUi";
+import { engineName, lsGet, lsSet } from "./sessionUi";
+import { ToolBtn } from "./TasksList";
 import { agoLabel } from "./projectsModel";
-import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, skillProjects, SOURCE_TEXT, SOURCE_TONE, viewSkills, type SkillView } from "./skillsModel";
+import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, skillProjects, SOURCE_TEXT, SOURCE_TONE, srcTitle, viewSkills, type SkillFlags, type SkillView } from "./skillsModel";
 
 export interface SkillsState {
   skills: SkillEntry[];
@@ -251,6 +252,129 @@ function EmptyState({ roots }: { roots: SkillRoot[] }) {
   );
 }
 
+export type SkillsLayout = "cards" | "list";
+const LAYOUT_KEY = "kecode.skills.layout";
+
+/** رأس المهارات (48px): عنوان المرشّح والعدد، ثم بحث يتوسّع، وتخصيص (الأعلام والترتيب)، وبطاقات/قائمة، وتحديث */
+function SkillsHeader(props: {
+  title: string;
+  count: number;
+  view: SkillView;
+  onView: (patch: Partial<SkillView>) => void;
+  layout: SkillsLayout;
+  onLayout: (l: SkillsLayout) => void;
+  refreshing: boolean;
+  connected: boolean;
+  onRefresh: () => void;
+  checkedAt: number;
+}) {
+  const { view } = props;
+  const [custom, setCustom] = useState(false);
+  const customRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!custom) return;
+    const onDown = (e: MouseEvent) => {
+      if (!customRef.current?.contains(e.target as Node)) setCustom(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      setCustom(false);
+      customRef.current?.querySelector<HTMLElement>(".tk-tool")?.focus();
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [custom]);
+  const active = flagsActive(view.flags) || view.sort !== "name";
+  const flag = (k: keyof SkillFlags, label: string, hint: string) => (
+    <label className="checkline" title={hint}>
+      <input type="checkbox" checked={!!view.flags[k]} onChange={(e) => props.onView({ flags: { ...view.flags, [k]: e.target.checked } })} />
+      <span>{label}</span>
+    </label>
+  );
+  return (
+    <header className="sk-head">
+      <h2 className="sk-head-title" dir="auto">
+        {props.title}
+        <span className="tk-head-count">{props.count}</span>
+      </h2>
+      <div className="tk-head-tools" role="toolbar" aria-label="أدوات المهارات">
+        <label className={`sk-search ${view.q ? "has-value" : ""}`} title="بحث (/)">
+          <IconSearch size={15} />
+          <input
+            id="sk-search"
+            type="search"
+            placeholder="بحث في المهارات…"
+            aria-label="بحث في المهارات"
+            value={view.q}
+            dir="auto"
+            onChange={(e) => props.onView({ q: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              if (view.q) props.onView({ q: "" });
+              else (e.target as HTMLInputElement).blur();
+            }}
+          />
+        </label>
+        <div className="tk-custom" ref={customRef}>
+          <ToolBtn label="تخصيص" title={active ? "تخصيص (فيه تصفية أو ترتيب مفعّل)" : "تخصيص: الأعلام والترتيب"} on={custom} dot={active} expanded={custom} onClick={() => setCustom((v) => !v)}>
+            <IconSliders size={16} />
+          </ToolBtn>
+          {custom && (
+            <div className="tk-pop popover glass-strong" role="dialog" aria-label="تخصيص المهارات">
+              <fieldset className="field sk-flags">
+                <legend className="field-label">الأعلام</legend>
+                {flag("manual", "يدوي فقط", "disable-model-invocation: تستدعيها أنت يدوياً")}
+                {flag("dup", "مكرر", "نفس الاسم في أكثر من مصدر")}
+                {flag("ro", "للقراءة فقط", "مهارات الحساب (تُعدَّل من claude.ai)")}
+              </fieldset>
+              <div className="field">
+                <span className="field-label" id="sk-sort-l">
+                  الترتيب
+                </span>
+                <div className="seg" role="radiogroup" aria-labelledby="sk-sort-l">
+                  {(
+                    [
+                      ["name", "الاسم"],
+                      ["mtime", "آخر تعديل"],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button key={id} type="button" role="radio" aria-checked={view.sort === id} className={`seg-btn ${view.sort === id ? "on" : ""}`} onClick={() => props.onView({ sort: id })}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              {active && (
+                <button type="button" className="link-btn" onClick={() => props.onView({ flags: {}, sort: "name" })}>
+                  مسح التخصيص
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="seg sk-layout-seg" role="radiogroup" aria-label="طريقة العرض">
+          <button type="button" role="radio" aria-checked={props.layout === "cards"} className={`seg-btn ${props.layout === "cards" ? "on" : ""}`} title="بطاقات" aria-label="بطاقات" onClick={() => props.onLayout("cards")}>
+            ▦
+          </button>
+          <button type="button" role="radio" aria-checked={props.layout === "list"} className={`seg-btn ${props.layout === "list" ? "on" : ""}`} title="قائمة" aria-label="قائمة" onClick={() => props.onLayout("list")}>
+            ☰
+          </button>
+        </div>
+        <ToolBtn label={props.refreshing ? "جارٍ الفحص…" : "تحديث"} title={`تحديث (آخر فحص ${agoLabel(props.checkedAt)})`} disabled={!props.connected || props.refreshing} onClick={props.onRefresh}>
+          <IconRetry size={16} />
+        </ToolBtn>
+      </div>
+    </header>
+  );
+}
+
 /** العرض من الرابط (أو حالة محلية لو الصفحة بدون رابط) */
 function useSkillView(query: SkillsQuery | undefined, onQuery: ((q: SkillsQuery) => void) | undefined) {
   const [local, setLocal] = useState<SkillsQuery>({});
@@ -287,6 +411,11 @@ export function SkillsPage(props: {
   const { view, sel: selected, set } = useSkillView(props.query, props.onQuery);
   const setSelected = (id: string | null) => set({ sel: id });
   const [refreshing, setRefreshing] = useState(false);
+  const [layout, setLayout] = useState<SkillsLayout>(() => (lsGet(LAYOUT_KEY) === "list" ? "list" : "cards"));
+  const setLayoutPersist = (l: SkillsLayout) => {
+    setLayout(l);
+    lsSet(LAYOUT_KEY, l);
+  };
   useEffect(() => {
     if (connected) send({ type: "skills-get" });
   }, [connected, send]);
@@ -334,19 +463,18 @@ export function SkillsPage(props: {
           <EmptyState roots={state.roots} />
         ) : (
           <>
-            <div className="sk-toolbar" role="search">
-              <label className="sk-search">
-                <IconSearch size={14} />
-                <input type="search" placeholder="بحث في المهارات…" aria-label="بحث في المهارات" value={view.q} onChange={(e) => set({ q: e.target.value })} dir="auto" />
-              </label>
-              <span className="ov-muted sk-count" role="status">
-                {shown.length} من {skills.length} · آخر فحص {agoLabel(state.at)}
-              </span>
-              <button type="button" className={`btn small ${refreshing ? "is-loading" : ""}`} disabled={!connected || refreshing} onClick={refresh}>
-                <IconRetry size={14} />
-                {refreshing ? "جارٍ الفحص…" : "تحديث"}
-              </button>
-            </div>
+            <SkillsHeader
+              title={srcTitle(view.src, railProjects) + (view.engine !== "all" ? ` · ${view.engine === "codex" ? "Codex" : "Claude"}` : "")}
+              count={shown.length}
+              view={view}
+              onView={set}
+              layout={layout}
+              onLayout={setLayoutPersist}
+              refreshing={refreshing}
+              connected={connected}
+              onRefresh={refresh}
+              checkedAt={state.at}
+            />
             <div className="sk-scroll">
               {shown.length === 0 ? (
                 <div className="empty" role="status">

@@ -2,11 +2,6 @@
 
 
 
-.sk-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
-.sk-search { display: flex; align-items: center; gap: var(--space-2); flex: 1 1 220px; min-inline-size: 0; height: 35px; padding-inline: var(--space-3); background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius-pill); color: var(--text-3); }
-.sk-search input { flex: 1; min-inline-size: 0; background: none; border: 0; outline: 0; color: var(--text-1); font: inherit; font-size: var(--fs-13); }
-.sk-search:focus-within { border-color: var(--accent); }
-.sk-count { margin-inline-start: auto; align-self: center; }
 
 .sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-3); }
 .sk-card { display: flex; flex-direction: column; gap: var(--space-2); inline-size: 100%; block-size: 100%; padding: var(--space-4); background: var(--bg-1); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow-1); color: var(--text-1); font: inherit; text-align: start; cursor: pointer; transition: transform .16s, border-color .16s; }
@@ -72,7 +67,6 @@
 .sk-center > .banner, .sk-center > .ov-loading, .sk-center > .empty { margin: var(--space-4); }
 .sk-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-5); direction: rtl; }
 :root[dir="ltr"] .sk-scroll > * { direction: ltr; }
-.sk-toolbar { padding: var(--space-2) var(--space-4); }
 .sk-detail { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); border-inline-start: 1px solid var(--border); overflow-y: auto; }
 .sk-back { display: none; align-self: flex-start; }
 
@@ -99,3 +93,18 @@
   .sk-back { display: inline-flex; }
   .sk-detail { border-inline-start: 0; }
 }
+
+/* ── الرأس (48px) ── */
+.sk-head { flex: none; display: flex; align-items: center; gap: var(--space-3); height: 48px; padding: 0 var(--space-4); }
+.sk-head-title { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 650; }
+.sk-search { display: flex; align-items: center; gap: 6px; width: 36px; height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: var(--radius-md); color: var(--text-2); cursor: text; transition: width .15s ease, background .15s ease; overflow: hidden; }
+.sk-search:hover { background: color-mix(in srgb, var(--text-1) 7%, transparent); }
+.sk-search:focus-within, .sk-search.has-value { width: 220px; border-color: var(--border); background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-3); }
+.sk-search:focus-within { border-color: var(--accent); }
+.sk-search svg { flex: none; }
+.sk-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent !important; color: var(--text-1); font: inherit; font-size: var(--fs-13); outline: none; }
+.sk-search input::-webkit-search-cancel-button { display: none; }
+.sk-flags { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
+.sk-flags .checkline { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-13); }
+.sk-layout-seg .seg-btn { width: 32px; padding: 3px 0; font-size: 14px; line-height: 1; }
+@media (prefers-reduced-motion: reduce) { .sk-search { transition: none; } }
