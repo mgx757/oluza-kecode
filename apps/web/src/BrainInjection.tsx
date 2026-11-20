@@ -26,17 +26,14 @@ export function InjectionBar(props: { budget?: BrainBudget; injection?: string; 
   const over = b.over;
   return (
     <footer className={`br-inject ${over ? "over" : ""}`} aria-label="ميزانية الحقن">
+      <div className="br-inject-info">
+        <span className="br-inject-title">
+          الحقن في <bdi dir="ltr">{props.project}</bdi>
+        </span>
+        <span className="br-inject-tokens">{tokensLabel(b)}</span>
+        {props.dirty && <span className="muted br-inject-note">حسب المحفوظ</span>}
+      </div>
       <div className="br-inject-main">
-        <div className="br-inject-line">
-          <span className="br-inject-title">
-            الحقن في <bdi dir="ltr">{props.project}</bdi>
-          </span>
-          <span className="br-inject-num" dir="ltr">
-            {kb(b.injectedBytes)} / {kb(cap)}
-          </span>
-          <span className="br-inject-tokens">{tokensLabel(b)}</span>
-          {props.dirty && <span className="muted br-inject-note">حسب المحفوظ</span>}
-        </div>
         <div className="br-meter" role="meter" aria-label="المحقون من سقف الحقن" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={b.injectedBytes} aria-valuetext={`${kb(b.injectedBytes)} من ${kb(cap)}: العامة ${kb(g)}، المشروع ${kb(p)}`}>
           <span className="br-meter-seg global" style={{ inlineSize: pct(g) }} />
           <span className="br-meter-seg project" style={{ inlineSize: pct(p) }} />
@@ -50,6 +47,13 @@ export function InjectionBar(props: { budget?: BrainBudget; injection?: string; 
             <span className="br-swatch project" aria-hidden="true" />
             {SOURCE_LABEL.project} <bdi dir="ltr">{kb(p)}</bdi>
           </span>
+          <span>
+            <span className="br-swatch rest" aria-hidden="true" />
+            متبقٍ <bdi dir="ltr">{kb(Math.max(0, cap - b.injectedBytes))}</bdi>
+          </span>
+          <span className="br-inject-num" dir="ltr">
+            {kb(b.injectedBytes)} / {kb(cap)}
+          </span>
         </div>
         {over && (
           <p className="br-inject-over" role="alert">
@@ -57,7 +61,7 @@ export function InjectionBar(props: { budget?: BrainBudget; injection?: string; 
           </p>
         )}
       </div>
-      <button type="button" className="btn small" disabled={!props.injection} title={props.injection ? "النص اللي ينضاف لتعليمات كل جلسة جديدة" : "ما فيه شي يُحقن"} onClick={() => setOpen(true)}>
+      <button type="button" className="btn small br-inject-preview" disabled={!props.injection} title={props.injection ? "النص اللي ينضاف لتعليمات كل جلسة جديدة" : "ما فيه شي يُحقن"} onClick={() => setOpen(true)}>
         معاينة ما يراه الوكيل
       </button>
       {open && (
