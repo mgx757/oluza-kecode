@@ -4,11 +4,11 @@ import { EngineLogo } from "./engineLogos";
 import { IconRetry, IconSearch, IconSliders } from "./icons";
 import { Markdown } from "./markdown";
 import type { SkillsQuery } from "./nav";
-import { SkillsRail } from "./SkillsRail";
+import { SOURCE_ICON, SkillsRail } from "./SkillsRail";
 import { engineName, lsGet, lsSet } from "./sessionUi";
 import { ToolBtn } from "./TasksList";
 import { agoLabel } from "./projectsModel";
-import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, skillProjects, SOURCE_TEXT, SOURCE_TONE, srcTitle, viewSkills, type SkillFlags, type SkillView } from "./skillsModel";
+import { compatibleSessions, DEFAULT_SKILL_VIEW, duplicateHint, flagsActive, isReadOnly, skillProjects, SOURCE_TEXT, SOURCE_TONE, srcTitle, viewSkills, type SkillFlags, type SkillView } from "./skillsModel";
 
 export interface SkillsState {
   skills: SkillEntry[];
@@ -21,37 +21,83 @@ export type SkillTarget = { sessionId: string } | { newInDir: string };
 
 const bytes = (n: number) => (n < 1024 ? `${n} B` : `${(n / 1024).toFixed(1)} KB`);
 
-function SkillCard(props: { s: SkillEntry; selected: boolean; onSelect: () => void }) {
-  const { s } = props;
+/** شارات البطاقة/الصف: يدوي فقط · مكرر · للقراءة فقط */
+function SkillBadges({ s }: { s: SkillEntry }) {
   const dup = duplicateHint(s);
   return (
-    <button type="button" className={`sk-card ${props.selected ? "is-selected" : ""} ${s.error ? "has-error" : ""}`} data-skill={s.id} aria-pressed={props.selected} onClick={props.onSelect}>
-      <span className="sk-card-top">
-        <span className="sk-engine" title={engineName(s.engine)}>
-          <EngineLogo engine={s.engine} size={18} />
+    <>
+      {s.manualOnly && (
+        <span className="badge tone-neutral" title="disable-model-invocation: ما يستدعيها النموذج بنفسه، تستدعيها أنت يدوياً">
+          يدوي فقط
         </span>
-        <bdi className="sk-name" dir="ltr">
-          {s.name}
-        </bdi>
+      )}
+      {dup && (
+        <span className="badge tone-warning" title={dup}>
+          مكرر
+        </span>
+      )}
+      {isReadOnly(s) && (
+        <span className="badge tone-info" title="تُعدَّل من claude.ai">
+          للقراءة فقط
+        </span>
+      )}
+    </>
+  );
+}
+
+/** المصدر (أيقونة ونص) والمحرّك */
+function SkillOrigin({ s }: { s: SkillEntry }) {
+  return (
+    <span className="sk-origin">
+      <span className="sk-src-ico" aria-hidden="true">
+        {SOURCE_ICON[s.source]}
       </span>
+      <span className="sk-src">{SOURCE_TEXT(s)}</span>
+      {s.project && (
+        <bdi dir="ltr" className="ch-chip mono">
+          {s.project.name}
+        </bdi>
+      )}
+      <span className="sk-eng" title={engineName(s.engine)}>
+        <EngineLogo engine={s.engine} size={13} />
+        <span className="sr-only">{engineName(s.engine)}</span>
+      </span>
+    </span>
+  );
+}
+
+function SkillCard(props: { s: SkillEntry; selected: boolean; onSelect: () => void; onKeyDown: (e: React.KeyboardEvent) => void; focusable: boolean }) {
+  const { s } = props;
+  return (
+    <button type="button" className={`sk-card ${props.selected ? "is-selected" : ""} ${s.error ? "has-error" : ""}`} data-skill={s.id} aria-pressed={props.selected} tabIndex={props.focusable ? 0 : -1} onClick={props.onSelect} onKeyDown={props.onKeyDown}>
+      <bdi className="sk-name" dir="ltr">
+        {s.name}
+      </bdi>
       <span className="sk-desc" dir="auto">
         {s.error ? s.error : s.description || "بدون وصف"}
       </span>
       <span className="sk-meta">
-        <span className={`badge tone-${SOURCE_TONE[s.source]}`}>{SOURCE_TEXT(s)}</span>
-        {s.manualOnly && (
-          <span className="badge tone-neutral" title="disable-model-invocation: ما يستدعيها النموذج بنفسه، تستدعيها أنت يدوياً">
-            يدوي فقط
-          </span>
-        )}
-        {s.project && <span className="ov-chip">{s.project.name}</span>}
-        {dup && (
-          <span className="badge tone-warning" title={dup}>
-            مكرر
-          </span>
-        )}
+        <SkillOrigin s={s} />
+        <SkillBadges s={s} />
         <span className="sk-files">{s.fileCount} ملف</span>
       </span>
+    </button>
+  );
+}
+
+function SkillRow(props: { s: SkillEntry; selected: boolean; onSelect: () => void; onKeyDown: (e: React.KeyboardEvent) => void; focusable: boolean }) {
+  const { s } = props;
+  return (
+    <button type="button" className={`sk-row ${props.selected ? "is-selected" : ""} ${s.error ? "has-error" : ""}`} data-skill={s.id} aria-pressed={props.selected} tabIndex={props.focusable ? 0 : -1} onClick={props.onSelect} onKeyDown={props.onKeyDown}>
+      <bdi className="sk-name" dir="ltr">
+        {s.name}
+      </bdi>
+      <span className="sk-desc" dir="auto">
+        {s.error ? s.error : s.description || "بدون وصف"}
+      </span>
+      <SkillOrigin s={s} />
+      <SkillBadges s={s} />
+      <span className="sk-files">{s.fileCount} ملف</span>
     </button>
   );
 }
@@ -438,6 +484,33 @@ export function SkillsPage(props: {
   useEffect(() => {
     if (selected && state && !current) setSelected(null);
   }, [selected, state, current]); // eslint-disable-line react-hooks/exhaustive-deps
+  // لوحة المفاتيح: ↑↓/←→ تنقّل (في البطاقات ↑↓ بعدد الأعمدة)، Enter يفتح التفاصيل
+  const gridRef = useRef<HTMLDivElement>(null);
+  const selIdx = shown.findIndex((s) => s.id === selected);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const focusAt = shown.findIndex((s) => s.id === focusId);
+  const focusIdx = focusAt >= 0 ? focusAt : selIdx >= 0 ? selIdx : 0;
+  const onItemKey = (e: React.KeyboardEvent, i: number) => {
+    const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+    const cols = layout === "list" ? 1 : Math.max(1, getComputedStyle(gridRef.current!).gridTemplateColumns.split(" ").filter(Boolean).length);
+    const step: Record<string, number> = { ArrowDown: cols, ArrowUp: -cols, ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
+    let to: number | null = null;
+    if (e.key in step) to = i + step[e.key]!;
+    else if (e.key === "Home") to = 0;
+    else if (e.key === "End") to = shown.length - 1;
+    else if (e.key === "Enter") {
+      e.preventDefault();
+      setSelected(shown[i]!.id);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(".sk-detail")?.focus());
+      return;
+    }
+    if (to === null) return;
+    e.preventDefault();
+    const t = shown[Math.max(0, Math.min(shown.length - 1, to))];
+    if (!t) return;
+    setFocusId(t.id);
+    requestAnimationFrame(() => gridRef.current?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(t.id)}"]`)?.focus());
+  };
   const filtered = !!view.q.trim() || view.src !== "all" || view.engine !== "all" || flagsActive(view.flags);
   const refresh = () => {
     setRefreshing(true);
@@ -487,12 +560,15 @@ export function SkillsPage(props: {
                   )}
                 </div>
               ) : (
-                <div className="sk-grid" role="list">
-                  {shown.map((s) => (
-                    <div key={s.id} role="listitem">
-                      <SkillCard s={s} selected={s.id === selected} onSelect={() => setSelected(s.id)} />
-                    </div>
-                  ))}
+                <div className={layout === "list" ? "sk-rows" : "sk-grid"} role="list" ref={gridRef} aria-label="المهارات" aria-describedby="sk-keys">
+                  {shown.map((s, i) => {
+                    const Item = layout === "list" ? SkillRow : SkillCard;
+                    return (
+                      <div key={s.id} role="listitem">
+                        <Item s={s} selected={s.id === selected} focusable={i === focusIdx} onSelect={() => setSelected(s.id)} onKeyDown={(e) => onItemKey(e, i)} />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
