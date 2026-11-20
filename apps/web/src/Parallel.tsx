@@ -244,6 +244,16 @@ export function ParallelRoom(props: {
       lsSet("kecode.pr.rail", v ? "0" : "1");
       return !v;
     });
+  // إعلان القارئ: فقط لما جلسة تبدأ تنتظرك (مو كل تغيّر حالة)
+  const prevStatus = useRef<Map<string, CardStatus> | null>(null);
+  const [announce, setAnnounce] = useState("");
+  useEffect(() => {
+    const prev = prevStatus.current;
+    prevStatus.current = new Map(all.map((r) => [r.session.id, r.status]));
+    if (!prev) return;
+    const started = all.filter((r) => r.status === "wait" && prev.has(r.session.id) && prev.get(r.session.id) !== "wait");
+    if (started.length) setAnnounce(started.map((r) => `«${props.titleOf(r.session)}» تنتظرك`).join("، "));
+  }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridRef = useRef<HTMLDivElement>(null);
   const present = usePresence(shown, (r) => r.session.id);
   useFlip(gridRef);
@@ -272,10 +282,13 @@ export function ParallelRoom(props: {
   return (
     <div className="page-fill pr-room" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
       <RoomHeader all={all} q={q} onQuery={props.onQuery} onNew={props.onNew} />
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {announce}
+      </div>
       {!all.length ? (
         <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
       ) : !shown.length ? (
-        <div className="pr-none" role="status">
+        <div className="pr-none">
           <p className="muted">ما فيه جلسات تطابق التصفية.</p>
           <button type="button" className="btn small" onClick={() => props.onQuery({ view: q.view })}>
             مسح التصفية
@@ -303,7 +316,7 @@ export function ParallelRoom(props: {
           ))}
         </div>
       ) : (
-        <div className="pr-grid" ref={gridRef}>
+        <div className="pr-grid" ref={gridRef} aria-label="الجلسات" role="region">
           {present.map((p) => card(p.item, p.leaving))}
         </div>
       )}
@@ -334,7 +347,7 @@ function EmptyRoom(props: { projects: ProjectEntry[]; tasks: Record<string, Task
     .slice(0, 5);
   return (
     <div className="pr-empty">
-      <div className="empty" role="status">
+      <div className="empty">
         <h2>ما فيه جلسات تشتغل</h2>
         <p>شغّل أكثر من وكيل بالتوازي، كل واحد في نسخة مستقلة من مشروعه. تتابعهم هنا وتوافق على طلباتهم من نفس الشاشة.</p>
         <button type="button" className="btn primary small" onClick={props.onNew}>
