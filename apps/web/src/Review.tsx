@@ -19,7 +19,6 @@ import { DiffView } from "./DiffView";
 import { IconSettings, IconTrash, IconUsage, NavIcon } from "./icons";
 import { Modal } from "./Modal";
 import type { Route } from "./nav";
-import { PageHead } from "./PageParts";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import {
   CHANGE_MARK,
@@ -40,11 +39,17 @@ import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, workspaceOpLabel
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
 import { MergePanel } from "./MergePanel";
+import { ReviewRail } from "./ReviewRail";
+import { IconSidebarCollapse, IconSidebarExpand } from "./icons";
+import "./review.css";
 
 type Send = (cmd: ClientCommand) => boolean | void;
 
 const DECISION_STATUS_TONE = { pending: "tone-warning", approved: "tone-success", "changes-requested": "tone-accent", rejected: "tone-danger" } as const;
 const DIFF_MODE_KEY = "kecode.review.diffMode";
+const NO_REVIEWS: Record<string, ReviewState> = {};
+const RAIL_KEY = "kecode.review.rail";
+const SIDE_KEY = "kecode.review.side";
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 
@@ -197,6 +202,8 @@ export function ReviewPage(props: {
   lost: Record<string, true>;
   connected: boolean;
   review?: ReviewState;
+  /** حالات المراجعة المعروفة لكل الجلسات (لمجموعات الشريط) */
+  reviews?: Record<string, ReviewState>;
   merge?: MergeUiState;
   checksState?: ReviewChecksState;
   patch: { sessionId: string; fileName: string; patch: string; error?: string; at: number } | null;
@@ -214,6 +221,7 @@ export function ReviewPage(props: {
   const worktree = !!s && activeWorktree(s) && !props.lost[s.id];
   const rv = props.review && props.review.sessionId === sid ? props.review : undefined;
   const { send } = props;
+  const reviews = props.reviews ?? NO_REVIEWS;
 
   const [askedAt, setAskedAt] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
@@ -264,39 +272,59 @@ export function ReviewPage(props: {
   const engines = useMemo(() => [...new Set(entries.map((e) => e.engine))], [entries]);
 
   const switchable = props.sessions.filter((x) => x.workspace?.mode === "worktree" && (activeWorktree(x) || x.id === sid));
+  /** الشريط: كل جلسات النسخة المستقلة (النشطة والمدموجة) */
+  const railSessions = useMemo(() => props.sessions.filter((x) => x.workspace?.mode === "worktree" && !props.lost[x.id]), [props.sessions, props.lost]);
+  const [railOpen, setRailOpen] = useState(() => lsGet(RAIL_KEY) !== "0");
+  const [sideOpen, setSideOpen] = useState(() => lsGet(SIDE_KEY) !== "0");
+  const toggleRail = () =>
+    setRailOpen((v) => {
+      lsSet(RAIL_KEY, v ? "0" : "1");
+      return !v;
+    });
+  const toggleSide = () =>
+    setSideOpen((v) => {
+      lsSet(SIDE_KEY, v ? "0" : "1");
+      return !v;
+    });
+  // مجموعات الشريط تحتاج حالة مراجعة كل جلسة نشطة: نجيب اللي ما وصلت بعد (مرة لكل جلسة)
+  const askedRail = useRef(new Set<string>());
+  useEffect(() => {
+    if (!props.connected) return;
+    for (const x of railSessions) {
+      if (!activeWorktree(x) || reviews[x.id] || askedRail.current.has(x.id) || x.id === sid) continue;
+      askedRail.current.add(x.id);
+      send({ type: "review-get", sessionId: x.id });
+    }
+  }, [props.connected, railSessions]); // eslint-disable-line react-hooks/exhaustive-deps
+  // رابط #/review/<session>: العنصر المختار يبان في الشريط
+  useEffect(() => {
+    if (sid) document.querySelector<HTMLElement>(`.rv-rail-item[data-sid="${CSS.escape(sid)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [sid]);
+
+  const rail = <ReviewRail open={railOpen} onToggle={toggleRail} sessions={railSessions} reviews={reviews} titleOf={props.titleOf} current={sid} onPick={props.onSelect} />;
 
   if (!s) {
     return (
-      <div className="page">
-        <PageHead title="المراجعة وGit" sub="راجع تغييرات الجلسة وفحوصها، ثم اعتمد أو اطلب تعديلاً أو ارفض." />
-        <div className="empty" role="status">
-          <div className="empty-icon">
-            <NavIcon name="review" size={20} />
+      <div className={`rv-page side-none ${railOpen ? "" : "rail-closed"}`}>
+        {rail}
+        <section className="rv-center" aria-label="المراجعة">
+          <div className="empty rv-empty" role="status">
+            <div className="empty-icon">
+              <NavIcon name="review" size={20} />
+            </div>
+            <h2>{railSessions.length ? "اختر جلسة للمراجعة" : "ما فيه جلسات للمراجعة"}</h2>
+            {railSessions.length ? (
+              <p>اختر جلسة من الشريط لتشوف تغييراتها وفحوصها وطريق دمجها.</p>
+            ) : (
+              <>
+                <p>المراجعة لجلسات النسخة المستقلة. افتح جلسة من «المشاريع» لتشوف تغييراتها هنا.</p>
+                <button type="button" className="btn primary small" onClick={() => props.onNavigate({ page: "projects" })}>
+                  فتح المشاريع
+                </button>
+              </>
+            )}
           </div>
-          <h2>ما فيه جلسة مختارة</h2>
-          {switchable.length ? (
-            <>
-              <p>اختر جلسة نسخة مستقلة لمراجعة تغييراتها.</p>
-              <select aria-label="الجلسة" defaultValue="" onChange={(e) => e.target.value && props.onSelect(e.target.value)}>
-                <option value="" disabled>
-                  اختر جلسة…
-                </option>
-                {switchable.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {props.titleOf(x)} · {engineName(x.engine)}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <>
-              <p>افتح جلسة من «المشاريع» لتشوف تغييراتها هنا.</p>
-              <button type="button" className="btn primary small" onClick={() => props.onNavigate({ page: "projects" })}>
-                فتح المشاريع
-              </button>
-            </>
-          )}
-        </div>
+        </section>
       </div>
     );
   }
@@ -332,7 +360,9 @@ export function ReviewPage(props: {
   };
 
   return (
-    <div className="page review-page">
+    <div className={`rv-page ${railOpen ? "" : "rail-closed"} ${sideOpen ? "" : "side-closed"}`}>
+      {rail}
+      <section className="rv-center" aria-label="التغييرات">
       <header className="rv-top" aria-label="ملخص المراجعة">
         <div className="rv-top-main">
           <h1 className="rv-project" title={dir}>
@@ -364,6 +394,9 @@ export function ReviewPage(props: {
             <IconUsage size={14} />
             الاستهلاك
           </button>
+          <button type="button" className="icon-btn small" aria-expanded={sideOpen} aria-label={sideOpen ? "طي «طريق الدمج»" : "فتح «طريق الدمج»"} title={sideOpen ? "طي «طريق الدمج»" : "فتح «طريق الدمج»"} onClick={toggleSide}>
+            {sideOpen ? <IconSidebarExpand size={15} /> : <IconSidebarCollapse size={15} />}
+          </button>
           <button type="button" className="btn small danger" disabled={!!s.workspaceOp || running} title={s.workspaceOp ? "فيه عملية شغّالة على الجلسة" : running ? "الفحوص شغّالة" : "حذف الجلسة ونسختها"} onClick={() => props.onDelete(s)}>
             <IconTrash size={14} />
             حذف النسخة
@@ -391,7 +424,7 @@ export function ReviewPage(props: {
           <p>المراجعة لجلسات النسخة المستقلة (worktree) النشطة فقط. جلسات «العمل المباشر» تعدّل المجلد نفسه.</p>
         </div>
       ) : (
-        <div className="rv-grid">
+        <div className="rv-body">
           <aside className="rv-pane rv-files" aria-label="الملفات">
             <div className="rv-filters">
               <select aria-label="الجلسات" value={scope} onChange={(e) => setScope(e.target.value as FileScope)}>
@@ -528,8 +561,11 @@ export function ReviewPage(props: {
               <p className="muted">{rv?.files.length ? "اختر ملفاً من القائمة." : "ما فيه تغييرات بعد."}</p>
             )}
           </section>
-
-          <aside className="rv-pane rv-side" aria-label="الفحوص والقرار">
+        </div>
+      )}
+      </section>
+      {worktree && sideOpen && (
+          <aside className="rv-route" aria-label="طريق الدمج">
             <section className="rv-card" aria-label="الفحوص">
               <div className="rv-card-head">
                 <h2>الفحوص</h2>
@@ -646,7 +682,6 @@ export function ReviewPage(props: {
               )}
             </details>
           </aside>
-        </div>
       )}
       {checksOpen && <ChecksDialog dir={dir} state={props.checksState} connected={props.connected} send={send} onClose={() => setChecksOpen(false)} />}
     </div>

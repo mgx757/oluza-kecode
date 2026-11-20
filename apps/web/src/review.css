@@ -1,0 +1,54 @@
+/* «المراجعة وGit»: شريط الجلسات (260px، ينطوي) · الوسط (الملفات والـ diff) · «طريق الدمج» (340px، ينطوي)، شفافة فوق خلفية التطبيق بلا صناديق */
+.vx-main:has(.rv-page) { overflow: hidden; }
+.rv-page { --rv-rail: 260px; --rv-route: 340px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--rv-rail) minmax(0, 1fr) var(--rv-route); }
+.rv-page.rail-closed { --rv-rail: 52px; }
+.rv-page:is(.side-closed, .side-none) { grid-template-columns: var(--rv-rail) minmax(0, 1fr); }
+.rv-center { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.rv-route { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-5); border-inline-start: 1px solid var(--border); overflow-y: auto; direction: rtl; }
+:root[dir="ltr"] .rv-route > * { direction: ltr; }
+.rv-empty { margin: auto; }
+
+/* ── الشريط ── */
+.rv-rail { min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-3); overflow-y: auto; direction: rtl; }
+:root[dir="ltr"] .rv-rail > * { direction: ltr; }
+.rv-rail-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-1); min-height: 36px; padding-inline-start: var(--space-2); }
+.rv-rail.closed .rv-rail-head { justify-content: center; padding: 0; }
+.rv-rail-h { margin: 0; font-size: var(--fs-13); font-weight: 650; }
+.rv-rail-empty { margin: 0; padding: 0 var(--space-2); font-size: var(--fs-12); }
+.rv-rail-sec { display: flex; flex-direction: column; gap: 2px; }
+.rv-rail-title { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; padding-inline: var(--space-2); font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.rv-rail-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-rail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.rv-rail-item { display: flex; align-items: flex-start; gap: var(--space-2); width: 100%; padding: 7px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; }
+.rv-rail-item:hover { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.rv-rail-item[aria-current="true"] { background: var(--accent-muted); }
+.rv-rail-item[aria-current="true"] .rv-rail-name { font-weight: 600; }
+.rv-rail-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-rail-status { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-block-start: 1px; border-radius: 50%; color: var(--text-3); }
+.rv-rail-status.g-changes { color: var(--warning); }
+.rv-rail-status.g-approved { color: var(--success); }
+.rv-rail-status.g-done { color: var(--accent); }
+.rv-rail-ico.pending { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+.rv-rail-status.busy .rv-rail-ico, .rv-rail-status.busy svg { animation: pr-pulse 1.6s ease-in-out infinite; }
+.rv-rail-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rv-rail-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-rail-meta { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--text-3); }
+.rv-rail-engine { flex: none; display: inline-flex; }
+.rv-rail-meta .diff-stats { margin-inline-start: auto; font-size: 11px; }
+.rv-rail.closed .rv-rail-item { justify-content: center; padding-inline: 0; }
+.rv-rail.closed :is(.rv-rail-text, .rv-rail-title) { display: none; }
+.rv-rail.closed .rv-rail-sec + .rv-rail-sec { padding-block-start: var(--space-2); border-block-start: 1px solid var(--border); }
+
+/* الشاشات الضيقة: الشريط ينطوي تلقائياً لأيقونات، و«طريق الدمج» ينزل تحت */
+@media (max-width: 1099px) {
+  .rv-page { --rv-rail: 52px; }
+  .rv-rail :is(.rv-rail-text, .rv-rail-title, .rv-rail-h, .rv-rail-empty) { display: none; }
+  .rv-rail .rv-rail-head { justify-content: center; padding: 0; }
+  .rv-rail .rv-rail-item { justify-content: center; padding-inline: 0; }
+  .rv-rail .rv-rail-head .icon-btn { display: none; }
+}
+@media (max-width: 899px) {
+  .rv-page, .rv-page:is(.side-closed, .side-none) { grid-template-columns: var(--rv-rail) minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); overflow-y: auto; }
+  .rv-route { grid-column: 2; border-inline-start: 0; border-block-start: 1px solid var(--border); overflow: visible; }
+}
+@media (prefers-reduced-motion: reduce) { .rv-rail-status.busy :is(.rv-rail-ico, svg) { animation: none; } }

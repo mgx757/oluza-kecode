@@ -132,3 +132,29 @@ export function downloadText(fileName: string, text: string) {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** مجموعات شريط المراجعة بالترتيب */
+export type RailGroup = "pending" | "changes" | "approved" | "done";
+export const RAIL_GROUPS: readonly RailGroup[] = ["pending", "changes", "approved", "done"];
+export const RAIL_GROUP_LABEL: Record<RailGroup, string> = { pending: "تنتظر المراجعة", changes: "تحتاج تعديل", approved: "معتمدة", done: "مدموجة أو PR" };
+
+/** مجموعة الجلسة في الشريط: المدموجة (أو اللي انفتح لها PR) أولاً، ثم حالة القرار على الـ diff الحالي */
+export function railGroup(s: { workspace?: { state?: string } }, rv?: { status: string; merged?: unknown; pr?: unknown }): RailGroup {
+  if (s.workspace?.state === "merged" || s.workspace?.state === "cleaned" || rv?.merged || rv?.pr) return "done";
+  if (rv?.status === "approved") return "approved";
+  if (rv?.status === "changes-requested" || rv?.status === "rejected") return "changes";
+  return "pending";
+}
+
+/** مجموع +/− لملفات الجلسة (الثنائي والكبير ما ينحسب) */
+export function totals(files: readonly { before: string; after: string; binary?: boolean; truncated?: boolean }[]): { added: number; removed: number } {
+  let added = 0;
+  let removed = 0;
+  for (const f of files) {
+    if (f.binary || f.truncated) continue;
+    const c = lineCounts(f.before, f.after);
+    added += c.added;
+    removed += c.removed;
+  }
+  return { added, removed };
+}

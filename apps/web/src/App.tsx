@@ -520,6 +520,7 @@ export function App() {
             lost={lost}
             connected={connected}
             review={active ? server.reviews[active.id] : undefined}
+            reviews={server.reviews}
             merge={active ? server.merges[active.id] : undefined}
             checksState={activeKey ? server.reviewChecks[activeKey] : undefined}
             patch={server.reviewPatch}
