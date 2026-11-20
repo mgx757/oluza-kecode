@@ -71,8 +71,8 @@
 .vx-shell :is(.vx-topbar, .vx-sidebar, .vx-popover) :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── الشريط العلوي ── */
-.vx-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 14px; padding-inline-start: 0; }
-.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; flex: none; color: var(--vx-ink); text-decoration: none; }
+.vx-topbar { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto minmax(0, 1fr) auto; align-items: center; column-gap: 0; min-height: 52px; padding: 6px 14px; padding-inline-start: 0; }
+.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; justify-self: start; flex: none; color: var(--vx-ink); text-decoration: none; }
 .vx-brand-mark { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
 .vx-brand-mark svg { width: 28px; height: 28px; }
 .vx-brand-name { position: absolute; inset-inline-start: auto; left: calc(50% + 22px); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px; line-height: 1; }
@@ -85,9 +85,15 @@
 .vx-badge { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--vx-dot); box-shadow: 0 0 0 1px var(--vx-surface); }
 
 /* تبويبات الصفحة في الشريط العلوي: بلا خلفية ولا حدّ، فارغة = لا تُعرض */
-.vx-page-tabs { display: flex; align-items: center; min-width: 0; margin-inline-end: auto; }
+.vx-spacer { min-width: 0; }
+.vx-center { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.vx-center .vx-top-nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.vx-center .vx-top-nav::-webkit-scrollbar { display: none; }
+.vx-page-tabs { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; animation: vx-tabs-in 200ms var(--ease) backwards; }
+@keyframes vx-tabs-in { from { opacity: 0; max-width: 0; } to { opacity: 1; max-width: 480px; } }
+@media (prefers-reduced-motion: reduce) { .vx-page-tabs { animation: none; } }
 .vx-page-tabs:empty { display: none; }
-.vx-page-tabs::before { content: ""; align-self: center; width: 1px; height: 20px; margin-inline: 12px 8px; background: color-mix(in srgb, var(--text-1) 10%, transparent); flex: none; }
+.vx-page-tabs::before { content: ""; align-self: center; width: 1px; height: 20px; margin-inline: 0 4px; background: color-mix(in srgb, var(--text-1) 10%, transparent); flex: none; }
 .vx-page-tabs:empty::before { display: none; }
 .vx-tabs { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; height: 44px; overflow-x: auto; scrollbar-width: none; }
 .vx-tabs::-webkit-scrollbar { display: none; }
@@ -221,6 +227,9 @@
 .vx-main:focus { outline: none; }
 
 @media (max-width: 1360px) {
+  .vx-topbar { grid-template-columns: 72px minmax(0, 1fr) auto; }
+  .vx-spacer { display: none; }
+  .vx-center { justify-self: end; margin-inline-end: 16px; }
   .vx-topbar { padding-inline-end: 12px; }
   .vx-top-actions { min-width: 210px; gap: 8px; }
   .vx-top-nav a { padding: 0 12px; }
@@ -229,9 +238,12 @@
   .vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 420px; }
 }
 @media (max-width: 1080px) {
-  .vx-topbar { flex-wrap: wrap; min-height: auto; row-gap: 10px; }
-  .vx-top-nav { order: 3; width: 100%; justify-content: center; }
-  .vx-page-tabs { order: 4; width: 100%; margin: 0; }
+  .vx-topbar { min-height: auto; row-gap: 10px; }
+  .vx-center { display: contents; }
+  .vx-brand { grid-column: 1; grid-row: 1; }
+  .vx-top-actions { grid-column: 3; grid-row: 1; }
+  .vx-top-nav { grid-column: 1 / -1; grid-row: 2; width: 100%; justify-content: center; }
+  .vx-page-tabs { grid-column: 1 / -1; grid-row: 3; width: 100%; margin: 0; animation: none; }
   .vx-page-tabs::before { display: none; }
   .vx-tabs { height: 36px; max-width: 100%; }
   .vx-tab { padding: 0 12px; }
@@ -239,7 +251,7 @@
   .vx-content { padding-block-start: 6px; }
 }
 @media (max-width: 700px) {
-  .vx-topbar { padding: 10px 14px; gap: 10px; }
+  .vx-topbar { padding: 10px 14px; column-gap: 10px; }
   .vx-brand { width: auto; gap: 8px; }
   .vx-brand-name { position: static; }
   .vx-top-actions { min-width: unset; gap: 4px; }

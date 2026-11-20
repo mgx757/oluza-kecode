@@ -81,6 +81,8 @@ export function Topbar(props: {
           Kecode
         </span>
       </a>
+      <i className="vx-spacer" aria-hidden="true" />
+      <div className="vx-center">
       <nav className="vx-top-nav" aria-label="العمل">
         {TOP_ITEMS.map((i) => {
           const r = routeFor(i.id);
@@ -103,6 +105,8 @@ export function Topbar(props: {
         })}
       </nav>
       <TopbarSlot onNode={props.onSlot} />
+      </div>
+      <i className="vx-spacer" aria-hidden="true" />
       <div className="vx-top-actions">
         <div className="vx-action-group">
           <button type="button" className="vx-icon-button" aria-label="بحث سريع" aria-keyshortcuts="Control+K Meta+K" onClick={props.onSearch}>
