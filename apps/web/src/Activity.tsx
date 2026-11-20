@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ACTIVITY_CATEGORIES, type ActivityFilter, type ClientCommand } from "@kecode/shared";
 import { archiveLabel, bytesLabel, exportFileName, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
 import { ActivityRail } from "./ActivityRail";
 import { ActivityTimeline } from "./ActivityTimeline";
+import { ActivityDrawer } from "./ActivityDrawer";
 import { ActivityHeader, ActivitySummary } from "./ActivityHeader";
 import { Modal } from "./Modal";
 import "./activity.css";
@@ -40,6 +41,12 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const [exportNote, setExportNote] = useState("");
   const [archive, setArchive] = useState<string | null>(null);
   const [retention, setRetention] = useState(false);
+  const openRow = open ? st.rows.find((r) => r.id === open) : undefined;
+  const closeDrawer = useCallback(() => {
+    const id = open;
+    setOpen(null);
+    if (id) requestAnimationFrame(() => document.querySelector<HTMLElement>(`.act-row2[data-id="${CSS.escape(id)}"]`)?.focus());
+  }, [open]);
   const exportReq = useRef("");
   const setFilter = (patch: Partial<ActivityFilter>) => {
     const next = { ...filter, ...patch } as ActivityFilter;
@@ -102,7 +109,7 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const keepValid = Number.isInteger(keepNum) && keepNum >= 1 && keepNum <= 3650;
 
   return (
-    <div className="act-page" data-page="activity">
+    <div className={`act-page ${openRow ? "with-drawer" : ""}`} data-page="activity">
       <ActivityRail counts={st.counts} groups={filter.groups ?? []} projects={filter.projects ?? []} projectNames={st.projects} onGroups={(g) => setFilter({ groups: g.length ? g : undefined, group: undefined, type: undefined })} onProjects={(p) => setFilter({ projects: p.length ? p : undefined, project: undefined })} />
       <section className="act-center" aria-label="الخط الزمني">
       <ActivityHeader
@@ -151,6 +158,7 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
 
       </div>
       </section>
+      {openRow && <ActivityDrawer key={openRow.id} row={openRow} projects={st.projects} onClose={closeDrawer} onFilter={(p) => setFilter(p)} />}
       {retention && (
       <Modal title="الاحتفاظ والأرشيف" onClose={() => setRetention(false)} className="act-retention-dialog">
         <div className="modal-body act-retention">

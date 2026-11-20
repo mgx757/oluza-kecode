@@ -76,3 +76,21 @@
 .act-new-pill { position: absolute; inset-block-start: 40px; left: 50%; transform: translateX(-50%); z-index: 5; padding: 4px 14px; border: 0; border-radius: 999px; background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-size: 12px; font-weight: 600; box-shadow: var(--shadow); cursor: pointer; }
 .act-empty { margin: var(--space-5) auto; }
 @media (prefers-reduced-motion: reduce) { .act-row2.fresh { animation: none; } }
+
+/* ── لوحة التفاصيل (380px) ── */
+.act-drawer { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-4) var(--space-5); border-inline-start: 1px solid var(--border); overflow-y: auto; }
+.act-dr-head { display: flex; align-items: flex-start; gap: var(--space-2); }
+.act-dr-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+.act-dr-h { margin: 0 0 var(--space-2); font-size: 12.5px; font-weight: 600; color: var(--text-3); }
+.act-dr-kv { margin: 0; display: grid; gap: 6px; }
+.act-dr-kv > div { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--space-2); font-size: var(--fs-13); }
+.act-dr-kv dt { color: var(--text-3); }
+.act-dr-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.act-dr-kv dd.mono { font-size: 12px; text-align: left; }
+.act-dr-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.act-dr-raw > summary { cursor: pointer; color: var(--text-2); font-size: var(--fs-13); font-weight: 600; }
+.act-dr-rawbox { position: relative; margin-block-start: var(--space-2); }
+.act-dr-copy { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; }
+.act-dr-rawbox pre { margin: 0; max-height: 50vh; overflow: auto; padding: var(--space-3); padding-inline-end: 40px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-0); font-family: var(--mono); font-size: 11.5px; line-height: 1.55; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+:root[data-glass="on"] .act-dr-rawbox pre { background: var(--glass-c-bg); border-color: var(--glass-border); }
+@media (max-width: 1199px) { .act-page.with-drawer { grid-template-columns: minmax(0, 1fr) 380px; } .act-page.with-drawer .act-rail { display: none; } }
