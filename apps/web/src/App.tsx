@@ -1008,7 +1008,8 @@ export function SessionView(props: {
           <footer className="composer">
             {!atBottom && (
               <button type="button" className="to-bottom" aria-label="الانتقال لآخر المحادثة" title="لآخر المحادثة" onClick={() => endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" })}>
-                <IconChevron size={16} />
+                <IconChevron size={14} />
+                أحدث الرسائل
               </button>
             )}
             {pending.length > 1 && (
