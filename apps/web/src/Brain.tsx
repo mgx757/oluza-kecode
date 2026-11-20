@@ -1,22 +1,35 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type ClientCommand, type SessionInfo } from "@kecode/shared";
-import { IconChevron, IconPlus, IconTrash } from "./icons";
-import { SOURCE_LABEL, addDoc, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, editDoc, pickSelected, renameDoc } from "./brainModel";
+import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { IconChevron } from "./icons";
+import { SOURCE_LABEL, addDoc, addFilled, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, duplicateDoc, editDoc, moveDocTo, pickSelected, renameDoc } from "./brainModel";
+import { BrainDocs, type MoveTarget } from "./BrainDocs";
 import { BrainRail, type BrainSel } from "./BrainRail";
 import "./brain.css";
 import { folderName, groupProjects, projectKey } from "./sidebarModel";
 import type { BrainState } from "./useServer";
 
 /**
- * محرر وثائق (قائمة + محرر markdown): يشتغل على مسودة محلية، وCtrl+S أو «حفظ» يرسل القائمة كاملة.
- * `saved` هو المحفوظ عند الخادم؛ لو تغيّر (رد جديد) تُعاد المسودة منه. `error` سبب رفض آخر حفظ.
+ * الوثائق والمحرر لنطاق واحد: يشتغلون على مسودة محلية (الترتيب والعناوين والمحتوى والإضافة والحذف)،
+ * وCtrl+S أو «حفظ» يرسل القائمة كاملة (ترتيبها = ترتيب الحقن). `saved` هو المحفوظ عند الخادم؛ لو تغيّر تُعاد المسودة منه.
  */
-export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connected: boolean; onSave: (docs: BrainDoc[]) => void; emptyHint: string }) {
+export function BrainWorkspace(props: {
+  saved: BrainDoc[];
+  error?: string;
+  connected: boolean;
+  onSave: (docs: BrainDoc[]) => void;
+  scopeTitle: string;
+  emptyHint: string;
+  dropped: ReadonlySet<string>;
+  imports: BrainImport[];
+  moveTargets: MoveTarget[];
+  onMove: (doc: BrainDoc, target: MoveTarget) => void;
+}) {
   const [draft, setDraft] = useState(props.saved);
   const [sel, setSel] = useState<string | null>(props.saved[0]?.id ?? null);
   const [renaming, setRenaming] = useState(false);
   const savedKey = useMemo(() => JSON.stringify(props.saved), [props.saved]);
   const lastSaved = useRef(savedKey);
+  const editorRef = useRef<HTMLTextAreaElement>(null);
 
   // رد جديد من الخادم بوثائق مختلفة: نرجع المسودة منه (الرفض يرجّع نفس المحفوظ فيبقى عمل المستخدم)
   useEffect(() => {
@@ -31,6 +44,7 @@ export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connecte
   const usage = brainUsage(draft);
   const current = draft.find((d) => d.id === sel) ?? null;
   const canSave = dirty && !problem && props.connected;
+  const canAdd = draft.length < BRAIN_MAX_DOCS;
   const save = () => {
     if (canSave) props.onSave(draft);
   };
@@ -49,11 +63,14 @@ export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connecte
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
+  const select = (next: BrainDoc[], id: string, rename = false) => {
+    setDraft(next);
+    setSel(id);
+    setRenaming(rename);
+  };
   const add = () => {
     const next = addDoc(draft);
-    setDraft(next);
-    setSel(next[next.length - 1].id);
-    setRenaming(true);
+    select(next, next[next.length - 1]!.id, true);
   };
   const remove = (d: BrainDoc) => {
     if (!window.confirm(`حذف «${d.title}»؟ ما ينحذف فعلياً إلا لما تحفظ.`)) return;
@@ -61,32 +78,56 @@ export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connecte
     setDraft(next);
     setSel(pickSelected(next, null));
   };
+  const move = (d: BrainDoc, t: MoveTarget) => {
+    if (dirty) return window.alert("احفظ التغييرات (Ctrl+S) قبل نقل الوثيقة.");
+    if (!props.saved.some((x) => x.id === d.id)) return window.alert("الوثيقة ما انحفظت بعد.");
+    if (window.confirm(`نقل «${d.title}» إلى ${t.label}؟`)) props.onMove(d, t);
+  };
 
   return (
-    <div className="brain-editor">
-      <div className="brain-list" role="listbox" aria-label="الوثائق">
-        {draft.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            role="option"
-            aria-selected={d.id === sel}
-            className={`brain-item ${d.id === sel ? "on" : ""}`}
-            onClick={() => {
-              setSel(d.id);
-              setRenaming(false);
-            }}
-          >
-            {d.title || "بدون عنوان"}
-          </button>
-        ))}
-        <button type="button" className="btn small" onClick={add} disabled={draft.length >= BRAIN_MAX_DOCS}>
-          <IconPlus size={14} />
-          وثيقة جديدة
-        </button>
-      </div>
+    <div className="br-work">
+      <BrainDocs
+        title={props.scopeTitle}
+        docs={draft}
+        saved={props.saved}
+        sel={sel}
+        dropped={props.dropped}
+        canAdd={canAdd}
+        imports={props.imports}
+        moveTargets={props.moveTargets}
+        onSel={(id) => {
+          setSel(id);
+          setRenaming(false);
+        }}
+        onOpen={(id) => {
+          setSel(id);
+          setRenaming(false);
+          requestAnimationFrame(() => editorRef.current?.focus());
+        }}
+        onAdd={add}
+        onTemplate={(t) => {
+          const next = addFilled(draft, t.title, t.content);
+          select(next, next[next.length - 1]!.id);
+        }}
+        onImport={(im) => {
+          const next = addFilled(draft, im.name, im.content);
+          select(next, next[next.length - 1]!.id);
+        }}
+        onReorder={(id, to) => setDraft(moveDocTo(draft, id, to))}
+        onRename={(id) => {
+          setSel(id);
+          setRenaming(true);
+        }}
+        onDuplicate={(id) => {
+          const next = duplicateDoc(draft, id);
+          const i = next.findIndex((d) => d.id === id);
+          select(next, next[i + 1]!.id);
+        }}
+        onDelete={remove}
+        onMove={move}
+      />
 
-      <div className="brain-pane">
+      <div className="br-editor">
         {current ? (
           <>
             <div className="brain-bar">
@@ -101,17 +142,13 @@ export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connecte
                   onKeyDown={(e) => (e.key === "Enter" || e.key === "Escape") && setRenaming(false)}
                 />
               ) : (
-                <h2 className="brain-title">{current.title || "بدون عنوان"}</h2>
+                <h2 className="brain-title" onDoubleClick={() => setRenaming(true)}>
+                  {current.title || "بدون عنوان"}
+                </h2>
               )}
-              <button type="button" className="btn small" onClick={() => setRenaming(true)}>
-                إعادة تسمية
-              </button>
-              <button type="button" className="btn small danger" onClick={() => remove(current)}>
-                <IconTrash size={14} />
-                حذف
-              </button>
             </div>
             <textarea
+              ref={editorRef}
               className="brain-text"
               dir="auto"
               spellCheck={false}
@@ -177,29 +214,41 @@ export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | 
     return c;
   }, [props.brain, curDir]);
 
+  /** «لم تُحقن»: المسقَط من الميزانية لهذا المصدر */
+  const droppedIds = (scope: BrainScope) => new Set((props.brain?.budget?.dropped ?? []).filter((d) => d.source === scope).map((d) => d.id));
+  /** «نقل إلى»: العامة (من مشروع) ومشاريع ثانية */
+  const moveTargets: MoveTarget[] = [
+    ...(view.kind === "project" ? [{ id: "global", label: "القواعد العامة" }] : []),
+    ...projects.filter((p) => view.kind === "global" || p.key !== projectKey(view.dir)).map((p) => ({ id: p.dir, label: p.name })),
+  ];
+
   return (
     <div className="br-page">
       <BrainRail sel={view} onSel={pick} globalCount={props.brain ? props.brain.global.length : null} projects={projects} counts={counts} activeKey={activeKey} />
       <section className="br-main" aria-label={view.kind === "global" ? "القواعد العامة" : `وثائق ${current ? folderName(current.dir) : ""}`}>
         {!fresh ? (
           <p className="muted br-loading">جارٍ التحميل…</p>
-        ) : view.kind === "global" ? (
-          <BrainEditor
-            key="global"
-            saved={props.brain!.global}
-            error={props.brain!.error}
-            connected={connected}
-            emptyHint="ما فيه قواعد عامة بعد. أضف وثيقة (مثلاً: أسلوب الكتابة، ما تبي الوكيل يسويه)."
-            onSave={(docs) => send({ type: "brain-save", scope: "global", ...(curDir ? { path: curDir } : {}), docs })}
-          />
         ) : (
-          <BrainEditor
-            key={view.dir}
-            saved={props.brain!.project}
+          <BrainWorkspace
+            key={view.kind === "global" ? "global" : view.dir}
+            saved={view.kind === "global" ? props.brain!.global : props.brain!.project}
             error={props.brain!.error}
             connected={connected}
-            emptyHint={`ما فيه وثائق لمشروع ${folderName(view.dir)} بعد. أضف وثيقة (مثلاً: قواعد الكود، قرارات معمارية).`}
-            onSave={(docs) => send({ type: "brain-save", scope: "project", path: view.dir, docs })}
+            scopeTitle={view.kind === "global" ? "وثائق القواعد العامة" : `وثائق ${folderName(view.dir)}`}
+            emptyHint={view.kind === "global" ? "ما فيه قواعد عامة بعد. أضف وثيقة (مثلاً: أسلوب الكتابة، ما تبي الوكيل يسويه)." : `ما فيه وثائق لمشروع ${folderName(view.dir)} بعد. ابدأ بقالب.`}
+            dropped={droppedIds(view.kind)}
+            imports={view.kind === "project" ? (props.brain!.imports ?? []) : []}
+            moveTargets={moveTargets}
+            onMove={(doc, t) =>
+              send({
+                type: "brain-move",
+                id: doc.id,
+                from: view.kind === "global" ? { scope: "global" } : { scope: "project", path: view.dir },
+                to: t.id === "global" ? { scope: "global" } : { scope: "project", path: t.id },
+                ...(curDir ? { path: curDir } : {}),
+              })
+            }
+            onSave={(docs) => send(view.kind === "global" ? { type: "brain-save", scope: "global", ...(curDir ? { path: curDir } : {}), docs } : { type: "brain-save", scope: "project", path: view.dir, docs })}
           />
         )}
       </section>

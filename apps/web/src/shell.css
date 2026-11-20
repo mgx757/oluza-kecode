@@ -120,12 +120,6 @@
 .merge-link:hover { background: var(--bg-2); }
 
 /* عقل المشروع */
-.brain-project { display: flex; flex-direction: column; gap: var(--space-2); max-width: 420px; margin-block-end: var(--space-4); }
-.brain-editor { display: grid; grid-template-columns: minmax(160px, 220px) 1fr; gap: var(--space-4); min-width: 0; }
-.brain-list { display: flex; flex-direction: column; gap: var(--space-1); align-items: stretch; }
-.brain-item { text-align: start; padding: var(--space-2) var(--space-3); border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.brain-item:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
-.brain-item.on { background: var(--bg-1); border-color: var(--border); font-weight: var(--fw-semibold); }
 .brain-pane { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .brain-bar { display: flex; align-items: center; gap: var(--space-2); }
 .brain-title { font-size: var(--fs-14); font-weight: var(--fw-semibold); margin-inline-end: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -139,7 +133,6 @@
 .applied-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
 .applied-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .applied-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: 13px; }
-@media (max-width: 720px) { .brain-editor { grid-template-columns: 1fr; } }
 
 /* المهام */
 .tasks-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); margin-block-end: var(--space-4); }

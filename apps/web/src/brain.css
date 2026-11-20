@@ -2,7 +2,6 @@
 .vx-main:has(.br-page) { overflow: hidden; }
 .br-page { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 .br-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.br-main > .brain-editor { flex: 1; min-height: 0; padding: var(--space-3) var(--space-4); overflow: auto; }
 .br-loading { margin: var(--space-5) var(--space-4); }
 
 /* ── شريط النطاق ── */
@@ -21,3 +20,37 @@
 .br-active-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 .br-rail-empty { margin: 0; padding: 0 var(--space-2); font-size: var(--fs-12); }
 @media (max-width: 899px) { .br-page { grid-template-columns: 52px minmax(0, 1fr); } .br-rail :is(.br-rail-name, .br-rail-title, .tk-count, .br-rail-empty) { display: none; } .br-rail-item { justify-content: center; } }
+
+/* ── الوثائق (300px) والمحرر ── */
+.br-work { flex: 1; min-height: 0; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+.br-docs { min-height: 0; display: flex; flex-direction: column; border-inline-end: 1px solid var(--border); }
+.br-docs-head { flex: none; display: flex; align-items: center; gap: var(--space-2); height: 48px; padding: 0 var(--space-2) 0 var(--space-3); }
+.br-docs-title { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; }
+.br-docs-scroll { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-2) var(--space-4); direction: rtl; }
+:root[dir="ltr"] .br-docs-scroll > * { direction: ltr; }
+.br-docs-empty { margin: var(--space-2); font-size: var(--fs-12); }
+.br-doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
+.br-doc-row { position: relative; display: flex; align-items: stretch; border-radius: var(--radius-md); }
+.br-doc-row.dragging { opacity: .45; }
+.br-doc-row.over-before::before, .br-doc-row.over-after::after { content: ""; position: absolute; inset-inline: 6px; height: 2px; border-radius: 2px; background: var(--accent); }
+.br-doc-row.over-before::before { inset-block-start: -1px; }
+.br-doc-row.over-after::after { inset-block-end: -1px; }
+.br-handle { flex: none; display: grid; place-items: center; width: 16px; color: var(--text-3); font-size: 11px; letter-spacing: -2px; cursor: grab; opacity: 0; user-select: none; }
+.br-doc-row:hover .br-handle, .br-doc-row:focus-within .br-handle { opacity: 1; }
+.br-doc { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-block: 7px; padding-inline: 6px 30px; border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.br-doc:hover { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.br-doc[aria-selected="true"] { background: var(--accent-muted); }
+.br-doc:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.br-doc-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.br-doc-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-13); font-weight: 600; }
+.br-dirty { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); }
+.br-doc-meta { display: flex; align-items: center; gap: 5px; color: var(--text-3); font-size: 11px; }
+.br-dropped { margin-inline-start: auto; font-size: 10.5px; }
+.br-doc-row .sm-kebab { position: absolute; inset-inline-end: 2px; inset-block-start: 6px; }
+.br-doc-row:hover .sm-kebab, .br-doc-row:focus-within .sm-kebab { opacity: 1; }
+.br-templates { display: flex; flex-direction: column; gap: 6px; padding-inline: var(--space-1); }
+.br-templates-label { font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.br-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.br-editor { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4); overflow-y: auto; }
+@media (max-width: 1099px) { .br-work { grid-template-columns: 240px minmax(0, 1fr); } }
+@media (max-width: 899px) { .br-work { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); } .br-docs { max-height: 40vh; border-inline-end: 0; border-block-end: 1px solid var(--border); } }

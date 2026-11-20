@@ -45,3 +45,46 @@ export const SOURCE_LABEL: Record<BrainApplied["source"], string> = { global: "�
 /** تقدير توكنز المحقون للعرض: «≈ 1,250 توكن» */
 export const tokensLabel = (b: Pick<BrainBudget, "tokens">) => `≈ ${b.tokens.toLocaleString("en-US")} توكن`;
 export const budgetKb = (bytes: number) => Math.round(bytes / 1024);
+
+/** يحرّك وثيقة لموضع (ترتيب الحقن) */
+export function moveDocTo(docs: BrainDoc[], id: string, to: number): BrainDoc[] {
+  const from = docs.findIndex((d) => d.id === id);
+  if (from < 0) return docs;
+  const next = docs.slice();
+  const [d] = next.splice(from, 1);
+  next.splice(Math.max(0, Math.min(next.length, to)), 0, d!);
+  return next;
+}
+
+/** عنوان فريد بنفس الأساس («قواعد الكود»، «قواعد الكود 2»…) */
+export function uniqueTitle(docs: BrainDoc[], base: string): string {
+  const taken = new Set(docs.map((d) => d.title));
+  let title = base;
+  for (let n = 2; taken.has(title); n++) title = `${base} ${n}`;
+  return title;
+}
+
+/** وثيقة جديدة بعنوان ومحتوى (قالب أو استيراد) في آخر القائمة */
+export function addFilled(docs: BrainDoc[], title: string, content: string, id: string = newDocId(), now = Date.now()): BrainDoc[] {
+  return [...docs, { id, title: uniqueTitle(docs, title), content, updatedAt: now }];
+}
+
+/** نسخة من وثيقة تحتها مباشرة («… (نسخة)») */
+export function duplicateDoc(docs: BrainDoc[], id: string, newId: string = newDocId(), now = Date.now()): BrainDoc[] {
+  const i = docs.findIndex((d) => d.id === id);
+  if (i < 0) return docs;
+  const src = docs[i]!;
+  const copy: BrainDoc = { id: newId, title: uniqueTitle(docs, `${src.title} (نسخة)`), content: src.content, updatedAt: now };
+  return [...docs.slice(0, i + 1), copy, ...docs.slice(i + 1)];
+}
+
+/** قوالب «وثيقة جديدة» */
+export const BRAIN_TEMPLATES: { id: string; title: string; content: string }[] = [
+  { id: "code", title: "قواعد الكود", content: "# قواعد الكود\n\n- اللغة والأسلوب: \n- التسمية: \n- الاختبارات: \n- لا تضف تبعيات جديدة بدون سبب واضح.\n" },
+  { id: "arch", title: "قرارات معمارية", content: "# قرارات معمارية\n\n## <القرار>\n- السياق: \n- القرار: \n- السبب: \n- البدائل المرفوضة: \n" },
+  { id: "cmds", title: "أوامر المشروع", content: "# أوامر المشروع\n\n```sh\n# التثبيت\n\n# التشغيل\n\n# الاختبارات\n\n# فحص الأنواع / lint\n```\n" },
+  { id: "dont", title: "ممنوعات", content: "# ممنوعات\n\n- لا تعدّل: \n- لا تشغّل: \n- لا تدفع (push) أو تنشر بدون طلب صريح.\n" },
+];
+
+/** الحجم بالكيلوبايت للعرض (منزلة وحدة) */
+export const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
