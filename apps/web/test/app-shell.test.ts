@@ -30,7 +30,7 @@ const render = (over: Partial<ShellProps> = {}) =>
       crumbs: ["kecode", "مساحة العمل"],
       connected: true,
       waiting: 0,
-      onSearch: () => {},
+      searchItems: [], onPickSearch: () => {},
       theme: "light",
       onTheme: () => {},
       claudeAuth: null,

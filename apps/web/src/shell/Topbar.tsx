@@ -6,6 +6,8 @@ import { KecodeMark } from "../icons";
 import { NAV, hashFor, type PageId, type Route } from "../nav";
 import { CommandBar, type CommandBarProps } from "./CommandBar";
 import { useDismiss } from "./dismiss";
+import { InlineSearch } from "./InlineSearch";
+import type { SearchItem } from "../searchModel";
 import { VxIcon } from "./shellIcons";
 import { TopbarSlot } from "./TopbarTabs";
 
@@ -65,7 +67,8 @@ export function Topbar(props: {
   onNavigate: (r: Route) => void;
   waiting: number;
   notifs?: NotificationsProps;
-  onSearch: () => void;
+  searchItems: SearchItem[];
+  onPickSearch: (item: SearchItem) => void;
   commandBar: CommandBarProps;
   onSlot: (el: HTMLElement | null) => void;
 }) {
@@ -107,9 +110,7 @@ export function Topbar(props: {
       <i className="vx-spacer" aria-hidden="true" />
       <div className="vx-top-actions">
         <div className="vx-action-group">
-          <button type="button" className="vx-icon-button" aria-label="بحث سريع" aria-keyshortcuts="Control+K Meta+K" onClick={props.onSearch}>
-            <VxIcon name="search" />
-          </button>
+          <InlineSearch items={props.searchItems} onPick={props.onPickSearch} />
           <Bell items={props.notifs?.items ?? []} read={props.notifs?.read ?? []} onMarkRead={props.notifs?.onMarkRead ?? (() => {})} onOpen={props.notifs?.onOpen ?? (() => {})} onHistory={props.notifs?.onHistory ?? (() => props.onNavigate({ page: "activity" }))} />
         </div>
         <CommandBar {...props.commandBar} />

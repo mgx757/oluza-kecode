@@ -10,6 +10,8 @@ import { AboutCard } from "../Settings";
 import { Sidebar } from "./Sidebar";
 import { Topbar, useDismiss } from "./Topbar";
 import { FOCUS_EVENT, type CommandBarProps } from "./CommandBar";
+import { SEARCH_EVENT } from "./InlineSearch";
+import type { SearchItem } from "../searchModel";
 import { VxIcon } from "./shellIcons";
 import { TopbarSlotContext } from "./TopbarTabs";
 
@@ -25,7 +27,8 @@ export interface ShellProps {
   notifs?: NotificationsProps;
   /** عدد الجلسات التي تنتظر قرارك */
   waiting: number;
-  onSearch: () => void;
+  searchItems: SearchItem[];
+  onPickSearch: (item: SearchItem) => void;
   banner?: ReactNode;
   children: ReactNode;
   theme: Theme;
@@ -46,7 +49,6 @@ export function AppShell(props: ShellProps) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
-  const { onSearch } = props;
 
   // Ctrl/⌘ + K: البحث السريع، وCtrl/⌘ + J: شريط الأوامر (داخل الطرفية الاختصاران للصدفة)
   useEffect(() => {
@@ -55,7 +57,7 @@ export function AppShell(props: ShellProps) {
       const k = e.key.toLowerCase();
       if (k === "k") {
         e.preventDefault();
-        onSearch();
+        window.dispatchEvent(new Event(SEARCH_EVENT));
       } else if (k === "j") {
         e.preventDefault();
         window.dispatchEvent(new Event(FOCUS_EVENT));
@@ -63,7 +65,7 @@ export function AppShell(props: ShellProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onSearch]);
+  }, []);
 
   // تغيّر الصفحة: التركيز للمحتوى والتمرير لفوق
   const first = useRef(true);
@@ -110,7 +112,8 @@ export function AppShell(props: ShellProps) {
           onNavigate={props.onNavigate}
           waiting={props.waiting}
           notifs={props.notifs}
-          onSearch={props.onSearch}
+          searchItems={props.searchItems}
+          onPickSearch={props.onPickSearch}
           onSlot={setSlot}
           commandBar={{
             connected: props.connected,

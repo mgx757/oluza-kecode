@@ -310,3 +310,22 @@
   .vx-theme-toggle[data-anim="true"] > .vx-theme-icon { animation-name: vx-fade-out; }
   .vx-theme-toggle[data-anim="true"] > .vx-theme-icon.on { animation-name: vx-fade-in; }
 }
+
+/* بحث سريع مضمّن: الأيقونة تتمدد لحقل (0→280px) والنتائج تحته */
+.vx-search { position: relative; display: flex; align-items: center; }
+.vx-search-input { width: 0; min-width: 0; height: 34px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--vx-ink); font: 500 13px var(--vx-font); opacity: 0; transition: width 200ms var(--ease), opacity 200ms var(--ease), padding 200ms var(--ease); }
+.vx-search-input::-webkit-search-cancel-button { display: none; }
+.vx-search-input::placeholder { color: var(--vx-muted); }
+.vx-search[data-open="true"] .vx-search-input { width: 280px; padding-inline: 2px 8px; opacity: 1; }
+.vx-search[data-open="true"] .vx-search-trigger { background: transparent; pointer-events: none; }
+.vx-search .vx-search-pop { inset-inline: 0 auto; width: 340px; max-height: min(60vh, 420px); font-family: var(--vx-font); color: var(--vx-ink); }
+.vx-search-list { margin: 0; padding: 6px; list-style: none; overflow-y: auto; }
+.vx-search-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: 500 13px var(--vx-font); text-align: start; }
+.vx-search-item svg { width: 16px; height: 16px; flex: none; color: var(--vx-icon); }
+.vx-search-item.is-active { background: var(--vx-surface-soft2); }
+.vx-search-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vx-search-hint { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--vx-muted); }
+.vx-search-kind { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--vx-surface-soft2); color: var(--vx-muted); font-size: 11px; font-weight: 600; }
+.vx-search-empty { padding: 12px; font-size: 12px; color: var(--vx-muted); }
+@media (max-width: 1100px) { .vx-search[data-open="true"] .vx-search-input { width: 180px; } .vx-search .vx-search-pop { width: 300px; } }
+@media (prefers-reduced-motion: reduce) { .vx-search-input { transition: none; } }

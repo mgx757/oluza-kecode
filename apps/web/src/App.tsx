@@ -22,7 +22,6 @@ import { GithubLinkAdd } from "./GithubLinkAdd";
 import { RemoteBrowser } from "./RemoteBrowser";
 import { pendingOf } from "./projectsModel";
 import { AppShell } from "./shell/AppShell";
-import { QuickSearch } from "./QuickSearch";
 import { OverviewPage } from "./Overview";
 import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
@@ -63,7 +62,6 @@ type PickerMode = "new" | "session" | "dialog" | "project" | "managed-move";
 export function App() {
   const server = useServer();
   const [route, navigate] = useRoute();
-  const [quickOpen, setQuickOpen] = useState(false);
   const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -321,7 +319,6 @@ export function App() {
     else openParallel({ project: key });
   };
   const pickSearch = (item: SearchItem) => {
-    setQuickOpen(false);
     if (item.kind === "page") navigate(item.route);
     else openSession(item.sessionId);
   };
@@ -655,7 +652,8 @@ export function App() {
         onReconnect={server.reconnect}
         notifs={{ items: notifItems, read: readIds, onMarkRead: markRead, onOpen: openNotif, onHistory: () => navigate({ page: "activity" }) }}
         waiting={waiting}
-        onSearch={() => setQuickOpen(true)}
+        searchItems={searchItems(list, titleOf, chatsKey)}
+        onPickSearch={pickSearch}
         banner={
           error && (
             <div className="app-error" role="alert">
@@ -671,8 +669,6 @@ export function App() {
       >
         {page}
       </AppShell>
-
-      {quickOpen && <QuickSearch items={searchItems(list, titleOf, chatsKey)} onPick={pickSearch} onClose={() => setQuickOpen(false)} />}
 
       {starting && (
         <StartDialog

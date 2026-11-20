@@ -19,7 +19,7 @@ const render = (over: Partial<ShellProps> = {}) =>
       crumbs: ["kecode", "المهام"],
       connected: true,
       waiting: 0,
-      onSearch: () => {},
+      searchItems: [], onPickSearch: () => {},
       theme: "light",
       onTheme: () => {},
       claudeAuth: { info: { mode: "apiKey", keySaved: true, keyHint: "abcd" }, at: 0 },
@@ -51,7 +51,7 @@ describe("شريط الأوامر: الهيكل", () => {
 
   it("Ctrl+J يركّز الشريط وCtrl+K يبقى للبحث", () => {
     const src = readFileSync(new URL("../src/shell/AppShell.tsx", import.meta.url), "utf8");
-    expect(src).toMatch(/k === "k"[\s\S]*onSearch\(\)/);
+    expect(src).toMatch(/k === "k"[\s\S]*SEARCH_EVENT\(\)/);
     expect(src).toMatch(/k === "j"[\s\S]*FOCUS_EVENT/);
   });
 
