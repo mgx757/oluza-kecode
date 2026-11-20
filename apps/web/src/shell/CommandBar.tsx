@@ -146,6 +146,8 @@ export function CommandBar(props: CommandBarProps) {
       </button>
       <form
         className="vx-cmd-pill"
+        data-text={text.trim() ? "true" : "false"}
+        data-menu={modelOpen ? "true" : "false"}
         onSubmit={(e) => {
           e.preventDefault();
           ask(text);
@@ -159,7 +161,6 @@ export function CommandBar(props: CommandBarProps) {
           dir="auto"
           value={text}
           maxLength={COMMAND_BAR_MAX_TEXT}
-          placeholder="اطلب من Kecode… مثلاً: سجّل مهمة في zarx"
           aria-label="اطلب من Kecode"
           aria-keyshortcuts="Control+J"
           aria-controls={showPanel ? popId : undefined}

@@ -98,12 +98,12 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
                 <button type="button" tabIndex={-1} className={`vx-search-item${i === active ? " is-active" : ""}`} onMouseMove={() => setIndex(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)}>
                   {r.kind === "page" ? <NavIcon name={r.route.page === "welcome" ? "overview" : r.route.page} /> : r.kind === "project" ? <IconFolder size={16} /> : <NavIcon name="chats" />}
                   <span className="vx-search-label">{r.label}</span>
-                  {r.hint && (
-                    <bdi dir={r.kind === "page" ? undefined : "ltr"} className="vx-search-hint">
+                  {r.hint && r.kind !== "page" && (
+                    <bdi dir="ltr" className="vx-search-hint">
                       {r.hint}
                     </bdi>
                   )}
-                  <span className="vx-search-kind">{KIND_LABEL[r.kind]}</span>
+                  {r.kind !== "page" && <span className="vx-search-kind">{KIND_LABEL[r.kind]}</span>}
                 </button>
               </li>
             ))}
