@@ -1,4 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
+import { Typewriter } from "./Typewriter";
 import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry } from "@kecode/shared";
 import { type AlertSettings } from "./alerts";
 import { alertSettingsOf, allSettings, getSetting, legacyValues, notifTypesOf, setAllSettings, useSetting } from "./appSettings";
@@ -58,6 +59,9 @@ import { DeleteSessionDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
 type PickerMode = "new" | "session" | "dialog" | "project" | "managed-move";
+
+/** عبارات النص الفاضي للدردشة (تتبدّل بالآلة الكاتبة) */
+const EMPTY_PHRASES = ["اسألني أي شي، أو ابدأ بفكرة.", "اطلب ميزة جديدة لمشروعك.", 'اكتب "/" لتستخدم مهارة.', "اسأل عن أي ملف في المشروع."] as const;
 
 export function App() {
   const server = useServer();
@@ -993,7 +997,7 @@ export function SessionView(props: {
                       <EngineLogo engine={session.engine} size={30} />
                     </span>
                     <strong>من أين نبدأ الآن؟</strong>
-                    <p>{props.isChat ? "اسألني أي شي، أو ابدأ بفكرة." : `جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك.`}</p>
+                    {props.isChat ? <Typewriter phrases={EMPTY_PHRASES} /> : <p>{`جاهز للعمل على ${folderName(ws?.originalDir ?? session.cwd)}. اكتب طلبك.`}</p>}
                   </div>
                 ))}
               <ActionLock.Provider value={lock}>

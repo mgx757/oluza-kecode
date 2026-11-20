@@ -752,3 +752,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .act-keep { display: flex; align-items: flex-end; gap: 10px; }
 .act-archives { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
 .act-archives li { display: inline-flex; align-items: center; gap: 6px; }
+
+/* الآلة الكاتبة للنص الفاضي */
+.typewriter { min-height: 1.7em; margin: 0; }
+.tw-caret { display: inline-block; width: 2px; height: 1em; margin-inline-start: 2px; vertical-align: text-bottom; background: currentColor; opacity: .6; animation: tw-blink 1s steps(1) infinite; }
+@keyframes tw-blink { 50% { opacity: 0; } }
+.tw-fade { transition: opacity 250ms var(--ease); }
+.tw-fade.out { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .tw-caret { animation: none; } }
