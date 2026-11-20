@@ -28,7 +28,8 @@ function Reasons({ reasons }: { reasons: string[] }) {
  * ولو صار تعارض: الملفات ومساعدات الحل والفحوص على النتيجة واعتمادها و«إكمال الدمج»/«إلغاء الدمج»؛ و«رفع الفرع وفتح PR» لمستودعات GitHub.
  * الخادم يعيد التحقق من كل شرط؛ هنا للعرض وقفل الأزرار فقط.
  */
-export function MergePanel(props: { session: SessionInfo; review?: ReviewState; merge?: MergeUiState; dir: string; connected: boolean; busy: boolean; send: Send; onNavigate: (r: Route) => void }) {
+/** حالة الدمج المشتركة بين رأس المراجعة و«طريق الدمج»: الخطة والشروط وأوامر الدمج/PR وردودها */
+export function useMerge(props: { session: SessionInfo; review?: ReviewState; merge?: MergeUiState; connected: boolean; busy: boolean; send: Send }) {
   const { session: s, review: rv, merge, send } = props;
   const [target, setTarget] = useState<string | undefined>(undefined);
   const [sentAt, setSentAt] = useState(0);
@@ -66,6 +67,40 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   const gate = useMemo(() => mergeGate({ decision: rv?.decision, diffHash: rv?.diffHash ?? null, checks: rv?.checks ?? [], runs: rv?.runs ?? [], running: rv?.running ?? [], plan: plan ?? null }), [rv, plan]);
   const blockReasons = (rv?.blockers ?? []).map((b) => `جلسة ثانية على نفس النسخة ${b.status === "running" ? "تعمل" : "ينتظر فيها إذن أو جواب"}: ${b.title ?? b.sessionId.slice(0, 8)}`);
   const prGate = useMemo(() => mergeGate({ decision: rv?.decision, diffHash: rv?.diffHash ?? null, checks: rv?.checks ?? [], runs: rv?.runs ?? [], running: rv?.running ?? [] }), [rv]);
+
+  const chosen = target ?? plan?.target ?? undefined;
+  const gh = plan?.github;
+  /** نسخة مُدارة: «رفع الفرع وفتح PR» هو الإجراء الافتراضي والدمج المحلي مخفي */
+  const managedPlan = plan?.managed === true;
+  /** ما عندك صلاحية دفع: «fork وفتح PR» (الفرع يرتفع على fork في حسابك) */
+  const forkPr = gh?.canPush === false;
+  const prBlock = offline ?? lock ?? blockReasons[0] ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
+  const mergeBlock = lock ?? blockReasons[0] ?? (!gate.ok ? gate.reasons[0] : !plan?.targetHead || !rv?.diffHash ? "ما تحقّقنا من حالة الفرع الهدف." : null);
+  const startMerge = () => plan?.target && plan.targetHead && rv?.diffHash && act("start", { type: "merge-start", sessionId: s.id, target: plan.target, targetHead: plan.targetHead, diffHash: rv.diffHash });
+  const openPr = () => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash });
+  const pickTarget = (t: string) => {
+    setTarget(t);
+    askPlan(t);
+  };
+  return { plan, planError: merge?.plan?.error, ms, gate, prGate, blockReasons, lock, offline, pending, last, act, askPlan, chosen, pickTarget, gh, managedPlan, forkPr, prBlock, mergeBlock, startMerge, openPr, wipe, setWipe, wipeOn, after };
+}
+export type MergeCtl = ReturnType<typeof useMerge>;
+
+type PanelProps = { session: SessionInfo; review?: ReviewState; dir: string; send: Send; onNavigate: (r: Route) => void };
+
+/** لوحة الدمج: بحالة مشتركة من الصفحة (ctl)، أو بحالتها الخاصة لو انعرضت لوحدها */
+export function MergePanel(props: PanelProps & ({ ctl: MergeCtl } | { ctl?: undefined; merge?: MergeUiState; connected: boolean; busy: boolean })) {
+  return props.ctl ? <MergeBody {...props} ctl={props.ctl} /> : <OwnMerge {...props} />;
+}
+
+function OwnMerge(props: PanelProps & { merge?: MergeUiState; connected: boolean; busy: boolean }) {
+  const ctl = useMerge(props);
+  return <MergeBody {...props} ctl={ctl} />;
+}
+
+function MergeBody(props: PanelProps & { ctl: MergeCtl }) {
+  const { session: s, review: rv, send, ctl } = props;
+  const { plan, ms, gate, blockReasons, lock, offline, pending, last, act, askPlan, chosen, gh, managedPlan, forkPr, prBlock, wipeOn, setWipe, after } = ctl;
 
   const message = last ? (
     <p className={last.ok ? "small-text rv-merge-ok" : "form-error small-text"} role={last.ok ? "status" : "alert"}>
@@ -169,13 +204,6 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   }
 
   // ------------------------------------------------ اختيار الهدف و«دمج»
-  const chosen = target ?? plan?.target ?? undefined;
-  const gh = plan?.github;
-  /** نسخة مُدارة: «رفع الفرع وفتح PR» هو الإجراء الافتراضي والدمج المحلي مخفي */
-  const managedPlan = plan?.managed === true;
-  /** ما عندك صلاحية دفع: «fork وفتح PR» (الفرع يرتفع على fork في حسابك) */
-  const forkPr = gh?.canPush === false;
-  const prBlock = offline ?? lock ?? blockReasons[0] ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
   return (
     <section className="rv-card rv-merge" aria-label="الدمج">
       <div className="rv-card-head">
@@ -186,16 +214,13 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
           </span>
         )}
       </div>
-      {merge?.plan?.error && <p className="form-error small-text">{merge.plan.error}</p>}
+      {ctl.planError && <p className="form-error small-text">{ctl.planError}</p>}
       <label className="field">
         <span>الفرع الهدف</span>
         <select
           value={chosen ?? ""}
           disabled={!plan?.targets.length}
-          onChange={(e) => {
-            setTarget(e.target.value);
-            askPlan(e.target.value);
-          }}
+          onChange={(e) => ctl.pickTarget(e.target.value)}
         >
           {!plan && <option value="">جاري التحميل…</option>}
           {plan?.targets.map((t) => (
@@ -258,14 +283,14 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
             type="button"
             className={`btn small primary merge ${pending === "start" ? "is-loading" : ""}`}
             disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
-            onClick={() => plan?.target && plan.targetHead && rv?.diffHash && act("start", { type: "merge-start", sessionId: s.id, target: plan.target, targetHead: plan.targetHead, diffHash: rv.diffHash })}
+            onClick={ctl.startMerge}
           >
             <IconMerge size={14} />
             دمج
           </button>
         )}
         {gh && (
-          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? (forkPr ? `ما عندك صلاحية دفع على ${gh.slug}: ينشئ fork في حسابك، يرفع الفرع عليه، ويفتح PR على ${chosen} في الأصل` : `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`)} onClick={() => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash })}>
+          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? (forkPr ? `ما عندك صلاحية دفع على ${gh.slug}: ينشئ fork في حسابك، يرفع الفرع عليه، ويفتح PR على ${chosen} في الأصل` : `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`)} onClick={ctl.openPr}>
             <IconPullRequest size={14} />
             {forkPr ? "fork وفتح PR" : "رفع الفرع وفتح PR"}
           </button>

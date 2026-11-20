@@ -17,7 +17,7 @@ export const EMPTY_VIEW_FILTER: ViewFilter = { engine: "all", status: "all", mod
 export const viewFilterActive = (f: ViewFilter) => f.engine !== "all" || f.status !== "all" || f.mode !== "all";
 
 /** زر أيقونة 36×36 بتلميح */
-function ToolBtn(props: { label: string; onClick: () => void; disabled?: boolean; title?: string; on?: boolean; dot?: boolean; children: React.ReactNode; expanded?: boolean }) {
+export function ToolBtn(props: { label: string; onClick: () => void; disabled?: boolean; title?: string; on?: boolean; dot?: boolean; children: React.ReactNode; expanded?: boolean }) {
   return (
     <button type="button" className={`tk-tool ${props.on ? "on" : ""}`} aria-label={props.label} title={props.title ?? props.label} disabled={props.disabled} aria-expanded={props.expanded} onClick={props.onClick}>
       {props.children}

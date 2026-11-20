@@ -275,3 +275,14 @@ export const IconClock = icon(
   </>,
   2,
 );
+/** تنزيل (سهم لأسفل فوق خط) */
+export const IconDownload = icon(<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" />);
+/** عرض الفرق جنباً إلى جنب (عمودين) */
+export const IconColumns = icon(
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M12 4v16" />
+  </>,
+);
+/** عرض الفرق موحّد (أسطر) */
+export const IconRows = icon(<path d="M4 6.5h16M4 12h16M4 17.5h10" />);
