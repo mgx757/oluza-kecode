@@ -338,3 +338,4 @@
   -webkit-backdrop-filter: blur(var(--glass-b-blur)) saturate(var(--glass-b-saturate));
   backdrop-filter: blur(var(--glass-b-blur)) saturate(var(--glass-b-saturate));
 }
+:root[data-glass="on"] .pr-task { background: var(--glass-b-bg); border-color: var(--glass-border); }

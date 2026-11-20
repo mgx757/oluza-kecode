@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { COST_SUBSCRIPTION } from "./cost";
-import { IconFilter, IconPlus, IconSidebarCollapse, IconSidebarExpand } from "./icons";
+import { IconFilter, IconPlay, IconPlus,IconSidebarCollapse, IconSidebarExpand } from "./icons";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, PARALLEL_VIEWS, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
 import { SessionCard, SplitColumn, StopDialog } from "./ParallelCard";
 import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
-import type { ChangesInfo, FeedItem } from "./useServer";
+import type { ChangesInfo, FeedItem, TasksState } from "./useServer";
 
 export interface Row {
   session: SessionInfo;
@@ -195,6 +195,8 @@ export function ParallelRoom(props: {
   onNew: () => void;
   onChat: (id: string) => void;
   onReview: (id: string) => void;
+  /** مهام المشاريع (الحالة الفاضية تقترح «جديدة» منها) */
+  tasks: Record<string, TasksState>;
   /** المحادثة والموافقات والتغييرات للجلسة المختارة (عرض التركيز) */
   focusView?: React.ReactNode;
 }) {
@@ -265,7 +267,9 @@ export function ParallelRoom(props: {
   return (
     <div className="page-fill pr-room" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
       <RoomHeader all={all} q={q} onQuery={props.onQuery} onNew={props.onNew} />
-      {all.length > 0 && !shown.length ? (
+      {!all.length ? (
+        <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
+      ) : !shown.length ? (
         <div className="pr-none" role="status">
           <p className="muted">ما فيه جلسات تطابق التصفية.</p>
           <button type="button" className="btn small" onClick={() => props.onQuery({ view: q.view })}>
@@ -305,6 +309,50 @@ export function ParallelRoom(props: {
             setStopFor(null);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+/** ما فيه جلسات: شرح قصير، «جلسة جديدة»، وحتى 5 مهام «جديدة» من المهام مع «تشغيل» (نفس أمر task-run) */
+function EmptyRoom(props: { projects: ProjectEntry[]; tasks: Record<string, TasksState>; connected: boolean; send: (cmd: ClientCommand) => void; onNew: () => void }) {
+  const projects = props.projects.filter((p) => p.exists);
+  // نجيب مهام المشاريع اللي ما وصلت مهامها بعد
+  useEffect(() => {
+    if (!props.connected) return;
+    for (const p of projects) if (!props.tasks[projectKey(p.dir)]) props.send({ type: "tasks-get", path: p.dir });
+  }, [props.connected, projects.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fresh = projects
+    .flatMap((p) => (props.tasks[projectKey(p.dir)]?.tasks ?? []).filter((t) => t.status === "new").map((t) => ({ task: t, project: p })))
+    .slice(0, 5);
+  return (
+    <div className="pr-empty">
+      <div className="empty" role="status">
+        <h2>ما فيه جلسات تشتغل</h2>
+        <p>شغّل أكثر من وكيل بالتوازي، كل واحد في نسخة مستقلة من مشروعه. تتابعهم هنا وتوافق على طلباتهم من نفس الشاشة.</p>
+        <button type="button" className="btn primary small" onClick={props.onNew}>
+          <IconPlus size={14} />
+          جلسة جديدة
+        </button>
+      </div>
+      {fresh.length > 0 && (
+        <section className="pr-empty-tasks" aria-labelledby="pr-empty-tasks-h">
+          <h3 id="pr-empty-tasks-h">مهام جديدة جاهزة للتشغيل</h3>
+          <ul>
+            {fresh.map(({ task, project }) => (
+              <li key={task.id} className="pr-task">
+                <span className="pr-task-title" dir="auto" title={task.title}>
+                  {task.title}
+                </span>
+                <span className="pr-chip">{folderName(project.dir)}</span>
+                <button type="button" className="btn small" disabled={!props.connected} onClick={() => props.send({ type: "task-run", path: project.dir, taskId: task.id })}>
+                  <IconPlay size={13} />
+                  تشغيل
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </div>
   );

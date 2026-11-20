@@ -447,11 +447,12 @@ export function App() {
                 lost={lost}
                 loaded={loaded}
                 changes={changes}
-                projects={server.projects}
+                projects={server.projects.filter((p) => !chatsKey || projectKey(p.dir) !== chatsKey)}
                 titleOf={titleOf}
                 connected={connected}
                 send={send}
                 loadHistory={loadHistory}
+                tasks={server.tasks}
                 q={route.parallel ?? {}}
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
