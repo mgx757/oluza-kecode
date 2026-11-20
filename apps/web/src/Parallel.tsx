@@ -4,6 +4,7 @@ import { COST_SUBSCRIPTION } from "./cost";
 import { IconFilter, IconPencil, IconPlay, IconPlus, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery } from "./parallelModel";
+import { NewSessionPopover } from "./NewSessionPopover";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
@@ -227,7 +228,7 @@ export function ParallelRoom(props: {
         <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
       ) : (
         <div className={`pr-focus ${railOpen ? "" : "rail-closed"}`}>
-          <FocusRail all={all} rows={shown} q={q} projects={projects} projectName={scopedDir ? folderName(scopedDir) : undefined} send={props.send} onQuery={props.onQuery} onNew={onNew} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+          <FocusRail all={all} rows={shown} q={q} projects={projects} projectName={scopedDir ? folderName(scopedDir) : undefined} send={props.send} onQuery={props.onQuery} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
           <div className="pr-focus-main">
             {focusId ? (
               props.focusView
@@ -303,6 +304,8 @@ function FocusRail(props: {
   send: (c: ClientCommand) => void;
   onQuery: (q: ParallelQuery) => void;
   onNew: () => void;
+  onNewIn: (dir: string) => void;
+  allProjects: ProjectEntry[];
   onUsage: (s: SessionInfo) => void;
   onDelete: (s: SessionInfo) => void;
   activeId?: string;
@@ -349,10 +352,7 @@ function FocusRail(props: {
           </div>
         </>
       )}
-      <button type="button" className={props.open ? "pr-rail-new" : "icon-btn small pr-rail-new-ico"} aria-label="جلسة جديدة" title="جلسة جديدة" onClick={props.onNew}>
-        <IconPlus size={15} />
-        {props.open && "جلسة جديدة"}
-      </button>
+      <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />
       <ul className="pr-rail-list">
         {props.rows.map((r) => (
           <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />
