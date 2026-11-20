@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ClientCommand, Engine, SessionInfo } from "@kecode/shared";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, cardStatus, pendingItems, type CardStatus } from "./parallelModel";
 import { DATE_GROUP_LABEL, LIST_DEFAULT, clampListWidth, groupByDate, matches } from "./chatsModel";
+import { Typewriter } from "./Typewriter";
 import { EngineLogo } from "./engineLogos";
 import { IconChatPlus, IconChevron, IconChevronStart, IconFolder, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
@@ -268,12 +269,8 @@ export const PROJECT_SUGGESTIONS = [
   { title: "اكتب اختبارات", hint: "للأجزاء الأهم", prompt: "اقترح اختبارات للأجزاء الأهم في المشروع واكتبها." },
   { title: "حسّن الأداء", hint: "نقاط البطء الواضحة", prompt: "حلّل المشروع واقترح تحسينات أداء مع شرح كل واحد." },
 ];
-export const CHAT_SUGGESTIONS = [
-  { title: "خطّط لمشروع", hint: "من الفكرة للخطوات", prompt: "ساعدني أخطّط لمشروع جديد: اسألني عن الفكرة ثم اقترح الخطوات." },
-  { title: "اشرح لي مفهوماً", hint: "بأمثلة بسيطة", prompt: "اشرح لي مفهوماً برمجياً أختاره بعد قليل، بأمثلة بسيطة." },
-  { title: "اكتب سكربت", hint: "لمهمة صغيرة", prompt: "ساعدني أكتب سكربت صغير: اسألني أولاً عن المطلوب." },
-  { title: "راجع فكرتي", hint: "نقاط القوة والضعف", prompt: "أريد أن تراجع فكرة عندي وتقول لي نقاط القوة والضعف." },
-];
+/** عبارات الدردشة الفاضية (بدل بطاقات الاقتراح): تتبدّل بالآلة الكاتبة */
+export const CHAT_PHRASES = ["خطّط لمشروع جديد، من الفكرة للخطوات.", "اشرح لي مفهوماً برمجياً بأمثلة بسيطة.", "اكتب لي سكربت لمهمة صغيرة.", "راجع فكرتي وقل لي نقاط القوة والضعف."] as const;
 
 /** تحية حسب الوقت */
 function greeting(name?: string): string {
@@ -312,7 +309,7 @@ export function ChatEmpty(props: {
       <h2 className="ch-empty-hi" dir="auto">
         {greeting(props.name)}
       </h2>
-      <p className="muted">{isChat ? "اسألني أي شي، أو ابدأ بفكرة." : "جاهز للعمل على مشروعك. اكتب طلبك أو جرّب أحد الاقتراحات."}</p>
+      {isChat ? <Typewriter className="muted" phrases={CHAT_PHRASES} /> : <p className="muted">جاهز للعمل على مشروعك. اكتب طلبك أو جرّب أحد الاقتراحات.</p>}
       {options.length > 0 && (
         <label className="ch-empty-project">
           <IconFolder size={14} />
@@ -326,14 +323,16 @@ export function ChatEmpty(props: {
           </select>
         </label>
       )}
+      {!isChat && (
       <div className="suggest ch-suggest" role="group" aria-label="اقتراحات للبدء">
-        {(isChat ? CHAT_SUGGESTIONS : PROJECT_SUGGESTIONS).map((s) => (
+        {PROJECT_SUGGESTIONS.map((s) => (
           <button key={s.title} type="button" className="suggest-chip" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.onSuggest(s.prompt)}>
             <strong>{s.title}</strong>
             <span>{s.hint}</span>
           </button>
         ))}
       </div>
+      )}
       {props.children}
     </div>
   );
