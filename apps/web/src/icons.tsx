@@ -256,3 +256,4 @@ export const IconLink = icon(
 export const IconPlay = icon(<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />, 2);
 /** فتح خارجي */
 export const IconExternal = icon(<path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />, 2);
+export const IconPencil = icon(<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14 8l3 3" />, 2);

@@ -1335,6 +1335,8 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "rename-session":
+        return s.rename(cmd.title, cmd.from ?? "");
       case "set-approval-mode":
         return s.setApprovalMode(cmd.mode);
       case "get-commands":

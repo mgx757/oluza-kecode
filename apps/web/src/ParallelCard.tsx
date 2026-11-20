@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { QUICK_REJECT_REASONS } from "./Chat";
 import { costLabel } from "./cost";
+import { IconPencil, IconTrash, IconUsage } from "./icons";
+import { InlineRename, ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
 import { EngineLogo } from "./engineLogos";
 import { IconWarn } from "./icons";
 import { Modal } from "./Modal";
@@ -195,6 +197,8 @@ export function SessionCard(props: {
   onChat: () => void;
   onReview: () => void;
   onStop: () => void;
+  onUsage: () => void;
+  onDelete: () => void;
   /** خرجت من القائمة وتتحرك للخروج (FLIP) */
   leaving?: boolean;
 }) {
@@ -207,9 +211,13 @@ export function SessionCard(props: {
   const running = status === "run" || status === "wait";
   const files = changedCount(props.feed, props.changedFiles);
   const headingId = `pr-card-${s.id}`;
+  const menu = useItemMenu();
+  const [renaming, setRenaming] = useState(false);
   const danger = !!first && first.kind !== "question" && pendingSummary(first, s.cwd).risk === "danger";
 
   const onKey = (e: React.KeyboardEvent<HTMLElement>) => {
+    if ((e.target as HTMLElement).closest("input, textarea")) return;
+    if (menu.handlers.onKeyDown(e)) return;
     const own = e.target === e.currentTarget;
     if (own && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -235,6 +243,7 @@ export function SessionCard(props: {
       tabIndex={props.leaving ? -1 : 0}
       aria-keyshortcuts={first && first.kind !== "question" ? (danger ? "N" : "Y N") : undefined}
       onKeyDown={onKey}
+      onContextMenu={menu.handlers.onContextMenu}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest("button, a, input, select, textarea, [role='group']")) return;
         props.onFocus();
@@ -249,10 +258,30 @@ export function SessionCard(props: {
         <span className={`badge ${s.approvalMode === "protected" ? "tone-success" : "tone-neutral"}`} title="وضع الموافقة">
           {APPROVAL_MODE_LABEL[s.approvalMode ?? "manual"]}
         </span>
+        {!renaming && <KebabButton menu={menu} />}
+        <ItemMenu
+          menu={menu}
+          actions={[
+            { id: "rename", label: "إعادة تسمية", icon: <IconPencil size={15} />, onSelect: () => setRenaming(true) },
+            { id: "usage", label: "الاستهلاك", icon: <IconUsage size={15} />, onSelect: props.onUsage },
+            { id: "delete", label: "حذف", icon: <IconTrash size={15} />, danger: true, divider: true, onSelect: props.onDelete },
+          ]}
+        />
       </header>
 
       <h3 className="pr-title" id={headingId} title={props.title}>
-        {props.title}
+        {renaming ? (
+          <InlineRename
+            value={props.title}
+            onSave={(title) => {
+              setRenaming(false);
+              props.send({ type: "rename-session", sessionId: s.id, title, from: props.title });
+            }}
+            onCancel={() => setRenaming(false)}
+          />
+        ) : (
+          props.title
+        )}
       </h3>
       <div className="pr-meta">
         <span className="pr-chip" title={projectDir(s)}>

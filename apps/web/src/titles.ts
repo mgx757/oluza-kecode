@@ -52,5 +52,6 @@ export function useSessionTitles(sessions: Record<string, SessionInfo>, feeds: R
     setCache(next);
   }, [sessions, feeds, cache]);
 
-  return (s: SessionInfo) => cache[s.id] ?? fallbackTitle(s);
+  // العنوان المحفوظ في الخادم (إعادة التسمية) يتقدّم على المشتق من أول رسالة
+  return (s: SessionInfo) => s.title ?? cache[s.id] ?? fallbackTitle(s);
 }

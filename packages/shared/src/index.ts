@@ -368,6 +368,8 @@ export interface InstallInfo {
 
 export interface SessionInfo {
   id: string;
+  /** عنوان اختاره المستخدم (إعادة التسمية)؛ بدونه تُشتق الواجهة العنوان من أول رسالة */
+  title?: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
   workspace: WorkspaceInfo;
@@ -789,6 +791,8 @@ export type ClientCommand =
   | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string; /** بدون قيمة = يدوي */ approvalMode?: ApprovalMode; /** رسالة أولى تُرسل للجلسة بعد ما تبدأ (من شريط الأوامر بعد «تنفيذ») */ prompt?: string }
   /** يغيّر وضع موافقة الجلسة (محمي يُطبَّق فوراً على الطلبات المعلّقة الآمنة) */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  /** يعيد تسمية الجلسة (1–SESSION_TITLE_MAX حرفاً)؛ يتحفظ ويُبث للجميع، ويُسجَّل في النشاط */
+  | { type: "rename-session"; sessionId: string; title: string; /** العنوان المعروض قبل التسمية (للسجل) */ from?: string }
   /** يفحص gh وتسجيل الدخول؛ الرد github-status */
   | { type: "github-status-get" }
   /** مستودعات مالك (بدون owner = المستخدم)؛ الرد github-repos */
@@ -1458,6 +1462,7 @@ export function planTaskRun<T extends { id: string; status: TaskStatus; dependsO
 }
 
 export const TASK_MAX_TITLE = 200;
+export const SESSION_TITLE_MAX = 80;
 export const TASK_MAX_TEXT = 20_000;
 export const TASK_MAX_TASKS = 500;
 export const TASK_MAX_LISTS = 50;

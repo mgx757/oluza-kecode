@@ -33,6 +33,7 @@ import {
   type TaskFailedCommand,
   type UsageTotals,
   type WorkspaceInfo,
+  SESSION_TITLE_MAX,
 } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
@@ -187,6 +188,8 @@ export class Session {
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
   private approvalMode: ApprovalMode;
+  /** عنوان اختاره المستخدم */
+  private title?: string;
   readonly task: { id: string; title: string } | undefined;
   /** المستخدم أوقف الدور الحالي (interrupt): نهايته «أُوقفت» مو «نجحت» */
   private stopRequested = false;
@@ -229,6 +232,7 @@ export class Session {
     this.model = saved ? saved.model : normalizeModel(options.model);
     this.approvalMode = (saved ? saved.approvalMode : options.approvalMode) === "protected" ? "protected" : "manual";
     this.task = saved?.task ?? options.task;
+    this.title = saved?.title;
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -267,6 +271,7 @@ export class Session {
     const install = this.installInfo();
     return {
       id: this.id,
+      ...(this.title ? { title: this.title } : {}),
       cwd: this.cwd,
       workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
@@ -280,6 +285,7 @@ export class Session {
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
       ...(this.restored ? { restored: true } : {}),
       approvalMode: this.approvalMode,
+      ...(this.title ? { title: this.title } : {}),
       ...(this.task ? { task: this.task } : {}),
     };
   }
@@ -382,6 +388,7 @@ export class Session {
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
       ...(this.restored ? { restored: true } : {}),
       approvalMode: this.approvalMode,
+      ...(this.title ? { title: this.title } : {}),
       ...(this.task ? { task: this.task } : {}),
     };
   }
@@ -641,6 +648,18 @@ export class Session {
     this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
     if (mode === "protected") for (const id of [...this.waiters.keys()]) this.tryAutoApprove(id);
+  }
+
+  /** يعيد تسمية الجلسة: ينظّف الأسطر والمسافات، 1–SESSION_TITLE_MAX حرفاً، ويحفظ ويبث ويسجّل في النشاط */
+  rename(raw: unknown, current: string) {
+    const title = typeof raw === "string" ? raw.replace(/[\r\n\0]+/g, " ").trim() : "";
+    if (!title || [...title].length > SESSION_TITLE_MAX) throw new Error(`العنوان من 1 إلى ${SESSION_TITLE_MAX} حرفاً.`);
+    if (title === (this.title ?? current)) return;
+    const from = this.title ?? current;
+    this.title = title;
+    this.saveMeta();
+    appendActivity({ type: "session-renamed", sessionId: this.id, from, to: title });
+    this.emitLive({ type: "session", session: this.info() });
   }
 
   /** يشترك في نهاية تشغيل الجلسة (للمهام) */

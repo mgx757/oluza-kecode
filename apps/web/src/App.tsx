@@ -460,6 +460,7 @@ export function App() {
                   navigate({ page: "chats" });
                 }}
                 onReview={(id) => navigate({ page: "review", session: id })}
+                onDelete={requestDelete}
                 focusView={active && sessionView("workspace")}
               />
             )}
@@ -675,6 +676,7 @@ export function App() {
           title={titleOf(sessions[deleteFor.id])}
           files={deleteChanges?.error ? undefined : deleteChanges?.files}
           loading={deleteLoading}
+          blocked={server.reviews[deleteFor.id]?.mergeState ? "فيه دمج معلّق لهذي الجلسة؛ كمّله أو ألغه من صفحة المراجعة ثم احذف." : undefined}
           count={deleteCount}
           onClose={() => setDeleteFor(null)}
           onDelete={(confirmFiles) => {

@@ -400,16 +400,25 @@ export function ChangesPanel(props: {
  * نعرضها بأسمائها وتأكيد الحذف صريح (يرجع للخادم بالعدد نفسه)، مع خيار «افتح المراجعة» (الدمج وPR من صفحة المراجعة فقط).
  * count = العدد اللي أكّده الخادم لو سبق وطلب تأكيداً (هو المرجع، وقائمة الملفات قد تكون أقصر لجلسة داخل مجلد فرعي)
  */
-export function DeleteSessionDialog(props: { session: SessionInfo; title: string; files?: ChangedFile[]; loading: boolean; count?: number; onDelete: (confirmFiles?: number) => void; onMerge: () => void; onClose: () => void }) {
+export function DeleteSessionDialog(props: { session: SessionInfo; title: string; files?: ChangedFile[]; loading: boolean; blocked?: string; count?: number; onDelete: (confirmFiles?: number) => void; onMerge: () => void; onClose: () => void }) {
   const worktree = activeWorktree(props.session);
   const count = props.count ?? (props.loading ? 0 : props.files?.length ?? 0);
   const files = props.files ?? [];
   const pending = count > 0;
   // نسخة مستقلة ولسا نحسب التعديلات: ما نسمح بحذف قبل ما نعرف وش بيضيع
   const checking = worktree && props.loading && props.count === undefined;
+  const running = props.session.status !== "idle" && props.session.status !== "error";
+  const dirty = pending ? `فيه ${num(count)} ${count === 1 ? "ملف" : "ملفات"} ما اندمجت` : "";
   return (
     <Modal title="حذف الجلسة" onClose={props.onClose}>
       <div className="modal-body">
+        {props.blocked && (
+          <p role="alert">
+            <strong>{props.blocked}</strong>
+          </p>
+        )}
+        {running && <p className="muted">الجلسة شغّالة الحين؛ بنوقفها أولاً ثم نحذفها.</p>}
+        <p className="muted">سينحذف: سجل المحادثة والمرفقات{worktree ? `، والنسخة المستقلة (${props.session.workspace.branch ?? "worktree"}) وفرعها` : ""}.</p>
         {pending ? (
           <>
             <p>
@@ -449,8 +458,8 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
             افتح المراجعة
           </button>
         )}
-        <button type="button" className="btn danger-solid" disabled={checking} onClick={() => props.onDelete(pending ? count : undefined)}>
-          {pending ? "احذف نهائيًا" : "حذف"}
+        <button type="button" className="btn danger-solid" disabled={checking || !!props.blocked} title={props.blocked} onClick={() => props.onDelete(pending ? count : undefined)}>
+          {running ? "إيقاف وحذف" : pending ? "احذف نهائيًا" : "حذف"}
         </button>
       </footer>
     </Modal>

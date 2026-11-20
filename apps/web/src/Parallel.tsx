@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { COST_SUBSCRIPTION } from "./cost";
-import { IconFilter, IconPlay, IconPlus,IconSidebarCollapse, IconSidebarExpand } from "./icons";
+import { IconFilter, IconPencil, IconPlay, IconPlus, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
+import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, PARALLEL_VIEWS, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
 import { SessionCard, SplitColumn, StopDialog } from "./ParallelCard";
@@ -194,16 +195,32 @@ export function ParallelRoom(props: {
   q: ParallelQuery;
   onQuery: (q: ParallelQuery) => void;
   onNew: () => void;
+  /** جلسة جديدة داخل مجلد مشروع معيّن (قائمة المشروع الجانبية) */
+  onNewIn?: (dir: string) => void;
   onChat: (id: string) => void;
   onReview: (id: string) => void;
+  /** حذف جلسة بمسار الحذف المحروس (تأكيد وعدّ الملفات) */
+  onDelete: (s: SessionInfo) => void;
   /** مهام المشاريع (الحالة الفاضية تقترح «جديدة» منها) */
   tasks: Record<string, TasksState>;
   /** المحادثة والموافقات والتغييرات للجلسة المختارة (عرض التركيز) */
   focusView?: React.ReactNode;
 }) {
-  const { q } = props;
+  const { q: rawQ } = props;
+  // عرض التركيز دائماً بقائمة المشروع: المشروع من الرابط، وإلا مشروع الجلسة المختارة
+  const sKey = rawQ.s ? props.sessions.find((x) => x.id === rawQ.s) : undefined;
+  const effProject = rawQ.project ?? (rawQ.view === "focus" && sKey ? projectKey(projectDir(sKey)) : undefined);
+  const q = useMemo(() => (effProject === rawQ.project ? rawQ : { ...rawQ, project: effProject }), [rawQ, effProject]);
   const { all, shown } = useRows(props.sessions, props.feeds, props.lost, q);
   const [stopFor, setStopFor] = useState<SessionInfo | null>(null);
+  const [usageFor, setUsageFor] = useState<SessionInfo | null>(null);
+  // بعد الحذف: التركيز يروح للجلسة التالية في الشريط (أو السابقة لو كانت الأخيرة)
+  const afterDelete = useRef<{ id: string; next?: string } | null>(null);
+  const requestDelete = (s: SessionInfo) => {
+    const i = shown.findIndex((r) => r.session.id === s.id);
+    afterDelete.current = { id: s.id, next: (shown[i + 1] ?? shown[i - 1])?.session.id };
+    props.onDelete(s);
+  };
   const now = useNow(30_000);
   // البطاقات تعرض آخر الأحداث: نجيب سجل كل جلسة ظاهرة (loadHistory يتجاهل المطلوب قبل)
   useEffect(() => {
@@ -218,6 +235,15 @@ export function ParallelRoom(props: {
   useEffect(() => {
     if (view === "focus" && focusId && focusId !== q.s) props.onQuery({ ...q, s: focusId });
   }, [view, focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const d = afterDelete.current;
+    if (!d || props.sessions.some((x) => x.id === d.id)) return;
+    afterDelete.current = null;
+    if (view !== "focus" || !d.next) return;
+    if (focusId === d.id || q.s === d.id) focus(d.next);
+    const next = d.next;
+    requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector<HTMLElement>(`.pr-mini[data-sid="${next}"]`)?.focus()));
+  }, [props.sessions]); // eslint-disable-line react-hooks/exhaustive-deps
   // [ و ] تنتقل بين الجلسات في التركيز (برا حقول الكتابة والطرفية)
   useEffect(() => {
     if (view !== "focus" || !focusId) return;
@@ -275,13 +301,21 @@ export function ParallelRoom(props: {
         onChat={() => props.onChat(r.session.id)}
         onReview={() => props.onReview(r.session.id)}
         onStop={() => setStopFor(r.session)}
+        onUsage={() => setUsageFor(r.session)}
+        onDelete={() => requestDelete(r.session)}
       />
     );
   };
 
+  // مشروع واحد مختار (جاي من «تشغيل» في المشاريع): قائمة جانبية خاصة بجلساته وبدون رأس الغرفة
+  const projectKeyQ = q.project;
+  const scoped = !!projectKeyQ && view === "focus";
+  const scopedDir = projectKeyQ ? props.projects.find((p) => projectKey(p.dir) === projectKeyQ)?.dir ?? props.sessions.map(projectDir).find((d) => projectKey(d) === projectKeyQ) : undefined;
+  const projectInfo = scoped && scopedDir ? { name: folderName(scopedDir), onNew: () => (props.onNewIn ? props.onNewIn(scopedDir) : props.onNew()) } : undefined;
+
   return (
     <div className="page-fill pr-room" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
-      <RoomHeader all={all} q={q} onQuery={props.onQuery} onNew={props.onNew} />
+      {!projectInfo && <RoomHeader all={all} q={q} onQuery={props.onQuery} onNew={props.onNew} />}
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </div>
@@ -295,8 +329,8 @@ export function ParallelRoom(props: {
           </button>
         </div>
       ) : view === "focus" && focusId ? (
-        <div className={`pr-focus ${railOpen ? "" : "rail-closed"}`}>
-          <FocusRail rows={shown} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+        <div className={`pr-focus ${railOpen ? "" : "rail-closed"} ${projectInfo ? "scoped" : ""}`}>
+          <FocusRail send={props.send} onUsage={setUsageFor} onDelete={requestDelete} rows={shown} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} project={projectInfo} />
           <div className="pr-focus-main">{props.focusView}</div>
         </div>
       ) : view === "split" && shown.length ? (
@@ -319,6 +353,9 @@ export function ParallelRoom(props: {
         <div className="pr-grid" ref={gridRef} aria-label="الجلسات" role="region">
           {present.map((p) => card(p.item, p.leaving))}
         </div>
+      )}
+      {usageFor && props.sessions.some((x) => x.id === usageFor.id) && (
+        <SessionUsageDialog session={props.sessions.find((x) => x.id === usageFor.id) ?? usageFor} title={props.titleOf(usageFor)} feed={props.feeds[usageFor.id]} changedFiles={props.changes[usageFor.id] && !props.changes[usageFor.id].error ? props.changes[usageFor.id].files.length : undefined} onClose={() => setUsageFor(null)} />
       )}
       {stopFor && (
         <StopDialog
@@ -379,28 +416,75 @@ function EmptyRoom(props: { projects: ProjectEntry[]; tasks: Record<string, Task
 }
 
 /** شريط الجلسات المصغّر في التركيز (من جهة البداية، ينطوي): نقطة الحالة والعنوان وعدد ما ينتظرك */
-function FocusRail(props: { rows: Row[]; activeId: string; open: boolean; titleOf: (s: SessionInfo) => string; onToggle: () => void; onPick: (id: string) => void }) {
+function FocusRail(props: { send: (c: ClientCommand) => void; onUsage: (s: SessionInfo) => void; onDelete: (s: SessionInfo) => void; rows: Row[]; activeId: string; open: boolean; titleOf: (s: SessionInfo) => string; onToggle: () => void; onPick: (id: string) => void; project?: { name: string; onNew: () => void } }) {
+  const toggle = (
+    <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
+      {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
+    </button>
+  );
   return (
     <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="الجلسات">
-      <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
-        {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
-      </button>
+      {props.project ? (
+        <>
+          <div className="pr-rail-head">
+            {props.open && (
+              <h2 className="pr-rail-project" dir="auto" title={props.project.name}>
+                {props.project.name}
+              </h2>
+            )}
+            {toggle}
+          </div>
+          <button type="button" className={props.open ? "pr-rail-new" : "icon-btn small pr-rail-new-ico"} aria-label="جلسة جديدة" title="جلسة جديدة" onClick={props.project.onNew}>
+            <IconPlus size={15} />
+            {props.open && "جلسة جديدة"}
+          </button>
+        </>
+      ) : (
+        toggle
+      )}
       <ul className="pr-rail-list">
-        {props.rows.map((r) => {
-          const n = pendingItems(r.feed).length;
-          const title = props.titleOf(r.session);
-          return (
-            <li key={r.session.id}>
-              <button type="button" className="pr-mini" aria-current={r.session.id === props.activeId ? "true" : undefined} title={`${title} · ${CARD_STATUS_LABEL[r.status]}`} onClick={() => props.onPick(r.session.id)}>
-                <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
-                {props.open ? <span className="pr-mini-title">{title}</span> : <span className="sr-only">{title}</span>}
-                {n > 0 && <span className="badge tone-warning pr-mini-wait">{props.open ? `تنتظرك ${num(n)}` : num(n)}</span>}
-              </button>
-            </li>
-          );
-        })}
+        {props.rows.map((r) => (
+          <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />
+        ))}
       </ul>
     </nav>
+  );
+}
+
+function RailItem(props: { row: Row; active: boolean; open: boolean; title: string; send: (c: ClientCommand) => void; onPick: (id: string) => void; onUsage: () => void; onDelete: () => void }) {
+  const r = props.row;
+  const n = pendingItems(r.feed).length;
+  const title = props.title;
+  const menu = useItemMenu();
+  const [renaming, setRenaming] = useState(false);
+  return (
+    <li className={`pr-mini-row ${props.open ? "has-kebab" : ""}`} onContextMenu={menu.handlers.onContextMenu} onKeyDown={(e) => void menu.handlers.onKeyDown(e)}>
+      {renaming ? (
+        <InlineRename
+          value={title}
+          onSave={(t) => {
+            setRenaming(false);
+            props.send({ type: "rename-session", sessionId: r.session.id, title: t, from: title });
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      ) : (
+        <button type="button" className="pr-mini" data-sid={r.session.id} aria-current={props.active ? "true" : undefined} title={`${title} · ${CARD_STATUS_LABEL[r.status]}`} onClick={() => props.onPick(r.session.id)}>
+          <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
+          {props.open ? <span className="pr-mini-title">{title}</span> : <span className="sr-only">{title}</span>}
+          {n > 0 && <span className="badge tone-warning pr-mini-wait">{props.open ? `تنتظرك ${num(n)}` : num(n)}</span>}
+        </button>
+      )}
+      {props.open && !renaming && <KebabButton menu={menu} />}
+      <ItemMenu
+        menu={menu}
+        actions={[
+          { id: "rename", label: "إعادة تسمية", icon: <IconPencil size={15} />, onSelect: () => setRenaming(true) },
+          { id: "usage", label: "الاستهلاك", icon: <IconUsage size={15} />, onSelect: props.onUsage },
+          { id: "delete", label: "حذف", icon: <IconTrash size={15} />, danger: true, divider: true, onSelect: props.onDelete },
+        ]}
+      />
+    </li>
   );
 }
 

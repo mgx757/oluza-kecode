@@ -56,6 +56,8 @@ export interface SessionMeta {
   approvalMode?: ApprovalMode;
   /** الجلسة تشغّل مهمة */
   task?: { id: string; title: string };
+  /** عنوان اختاره المستخدم */
+  title?: string;
 }
 
 export const RESTORED_NOTICE =
@@ -229,6 +231,7 @@ export class SessionStore {
       status: last && last.type !== "turn-done" && last.type !== "error" && last.type !== "notice" ? "running" : "idle",
       ...(base.workspace ? { workspace: base.workspace } : {}),
       ...(base.approvalMode === "protected" ? { approvalMode: "protected" as const } : {}),
+      ...(typeof base.title === "string" && base.title ? { title: base.title } : {}),
       ...(base.task && typeof base.task.id === "string" && typeof base.task.title === "string" ? { task: { id: base.task.id, title: base.task.title } } : {}),
       restored: true,
     };
@@ -339,7 +342,7 @@ export class SessionWriter {
     // مؤقت ثم fsync ثم rename (مع إعادة المحاولة على ويندوز): لو طاح الخادم أو انقطعت الكهرباء يبقى ملف سليم، قديم أو جديد
     atomicWriteFileSync(this.metaFile, json);
     // الحقول اللي ما تتغير مع كل دور (المجلد والمحرّك والنسخة…): نسخة احتياطية تكفي لإعادة بناء الجلسة من سجلها
-    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.workspace, meta.approvalMode, meta.task]);
+    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.workspace, meta.approvalMode, meta.task, meta.title]);
     if (sig === this.staticSig) return;
     try {
       atomicWriteFileSync(`${this.metaFile}.bak`, json);

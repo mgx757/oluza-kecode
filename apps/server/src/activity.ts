@@ -41,6 +41,8 @@ export type ActivityEvent =
   /** حذف النسخة المُدارة: auto = الحذف التلقائي للنسخ غير المستخدمة؛ blocked = ما انحذفت والأسباب */
   | { type: "managed-cleanup"; project: string; repo: string; folder: string; by: "auto" | "user"; result: "deleted" | "blocked" | "failed"; reasons?: string[] }
   /** حفظ يدوي من محرر مساحة العمل: الجذر (مسار المشروع أو النسخة) والملف النسبي، والجلسة لو الجذر نسختها */
+  /** إعادة تسمية جلسة من الواجهة */
+  | { type: "session-renamed"; sessionId: string; from: string; to: string }
   | { type: "manual-edit"; root: string; file: string; sessionId?: string }
   /** قرار المراجعة مع الملاحظة وبصمة الـ diff اللي انراجع */
   | { type: "review-decision"; project: string; sessionId: string; taskId?: string; decision: "approved" | "changes-requested" | "rejected"; note: string; diffHash: string }

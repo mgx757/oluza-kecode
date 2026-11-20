@@ -19,7 +19,7 @@ export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: reado
   { id: "review", label: "المراجعة", types: ["review-decision", "review-invalidated", "review-checks"] },
   { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import", "managed-clone", "managed-fetch", "managed-move", "managed-cleanup"] },
   { id: "brain", label: "عقل المشروع", types: ["brain-changed"] },
-  { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit"] },
+  { id: "manual", label: "التعديلات اليدوية", types: ["manual-edit", "session-renamed"] },
   { id: "schedule", label: "الجدولة", types: ["schedule-run"] },
   { id: "command", label: "شريط الأوامر", types: ["command-asked", "command-executed", "command-cancelled"] },
 ];
@@ -79,7 +79,7 @@ export function matchActivity(rec: ActivityRecord, f: ActivityFilter): boolean {
 /** هل القرار آلي (النظام وافق نيابة عنك)؟ للتمييز البصري عن قرارات البشر */
 export const isAutoDecision = (rec: ActivityRecord) => rec.type === "auto-approved";
 /** هل القرار من إنسان (مراجعة، دمج، إلغاء، تعديل يدوي…) */
-export const isHumanDecision = (rec: ActivityRecord) => rec.type === "review-decision" || rec.type === "manual-edit" || (rec.type === "merge-aborted" && rec.by === "user");
+export const isHumanDecision = (rec: ActivityRecord) => rec.type === "review-decision" || rec.type === "manual-edit" || rec.type === "session-renamed" || (rec.type === "merge-aborted" && rec.by === "user");
 
 export type ActivityTone = "success" | "danger" | "warning" | "accent" | "neutral";
 
@@ -193,6 +193,8 @@ export function activitySummary(rec: ActivityRecord): string {
       return `استيراد ${str(rec.repo)}: ${rec.result === "cloned" ? "تم" : rec.result === "cancelled" ? "أُلغي" : "فشل"}`;
     case "brain-changed":
       return `عقل المشروع (${rec.scope === "global" ? "عام" : "المشروع"}): ${Array.isArray(rec.added) ? rec.added.length : 0} جديدة، ${Array.isArray(rec.changed) ? rec.changed.length : 0} معدّلة، ${Array.isArray(rec.removed) ? rec.removed.length : 0} محذوفة`;
+    case "session-renamed":
+      return `إعادة تسمية الجلسة: «${str(rec.from)}» ← «${str(rec.to)}»`;
     case "manual-edit":
       return `حفظ يدوي: ${base(rec.file)}`;
     case "schedule-run":
@@ -317,6 +319,10 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
       add("جديدة", rec.added);
       add("معدّلة", rec.changed);
       add("محذوفة", rec.removed);
+      break;
+    case "session-renamed":
+      add("من", rec.from);
+      add("إلى", rec.to);
       break;
     case "manual-edit":
       add("الجذر", rec.root, true);
