@@ -88,7 +88,7 @@ function ProjectCard(props: {
           </span>
         ) : p.github ? (
           <span className="badge tone-accent" title={`${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`}>
-            على الجهاز
+            محلي
           </span>
         ) : (
           <span className={`badge ${p.source === "github" ? "tone-accent" : "tone-neutral"}`}>{SOURCE_LABEL[p.source]}</span>
@@ -584,7 +584,7 @@ export function Projects(props: {
         </div>
       ) : tab === "local" && props.projects.length === 0 && !q ? (
         <div className="empty" role="status">
-          <h2>ما فيه مشاريع على الجهاز</h2>
+          <h2>ما فيه مشاريع محلية</h2>
           <p>ابدأ جلسة في أي مجلد وتنضاف تلقائياً، أو أضف مجلداً محلياً الحين.</p>
           <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
             <IconFolderPlus size={14} />

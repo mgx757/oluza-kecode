@@ -126,6 +126,10 @@ export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhC
   const defaultBranch = head.code === 0 ? head.stdout.toString("utf8").trim().replace(/^origin\//, "") : "";
   if (isDefaultBranch(branch, defaultBranch)) throw new WorkspaceError(`ما ندفع للفرع الافتراضي ${defaultBranch} مباشرة؛ التغييرات ترجع بـ PR من فرع الجلسة.`);
 
+  // صلاحيتك على المستودع: بدون صلاحية دفع ما ندفع للأصل أبداً؛ نرفع الفرع على fork في حسابك ونفتح PR منه
+  const access = await repoAccess(runGhCmd, cwd);
+  if (access && !access.canPush) return openViaFork({ access, branch, base, title: t, body, cwd }, runGhCmd);
+
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
   if (push.code !== 0) {
     if (isPermissionError(push.stderr)) throw new WorkspaceError(permissionMessage(`تعذّر دفع الفرع ${branch}`, push.stderr));
@@ -144,4 +148,68 @@ export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhC
     throw new WorkspaceError(`اندفع الفرع ${branch} لكن تعذّر إنشاء الـ pull request: ${clip(scrub(lastLines(pr.stderr ?? "")))}`);
   }
   return { ok: true, url, message: `اندفع الفرع ${branch} وانفتح pull request على ${base}.` };
+}
+
+// ---------------------------------------------------------------- fork وفتح PR (بدون صلاحية دفع)
+
+export interface RepoAccess {
+  /** owner/repo للأصل (origin) */
+  full: string;
+  permission: string;
+  canPush: boolean;
+}
+
+/** صلاحيتك على origin عبر gh (null = ما قدرنا نعرف، فنكمل بالمسار العادي) */
+export async function repoAccess(run: GhRunner, cwd: string): Promise<RepoAccess | null> {
+  const r = await run(["repo", "view", "--json", "nameWithOwner,viewerPermission"], cwd);
+  if (r.kind !== "done" || r.code !== 0) return null;
+  try {
+    const j = JSON.parse(r.stdout ?? "") as { nameWithOwner?: unknown; viewerPermission?: unknown };
+    if (typeof j.nameWithOwner !== "string" || typeof j.viewerPermission !== "string") return null;
+    const permission = j.viewerPermission.toUpperCase();
+    return { full: j.nameWithOwner, permission, canPush: permission === "ADMIN" || permission === "MAINTAIN" || permission === "WRITE" };
+  } catch {
+    return null;
+  }
+}
+
+const FORK_REMOTE = "kecode-fork";
+const SAFE_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
+
+/**
+ * «fork وفتح PR»: gh repo fork (بدون نسخ) في حسابك، دفع فرع الجلسة للـ fork فقط (remote اسمه kecode-fork)،
+ * ثم gh pr create على الأصل بـ --head <حسابك>:<الفرع>. ما يلمس origin ولا يدفع له.
+ */
+export async function openViaFork(o: { access: RepoAccess; branch: string; base: string; title: string; body: string; cwd: string }, run: GhRunner): Promise<{ ok: boolean; message: string; url?: string }> {
+  const { access, branch, base, cwd } = o;
+  if (!SAFE_SLUG.test(access.full)) throw new WorkspaceError("اسم المستودع الأصلي غير صالح.");
+  const name = access.full.split("/")[1]!;
+  const fork = await run(["repo", "fork", access.full, "--clone=false", "--remote=false"], cwd);
+  if (fork.kind !== "done") throw new WorkspaceError(`تعذّر إنشاء fork: ${fork.message ?? fork.kind}`);
+  const forkOut = `${fork.stdout ?? ""}\n${fork.stderr ?? ""}`;
+  if (fork.code !== 0 && !/already exists/i.test(forkOut)) throw new WorkspaceError(`تعذّر إنشاء fork في حسابك: ${clip(scrub(lastLines(fork.stderr ?? "")))}`);
+  const me = await run(["api", "user", "--jq", ".login"], cwd);
+  const login = (me.stdout ?? "").trim();
+  if (me.kind !== "done" || me.code !== 0 || !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(login)) throw new WorkspaceError("تعذّر معرفة اسم حسابك في GitHub.");
+  const forkFull = `${login}/${name}`;
+  // نتأكد أن المستودع fork من الأصل فعلاً قبل أي دفع
+  const parent = await run(["api", `repos/${forkFull}`, "--jq", ".parent.full_name"], cwd);
+  if (parent.kind !== "done" || parent.code !== 0 || (parent.stdout ?? "").trim().toLowerCase() !== access.full.toLowerCase()) throw new WorkspaceError(`المستودع ${forkFull} في حسابك مو fork من ${access.full}؛ ما ندفع عليه.`);
+
+  const url = `https://github.com/${forkFull}.git`;
+  const has = await git(["remote", "get-url", FORK_REMOTE], { cwd, allowFail: true, timeoutMs: 10_000 });
+  await git(has.code === 0 ? ["remote", "set-url", FORK_REMOTE, url] : ["remote", "add", FORK_REMOTE, url], { cwd, timeoutMs: 10_000 });
+  const push = await git(["push", "-u", FORK_REMOTE, `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
+  if (push.code !== 0) throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى fork حسابك: ${clip(scrub(lastLines(push.stderr)))}`);
+
+  const pr = await run(["pr", "create", "--repo", access.full, "--head", `${login}:${branch}`, "--base", base, `--title=${o.title}`, `--body=${o.body}`], cwd);
+  if (pr.kind === "timeout") throw new WorkspaceError(`انتهت مهلة gh. الفرع ${branch} اندفع على الـ fork، تقدر تفتح الـ PR بنفسك.`);
+  if (pr.kind !== "done") throw new WorkspaceError(`تعذّر تشغيل gh: ${pr.message ?? "خطأ غير معروف"}`);
+  const out = `${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;
+  const prUrl = findUrl(pr.stdout ?? "") ?? findUrl(out);
+  if (pr.code !== 0) {
+    if (/already exists/i.test(out) && prUrl) return { ok: true, url: prUrl, message: `الفرع ${branch} اندفع على الـ fork، وفيه pull request مفتوح له من قبل.` };
+    throw new WorkspaceError(`اندفع الفرع ${branch} على الـ fork لكن تعذّر إنشاء الـ pull request: ${clip(scrub(lastLines(pr.stderr ?? "")))}`);
+  }
+  return { ok: true, url: prUrl, message: `رُفع الفرع ${branch} على fork حسابك (${forkFull}) وانفتح pull request على ${access.full}.` };
 }

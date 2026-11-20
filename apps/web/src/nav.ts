@@ -50,7 +50,7 @@ export const WORKSPACE_TABS: { id: WorkspaceTab; label: string }[] = [
 export type ProjectsTab = "all" | "local" | "github" | "hidden";
 export const PROJECTS_TABS: { id: ProjectsTab; label: string }[] = [
   { id: "all", label: "الكل" },
-  { id: "local", label: "على الجهاز" },
+  { id: "local", label: "محلي" },
   { id: "github", label: "GitHub" },
   { id: "hidden", label: "مخفية" },
 ];

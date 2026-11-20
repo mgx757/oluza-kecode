@@ -173,6 +173,8 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
   const gh = plan?.github;
   /** نسخة مُدارة: «رفع الفرع وفتح PR» هو الإجراء الافتراضي والدمج المحلي مخفي */
   const managedPlan = plan?.managed === true;
+  /** ما عندك صلاحية دفع: «fork وفتح PR» (الفرع يرتفع على fork في حسابك) */
+  const forkPr = gh?.canPush === false;
   const prBlock = offline ?? lock ?? blockReasons[0] ?? (!gh ? null : gh.gh === "missing" ? "ثبّت GitHub CLI (gh) أولاً" : gh.gh === "logged-out" ? "gh ما هو مسجّل دخول: gh auth login" : !prGate.ok ? prGate.reasons[0] : !chosen ? "اختر الفرع الهدف" : null);
   return (
     <section className="rv-card rv-merge" aria-label="الدمج">
@@ -263,9 +265,9 @@ export function MergePanel(props: { session: SessionInfo; review?: ReviewState; 
           </button>
         )}
         {gh && (
-          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`} onClick={() => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash })}>
+          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? (forkPr ? `ما عندك صلاحية دفع على ${gh.slug}: ينشئ fork في حسابك، يرفع الفرع عليه، ويفتح PR على ${chosen} في الأصل` : `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`)} onClick={() => chosen && rv?.diffHash && act("pr", { type: "review-pr", sessionId: s.id, base: chosen, diffHash: rv.diffHash })}>
             <IconPullRequest size={14} />
-            رفع الفرع وفتح PR
+            {forkPr ? "fork وفتح PR" : "رفع الفرع وفتح PR"}
           </button>
         )}
       </div>

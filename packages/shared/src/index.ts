@@ -1762,7 +1762,7 @@ export interface MergePlan {
   /** سبب إن الهدف ما يصلح الحين (بالعربي) */
   targetProblem?: string;
   /** المستودع على GitHub: owner/repo وحالة gh */
-  github?: { slug: string; gh: "missing" | "logged-out" | "ready" };
+  github?: { slug: string; gh: "missing" | "logged-out" | "ready"; /** false = ما عندك صلاحية دفع: «fork وفتح PR» */ canPush?: boolean };
   /** المشروع نسخة مُدارة من GitHub: الدمج المحلي مخفي، و«رفع الفرع وفتح PR» هو الإجراء */
   managed?: boolean;
 }

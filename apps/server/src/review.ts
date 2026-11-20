@@ -12,6 +12,7 @@ import {
   mergeGate,
   prText,
   reviewStatus,
+  canPushPermission,
   type CheckCommand,
   type CheckRun,
   type MergeDone,
@@ -246,6 +247,8 @@ export interface ReviewDeps {
   titleOf?(s: Session): string | undefined;
   /** كشف gh وتسجيل الدخول (github.ts)؛ للاختبارات */
   ghStatus?(): Promise<GhStatus>;
+  /** صلاحية الدفع على owner/repo (للاختبارات؛ الافتراضي من gh api) */
+  repoCanPush?(slug: string): Promise<boolean | undefined>;
   /** تشغيل gh لفتح الـ PR؛ للاختبارات */
   ghRunner?: GhRunner;
 }
@@ -415,7 +418,19 @@ export class ReviewService {
       const probe = this.deps.ghStatus ?? (async () => (await import("./github.js")).ghStatus());
       this.ghCache = { at: Date.now(), status: await probe().catch(() => ({ state: "missing" as const })) };
     }
-    return { slug, gh: this.ghCache.status.state };
+    if (this.ghCache.status.state !== "ready") return { slug, gh: this.ghCache.status.state };
+    const canPush = await this.pushCache(slug);
+    return { slug, gh: "ready", ...(canPush !== undefined ? { canPush } : {}) };
+  }
+
+  private pushCacheMap = new Map<string, { at: number; canPush: boolean | undefined }>();
+  /** صلاحية الدفع على owner/repo (مخزّنة 5 دقائق؛ undefined = ما نعرف) */
+  private async pushCache(slug: string): Promise<boolean | undefined> {
+    const hit = this.pushCacheMap.get(slug);
+    if (hit && Date.now() - hit.at < GH_CACHE_MS) return hit.canPush;
+    const canPush = await (this.deps.repoCanPush ?? (async (s: string) => canPushPermission(await (await import("./githubLink.js")).repoPermission(s))))(slug).catch(() => undefined);
+    this.pushCacheMap.set(slug, { at: Date.now(), canPush });
+    return canPush;
   }
 
   /** لوحة الدمج: خطة الهدف */
