@@ -3,7 +3,7 @@ import type { ClientCommand, Engine, SessionInfo } from "@kecode/shared";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, cardStatus, pendingItems, type CardStatus } from "./parallelModel";
 import { DATE_GROUP_LABEL, LIST_DEFAULT, clampListWidth, groupByDate, matches } from "./chatsModel";
 import { EngineLogo } from "./engineLogos";
-import { IconChatPlus, IconFolder, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
+import { IconChatPlus, IconChevron, IconChevronStart, IconFolder, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { engineName, lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
@@ -40,6 +40,9 @@ export function ChatsPage(props: {
   const [open, setOpen] = useState(() => lsGet(OPEN_KEY) !== "0");
   const [width, setWidth] = useState(() => clampListWidth(Number(lsGet(WIDTH_KEY)) || LIST_DEFAULT));
   const [q, setQ] = useState("");
+  const [projOpen, setProjOpen] = useState(false);
+  /** مشروع مختار: تُعرض محادثاته فقط */
+  const [projSel, setProjSel] = useState<string | null>(null);
   const [usageFor, setUsageFor] = useState<SessionInfo | null>(null);
   const listRef = useRef<HTMLElement>(null);
 
@@ -77,7 +80,22 @@ export function ChatsPage(props: {
       }),
     [props.sessions, props.feeds, props.lost, props.titleOf, props.chatsKey],
   );
-  const shown = rows.filter((r) => matches(q, r.title, r.project, engineName(r.session.engine)));
+  const projectList = useMemo(() => {
+    const m = new Map<string, { key: string; name: string; n: number }>();
+    for (const r of rows) {
+      if (!r.project) continue;
+      const key = projectKey(projectDir(r.session));
+      const e = m.get(key) ?? { key, name: r.project, n: 0 };
+      e.n++;
+      m.set(key, e);
+    }
+    return [...m.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [rows]);
+  // المشروع المختار انحذفت محادثاته كلها: نرجع لكل المحادثات
+  useEffect(() => {
+    if (projSel && !projectList.some((p) => p.key === projSel)) setProjSel(null);
+  }, [projSel, projectList]);
+  const shown = rows.filter((r) => (!projSel || projectKey(projectDir(r.session)) === projSel) && matches(q, r.title, r.project, engineName(r.session.engine)));
   const groups = groupByDate(shown, (r) => r.session.lastActivity);
 
   /** سحب الحافة: العرض من بداية القائمة لمكان المؤشر (يمين في RTL) */
@@ -142,6 +160,35 @@ export function ChatsPage(props: {
           </button>
         )}
         <div className="ch-groups">
+          {open && projectList.length > 0 && (
+            <div className="ch-projects">
+              {projSel ? (
+                <button type="button" className="ch-back" onClick={() => setProjSel(null)}>
+                  <IconChevronStart size={13} />
+                  كل المحادثات
+                </button>
+              ) : null}
+              <button type="button" className="ch-projects-head" aria-expanded={projOpen} aria-controls="ch-projects-list" onClick={() => setProjOpen((v) => !v)}>
+                <IconFolder size={15} />
+                <span className="ch-title">{projSel ? (projectList.find((p) => p.key === projSel)?.name ?? "المشاريع") : "المشاريع"}</span>
+                <span className="ch-projects-chev" aria-hidden="true"><IconChevron size={13} /></span>
+              </button>
+              {projOpen && (
+                <ul id="ch-projects-list" className="ch-projects-list">
+                  {projectList.map((p) => (
+                    <li key={p.key}>
+                      <button type="button" className="ch-proj" aria-current={p.key === projSel ? "true" : undefined} onClick={() => setProjSel(p.key === projSel ? null : p.key)}>
+                        <bdi dir="ltr" className="mono">
+                          {p.name}
+                        </bdi>
+                        <span className="ch-proj-n">{num(p.n)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {groups.map((g) => (
             <section key={g.group} className="ch-group" aria-label={DATE_GROUP_LABEL[g.group]}>
               {open && <h3 className="ch-group-title">{DATE_GROUP_LABEL[g.group]}</h3>}
