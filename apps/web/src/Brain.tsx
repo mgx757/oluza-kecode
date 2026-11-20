@@ -3,6 +3,7 @@ import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainAppl
 import { IconChevron } from "./icons";
 import { SOURCE_LABEL, addDoc, addFilled, docBytes, kb, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, duplicateDoc, editDoc, moveDocTo, pickSelected, renameDoc } from "./brainModel";
 import { BrainDocs, type MoveTarget } from "./BrainDocs";
+import { InjectionBar } from "./BrainInjection";
 import { Markdown } from "./markdown";
 import { lsGet, lsSet } from "./sessionUi";
 
@@ -34,6 +35,7 @@ export function BrainWorkspace(props: {
   imports: BrainImport[];
   moveTargets: MoveTarget[];
   onMove: (doc: BrainDoc, target: MoveTarget) => void;
+  onDirty?: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(props.saved);
   const [sel, setSel] = useState<string | null>(props.saved[0]?.id ?? null);
@@ -61,6 +63,8 @@ export function BrainWorkspace(props: {
   }, [savedKey, props.saved]);
 
   const dirty = brainDirty(props.saved, draft);
+  const onDirty = props.onDirty;
+  useEffect(() => onDirty?.(dirty), [dirty, onDirty]);
   const problem = brainProblem(draft);
   const usage = brainUsage(draft);
   const current = draft.find((d) => d.id === sel) ?? null;
@@ -261,6 +265,9 @@ export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | 
     return c;
   }, [props.brain, curDir]);
 
+  const [dirty, setDirty] = useState(false);
+  /** الميزانية للمشروع الحالي فقط (ما نعرض ميزانية مشروع سابق) */
+  const budgetFresh = !!(props.brain?.path && curDir && projectKey(props.brain.path) === projectKey(curDir));
   /** «لم تُحقن»: المسقَط من الميزانية لهذا المصدر */
   const droppedIds = (scope: BrainScope) => new Set((props.brain?.budget?.dropped ?? []).filter((d) => d.source === scope).map((d) => d.id));
   /** «نقل إلى»: العامة (من مشروع) ومشاريع ثانية */
@@ -295,10 +302,12 @@ export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | 
                 ...(curDir ? { path: curDir } : {}),
               })
             }
+            onDirty={setDirty}
             onSave={(docs) => send(view.kind === "global" ? { type: "brain-save", scope: "global", ...(curDir ? { path: curDir } : {}), docs } : { type: "brain-save", scope: "project", path: view.dir, docs })}
           />
         )}
       </section>
+      <InjectionBar budget={budgetFresh ? props.brain!.budget : undefined} injection={budgetFresh ? props.brain!.injection : undefined} project={current ? folderName(current.dir) : undefined} dirty={dirty} />
     </div>
   );
 }
