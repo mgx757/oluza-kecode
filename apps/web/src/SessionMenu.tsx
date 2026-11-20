@@ -60,14 +60,14 @@ export function useItemMenu() {
 
 export type ItemMenuState = ReturnType<typeof useItemMenu>;
 
-export function KebabButton(props: { menu: ItemMenuState }) {
+export function KebabButton(props: { menu: ItemMenuState; label?: string }) {
   const { menu } = props;
   return (
     <button
       ref={menu.kebab}
       type="button"
       className="sm-kebab"
-      aria-label="خيارات الجلسة"
+      aria-label={props.label ?? "خيارات الجلسة"}
       aria-haspopup="menu"
       aria-expanded={menu.open}
       onClick={(e) => {
@@ -81,7 +81,7 @@ export function KebabButton(props: { menu: ItemMenuState }) {
   );
 }
 
-export function ItemMenu(props: { menu: ItemMenuState; actions: MenuAction[] }) {
+export function ItemMenu(props: { menu: ItemMenuState; actions: MenuAction[]; label?: string }) {
   const { menu } = props;
   const { at } = menu;
   const ref = useRef<HTMLDivElement>(null);
@@ -126,7 +126,7 @@ export function ItemMenu(props: { menu: ItemMenuState; actions: MenuAction[] }) 
     } else if (e.key === "Tab") menu.close(true);
   };
   return createPortal(
-    <div ref={ref} className="sm-pop glass-strong" role="menu" aria-label="خيارات الجلسة" style={{ left: pos?.x ?? at.x, top: pos?.y ?? at.y, visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
+    <div ref={ref} className="sm-pop glass-strong" role="menu" aria-label={props.label ?? "خيارات الجلسة"} style={{ left: pos?.x ?? at.x, top: pos?.y ?? at.y, visibility: pos ? "visible" : "hidden" }} onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
       {props.actions.map((a) => (
         <div key={a.id} role="none">
           {a.divider && <hr className="sm-sep" />}
@@ -150,7 +150,7 @@ export function ItemMenu(props: { menu: ItemMenuState; actions: MenuAction[] }) 
 }
 
 /** تحرير العنوان في مكانه: Enter يحفظ، Esc أو فقدان التركيز بدون تغيير يلغي، والعنوان 1–80 حرفاً */
-export function InlineRename(props: { value: string; onSave: (title: string) => void; onCancel: () => void }) {
+export function InlineRename(props: { value: string; onSave: (title: string) => void; onCancel: () => void; label?: string; max?: number }) {
   const [v, setV] = useState(props.value);
   const [bad, setBad] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -160,7 +160,8 @@ export function InlineRename(props: { value: string; onSave: (title: string) => 
     ref.current?.select();
   }, []);
   const t = v.replace(/[\r\n]+/g, " ").trim();
-  const valid = [...t].length >= 1 && [...t].length <= SESSION_TITLE_MAX;
+  const max = props.max ?? SESSION_TITLE_MAX;
+  const valid = [...t].length >= 1 && [...t].length <= max;
   const finish = (commit: boolean) => {
     if (done.current) return;
     done.current = true;
@@ -172,9 +173,9 @@ export function InlineRename(props: { value: string; onSave: (title: string) => 
       ref={ref}
       className="sm-rename"
       value={v}
-      maxLength={SESSION_TITLE_MAX}
+      maxLength={max}
       dir="auto"
-      aria-label="اسم الجلسة"
+      aria-label={props.label ?? "اسم الجلسة"}
       aria-invalid={bad || undefined}
       onChange={(e) => {
         setV(e.target.value);

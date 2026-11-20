@@ -1,0 +1,48 @@
+/* «المهام»: شريط القوائم (260px، ينطوي) · قائمة المهام · لوحة التفاصيل (420px، تنفتح بالاختيار وتتغيّر بالسحب)، شفافة فوق خلفية التطبيق بلا صناديق */
+.vx-main:has(.tk-page) { overflow: hidden; }
+.tk-page { --tk-drawer-w: 420px; flex: 1; min-height: 0; display: grid; grid-template-columns: 260px minmax(0, 1fr); }
+.tk-page.rail-closed { grid-template-columns: 52px minmax(0, 1fr); }
+.tk-page.with-drawer { grid-template-columns: 260px minmax(0, 1fr) var(--tk-drawer-w); }
+.tk-page.rail-closed.with-drawer { grid-template-columns: 52px minmax(0, 1fr) var(--tk-drawer-w); }
+.tk-center { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ── الشريط ── */
+.tk-rail { min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-3); overflow-y: auto; direction: rtl; }
+:root[dir="ltr"] .tk-rail > * { direction: ltr; }
+.tk-rail-head { display: flex; align-items: center; gap: var(--space-1); min-height: 36px; }
+.tk-rail.closed .tk-rail-head { justify-content: center; }
+.tk-project { flex: 1; min-width: 0; display: flex; }
+.tk-project select { width: 100%; height: 34px; padding-inline: 10px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-1); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.tk-project select:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tk-rail-sec { display: flex; flex-direction: column; gap: 2px; }
+.tk-rail-title { margin: 0 0 2px; padding-inline: var(--space-2); font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.tk-rail-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.tk-rail-row { position: relative; }
+.tk-rail-row .tk-rail-item { padding-inline-end: 32px; }
+.tk-rail-row .sm-kebab { position: absolute; inset-inline-end: 2px; inset-block-start: 50%; transform: translateY(-50%); }
+.tk-rail-row:hover .sm-kebab, .tk-rail-row:focus-within .sm-kebab { opacity: 1; }
+.tk-rail-row:hover .tk-count, .tk-rail-row:focus-within .tk-count { visibility: hidden; }
+.tk-rail-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 34px; padding: 6px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; }
+.tk-rail-item:hover:not(:disabled) { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.tk-rail-item[aria-current="true"] { background: var(--accent-muted); font-weight: 600; }
+.tk-rail-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tk-rail-item:disabled { opacity: .55; cursor: default; }
+.tk-rail-add { color: var(--text-3); }
+.tk-rail-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-count { flex: none; min-width: 20px; padding: 0 6px; border-radius: 999px; color: var(--text-3); font-size: 11.5px; line-height: 18px; text-align: center; }
+.tk-count.hot { background: var(--warning-bg, color-mix(in srgb, var(--warning) 16%, transparent)); color: var(--warning); font-weight: 600; }
+.tk-smart-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); }
+.tk-smart-dot.tone-warning { background: var(--warning); }
+.tk-smart-dot.tone-accent { background: var(--accent); }
+.tk-smart-dot.tone-danger { background: var(--danger); }
+.tk-smart-dot.pulse { animation: pr-pulse 1.6s ease-in-out infinite; }
+.tk-rail.closed .tk-rail-item { justify-content: center; flex-wrap: wrap; padding-inline: 0; }
+.tk-rail .sm-rename { height: 34px; }
+
+/* ── لوحة التفاصيل ── */
+.tk-drawer { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-inline-start: 1px solid var(--border); overflow-y: auto; }
+.tk-resize { position: sticky; inset-block-start: 0; float: inline-start; width: 6px; height: 100%; margin-inline-start: -3px; margin-block-end: -100%; cursor: col-resize; z-index: 3; }
+.tk-resize:hover, .tk-resize:focus-visible { background: color-mix(in srgb, var(--accent) 40%, transparent); outline: none; }
+
+@media (max-width: 1099px) { .tk-page.with-drawer, .tk-page.rail-closed.with-drawer { grid-template-columns: 52px minmax(0, 1fr) min(var(--tk-drawer-w), 60vw); } .tk-page.with-drawer .tk-rail :is(.tk-project, .tk-rail-title, .tk-rail-name, .tk-rail-lists) { display: none; } .tk-page.with-drawer .tk-rail-item { justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .tk-smart-dot.pulse { animation: none; } }

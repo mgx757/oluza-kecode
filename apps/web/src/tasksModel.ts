@@ -127,3 +127,95 @@ export function runPreview(tasks: Task[], ids: string[], s: { concurrency: numbe
   const free = s.concurrency - (s.active ?? tasks.filter((t) => t.status === "running").length) - (s.queued ?? tasks.filter((t) => t.status === "queued").length);
   return planTaskRun(tasks, ids, free);
 }
+
+/* ===== تصميم صفحة المهام: عروض ذكية، مجموعات الحالة، وقائمة معايير القبول ===== */
+
+/** «تنتظرني»: بانتظار المراجعة، أو جلستها تنتظر موافقة أو إجابة */
+export function waitsForMe(t: Pick<Task, "status" | "sessionId">, sessionStatus?: string): boolean {
+  return t.status === "review" || (t.status === "running" && (sessionStatus === "awaiting-approval" || sessionStatus === "awaiting-answer"));
+}
+
+export type SmartView = "mine" | "running" | "failed";
+export const SMART_VIEWS: SmartView[] = ["mine", "running", "failed"];
+export const SMART_VIEW_LABEL: Record<SmartView, string> = { mine: "تنتظرني", running: "قيد التنفيذ", failed: "فشلت" };
+
+/** مهمة في عرض ذكي (عبر كل المشاريع) */
+export function inSmartView(v: SmartView, t: Pick<Task, "status" | "sessionId">, sessionStatus?: string): boolean {
+  if (v === "mine") return waitsForMe(t, sessionStatus);
+  if (v === "running") return t.status === "running" && !waitsForMe(t, sessionStatus);
+  return t.status === "failed";
+}
+
+/** مجموعات القائمة بالترتيب: تنتظرني، قيد التنفيذ، في الطابور، بانتظار مهمة أخرى، جديدة، فشلت، توقفت، مكتملة */
+export type TaskGroup = "mine" | "running" | "queued" | "blocked" | "new" | "failed" | "stopped" | "done";
+export const TASK_GROUPS: TaskGroup[] = ["mine", "running", "queued", "blocked", "new", "failed", "stopped", "done"];
+export const TASK_GROUP_LABEL: Record<TaskGroup, string> = {
+  mine: "تنتظرني",
+  running: TASK_STATUS_LABEL.running,
+  queued: TASK_STATUS_LABEL.queued,
+  blocked: TASK_STATUS_LABEL.blocked,
+  new: TASK_STATUS_LABEL.new,
+  failed: TASK_STATUS_LABEL.failed,
+  stopped: TASK_STATUS_LABEL.stopped,
+  done: TASK_STATUS_LABEL.done,
+};
+
+export function taskGroup(t: Pick<Task, "status" | "sessionId">, sessionStatus?: string): TaskGroup {
+  if (waitsForMe(t, sessionStatus) || t.status === "review") return "mine";
+  return t.status;
+}
+
+/** يوزّع العناصر على المجموعات بالترتيب (الفاضية ما ترجع) */
+export function groupTasks<T>(items: T[], groupOf: (x: T) => TaskGroup): { group: TaskGroup; items: T[] }[] {
+  const m = new Map<TaskGroup, T[]>();
+  for (const x of items) {
+    const g = groupOf(x);
+    (m.get(g) ?? m.set(g, []).get(g)!).push(x);
+  }
+  return TASK_GROUPS.filter((g) => m.has(g)).map((group) => ({ group, items: m.get(group)! }));
+}
+
+/** بند في معايير القبول */
+export interface CheckItem {
+  text: string;
+  done: boolean;
+}
+
+/** معايير القبول (نص) → بنود: كل سطر غير فاضي بند، و«- [x]» = منجز */
+export function parseChecklist(text: string | undefined): CheckItem[] {
+  return (text ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const m = /^(?:[-*+]|\d+[.)])?\s*(?:\[([ xX])\]\s*)?(.*)$/.exec(l)!;
+      return { text: m[2].trim(), done: !!m[1] && m[1] !== " " };
+    })
+    .filter((i) => i.text);
+}
+
+/** البنود → نص markdown بقائمة مهام */
+export const formatChecklist = (items: CheckItem[]) =>
+  items
+    .filter((i) => i.text.trim())
+    .map((i) => `- [${i.done ? "x" : " "}] ${i.text.trim()}`)
+    .join("\n");
+
+/** نتيجة آخر تشغيل كعلامة: ✓ (اعتُمدت أو للمراجعة)، ✗ (فشلت أو توقفت)، • (شغّالة) */
+export function runMark(r: TaskRun | undefined): "ok" | "bad" | "run" | null {
+  if (!r) return null;
+  if (!r.result) return "run";
+  return r.result === "done" || r.result === "review" ? "ok" : "bad";
+}
+
+/** الإجراء الأساسي حسب الحالة */
+export type PrimaryAction = "run" | "retry" | "resume" | "review" | "open" | null;
+export function primaryAction(t: Pick<Task, "status" | "sessionId">): PrimaryAction {
+  if (t.status === "new") return "run";
+  if (t.status === "failed") return "retry";
+  if (t.status === "stopped") return "resume";
+  if (t.status === "review") return t.sessionId ? "review" : null;
+  if (t.status === "running") return t.sessionId ? "open" : null;
+  return null;
+}
+export const PRIMARY_LABEL: Record<Exclude<PrimaryAction, null>, string> = { run: "تشغيل", retry: "إعادة المحاولة", resume: "استئناف", review: "مراجعة", open: "عرض التشغيل" };

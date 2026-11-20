@@ -25,6 +25,9 @@ import { hashFor } from "./nav";
 import { PageHead } from "./PageParts";
 import { SCHEDULE_TIME_ZONES, initialScheduleForm, lastRunText, lastRunTone, nextRunText, scheduleProblem, type ScheduleForm } from "./scheduleModel";
 import { groupProjects, projectKey } from "./sidebarModel";
+import { lsGet, lsSet } from "./sessionUi";
+import { TasksRail, type TasksSel } from "./TasksRail";
+import "./tasks.css";
 import {
   EMPTY_FILTER,
   RUN_RESULT_LABEL,
@@ -32,7 +35,11 @@ import {
   dependencyOptions,
   engineLabel,
   filterTasks,
+  inSmartView,
   lastRun,
+  matchesTask,
+  SMART_VIEWS,
+  type SmartView,
   runPreview,
   runTone,
   runnable,
@@ -530,7 +537,21 @@ function TaskDetails(props: { task: Task; tasks: Task[]; lists: TaskList[]; path
   );
 }
 
-/** صفحة المهام: جدول مهام المشروع مع فلترة، ولوحة تفاصيل، وتشغيل بمعاينة */
+/** صف في القائمة: المهمة ومشروعها (العروض الذكية تجمع من كل المشاريع) */
+interface TaskRow {
+  task: Task;
+  path: string;
+  key: string;
+  project: string;
+}
+
+const RAIL_KEY = "kecode.tasks.rail";
+const DRAWER_KEY = "kecode.tasks.drawerW";
+const DRAWER_MIN = 340;
+const DRAWER_MAX = 720;
+const clampDrawer = (w: number) => Math.round(Math.min(DRAWER_MAX, Math.max(DRAWER_MIN, w)));
+
+/** صفحة المهام: شريط القوائم والعروض الذكية · قائمة المهام · لوحة التفاصيل (تنفتح بالاختيار) */
 export function TasksPage(props: { initialDir?: string | null; initialStatus?: StatusFilter; openNew?: boolean; registered?: { dir: string; name: string }[]; sessions: SessionInfo[]; tasks: Record<string, TasksState>; schedules?: Record<string, ScheduleState>; plans?: Record<string, PlanEvent>; connected: boolean; send: Send; chatsDir?: string; onOpenSession: (id: string) => void }) {
   const chatsKey = props.chatsDir ? projectKey(props.chatsDir) : null;
   const projects = useMemo(() => {
@@ -545,12 +566,14 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
   const curDir = current?.dir;
   const { send, connected } = props;
   const [filter, setFilter] = useState<TaskFilter>({ ...EMPTY_FILTER, status: props.initialStatus ?? "all" });
-  const [dialog, setDialog] = useState<{ task: Task | null; listId: string } | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [sel, setSel] = useState<TasksSel>(() => (props.initialStatus === "failed" ? { kind: "smart", id: "failed" } : props.initialStatus === "running" ? { kind: "smart", id: "running" } : props.initialStatus === "review" ? { kind: "smart", id: "mine" } : { kind: "list", id: "all" }));
+  const [dialog, setDialog] = useState<{ task: Task | null; listId: string; path: string } | null>(null);
+  const [selected, setSelected] = useState<{ key: string; id: string } | null>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
   const [schedule, setSchedule] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [railOpen, setRailOpen] = useState(() => lsGet(RAIL_KEY) !== "0");
+  const [drawerW, setDrawerW] = useState(() => clampDrawer(Number(lsGet(DRAWER_KEY)) || 420));
 
   useEffect(() => {
     if (connected && curDir) {
@@ -558,12 +581,16 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       send({ type: "schedule-get", path: curDir });
     }
   }, [curDir, connected, send]);
+  // العروض الذكية تجمع من كل المشاريع: نجيب مهام اللي ما وصلت
+  useEffect(() => {
+    if (!connected) return;
+    for (const p of projects) if (!props.tasks[p.key]) send({ type: "tasks-get", path: p.dir });
+  }, [connected, projects.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // «+ مهمة جديدة» من النظرة العامة: تفتح النافذة أول ما تجهز لوحة المشروع (مرة وحدة)
   const wantNew = useRef(!!props.openNew);
-  // مشروع ثاني: فلتر القائمة والاختيار ما ينطبقون
+  // مشروع ثاني: القائمة المختارة ما تنطبق
   useEffect(() => {
-    setFilter((f) => ({ ...f, list: "all" }));
-    setSelected(null);
+    setSel((s) => (s.kind === "list" ? { kind: "list", id: "all" } : s));
   }, [curDir]);
 
   const state = curDir ? props.tasks[projectKey(curDir)] : undefined;
@@ -571,17 +598,42 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
   const sched = scheduleState?.schedule ?? null;
   const tasks = useMemo(() => state?.tasks ?? [], [state]);
   const alive = useMemo(() => new Set(props.sessions.map((s) => s.id)), [props.sessions]);
-  const counts = useMemo(() => statusCounts(tasks), [tasks]);
-  const listOf = useMemo(() => new Map((state?.lists ?? []).map((l) => [l.id, l.name])), [state]);
+  const sessionStatus = useMemo(() => new Map(props.sessions.map((s) => [s.id, s.status as string])), [props.sessions]);
+  const stOf = (t: Task) => (t.sessionId ? sessionStatus.get(t.sessionId) : undefined);
+  const listCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of tasks) m.set(t.listId, (m.get(t.listId) ?? 0) + 1);
+    return m;
+  }, [tasks]);
+  // كل المهام المحمّلة من كل المشاريع (للعروض الذكية)
+  const allRows = useMemo(() => projects.flatMap((p) => (props.tasks[p.key]?.tasks ?? []).map((t): TaskRow => ({ task: t, path: p.dir, key: p.key, project: p.name }))), [projects, props.tasks]);
+  const smartCounts = useMemo(() => Object.fromEntries(SMART_VIEWS.map((v) => [v, allRows.filter((r) => inSmartView(v, r.task, r.task.sessionId ? sessionStatus.get(r.task.sessionId) : undefined)).length])) as Record<SmartView, number>, [allRows, sessionStatus]);
   // القائمة المختارة انحذفت: الكل
-  const view = useMemo(() => (filter.list === "all" || listOf.has(filter.list) ? filter : { ...filter, list: "all" }), [filter, listOf]);
-  const shown = useMemo(() => filterTasks(tasks, view), [tasks, view]);
-  const selTask = selected ? tasks.find((t) => t.id === selected) : undefined;
+  const listSel = sel.kind === "list" && sel.id !== "all" && !state?.lists.some((l) => l.id === sel.id) ? "all" : sel.kind === "list" ? sel.id : "all";
+  const scopeRows: TaskRow[] = useMemo(() => {
+    if (sel.kind === "smart") return allRows.filter((r) => inSmartView(sel.id, r.task, r.task.sessionId ? sessionStatus.get(r.task.sessionId) : undefined));
+    if (!current) return [];
+    return tasks.filter((t) => listSel === "all" || t.listId === listSel).map((t) => ({ task: t, path: current.dir, key: current.key, project: current.name }));
+  }, [sel, allRows, tasks, listSel, current, sessionStatus]);
+  const shown = useMemo(() => scopeRows.filter((r) => matchesTask(r.task, { ...filter, list: "all" })), [scopeRows, filter]);
+  const selRow = selected ? allRows.find((r) => r.key === selected.key && r.task.id === selected.id) : undefined;
   useEffect(() => {
     if (!wantNew.current || !state) return;
     wantNew.current = false;
-    setDialog({ task: null, listId: state.lists[0]?.id ?? "default" });
+    setDialog({ task: null, listId: state.lists[0]?.id ?? "default", path: curDir! });
   }, [state]);
+  // Esc يقفل لوحة التفاصيل (برا الحقول والنوافذ)
+  useEffect(() => {
+    if (!selRow) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select, [role='menu'], .modal-backdrop")) return;
+      setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [!!selRow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!current || !curDir) {
     return (
@@ -597,281 +649,151 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
 
   const path = curDir;
   const cmd: Cmd = (c) => void send(c);
-  const curList = state?.lists.find((l) => l.id === view.list);
-  const ready = runnable(tasks, view.list);
+  const curList = sel.kind === "list" ? state?.lists.find((l) => l.id === listSel) : undefined;
+  const ready = sel.kind === "list" ? runnable(tasks, listSel) : [];
   const scope = curList ? `«${curList.name}»` : "كل القوائم";
-  const newList = () => {
-    const name = window.prompt("اسم القائمة الجديدة")?.trim();
-    if (name) cmd({ type: "task-list-save", path, list: { name } });
-  };
-  const renameList = (l: TaskList) => {
-    const name = window.prompt("اسم القائمة", l.name)?.trim();
-    if (name && name !== l.name) cmd({ type: "task-list-save", path, list: { id: l.id, name } });
-  };
   const removeList = (l: TaskList) => {
     const n = tasks.filter((t) => t.listId === l.id).length;
     if (!window.confirm(n ? `حذف «${l.name}» مع ${n} مهمة فيها؟` : `حذف «${l.name}»؟`)) return;
     cmd({ type: "task-list-delete", path, listId: l.id });
   };
-  const toggle = (id: string) =>
-    setExpanded((s) => {
-      const n = new Set(s);
-      if (n.has(id)) n.delete(id);
-      else n.add(id);
-      return n;
+  const toggleRail = () =>
+    setRailOpen((v) => {
+      lsSet(RAIL_KEY, v ? "0" : "1");
+      return !v;
     });
-  const edit = (t: Task) => setDialog({ task: t, listId: t.listId });
-  const filtered = view.list !== "all" || view.status !== "all" || view.engine !== "all" || !!view.query.trim();
+  const select = (r: TaskRow) => setSelected({ key: r.key, id: r.task.id });
+  /** سحب حافة اللوحة: العرض من نهاية الصفحة لمكان المؤشر */
+  const startResize = (e: React.PointerEvent) => {
+    const el = (e.currentTarget as HTMLElement).parentElement;
+    if (!el) return;
+    e.preventDefault();
+    const rect = el.getBoundingClientRect();
+    const rtl = getComputedStyle(el).direction === "rtl";
+    let last = drawerW;
+    const move = (ev: PointerEvent) => {
+      last = clampDrawer(rtl ? ev.clientX - rect.left : rect.right - ev.clientX);
+      setDrawerW(last);
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      document.body.classList.remove("ch-resizing");
+      lsSet(DRAWER_KEY, String(last));
+    };
+    document.body.classList.add("ch-resizing");
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const resizeByKey = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const rtl = getComputedStyle(e.currentTarget as HTMLElement).direction === "rtl";
+    const w = clampDrawer(drawerW + ((e.key === "ArrowRight") === rtl ? 16 : -16));
+    setDrawerW(w);
+    lsSet(DRAWER_KEY, String(w));
+  };
 
   return (
-    <div className="page tasks-page">
-      <PageHead title="المهام" sub="كل مهمة تشتغل في جلسة ونسخة مستقلة (worktree) مع عقل المشروع؛ المعتمدة على غيرها تبدأ بعد ما تُعتمد اعتمادياتها في المراجعة." />
+    <div className={`tk-page ${railOpen ? "" : "rail-closed"} ${selRow ? "with-drawer" : ""}`} style={{ "--tk-drawer-w": `${drawerW}px` } as React.CSSProperties}>
+      <TasksRail
+        open={railOpen}
+        onToggle={toggleRail}
+        projects={projects}
+        current={current.dir}
+        onProject={setDir}
+        smartCounts={smartCounts}
+        lists={state?.lists ?? []}
+        listCounts={listCounts}
+        total={tasks.length}
+        sel={sel}
+        onSel={setSel}
+        connected={connected}
+        onNewList={(name) => cmd({ type: "task-list-save", path, list: { name } })}
+        onRenameList={(l, name) => cmd({ type: "task-list-save", path, list: { id: l.id, name } })}
+        onDeleteList={removeList}
+      />
 
-      <div className="tasks-toolbar" role="toolbar" aria-label="أدوات المهام">
-        <label className="field compact">
-          <span>المشروع</span>
-          <select value={current.dir} onChange={(e) => setDir(e.target.value)}>
-            {projects.map((p) => (
-              <option key={p.key} value={p.dir}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <input className="tasks-search" type="search" placeholder="بحث في المهام…" aria-label="بحث في المهام" value={filter.query} onChange={(e) => setFilter({ ...filter, query: e.target.value })} dir="auto" />
-        <label className="field compact">
-          <span>القائمة</span>
-          <select
-            value={view.list}
-            onChange={(e) => {
-              if (e.target.value === NEW_LIST) return newList();
-              setFilter({ ...filter, list: e.target.value });
-            }}
-          >
-            <option value="all">كل القوائم ({tasks.length})</option>
-            {(state?.lists ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.name} ({tasks.filter((t) => t.listId === l.id).length})
-              </option>
-            ))}
-            <option value={NEW_LIST} disabled={!connected}>
-              ＋ قائمة جديدة…
-            </option>
-          </select>
-        </label>
-        {curList && (
-          <span className="tasks-list-tools">
-            <button type="button" className="btn small" disabled={!connected} onClick={() => renameList(curList)}>
-              إعادة تسمية
+      <section className="tk-center" aria-label="المهام">
+        <div className="tasks-toolbar" role="toolbar" aria-label="أدوات المهام">
+          <input className="tasks-search" type="search" placeholder="بحث في المهام…" aria-label="بحث في المهام" value={filter.query} onChange={(e) => setFilter({ ...filter, query: e.target.value })} dir="auto" />
+          <span className="tasks-toolbar-actions">
+            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default", path })}>
+              <IconPlus size={14} />
+              مهمة جديدة
             </button>
-            <button type="button" className="icon-btn" aria-label={`حذف القائمة ${curList.name}`} title="حذف القائمة" disabled={!connected} onClick={() => removeList(curList)}>
-              <IconTrash size={14} />
+            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setPlanning(true)}>
+              إنشاء خطة
+            </button>
+            <button type="button" className="btn small primary" disabled={!connected || !ready.length} onClick={() => setPreview(ready.map((t) => t.id))}>
+              تشغيل القائمة{ready.length ? ` (${ready.length})` : ""}
+            </button>
+            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setSchedule(true)}>
+              الجدولة{sched?.enabled ? " ●" : ""}
             </button>
           </span>
-        )}
-        <label className="field compact">
-          <span>الحالة</span>
-          <select value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value as StatusFilter })}>
-            <option value="all">الكل ({counts.all})</option>
-            <option value="open">المفتوحة ({counts.open})</option>
-            {TASK_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {TASK_STATUS_LABEL[s]} ({counts[s]})
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field compact">
-          <span>المحرّك</span>
-          <select value={filter.engine} onChange={(e) => setFilter({ ...filter, engine: e.target.value as TaskFilter["engine"] })}>
-            <option value="all">الكل</option>
-            {TASK_ENGINES.map((e) => (
-              <option key={e} value={e}>
-                {engineLabel(e)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <span className="tasks-toolbar-actions">
-          <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default" })}>
-            <IconPlus size={14} />
-            مهمة جديدة
-          </button>
-          <button type="button" className="btn small" disabled={!connected || !state} title="المخطّط يقرأ المشروع ويقترح مهاماً بمسودة تعدّلها قبل الحفظ" onClick={() => setPlanning(true)}>
-            إنشاء خطة
-          </button>
-          <button type="button" className="btn small primary" disabled={!connected || !ready.length} title={ready.length ? `معاينة ${ready.length} مهمة جديدة في ${scope} قبل التشغيل` : `ما فيه مهام جديدة في ${scope}`} onClick={() => setPreview(ready.map((t) => t.id))}>
-            تشغيل القائمة{ready.length ? ` (${ready.length})` : ""}
-          </button>
-          <button type="button" className="btn small" disabled={!connected || !state} title={sched ? `الموعد الجاي: ${nextRunText(sched)}` : "تشغيل قائمة تلقائياً كل يوم في وقت محدد"} onClick={() => setSchedule(true)}>
-            الجدولة{sched?.enabled ? " ●" : ""}
-          </button>
-          <label className="field compact" title="أقصى عدد مهام تشتغل بنفس الوقت (لكل الخادم)؛ الزائد ينتظر في الطابور">
-            <span>
-              متزامنة ({state?.active ?? counts.running}/{state?.concurrency ?? TASK_CONCURRENCY.default})
-            </span>
-            <select value={state?.concurrency ?? TASK_CONCURRENCY.default} disabled={!connected || !state} onChange={(e) => cmd({ type: "tasks-set-concurrency", path, value: Number(e.target.value) })}>
-              {Array.from({ length: TASK_CONCURRENCY.max - TASK_CONCURRENCY.min + 1 }, (_, i) => TASK_CONCURRENCY.min + i).map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-          </label>
-        </span>
-      </div>
-
-      {sched && (
-        <p className="tasks-schedule-line muted small-text" role="status">
-          الجدولة: {sched.enabled ? `الموعد الجاي ${nextRunText(sched)}` : "معطّلة"}
-          {sched.lastRun && (
-            <>
-              {" · آخر تشغيل مجدول "}
-              <span className={`badge tone-${lastRunTone(sched.lastRun.result)}`}>{SCHEDULE_RESULT_LABEL[sched.lastRun.result]}</span>
-              {sched.lastRun.reason ? ` ${sched.lastRun.reason}` : ""}
-            </>
-          )}
-        </p>
-      )}
-
-      {state?.error && (
-        <p className="notice-bar" role="alert">
-          {state.error}
-        </p>
-      )}
-
-      {!state ? (
-        <p className="muted">جارٍ التحميل…</p>
-      ) : (
-        <div className={`tasks-body${selTask ? " with-details" : ""}`}>
-          <div className="tasks-table-wrap">
-            {shown.length ? (
-              <table className="tasks-table">
-                <thead>
-                  <tr>
-                    <th aria-label="توسيع" />
-                    <th>المهمة</th>
-                    <th>القائمة</th>
-                    <th>المحرّك</th>
-                    <th>الحالة</th>
-                    <th>آخر تشغيل</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((t) => {
-                    const open = expanded.has(t.id);
-                    const reason = waitingReason(t, tasks);
-                    return (
-                      <Fragment key={t.id}>
-                        <tr className={`task-tr${selected === t.id ? " selected" : ""}`} onClick={() => setSelected(t.id)}>
-                          <td className="task-td-expand">
-                            <button
-                              type="button"
-                              className={`icon-btn task-expand${open ? " open" : ""}`}
-                              aria-expanded={open}
-                              aria-label={open ? `طي ${t.title}` : `توسيع ${t.title}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggle(t.id);
-                              }}
-                            >
-                              <IconChevron size={14} />
-                            </button>
-                          </td>
-                          <td className="task-td-title">
-                            <button
-                              type="button"
-                              className="task-title-btn"
-                              dir="auto"
-                              aria-pressed={selected === t.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelected(t.id);
-                              }}
-                            >
-                              {t.title}
-                            </button>
-                            {reason && (
-                              <span className="task-blocked small-text" dir="auto">
-                                {reason}
-                              </span>
-                            )}
-                          </td>
-                          <td className="muted small-text">{listOf.get(t.listId) ?? "—"}</td>
-                          <td>
-                            <span className="badge tone-neutral">{engineLabel(t.engine)}</span>
-                          </td>
-                          <td>
-                            <span className={`badge tone-${taskTone(t)}`}>{taskStatusLabel(t)}</span>
-                          </td>
-                          <td>
-                            <LastRunCell run={lastRun(t)} />
-                          </td>
-                        </tr>
-                        {open && (
-                          <tr className="task-tr-expanded">
-                            <td />
-                            <td colSpan={5}>
-                              {t.description.trim() ? (
-                                <p className="task-text clamp" dir="auto">
-                                  {t.description}
-                                </p>
-                              ) : (
-                                <p className="muted small-text">بدون وصف.</p>
-                              )}
-                              {(t.status === "failed" || t.status === "stopped") && t.error && (
-                                <p className="task-error small-text" dir="auto">
-                                  {t.error}
-                                </p>
-                              )}
-                              <TaskButtons task={t} path={path} cmd={cmd} connected={connected} onEdit={() => edit(t)} />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            ) : (
-              <p className="muted task-empty">{filtered ? "ما فيه مهام تطابق البحث أو الفلتر." : "ما فيه مهام بعد. أضف مهمة."}</p>
-            )}
-          </div>
-          {selTask && (
-            <TaskDetails
-              task={selTask}
-              tasks={tasks}
-              lists={state.lists}
-              path={path}
-              cmd={cmd}
-              connected={connected}
-              alive={alive}
-              onEdit={() => edit(selTask)}
-              onSelect={setSelected}
-              onOpenSession={props.onOpenSession}
-              onClose={() => setSelected(null)}
-            />
-          )}
         </div>
+        {!state ? (
+          <p className="muted">جارٍ التحميل…</p>
+        ) : shown.length ? (
+          <table className="tasks-table">
+            <tbody>
+              {shown.map((r) => (
+                <tr key={`${r.key}:${r.task.id}`} className={`task-tr${selRow === r ? " selected" : ""}`} onClick={() => select(r)}>
+                  <td className="task-td-title" dir="auto">
+                    {r.task.title}
+                  </td>
+                  <td>
+                    <span className={`badge tone-${taskTone(r.task)}`}>{taskStatusLabel(r.task)}</span>
+                  </td>
+                  <td>
+                    <LastRunCell run={lastRun(r.task)} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <p className="muted task-empty">ما فيه مهام.</p>
+        )}
+      </section>
+
+      {selRow && (
+        <aside className="tk-drawer" aria-label={`تفاصيل ${selRow.task.title}`}>
+          <div className="tk-resize" role="separator" aria-orientation="vertical" aria-label="عرض لوحة التفاصيل" aria-valuenow={drawerW} tabIndex={0} onPointerDown={startResize} onKeyDown={resizeByKey} />
+          <TaskDetails
+            task={selRow.task}
+            tasks={props.tasks[selRow.key]?.tasks ?? []}
+            lists={props.tasks[selRow.key]?.lists ?? []}
+            path={selRow.path}
+            cmd={cmd}
+            connected={connected}
+            alive={alive}
+            onEdit={() => setDialog({ task: selRow.task, listId: selRow.task.listId, path: selRow.path })}
+            onSelect={(id) => setSelected({ key: selRow.key, id })}
+            onOpenSession={props.onOpenSession}
+            onClose={() => setSelected(null)}
+          />
+        </aside>
       )}
 
-      {dialog && state && (
+      {dialog && props.tasks[projectKey(dialog.path)] && (
         <TaskDialog
           task={dialog.task}
-          tasks={tasks}
-          lists={state.lists}
+          tasks={props.tasks[projectKey(dialog.path)].tasks}
+          lists={props.tasks[projectKey(dialog.path)].lists}
           listId={dialog.listId}
           onClose={() => setDialog(null)}
           onSave={(task) => {
-            cmd({ type: "task-save", path, task });
+            cmd({ type: "task-save", path: dialog.path, task });
             setDialog(null);
           }}
           onDelete={
             dialog.task && taskActions(dialog.task).remove
               ? () => {
                   if (!window.confirm(`حذف «${dialog.task!.title}»؟`)) return;
-                  cmd({ type: "task-delete", path, taskId: dialog.task!.id });
-                  if (selected === dialog.task!.id) setSelected(null);
+                  cmd({ type: "task-delete", path: dialog.path, taskId: dialog.task!.id });
+                  if (selected?.id === dialog.task!.id) setSelected(null);
                   setDialog(null);
                 }
               : undefined
