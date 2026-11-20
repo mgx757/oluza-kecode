@@ -84,6 +84,21 @@
 .vx-top-nav a.active { background: var(--vx-active-bg); color: var(--vx-active-ink); box-shadow: var(--vx-active-shadow); }
 .vx-badge { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--vx-dot); box-shadow: 0 0 0 1px var(--vx-surface); }
 
+/* تبويبات الصفحة في الشريط العلوي: بلا خلفية ولا حدّ، فارغة = لا تُعرض */
+.vx-page-tabs { display: flex; align-items: center; min-width: 0; margin-inline-end: auto; }
+.vx-page-tabs:empty { display: none; }
+.vx-page-tabs::before { content: ""; align-self: center; width: 1px; height: 20px; margin-inline: 12px 8px; background: color-mix(in srgb, var(--text-1) 10%, transparent); flex: none; }
+.vx-page-tabs:empty::before { display: none; }
+.vx-tabs { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; height: 44px; overflow-x: auto; scrollbar-width: none; }
+.vx-tabs::-webkit-scrollbar { display: none; }
+.vx-tab { display: inline-flex; align-items: center; gap: 4px; height: 100%; padding: 0 16px; background: none; border: 0; border-radius: 0; box-shadow: none; color: var(--text-2); font-size: 13px; font-weight: 400; white-space: nowrap; transition: color 0.18s var(--ease); }
+.vx-tab:hover { color: var(--text-1); }
+.vx-tab[aria-selected="true"] { color: var(--text-1); font-weight: 600; }
+.vx-tab .muted { color: inherit; opacity: 0.7; font-weight: 400; }
+.vx-tab-bar { position: absolute; inset-block-end: 4px; left: 0; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.vx-tab-bar[data-ready] { transition: transform 200ms var(--ease), width 200ms var(--ease); }
+@media (prefers-reduced-motion: reduce) { .vx-tab-bar[data-ready] { transition: none; } }
+
 .vx-top-actions { min-width: 250px; display: flex; justify-content: flex-end; align-items: center; gap: 10px; }
 .vx-action-group { display: flex; align-items: center; gap: 0; background: var(--vx-surface); border-radius: 999px; padding: 3px 6px; }
 .vx-icon-button { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--vx-icon); background: transparent; border: 0; border-radius: 50%; transition: background 0.15s; }
@@ -216,6 +231,10 @@
 @media (max-width: 1080px) {
   .vx-topbar { flex-wrap: wrap; min-height: auto; row-gap: 10px; }
   .vx-top-nav { order: 3; width: 100%; justify-content: center; }
+  .vx-page-tabs { order: 4; width: 100%; margin: 0; }
+  .vx-page-tabs::before { display: none; }
+  .vx-tabs { height: 36px; max-width: 100%; }
+  .vx-tab { padding: 0 12px; }
   .vx-top-nav a { flex: 1; }
   .vx-content { padding-block-start: 6px; }
 }

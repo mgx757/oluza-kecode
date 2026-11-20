@@ -1,6 +1,7 @@
 import { EngineCards } from "./EngineUi";
 import { IconRetry } from "./icons";
 import { WORKSPACE_TABS, type WorkspaceTab } from "./nav";
+import { TopbarTabs } from "./shell/TopbarTabs";
 import { PageHead } from "./PageParts";
 import type { EnginesInfo } from "./useServer";
 
@@ -30,15 +31,7 @@ export function AgentsPage(props: { engines: EnginesInfo | null; checking: boole
   );
 }
 
-/** مساحة العمل: التبويبان (الجلسات المتوازية، المحرر) */
+/** مساحة العمل: التبويبان (الجلسات المتوازية، المحرر) في خانة الشريط العلوي */
 export function WorkspaceTabs(props: { tab: WorkspaceTab; onTab: (t: WorkspaceTab) => void }) {
-  return (
-    <div className="tabs ws-tabs" role="tablist" aria-label="مساحة العمل">
-      {WORKSPACE_TABS.map((t) => (
-        <button key={t.id} type="button" role="tab" id={`ws-tab-${t.id}`} aria-selected={props.tab === t.id} aria-controls={`ws-panel-${t.id}`} tabIndex={props.tab === t.id ? 0 : -1} className="tab" onClick={() => props.onTab(t.id)}>
-          {t.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <TopbarTabs label="مساحة العمل" active={props.tab} onChange={props.onTab} tabs={WORKSPACE_TABS.map((t) => ({ id: t.id, label: t.label, domId: `ws-tab-${t.id}`, controls: `ws-panel-${t.id}` }))} />;
 }

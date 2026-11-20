@@ -158,8 +158,6 @@
   .brand-name { display: none; }
   .page-head { flex-direction: column; }
 }
-.ws-head { padding-inline: var(--space-5); padding-block-start: var(--space-2); flex: none; }
-.ws-head .tabs { margin-block-end: 0; }
 .merge-link { text-decoration: none; color: var(--accent-text); border: 1px solid var(--border); }
 .merge-link:hover { background: var(--bg-2); }
 
@@ -434,10 +432,9 @@ a.pj-stat { text-decoration: none; }
 .gh-meta div { display: flex; gap: var(--space-2); }
 .gh-meta dt { color: var(--muted); }
 .gh-meta dd { margin: 0; }
-.pj-tablist { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
-.pj-tabs { margin-block-end: var(--space-4); }
-.pj-tabs .pj-actions { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-1); flex: none; }
-.pj-tabs .pj-actions .icon-btn { height: 36px; }
+.pj-bar { display: flex; margin-block-end: var(--space-3); }
+.pj-bar .pj-actions { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.pj-bar .pj-actions .icon-btn { height: 36px; }
 .pj-status { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .pj-status.ok { background: var(--success); }
 .pj-status.muted-dot { background: var(--muted); }

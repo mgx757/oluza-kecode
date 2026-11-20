@@ -148,7 +148,6 @@
 }
 :root[data-glass="on"] .rv-top { padding: var(--space-2) var(--space-3); border: 1px solid var(--glass-border); border-radius: var(--radius-lg); }
 :root[data-glass="on"] .tabs { padding-inline: var(--space-1); border-radius: var(--radius-md) var(--radius-md) 0 0; border-bottom-color: var(--glass-border); }
-:root[data-glass="on"] .ws-head .tabs { border-radius: var(--radius-md) var(--radius-md) 0 0; }
 :root[data-glass="on"] .brain-list { padding: var(--space-2); border: 1px solid var(--glass-border); border-radius: var(--radius-md); align-self: start; }
 /* .rv-side حاوية شفافة، مو لوحة */
 :root[data-glass="on"] .rv-side { background: transparent; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }

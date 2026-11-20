@@ -435,9 +435,7 @@ export function App() {
       case "workspace":
         return (
           <div className="page-fill">
-            <div className="ws-head">
-              <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
-            </div>
+            <WorkspaceTabs tab={route.tab ?? "parallel"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             {route.tab === "editor" ? (
               <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
             ) : (
@@ -456,6 +454,7 @@ export function App() {
                 q={route.parallel ?? {}}
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
+                onNewIn={(dir) => startSession(dir)}
                 onChat={(id) => {
                   setActiveId(id);
                   navigate({ page: "chats" });

@@ -9,6 +9,7 @@ import { ChecksDialog } from "./Review";
 import { sizeLabel } from "./githubModel";
 import { num } from "./sessionUi";
 import { projectKey } from "./sidebarModel";
+import { TopbarTabs } from "./shell/TopbarTabs";
 import type { FeedItem, ReviewChecksState } from "./useServer";
 
 type Send = (c: ClientCommand) => boolean | void;
@@ -555,14 +556,8 @@ export function Projects(props: {
 
   return (
     <div className="page projects-page">
-      <div className="tabs pj-tabs">
-        <div className="pj-tablist" role="tablist" aria-label="المشاريع">
-        {visibleTabs.map((t) => (
-          <button key={t.id} type="button" role="tab" id={`pj-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pj-panel" tabIndex={tab === t.id ? 0 : -1} className="tab" onClick={() => props.onTab(t.id)}>
-            {t.label} <span className="muted">({tabCount[t.id]})</span>
-          </button>
-        ))}
-        </div>
+      <TopbarTabs label="المشاريع" active={tab} onChange={props.onTab} tabs={visibleTabs.map((t) => ({ id: t.id, label: <>{t.label} <span className="muted">({tabCount[t.id]})</span></>, domId: `pj-tab-${t.id}`, controls: "pj-panel" }))} />
+      <div className="pj-bar">
         <div className="pj-actions" role="toolbar" aria-label="أدوات المشاريع">
           <SearchButton value={filters.query} onChange={(query) => setF({ query })} />
           {tab !== "hidden" && <CustomizeButton filters={filters} owners={owners} onChange={setF} onReset={() => setF({ owners: [], visibility: "all" })} />}

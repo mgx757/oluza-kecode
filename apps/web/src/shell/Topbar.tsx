@@ -7,6 +7,7 @@ import { NAV, hashFor, type PageId, type Route } from "../nav";
 import { CommandBar, type CommandBarProps } from "./CommandBar";
 import { useDismiss } from "./dismiss";
 import { VxIcon } from "./shellIcons";
+import { TopbarSlot } from "./TopbarTabs";
 
 /** أقسام الشريط العلوي = مجموعة «العمل» */
 export const TOP_ITEMS = NAV.find((g) => g.group === "العمل")!.items;
@@ -68,6 +69,7 @@ export function Topbar(props: {
   onAbout: () => void;
   aboutOpen: boolean;
   commandBar: CommandBarProps;
+  onSlot: (el: HTMLElement | null) => void;
 }) {
   return (
     <header className="vx-topbar">
@@ -100,6 +102,7 @@ export function Topbar(props: {
           );
         })}
       </nav>
+      <TopbarSlot onNode={props.onSlot} />
       <div className="vx-top-actions">
         <div className="vx-action-group">
           <button type="button" className="vx-icon-button" aria-label="بحث سريع" aria-keyshortcuts="Control+K Meta+K" onClick={props.onSearch}>

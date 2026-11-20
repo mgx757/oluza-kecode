@@ -11,6 +11,7 @@ import { Sidebar } from "./Sidebar";
 import { Topbar, useDismiss } from "./Topbar";
 import { FOCUS_EVENT, type CommandBarProps } from "./CommandBar";
 import { VxIcon } from "./shellIcons";
+import { TopbarSlotContext } from "./TopbarTabs";
 
 type Server = ReturnType<typeof useServer>;
 
@@ -42,6 +43,7 @@ export function AppShell(props: ShellProps) {
   const [about, setAbout] = useState<null | "about" | "help">(null);
   /** حركة تبديل أيقونة المظهر تبدأ بعد أول نقرة فقط (لا حركة عند التحميل) */
   const [themeSwapped, setThemeSwapped] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const { onSearch } = props;
@@ -90,6 +92,7 @@ export function AppShell(props: ShellProps) {
   }, [about]);
 
   return (
+    <TopbarSlotContext.Provider value={slot}>
     <div className="vx-shell">
       <a
         className="skip-link"
@@ -108,6 +111,7 @@ export function AppShell(props: ShellProps) {
           waiting={props.waiting}
           notifs={props.notifs}
           onSearch={props.onSearch}
+          onSlot={setSlot}
           onAbout={() => toggle("about")}
           aboutOpen={about === "about"}
           commandBar={{
@@ -179,5 +183,6 @@ export function AppShell(props: ShellProps) {
         </div>
       )}
     </div>
+    </TopbarSlotContext.Provider>
   );
 }
