@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type Engine, type EngineUsage, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -253,6 +253,7 @@ export function reducer(state: State, action: Action): State {
     case "command-bar":
     case "command-bar-settings":
     case "overview":
+    case "engine-usage":
     case "skills":
     case "skill-detail":
     case "skill-folder":
@@ -333,6 +334,7 @@ export function useServer() {
   const [commandBarModel, setCommandBarModel] = useState<string>(COMMAND_BAR_DEFAULT_MODEL);
   /** النظرة العامة: آخر تجميع من الخادم (يتجدّد حياً بعد اشتراك الصفحة) */
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [engineUsage, setEngineUsage] = useState<EngineUsageState | null>(null);
   /** المهارات (قراءة فقط): القائمة، والتفاصيل المطلوبة، ونتيجة آخر «فتح المجلد» */
   const [skills, setSkills] = useState<{ skills: SkillEntry[]; roots: SkillRoot[]; at: number } | null>(null);
   const [skillDetails, setSkillDetails] = useState<Record<string, SkillDetail>>({});
@@ -443,6 +445,7 @@ export function useServer() {
         if (event.type === "command-bar") return setCommandBar((m) => ({ ...m, [event.reqId]: event }));
         if (event.type === "command-bar-settings") return setCommandBarModel(event.model);
         if (event.type === "overview") return setOverview(event.overview);
+        if (event.type === "engine-usage") return setEngineUsage({ days: event.days, engines: event.engines, at: Date.now() });
         if (event.type === "skills") return setSkills({ skills: event.skills, roots: event.roots, at: event.at });
         if (event.type === "skill-detail") {
           const d = event.detail ?? { id: event.id, body: "", frontmatter: [], files: [], path: "", file: "", error: event.error ?? "تعذّر قراءة المهارة." };
@@ -639,6 +642,7 @@ export function useServer() {
     username,
     chatsDir,
     models,
+    engineUsage,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
     sendPrompt,
@@ -659,6 +663,13 @@ export function useServer() {
     keyTest,
     clearKeyTest: () => setKeyTest(null),
   };
+}
+
+/** آخر رد engine-usage (صفحة الوكلاء) */
+export interface EngineUsageState {
+  days: number;
+  engines: Partial<Record<Engine, EngineUsage>>;
+  at: number;
 }
 
 export interface MergeUiState {

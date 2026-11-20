@@ -746,6 +746,8 @@ export type ServerEvent =
   | CommandBarEvent
   /** نموذج شريط الأوامر (عند الاتصال وبعد التغيير يُبث للجميع) */
   | { type: "command-bar-settings"; model: string }
+  /** رد engine-usage-get: لكل محرّك أيامه (الأقدم أولاً، واليوم آخر عنصر) ومجاميعه وأعلى المشاريع */
+  | { type: "engine-usage"; days: number; engines: Partial<Record<Engine, EngineUsage>> }
   /** نظرة عامة (رد overview-get ثم بث حي للمشتركين) */
   | { type: "overview"; overview: Overview }
   /** المهارات المكتشفة (رد skills-get) */
@@ -1002,6 +1004,8 @@ export type ClientCommand =
   | { type: "command-bar-settings-set"; model: string }
   /** نظرة عامة: يرد overview فوراً ويشترك الاتصال بالتحديثات الحية */
   | { type: "overview-get" }
+  /** استخدام كل محرّك لآخر days يوم (صفحة الوكلاء)؛ الرد engine-usage */
+  | { type: "engine-usage-get"; days: 7 | 30 }
   /** المهارات (قراءة فقط): refresh = إعادة الفحص بدل الكاش؛ الرد skills */
   | { type: "skills-get"; refresh?: boolean }
   /** تفاصيل مهارة بمعرّفها؛ الرد skill-detail */
@@ -1303,6 +1307,9 @@ const INSTALL_PATTERNS: RegExp[] = [
   /^(install-package|install-module)\b/,
   /^(curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod)\b/,
 ];
+
+/** أوامر KNOWN_SAFE كما تنعرض في «وش يوافق عليه محمي تلقائياً؟» (لازم تطابق القائمة تحت) */
+export const PROTECTED_SAFE_COMMANDS: readonly string[] = ["git add", "git mv", "git stash list", "git stash show", "git switch -c", "git checkout -b", "mkdir", "md", "New-Item", "ni", "touch"];
 
 /** الأمر (أو أي جزء منه) يثبّت حزماً أو ينزّل من الشبكة */
 export function isInstallCommand(command: string): boolean {
@@ -2252,4 +2259,19 @@ export function checkScheduleInput(v: unknown, listIds: readonly string[]): Sche
   if (!isValidTimeZone(timeZone)) return { ok: false, error: "المنطقة الزمنية غير معروفة." };
   if (typeof x.enabled !== "boolean") return { ok: false, error: "حالة التفعيل غير صالحة." };
   return { ok: true, listId: x.listId, time: x.time, timeZone, enabled: x.enabled };
+}
+
+/** يوم في «الاستخدام» (بداية اليوم بتوقيت الجهاز): التكلفة (Claude فقط) والتوكنز */
+export interface EngineUsageDay {
+  day: number;
+  costUsd?: number;
+  input: number;
+  output: number;
+}
+
+/** استخدام محرّك لفترة: الأيام والمجاميع وأعلى المشاريع (حصّتها من التكلفة، أو من التوكنز لو ما فيه تكلفة) */
+export interface EngineUsage {
+  days: EngineUsageDay[];
+  totals: { costUsd?: number; input: number; output: number; sessions: number };
+  projects: { name: string; share: number }[];
 }

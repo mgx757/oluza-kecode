@@ -31,7 +31,7 @@ import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
-import { aggregateTurns } from "./usage.js";
+import { aggregateTurns, engineUsage } from "./usage.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity, onActivity } from "./activity.js";
 import { archiveFile, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
@@ -530,6 +530,11 @@ export async function startServer({
         }
         return;
       }
+      if (cmd.type === "engine-usage-get") {
+        const days = cmd.days === 30 ? 30 : 7;
+        reply({ type: "engine-usage", days, engines: engineUsage([...sessions.values()].map((x) => ({ info: x.info(), turns: x.turnLog() })), days) });
+        return;
+      }
       if (cmd.type === "overview-get") {
         overviewSubs.add(ws);
         reply({ type: "overview", overview: overviewNow() });
@@ -573,7 +578,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -718,7 +723,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
