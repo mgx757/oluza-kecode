@@ -22,6 +22,7 @@ import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } 
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { repoPermission, resolveRepo } from "./githubLink.js";
+import { openInFileManager } from "./skills.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
 import { ManagedCloner, deleteManaged, freshenForSession, isManagedDir, moveManaged, sweepManaged, withManaged } from "./managedRepos.js";
@@ -971,6 +972,14 @@ export async function startServer({
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!cmd.path || !existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "projects", projects: projectsSvc.entries(), error: `المجلد غير موجود: ${dir}` });
       projectsSvc.add(dir);
+      return;
+    }
+    if (cmd.type === "project-open-folder") {
+      // فقط مجلدات مشاريع مسجّلة وموجودة
+      const dir = path.resolve(String(cmd.path ?? ""));
+      const known = projectsSvc.entries().find((p) => p.exists && path.resolve(p.dir) === dir);
+      if (!known) return reply({ type: "projects", projects: projectsSvc.entries(), error: "المشروع غير مسجّل أو مجلده غير موجود." });
+      await openInFileManager(known.dir).catch((err: unknown) => reply({ type: "projects", projects: projectsSvc.entries(), error: `تعذّر فتح المجلد: ${(err as Error).message}` }));
       return;
     }
     if (cmd.type === "project-remove") {

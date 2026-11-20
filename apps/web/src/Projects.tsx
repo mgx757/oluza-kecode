@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconMore, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
+import { IconBranch, IconFolder, IconMore, IconPlay, IconExternal, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
 import { Modal } from "./Modal";
 import { DEFAULT_FILTERS, filtersActive, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { PROJECTS_TABS, type ProjectsTab } from "./nav";
@@ -107,6 +107,7 @@ function ProjectCard(props: {
   onPending: () => void;
   onTasks: () => void;
   onChecks: () => void;
+  onOpenFolder: () => void;
   /** نسخة مُدارة: «نقل لمجلد على جهازي» */
   onMove?: () => void;
   /** نسخة مُدارة: «حذف النسخة المحلية» */
@@ -138,6 +139,8 @@ function ProjectCard(props: {
         <CardMenu
           name={p.name}
           items={[
+            ...(props.onMove ? [{ label: "نقل لمجلد على جهازي", icon: <IconFolder size={14} />, disabled: !props.connected, onClick: props.onMove }] : []),
+            ...(props.onDeleteManaged ? [{ label: "حذف النسخة المحلية", icon: <IconTrash size={14} />, disabled: !props.connected, danger: true, onClick: props.onDeleteManaged }] : []),
             { label: "تحديث", icon: <IconRetry size={14} />, disabled: !props.connected || props.refreshing, onClick: props.onRefresh },
             { label: "إعدادات الفحوص (أوامر المراجعة)", icon: <IconSettings size={14} />, disabled: !props.connected || !p.exists, onClick: props.onChecks },
             { label: "إزالة من القائمة", icon: <IconTrash size={14} />, disabled: !props.connected, danger: true, onClick: props.onRemove },
@@ -154,18 +157,8 @@ function ProjectCard(props: {
       {p.managed && (
         <div className="pj-managed">
           <span className="muted small-text">
-            نسخة مُدارة{p.managed.sizeBytes !== undefined ? ` · ${sizeLabel(p.managed.sizeBytes)}` : ""} · آخر استخدام {agoLabel(p.managed.lastUsedAt, props.now)}
+            {p.managed.sizeBytes !== undefined ? `${sizeLabel(p.managed.sizeBytes)} · ` : ""}آخر استخدام {agoLabel(p.managed.lastUsedAt, props.now)}
           </span>
-          {props.onMove && (
-            <button type="button" className="btn small" disabled={!props.connected} title="ينقل النسخة لمجلد تختاره ويصير مشروعاً محلياً عادياً (نفس العقل والمهام)" onClick={props.onMove}>
-              نقل لمجلد على جهازي
-            </button>
-          )}
-          {props.onDeleteManaged && (
-            <button type="button" className="btn small danger" disabled={!props.connected} title="يحذف النسخة من مجلد بيانات Kecode؛ ممنوع لو فيها شغل ما اندفع لـ GitHub أو جلسات" onClick={props.onDeleteManaged}>
-              حذف النسخة المحلية
-            </button>
-          )}
           {p.managed.blockers && p.managed.blockers.length > 0 && <p className="card-note small-text">ما انحذفت: {p.managed.blockers.join("، ")}.</p>}
         </div>
       )}
@@ -173,34 +166,34 @@ function ProjectCard(props: {
         <IconFolder size={13} />
         <span>{p.dir}</span>
         {!p.exists && <IconWarn size={13} />}
+        <button type="button" className="icon-btn small" aria-label={`فتح مجلد ${p.name} على جهازي`} title="فتح المجلد على جهازي" disabled={!props.connected || !p.exists} onClick={props.onOpenFolder}>
+          <IconExternal size={13} />
+        </button>
       </p>
 
-      <div className="pj-stats">
-        <button type="button" className={`pj-stat ${live.pending > 0 ? "warn" : ""}`} disabled={live.sessionCount === 0} onClick={props.onPending} title="افتح جلسات المشروع في مساحة العمل">
-          <span className="pj-num">{num(live.pending)}</span>
-          <span>طلبات بانتظارك</span>
-        </button>
-        <button type="button" className="pj-stat" onClick={props.onTasks} title="افتح مهام المشروع">
-          <span className="pj-num">{num(p.openTasks)}</span>
-          <span>مهام مفتوحة</span>
-        </button>
-        <div className="pj-stat static" aria-label="الوكلاء النشطون">
-          <span className="pj-agents">
-            {agents.length === 0 && <span className="pj-num">0</span>}
+      <div className="pj-foot">
+        <div className="pj-chips">
+          <button type="button" className={`pj-chip ${live.pending > 0 ? "warn" : ""}`} disabled={live.sessionCount === 0} onClick={props.onPending} title="طلبات بانتظارك: افتح جلسات المشروع في مساحة العمل">
+            <b>{num(live.pending)}</b> بانتظارك
+          </button>
+          <button type="button" className="pj-chip" onClick={props.onTasks} title="مهام مفتوحة: افتح مهام المشروع">
+            <b>{num(p.openTasks)}</b> مهام
+          </button>
+          <span className="pj-chip static" title="وكلاء نشطون" aria-label="وكلاء نشطون">
+            {agents.length === 0 && <b>0</b>}
             {agents.map((e) => (
               <span key={e.id} className="pj-agent" title={`${e.label}: ${live.agents[e.id]} جلسة شغّالة`}>
-                <EngineLogo engine={e.id} size={16} />
+                <EngineLogo engine={e.id} size={14} />
                 <bdi dir="ltr">{num(live.agents[e.id] ?? 0)}</bdi>
               </span>
             ))}
+            وكلاء
           </span>
-          <span>وكلاء نشطون</span>
         </div>
+        <button type="button" className="icon-btn pj-play" aria-label="فتح في مساحة العمل" title="فتح في مساحة العمل" disabled={!props.connected || !p.exists} onClick={props.onOpen}>
+          <IconPlay size={18} />
+        </button>
       </div>
-
-      <button type="button" className="btn primary pj-open" disabled={!props.connected || !p.exists} onClick={props.onOpen}>
-        فتح في مساحة العمل
-      </button>
     </article>
   );
 }
@@ -668,6 +661,7 @@ export function Projects(props: {
               onPending={() => props.onOpenPending(p)}
               onTasks={() => props.onOpenTasks(p)}
               onChecks={() => setChecksFor(p)}
+              onOpenFolder={() => void send({ type: "project-open-folder", path: p.dir })}
               {...(props.onMoveManaged && p.managed ? { onMove: () => props.onMoveManaged!(p) } : {})}
               {...(p.managed
                 ? {

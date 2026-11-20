@@ -446,7 +446,7 @@ export class SkillsService {
 }
 
 /** مدير الملفات حسب النظام؛ المسار وسيط منفصل (ما يمر عبر صدفة) */
-function openInFileManager(dir: string): Promise<void> {
+export function openInFileManager(dir: string): Promise<void> {
   const [cmd, args] = process.platform === "win32" ? ["explorer.exe", [dir]] : process.platform === "darwin" ? ["open", [dir]] : ["xdg-open", [dir]];
   return new Promise((resolve, reject) => {
     // explorer.exe يرجّع 1 حتى لو نجح؛ نكتفي بأن العملية انطلقت

@@ -817,6 +817,8 @@ export type ClientCommand =
   | { type: "project-add"; path: string }
   /** يشيل مشروعاً من القائمة فقط (ما يمسح ملفات) */
   | { type: "project-remove"; path: string }
+  /** يفتح مجلد مشروع مسجّل في مدير ملفات النظام */
+  | { type: "project-open-folder"; path: string }
   /** يحدّث حالة git: مشروع واحد (path) أو الكل؛ fetch = فحص الشبكة (زر الصفحة فقط) */
   | { type: "projects-refresh"; path?: string; fetch?: boolean }
   /** مهام المشروع؛ الرد tasks */
