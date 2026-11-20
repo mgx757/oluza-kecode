@@ -134,7 +134,7 @@
 /* بطاقات الشبكات الطويلة (المهارات، المشاريع، الجلسات المتوازية) صفوف قائمة: لون B بلا ضبابية */
 :root[data-glass="on"] :is(.sk-card, .pj-card, .pane-card) { background: var(--glass-b-bg); border-color: var(--glass-border); }
 /* أشرطة نحيفة ملاصقة للمحرّر: لون B بلا ضبابية */
-:root[data-glass="on"] :is(.ed-bar, .ed-status) { background: var(--glass-b-bg); border-color: var(--glass-border); }
+:root[data-glass="on"] :is(.ed-status) { background: var(--glass-b-bg); border-color: var(--glass-border); }
 :root[data-glass="on"] :is(.card, .ov-panel, .ov-tile, .sk-card, .pj-card, .sk-detail, .task-details, .rv-pane, .rv-card, .pane-card, .engine-cards, .recent) {
   box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
 }

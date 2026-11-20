@@ -9,7 +9,7 @@ import { IconChevron, IconClose, IconTerminal } from "./icons";
 import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
 import type { Route } from "./nav";
 import { lsGet, lsSet } from "./sessionUi";
-import { folderName, projectKey } from "./sidebarModel";
+import { projectKey } from "./sidebarModel";
 import { LOCAL, LOCAL_LABEL, MERGE_PREFIX, pickProject, projectSessions, resolveWorkspace, workspaceOptions, wsRefOf, type EmptyReason, type WsOptionGroup } from "./workspaceModel";
 import "./editor.css";
 
@@ -118,28 +118,24 @@ function EmptyWorkspace(props: { reason: EmptyReason; canStart: boolean; onStart
   );
 }
 
-/** الشريط العلوي: المشروع + فرعه الحالي، مساحة العمل (المحلي أو جلسة، مجمّعة بالمحرّك)، «تشغيل جديد» */
-function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry | undefined; groups: WsOptionGroup[]; ws: string | undefined; wsRef: React.RefObject<HTMLSelectElement>; onProject: (key: string) => void; onWs: (ws: string) => void; onStart: () => void; onReview?: () => void }) {
-  const branch = props.project?.git?.branch;
+/** مساحة العمل: قائمة مضغوطة بعرض عمود الملفات (المحلي أو نسخ الجلسات مجمّعة بالمحرّك). الـ select الأصلي شفاف فوق النص المعروض */
+function WorkspaceSelect(props: { project: ProjectEntry | undefined; groups: WsOptionGroup[]; ws: string | undefined; label?: string; branch?: string; wsRef: React.RefObject<HTMLSelectElement>; onWs: (ws: string) => void }) {
   const known = props.ws === LOCAL || props.groups.some((g) => g.items.some((i) => i.value === props.ws));
+  const shown = props.label ?? (props.ws && !known ? (props.ws.startsWith(MERGE_PREFIX) ? "دمج معلّق (حل التعارضات)" : "جلسة بدون نسخة") : "اختر مساحة عمل…");
   return (
-    <div className="ed-bar">
-      <select className="input ed-bar-project" aria-label="المشروع" value={props.project ? projectKey(props.project.dir) : ""} disabled={!props.projects.length} onChange={(e) => props.onProject(e.target.value)}>
-        {!props.project && <option value="">لا مشاريع</option>}
-        {props.projects.map((p) => (
-          <option key={p.key} value={projectKey(p.dir)}>
-            {p.name || folderName(p.dir)}
-          </option>
-        ))}
-      </select>
-      {branch && (
-        <span className="ed-chip" title="الفرع الحالي للمشروع">
-          <bdi dir="ltr">{branch}</bdi>
-        </span>
-      )}
-      <select ref={props.wsRef} className="input ed-root" aria-label="مساحة العمل" disabled={!props.project} value={props.ws ?? ""} onChange={(e) => e.target.value && props.onWs(e.target.value)}>
+    <div className={`ed-wsel ${props.project ? "" : "disabled"}`}>
+      <span className="ed-wsel-text" aria-hidden="true">
+        <span className="ed-wsel-name">{shown}</span>
+        {props.branch && (
+          <bdi dir="ltr" className="ed-wsel-branch mono">
+            {props.branch}
+          </bdi>
+        )}
+        <IconChevron size={12} />
+      </span>
+      <select ref={props.wsRef} className="ed-wsel-native" aria-label="مساحة العمل" disabled={!props.project} value={props.ws ?? ""} onChange={(e) => e.target.value && props.onWs(e.target.value)}>
         {!props.ws && <option value="">اختر مساحة عمل…</option>}
-        {props.ws && !known && <option value={props.ws}>{props.ws.startsWith(MERGE_PREFIX) ? "دمج معلّق (حل التعارضات)" : "جلسة بدون نسخة"}</option>}
+        {props.ws && !known && <option value={props.ws}>{shown}</option>}
         <option value={LOCAL}>{LOCAL_LABEL}</option>
         {props.groups.map((g) => (
           <optgroup key={g.engine} label={g.label}>
@@ -151,12 +147,6 @@ function WorkspaceBar(props: { projects: ProjectEntry[]; project: ProjectEntry |
           </optgroup>
         ))}
       </select>
-      <button type="button" className="btn small push" disabled={!props.onReview} title={props.onReview ? "تغييرات هذي الجلسة في صفحة المراجعة" : "اختر جلسة لها نسخة"} onClick={props.onReview}>
-        مراجعة التغييرات
-      </button>
-      <button type="button" className="btn small" disabled={!props.project} onClick={props.onStart}>
-        تشغيل جديد
-      </button>
     </div>
   );
 }
@@ -247,20 +237,17 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const chooseWs = (ws: string) => {
     if (projectKeyNow) props.onNavigate({ page: "workspace", tab: "editor", project: projectKeyNow, ws });
   };
-  const chooseProject = (key: string) => {
-    props.onNavigate({ page: "workspace", tab: "editor", project: key, ws: LOCAL });
-  };
   const startNew = () => project && props.onStartNew(project.dir);
   const projSessions = project ? projectSessions(project, props.sessions) : [];
 
   return (
     <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
-    <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} onReview={resolved.kind === "session" || resolved.kind === "merge" ? () => props.onNavigate({ page: "review", session: resolved.session.id }) : undefined} />
     <div className="ed-ws">
       {sizes.explorerOpen ? (
         <>
           <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="الملفات">
             <ColHead title="الملفات" onCollapse={() => set({ explorerOpen: false })} />
+            <WorkspaceSelect project={project} groups={groups} ws={props.route.ws} label={resolved.kind === "empty" ? undefined : resolved.label} branch={resolved.kind === "empty" ? undefined : resolved.branch} wsRef={wsSelect} onWs={chooseWs} />
             {root ? (
               <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected((s) => ({ root: rk, path, n: (s?.n ?? 0) + 1 }))} />
             ) : (

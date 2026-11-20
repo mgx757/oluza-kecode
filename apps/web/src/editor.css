@@ -1,20 +1,15 @@
 /* «المحرر» في مساحة العمل: لوحات بخصائص منطقية فتنقلب مع RTL (المستكشف في بداية السطر) */
 .ed-outer { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.ed-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--border-subtle); background: var(--bg-1); flex-wrap: wrap; }
-.ed-bar .push { margin-inline-start: auto; }
-.ed-bar-project { width: 180px; height: var(--control-h-sm); font-size: var(--fs-12); font-weight: 600; }
-.ed-bar .ed-root { flex: 0 1 320px; }
 .ed-chip { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--border-subtle); font-family: var(--font-mono); font-size: var(--fs-12); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ed-empty-ws { margin: auto; max-width: 420px; padding: var(--space-4); text-align: center; }
 .ed-empty-actions { display: flex; gap: var(--space-2); justify-content: center; margin-top: var(--space-3); }
-.ed-ws { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--border-subtle); background: var(--bg-0); }
+.ed-ws { flex: 1; min-height: 0; display: flex; background: var(--bg-0); }
 .ed-explorer, .ed-agents { flex: none; min-width: 0; display: flex; flex-direction: column; background: var(--bg-1); overflow: hidden; }
 .ed-center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ed-editor { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ed-empty { flex: 1; display: grid; place-items: center; padding: var(--space-6); text-align: center; }
 .ed-pad { padding: var(--space-3); margin: 0; }
 .ed-panel-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-bottom: 1px solid var(--border-subtle); min-height: 40px; }
-.ed-root { flex: 1; min-width: 0; height: var(--control-h-sm); font-size: var(--fs-12); }
 
 .ed-split { flex: none; inline-size: 5px; cursor: col-resize; background: var(--border-subtle); touch-action: none; }
 .ed-split:hover, .ed-split:focus-visible { background: color-mix(in srgb, var(--accent) 45%, transparent); outline: none; }
@@ -160,3 +155,14 @@ body.ed-resizing { cursor: col-resize; user-select: none; }
 .chat-compact .composer { padding: 0 8px 8px; }
 .chat-compact .composer-box { padding: 8px; border-radius: 12px; }
 .chat-compact .composer-box textarea { min-height: 2.4em; }
+
+/* قائمة مساحة العمل أعلى عمود الملفات: بعرض العمود، 32px */
+.ed-wsel { position: relative; flex: none; block-size: 32px; margin: 0 var(--space-2) var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-1); }
+.ed-wsel:focus-within { border-color: var(--accent); }
+.ed-wsel.disabled { opacity: 0.55; }
+.ed-wsel-text { position: absolute; inset: 0; display: flex; align-items: center; gap: var(--space-2); padding-inline: var(--space-2); font-size: var(--fs-12); pointer-events: none; }
+.ed-wsel-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.ed-wsel-branch { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-11); color: var(--text-3); text-align: start; }
+.ed-wsel-text svg { flex: none; margin-inline-start: auto; color: var(--text-3); }
+.ed-wsel-native { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; opacity: 0; cursor: pointer; font-size: var(--fs-13); }
+:root[data-glass="on"] .ed-wsel { background: var(--glass-ctl-bg); border-color: var(--glass-ctl-border); }
