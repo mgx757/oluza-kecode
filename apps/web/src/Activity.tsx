@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ACTIVITY_CATEGORIES, type ActivityFilter, type ClientCommand } from "@kecode/shared";
+import { ACTIVITY_ACTOR_LABEL, ACTIVITY_CATEGORIES, type ActivityFilter, type ActivityRecord, type ClientCommand } from "@kecode/shared";
 import { archiveLabel, bytesLabel, exportFileName, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
 import { ActivityRail } from "./ActivityRail";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { ActivityDrawer } from "./ActivityDrawer";
+import { buildAuditHtml } from "./activityAudit";
 import { ActivityHeader, ActivitySummary } from "./ActivityHeader";
 import { Modal } from "./Modal";
 import "./activity.css";
@@ -12,6 +13,29 @@ import { filterToQuery, type ActivityRange, type Route } from "./nav";
 import type { useServer } from "./useServer";
 
 type Server = ReturnType<typeof useServer>;
+
+/** وصف الفترة للتقرير */
+function rangeLabel(range: ActivityRange, f: ActivityFilter): string {
+  const d = (ms: number | undefined) => (ms === undefined ? "…" : new Date(ms).toLocaleDateString("ar", { year: "numeric", month: "long", day: "numeric" }));
+  if (range === "today") return `اليوم (${d(f.from)})`;
+  if (range === "7d") return `آخر 7 أيام (من ${d(f.from)})`;
+  if (range === "30d") return `آخر 30 يوم (من ${d(f.from)})`;
+  return `من ${d(f.from)} إلى ${d(f.to)}`;
+}
+/** المرشّحات المفعّلة كنص للتقرير */
+function filterLabels(f: ActivityFilter): string[] {
+  const out: string[] = [];
+  for (const g of f.groups ?? []) {
+    const c = ACTIVITY_CATEGORIES.find((x) => x.id === g);
+    if (c) out.push(c.parent ? `الموافقات ${c.label}` : c.label);
+  }
+  if (f.actor) out.push(`الفاعل: ${ACTIVITY_ACTOR_LABEL[f.actor]}`);
+  if (f.engine) out.push(`المحرّك: ${f.engine}`);
+  if (f.session) out.push(`الجلسة: ${f.session.slice(0, 8)}`);
+  if (f.task) out.push(`المهمة: ${f.task.slice(0, 8)}`);
+  if (f.q) out.push(`بحث: «${f.q}»`);
+  return out;
+}
 
 let seq = 0;
 const nextReq = () => `act-${Date.now()}-${++seq}`;
@@ -77,6 +101,28 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   // رد التصدير ينزل ملفاً
   const ex = server.activityExport;
   useEffect(() => {
+    if (ex && ex.reqId === auditReq.current) {
+      auditReq.current = "";
+      const w = auditWin.current;
+      auditWin.current = null;
+      let recs: ActivityRecord[] = [];
+      try {
+        recs = JSON.parse(ex.content) as ActivityRecord[];
+      } catch {
+        recs = [];
+      }
+      const projectNames = (filter.projects ?? (filter.project ? [filter.project] : [])).map((k) => st.projects[k]?.name ?? k);
+      const html = buildAuditHtml({ recs, rangeLabel: rangeLabel(range, effective), projects: projectNames, filters: filterLabels(filter), truncated: ex.truncated });
+      if (w && !w.closed) {
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+        w.focus();
+      }
+      setExportNote(`تقرير التدقيق: ${ex.count} حدث${ex.truncated ? " (انقطع عند السقف)" : ""}.`);
+      server.clearActivityExport();
+      return;
+    }
     if (!ex || ex.reqId !== exportReq.current) return;
     exportReq.current = "";
     download(exportFileName(ex.format), ex.content, ex.format === "csv" ? "text/csv" : "application/json");
@@ -97,8 +143,19 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     setExportNote("جارٍ التصدير…");
     send({ type: "activity-export", reqId: exportReq.current, format, filter: effective, ...(archive ? { archive } : {}) });
   };
-  // TODO(step 6): تقرير التدقيق
-  const doAudit = () => setExportNote("تقرير التدقيق قريباً.");
+  // «تقرير تدقيق»: النافذة تنفتح فوراً (عشان ما يمنعها المتصفح) وتتعبّى لما يوصل التصدير
+  const auditReq = useRef("");
+  const auditWin = useRef<Window | null>(null);
+  const doAudit = () => {
+    const w = window.open("", "_blank");
+    if (!w) return setExportNote("المتصفح منع النافذة الجديدة؛ اسمح بالنوافذ المنبثقة لهذي الصفحة.");
+    w.document.write('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>تقرير تدقيق</title><body style="font-family:sans-serif;padding:24px">جارٍ تحضير التقرير…</body></html>');
+    w.document.close();
+    auditWin.current = w;
+    auditReq.current = nextReq();
+    setExportNote("جارٍ تحضير تقرير التدقيق…");
+    send({ type: "activity-export", reqId: auditReq.current, format: "json", filter: effective, ...(archive ? { archive } : {}) });
+  };
   const headerTitle = (() => {
     const g = filter.groups ?? [];
     if (!g.length) return "النشاط";
