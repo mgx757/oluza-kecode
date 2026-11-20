@@ -27,6 +27,7 @@ import { SCHEDULE_TIME_ZONES, initialScheduleForm, lastRunText, lastRunTone, nex
 import { groupProjects, projectKey } from "./sidebarModel";
 import { lsGet, lsSet } from "./sessionUi";
 import { TasksRail, type TasksSel } from "./TasksRail";
+import { EMPTY_VIEW_FILTER, MoveDialog, QuickAdd, TaskGroupSection, TaskRowItem, TasksHeader, type ViewFilter } from "./TasksList";
 import "./tasks.css";
 import {
   EMPTY_FILTER,
@@ -36,6 +37,12 @@ import {
   engineLabel,
   filterTasks,
   inSmartView,
+  groupTasks,
+  taskGroup,
+  primaryAction,
+  PRIMARY_LABEL,
+  SMART_VIEW_LABEL,
+  type TaskGroup,
   lastRun,
   matchesTask,
   SMART_VIEWS,
@@ -615,7 +622,24 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
     if (!current) return [];
     return tasks.filter((t) => listSel === "all" || t.listId === listSel).map((t) => ({ task: t, path: current.dir, key: current.key, project: current.name }));
   }, [sel, allRows, tasks, listSel, current, sessionStatus]);
-  const shown = useMemo(() => scopeRows.filter((r) => matchesTask(r.task, { ...filter, list: "all" })), [scopeRows, filter]);
+  const [vf, setVf] = useState<ViewFilter>(EMPTY_VIEW_FILTER);
+  const shown = useMemo(
+    () => scopeRows.filter((r) => matchesTask(r.task, { ...EMPTY_FILTER, query: filter.query }) && (vf.engine === "all" || r.task.engine === vf.engine) && (vf.status === "all" || r.task.status === vf.status) && (vf.mode === "all" || r.task.approvalMode === vf.mode)),
+    [scopeRows, filter.query, vf],
+  );
+  const groups = useMemo(() => groupTasks(shown, (r) => taskGroup(r.task, r.task.sessionId ? sessionStatus.get(r.task.sessionId) : undefined)), [shown, sessionStatus]);
+  /** المجموعات المطوية (المكتملة مطوية افتراضياً) */
+  const [collapsed, setCollapsed] = useState<Set<TaskGroup>>(() => new Set(["done"]));
+  const toggleGroup = (g: TaskGroup) =>
+    setCollapsed((c) => {
+      const n = new Set(c);
+      if (n.has(g)) n.delete(g);
+      else n.add(g);
+      return n;
+    });
+  const [moveFor, setMoveFor] = useState<TaskRow | null>(null);
+  const quickRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const selRow = selected ? allRows.find((r) => r.key === selected.key && r.task.id === selected.id) : undefined;
   useEffect(() => {
     if (!wantNew.current || !state) return;
@@ -663,6 +687,40 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       return !v;
     });
   const select = (r: TaskRow) => setSelected({ key: r.key, id: r.task.id });
+  /** محرّك المشروع الافتراضي: محرّك آخر جلسة فيه (لو يشغّل مهام)، وإلا Claude */
+  const defaultEngine: TaskEngine = (() => {
+    const e = current.sessions[0]?.engine;
+    return e && (TASK_ENGINES as readonly string[]).includes(e) ? (e as TaskEngine) : "claude-code";
+  })();
+  const fields = (t: Task) => ({ listId: t.listId, title: t.title, description: t.description, ...(t.acceptance ? { acceptance: t.acceptance } : {}), engine: t.engine, approvalMode: t.approvalMode, dependsOn: t.dependsOn ?? [] });
+  const quickAdd = (title: string) => {
+    const listId = listSel === "all" ? (state?.lists[0]?.id ?? "default") : listSel;
+    cmd({ type: "task-save", path, task: { listId, title, description: "", engine: defaultEngine, approvalMode: "protected", dependsOn: [] } });
+  };
+  const duplicate = (r: TaskRow) => {
+    const title = `${r.task.title} (نسخة)`.slice(0, TASK_MAX_TITLE);
+    cmd({ type: "task-save", path: r.path, task: { ...fields(r.task), title } });
+  };
+  const removeTask = (r: TaskRow) => {
+    if (!window.confirm(`حذف «${r.task.title}»؟`)) return;
+    cmd({ type: "task-delete", path: r.path, taskId: r.task.id });
+    if (selected?.id === r.task.id) setSelected(null);
+  };
+  const doPrimary = (r: TaskRow) => {
+    const pa = primaryAction(r.task);
+    if (pa === "run") cmd({ type: "task-run", path: r.path, taskId: r.task.id });
+    else if (pa === "retry" || pa === "resume") cmd({ type: "task-retry", path: r.path, taskId: r.task.id });
+    else if (pa === "review" && r.task.sessionId) window.location.hash = hashFor({ page: "review", session: r.task.sessionId });
+    else if (pa === "open" && r.task.sessionId) props.onOpenSession(r.task.sessionId);
+  };
+  /** ↑↓ Home End بين صفوف القائمة */
+  const moveFocus = (d: 1 | -1 | "first" | "last", from: HTMLElement) => {
+    const all = [...(listRef.current?.querySelectorAll<HTMLElement>(".tk-row-btn") ?? [])];
+    if (!all.length) return;
+    const i = all.indexOf(from);
+    const next = d === "first" ? all[0] : d === "last" ? all[all.length - 1] : all[Math.max(0, Math.min(all.length - 1, i + d))];
+    next?.focus();
+  };
   /** سحب حافة اللوحة: العرض من نهاية الصفحة لمكان المؤشر */
   const startResize = (e: React.PointerEvent) => {
     const el = (e.currentTarget as HTMLElement).parentElement;
@@ -715,47 +773,66 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       />
 
       <section className="tk-center" aria-label="المهام">
-        <div className="tasks-toolbar" role="toolbar" aria-label="أدوات المهام">
-          <input className="tasks-search" type="search" placeholder="بحث في المهام…" aria-label="بحث في المهام" value={filter.query} onChange={(e) => setFilter({ ...filter, query: e.target.value })} dir="auto" />
-          <span className="tasks-toolbar-actions">
-            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default", path })}>
-              <IconPlus size={14} />
-              مهمة جديدة
-            </button>
-            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setPlanning(true)}>
-              إنشاء خطة
-            </button>
-            <button type="button" className="btn small primary" disabled={!connected || !ready.length} onClick={() => setPreview(ready.map((t) => t.id))}>
-              تشغيل القائمة{ready.length ? ` (${ready.length})` : ""}
-            </button>
-            <button type="button" className="btn small" disabled={!connected || !state} onClick={() => setSchedule(true)}>
-              الجدولة{sched?.enabled ? " ●" : ""}
-            </button>
-          </span>
-        </div>
-        {!state ? (
-          <p className="muted">جارٍ التحميل…</p>
-        ) : shown.length ? (
-          <table className="tasks-table">
-            <tbody>
-              {shown.map((r) => (
-                <tr key={`${r.key}:${r.task.id}`} className={`task-tr${selRow === r ? " selected" : ""}`} onClick={() => select(r)}>
-                  <td className="task-td-title" dir="auto">
-                    {r.task.title}
-                  </td>
-                  <td>
-                    <span className={`badge tone-${taskTone(r.task)}`}>{taskStatusLabel(r.task)}</span>
-                  </td>
-                  <td>
-                    <LastRunCell run={lastRun(r.task)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ) : (
-          <p className="muted task-empty">ما فيه مهام.</p>
+        <TasksHeader
+          title={sel.kind === "smart" ? SMART_VIEW_LABEL[sel.id] : (curList?.name ?? "كل القوائم")}
+          count={shown.length}
+          query={filter.query}
+          onQuery={(query) => setFilter({ ...filter, query })}
+          filter={vf}
+          onFilter={setVf}
+          connected={connected}
+          canProject={!!state}
+          scheduleOn={!!sched?.enabled}
+          scheduleTitle={sched ? `الجدولة · الموعد الجاي: ${nextRunText(sched)}` : "الجدولة: تشغيل قائمة تلقائياً كل يوم في وقت محدد"}
+          runCount={ready.length}
+          runTitle={sel.kind === "smart" ? "تشغيل القائمة من قوائم المشروع" : ready.length ? `تشغيل القائمة: معاينة ${ready.length} مهمة جديدة في ${scope} قبل التشغيل` : `ما فيه مهام جديدة في ${scope}`}
+          onPlan={() => setPlanning(true)}
+          onSchedule={() => setSchedule(true)}
+          onRun={() => setPreview(ready.map((t) => t.id))}
+          onNew={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default", path })}
+        />
+        {state?.error && (
+          <p className="notice-bar" role="alert">
+            {state.error}
+          </p>
         )}
+        <div className="tk-scroll" ref={listRef}>
+          {sel.kind === "list" && state && <QuickAdd inputRef={quickRef} disabled={!connected} listName={curList?.name} onAdd={quickAdd} />}
+          {!state && sel.kind === "list" ? (
+            <p className="muted tk-loading">جارٍ التحميل…</p>
+          ) : (
+            groups.map((g) => (
+              <TaskGroupSection key={g.group} group={g.group} count={g.items.length} collapsed={collapsed.has(g.group)} onToggle={() => toggleGroup(g.group)}>
+                {g.items.map((r) => {
+                  const t = r.task;
+                  const a = taskActions(t);
+                  const pa = primaryAction(t);
+                  const unmet = t.status === "blocked" ? unmetDeps(t, props.tasks[r.key]?.tasks ?? []) : [];
+                  const quick = pa && pa !== "review" && pa !== "open" ? pa : null;
+                  return (
+                    <TaskRowItem
+                      key={`${r.key}:${t.id}`}
+                      task={t}
+                      mine={g.group === "mine"}
+                      blockedOn={unmet.length ? `بانتظار: «${unmet[0].title}»${unmet.length > 1 ? ` +${unmet.length - 1}` : ""}` : undefined}
+                      project={sel.kind === "smart" ? r.project : undefined}
+                      selected={selRow === r}
+                      onFocusMove={moveFocus}
+                      menu={{
+                        onOpen: () => select(r),
+                        primaryLabel: quick ? PRIMARY_LABEL[quick] : undefined,
+                        onPrimary: connected && quick ? () => doPrimary(r) : undefined,
+                        onDuplicate: connected ? () => duplicate(r) : undefined,
+                        onMove: connected && a.edit ? () => setMoveFor(r) : undefined,
+                        onDelete: connected && a.remove ? () => removeTask(r) : undefined,
+                      }}
+                    />
+                  );
+                })}
+              </TaskGroupSection>
+            ))
+          )}
+        </div>
       </section>
 
       {selRow && (
@@ -810,6 +887,17 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
           onConfirm={(ids) => {
             cmd({ type: "task-run-many", path, taskIds: ids });
             setPreview(null);
+          }}
+        />
+      )}
+      {moveFor && props.tasks[moveFor.key] && (
+        <MoveDialog
+          task={moveFor.task}
+          lists={props.tasks[moveFor.key].lists}
+          onClose={() => setMoveFor(null)}
+          onMove={(listId) => {
+            cmd({ type: "task-save", path: moveFor.path, task: { ...fields(moveFor.task), id: moveFor.task.id, listId } });
+            setMoveFor(null);
           }}
         />
       )}

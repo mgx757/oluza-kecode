@@ -257,3 +257,21 @@ export const IconPlay = icon(<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /
 /** فتح خارجي */
 export const IconExternal = icon(<path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />, 2);
 export const IconPencil = icon(<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3zM14 8l3 3" />, 2);
+/** قفل (مهمة بانتظار مهمة أخرى) */
+export const IconLock = icon(
+  <>
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </>,
+  2,
+);
+/** ✦ إنشاء خطة */
+export const IconSparkle = icon(<path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9-1.9 5.6-1.9-5.6-5.6-1.9 5.6-1.9z" />, 1.8);
+/** ⏱ الجدولة */
+export const IconClock = icon(
+  <>
+    <circle cx="12" cy="13" r="7.5" />
+    <path d="M12 9.5V13l2.5 1.6M10 3h4" />
+  </>,
+  2,
+);
