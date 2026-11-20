@@ -119,13 +119,10 @@ export function ChatsPage(props: {
       <nav ref={listRef} className={`ch-list ${open ? "" : "closed"}`} aria-label="المحادثات">
         <div className="ch-list-head">
           {open ? (
-            <button type="button" className="ch-new" onClick={props.onNew} title="محادثة جديدة (Ctrl+Shift+N)" aria-keyshortcuts="Control+Shift+N">
-              <IconChatPlus size={16} />
-              <span>محادثة جديدة</span>
-              <kbd className="ch-kbd" dir="ltr">
-                Ctrl+Shift+N
-              </kbd>
-            </button>
+            <label className="ch-search">
+              <IconSearch size={14} />
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث في المحادثات…" aria-label="ابحث في المحادثات" dir="auto" onKeyDown={(e) => e.key === "Escape" && setQ("")} />
+            </label>
           ) : (
             <button type="button" className="icon-btn small" onClick={props.onNew} aria-label="محادثة جديدة" title="محادثة جديدة (Ctrl+Shift+N)">
               <IconChatPlus size={16} />
@@ -136,10 +133,13 @@ export function ChatsPage(props: {
           </button>
         </div>
         {open && (
-          <label className="ch-search">
-            <IconSearch size={14} />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث في المحادثات…" aria-label="ابحث في المحادثات" dir="auto" onKeyDown={(e) => e.key === "Escape" && setQ("")} />
-          </label>
+          <button type="button" className="ch-new" onClick={props.onNew} title="محادثة جديدة (Ctrl+Shift+N)" aria-keyshortcuts="Control+Shift+N">
+            <IconChatPlus size={16} />
+            <span>محادثة جديدة</span>
+            <kbd className="ch-kbd" dir="ltr">
+              Ctrl+Shift+N
+            </kbd>
+          </button>
         )}
         <div className="ch-groups">
           {groups.map((g) => (
