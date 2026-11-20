@@ -28,6 +28,31 @@ export class ProjectsService {
     },
   ) {}
 
+  /** توقيع آخر قائمة بُثّت (لتجنّب البث المتكرر لنفس الحالة في الفحص الدوري) */
+  private sig = "";
+
+  /** فحص دوري محلي (بدون fetch): يلتقط تغيّر السجل وحالة git من خارج Kecode ويبثها لو تغيّرت. يرجّع دالة إيقاف */
+  start(intervalMs = 30_000): () => void {
+    const t = setInterval(() => void this.poll().catch(() => undefined), intervalMs);
+    t.unref?.();
+    return () => clearInterval(t);
+  }
+
+  async poll() {
+    this.sync();
+    const items = listRegistry().map((p) => ({ key: p.key, dir: p.dir }));
+    const busy = items.filter((i) => !this.inflight.has(i.key));
+    if (busy.length) {
+      const infos = await readGitInfos(busy.map((i) => i.dir), { fetch: false, timeoutMs: this.deps.timeoutMs });
+      busy.forEach((i, n) => this.cache.set(i.key, infos[n]));
+    }
+    const entries = this.entries();
+    const sig = JSON.stringify(entries);
+    if (sig === this.sig) return;
+    this.sig = sig;
+    this.deps.broadcast({ type: "projects", projects: entries });
+  }
+
   /** يسجّل مجلدات الجلسات (يرجّع true لو تغيّر السجل) */
   sync(): boolean {
     return autoRegister(this.deps.sessionDirs());

@@ -65,12 +65,14 @@ function ProjectCard(props: {
   onMove?: () => void;
   /** نسخة مُدارة: «حذف النسخة المحلية» */
   onDeleteManaged?: () => void;
+  /** وصلت للتو (تظهر بإبراز قصير) */
+  fresh?: boolean;
 }) {
   const { p } = props;
   const live = liveCounts(p, props.sessions, props.feeds, props.lost);
   const agents = ENGINES.filter((e) => (live.agents[e.id] ?? 0) > 0);
   return (
-    <article className={`card pj-card ${live.pending > 0 ? "is-attention" : ""}`} aria-label={p.name}>
+    <article className={`card pj-card ${live.pending > 0 ? "is-attention" : ""} ${props.fresh ? "is-fresh" : ""}`} aria-label={p.name}>
       <header className="pj-head">
         <h2 className="pj-name" title={p.name}>
           <bdi dir="ltr">{p.name}</bdi>
@@ -169,11 +171,12 @@ function RemoteCard(props: {
   /** «تشغيل وكيل» / «مساحة العمل»: ينسخ أول مرة ثم يكمل */
   onUse?: (action: RemoteUse, confirmLarge?: boolean) => void;
   onCancelClone?: () => void;
+  fresh?: boolean;
 }) {
   const { r, clone } = props;
   const downloading = clone?.state === "running";
   return (
-    <article className="card pj-card pj-remote-card" aria-label={r.nameWithOwner}>
+    <article className={`card pj-card pj-remote-card ${props.fresh ? "is-fresh" : ""}`} aria-label={r.nameWithOwner}>
       <header className="pj-head">
         <h2 className="pj-name" title={r.nameWithOwner}>
           <bdi dir="ltr">{r.name}</bdi>
@@ -451,6 +454,47 @@ export function Projects(props: {
     send({ type: "github-remote-get" });
   }, [props.connected, send]);
 
+  // تحديث حيّ لقائمة GitHub: كل 5 دقائق، وعند رجوع النافذة للتركيز؛ والخادم يستخدم كاش ETag ويحدّ الطلبات
+  useEffect(() => {
+    if (!props.connected) return;
+    const ping = () => void send({ type: "github-remote-get" });
+    const t = setInterval(ping, 5 * 60_000);
+    const onVisible = () => document.visibilityState === "visible" && ping();
+    window.addEventListener("focus", ping);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener("focus", ping);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [props.connected, send]);
+  // مباشرة بعد أي نسخ مُدار انتهى أو مشروع انضاف
+  const clonesDone = Object.values(props.managedClones ?? {}).filter((c) => c.state === "done").length;
+  const liveMark = `${clonesDone}:${props.projects.length}`;
+  const liveSeen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!props.connected || !props.remote) return;
+    if (liveSeen.current !== null && liveSeen.current !== liveMark) void send({ type: "github-remote-get", refresh: true });
+    liveSeen.current = liveMark;
+  }, [liveMark, props.connected, !!props.remote, send]); // eslint-disable-line react-hooks/exhaustive-deps
+  // أي مشروع يظهر بعد أول تحميل يُبرَز لثواني
+  const known = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!props.remote) return;
+    const keys = [...props.projects.map((p) => p.key), ...(props.remote.repos ?? []).map((r) => `gh:${r.id}`)];
+    if (known.current === null) {
+      known.current = new Set(keys);
+      return;
+    }
+    const added = keys.filter((k) => !known.current!.has(k));
+    for (const k of added) known.current.add(k);
+    if (!added.length) return;
+    setFresh((f) => new Set([...f, ...added]));
+    const t = setTimeout(() => setFresh((f) => new Set([...f].filter((k) => !added.includes(k)))), 4000);
+    return () => clearTimeout(t);
+  }, [props.projects, props.remote]);
+
   const remotes = useMemo(() => props.remote?.repos ?? [], [props.remote]);
   const tab = props.tab;
   const hiddenRepos = props.remote?.hidden ?? [];
@@ -559,12 +603,13 @@ export function Projects(props: {
           {shown.map((it) => {
             if (it.kind === "remote") {
               const r = it.r;
-              return <RemoteCard key={it.key} r={r} now={now} connected={props.connected} onHide={() => void send({ type: "github-remote-settings", hide: r.id })} {...(props.onOpenRemote ? { onOpen: () => props.onOpenRemote!(r) } : {})} clone={props.managedClones?.[r.nameWithOwner.toLowerCase()]} {...(props.onUseRemote ? { onUse: (a: RemoteUse, big?: boolean) => props.onUseRemote!(r, a, big) } : {})} onCancelClone={() => void send({ type: "github-managed-cancel", repo: r.nameWithOwner })} />;
+              return <RemoteCard key={it.key} fresh={fresh.has(it.key)} r={r} now={now} connected={props.connected} onHide={() => void send({ type: "github-remote-settings", hide: r.id })} {...(props.onOpenRemote ? { onOpen: () => props.onOpenRemote!(r) } : {})} clone={props.managedClones?.[r.nameWithOwner.toLowerCase()]} {...(props.onUseRemote ? { onUse: (a: RemoteUse, big?: boolean) => props.onUseRemote!(r, a, big) } : {})} onCancelClone={() => void send({ type: "github-managed-cancel", repo: r.nameWithOwner })} />;
             }
             const p = it.p;
             return (
             <ProjectCard
               key={p.key}
+              fresh={fresh.has(p.key)}
               p={p}
               sessions={props.sessions}
               feeds={props.feeds}

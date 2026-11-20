@@ -276,6 +276,8 @@ export async function startServer({
   cleanupFirst.unref();
   const cleanupTimer = setInterval(() => void runCleanup(), 6 * 60 * 60_000);
   cleanupTimer.unref();
+  // تحديث حيّ: حالة المشاريع المحلية (إضافة/إزالة/git) تُبث للواجهة لو تغيّرت، بدون زر «تحديث»
+  const stopProjectsWatch = projectsSvc.start();
   /** النسخ المُدارة لمشاريع عن بعد (<مجلد البيانات>/repos/<owner>/<repo>) */
   const managed = new ManagedCloner({
     emit: (e) => broadcast({ type: "github-managed", ...e }),
@@ -880,7 +882,7 @@ export async function startServer({
     }
     if (cmd.type === "github-remote-get") {
       reply({ type: "github-remote", ...githubRemote.state() });
-      void githubRemote.refresh();
+      void githubRemote.refresh(cmd.refresh === true);
       return;
     }
     if (cmd.type === "github-managed-clone") {
@@ -1426,6 +1428,7 @@ export async function startServer({
       managed.closeAll();
       clearTimeout(cleanupFirst);
       clearInterval(cleanupTimer);
+      stopProjectsWatch();
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;

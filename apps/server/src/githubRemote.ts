@@ -11,6 +11,7 @@ import { scope } from "./log.js";
 const log = scope("project");
 
 export const REMOTE_REFRESH_MS = 5 * 60_000;
+export const FORCE_REFRESH_MIN_MS = 10_000;
 
 interface RawRepo {
   node_id?: unknown;
@@ -186,9 +187,11 @@ export class GithubCatalog {
   }
 
   /** يجلب من GitHub لو مرّت 5 دقائق على آخر محاولة (فتح الصفحة و«تحديث» نفس الحد) */
-  refresh(): Promise<void> {
+  refresh(force = false): Promise<void> {
     if (this.running) return this.running;
-    if (this.attemptAt && this.now() - this.attemptAt < REMOTE_REFRESH_MS) return Promise.resolve();
+    // force (بعد نسخ أو إضافة): نتجاوز حد الـ 5 دقائق، بحد أدنى 10 ثواني حتى ما نكرّر الطلب؛ كاش ETag يخفف الكلفة
+    const gap = force ? FORCE_REFRESH_MIN_MS : REMOTE_REFRESH_MS;
+    if (this.attemptAt && this.now() - this.attemptAt < gap) return Promise.resolve();
     this.attemptAt = this.now();
     this.running = this.fetchAll().finally(() => {
       this.running = null;
