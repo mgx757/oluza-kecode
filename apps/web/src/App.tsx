@@ -872,87 +872,99 @@ export function SessionView(props: {
 
   return (
     <>
-      <header className="session-bar">
-        {/* يمين: أين أنا */}
-        <div className="session-bar-where">
-          <nav aria-label="المسار" className="session-crumbs">
-            <span className="crumb-project">
-              <IconFolder size={14} />
-              <bdi dir="ltr" className="mono">
-                {folderName(ws?.originalDir ?? session.cwd)}
-              </bdi>
-            </span>
-            <span className="crumb-sep" aria-hidden="true">
-              ›
-            </span>
-            <h1>{props.title}</h1>
-          </nav>
-          <div className="badges">
-            <span className={`pill status ${status.kind}`} role="status" title={status.label}>
-              <i aria-hidden="true" />
-              {status.label}
-            </span>
-            <span className="pill engine">
-              <EngineLogo engine={session.engine} size={13} />
-              {engineName(session.engine)}
-            </span>
-            {session.restored && (
-              <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
-                مستعادة
-              </span>
-            )}
-            {ws?.mode === "worktree" && (
-              <span className="pill branch" title={ws.originalDir}>
-                <IconBranch size={12} />
-                <bdi dir="ltr" className="mono ink">
-                  {ws.branch}
-                </bdi>
-                <span>من</span>
-                <bdi dir="ltr" className="mono">
-                  {ws.baseBranch ?? "HEAD منفصل"}
-                </bdi>
-              </span>
-            )}
-            <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} />
-            {session.task && (
-              <a className="pill task-link" href="#/tasks" title="هذي الجلسة تشغّل مهمة؛ افتح صفحة المهام">
-                مهمة: {session.task.title}
-              </a>
-            )}
-          </div>
-        </div>
-
-        {/* يسار: الاستهلاك ثم الإجراءات */}
-        <div className="session-bar-end">
-          {supportsModels && (
-            <span className="pill model" title="النموذج للرسائل الجاية">
-              {modelLabel(session.model, props.models)}
-            </span>
+      {mode === "workspace" ? (
+        <header className="session-bar ws-bar">
+          <h1 className="ws-title">{props.title}</h1>
+          {worktree && (
+            <a className="btn small merge-link" href={hashFor({ page: "review", session: session.id })} title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
+              <IconMerge size={14} />
+              راجع وادمج
+            </a>
           )}
-          <UsageBar usage={session.usage} />
-          {worktree && <span className="vsep" aria-hidden="true" />}
-          <div className="session-bar-actions">
-            <button
-              type="button"
-              className={`icon-btn ${showTerminal ? "on" : ""}`}
-              aria-label="الطرفية"
-              aria-expanded={showTerminal}
-              aria-keyshortcuts="Control+`"
-              disabled={terminalUnavailable && !showTerminal}
-              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
-              onClick={() => setShowTerminal(!showTerminal)}
-            >
-              <IconTerminal size={16} />
-            </button>
-            {worktree && (
-              <a className="btn small merge-link" href={hashFor({ page: "review", session: session.id })} title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
-                <IconMerge size={14} />
-                راجع وادمج
-              </a>
-            )}
+        </header>
+      ) : (
+        <header className="session-bar">
+          {/* يمين: أين أنا */}
+          <div className="session-bar-where">
+            <nav aria-label="المسار" className="session-crumbs">
+              <span className="crumb-project">
+                <IconFolder size={14} />
+                <bdi dir="ltr" className="mono">
+                  {folderName(ws?.originalDir ?? session.cwd)}
+                </bdi>
+              </span>
+              <span className="crumb-sep" aria-hidden="true">
+                ›
+              </span>
+              <h1>{props.title}</h1>
+            </nav>
+            <div className="badges">
+              <span className={`pill status ${status.kind}`} role="status" title={status.label}>
+                <i aria-hidden="true" />
+                {status.label}
+              </span>
+              <span className="pill engine">
+                <EngineLogo engine={session.engine} size={13} />
+                {engineName(session.engine)}
+              </span>
+              {session.restored && (
+                <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
+                  مستعادة
+                </span>
+              )}
+              {ws?.mode === "worktree" && (
+                <span className="pill branch" title={ws.originalDir}>
+                  <IconBranch size={12} />
+                  <bdi dir="ltr" className="mono ink">
+                    {ws.branch}
+                  </bdi>
+                  <span>من</span>
+                  <bdi dir="ltr" className="mono">
+                    {ws.baseBranch ?? "HEAD منفصل"}
+                  </bdi>
+                </span>
+              )}
+              <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} />
+              {session.task && (
+                <a className="pill task-link" href="#/tasks" title="هذي الجلسة تشغّل مهمة؛ افتح صفحة المهام">
+                  مهمة: {session.task.title}
+                </a>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
+
+          {/* يسار: الاستهلاك ثم الإجراءات */}
+          <div className="session-bar-end">
+            {supportsModels && (
+              <span className="pill model" title="النموذج للرسائل الجاية">
+                {modelLabel(session.model, props.models)}
+              </span>
+            )}
+            <UsageBar usage={session.usage} />
+            {worktree && <span className="vsep" aria-hidden="true" />}
+            <div className="session-bar-actions">
+              <button
+                type="button"
+                className={`icon-btn ${showTerminal ? "on" : ""}`}
+                aria-label="الطرفية"
+                aria-expanded={showTerminal}
+                aria-keyshortcuts="Control+`"
+                disabled={terminalUnavailable && !showTerminal}
+                title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
+                onClick={() => setShowTerminal(!showTerminal)}
+              >
+                <IconTerminal size={16} />
+              </button>
+              {worktree && (
+                <a className="btn small merge-link" href={hashFor({ page: "review", session: session.id })} title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
+                  <IconMerge size={14} />
+                  راجع وادمج
+                </a>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
 
       {session.unsaved && (
         <p className="notice-bar" role="alert">
@@ -973,7 +985,7 @@ export function SessionView(props: {
       {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
 
       <div className="work">
-        <section aria-label="المحادثة" className="chat">
+        <section aria-label="المحادثة" className={`chat ${mode === "workspace" ? "chat-ws" : ""}`}>
           <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
             <div className="chat-col">
               {feed.length === 0 && (
@@ -1021,8 +1033,7 @@ export function SessionView(props: {
                 )}
               </div>
             )}
-            {mode === "workspace" && <p className="hint-bar">لإرسال رسالة افتح «المحادثات». هنا تتابع الجلسات وتوافق على الطلبات.</p>}
-            {mode === "chat" && <Composer
+            <Composer
               busy={busy}
               disabled={props.lost || !!unusable || !!workspaceOp}
               disabledHint={unusable ?? workspaceOp ?? undefined}
@@ -1044,7 +1055,7 @@ export function SessionView(props: {
               onKecodeCommand={kecodeCommand}
               insert={props.composerInsert}
               onInserted={props.onInserted}
-            />}
+            />
           </footer>
           {showTerminal && (
             <Suspense fallback={<div className="term-panel term-loading">جاري تحميل الطرفية…</div>}>
