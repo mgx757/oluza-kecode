@@ -45,7 +45,8 @@ describe("العرض الجانبي", () => {
     const before = ["1", "2", "3", "4", "5", "6", "7", "8", "old", "10"].join("\n") + "\n";
     const after = ["1", "2", "3", "4", "5", "6", "7", "8", "new", "extra", "10"].join("\n") + "\n";
     const rows = sideBySide(before, after);
-    expect(rows[0]).toEqual({ kind: "gap", count: 5 });
+    expect(rows[0]).toMatchObject({ kind: "gap", count: 5 });
+    expect(rows[0]!.kind === "gap" && rows[0]!.rows.length).toBe(5);
     const pair = rows.find((r) => r.kind === "line" && r.left?.type === "del");
     expect(pair).toMatchObject({ left: { text: "old", no: 9, type: "del" }, right: { text: "new", no: 9, type: "add" } });
     expect(rows.find((r) => r.kind === "line" && !r.left && r.right?.text === "extra")).toBeTruthy();

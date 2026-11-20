@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { diffLines } from "diff";
 
 interface Row {
@@ -6,6 +6,8 @@ interface Row {
   oldNo?: number;
   newNo?: number;
   text: string;
+  /** صفوف الفجوة المطوية (تنفتح بـ«عرض N سطر») */
+  hidden?: Row[];
 }
 
 const CONTEXT = 3;
@@ -31,15 +33,16 @@ function buildRows(before: string, after: string): Row[] {
   });
 
   const out: Row[] = [];
-  let hidden = 0;
+  let hidden: Row[] = [];
+  const gap = () => out.push({ type: "gap", text: `${hidden.length} سطر بدون تغيير`, hidden });
   rows.forEach((r, i) => {
     if (near[i]) {
-      if (hidden) out.push({ type: "gap", text: `${hidden} سطر بدون تغيير` });
-      hidden = 0;
+      if (hidden.length) gap();
+      hidden = [];
       out.push(r);
-    } else hidden++;
+    } else hidden.push(r);
   });
-  if (hidden && out.length) out.push({ type: "gap", text: `${hidden} سطر بدون تغيير` });
+  if (hidden.length && out.length) gap();
   return out;
 }
 
@@ -62,22 +65,33 @@ export function diffText(before: string, after: string): string {
     .join("\n");
 }
 
-/** رقم السطر: الجديد للمضاف والسياق، والقديم للمحذوف */
-export function DiffView({ before, after }: { before: string; after: string }) {
+const DiffLine = ({ r }: { r: Row }) => (
+  <div className={`diff-row ${r.type}`}>
+    <span className="ln">{r.type === "del" ? r.oldNo : r.newNo}</span>
+    <span className="sign">{r.type === "add" ? "+" : r.type === "del" ? "−" : " "}</span>
+    <code>{r.text || " "}</code>
+  </div>
+);
+
+/** رقم السطر: الجديد للمضاف والسياق، والقديم للمحذوف. expandable = الفجوات المطوية تنفتح بزر «عرض N سطر» */
+export function DiffView({ before, after, expandable, className }: { before: string; after: string; expandable?: boolean; className?: string }) {
   const rows = useMemo(() => buildRows(before, after), [before, after]);
+  const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   return (
     // الكود دائماً من اليسار لليمين حتى داخل واجهة عربية
-    <div className="diff-body" dir="ltr">
+    <div className={`diff-body ${className ?? ""}`} dir="ltr">
       {rows.map((r, i) =>
-        r.type === "gap" ? (
+        r.type !== "gap" ? (
+          <DiffLine key={i} r={r} />
+        ) : expandable && open.has(i) ? (
+          r.hidden?.map((h, j) => <DiffLine key={`${i}.${j}`} r={h} />)
+        ) : expandable && r.hidden?.length ? (
+          <button key={i} type="button" className="diff-gap diff-gap-btn" dir="rtl" onClick={() => setOpen((o) => new Set(o).add(i))}>
+            ⋯ عرض {r.hidden.length.toLocaleString("en-US")} سطر
+          </button>
+        ) : (
           <div key={i} className="diff-gap" dir="rtl">
             ⋯ {r.text}
-          </div>
-        ) : (
-          <div key={i} className={`diff-row ${r.type}`}>
-            <span className="ln">{r.type === "del" ? r.oldNo : r.newNo}</span>
-            <span className="sign">{r.type === "add" ? "+" : r.type === "del" ? "−" : " "}</span>
-            <code>{r.text || " "}</code>
           </div>
         ),
       )}

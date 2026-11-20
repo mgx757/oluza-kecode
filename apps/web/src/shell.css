@@ -88,14 +88,6 @@
 .chip-btn { padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg-2); color: var(--text-2); font-size: var(--fs-12); cursor: pointer; }
 .chip-btn.on { border-color: var(--accent); color: var(--accent-text); }
 .chip-btn:disabled { cursor: default; opacity: 0.8; }
-.rv-diff { display: flex; flex-direction: column; gap: var(--space-2); }
-.rv-diff-head { display: flex; align-items: center; gap: var(--space-3); }
-.rv-diff-head .path-end { font-size: var(--fs-13); font-weight: var(--fw-medium); }
-.rv-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px var(--space-3); margin: 0; color: var(--text-2); }
-.rv-meta dt { color: var(--text-3); }
-.rv-meta dd { margin: 0; min-width: 0; }
-.rv-diff-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.rv-diff .diff-body { max-height: calc(100vh - 260px); border-radius: var(--radius-sm, 6px); }
 .rv-side-row { display: grid; grid-template-columns: 1fr 1fr; min-width: 100%; }
 .rv-cell { display: grid; grid-template-columns: 35px minmax(0, 1fr); white-space: pre; overflow: hidden; border-inline-end: 1px solid var(--border-subtle, var(--border)); }
 .rv-cell .ln { color: var(--muted); text-align: end; padding-inline-end: 7px; user-select: none; }

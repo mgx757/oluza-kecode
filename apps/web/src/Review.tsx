@@ -15,13 +15,11 @@ import {
   type SessionInfo,
   type Task,
 } from "@kecode/shared";
-import { DiffView } from "./DiffView";
 import { IconChatPlus, IconCheck, IconColumns, IconDownload, IconExternal, IconMerge, IconPullRequest, IconRetry, IconRows, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconSliders, IconTrash, IconUsage, NavIcon } from "./icons";
 import { Modal } from "./Modal";
 import type { Route } from "./nav";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import {
-  CHANGE_MARK,
   CHANGE_NAME,
   OVERALL_LABEL,
   OVERALL_TONE,
@@ -31,7 +29,6 @@ import {
   fileEntries,
   filterEntries,
   lineCounts,
-  sideBySide,
   totals,
   type ChangeFilter,
   type FileScope,
@@ -41,7 +38,7 @@ import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
 import { MergePanel, useMerge } from "./MergePanel";
 import { ReviewRail } from "./ReviewRail";
-import { FilesColumn, useViewed } from "./ReviewFiles";
+import { DiffStack, FilesColumn, useViewed } from "./ReviewFiles";
 import { ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
 import { ToolBtn } from "./TasksList";
 import "./tasks.css";
@@ -130,31 +127,6 @@ export function ChecksDialog(props: { dir: string; state?: ReviewChecksState; co
         </div>
       </div>
     </Modal>
-  );
-}
-
-/** العرض الجانبي: القديم ثم الجديد (الكود LTR) */
-function SideBySide({ before, after }: { before: string; after: string }) {
-  const rows = useMemo(() => sideBySide(before, after), [before, after]);
-  return (
-    <div className="diff-body rv-side-diff" dir="ltr">
-      {rows.map((r, i) =>
-        r.kind === "gap" ? (
-          <div key={i} className="diff-gap" dir="rtl">
-            ⋯ {num(r.count)} سطر بدون تغيير
-          </div>
-        ) : (
-          <div key={i} className="rv-side-row">
-            {[r.left, r.right].map((c, k) => (
-              <div key={k} className={`rv-cell ${c ? c.type : "empty"}`}>
-                <span className="ln">{c?.no ?? ""}</span>
-                <code>{c ? c.text || " " : ""}</code>
-              </div>
-            ))}
-          </div>
-        ),
-      )}
-    </div>
   );
 }
 
@@ -418,8 +390,14 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
   /** ملفات الجلسة كما تظهر في العمود (بعد التخصيص)، للتنقل بـ J/K */
   const ownShown = useMemo(() => shown.filter((e) => e.own).map((e) => e.path), [shown]);
   const filesStatus = !rv ? (loading0(askedAt, rv) ? "loading" : "none") : shown.length ? "ok" : rv.files.length || scope !== "session" ? "filtered" : "empty";
+  const [jump, setJump] = useState<{ path: string; at: number } | null>(null);
+  const stackFiles = useMemo(() => {
+    const by = new Map((rv?.files ?? []).map((f) => [f.path, f]));
+    return ownShown.map((p) => by.get(p)!).filter(Boolean);
+  }, [rv, ownShown]);
   const pick = (path: string) => {
     setSelected(path);
+    setJump({ path, at: Date.now() });
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`.rv-file[data-path="${CSS.escape(path)}"]`)?.scrollIntoView({ block: "nearest" }));
   };
   // لوحة المفاتيح: J/K الملف التالي/السابق، V «شوهد» للملف الحالي (خارج حقول الكتابة)
@@ -599,26 +577,22 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
           <div className="rv-body">
             <FilesColumn sessionId={s.id} entries={shown} stats={stats} current={ownFile?.path ?? null} viewed={viewed} status={filesStatus} onPick={pick} onPeer={openPeer} />
 
-            <section className="rv-diff" aria-label="الفرق">
-              <div className="rv-diff-head">
-                <span className="path-end mono" dir="rtl" title={ownFile?.path ?? selected ?? ""}>
-                  <bdi dir="ltr">{ownFile?.path ?? selected ?? "—"}</bdi>
-                </span>
-              </div>
-              {ownFile ? (
-                ownFile.binary ? (
-                  <div className="card-note">ملف ثنائي؛ ما نعرض محتواه.</div>
-                ) : ownFile.truncated ? (
-                  <div className="card-note">الملف كبير، فما نعرض محتواه هنا. نزّل الـ patch أو افتحه في مساحة العمل.</div>
-                ) : mode === "split" ? (
-                  <SideBySide before={ownFile.before} after={ownFile.after} />
-                ) : (
-                  <DiffView before={ownFile.before} after={ownFile.after} />
-                )
-              ) : (
-                <p className="muted">{rv?.files.length ? "اختر ملفاً من القائمة." : "ما فيه تغييرات بعد."}</p>
-              )}
-            </section>
+            <DiffStack
+              sessionId={s.id}
+              files={stackFiles}
+              entries={entries}
+              stats={stats}
+              mode={mode}
+              viewed={viewed}
+              current={ownFile?.path ?? null}
+              jump={jump}
+              onCurrent={(p) => {
+                setSelected(p);
+                document.querySelector<HTMLElement>(`.rv-file[data-path="${CSS.escape(p)}"]`)?.scrollIntoView({ block: "nearest" });
+              }}
+              onPeer={openPeer}
+              empty={filesStatus === "loading" ? "جاري التحميل…" : filesStatus === "empty" ? "ما فيه تغييرات بعد." : rv ? "ما فيه ملفات من هذي الجلسة تطابق التخصيص." : "—"}
+            />
           </div>
         )}
       </section>

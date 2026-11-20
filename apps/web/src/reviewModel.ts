@@ -55,7 +55,7 @@ export interface SideCell {
   type: "del" | "add" | "ctx";
 }
 /** صف في العرض الجانبي: القديم يسار والجديد يمين (الكود LTR دائماً)، أو فجوة أسطر بدون تغيير */
-export type SideRow = { kind: "line"; left?: SideCell; right?: SideCell } | { kind: "gap"; count: number };
+export type SideRow = { kind: "line"; left?: SideCell; right?: SideCell } | { kind: "gap"; count: number; rows: { kind: "line"; left?: SideCell; right?: SideCell }[] };
 
 const CONTEXT = 3;
 
@@ -88,14 +88,14 @@ export function sideBySide(before: string, after: string): SideRow[] {
     for (let j = Math.max(0, i - CONTEXT); j <= Math.min(rows.length - 1, i + CONTEXT); j++) near[j] = true;
   });
   const out: SideRow[] = [];
-  let hidden = 0;
+  let hidden: { kind: "line"; left?: SideCell; right?: SideCell }[] = [];
   rows.forEach((r, i) => {
-    if (!near[i]) return void hidden++;
-    if (hidden) out.push({ kind: "gap", count: hidden });
-    hidden = 0;
+    if (!near[i]) return void hidden.push({ kind: "line", ...r });
+    if (hidden.length) out.push({ kind: "gap", count: hidden.length, rows: hidden });
+    hidden = [];
     out.push({ kind: "line", ...r });
   });
-  if (hidden && out.length) out.push({ kind: "gap", count: hidden });
+  if (hidden.length && out.length) out.push({ kind: "gap", count: hidden.length, rows: hidden });
   return out;
 }
 

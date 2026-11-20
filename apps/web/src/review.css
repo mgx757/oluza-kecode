@@ -75,7 +75,6 @@
 /* ── الجسم: عمود الملفات (240px) والـ diff ── */
 .rv-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
 .rv-files { min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-2) var(--space-4) var(--space-3); overflow-y: auto; }
-.rv-diff { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-5) var(--space-2); overflow-y: auto; }
 @media (max-width: 899px) { .rv-body { grid-template-columns: minmax(0, 1fr); } .rv-files { max-height: 40vh; } }
 
 /* ── عمود الملفات ── */
@@ -90,7 +89,7 @@
 .rv-file-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1px; }
 :root[data-glass="on"] .rv-file-list { content-visibility: visible; contain: none; }
 .rv-file-row { position: relative; display: flex; align-items: center; }
-.rv-file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 30px 4px var(--space-2); padding-inline: var(--space-2) 30px; border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: start; cursor: pointer; }
+.rv-file { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 32px; padding-block: 4px; padding-inline: var(--space-2) 30px; border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: start; cursor: pointer; }
 .rv-file-row.peer .rv-file { padding-inline-end: var(--space-2); opacity: .8; }
 .rv-file:hover { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
 .rv-file[aria-current="true"] { background: var(--accent-muted); }
@@ -105,3 +104,37 @@
 .rv-file .diff-stats { flex: none; font-size: 11px; }
 .rv-seen { position: absolute; inset-inline-end: 6px; display: grid; place-items: center; width: 20px; height: 20px; cursor: pointer; }
 .rv-seen input { margin: 0; accent-color: var(--success); cursor: pointer; }
+
+/* ── الـ diff: ملفات تحت بعض برؤوس لاصقة، سطح C، والتمرير الأفقي داخل الـ diff فقط ── */
+.rv-diff { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-4) var(--space-5) var(--space-2); overflow-y: auto; overflow-x: hidden; scroll-padding-block-start: 0; }
+.rv-dfile { flex: none; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.rv-dfile.current { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.rv-dfile-head { position: sticky; inset-block-start: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 4px var(--space-2); border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--bg-1); font-size: 12.5px; }
+.rv-dfile:not(.open) .rv-dfile-head { border-radius: var(--radius-md); }
+.rv-dfile.open .rv-dfile-head { border-block-end: 1px solid var(--border); }
+.rv-dfile-toggle { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-3); cursor: pointer; }
+.rv-dfile-toggle:hover { background: color-mix(in srgb, var(--text-1) 7%, transparent); color: var(--text-1); }
+.rv-dfile-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-dfile:not(.open) .rv-dfile-toggle svg { transform: rotate(90deg); }
+:root[dir="ltr"] .rv-dfile:not(.open) .rv-dfile-toggle svg { transform: rotate(-90deg); }
+.rv-dfile .file-letter { font-family: var(--mono); font-size: 11px; }
+.rv-dfile-path { flex: 1; min-width: 0; font-weight: 600; }
+.rv-dfile.seen .rv-dfile-path { color: var(--text-3); font-weight: 500; }
+.rv-dfile-head .diff-stats { flex: none; font-size: 11.5px; }
+.rv-dfile-peers { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.rv-dfile-seen { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); font-size: 12px; cursor: pointer; }
+.rv-dfile-seen.on { border-color: color-mix(in srgb, var(--success) 45%, transparent); background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success); }
+.rv-dfile-seen input { margin: 0; accent-color: var(--success); cursor: pointer; }
+.rv-dfile-seen:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-dfile-body { min-width: 0; }
+.rv-dfile-body > .card-note { margin: var(--space-3); }
+.rv-dfile-body .diff-body { max-height: none; overflow-x: auto; overflow-y: visible; border-radius: 0 0 var(--radius-md) var(--radius-md); }
+.diff-gap-btn { display: block; width: 100%; min-height: 26px; border: 0; border-block: 1px dashed var(--border); background: color-mix(in srgb, var(--accent) 5%, transparent); color: var(--text-3); font: inherit; font-family: var(--font); font-size: 12px; text-align: start; cursor: pointer; }
+.diff-gap-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent); }
+.diff-gap-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-side-diff .rv-side-row { min-width: max(100%, 900px); }
+/* الزجاج: سطح C، والرؤوس فوق نفس السطح، وألوان الـ diff شفافة تناسب الزجاج */
+:root[data-glass="on"] .rv-dfile { background: var(--glass-c-bg); border-color: var(--glass-border); -webkit-backdrop-filter: blur(var(--glass-c-blur)) saturate(var(--glass-c-saturate)); backdrop-filter: blur(var(--glass-c-blur)) saturate(var(--glass-c-saturate)); }
+:root[data-glass="on"] .rv-dfile-head { background: var(--glass-c-bg); border-color: var(--glass-border); }
+:root[data-glass="on"] .rv-dfile .diff-body { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass="on"] .rv-dfile { --add-bg: color-mix(in srgb, var(--success) 15%, transparent); --del-bg: color-mix(in srgb, var(--danger) 14%, transparent); }
