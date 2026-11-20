@@ -980,6 +980,8 @@ export type ClientCommand =
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
+  /** يفتح مجلد برنامج المحرّك (من المسار اللي انحل في آخر فحص) في مدير الملفات؛ الرفض يرجع error */
+  | { type: "engine-open-folder"; engine: Engine }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
   | { type: "terminal-open"; sessionId?: string; /** مجلد مشروع مسجّل (مساحة «المجلد المحلي» في المحرر)؛ يتحقق منه الخادم، وليس مساراً حراً */ projectPath?: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */

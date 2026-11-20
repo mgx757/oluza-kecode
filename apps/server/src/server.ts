@@ -734,6 +734,13 @@ export async function startServer({
     if (cmd.type === "check-engines") {
       return broadcast(await runEngineCheck());
     }
+    if (cmd.type === "engine-open-folder") {
+      // المسار من نتيجة الفحص نفسها (الواجهة ترسل اسم المحرّك فقط)
+      const exe = enginesEvent?.statuses.find((x) => x.engine === cmd.engine)?.path;
+      if (!exe) throw new Error("مسار البرنامج غير معروف؛ أعد الفحص.");
+      await openInFileManager(path.dirname(exe));
+      return;
+    }
 
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));

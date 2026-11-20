@@ -25,7 +25,8 @@ import { QuickSearch } from "./QuickSearch";
 import { OverviewPage } from "./Overview";
 import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
-import { AgentsPage, WorkspaceTabs } from "./Pages";
+import { WorkspaceTabs } from "./Pages";
+import { AgentsPage } from "./Agents";
 import { ParallelRoom } from "./Parallel";
 import { ChatEmpty, ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
@@ -543,7 +544,7 @@ export function App() {
       case "welcome":
         return null;
       case "agents":
-        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} />;
+        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} />;
       case "settings":
         return (
           <SettingsPage
