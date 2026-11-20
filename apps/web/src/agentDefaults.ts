@@ -1,5 +1,6 @@
 import { APPROVAL_MODES, MODEL_ID, type ApprovalMode, type Engine } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
+import { getSetting } from "./appSettings";
 
 /**
  * افتراضيات كل محرّك (صفحة الوكلاء): النموذج والوضع للجلسات والمهام الجديدة، محفوظة في إعدادات الواجهة.
@@ -30,8 +31,8 @@ export function setAgentDefaults(e: Engine, d: AgentDefaults) {
 
 /** وضع الموافقة للجلسة الجديدة: الافتراضي المحفوظ للمحرّك، وإلا بدون قيمة (= يدوي) */
 export const sessionModeFor = (e: Engine | undefined): { approvalMode?: ApprovalMode } => {
-  const m = e ? agentDefaults(e).mode : undefined;
+  const m = (e ? agentDefaults(e).mode : undefined) ?? (getSetting<string>("security.sessionMode") === "protected" ? "protected" : undefined);
   return m ? { approvalMode: m } : {};
 };
 /** وضع المهمة الجديدة: الافتراضي المحفوظ للمحرّك، وإلا «محمي» (السلوك الحالي) */
-export const taskModeFor = (e: Engine): ApprovalMode => agentDefaults(e).mode ?? "protected";
+export const taskModeFor = (e: Engine): ApprovalMode => agentDefaults(e).mode ?? (getSetting<string>("security.taskMode") === "manual" ? "manual" : "protected");

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { getSetting } from "./appSettings";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ILink, type ITheme } from "@xterm/xterm";
@@ -64,7 +65,7 @@ function TerminalView(props: { entry: TerminalEntry; visible: boolean; send: Sen
     const el = host.current!;
     const term = new Terminal({
       fontFamily: '"JetBrains Mono", ui-monospace, Consolas, monospace',
-      fontSize: 13,
+      fontSize: getSetting<number>("terminal.fontSize"),
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 5000,

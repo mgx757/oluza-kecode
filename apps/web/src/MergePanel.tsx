@@ -4,6 +4,7 @@ import { IconCheck, IconClose, IconMerge, IconPullRequest, IconTrash } from "./i
 import type { Route } from "./nav";
 import { OVERALL_LABEL } from "./reviewModel";
 import { num } from "./sessionUi";
+import { getSetting } from "./appSettings";
 import { projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewState } from "./useServer";
 import { mergeWs } from "./workspaceModel";
@@ -38,7 +39,7 @@ export function useMerge(props: { session: SessionInfo; review?: ReviewState; me
   const after = rv?.merged ? "merge" : rv?.pr ? "pr" : null;
   const [wipe, setWipe] = useState<boolean | undefined>(undefined);
   useEffect(() => setWipe(undefined), [s.id, after]);
-  const wipeOn = wipe ?? after === "merge";
+  const wipeOn = wipe ?? (after === "merge" && getSetting<boolean>("git.cleanupAfterMerge") !== false);
   const plan = merge?.plan && !merge.plan.error ? merge.plan.plan : undefined;
   const ms = rv?.mergeState;
 

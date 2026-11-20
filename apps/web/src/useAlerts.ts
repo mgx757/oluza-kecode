@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import { inQuietHours, type SessionInfo } from "@kecode/shared";
 import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
 import type { NotifTypes } from "./notificationsModel";
 import { attentionNotice } from "./scheduleModel";
@@ -7,6 +7,9 @@ import { isBusy } from "./sessionUi";
 import type { FeedItem, TaskAttention } from "./useServer";
 
 export const BASE_TITLE = "Kecode";
+
+/** ساعات الهدوء (من الإعدادات): بدون صوت ولا إشعار سطح المكتب */
+const quietNow = (s: AlertSettings & { quiet?: boolean; quietFrom?: string; quietTo?: string }) => !!s.quiet && inQuietHours(s.quietFrom ?? "", s.quietTo ?? "");
 
 type DecisionItem = Extract<FeedItem, { kind: "edit" | "request" | "question" }>;
 const isPending = (it: FeedItem): it is DecisionItem => (it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending";
@@ -61,6 +64,7 @@ export function useAlerts(opts: {
 
   const sound = (kind: AlertKind) => {
     const s = latest.current.settings;
+    if (quietNow(s)) return;
     // الإيقاف ما يستهلك البوابة
     if (s.sound && gate.current.allow()) playTone(kind, s.volume);
   };
@@ -86,7 +90,7 @@ export function useAlerts(opts: {
     if (!fresh.length) return;
     sound("request");
     const { settings: s, sessions: list, titleOf, onOpenSession } = latest.current;
-    if (!s.notify || document.visibilityState === "visible") return;
+    if (!s.notify || quietNow(s) || document.visibilityState === "visible") return;
     const notified = new Set<string>();
     for (const { sessionId, item } of fresh) {
       if (notified.has(sessionId)) continue;
@@ -104,7 +108,7 @@ export function useAlerts(opts: {
     if (!a || latest.current.types?.approvals === false) return;
     sound("request");
     const { settings: s, onOpenSession } = latest.current;
-    if (!s.notify || document.visibilityState === "visible") return;
+    if (!s.notify || quietNow(s) || document.visibilityState === "visible") return;
     const n = attentionNotice(a);
     showNotification(n.title, n.body, `kecode-${a.sessionId}`, () => onOpenSession(a.sessionId));
   }, [attentionN]); // eslint-disable-line react-hooks/exhaustive-deps

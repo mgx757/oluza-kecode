@@ -6,7 +6,8 @@ import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
-import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, syntaxHighlighting } from "@codemirror/language";
+import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
+import { useSetting } from "./appSettings";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
@@ -105,6 +106,17 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   readOnly.current = props.readOnly;
 
   const roExt = (ro: boolean) => [EditorState.readOnly.of(ro), EditorView.editable.of(!ro)];
+  /** إعدادات المحرر: حجم الخط والمسافة البادئة والالتفاف */
+  const prefsComp = useRef(new Compartment());
+  const fontSize = useSetting<number>("editor.fontSize");
+  const tabSize = Number(useSetting<string>("editor.tabSize")) || 2;
+  const wrap = useSetting<boolean>("editor.wordWrap");
+  const prefsExt = () => [EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize)), EditorView.theme({ "&": { fontSize: `${fontSize}px` } }), wrap ? EditorView.lineWrapping : []];
+  useEffect(() => {
+    view.current?.dispatch({ effects: prefsComp.current.reconfigure(prefsExt()) });
+    // الحالات المحفوظة للتبويبات الثانية تاخذ الإعداد لما تنفتح
+    for (const [k, st] of states.current) if (k !== currentKey.current) states.current.set(k, st.update({ effects: prefsComp.current.reconfigure(prefsExt()) }).state);
+  }, [fontSize, tabSize, wrap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const makeState = (key: string, content: string, lang: LangId | null) =>
     EditorState.create({
@@ -123,6 +135,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         syntaxHighlighting(highlight),
         keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap, indentWithTab]),
         theme,
+        prefsComp.current.of(prefsExt()),
         readOnlyComp.current.of(roExt(readOnly.current)),
         lang ? LANG[lang]() : [],
         EditorView.updateListener.of((u) => {

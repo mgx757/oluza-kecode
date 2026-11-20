@@ -39,6 +39,15 @@ export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = 
 export const PAGES: PageId[] = NAV.flatMap((g) => g.items.map((i) => i.id));
 export const PAGE_LABEL = { ...Object.fromEntries(NAV.flatMap((g) => g.items.map((i) => [i.id, i.label]))), welcome: "الإعداد الأول" } as Record<PageId, string>;
 export const DEFAULT_PAGE: PageId = "overview";
+/** صفحة البداية من الإعدادات (النسخة المحلية؛ تنطبق قبل وصول الخادم) */
+function startPage(): PageId {
+  try {
+    const v = (JSON.parse(localStorage.getItem("kecode.settings.cache") ?? "{}") as Record<string, unknown>)["general.startPage"];
+    return typeof v === "string" && (PAGES as string[]).includes(v) ? (v as PageId) : DEFAULT_PAGE;
+  } catch {
+    return DEFAULT_PAGE;
+  }
+}
 
 /** تبويبات مساحة العمل */
 export type WorkspaceTab = "sessions" | "editor";
@@ -210,7 +219,7 @@ export function parseHash(hash: string): Route {
   const [path, query = ""] = hash.replace(/^#\/?/, "").split("?", 2);
   const parts = path.split("/").filter(Boolean);
   if (parts[0] === "welcome") return { page: "welcome" };
-  const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : DEFAULT_PAGE;
+  const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : startPage();
   if (page === "workspace") {
     const second = parts[1];
     // #/workspace/<project>/<ws> = المحرر مع مساحة مختارة (واي اسم غير التبويبين المعروفين هو مفتاح مشروع)

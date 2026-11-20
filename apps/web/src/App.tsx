@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SettingValue, type SkillEntry } from "@kecode/shared";
 import { type AlertSettings } from "./alerts";
-import { alertSettingsOf, allSettings, legacyValues, notifTypesOf, setAllSettings } from "./appSettings";
+import { alertSettingsOf, allSettings, getSetting, legacyValues, notifTypesOf, setAllSettings } from "./appSettings";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
 import { Composer } from "./Composer";
@@ -181,7 +181,7 @@ export function App() {
     if (needsHistory && activeId) loadHistory(activeId);
   }, [needsHistory, activeId, loadHistory]);
 
-  const startSession = (dir: string, engine: Engine = "claude-code") => {
+  const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code")) => {
     const d = dir.trim();
     if (!d) return;
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً

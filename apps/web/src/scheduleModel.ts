@@ -1,4 +1,5 @@
 import { SCHEDULE_DEFAULT_TZ, SCHEDULE_RESULT_LABEL, isValidTime, isValidTimeZone, type ProjectSchedule, type ScheduleLastRun, type ScheduleResult } from "@kecode/shared";
+import { getSetting } from "./appSettings";
 import type { Tone } from "./tasksModel";
 
 /** مناطق شائعة في القائمة (الرياض أولاً)؛ أي منطقة IANA ثانية تنكتب يدوياً */
@@ -37,7 +38,7 @@ export interface ScheduleForm {
 
 /** القيم الابتدائية للنموذج: الجدول الحالي، أو الافتراضي (الرياض، 09:00، معطّل لين تفعّله) */
 export function initialScheduleForm(s: ProjectSchedule | null, listId: string): ScheduleForm {
-  return s ? { listId: s.listId, time: s.time, timeZone: s.timeZone, enabled: s.enabled } : { listId, time: "09:00", timeZone: SCHEDULE_DEFAULT_TZ, enabled: true };
+  return s ? { listId: s.listId, time: s.time, timeZone: s.timeZone, enabled: s.enabled } : { listId, time: "09:00", timeZone: getSetting<string>("tasks.timeZone") || SCHEDULE_DEFAULT_TZ, enabled: true };
 }
 
 /** سبب عدم صلاحية النموذج (null = صالح) */
