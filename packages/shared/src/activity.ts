@@ -13,8 +13,7 @@ export interface ActivityRecord {
 export type ActivityGroupId = "approvals" | "tasks" | "review" | "merge" | "brain" | "manual" | "schedule" | "command";
 
 export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: readonly string[] }[] = [
-  // الموافقات اليدوية والرفض ما تنكتب في السجل حالياً؛ لما تنكتب تنضاف أنواعها هنا
-  { id: "approvals", label: "الموافقات", types: ["auto-approved"] },
+  { id: "approvals", label: "الموافقات", types: ["auto-approved", "approval-decided"] },
   { id: "tasks", label: "المهام", types: ["task-status", "task-blocked", "task-unblocked", "task-retry", "plan-created", "plan-approved", "plan-discarded"] },
   { id: "review", label: "المراجعة", types: ["review-decision", "review-invalidated", "review-checks"] },
   { id: "merge", label: "الدمج وGitHub", types: ["merge-done", "merge-conflicts", "merge-aborted", "review-pr", "review-cleanup", "github-import", "managed-clone", "managed-fetch", "managed-move", "managed-cleanup"] },
@@ -26,6 +25,69 @@ export const ACTIVITY_GROUPS: { id: ActivityGroupId; label: string; types: reado
 
 export const ACTIVITY_TYPE_GROUP: Record<string, ActivityGroupId> = Object.fromEntries(ACTIVITY_GROUPS.flatMap((g) => g.types.map((t) => [t, g.id])));
 export const activityGroupOf = (type: string): ActivityGroupId | undefined => ACTIVITY_TYPE_GROUP[type];
+
+/**
+ * فئات صفحة النشاط (الشريط): الموافقات مقسومة (يدوية / تلقائية / رفض)، والطرفية منفصلة عن التعديلات اليدوية.
+ * كل حدث له فئة وحدة بالكثير.
+ */
+export type ActivityCategoryId =
+  | "approvals-manual"
+  | "approvals-auto"
+  | "approvals-rejected"
+  | "tasks"
+  | "review"
+  | "merge"
+  | "brain"
+  | "manual"
+  | "schedule"
+  | "terminal"
+  | "command";
+export const ACTIVITY_CATEGORIES: { id: ActivityCategoryId; label: string; parent?: "approvals" }[] = [
+  { id: "approvals-manual", label: "يدوية", parent: "approvals" },
+  { id: "approvals-auto", label: "تلقائية", parent: "approvals" },
+  { id: "approvals-rejected", label: "رفض", parent: "approvals" },
+  { id: "tasks", label: "المهام" },
+  { id: "review", label: "المراجعة" },
+  { id: "merge", label: "الدمج وGitHub" },
+  { id: "brain", label: "عقل المشروع" },
+  { id: "manual", label: "التعديلات اليدوية" },
+  { id: "schedule", label: "الجدولة" },
+  { id: "terminal", label: "الطرفية" },
+  { id: "command", label: "شريط الأوامر" },
+];
+
+export function activityCategory(rec: ActivityRecord): ActivityCategoryId | undefined {
+  if (rec.type === "auto-approved") return "approvals-auto";
+  if (rec.type === "approval-decided") return rec.decision === "rejected" ? "approvals-rejected" : "approvals-manual";
+  if (rec.type === "terminal-opened" || rec.type === "terminal-closed") return "terminal";
+  const g = activityGroupOf(rec.type);
+  return g === "approvals" ? undefined : g;
+}
+
+/** من سوّى الحدث: أنت، أو Kecode تلقائياً، أو الوكيل (تشغيل المهمة والمخطّط) */
+export type ActivityActor = "user" | "auto" | "agent";
+export const ACTIVITY_ACTOR_LABEL: Record<ActivityActor, string> = { user: "أنت", auto: "Kecode تلقائي", agent: "الوكيل" };
+export function activityActor(rec: ActivityRecord): ActivityActor {
+  switch (rec.type) {
+    case "auto-approved":
+    case "schedule-run":
+    case "task-blocked":
+    case "task-unblocked":
+    case "review-invalidated":
+    case "managed-fetch":
+    case "merge-conflicts":
+      return "auto";
+    case "managed-cleanup":
+      return rec.by === "auto" ? "auto" : "user";
+    case "merge-aborted":
+      return rec.by === "external" ? "auto" : "user";
+    case "task-status":
+    case "plan-created":
+      return "agent";
+    default:
+      return "user";
+  }
+}
 
 export interface ActivityFilter {
   /** مفتاح المشروع (project في الحدث) */
@@ -41,6 +103,21 @@ export interface ActivityFilter {
   to?: number;
   /** بحث نصي (حروف صغيرة/كبيرة سواء) في الملخص وقيم الحقول */
   q?: string;
+  /** فئات (أي وحدة منها) */
+  groups?: string[];
+  /** مفاتيح مشاريع (أي واحد منها) */
+  projects?: string[];
+  actor?: ActivityActor;
+  /** المحرّك المسجّل في الحدث (الأحداث الأقدم بدونه ما تطابق) */
+  engine?: string;
+}
+
+/** عدّادات الفترة (رد activity-get مع counts) */
+export interface ActivityCounts {
+  total: number;
+  categories: Partial<Record<string, number>>;
+  projects: Record<string, number>;
+  summary: { manual: number; auto: number; rejected: number; merges: number };
 }
 
 export const ACTIVITY_PAGE_SIZE = 50;
@@ -64,6 +141,13 @@ export function matchActivity(rec: ActivityRecord, f: ActivityFilter): boolean {
     if (rec.taskId !== f.task && !ids.includes(f.task)) return false;
   }
   if (f.type && rec.type !== f.type) return false;
+  if (f.groups?.length) {
+    const c = activityCategory(rec);
+    if (!c || !f.groups.includes(c)) return false;
+  }
+  if (f.projects?.length && !f.projects.includes(str(rec.project))) return false;
+  if (f.actor && activityActor(rec) !== f.actor) return false;
+  if (f.engine && rec.engine !== f.engine) return false;
   if (f.group && activityGroupOf(rec.type) !== f.group) return false;
   if (typeof f.from === "number" && rec.at < f.from) return false;
   if (typeof f.to === "number" && rec.at > f.to) return false;
@@ -79,7 +163,7 @@ export function matchActivity(rec: ActivityRecord, f: ActivityFilter): boolean {
 /** هل القرار آلي (النظام وافق نيابة عنك)؟ للتمييز البصري عن قرارات البشر */
 export const isAutoDecision = (rec: ActivityRecord) => rec.type === "auto-approved";
 /** هل القرار من إنسان (مراجعة، دمج، إلغاء، تعديل يدوي…) */
-export const isHumanDecision = (rec: ActivityRecord) => rec.type === "review-decision" || rec.type === "manual-edit" || rec.type === "session-renamed" || (rec.type === "merge-aborted" && rec.by === "user");
+export const isHumanDecision = (rec: ActivityRecord) => rec.type === "approval-decided" || rec.type === "review-decision" || rec.type === "manual-edit" || rec.type === "session-renamed" || (rec.type === "merge-aborted" && rec.by === "user");
 
 export type ActivityTone = "success" | "danger" | "warning" | "accent" | "neutral";
 
@@ -87,6 +171,8 @@ export function activityTone(rec: ActivityRecord): ActivityTone {
   switch (rec.type) {
     case "auto-approved":
       return "accent";
+    case "approval-decided":
+      return rec.decision === "rejected" ? "danger" : "success";
     case "task-status":
       return rec.to === "done" ? "success" : rec.to === "failed" ? "danger" : rec.to === "stopped" ? "warning" : "neutral";
     case "task-blocked":
@@ -142,12 +228,16 @@ const DECISION: Record<string, string> = { approved: "اعتماد", "changes-re
 const SCHEDULE_RESULT: Record<string, string> = { started: "بدأ", skipped: "تخطّى", failed: "فشل", missed: "فات والخادم مطفي" };
 const base = (p: unknown) => str(p).split(/[\\/]/).filter(Boolean).pop() ?? str(p);
 const short = (h: unknown) => str(h).slice(0, 8);
+/** سبب بقاء الطلب للمستخدم في «محمي» (تصنيف الخطر) */
+export const HOLD_LABEL: Record<string, string> = { danger: "خطر", outside: "خارج المشروع", install: "تثبيت", unknown: "غير مصنّف" };
 
 /** ملخص من سطر واحد بالعربية (بدون اسم المشروع والجلسة: الواجهة تعرضهما كشارات) */
 export function activitySummary(rec: ActivityRecord): string {
   switch (rec.type) {
     case "auto-approved":
       return `موافقة تلقائية على ${str(rec.tool)}${rec.file ? ` ‎${base(rec.file)}` : ""}`;
+    case "approval-decided":
+      return `${rec.decision === "rejected" ? "رفض" : "موافقة يدوية على"} ${str(rec.tool)}${rec.file ? ` ‎${base(rec.file)}` : ""}`;
     case "task-status":
       return `المهمة «${str(rec.title)}»: ${rec.from ? `${taskLabel(rec.from)} ← ` : ""}${taskLabel(rec.to)}`;
     case "task-blocked":
@@ -232,6 +322,13 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
     case "auto-approved":
       add("الأداة", rec.tool, true);
       add("الملف", rec.file, true);
+      add("الطلب", rec.requestId, true);
+      break;
+    case "approval-decided":
+      add("القرار", rec.decision === "rejected" ? "رفض" : "موافقة");
+      add("الأداة", rec.tool, true);
+      add("الملف", rec.file, true);
+      add("تصنيف «محمي»", HOLD_LABEL[str(rec.hold)] ?? rec.hold);
       add("الطلب", rec.requestId, true);
       break;
     case "task-status":
@@ -372,4 +469,4 @@ export function activityCsvRow(rec: ActivityRecord): string {
 export const activityCsvHeader = () => ACTIVITY_CSV_COLUMNS.join(",");
 
 /** مفاتيح الاستعلام في الرابط: #/activity?project=…&group=…&q=… */
-export const ACTIVITY_QUERY_KEYS = ["project", "session", "task", "group", "type", "from", "to", "q"] as const;
+export const ACTIVITY_QUERY_KEYS = ["project", "session", "task", "group", "type", "from", "to", "q", "groups", "projects", "actor", "engine"] as const;

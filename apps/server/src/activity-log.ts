@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { activityCsvHeader, activityCsvRow, matchActivity, ACTIVITY_PAGE_SIZE, type ActivityFilter, type ActivityRecord } from "@kecode/shared";
+import { activityCsvHeader, activityCsvRow, matchActivity, ACTIVITY_PAGE_SIZE, type ActivityFilter, type ActivityRecord, activityCategory, type ActivityCounts } from "@kecode/shared";
 import { activityFile } from "./activity.js";
 import { userDataDir } from "./datadir.js";
 
@@ -232,4 +232,33 @@ export function rotateActivity(opts: { keepDays?: number; now?: number; file?: s
   }
   if (archived > 0) renameSync(tmp, file);
   return archived;
+}
+
+/**
+ * عدّادات الفترة لصفحة النشاط: لكل فئة ولكل مشروع، وملخص (يدوية/تلقائية/رفض/دمج وPR).
+ * تنحسب على المرشّح «الأساسي» (التاريخ والبحث والفاعل والمحرّك والجلسة/المهمة) بدون الفئات والمشاريع،
+ * عشان الأرقام في الشريط تبقى ثابتة لما تختار منها.
+ */
+export function countActivity(opts: { filter?: ActivityFilter; file?: string } = {}): ActivityCounts {
+  const { groups: _g, projects: _p, group: _gr, project: _pr, type: _t, ...base } = opts.filter ?? {};
+  void _g;
+  void _p;
+  void _gr;
+  void _pr;
+  void _t;
+  const out: ActivityCounts = { total: 0, categories: {}, projects: {}, summary: { manual: 0, auto: 0, rejected: 0, merges: 0 } };
+  scanBackwards(opts.file ?? activityFile(), undefined, (rec) => {
+    if (typeof base.from === "number" && rec.at < base.from) return false;
+    if (!matchActivity(rec, base)) return true;
+    out.total++;
+    const c = activityCategory(rec);
+    if (c) out.categories[c] = (out.categories[c] ?? 0) + 1;
+    if (typeof rec.project === "string" && rec.project) out.projects[rec.project] = (out.projects[rec.project] ?? 0) + 1;
+    if (c === "approvals-manual") out.summary.manual++;
+    else if (c === "approvals-auto") out.summary.auto++;
+    else if (c === "approvals-rejected") out.summary.rejected++;
+    if (rec.type === "merge-done" || (rec.type === "review-pr" && rec.result === "opened")) out.summary.merges++;
+    return true;
+  });
+  return out;
 }

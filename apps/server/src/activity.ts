@@ -63,7 +63,12 @@ export type ActivityEvent =
   /** «حذف النسخة والفرع» بعد دمج أو PR: after = merge أو pr */
   | { type: "review-cleanup"; project: string; sessionId: string; taskId?: string; after: "merge" | "pr"; branch: string }
   /** موافقة تلقائية في «محمي»: الأداة والملف فقط (بدون الأمر نفسه أو المحتوى) */
-  | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string }
+  | { type: "auto-approved"; sessionId: string; requestId: string; tool: string; file?: string; taskId?: string; project?: string; engine?: string }
+  /**
+   * قرار المستخدم على طلب موافقة (بطاقة): approved أو rejected؛ hold = تصنيف «محمي» للطلب لو انعرف
+   * (danger/outside/install/unknown)، والأداة والملف فقط (بدون الأمر أو المحتوى)
+   */
+  | { type: "approval-decided"; sessionId: string; requestId: string; tool: string; decision: "approved" | "rejected"; file?: string; hold?: string; taskId?: string; project?: string; engine?: string }
   /** طلب في شريط الأوامر: النص (مقصوص) والصفحة وما اقترحه Claude (ملخصات) والنتيجة؛ ما يُنفَّذ منه شي هنا */
   | { type: "command-asked"; reqId: string; text: string; page: string; proposed: string[]; result: string; project?: string }
   /** المستخدم ضغط «تنفيذ» أو «إلغاء» على بطاقة مقترحة: الملخص والقيم كما أُرسلت */

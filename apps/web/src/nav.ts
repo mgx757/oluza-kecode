@@ -1,4 +1,4 @@
-import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
+import { ACTIVITY_CATEGORIES, ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
 import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallelQuery";
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
@@ -76,6 +76,8 @@ export interface Route {
   filter?: ActivityFilter;
   /** المهام: المشروع (مفتاحه) والحالة (أو open = المفتوحة) و new = يفتح نافذة مهمة جديدة (#/tasks?project=…&status=…&new=1) */
   tasks?: TasksQuery;
+  /** النشاط: الفترة الجاهزة (#/activity?range=7d)؛ «مخصص» = from/to في filter */
+  range?: ActivityRange;
   /** المشاريع: مستودع GitHub مفتوح للتصفح عن بعد «owner/repo» (#/projects/remote/<owner>/<repo>) */
   remote?: string;
   /** المهارات: المصدر والمحرّك والبحث والأعلام والترتيب والمختارة (#/skills?src=…&engine=…) */
@@ -86,6 +88,9 @@ export interface Route {
 
 /** «owner/repo» صالح للرابط (نفس قواعد الخادم تقريباً؛ الخادم يتحقق من جديد) */
 const REMOTE_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
+
+export type ActivityRange = "today" | "7d" | "30d" | "custom";
+const RANGES: ActivityRange[] = ["today", "7d", "30d", "custom"];
 
 export interface SkillsQuery {
   src?: string;
@@ -159,7 +164,9 @@ export function filterToQuery(f: ActivityFilter): string {
   const q = new URLSearchParams();
   for (const k of ACTIVITY_QUERY_KEYS) {
     const v = f[k];
-    if (v !== undefined && v !== "") q.set(k, String(v));
+    if (Array.isArray(v)) {
+      if (v.length) q.set(k, v.join(","));
+    } else if (v !== undefined && v !== "") q.set(k, String(v));
   }
   return q.toString();
 }
@@ -167,7 +174,7 @@ export function filterToQuery(f: ActivityFilter): string {
 /** استعلام → مرشّحات؛ القيم الغريبة (مجموعة مجهولة، رقم فاسد) تُتجاهل */
 export function queryToFilter(query: string): ActivityFilter {
   const q = new URLSearchParams(query);
-  const out: Record<string, string | number> = {};
+  const out: Record<string, string | number | string[]> = {};
   for (const k of ACTIVITY_QUERY_KEYS) {
     const v = q.get(k);
     if (!v) continue;
@@ -176,6 +183,14 @@ export function queryToFilter(query: string): ActivityFilter {
       if (Number.isFinite(n)) out[k] = n;
     } else if (k === "group") {
       if (ACTIVITY_GROUPS.some((g) => g.id === v)) out[k] = v;
+    } else if (k === "groups") {
+      const list = v.split(",").filter((x) => ACTIVITY_CATEGORIES.some((c) => c.id === x));
+      if (list.length) out[k] = list;
+    } else if (k === "projects") {
+      const list = v.split(",").filter(Boolean).slice(0, 50);
+      if (list.length) out[k] = list;
+    } else if (k === "actor") {
+      if (v === "user" || v === "auto" || v === "agent") out[k] = v;
     } else out[k] = v;
   }
   return out as ActivityFilter;
@@ -232,7 +247,8 @@ export function parseHash(hash: string): Route {
   }
   if (page === "activity") {
     const filter = queryToFilter(query);
-    return Object.keys(filter).length ? { page, filter } : { page };
+    const range = new URLSearchParams(query).get("range") as ActivityRange | null;
+    return { page, ...(Object.keys(filter).length ? { filter } : {}), ...(range && RANGES.includes(range) ? { range } : {}) };
   }
   return { page };
 }
@@ -259,8 +275,8 @@ export function hashFor(route: Route): string {
     const q = tasksToQuery(route.tasks);
     if (q) return `#/tasks?${q}`;
   }
-  if (route.page === "activity" && route.filter) {
-    const q = filterToQuery(route.filter);
+  if (route.page === "activity" && (route.filter || route.range)) {
+    const q = [route.range && route.range !== "7d" ? `range=${route.range}` : "", route.filter ? filterToQuery(route.filter) : ""].filter(Boolean).join("&");
     if (q) return `#/activity?${q}`;
   }
   return `#/${route.page}`;

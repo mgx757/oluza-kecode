@@ -38,7 +38,7 @@ import {
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
-import { buildBrainPrompt } from "./brain.js";
+import { buildBrainPrompt, projectKey } from "./brain.js";
 import { appendActivity } from "./activity.js";
 import { createAdapter } from "./engines/index.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
@@ -609,6 +609,7 @@ export class Session {
     if (w.callId && isShell(w.tool)) this.commandRuns.set(w.callId, { id, tool: w.tool, command: String(w.input.command ?? ""), started: Date.now() });
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, auto ? "auto-approved" : "approved");
+    if (!auto) this.logHumanDecision(id, w, "approved");
     this.afterDecision(id, true, undefined, auto);
   }
 
@@ -629,7 +630,7 @@ export class Session {
       this.log.info("محمي: الطلب ينتظر المستخدم", { data: { tool: w.tool, hold: verdict.hold } });
       return false;
     }
-    appendActivity({ type: "auto-approved", sessionId: this.id, requestId: id, tool: w.tool, ...(w.file ? { file: w.file } : {}), ...(this.task ? { taskId: this.task.id } : {}) });
+    appendActivity({ type: "auto-approved", sessionId: this.id, requestId: id, tool: w.tool, ...(w.file ? { file: w.file } : {}), ...(this.task ? { taskId: this.task.id } : {}), ...this.activityRefs() });
     void this.approveRequest(id, true).catch((err) => this.log.warn("تعذّرت الموافقة التلقائية", { err }));
     return true;
   }
@@ -693,6 +694,7 @@ export class Session {
       reason: reason?.trim() || "رفض المستخدم هذا الإجراء. اسأله كيف يفضّل المتابعة.",
     });
     this.logDecision(w, "rejected");
+    if (!w.questions) this.logHumanDecision(id, w, "rejected");
     this.afterDecision(id, false);
   }
 
@@ -709,6 +711,29 @@ export class Session {
     // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)
     this.logDecision(w, "answered");
     this.afterDecision(id, true, clean);
+  }
+
+  /** مفتاح المشروع والمحرّك لأحداث النشاط (لتصفية صفحة النشاط) */
+  private activityRefs(): { project?: string; engine: string } {
+    let project: string | undefined;
+    try {
+      project = this.workspace.originalDir ? projectKey(this.workspace.originalDir) : undefined;
+    } catch {
+      project = undefined;
+    }
+    return { ...(project ? { project } : {}), engine: this.engine };
+  }
+
+  /** قرار المستخدم على البطاقة في سجل النشاط: الأداة والملف وتصنيف «محمي» (بدون الأمر أو المحتوى) */
+  private logHumanDecision(id: string, w: Waiter, decision: "approved" | "rejected") {
+    let hold: string | undefined;
+    try {
+      const v = w.verdict?.();
+      hold = v && !v.auto ? v.hold : undefined;
+    } catch {
+      hold = undefined;
+    }
+    appendActivity({ type: "approval-decided", sessionId: this.id, requestId: id, tool: w.tool, decision, ...(w.file ? { file: w.file } : {}), ...(hold ? { hold } : {}), ...(this.task ? { taskId: this.task.id } : {}), ...this.activityRefs() });
   }
 
   private logDecision(w: Waiter, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {

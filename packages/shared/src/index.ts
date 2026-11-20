@@ -1,7 +1,7 @@
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
-import type { ActivityFilter, ActivityRecord } from "./activity.js";
+import type { ActivityCounts, ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
 export * from "./overview.js";
 export * from "./skills.js";
@@ -548,7 +548,7 @@ export type ServerEvent =
   /** سجل المشاريع (يُبث للجميع بعد أي تغيير)؛ error = سبب رفض آخر أمر (للطالب فقط) */
   | { type: "projects"; projects: ProjectEntry[]; error?: string }
   /** رد activity-get: صفحة من سجل النشاط (الأحدث أولاً)؛ next = مؤشر الصفحة الأقدم أو null؛ projects = أسماء المشاريع بمفاتيحها */
-  | { type: "activity-page"; reqId: string; events: { id: string; rec: ActivityRecord }[]; next: string | null; projects: Record<string, { name: string; dir: string }>; archives: { month: string; bytes: number }[]; keepDays: number }
+  | { type: "activity-page"; reqId: string; events: { id: string; rec: ActivityRecord }[]; next: string | null; projects: Record<string, { name: string; dir: string }>; archives: { month: string; bytes: number }[]; keepDays: number; counts?: ActivityCounts }
   /** حدث نشاط جديد انكتب الحين (يُبث للجميع؛ الواجهة تطبّق مرشّحاتها) */
   | { type: "activity-event"; rec: ActivityRecord }
   /** رد activity-export: محتوى التصدير؛ truncated = انقطع عند السقف */
@@ -909,7 +909,7 @@ export type ClientCommand =
    */
   | { type: "brain-move"; id: string; from: { scope: BrainScope; path?: string }; to: { scope: BrainScope; path?: string }; copy?: boolean; path?: string }
   /** صفحة من سجل النشاط (50)؛ cursor من next السابق؛ archive = شهر أرشيف YYYY-MM بدل السجل الحالي؛ الرد activity-page بنفس reqId */
-  | { type: "activity-get"; reqId: string; filter?: ActivityFilter; cursor?: string; archive?: string }
+  | { type: "activity-get"; reqId: string; filter?: ActivityFilter; cursor?: string; archive?: string; /** يطلب عدّادات الفترة (للشريط والملخص) مع أول صفحة */ counts?: boolean }
   /** يصدّر العرض المصفّى كله (سقف 20000)؛ الرد activity-export */
   | { type: "activity-export"; reqId: string; format: "json" | "csv"; filter?: ActivityFilter; archive?: string }
   /** مدة الاحتفاظ (أيام) والأرشيفات؛ keepDays يحفظ ويؤرشف الأقدم فوراً؛ الرد activity-settings */

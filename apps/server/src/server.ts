@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_GROUPS } from "@kecode/shared";
+import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -34,7 +34,7 @@ import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateTurns, engineUsage } from "./usage.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity, onActivity } from "./activity.js";
-import { archiveFile, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
+import { archiveFile, countActivity, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
 import { listRegistry, removeProject } from "./projectRegistry.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
@@ -759,7 +759,9 @@ export async function startServer({
       }
       const page = readActivityPage({ filter, ...(typeof cmd.cursor === "string" ? { cursor: cmd.cursor } : {}), ...(file ? { file } : {}) });
       const projects = Object.fromEntries(listRegistry({ includeHidden: true }).map((p) => [p.key, { name: p.name, dir: p.dir }]));
-      return reply({ type: "activity-page", reqId, ...page, projects, archives: listArchives(), keepDays: readKeepDays() });
+      // العدّادات مع أول صفحة فقط (المؤشر يعني «تحميل المزيد» لنفس العرض)
+      const counts = cmd.counts === true && !cmd.cursor ? countActivity({ filter, ...(file ? { file } : {}) }) : undefined;
+      return reply({ type: "activity-page", reqId, ...page, projects, archives: listArchives(), keepDays: readKeepDays(), ...(counts ? { counts } : {}) });
     }
 
     if (cmd.type === "activity-settings-get") return reply({ type: "activity-settings", keepDays: readKeepDays(), archives: listArchives() });
@@ -1587,5 +1589,12 @@ function sanitizeActivityFilter(raw: unknown): ActivityFilter {
   set("from", n(x.from));
   set("to", n(x.to));
   set("q", s(x.q));
+  const list = (v: unknown, ok: (x: string) => boolean) => (Array.isArray(v) ? v.filter((y): y is string => typeof y === "string" && ok(y)).slice(0, 50) : undefined);
+  const groups = list(x.groups, (y) => ACTIVITY_CATEGORIES.some((c) => c.id === y));
+  const projectsF = list(x.projects, (y) => y.length <= 300);
+  if (groups?.length) out.groups = groups;
+  if (projectsF?.length) out.projects = projectsF;
+  if (x.actor === "user" || x.actor === "auto" || x.actor === "agent") out.actor = x.actor;
+  set("engine", s(x.engine, 40));
   return out;
 }
