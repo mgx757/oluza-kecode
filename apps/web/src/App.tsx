@@ -401,6 +401,9 @@ export function App() {
             lost={lost}
             connected={connected}
             send={send}
+            tab={route.projectsTab ?? "all"}
+            onTab={(t) => navigate({ page: "projects", projectsTab: t })}
+            onOpenSettings={() => navigate({ page: "settings" })}
             onAddLocal={() => setPicker("project")}
             onImport={() => setGhOpen(true)}
             onOpenWorkspace={openProjectWorkspace}

@@ -46,8 +46,19 @@ export const WORKSPACE_TABS: { id: WorkspaceTab; label: string }[] = [
   { id: "editor", label: "المحرر" },
 ];
 
+/** تبويبات المشاريع (#/projects/all|local|github|hidden) */
+export type ProjectsTab = "all" | "local" | "github" | "hidden";
+export const PROJECTS_TABS: { id: ProjectsTab; label: string }[] = [
+  { id: "all", label: "الكل" },
+  { id: "local", label: "على الجهاز" },
+  { id: "github", label: "GitHub" },
+  { id: "hidden", label: "مخفية" },
+];
+
 export interface Route {
   page: PageId;
+  /** المشاريع: التبويب النشط (الافتراضي all) */
+  projectsTab?: ProjectsTab;
   /** تبويب مساحة العمل (للصفحات الباقية يبقى undefined) */
   tab?: WorkspaceTab;
   /** المحرر: مفتاح المشروع المختار */
@@ -156,6 +167,10 @@ export function parseHash(hash: string): Route {
     const slug = `${dec(parts[2]) ?? ""}/${dec(parts[3]) ?? ""}`;
     return REMOTE_SLUG.test(slug) ? { page, remote: slug } : { page };
   }
+  if (page === "projects") {
+    const t = parts[1];
+    return t === "all" || t === "local" || t === "github" || t === "hidden" ? { page, projectsTab: t } : { page };
+  }
   if (page === "review") {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
@@ -181,6 +196,7 @@ export function hashFor(route: Route): string {
     const [o, r] = route.remote.split("/");
     return `#/projects/remote/${encodeURIComponent(o!)}/${encodeURIComponent(r!)}`;
   }
+  if (route.page === "projects" && route.projectsTab) return `#/projects/${route.projectsTab}`;
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {
     const q = tasksToQuery(route.tasks);

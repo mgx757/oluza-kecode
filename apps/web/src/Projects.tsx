@@ -3,7 +3,8 @@ import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteSt
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn } from "./icons";
 import { Modal } from "./Modal";
-import { DEFAULT_FILTERS, SOURCE_LABEL, VISIBILITY_FILTERS, WHERE_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
+import { DEFAULT_FILTERS, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
+import { PROJECTS_TABS, type ProjectsTab } from "./nav";
 import { ChecksDialog } from "./Review";
 import { sizeLabel } from "./githubModel";
 import { num } from "./sessionUi";
@@ -293,6 +294,10 @@ export function Projects(props: {
   lost: Record<string, true>;
   connected: boolean;
   send: Send;
+  tab: ProjectsTab;
+  onTab: (t: ProjectsTab) => void;
+  /** «اربط GitHub»: يفتح الإعدادات */
+  onOpenSettings: () => void;
   /** «إضافة مشروع محلي»: يفتح اختيار المجلد */
   onAddLocal: () => void;
   /** «استيراد من GitHub» */
@@ -332,7 +337,17 @@ export function Projects(props: {
   }, [props.connected, send]);
 
   const remotes = useMemo(() => props.remote?.repos ?? [], [props.remote]);
-  const shown = useMemo(() => projectItems(props.projects, remotes, filters), [props.projects, remotes, filters]);
+  const tab = props.tab;
+  const hiddenRepos = props.remote?.hidden ?? [];
+  const q = filters.query.trim().toLowerCase();
+  const hiddenShown = hiddenRepos.filter((h) => !q || h.nameWithOwner.toLowerCase().includes(q));
+  const shown = useMemo(() => projectItems(props.projects, remotes, { ...filters, where: tab === "github" ? "remote" : tab === "local" ? "local" : "all" }), [props.projects, remotes, filters, tab]);
+  const tabCount: Record<ProjectsTab, number> = { all: props.projects.length + remotes.length, local: props.projects.length, github: remotes.length, hidden: hiddenRepos.length };
+  const visibleTabs = PROJECTS_TABS.filter((t) => t.id !== "hidden" || hiddenRepos.length > 0);
+  // التبويب «مخفية» بدون عناصر: نرجع للكل
+  useEffect(() => {
+    if (tab === "hidden" && props.remote && hiddenRepos.length === 0) props.onTab("all");
+  }, [tab, props.remote, hiddenRepos.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const owners = (props.remote?.owners ?? []).filter((o) => !props.remote?.excludedOwners.includes(o));
   const isWaiting = (p: ProjectEntry) => p.key in waiting && (p.git?.checkedAt ?? 0) <= waiting[p.key];
   const refresh = (p: ProjectEntry) => {
@@ -349,14 +364,7 @@ export function Projects(props: {
   return (
     <div className="page projects-page">
       <div className="pj-toolbar">
-        <div className="seg" role="radiogroup" aria-label="المكان">
-          {WHERE_FILTERS.map((f) => (
-            <button key={f.id} type="button" role="radio" aria-checked={filters.where === f.id} className={`seg-btn ${filters.where === f.id ? "on" : ""}`} onClick={() => setF({ where: f.id })}>
-              {f.label}
-            </button>
-          ))}
-        </div>
-        {owners.length > 0 && (
+        {owners.length > 0 && tab !== "hidden" && (
           <>
             <select className="pj-select" value={filters.owner} onChange={(e) => setF({ owner: e.target.value })} aria-label="المالك">
               <option value="">كل الملّاك</option>
@@ -395,6 +403,14 @@ export function Projects(props: {
         </div>
       </div>
 
+      <div className="tabs pj-tabs" role="tablist" aria-label="المشاريع">
+        {visibleTabs.map((t) => (
+          <button key={t.id} type="button" role="tab" id={`pj-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pj-panel" tabIndex={tab === t.id ? 0 : -1} className="tab" onClick={() => props.onTab(t.id)}>
+            {t.label} <span className="muted">({tabCount[t.id]})</span>
+          </button>
+        ))}
+      </div>
+
       {props.error && (
         <p className="card-note" role="alert">
           {props.error}
@@ -403,7 +419,49 @@ export function Projects(props: {
 
       <RemoteNote remote={props.remote} />
 
-      {props.projects.length === 0 && remotes.length === 0 ? (
+      <div role="tabpanel" id="pj-panel" aria-labelledby={`pj-tab-${tab}`}>
+      {tab === "hidden" ? (
+        hiddenShown.length === 0 ? (
+          <p className="muted sb-empty">ما فيه مستودعات مخفية{q ? <> تطابق «{filters.query.trim()}»</> : null}.</p>
+        ) : (
+          <div className="pj-grid">
+            {hiddenShown.map((h) => (
+              <article key={h.id} className="card pj-card">
+                <h2 className="pj-name">
+                  <bdi dir="ltr">{h.nameWithOwner}</bdi>
+                </h2>
+                <div className="pj-card-actions">
+                  <button type="button" className="btn small" disabled={!props.connected} onClick={() => void send({ type: "github-remote-settings", unhide: h.id })}>
+                    إظهار
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )
+      ) : tab === "github" && props.remote?.signedOut ? (
+        <div className="empty" role="status">
+          <h2>GitHub غير مربوط</h2>
+          <p>اربط حسابك لتظهر مستودعاتك هنا.</p>
+          <button type="button" className="btn primary small" onClick={props.onOpenSettings}>
+            اربط GitHub
+          </button>
+        </div>
+      ) : tab === "github" && remotes.length === 0 && !q && filters.owner === "" && filters.visibility === "all" ? (
+        <div className="empty" role="status">
+          <h2>ما فيه مستودعات عن بعد</h2>
+          <p>كل مستودعاتك منسوخة على جهازك، أو ما انجلبت بعد. جرّب «تحديث» أو «استيراد من GitHub».</p>
+        </div>
+      ) : tab === "local" && props.projects.length === 0 && !q ? (
+        <div className="empty" role="status">
+          <h2>ما فيه مشاريع على الجهاز</h2>
+          <p>ابدأ جلسة في أي مجلد وتنضاف تلقائياً، أو أضف مجلداً محلياً الحين.</p>
+          <button type="button" className="btn primary small" disabled={!props.connected} onClick={props.onAddLocal}>
+            <IconFolderPlus size={14} />
+            إضافة مشروع محلي
+          </button>
+        </div>
+      ) : tab === "all" && props.projects.length === 0 && remotes.length === 0 ? (
         <div className="empty" role="status">
           <h2>ما فيه مشاريع بعد</h2>
           <p>ابدأ جلسة في أي مجلد وتنضاف تلقائياً، أو أضف مجلداً محلياً الحين.</p>
@@ -451,6 +509,7 @@ export function Projects(props: {
           })}
         </div>
       )}
+      </div>
 
       {checksFor && <ChecksDialog dir={checksFor.dir} state={props.reviewChecks?.[projectKey(checksFor.dir)]} connected={props.connected} send={send} onClose={() => setChecksFor(null)} />}
 

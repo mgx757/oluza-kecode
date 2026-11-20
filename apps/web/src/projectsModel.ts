@@ -21,11 +21,6 @@ export function filterEntries(entries: ProjectEntry[], source: SourceFilter, que
 // ---------------------------------------------------------------- المحلي + GitHub عن بعد
 
 export type WhereFilter = "all" | "local" | "remote";
-export const WHERE_FILTERS: { id: WhereFilter; label: string }[] = [
-  { id: "all", label: "الكل" },
-  { id: "local", label: "على الجهاز" },
-  { id: "remote", label: "عن بعد" },
-];
 export type VisibilityFilter = "all" | "private" | "public";
 export const VISIBILITY_FILTERS: { id: VisibilityFilter; label: string }[] = [
   { id: "all", label: "خاص وعام" },
