@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangedFile } from "@kecode/shared";
 import { DiffView } from "./DiffView";
 import { EngineLogo } from "./engineLogos";
-import { IconChevron, IconWarn } from "./icons";
+import { IconCheck, IconChevron, IconWarn } from "./icons";
 import { CHANGE_MARK, CHANGE_NAME, fileHash, parseViewed, sideBySide, splitPath, viewedKey, type FileEntry, type SideCell, type ViewedMap } from "./reviewModel";
 import { engineName, lsGet, lsSet, num } from "./sessionUi";
 
@@ -48,21 +48,13 @@ export function FilesColumn(props: {
   return (
     <aside className="rv-files" aria-label="الملفات">
       {viewed.total > 0 && (
-        <div className="rv-progress">
-          <span className="rv-progress-label">
-            شوهد{" "}
-            <bdi dir="ltr">
-              {num(viewed.count)}/{num(viewed.total)}
-            </bdi>
-          </span>
+        <div className="rv-progress" title="J/K: الملف التالي/السابق · V: شوهد">
           <span className="rv-progress-bar" role="progressbar" aria-label="الملفات اللي شوهدت" aria-valuemin={0} aria-valuemax={viewed.total} aria-valuenow={viewed.count}>
             <span style={{ inlineSize: `${pct}%` }} />
           </span>
-          <span className="rv-kbd-hint" title="J/K: الملف التالي/السابق · V: شوهد">
-            <kbd>J</kbd>
-            <kbd>K</kbd>
-            <kbd>V</kbd>
-          </span>
+          <bdi dir="ltr" className="rv-progress-count">
+            {num(viewed.count)}/{num(viewed.total)}
+          </bdi>
         </div>
       )}
       {props.status !== "ok" ? (
@@ -110,9 +102,9 @@ export function FilesColumn(props: {
                   )}
                 </button>
                 {f.own && (
-                  <label className="rv-seen" title={seen ? "شوهد (V)" : "علّمه «شوهد» (V)"}>
-                    <input type="checkbox" checked={seen} aria-label={`شوهد: ${f.path}`} onChange={() => viewed.toggle(f.path)} />
-                  </label>
+                  <button type="button" className={`rv-seen${seen ? " on" : ""}`} aria-pressed={seen} title={seen ? "شوهد (V)" : "علّمه «شوهد» (V)"} aria-label={`شوهد: ${f.path}`} onClick={() => viewed.toggle(f.path)}>
+                    <IconCheck size={13} />
+                  </button>
                 )}
               </li>
             );
@@ -258,10 +250,9 @@ export function DiffStack(props: {
                     ))}
                   </span>
                 )}
-                <label className={`rv-dfile-seen ${seen ? "on" : ""}`}>
-                  <input type="checkbox" checked={seen} aria-label={`شوهد: ${f.path}`} onChange={() => toggleSeen(f.path)} />
-                  <span>شوهد</span>
-                </label>
+                <button type="button" className={`rv-dfile-seen${seen ? " on" : ""}`} aria-pressed={seen} title={seen ? "شوهد (V)" : "علّمه «شوهد» (V)"} aria-label={`شوهد: ${f.path}`} onClick={() => toggleSeen(f.path)}>
+                  <IconCheck size={14} />
+                </button>
               </header>
               {open && (
                 <div className="rv-dfile-body" id={bodyId}>

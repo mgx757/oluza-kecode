@@ -78,9 +78,9 @@
 @media (max-width: 899px) { .rv-body { grid-template-columns: minmax(0, 1fr); } .rv-files { max-height: 40vh; } }
 
 /* ── عمود الملفات ── */
-.rv-progress { position: sticky; inset-block-start: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-1) var(--space-2); background: var(--bg-0); font-size: 12px; color: var(--text-2); }
+.rv-progress { position: sticky; inset-block-start: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-2); background: var(--bg-0); font-size: 12px; color: var(--text-2); }
 :root[data-glass="on"] .rv-progress { background: transparent; }
-.rv-progress-label { flex: none; font-weight: 600; }
+.rv-progress-count { flex: none; font: 600 11px var(--mono); color: var(--text-2); }
 .rv-progress-bar { flex: 1; min-width: 30px; height: 4px; border-radius: 999px; background: color-mix(in srgb, var(--text-1) 9%, transparent); overflow: hidden; }
 .rv-progress-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--success); transition: inline-size .2s ease; }
 .rv-kbd-hint { flex: none; display: inline-flex; gap: 2px; }
@@ -102,8 +102,10 @@
 .rv-file-warn { flex: none; display: inline-flex; color: var(--warning); }
 .rv-file-engine { flex: none; display: inline-flex; }
 .rv-file .diff-stats { flex: none; font-size: 11px; }
-.rv-seen { position: absolute; inset-inline-end: 6px; display: grid; place-items: center; width: 20px; height: 20px; cursor: pointer; }
-.rv-seen input { margin: 0; accent-color: var(--success); cursor: pointer; }
+.rv-seen { position: absolute; inset-inline-end: 6px; inset-block-start: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); opacity: .55; cursor: pointer; }
+.rv-seen:hover, .rv-seen:focus-visible { opacity: 1; background: color-mix(in srgb, var(--text-1) 8%, transparent); }
+.rv-seen.on { opacity: 1; color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.rv-seen:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── الـ diff: ملفات تحت بعض برؤوس لاصقة، سطح C، والتمرير الأفقي داخل الـ diff فقط ── */
 .rv-diff { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-4) var(--space-5) var(--space-2); overflow-y: auto; overflow-x: hidden; scroll-padding-block-start: 0; }
@@ -122,10 +124,10 @@
 .rv-dfile.seen .rv-dfile-path { color: var(--text-3); font-weight: 500; }
 .rv-dfile-head .diff-stats { flex: none; font-size: 11.5px; }
 .rv-dfile-peers { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-.rv-dfile-seen { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-2); font-size: 12px; cursor: pointer; }
-.rv-dfile-seen.on { border-color: color-mix(in srgb, var(--success) 45%, transparent); background: color-mix(in srgb, var(--success) 10%, transparent); color: var(--success); }
-.rv-dfile-seen input { margin: 0; accent-color: var(--success); cursor: pointer; }
-.rv-dfile-seen:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-dfile-seen { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
+.rv-dfile-seen:hover { background: color-mix(in srgb, var(--text-1) 8%, transparent); color: var(--text-1); }
+.rv-dfile-seen.on { color: var(--success); background: color-mix(in srgb, var(--success) 14%, transparent); }
+.rv-dfile-seen:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .rv-dfile-body { min-width: 0; }
 .rv-dfile-body > .card-note { margin: var(--space-3); }
 .rv-dfile-body .diff-body { max-height: none; overflow-x: auto; overflow-y: visible; border-radius: 0 0 var(--radius-md) var(--radius-md); }
