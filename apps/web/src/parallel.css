@@ -12,3 +12,61 @@
 .pr-seg-btn:hover { background: var(--bg-2); color: var(--text-1); }
 .pr-seg-btn[aria-checked="true"] { background: var(--accent-muted); color: var(--accent); }
 .pr-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* ── الشبكة: 3 أعمدة ≥1360، 2 ≥900، 1 تحتها ── */
+.pr-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); align-content: start; padding: 0 var(--space-6) var(--space-6); overflow-y: auto; min-height: 0; flex: 1; }
+@media (min-width: 900px) { .pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1360px) { .pr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.pr-none { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); }
+
+/* ── البطاقة (زجاج B، زاوية 16) ── */
+.pr-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--bg-1); border: 1px solid var(--border); border-radius: 16px; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), box-shadow 200ms var(--ease); }
+.pr-card:hover { border-color: var(--border-strong); }
+.pr-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pr-card.st-wait { border-color: color-mix(in srgb, var(--warning) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--warning) 45%, transparent); }
+.pr-card-top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.pr-engine { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-12); color: var(--text-2); }
+.pr-card-top .badge:last-child { margin-inline-start: auto; }
+
+/* مؤشر الحالة: يعمل = نبض ناعم */
+.pr-status .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pr-status.st-run .dot { animation: pr-pulse 1.6s ease-in-out infinite; }
+@keyframes pr-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+
+.pr-title { margin: 0; font-size: var(--fs-14, 0.875rem); font-weight: var(--fw-semibold, 600); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.pr-meta { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-12); }
+.pr-chip { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 8px; border-radius: var(--radius-pill); background: var(--bg-2); color: var(--text-2); }
+.pr-branch { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: var(--fs-11, 0.6875rem); }
+
+/* الشريط الحي: ارتفاع ثابت لثلاثة أسطر (ما تقفز البطاقة لما ينضاف حدث) */
+.pr-feed { --pr-row: 22px; list-style: none; margin: 0; padding: var(--space-2); height: calc(var(--pr-row) * 3 + var(--space-2) * 2); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; border-radius: var(--radius-md); background: color-mix(in srgb, var(--bg-0, #000) 35%, transparent); font-size: var(--fs-12); }
+.pr-ev { display: flex; align-items: center; gap: 6px; height: var(--pr-row); min-width: 0; flex: none; }
+.pr-ev-icon { flex: none; width: 16px; text-align: center; color: var(--text-3); }
+.pr-ev-target, .pr-ev-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-ev-stats { flex: none; font-size: var(--fs-11, 0.6875rem); }
+.pr-ev-stats .add { color: var(--success); }
+.pr-ev-stats .del { color: var(--danger); }
+.pr-ev-res { flex: none; font-weight: 600; }
+.pr-ev-res.ok { color: var(--success); }
+.pr-ev-res.bad { color: var(--danger); }
+
+/* الطلب المعلّق داخل البطاقة */
+.pr-req { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: var(--radius-md); background: var(--warning-bg); cursor: default; }
+.pr-req.tone-danger { border-color: color-mix(in srgb, var(--danger) 55%, transparent); background: var(--danger-bg); }
+.pr-req.tone-outside { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-muted); }
+.pr-req-head { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font-size: var(--fs-12); }
+.pr-req-target, .pr-req-q { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-req-risk { flex: none; margin-inline-start: auto; color: var(--danger); font-weight: 600; font-size: var(--fs-11, 0.6875rem); }
+.pr-req-risk.outside { color: var(--accent); }
+.pr-req-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pr-req-actions kbd { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; opacity: 0.7; }
+.pr-req-reason { flex: 1 1 140px; min-width: 0; height: 28px; }
+
+.pr-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); margin-top: auto; padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.pr-stats { display: inline-flex; gap: 6px; }
+.pr-actions { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pr-status.st-run .dot { animation: none; }
+  .pr-card { transition: none; }
+}

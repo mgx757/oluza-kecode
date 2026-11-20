@@ -25,7 +25,7 @@ import { QuickSearch } from "./QuickSearch";
 import { OverviewPage } from "./Overview";
 import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
-import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { AgentsPage, WorkspaceTabs } from "./Pages";
 import { ParallelRoom } from "./Parallel";
 import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
@@ -435,10 +435,27 @@ export function App() {
             {route.tab === "editor" ? (
               <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
             ) : (
-              <ParallelRoom sessions={list} feeds={feeds} lost={lost} projects={server.projects} q={route.parallel ?? {}} onQuery={openParallel} onNew={() => setPicker("new")}>
-                {list.length > 0 && <SessionCards sessions={route.parallel?.project ? list.filter((s) => projectKey(projectDir(s)) === route.parallel!.project) : list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={(id) => openSession(id)} />}
-                {active && sessionView("workspace")}
-              </ParallelRoom>
+              <ParallelRoom
+                sessions={list}
+                feeds={feeds}
+                lost={lost}
+                loaded={loaded}
+                changes={changes}
+                projects={server.projects}
+                titleOf={titleOf}
+                connected={connected}
+                send={send}
+                loadHistory={loadHistory}
+                q={route.parallel ?? {}}
+                onQuery={openParallel}
+                onNew={() => setPicker("new")}
+                onChat={(id) => {
+                  setActiveId(id);
+                  navigate({ page: "chats" });
+                }}
+                onReview={(id) => navigate({ page: "review", session: id })}
+                focusView={active && sessionView("workspace")}
+              />
             )}
           </div>
         );

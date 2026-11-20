@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { COST_SUBSCRIPTION } from "./cost";
 import { IconFilter, IconPlus } from "./icons";
 import { CARD_STATUS_LABEL, CARD_STATUSES, PARALLEL_VIEWS, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
+import { SessionCard, StopDialog } from "./ParallelCard";
 import { num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
-import type { FeedItem } from "./useServer";
+import type { ChangesInfo, FeedItem } from "./useServer";
 
 export interface Row {
   session: SessionInfo;
@@ -181,17 +182,86 @@ export function ParallelRoom(props: {
   sessions: SessionInfo[];
   feeds: Record<string, FeedItem[]>;
   lost: Record<string, true>;
+  loaded: Record<string, true>;
+  changes: Record<string, ChangesInfo>;
   projects: ProjectEntry[];
+  titleOf: (s: SessionInfo) => string;
+  connected: boolean;
+  send: (cmd: ClientCommand) => void;
+  loadHistory: (id: string) => void;
   q: ParallelQuery;
   onQuery: (q: ParallelQuery) => void;
   onNew: () => void;
-  children?: React.ReactNode;
+  onChat: (id: string) => void;
+  onReview: (id: string) => void;
+  /** المحادثة والموافقات والتغييرات للجلسة المختارة (عرض التركيز) */
+  focusView?: React.ReactNode;
 }) {
-  const { all } = useRows(props.sessions, props.feeds, props.lost, props.q);
+  const { q } = props;
+  const { all, shown } = useRows(props.sessions, props.feeds, props.lost, q);
+  const [stopFor, setStopFor] = useState<SessionInfo | null>(null);
+  const now = useNow(30_000);
+  // البطاقات تعرض آخر الأحداث: نجيب سجل كل جلسة ظاهرة (loadHistory يتجاهل المطلوب قبل)
+  useEffect(() => {
+    if (!props.connected) return;
+    for (const r of shown) if (!props.loaded[r.session.id]) props.loadHistory(r.session.id);
+  }, [props.connected, shown, props.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const focus = (id: string) => props.onQuery({ ...q, view: "focus", s: id });
+  const card = (r: Row) => {
+    const ch = props.changes[r.session.id];
+    return (
+      <SessionCard
+        key={r.session.id}
+        session={r.session}
+        status={r.status}
+        feed={r.feed}
+        title={props.titleOf(r.session)}
+        changedFiles={ch && !ch.error ? ch.files.length : undefined}
+        connected={props.connected}
+        now={now}
+        send={props.send}
+        onFocus={() => focus(r.session.id)}
+        onChat={() => props.onChat(r.session.id)}
+        onReview={() => props.onReview(r.session.id)}
+        onStop={() => setStopFor(r.session)}
+      />
+    );
+  };
+
   return (
     <div className="page-fill pr-room" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
-      <RoomHeader all={all} q={props.q} onQuery={props.onQuery} onNew={props.onNew} />
-      {props.children}
+      <RoomHeader all={all} q={q} onQuery={props.onQuery} onNew={props.onNew} />
+      {all.length > 0 && !shown.length ? (
+        <div className="pr-none" role="status">
+          <p className="muted">ما فيه جلسات تطابق التصفية.</p>
+          <button type="button" className="btn small" onClick={() => props.onQuery({ view: q.view })}>
+            مسح التصفية
+          </button>
+        </div>
+      ) : (
+        <div className="pr-grid">{shown.map(card)}</div>
+      )}
+      {stopFor && (
+        <StopDialog
+          title={props.titleOf(stopFor)}
+          onClose={() => setStopFor(null)}
+          onConfirm={() => {
+            props.send({ type: "interrupt", sessionId: stopFor.id });
+            setStopFor(null);
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** الوقت الحالي يتحدّث كل ms (مدة الجلسات الشغّالة) */
+function useNow(ms: number) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
 }
