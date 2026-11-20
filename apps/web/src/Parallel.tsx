@@ -7,6 +7,7 @@ import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, PARALLEL_VIEWS, pen
 import { SessionCard, SplitColumn, StopDialog } from "./ParallelCard";
 import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
+import { useFlip, usePresence } from "./useFlip";
 import type { ChangesInfo, FeedItem, TasksState } from "./useServer";
 
 export interface Row {
@@ -243,11 +244,15 @@ export function ParallelRoom(props: {
       lsSet("kecode.pr.rail", v ? "0" : "1");
       return !v;
     });
-  const card = (r: Row) => {
+  const gridRef = useRef<HTMLDivElement>(null);
+  const present = usePresence(shown, (r) => r.session.id);
+  useFlip(gridRef);
+  const card = (r: Row, leaving = false) => {
     const ch = props.changes[r.session.id];
     return (
       <SessionCard
         key={r.session.id}
+        leaving={leaving}
         session={r.session}
         status={r.status}
         feed={r.feed}
@@ -298,7 +303,9 @@ export function ParallelRoom(props: {
           ))}
         </div>
       ) : (
-        <div className="pr-grid">{shown.map(card)}</div>
+        <div className="pr-grid" ref={gridRef}>
+          {present.map((p) => card(p.item, p.leaving))}
+        </div>
       )}
       {stopFor && (
         <StopDialog

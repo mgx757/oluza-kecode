@@ -195,6 +195,8 @@ export function SessionCard(props: {
   onChat: () => void;
   onReview: () => void;
   onStop: () => void;
+  /** خرجت من القائمة وتتحرك للخروج (FLIP) */
+  leaving?: boolean;
 }) {
   const { session: s, status } = props;
   const pending = pendingItems(props.feed);
@@ -225,9 +227,12 @@ export function SessionCard(props: {
 
   return (
     <article
-      className={`pr-card st-${status}`}
+      className={`pr-card st-${status} ${props.leaving ? "leaving" : ""}`}
+      data-flip-id={s.id}
+      data-leaving={props.leaving ? "1" : undefined}
+      aria-hidden={props.leaving || undefined}
       aria-labelledby={headingId}
-      tabIndex={0}
+      tabIndex={props.leaving ? -1 : 0}
       aria-keyshortcuts={first && first.kind !== "question" ? (danger ? "N" : "Y N") : undefined}
       onKeyDown={onKey}
       onClick={(e) => {
