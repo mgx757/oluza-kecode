@@ -127,12 +127,12 @@
 .vx-cmd { position: relative; width: 320px; flex: none; transition: width 200ms var(--ease); }
 .vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 480px; }
 .vx-cmd-trigger { display: none; }
-.vx-cmd-pill { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding-block: 4px; padding-inline: 14px 4px; border: 0; border-radius: 22px; background: var(--vx-surface); box-shadow: var(--vx-nav-shadow); color: var(--vx-ink); }
+.vx-cmd-pill { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding-block: 4px; padding-inline: 14px 4px; box-sizing: border-box; border: 0; border-radius: 22px; background: var(--vx-surface); box-shadow: var(--vx-nav-shadow); color: var(--vx-ink); }
 .vx-cmd-pill:focus-within { box-shadow: var(--vx-nav-shadow), 0 0 0 2px var(--accent); }
 .vx-cmd-spark { width: 17px; height: 17px; color: var(--accent-text); }
-.vx-cmd-input { flex: 1; min-width: 0; max-height: 96px; resize: none; border: 0; outline: 0; padding: 8px 0; background: transparent; color: inherit; font: 500 13px/20px var(--vx-font); }
+.vx-cmd-input { flex: 1; min-width: 0; max-height: 96px; resize: none; border: 0; outline: 0; padding: 7px 0; align-self: center; background: transparent; color: inherit; font: 500 13px/20px var(--vx-font); }
 .vx-cmd-input::placeholder { color: var(--vx-muted); }
-.vx-cmd-send { display: grid; place-items: center; align-self: flex-end; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--vx-active-bg); color: var(--vx-active-ink); transition: background 0.15s; }
+.vx-cmd-send { display: grid; place-items: center; align-self: center; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--vx-active-bg); color: var(--vx-active-ink); transition: background 0.15s; }
 .vx-cmd-send svg { width: 16px; height: 16px; }
 .vx-cmd-send:disabled { background: var(--vx-surface-soft2); color: var(--vx-muted); cursor: not-allowed; }
 .vx-cmd .vx-cmd-pop { width: 100%; max-width: calc(100vw - 16px); max-height: min(70vh, 640px); overflow-y: auto; font-family: var(--vx-font); color: var(--vx-ink); }
@@ -329,3 +329,16 @@
 .vx-search-empty { padding: 12px; font-size: 12px; color: var(--vx-muted); }
 @media (max-width: 1100px) { .vx-search[data-open="true"] .vx-search-input { width: 180px; } .vx-search .vx-search-pop { width: 300px; } }
 @media (prefers-reduced-motion: reduce) { .vx-search-input { transition: none; } }
+
+/* اختيار نموذج شريط الأوامر: قرص + قائمة */
+.vx-cmd-modelwrap { position: relative; flex: none; align-self: center; }
+.vx-cmd-model-pill { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding-inline: 8px 6px; border: 1px solid var(--vx-line); border-radius: 999px; background: var(--vx-surface-soft); color: var(--vx-ink); font: 600 11px var(--vx-font); white-space: nowrap; transition: background 0.15s; }
+.vx-cmd-model-pill:hover, .vx-cmd-model-pill[aria-expanded="true"] { background: var(--vx-surface-soft2); }
+.vx-cmd-chev { width: 12px; height: 12px; color: var(--vx-muted); }
+.vx-cmd-model-pill[aria-expanded="true"] .vx-cmd-chev { transform: rotate(180deg); }
+.vx-cmd-model-menu { position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; z-index: 45; min-width: 150px; margin: 0; padding: 4px; list-style: none; background: var(--bg-1); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-2); animation: notif-in 160ms var(--ease); }
+.vx-cmd-model-menu button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--vx-ink); font: 600 12px var(--vx-font); text-align: start; }
+.vx-cmd-model-menu button:hover { background: var(--vx-surface-soft2); }
+.vx-cmd-model-menu [aria-selected="true"] button { background: var(--vx-surface-soft); }
+.vx-cmd-tick { width: 13px; height: 13px; margin-inline-start: auto; color: var(--accent-text); }
+@media (prefers-reduced-motion: reduce) { .vx-cmd-model-menu { animation: none; } }

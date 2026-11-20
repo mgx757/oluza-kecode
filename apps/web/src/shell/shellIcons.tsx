@@ -23,6 +23,7 @@ const PATHS = {
       <path d="M12 11v5M12 7.4h.01" {...S} strokeWidth="2" strokeLinecap="round" />
     </>
   ),
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" {...S} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />,
   chevron: <path d="m7 10 5 5 5-5" {...S} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
   sun: (
     <>

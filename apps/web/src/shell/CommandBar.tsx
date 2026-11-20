@@ -14,6 +14,7 @@ import { actionCommands, appendDoc, loadRecent, pushRecent, routeOf, saveRecent,
 import type { PageId, Route } from "../nav";
 import { useDismiss } from "./dismiss";
 import { VxIcon } from "./shellIcons";
+import { EngineLogo } from "../engineLogos";
 
 /** حدث Ctrl+J من AppShell */
 export const FOCUS_EVENT = "kecode:command-bar";
@@ -47,6 +48,8 @@ export function CommandBar(props: CommandBarProps) {
   const root = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const navigated = useRef(new Set<string>());
+  const [modelOpen, setModelOpen] = useState(false);
+  const modelRef = useRef<HTMLDivElement>(null);
   const popId = useId().replace(/:/g, "");
   const result = reqId ? props.results[reqId] : undefined;
   const running = !result || result.state === "running";
@@ -56,6 +59,12 @@ export function CommandBar(props: CommandBarProps) {
     setSheet(false);
   };
   useDismiss(open || sheet, close, [root]);
+  useDismiss(modelOpen, () => setModelOpen(false), [modelRef]);
+  const modelLabel = COMMAND_BAR_MODELS.find((m) => m.id === props.model)?.label ?? props.model;
+  const pickModel = (id: string) => {
+    setModelOpen(false);
+    if (id !== props.model) props.send({ type: "settings-set", key: "commandBar.model", value: id });
+  };
 
   // Ctrl+J: يركّز الحقل (في الجوال يفتح اللوح)
   useEffect(() => {
@@ -159,6 +168,26 @@ export function CommandBar(props: CommandBarProps) {
           onKeyDown={onKey}
           onFocus={() => setOpen(true)}
         />
+        <div ref={modelRef} className="vx-cmd-modelwrap">
+          <button type="button" className="vx-cmd-model-pill" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label={`النموذج: ${modelLabel}`} onClick={() => setModelOpen((v) => !v)}>
+            <EngineLogo engine="claude-code" size={14} />
+            <span dir="ltr">{modelLabel}</span>
+            <VxIcon name="chevron" className="vx-cmd-chev" />
+          </button>
+          {modelOpen && (
+            <ul className="vx-cmd-model-menu" role="listbox" aria-label="النموذج">
+              {COMMAND_BAR_MODELS.map((m) => (
+                <li key={m.id} role="option" aria-selected={m.id === props.model}>
+                  <button type="button" onClick={() => pickModel(m.id)}>
+                    <EngineLogo engine="claude-code" size={14} />
+                    <span dir="ltr">{m.label}</span>
+                    {m.id === props.model && <VxIcon name="check" className="vx-cmd-tick" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <button type="submit" className="vx-cmd-send" aria-label="إرسال" disabled={!text.trim() || !props.connected}>
           <VxIcon name="arrowUp" />
         </button>
@@ -231,12 +260,6 @@ export function CommandBar(props: CommandBarProps) {
                 طلب جديد
               </button>
             )}
-            <span className="vx-cmd-model">
-              <span>النموذج: {COMMAND_BAR_MODELS.find((m) => m.id === props.model)?.label ?? props.model}</span>
-              <a href="#/settings/agents" className="vx-cmd-link">
-                تغيير
-              </a>
-            </span>
           </div>
         </div>
       )}
