@@ -16,6 +16,8 @@ import { App } from "./App";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initGlass, initTheme } from "./theme";
+import { initAppSettings } from "./appSettings";
+import "./appSettings.css";
 import { installScrollingFlag } from "./scrollbars";
 import "./tokens.css";
 import "./styles.css";
@@ -32,6 +34,7 @@ installGlobalErrorHandlers();
 initTheme();
 installScrollingFlag();
 initGlass();
+initAppSettings();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

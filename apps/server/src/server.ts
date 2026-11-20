@@ -18,11 +18,13 @@ import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
 import { CloneManager, GithubError, ghStatus, githubSlug, listRepos, markLocal, readCloneParent, readGithubSettings, writeCloneParent, writeGithubSettings } from "./github.js";
-import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
+import { OnboardingError, completeOnboarding, onboardingEvent, readOnboarding, readProfile, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { repoPermission, resolveRepo } from "./githubLink.js";
 import { openInFileManager } from "./skills.js";
+import { logsDir, userDataDir } from "./datadir.js";
+import { SettingsError, SettingsStore, availableShells, chosenShell, diagnostics } from "./settings.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
 import { ManagedCloner, deleteManaged, freshenForSession, isManagedDir, moveManaged, sweepManaged, withManaged } from "./managedRepos.js";
@@ -30,7 +32,7 @@ import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
-import { TerminalManager, type SpawnPty } from "./terminal.js";
+import { TerminalManager, defaultShell, type SpawnPty } from "./terminal.js";
 import { aggregateTurns, engineUsage } from "./usage.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity, onActivity } from "./activity.js";
@@ -164,6 +166,7 @@ export async function startServer({
   const store = new SessionStore(sessionsDir);
   // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
   const terminals = new TerminalManager({
+    shell: () => chosenShell() ?? defaultShell(),
     emit: (e) => broadcast(e),
     spawn: spawnPty,
     secrets: [token],
@@ -305,6 +308,78 @@ export async function startServer({
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
   };
+
+  /** الإعدادات: المخزّن في settings.json، والقديمة عبر جسور لمكانها الأصلي (مصدر واحد للحقيقة) */
+  const bridgeErr = (fn: () => void) => {
+    try {
+      fn();
+    } catch (err) {
+      throw new SettingsError((err as Error).message);
+    }
+  };
+  const settingsStore = new SettingsStore({
+    "tasks.concurrency": {
+      get: () => readConcurrency(),
+      set: (v) =>
+        bridgeErr(() => {
+          writeConcurrency(v);
+          void taskRunner.pump();
+        }),
+    },
+    "commandBar.model": { get: () => commandBar.getModel(), set: (v) => bridgeErr(() => broadcast({ type: "command-bar-settings", model: commandBar.setModel(v) })) },
+    "activity.keepDays": {
+      get: () => readKeepDays(),
+      set: (v) =>
+        bridgeErr(() => {
+          const days = writeKeepDays(v);
+          if (days === null) throw new Error("المدة لازم تكون عدداً صحيحاً بين 1 و3650 يوماً.");
+          broadcast({ type: "activity-settings", keepDays: days, rotated: rotateActivity({ keepDays: days }), archives: listArchives() });
+        }),
+    },
+    "github.cleanupDays": {
+      get: () => readGithubSettings().cleanupDays,
+      set: (v) =>
+        bridgeErr(() => {
+          writeGithubSettings({ cleanupDays: Number(v) });
+          void runCleanup();
+          broadcast({ type: "github-remote", ...githubRemote.state() });
+        }),
+    },
+    "projects.dir": {
+      get: () => readOnboarding().projectsDir ?? "",
+      set: (v) =>
+        bridgeErr(() => {
+          const state = saveOnboarding({ projectsDir: String(v) || null });
+          if (state.projectsDir) writeCloneParent(state.projectsDir);
+          broadcast(onboardingEvent());
+        }),
+    },
+    "profile.name": {
+      get: () => readProfile()?.name ?? "",
+      set: (v) =>
+        bridgeErr(() => {
+          saveOnboarding({ profile: { ...(readProfile() ?? { email: "" }), name: String(v) } });
+          broadcast(onboardingEvent());
+        }),
+    },
+    "profile.email": {
+      get: () => readProfile()?.email ?? "",
+      set: (v) =>
+        bridgeErr(() => {
+          saveOnboarding({ profile: { ...(readProfile() ?? { name: "" }), email: String(v) } });
+          broadcast(onboardingEvent());
+        }),
+    },
+  });
+  const settingsEvent = (extra: { error?: string; key?: string } = {}): Extract<ServerEvent, { type: "settings" }> => ({
+    type: "settings",
+    values: settingsStore.values(),
+    ...(settingsStore.fresh ? { fresh: true } : {}),
+    shells: availableShells(),
+    dataDir: userDataDir(),
+    logsDir: logsDir(),
+    ...extra,
+  });
 
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
   let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
@@ -733,6 +808,24 @@ export async function startServer({
 
     if (cmd.type === "check-engines") {
       return broadcast(await runEngineCheck());
+    }
+    if (cmd.type === "settings-get" || cmd.type === "settings-set" || cmd.type === "settings-reset" || cmd.type === "settings-import") {
+      try {
+        if (cmd.type === "settings-set") settingsStore.set(String(cmd.key ?? ""), cmd.value);
+        else if (cmd.type === "settings-reset") settingsStore.reset(String(cmd.key ?? ""));
+        else if (cmd.type === "settings-import") settingsStore.apply(cmd.values && typeof cmd.values === "object" ? cmd.values : {});
+      } catch (err) {
+        if (!(err instanceof SettingsError)) throw err;
+        return reply(settingsEvent({ error: err.message, ...("key" in cmd ? { key: String(cmd.key ?? "") } : {}) }));
+      }
+      return cmd.type === "settings-get" ? reply(settingsEvent()) : broadcast(settingsEvent());
+    }
+    if (cmd.type === "open-data-folder") {
+      await openInFileManager(cmd.which === "logs" ? logsDir() : userDataDir());
+      return;
+    }
+    if (cmd.type === "diagnostics-get") {
+      return reply({ type: "diagnostics", content: diagnostics({ version: typeof cmd.version === "string" ? cmd.version.slice(0, 40) : "?", values: settingsStore.values(), engines: enginesEvent?.statuses.map((s) => ({ engine: s.engine, state: s.state, version: s.version })) }) });
     }
     if (cmd.type === "engine-open-folder") {
       // المسار من نتيجة الفحص نفسها (الواجهة ترسل اسم المحرّك فقط)

@@ -1,0 +1,5 @@
+/* الإعدادات على الجذر: قوة الضبابية، والكثافة، وتقليل الحركة (فوق إعداد النظام) */
+:root[data-glass="on"][data-blur="low"] { --glass-blur: 10px; --glass-b-blur: 7px; --glass-c-blur: 5px; }
+:root[data-glass="on"][data-blur="high"] { --glass-blur: 32px; --glass-b-blur: 22px; --glass-c-blur: 16px; }
+:root[data-density="compact"] { --space-1: 3px; --space-2: 6px; --space-3: 9px; --space-4: 12px; --space-5: 15px; --space-6: 18px; --space-8: 24px; --space-10: 30px; --space-12: 36px; }
+:root[data-motion="reduce"] *, :root[data-motion="reduce"] *::before, :root[data-motion="reduce"] *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { setting } from "./settings.js";
 import { existsSync } from "node:fs";
 import { PR_MAX_BODY, PR_MAX_TITLE, type WorkspaceInfo } from "@kecode/shared";
 import { killTree } from "./engines/check.js";
@@ -136,7 +137,7 @@ export async function openPullRequest(ws: WorkspaceInfo, opts: PrOptions, runGhC
     throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى origin: ${clip(scrub(lastLines(push.stderr)))}`);
   }
 
-  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, `--title=${t}`, `--body=${body}`], cwd);
+  const pr = await runGhCmd(["pr", "create", "--head", branch, "--base", base, `--title=${t}`, `--body=${body}`, ...(setting<boolean>("github.prDraft") ? ["--draft"] : [])], cwd);
   if (pr.kind === "timeout") throw new WorkspaceError(`انتهت مهلة gh. الفرع ${branch} اندفع، تقدر تفتح الـ PR بنفسك.`);
   if (pr.kind !== "done") throw new WorkspaceError(`تعذّر تشغيل gh: ${pr.message ?? "خطأ غير معروف"}`);
   const out = `${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;
@@ -202,7 +203,7 @@ export async function openViaFork(o: { access: RepoAccess; branch: string; base:
   const push = await git(["push", "-u", FORK_REMOTE, `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, timeoutMs: LONG_MS });
   if (push.code !== 0) throw new WorkspaceError(`تعذّر دفع الفرع ${branch} إلى fork حسابك: ${clip(scrub(lastLines(push.stderr)))}`);
 
-  const pr = await run(["pr", "create", "--repo", access.full, "--head", `${login}:${branch}`, "--base", base, `--title=${o.title}`, `--body=${o.body}`], cwd);
+  const pr = await run(["pr", "create", "--repo", access.full, "--head", `${login}:${branch}`, "--base", base, `--title=${o.title}`, `--body=${o.body}`, ...(setting<boolean>("github.prDraft") ? ["--draft"] : [])], cwd);
   if (pr.kind === "timeout") throw new WorkspaceError(`انتهت مهلة gh. الفرع ${branch} اندفع على الـ fork، تقدر تفتح الـ PR بنفسك.`);
   if (pr.kind !== "done") throw new WorkspaceError(`تعذّر تشغيل gh: ${pr.message ?? "خطأ غير معروف"}`);
   const out = `${pr.stdout ?? ""}\n${pr.stderr ?? ""}`;

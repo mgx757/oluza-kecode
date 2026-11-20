@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
 import { BRAIN_IMPORT_MAX_BYTES, BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
+import { setting } from "./settings.js";
 import { userDataDir } from "./datadir.js";
 import { scope as logScope } from "./log.js";
 
@@ -209,6 +210,11 @@ export function saveDocs(scope: BrainScope, input: unknown, dir?: string): Brain
 // ---------------------------------------------------------------- الحقن والمعاينة
 
 const byteLen = (s: string) => Buffer.byteLength(s);
+/** سقف الحقن المشترك من الإعدادات (8–64 KB، الافتراضي BRAIN_INJECT_MAX_BYTES) */
+const injectCap = () => {
+  const kb = setting<number>("brain.injectCapKb");
+  return Number.isInteger(kb) ? kb * 1024 : BRAIN_INJECT_MAX_BYTES;
+};
 
 /** الوثائق بترتيب الحقن: العامة أولاً ثم المشروع، بدون الفاضية */
 function orderedDocs(projectDir: string): { doc: BrainDoc; source: BrainScope }[] {
@@ -233,7 +239,7 @@ function selectInjected(projectDir: string) {
   const dropped: typeof all = [];
   for (const item of all) {
     const size = byteLen(docText(item.doc, item.source));
-    if (!cut && used + size <= BRAIN_INJECT_MAX_BYTES) {
+    if (!cut && used + size <= injectCap()) {
       included.push(item);
       used += size;
     } else {
@@ -264,7 +270,7 @@ export function brainPreview(projectDir: string): { applied: BrainApplied[]; bud
     injection: injected,
     applied: all.map(({ doc, source }) => ({ id: doc.id, title: doc.title, source, ...(gone.has(`${source}:${doc.id}`) ? { dropped: true } : {}) })),
     budget: {
-      capBytes: BRAIN_INJECT_MAX_BYTES,
+      capBytes: injectCap(),
       injectedBytes: byteLen(injected),
       totalBytes: all.reduce((n, { doc, source }) => n + byteLen(docText(doc, source)), 0),
       tokens: Math.ceil(injected.length / 4),

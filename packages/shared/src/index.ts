@@ -3,6 +3,8 @@
 
 import type { ActivityCounts, ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
+export * from "./settings.js";
+import type { SettingValue } from "./settings.js";
 export * from "./overview.js";
 export * from "./skills.js";
 export * from "./onboarding.js";
@@ -549,6 +551,13 @@ export type ServerEvent =
   | { type: "projects"; projects: ProjectEntry[]; error?: string }
   /** رد activity-get: صفحة من سجل النشاط (الأحدث أولاً)؛ next = مؤشر الصفحة الأقدم أو null؛ projects = أسماء المشاريع بمفاتيحها */
   | { type: "activity-page"; reqId: string; events: { id: string; rec: ActivityRecord }[]; next: string | null; projects: Record<string, { name: string; dir: string }>; archives: { month: string; bytes: number }[]; keepDays: number; counts?: ActivityCounts }
+  /**
+   * الإعدادات الحالية (كل مفاتيح المخطط)؛ fresh = ما انحفظ ملف إعدادات قبل (للهجرة من الواجهة)،
+   * shells = الصدفات المتوفرة للطرفية، error/key = سبب رفض آخر تغيير (للطالب فقط)
+   */
+  | { type: "settings"; values: Record<string, SettingValue>; fresh?: boolean; shells: string[]; dataDir: string; logsDir: string; error?: string; key?: string }
+  /** رد diagnostics-get: نص JSON بعد حجب المفاتيح والتوكنز والبريد */
+  | { type: "diagnostics"; content: string }
   /** حدث نشاط جديد انكتب الحين (يُبث للجميع؛ الواجهة تطبّق مرشّحاتها) */
   | { type: "activity-event"; rec: ActivityRecord }
   /** رد activity-export: محتوى التصدير؛ truncated = انقطع عند السقف */
@@ -914,6 +923,16 @@ export type ClientCommand =
   | { type: "activity-export"; reqId: string; format: "json" | "csv"; filter?: ActivityFilter; archive?: string }
   /** مدة الاحتفاظ (أيام) والأرشيفات؛ keepDays يحفظ ويؤرشف الأقدم فوراً؛ الرد activity-settings */
   | { type: "activity-settings-get" }
+  /** الإعدادات (المخطط في settings.ts)؛ الرد settings، والتغيير يُبث للجميع */
+  | { type: "settings-get" }
+  | { type: "settings-set"; key: string; value: SettingValue }
+  | { type: "settings-reset"; key: string }
+  /** يستبدل قيماً كثيرة مرة وحدة (استيراد أو هجرة من الواجهة)؛ كلها تتحقق قبل ما يتغيّر شي */
+  | { type: "settings-import"; values: Record<string, SettingValue> }
+  /** يفتح مجلد البيانات أو السجلات في مدير الملفات */
+  | { type: "open-data-folder"; which: "data" | "logs" }
+  /** «حزمة تشخيص»: السجلات الأخيرة والإصدارات والإعدادات بعد حجب الأسرار؛ الرد diagnostics */
+  | { type: "diagnostics-get"; /** إصدار الواجهة (يدخل الحزمة) */ version?: string }
   | { type: "activity-settings-set"; keepDays: number }
   /** يحفظ قائمة الوثائق كاملة (تستبدل القديمة) للعامة أو للمشروع (path مطلوب)؛ الرد brain */
   | { type: "brain-save"; scope: BrainScope; path?: string; docs: BrainDoc[] }
