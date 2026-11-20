@@ -409,3 +409,17 @@ a.pj-stat { text-decoration: none; }
 .pj-chip.warn b { color: var(--warning); }
 .pj-play { color: var(--accent-text); border: 1px solid var(--border); }
 .pj-play:hover:not(:disabled) { border-color: var(--accent); }
+
+/* بطاقة المستودع عن بعد: رأس، وصف بسطرين، صف معلومات، وتذييل بإجراءات */
+.pj-remote-card { min-height: 188px; }
+.pj-rhead { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.pj-rico { flex: none; display: inline-flex; color: var(--text-3); }
+.pj-rhead .pj-name { flex: 1; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-owner { color: var(--text-3); font-weight: 400; }
+.pj-rdesc { min-height: calc(2 * 1.5em); line-height: 1.5; }
+.pj-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--fs-12); color: var(--text-3); }
+.pj-meta > * { display: inline-flex; align-items: center; gap: 4px; }
+.pj-meta-link { color: inherit; text-decoration: none; }
+.pj-meta-link:hover { color: var(--text-1); }
+.pj-remote-card .pj-remote-actions { align-items: center; padding-block-start: var(--space-2); border-block-start: 1px solid var(--border-subtle); }
+.pj-remote-card .pj-remote-actions .pj-menu, .pj-remote-card .pj-remote-actions > :last-child { margin-inline-start: auto; }

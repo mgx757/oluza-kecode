@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconFolder, IconMore, IconPlay, IconExternal, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders } from "./icons";
+import { IconBranch, IconFolder, IconMore, IconPlay, IconExternal, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders, IconPullRequest } from "./icons";
 import { Modal } from "./Modal";
 import { DEFAULT_FILTERS, filtersActive, SOURCE_LABEL, VISIBILITY_FILTERS, agoLabel, gitSummary, liveCounts, projectItems, type ProjectFilters, type VisibilityFilter } from "./projectsModel";
 import { PROJECTS_TABS, type ProjectsTab } from "./nav";
@@ -217,40 +217,35 @@ function RemoteCard(props: {
   const downloading = clone?.state === "running";
   return (
     <article className={`card pj-card pj-remote-card ${props.fresh ? "is-fresh" : ""}`} aria-label={r.nameWithOwner}>
-      <header className="pj-head">
+      <header className="pj-head pj-rhead">
+        <span className="pj-rico" aria-hidden="true">
+          <IconFolder size={16} />
+        </span>
         <h2 className="pj-name" title={r.nameWithOwner}>
-          <bdi dir="ltr">{r.name}</bdi>
+          <bdi dir="ltr">
+            <span className="pj-owner">{r.owner}/</span>
+            {r.name}
+          </bdi>
         </h2>
-        <span className={`badge ${downloading ? "tone-warning" : "tone-neutral"}`}>{downloading ? "يتم التنزيل…" : "GitHub · عن بعد"}</span>
-        <button type="button" className="icon-btn small" aria-label={`إخفاء ${r.nameWithOwner}`} title="إخفاء من القائمة (ترجّعه من الإعدادات › GitHub)" disabled={!props.connected} onClick={props.onHide}>
-          <IconTrash size={14} />
-        </button>
+        {r.isPrivate && <span className="badge tone-warning">خاص</span>}
+        {downloading && <span className="badge tone-warning">يتم التنزيل…</span>}
       </header>
-      <a className="pj-remote" href={r.htmlUrl} target="_blank" rel="noopener noreferrer" dir="ltr" title={r.htmlUrl}>
-        {shortUrl(r.htmlUrl)}
-      </a>
-      <div className="pj-git">
-        <bdi className="muted" dir="ltr">
-          {r.owner}
-        </bdi>
-        <span className="badge tone-neutral">{r.isPrivate ? "خاص" : "عام"}</span>
+      <p className="pj-desc pj-rdesc muted">{r.description || "بدون وصف."}</p>
+      <div className="pj-meta">
         {r.defaultBranch && (
           <span className="pj-branch" dir="ltr" title="الفرع الافتراضي">
             <IconBranch size={13} />
             {r.defaultBranch}
           </span>
         )}
-        {r.pushedAt > 0 && <span className="muted pj-when">آخر push {agoLabel(r.pushedAt, props.now)}</span>}
-      </div>
-      {r.description && <p className="pj-desc muted">{r.description}</p>}
-      <div className="pj-stats two">
-        <a className="pj-stat" href={`${r.htmlUrl}/pulls`} target="_blank" rel="noopener noreferrer" title="PRs المفتوحة على GitHub">
-          <span className="pj-num">{r.openPrs === undefined ? "—" : num(r.openPrs)}</span>
-          <span>PRs مفتوحة</span>
+        {r.pushedAt > 0 && <span className="pj-when">آخر push {agoLabel(r.pushedAt, props.now)}</span>}
+        <a className="pj-meta-link" href={`${r.htmlUrl}/pulls`} target="_blank" rel="noopener noreferrer" title="PRs المفتوحة على GitHub">
+          <IconPullRequest size={13} />
+          {r.openPrs === undefined ? "—" : num(r.openPrs)}
         </a>
-        <a className="pj-stat" href={`${r.htmlUrl}/issues`} target="_blank" rel="noopener noreferrer" title="القضايا المفتوحة على GitHub">
-          <span className="pj-num">{r.openIssues === undefined ? "—" : num(r.openIssues)}</span>
-          <span>قضايا مفتوحة</span>
+        <a className="pj-meta-link" href={`${r.htmlUrl}/issues`} target="_blank" rel="noopener noreferrer" title="القضايا المفتوحة على GitHub">
+          <IconWarn size={13} />
+          {r.openIssues === undefined ? "—" : num(r.openIssues)}
         </a>
       </div>
       {downloading && (
@@ -279,20 +274,23 @@ function RemoteCard(props: {
       )}
       <div className="pj-remote-actions">
         {props.onUse && (
-          <>
-            <button type="button" className="btn primary small" disabled={!props.connected || downloading} title="ينزّل نسخة مُدارة أول مرة ثم يبدأ جلسة" onClick={() => props.onUse!("agent")}>
-              تشغيل وكيل
-            </button>
-            <button type="button" className="btn small" disabled={!props.connected || downloading} title="ينزّل نسخة مُدارة أول مرة ثم يفتح مساحة العمل" onClick={() => props.onUse!("workspace")}>
-              مساحة العمل
-            </button>
-          </>
+          <button type="button" className="btn primary small" disabled={!props.connected || downloading} title="ينزّل نسخة مُدارة أول مرة ثم يبدأ جلسة" onClick={() => props.onUse!("agent")}>
+            تشغيل وكيل
+          </button>
         )}
         {props.onOpen && (
           <button type="button" className="btn small" disabled={!props.connected} title="تصفح بدون تنزيل" onClick={props.onOpen}>
             فتح
           </button>
         )}
+        <CardMenu
+          name={r.nameWithOwner}
+          items={[
+            ...(props.onUse ? [{ label: "مساحة العمل", icon: <IconFolder size={14} />, disabled: !props.connected || downloading, onClick: () => props.onUse!("workspace") }] : []),
+            { label: "فتح على GitHub", icon: <IconExternal size={14} />, onClick: () => window.open(r.htmlUrl, "_blank", "noopener,noreferrer") },
+            { label: "إخفاء من القائمة", icon: <IconTrash size={14} />, danger: true, disabled: !props.connected, onClick: props.onHide },
+          ]}
+        />
       </div>
     </article>
   );
