@@ -138,3 +138,74 @@
 :root[data-glass="on"] .rv-dfile-head { background: var(--glass-c-bg); border-color: var(--glass-border); }
 :root[data-glass="on"] .rv-dfile .diff-body { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root[data-glass="on"] .rv-dfile { --add-bg: color-mix(in srgb, var(--success) 15%, transparent); --del-bg: color-mix(in srgb, var(--danger) 14%, transparent); }
+
+/* ── «طريق الدمج» ── */
+.rv-route-h { margin: 0; padding: var(--space-2) 0 0; font-size: var(--fs-13); font-weight: 650; }
+.rv-sec { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-3); border-block-start: 1px solid var(--border); }
+.rv-route-h + .rv-sec, .rv-route-h + .rv-result { border-block-start: 0; padding-block-start: var(--space-1); }
+.rv-sec-head { display: flex; align-items: center; gap: var(--space-2); }
+.rv-sec-head h3 { margin: 0; font-size: var(--fs-13); font-weight: 650; }
+.rv-sec-head .push { margin-inline-start: auto; }
+
+/* المراحل ① ② ③ */
+.rv-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.rv-step { position: relative; display: flex; gap: var(--space-2); padding-block-end: var(--space-3); }
+.rv-step:last-child { padding-block-end: 0; }
+.rv-step:not(:last-child)::before { content: ""; position: absolute; inset-block: 24px 2px; inset-inline-start: 11px; width: 2px; border-radius: 2px; background: var(--border); }
+.rv-step.ok:not(:last-child)::before { background: color-mix(in srgb, var(--success) 45%, var(--border)); }
+.rv-step-ico { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--warning); color: var(--warning); font-size: 11.5px; font-weight: 700; background: var(--bg-0); }
+.rv-step.ok .rv-step-ico { border-color: var(--success); background: var(--success); color: #fff; }
+.rv-step.fail .rv-step-ico { border-color: var(--danger); background: var(--danger); color: #fff; }
+:root[data-glass="on"] .rv-step.wait .rv-step-ico { background: transparent; }
+.rv-step-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding-block-start: 2px; }
+.rv-step-title { font-size: var(--fs-13); font-weight: 600; }
+.rv-step-count { margin-inline-start: 4px; color: var(--text-3); font-weight: 500; font-size: 12px; }
+.rv-step-reason { margin: 0; color: var(--text-2); font-size: 12px; line-height: 18px; overflow-wrap: anywhere; }
+.rv-step.fail .rv-step-reason { color: var(--danger); }
+.rv-step-fix { margin-block-start: 4px; }
+.rv-route-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-1); }
+.rv-route-actions .btn.primary { flex: 1 1 auto; justify-content: center; gap: 6px; }
+.rv-target { display: grid; gap: 4px; margin: 0; font-size: 12px; color: var(--text-2); }
+.rv-target select { width: 100%; }
+.rv-fold > summary { cursor: pointer; padding-block: 4px; color: var(--text-2); font-size: 12.5px; font-weight: 500; }
+.rv-fold > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.rv-fold[open] > summary { margin-block-end: var(--space-1); }
+.rv-fold ul.mono { margin: 0; padding-inline-start: var(--space-3); font-size: 11.5px; }
+.rv-commits { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.rv-commits li { display: flex; gap: var(--space-2); min-width: 0; }
+.rv-commits code { flex: none; color: var(--accent); }
+.rv-commits .path-end { flex: 1; min-width: 0; }
+
+/* الفحوص */
+.rv-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.rv-check { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rv-check .rv-check-row { flex-wrap: nowrap; }
+.rv-check .rv-check-row code { flex: 1; min-width: 0; font-size: 12px; }
+.rv-check-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+.rv-check-dot.passed { background: var(--success); }
+.rv-check-dot.failed { background: var(--danger); }
+.rv-check-dot.running { background: var(--accent); animation: pr-pulse 1.6s ease-in-out infinite; }
+.rv-req { flex: none; padding: 0 6px; border-radius: 999px; color: var(--text-3); font-size: 10.5px; line-height: 17px; border: 1px solid var(--border); }
+.rv-req.on { color: var(--text-2); }
+.rv-check-meta { display: flex; gap: var(--space-2); padding-inline-start: 16px; }
+.rv-check-state.passed { color: var(--success); }
+.rv-check-state.failed { color: var(--danger); }
+.rv-check-state:is(.never-run, .stale) { color: var(--warning); }
+.rv-check .rv-output { padding-inline-start: 16px; }
+.rv-sec > .btn.small { align-self: flex-start; gap: 6px; }
+
+/* التعارض */
+.rv-conflicts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.rv-conflict-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.rv-conflict-row code { flex: 1; min-width: 0; font-size: 12px; }
+.rv-conflict-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+.rv-conflict-dot.ok { background: var(--success); }
+.rv-conflicts .rv-conflict-actions { padding-inline-start: 16px; }
+
+/* النتيجة بعد الدمج أو PR */
+.rv-result { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); border: 1px solid color-mix(in srgb, var(--success) 40%, var(--border)); border-radius: var(--radius-md); background: color-mix(in srgb, var(--success) 7%, transparent); }
+.rv-result-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 650; font-size: var(--fs-13); }
+.rv-result-ico { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--success); color: #fff; }
+.rv-result p { margin: 0; }
+.rv-result-link a { overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) { .rv-check-dot.running { animation: none; } }

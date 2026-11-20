@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { MERGE_WHERE_LABEL, completeGate, mergeGate, summarizeChecks, type ClientCommand, type SessionInfo } from "@kecode/shared";
-import { IconMerge, IconPullRequest, IconTrash } from "./icons";
+import { IconCheck, IconClose, IconMerge, IconPullRequest, IconTrash } from "./icons";
 import type { Route } from "./nav";
-import { OVERALL_LABEL, OVERALL_TONE } from "./reviewModel";
+import { OVERALL_LABEL } from "./reviewModel";
 import { num } from "./sessionUi";
 import { projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewState } from "./useServer";
@@ -82,14 +82,14 @@ export function useMerge(props: { session: SessionInfo; review?: ReviewState; me
     setTarget(t);
     askPlan(t);
   };
-  return { plan, planError: merge?.plan?.error, ms, gate, prGate, blockReasons, lock, offline, pending, last, act, askPlan, chosen, pickTarget, gh, managedPlan, forkPr, prBlock, mergeBlock, startMerge, openPr, wipe, setWipe, wipeOn, after };
+  return { busy: props.busy, plan, planError: merge?.plan?.error, ms, gate, prGate, blockReasons, lock, offline, pending, last, act, askPlan, chosen, pickTarget, gh, managedPlan, forkPr, prBlock, mergeBlock, startMerge, openPr, wipe, setWipe, wipeOn, after };
 }
 export type MergeCtl = ReturnType<typeof useMerge>;
 
 type PanelProps = { session: SessionInfo; review?: ReviewState; dir: string; send: Send; onNavigate: (r: Route) => void };
 
 /** لوحة الدمج: بحالة مشتركة من الصفحة (ctl)، أو بحالتها الخاصة لو انعرضت لوحدها */
-export function MergePanel(props: PanelProps & ({ ctl: MergeCtl } | { ctl?: undefined; merge?: MergeUiState; connected: boolean; busy: boolean })) {
+export function MergePanel(props: PanelProps & ({ ctl: MergeCtl; steps?: { review: RouteStep; checks: RouteStep } } | { ctl?: undefined; merge?: MergeUiState; connected: boolean; busy: boolean })) {
   return props.ctl ? <MergeBody {...props} ctl={props.ctl} /> : <OwnMerge {...props} />;
 }
 
@@ -98,7 +98,38 @@ function OwnMerge(props: PanelProps & { merge?: MergeUiState; connected: boolean
   return <MergeBody {...props} ctl={ctl} />;
 }
 
-function MergeBody(props: PanelProps & { ctl: MergeCtl }) {
+/** مرحلة في «طريق الدمج»: ✓ تمت، ⏳ بانتظار، ✗ متوقفة؛ بسطر سببها وإجراء يصلحها */
+export interface RouteStep {
+  state: "ok" | "wait" | "fail";
+  title: React.ReactNode;
+  reason: React.ReactNode;
+  fix?: React.ReactNode;
+}
+const STEP_STATE_LABEL: Record<RouteStep["state"], string> = { ok: "تمت", wait: "بانتظار", fail: "متوقفة" };
+
+export function Stepper({ steps }: { steps: RouteStep[] }) {
+  return (
+    <ol className="rv-steps" aria-label="شروط الدمج">
+      {steps.map((st, i) => (
+        <li key={i} className={`rv-step ${st.state}`}>
+          <span className="rv-step-ico" aria-hidden="true">
+            {st.state === "ok" ? <IconCheck size={13} /> : st.state === "fail" ? <IconClose size={12} /> : num(i + 1)}
+          </span>
+          <div className="rv-step-main">
+            <div className="rv-step-title">
+              {st.title}
+              <span className="sr-only"> — {STEP_STATE_LABEL[st.state]}</span>
+            </div>
+            <p className="rv-step-reason">{st.reason}</p>
+            {st.fix && <div className="rv-step-fix">{st.fix}</div>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function MergeBody(props: PanelProps & { ctl: MergeCtl; steps?: { review: RouteStep; checks: RouteStep } }) {
   const { session: s, review: rv, send, ctl } = props;
   const { plan, ms, gate, blockReasons, lock, offline, pending, last, act, askPlan, chosen, gh, managedPlan, forkPr, prBlock, wipeOn, setWipe, after } = ctl;
 
@@ -116,7 +147,7 @@ function MergeBody(props: PanelProps & { ctl: MergeCtl }) {
     </p>
   ) : null;
 
-  // ------------------------------------------------ دمج معلّق بتعارضات
+  // ------------------------------------------------ دمج معلّق بتعارضات: يحل محل المراحل
   if (ms) {
     const conflicted = new Set(ms.conflicted);
     const summary = summarizeChecks(rv?.checks ?? [], ms.runs, ms.resultHash, ms.running ?? []);
@@ -124,67 +155,77 @@ function MergeBody(props: PanelProps & { ctl: MergeCtl }) {
     const approvedNow = !!ms.approval && ms.approval.hash === ms.resultHash;
     const busyMerge = offline ?? (pending ? "جاري التنفيذ…" : ms.running?.length ? "الفحوص شغّالة" : null);
     const open = (file: string) => props.onNavigate({ page: "workspace", tab: "editor", project: projectKey(props.dir), ws: mergeWs(s.id), file });
+    const steps: RouteStep[] = [
+      { state: conflicted.size ? "fail" : "ok", title: "حل التعارضات", reason: conflicted.size ? `باقي ${num(conflicted.size)} من ${num(ms.files.length)} ${ms.files.length === 1 ? "ملف" : "ملفات"}` : "كل الملفات انحلّت" },
+      {
+        state: summary.overall === "passed" || summary.overall === "none" ? "ok" : summary.overall === "failed" ? "fail" : "wait",
+        title: "فحوص النتيجة",
+        reason: summary.overall === "none" ? "المشروع بدون فحوص" : OVERALL_LABEL[summary.overall],
+        fix: (
+          <button type="button" className={`btn small ${ms.running?.length ? "is-loading" : ""}`} disabled={!!busyMerge || conflicted.size > 0 || !summary.rows.length} title={conflicted.size ? "حل كل الملفات أولاً" : !summary.rows.length ? "المشروع ما له فحوص" : "يشغّل فحوص المشروع في مجلد الدمج"} onClick={() => send({ type: "merge-run-checks", sessionId: s.id })}>
+            {ms.running?.length ? "الفحوص شغّالة…" : "إعادة تشغيل الفحوص"}
+          </button>
+        ),
+      },
+      {
+        state: approvedNow ? "ok" : "wait",
+        title: "اعتماد النتيجة",
+        reason: approvedNow ? "النتيجة الحالية معتمدة" : ms.approval ? "النتيجة تغيّرت بعد الاعتماد؛ اعتمدها من جديد" : "اعتمد نتيجة الدمج كما هي الحين",
+        fix: !approvedNow && (
+          <button type="button" className="btn small" disabled={!!busyMerge || conflicted.size > 0 || !ms.resultHash} title="اعتماد نتيجة الدمج كما هي الحين" onClick={() => ms.resultHash && act("approve", { type: "merge-approve", sessionId: s.id, resultHash: ms.resultHash })}>
+            {ms.approval ? "إعادة الاعتماد" : "اعتماد النتيجة"}
+          </button>
+        ),
+      },
+    ];
     return (
-      <section className="rv-card rv-merge" aria-label="الدمج المعلّق">
-        <div className="rv-card-head">
-          <h2>دمج معلّق</h2>
+      <section className="rv-sec rv-merge rv-conflict" aria-label="الدمج المعلّق">
+        <div className="rv-sec-head">
+          <h3>دمج معلّق</h3>
           <span className="badge tone-warning">{conflicted.size ? `تعارض في ${num(conflicted.size)}` : "انحلّت التعارضات"}</span>
         </div>
-        <p className="small-text">
+        <p className="small-text muted">
           في <bdi dir="ltr">{ms.target}</bdi> · {MERGE_WHERE_LABEL[ms.where]}{" "}
-          <span className="muted path-end" dir="rtl" title={ms.dir}>
+          <span className="path-end" dir="rtl" title={ms.dir}>
             <bdi dir="ltr" className="mono">
               {ms.dir}
             </bdi>
           </span>
         </p>
-        <ul className="rv-check-list rv-conflicts">
+        <ul className="rv-conflicts" role="list">
           {ms.files.map((f) => {
             const open_ = conflicted.has(f);
             return (
-              <li key={f}>
-                <div className="rv-check-row">
-                  <span className={`badge ${open_ ? "tone-danger" : "tone-success"}`}>{open_ ? "تعارض" : "انحل"}</span>
+              <li key={f} className={open_ ? "open" : "done"}>
+                <div className="rv-conflict-row">
+                  <span className={`rv-conflict-dot ${open_ ? "fail" : "ok"}`} role="img" aria-label={open_ ? "تعارض" : "انحل"} />
                   <code className="mono path-end" dir="ltr" title={f}>
                     {f}
                   </code>
-                </div>
-                <div className="rv-conflict-actions">
-                  <button type="button" className="btn small" disabled={!!offline} onClick={() => open(f)}>
+                  <button type="button" className="btn small link-btn" disabled={!!offline} onClick={() => open(f)}>
                     فتح في المحرر
                   </button>
-                  {open_ && (
-                    <>
-                      <button type="button" className="btn small" disabled={!!busyMerge} title={`نسخة ${ms.target}`} onClick={() => act("ours", { type: "merge-resolve", sessionId: s.id, file: f, side: "ours" })}>
-                        اعتماد نسختي
-                      </button>
-                      <button type="button" className="btn small" disabled={!!busyMerge} title="نسخة فرع الجلسة" onClick={() => act("theirs", { type: "merge-resolve", sessionId: s.id, file: f, side: "theirs" })}>
-                        نسخة الوكيل
-                      </button>
-                      <button type="button" className="btn small" disabled={!!busyMerge} title="حللته في المحرر (بدون علامات تعارض)" onClick={() => act("manual", { type: "merge-resolve", sessionId: s.id, file: f, side: "manual" })}>
-                        تم الحل
-                      </button>
-                    </>
-                  )}
                 </div>
+                {open_ && (
+                  <div className="rv-conflict-actions">
+                    <button type="button" className="btn small" disabled={!!busyMerge} title={`نسخة ${ms.target}`} onClick={() => act("ours", { type: "merge-resolve", sessionId: s.id, file: f, side: "ours" })}>
+                      اعتماد نسختي
+                    </button>
+                    <button type="button" className="btn small" disabled={!!busyMerge} title="نسخة فرع الجلسة" onClick={() => act("theirs", { type: "merge-resolve", sessionId: s.id, file: f, side: "theirs" })}>
+                      نسخة الوكيل
+                    </button>
+                    <button type="button" className="btn small" disabled={!!busyMerge} title="حللته في المحرر (بدون علامات تعارض)" onClick={() => act("manual", { type: "merge-resolve", sessionId: s.id, file: f, side: "manual" })}>
+                      تم الحل
+                    </button>
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
-
-        <div className="rv-card-head">
-          <h3 className="rv-sub">فحوص نتيجة الدمج</h3>
-          <span className={`badge ${OVERALL_TONE[summary.overall]}`}>{OVERALL_LABEL[summary.overall]}</span>
-        </div>
-        <button type="button" className={`btn small ${ms.running?.length ? "is-loading" : ""}`} disabled={!!busyMerge || conflicted.size > 0 || !summary.rows.length} title={conflicted.size ? "حل كل الملفات أولاً" : !summary.rows.length ? "المشروع ما له فحوص" : "يشغّل فحوص المشروع في مجلد الدمج"} onClick={() => send({ type: "merge-run-checks", sessionId: s.id })}>
-          {ms.running?.length ? "الفحوص شغّالة…" : "تشغيل الفحوص على النتيجة"}
-        </button>
-
-        <div className="rv-decide">
-          <button type="button" className="btn small" disabled={!!busyMerge || conflicted.size > 0 || !ms.resultHash || approvedNow} title={approvedNow ? "النتيجة الحالية معتمدة" : "اعتماد نتيجة الدمج كما هي الحين"} onClick={() => ms.resultHash && act("approve", { type: "merge-approve", sessionId: s.id, resultHash: ms.resultHash })}>
-            {approvedNow ? "النتيجة معتمدة" : "اعتماد النتيجة"}
-          </button>
-          <button type="button" className="btn small primary merge" disabled={!!busyMerge || !done.ok} onClick={() => ms.resultHash && act("complete", { type: "merge-complete", sessionId: s.id, resultHash: ms.resultHash })}>
+        <Stepper steps={steps} />
+        <div className="rv-route-actions">
+          <button type="button" className="btn primary merge" disabled={!!busyMerge || !done.ok} title={busyMerge ?? done.reasons[0]} onClick={() => ms.resultHash && act("complete", { type: "merge-complete", sessionId: s.id, resultHash: ms.resultHash })}>
             <IconMerge size={14} />
             إكمال الدمج
           </button>
@@ -203,130 +244,181 @@ function MergeBody(props: PanelProps & { ctl: MergeCtl }) {
     );
   }
 
-  // ------------------------------------------------ اختيار الهدف و«دمج»
-  return (
-    <section className="rv-card rv-merge" aria-label="الدمج">
-      <div className="rv-card-head">
-        <h2>الدمج</h2>
-        {rv?.merged && (
-          <span className="badge tone-success" title={new Date(rv.merged.at).toLocaleString()}>
-            دُمج في <bdi dir="ltr">{rv.merged.target}</bdi> · <bdi dir="ltr">{short(rv.merged.commit)}</bdi>
+  // ------------------------------------------------ بعد الدمج أو PR: بطاقة النتيجة وخيار التنظيف
+  const result = after && (
+    <section className="rv-result" aria-label={after === "merge" ? "نتيجة الدمج" : "نتيجة PR"}>
+      <div className="rv-result-head">
+        <span className="rv-result-ico" aria-hidden="true">
+          {after === "merge" ? <IconMerge size={15} /> : <IconPullRequest size={15} />}
+        </span>
+        {rv?.merged && after === "merge" ? (
+          <span>
+            دُمج في <bdi dir="ltr">{rv.merged.target}</bdi>
+          </span>
+        ) : (
+          <span>
+            انفتح PR على <bdi dir="ltr">{rv?.pr?.base}</bdi>
           </span>
         )}
       </div>
-      {ctl.planError && <p className="form-error small-text">{ctl.planError}</p>}
-      <label className="field">
-        <span>الفرع الهدف</span>
-        <select
-          value={chosen ?? ""}
-          disabled={!plan?.targets.length}
-          onChange={(e) => ctl.pickTarget(e.target.value)}
-        >
-          {!plan && <option value="">جاري التحميل…</option>}
-          {plan?.targets.map((t) => (
-            <option key={t.name} value={t.name}>
-              {t.name}
-              {t.inProject ? " (مفتوح في المشروع)" : t.elsewhere ? " (مفتوح في مجلد ثاني)" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
-      {plan && (
-        <>
-          <p className="small-text muted">
-            {plan.where ? MERGE_WHERE_LABEL[plan.where] : "—"}
-            {plan.targetHead && (
-              <>
-                {" "}
-                · الهدف عند <bdi dir="ltr" className="mono">{short(plan.targetHead)}</bdi>
-              </>
-            )}
-            {" "}
-            <button type="button" className="btn small link-btn" disabled={!!offline} onClick={() => askPlan()}>
-              تحديث
-            </button>
-          </p>
-          {plan.dirty.length > 0 && (
-            <details className="small-text">
-              <summary>ملفات غير نظيفة في مجلد المشروع ({num(plan.dirty.length)})</summary>
-              <ul className="mono" dir="ltr">
-                {plan.dirty.slice(0, 50).map((f) => (
-                  <li key={f}>{f}</li>
-                ))}
-              </ul>
-            </details>
-          )}
-          <h3 className="rv-sub">اللي بيندمج</h3>
-          {plan.uncommitted > 0 && <p className="small-text">{num(plan.uncommitted)} ملف ما انحفظ بعد: ينحفظ commit في فرع الجلسة قبل الدمج.</p>}
-          {plan.commits.length ? (
-            <ul className="rv-check-list rv-commits">
-              {plan.commits.map((c) => (
-                <li key={c.sha} className="rv-check-row">
-                  <code className="mono" dir="ltr">
-                    {short(c.sha)}
-                  </code>
-                  <span className="path-end" title={c.subject}>
-                    {c.subject}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            !plan.uncommitted && <p className="muted small-text">ما فيه commits جديدة.</p>
-          )}
-        </>
-      )}
-      {managedPlan && <p className="small-text muted">مشروع GitHub بنسخة مُدارة: التغييرات ترجع بـ PR من فرع الجلسة. ما فيه دمج محلي، وما ندفع للفرع الافتراضي مباشرة.</p>}
-      <div className="rv-decide">
-        {!managedPlan && (
-          <button
-            type="button"
-            className={`btn small primary merge ${pending === "start" ? "is-loading" : ""}`}
-            disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
-            onClick={ctl.startMerge}
-          >
-            <IconMerge size={14} />
-            دمج
-          </button>
-        )}
-        {gh && (
-          <button type="button" className={`btn small ${managedPlan ? "primary" : ""} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? (forkPr ? `ما عندك صلاحية دفع على ${gh.slug}: ينشئ fork في حسابك، يرفع الفرع عليه، ويفتح PR على ${chosen} في الأصل` : `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`)} onClick={ctl.openPr}>
-            <IconPullRequest size={14} />
-            {forkPr ? "fork وفتح PR" : "رفع الفرع وفتح PR"}
-          </button>
-        )}
-      </div>
-      <Reasons reasons={[...blockReasons, ...gate.reasons]} />
-      {after && (
-        <div className="rv-cleanup">
-          <label className="checkline">
-            <input type="checkbox" checked={wipeOn} disabled={!!lock} onChange={(e) => setWipe(e.target.checked)} />
-            <span>حذف النسخة والفرع</span>
-          </label>
-          <p className="muted small-text">
-            {after === "merge" ? "تنحذف نسخة الجلسة وفرعها المحلي، وتنتهي الجلسة للقراءة فقط." : "تنحذف نسخة الجلسة وفرعها المحلي؛ الفرع المدفوع يبقى على origin للـ PR، وتنتهي الجلسة للقراءة فقط."} ما يمدي لو فيه شغل ما انحفظ بعد العملية.
-          </p>
-          <button
-            type="button"
-            className={`btn small danger ${pending === "cleanup" ? "is-loading" : ""}`}
-            disabled={!!lock || !wipeOn}
-            title={lock ?? (wipeOn ? "يحذف النسخة والفرع بعد تأكيدك" : "فعّل الخيار أول")}
-            onClick={() => window.confirm("تحذف نسخة الجلسة وفرعها المحلي؟ ما يمدي التراجع، والجلسة تنتهي للقراءة فقط.") && act("cleanup", { type: "review-cleanup", sessionId: s.id })}
-          >
-            <IconTrash size={14} />
-            حذف النسخة والفرع
-          </button>
-        </div>
+      {rv?.merged && (
+        <p className="small-text">
+          commit{" "}
+          <code className="mono" dir="ltr" title={rv.merged.commit}>
+            {short(rv.merged.commit)}
+          </code>{" "}
+          · {MERGE_WHERE_LABEL[rv.merged.where]} · <bdi dir="ltr">{new Date(rv.merged.at).toLocaleString()}</bdi>
+        </p>
       )}
       {rv?.pr && (
-        <p className="small-text">
-          PR على <bdi dir="ltr">{rv.pr.base}</bdi>:{" "}
+        <p className="small-text rv-result-link">
           <a href={rv.pr.url} target="_blank" rel="noreferrer">
             <bdi dir="ltr">{rv.pr.url}</bdi>
           </a>
         </p>
       )}
-      {message}
+      <div className="rv-cleanup">
+        <label className="checkline">
+          <input type="checkbox" checked={wipeOn} disabled={!!lock} onChange={(e) => setWipe(e.target.checked)} />
+          <span>حذف النسخة والفرع</span>
+        </label>
+        <p className="muted small-text">
+          {after === "merge" ? "تنحذف نسخة الجلسة وفرعها المحلي، وتنتهي الجلسة للقراءة فقط." : "تنحذف نسخة الجلسة وفرعها المحلي؛ الفرع المدفوع يبقى على origin للـ PR، وتنتهي الجلسة للقراءة فقط."} ما يمدي لو فيه شغل ما انحفظ بعد العملية.
+        </p>
+        <button
+          type="button"
+          className={`btn small danger ${pending === "cleanup" ? "is-loading" : ""}`}
+          disabled={!!lock || !wipeOn}
+          title={lock ?? (wipeOn ? "يحذف النسخة والفرع بعد تأكيدك" : "فعّل الخيار أول")}
+          onClick={() => window.confirm("تحذف نسخة الجلسة وفرعها المحلي؟ ما يمدي التراجع، والجلسة تنتهي للقراءة فقط.") && act("cleanup", { type: "review-cleanup", sessionId: s.id })}
+        >
+          <IconTrash size={14} />
+          حذف النسخة والفرع
+        </button>
+      </div>
     </section>
+  );
+  /** بعد دمج/PR تنعرض المراحل من جديد فقط لو فيه شغل جديد يندمج */
+  const more = !after || !plan || plan.commits.length > 0 || plan.uncommitted > 0;
+
+  // ------------------------------------------------ المراحل الثلاث و«دمج»
+  const prMode = managedPlan || forkPr;
+  const targetStep: RouteStep = (() => {
+    const pickFix = (label: string) => (
+      <button type="button" className="btn small" onClick={() => document.getElementById(`rv-target-${s.id}`)?.focus()}>
+        {label}
+      </button>
+    );
+    const refreshFix = (
+      <button type="button" className="btn small" disabled={!!offline} onClick={() => askPlan()}>
+        تحديث
+      </button>
+    );
+    if (ctl.planError) return { state: "fail", title: "الفرع الهدف", reason: ctl.planError, fix: refreshFix };
+    if (!plan) return { state: "wait", title: "الفرع الهدف", reason: offline ?? "جاري التحقق من الفرع الهدف…" };
+    if (blockReasons[0]) return { state: "fail", title: "الفرع الهدف", reason: blockReasons[0] };
+    if (ctl.busy) return { state: "wait", title: "الفرع الهدف", reason: "الجلسة تعمل الحين؛ انتظرها تخلص" };
+    if (!plan.target) return { state: "fail", title: "الفرع الهدف", reason: "اختر الفرع الهدف.", fix: pickFix("اختيار الفرع") };
+    if (plan.targetProblem) return { state: "fail", title: "الفرع الهدف", reason: plan.targetProblem, fix: pickFix("اختيار الفرع") };
+    if (prMode) {
+      if (gh?.gh === "missing") return { state: "fail", title: "الفرع الهدف", reason: "ثبّت GitHub CLI (gh) أولاً", fix: refreshFix };
+      if (gh?.gh === "logged-out") return { state: "fail", title: "الفرع الهدف", reason: "gh ما هو مسجّل دخول: gh auth login", fix: refreshFix };
+      return { state: "ok", title: "الفرع الهدف", reason: <>PR على <bdi dir="ltr">{chosen}</bdi>{gh ? <> في <bdi dir="ltr">{gh.slug}</bdi></> : null}{forkPr ? " (عبر fork)" : ""}</> };
+    }
+    if (!plan.targetHead || !plan.where) return { state: "wait", title: "الفرع الهدف", reason: "ما تحقّقنا من حالة الفرع الهدف.", fix: refreshFix };
+    if (!plan.commits.length && !plan.uncommitted) return { state: "fail", title: "الفرع الهدف", reason: "ما فيه شي يندمج: الهدف فيه كل تغييرات الجلسة." };
+    return {
+      state: "ok",
+      title: "الفرع الهدف",
+      reason: (
+        <>
+          <bdi dir="ltr">{plan.target}</bdi> عند <bdi dir="ltr" className="mono">{short(plan.targetHead)}</bdi> · {MERGE_WHERE_LABEL[plan.where]}
+        </>
+      ),
+    };
+  })();
+  const steps = props.steps ? [props.steps.review, props.steps.checks, targetStep] : [targetStep];
+
+  return (
+    <>
+      {result}
+      {more && (
+        <section className="rv-sec rv-merge" aria-label="الدمج">
+          <Stepper steps={steps} />
+          <div className="rv-route-actions">
+            {!managedPlan && (
+              <button
+                type="button"
+                className={`btn primary merge ${pending === "start" ? "is-loading" : ""}`}
+                disabled={!!lock || blockReasons.length > 0 || !gate.ok || !plan?.targetHead || !rv?.diffHash}
+                title={ctl.mergeBlock ?? (plan?.target ? `دمج في ${plan.target}` : undefined)}
+                onClick={ctl.startMerge}
+              >
+                <IconMerge size={14} />
+                دمج
+              </button>
+            )}
+            {gh && (
+              <button type="button" className={`btn ${managedPlan || forkPr ? "primary" : "small"} ${pending === "pr" ? "is-loading" : ""}`} disabled={!!prBlock} title={prBlock ?? (forkPr ? `ما عندك صلاحية دفع على ${gh.slug}: ينشئ fork في حسابك، يرفع الفرع عليه، ويفتح PR على ${chosen} في الأصل` : `يدفع فرع الجلسة ويفتح PR على ${chosen} في ${gh.slug}`)} onClick={ctl.openPr}>
+                <IconPullRequest size={14} />
+                {forkPr ? "fork وفتح PR" : managedPlan ? "فتح PR" : "رفع الفرع وفتح PR"}
+              </button>
+            )}
+          </div>
+          {!props.steps && <Reasons reasons={[...blockReasons, ...gate.reasons]} />}
+          <label className="field rv-target">
+            <span>الفرع الهدف</span>
+            <select id={`rv-target-${s.id}`} value={chosen ?? ""} disabled={!plan?.targets.length} onChange={(e) => ctl.pickTarget(e.target.value)}>
+              {!plan && <option value="">جاري التحميل…</option>}
+              {plan?.targets.map((t) => (
+                <option key={t.name} value={t.name}>
+                  {t.name}
+                  {t.inProject ? " (مفتوح في المشروع)" : t.elsewhere ? " (مفتوح في مجلد ثاني)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          {managedPlan && <p className="small-text muted">مشروع GitHub بنسخة مُدارة: التغييرات ترجع بـ PR من فرع الجلسة. ما فيه دمج محلي، وما ندفع للفرع الافتراضي مباشرة.</p>}
+          {plan && (
+            <>
+              {plan.dirty.length > 0 && (
+                <details className="rv-fold small-text">
+                  <summary>ملفات غير نظيفة في مجلد المشروع ({num(plan.dirty.length)})</summary>
+                  <ul className="mono" dir="ltr">
+                    {plan.dirty.slice(0, 50).map((f) => (
+                      <li key={f}>{f}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+              <details className="rv-fold">
+                <summary>
+                  اللي بيندمج ({num(plan.commits.length)} commit{plan.uncommitted ? ` + ${num(plan.uncommitted)} ملف ما انحفظ` : ""})
+                </summary>
+                {plan.uncommitted > 0 && <p className="small-text">{num(plan.uncommitted)} ملف ما انحفظ بعد: ينحفظ commit في فرع الجلسة قبل الدمج.</p>}
+                {plan.commits.length ? (
+                  <ul className="rv-commits" role="list">
+                    {plan.commits.map((c) => (
+                      <li key={c.sha}>
+                        <code className="mono" dir="ltr">
+                          {short(c.sha)}
+                        </code>
+                        <span className="path-end" dir="auto" title={c.subject}>
+                          {c.subject}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  !plan.uncommitted && <p className="muted small-text">ما فيه commits جديدة.</p>
+                )}
+              </details>
+            </>
+          )}
+          {message}
+        </section>
+      )}
+      {!more && message}
+    </>
   );
 }

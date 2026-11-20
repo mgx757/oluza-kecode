@@ -15,7 +15,7 @@ import {
   type SessionInfo,
   type Task,
 } from "@kecode/shared";
-import { IconChatPlus, IconCheck, IconColumns, IconDownload, IconExternal, IconMerge, IconPullRequest, IconRetry, IconRows, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconSliders, IconTrash, IconUsage, NavIcon } from "./icons";
+import { IconChatPlus, IconCheck, IconColumns, IconDownload, IconExternal, IconMerge, IconPlay, IconPullRequest, IconRetry, IconRows, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconSliders, IconTrash, IconUsage, NavIcon } from "./icons";
 import { Modal } from "./Modal";
 import type { Route } from "./nav";
 import { OFFLINE_MESSAGE } from "./promptAck";
@@ -36,7 +36,7 @@ import {
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, workspaceOpLabel } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { MergeUiState, ReviewChecksState, ReviewState } from "./useServer";
-import { MergePanel, useMerge } from "./MergePanel";
+import { MergePanel, useMerge, type RouteStep } from "./MergePanel";
 import { ReviewRail } from "./ReviewRail";
 import { DiffStack, FilesColumn, useViewed } from "./ReviewFiles";
 import { ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
@@ -440,8 +440,47 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
     send({ type: "review-decide", sessionId: s.id, decision, note, diffHash: rv.diffHash });
   };
   const runChecksBlock = !props.connected ? "الخادم غير متصل" : !worktree ? "الجلسة بدون نسخة نشطة" : busy ? "الجلسة تعمل الحين؛ انتظرها تخلص" : running ? "الفحوص شغّالة" : !summary.rows.length ? "أضف فحوصاً من «إعدادات الفحوص»" : null;
-  const ranRows = summary.rows.filter((r) => r.state !== "never-run");
-  const neverRows = summary.rows.filter((r) => r.state === "never-run" || r.state === "stale");
+  const req = { passed: summary.required.passed, total: summary.required.passed + summary.required.failed + summary.required.pending };
+  const approvedNow = rv?.decision?.kind === "approved" && rv.decision.diffHash === rv.diffHash;
+  const approveFix = !approvedNow && rv && (
+    <button type="button" className={`btn small ${sending === "approved" ? "is-loading" : ""}`} disabled={!!decideBlock} title={decideBlock ?? "اعتماد هذا الـ diff"} onClick={() => decide("approved")}>
+      اعتماد
+    </button>
+  );
+  const reviewStep: RouteStep = !rv
+    ? { state: "wait", title: "المراجعة", reason: loading ? "جاري التحميل…" : "—" }
+    : approvedNow
+      ? { state: "ok", title: "المراجعة", reason: <>اعتمدت هذا الـ diff · <bdi dir="ltr">{new Date(rv.decision!.at).toLocaleString()}</bdi></> }
+      : rv.decision?.kind === "approved"
+        ? { state: "wait", title: "المراجعة", reason: "الـ diff تغيّر بعد الاعتماد؛ راجعه واعتمده من جديد.", fix: approveFix }
+        : rv.status === "rejected"
+          ? { state: "fail", title: "المراجعة", reason: "رفضت هذا الـ diff.", fix: approveFix }
+          : rv.status === "changes-requested"
+            ? { state: "fail", title: "المراجعة", reason: "طلبت تعديلاً؛ بانتظار الوكيل يعدّل.", fix: approveFix }
+            : { state: "wait", title: "المراجعة", reason: "الـ diff بانتظار مراجعتك.", fix: approveFix };
+  const runFix = (
+    <button type="button" className={`btn small ${running ? "is-loading" : ""}`} disabled={!!runChecksBlock} title={runChecksBlock ?? "يشغّل فحوص المشروع في نسخة الجلسة"} onClick={() => send({ type: "review-run-checks", sessionId: s.id })}>
+      {running ? "الفحوص شغّالة…" : "تشغيل الفحوص"}
+    </button>
+  );
+  const checksTitle = (
+    <>
+      الفحوص{" "}
+      {req.total > 0 && (
+        <bdi dir="ltr" className="rv-step-count">
+          {num(req.passed)}/{num(req.total)}
+        </bdi>
+      )}
+    </>
+  );
+  const checksStep: RouteStep =
+    summary.overall === "none"
+      ? { state: "ok", title: checksTitle, reason: "المشروع بدون فحوص.", fix: <button type="button" className="btn small" onClick={() => setChecksOpen(true)}>إعدادات الفحوص</button> }
+      : summary.overall === "passed"
+        ? { state: "ok", title: checksTitle, reason: "الفحوص الإلزامية نجحت على هذا الـ diff." }
+        : summary.overall === "failed"
+          ? { state: "fail", title: checksTitle, reason: "فحص إلزامي فشل على هذا الـ diff.", fix: runFix }
+          : { state: "wait", title: checksTitle, reason: running ? "الفحوص شغّالة…" : "الفحوص الإلزامية ما اشتغلت كلها على هذا الـ diff.", fix: running ? undefined : runFix };
   const agentTests = (rv?.history ?? []).filter((h): h is Extract<ReviewHistoryItem, { kind: "command" }> => h.kind === "command" && h.test);
   const setDiffMode = (m: "unified" | "split") => {
     setMode(m);
@@ -598,36 +637,49 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
       </section>
 
       {worktree && props.sideOpen && (
-        <aside className="rv-route" aria-label="طريق الدمج">
-          <section className="rv-card" aria-label="الفحوص">
-            <div className="rv-card-head">
-              <h2>الفحوص</h2>
-              <span className={`badge ${OVERALL_TONE[summary.overall]}`} title={checksLine(summary)}>
-                {OVERALL_LABEL[summary.overall]}
-              </span>
+        <aside className="rv-route" aria-labelledby={`rv-route-h-${s.id}`}>
+          <h2 className="rv-route-h" id={`rv-route-h-${s.id}`}>
+            طريق الدمج
+          </h2>
+          <MergePanel session={s} review={rv} ctl={ctl} dir={dir} send={send} onNavigate={props.onNavigate} steps={{ review: reviewStep, checks: checksStep }} />
+
+          <section className="rv-sec" aria-labelledby={`rv-checks-h-${s.id}`}>
+            <div className="rv-sec-head">
+              <h3 id={`rv-checks-h-${s.id}`}>الفحوص</h3>
+              {req.total > 0 && (
+                <span className={`badge ${OVERALL_TONE[summary.overall]}`} title={checksLine(summary)}>
+                  <bdi dir="ltr">
+                    {num(req.passed)}/{num(req.total)}
+                  </bdi>
+                </span>
+              )}
               <button type="button" className="icon-btn small push" aria-label="إعدادات الفحوص" title="إعدادات الفحوص (للمشروع)" onClick={() => setChecksOpen(true)}>
                 <IconSettings size={14} />
               </button>
             </div>
-            <button type="button" className={`btn small primary ${running ? "is-loading" : ""}`} disabled={!!runChecksBlock} title={runChecksBlock ?? "يشغّل فحوص المشروع في نسخة الجلسة"} onClick={() => send({ type: "review-run-checks", sessionId: s.id })}>
-              {running ? "الفحوص شغّالة…" : "تشغيل الفحوص"}
-            </button>
-
-            <h3 className="rv-sub">فحوص Kecode</h3>
-            {ranRows.length ? (
-              <ul className="rv-check-list">
-                {ranRows.map((r) => (
-                  <li key={r.check.id}>
+            {summary.rows.length ? (
+              <ul className="rv-checks" role="list">
+                {summary.rows.map((r) => (
+                  <li key={r.check.id} className={`rv-check ${r.state}`}>
                     <div className="rv-check-row">
-                      <span className={`badge ${r.state === "passed" ? "tone-success" : r.state === "failed" ? "tone-danger" : "tone-warning"}`}>{CHECK_STATE_LABEL[r.state]}</span>
+                      <span className={`rv-check-dot ${r.state}`} aria-hidden="true" />
                       <code className="mono path-end" dir="ltr" title={r.check.command}>
                         {r.check.command}
                       </code>
-                      <span className="muted small-text">{r.check.required ? "إلزامي" : "اختياري"}</span>
+                      <span className={`rv-req ${r.check.required ? "on" : ""}`}>{r.check.required ? "إلزامي" : "اختياري"}</span>
+                    </div>
+                    <div className="rv-check-meta small-text">
+                      <span className={`rv-check-state ${r.state}`}>{CHECK_STATE_LABEL[r.state]}</span>
+                      {r.run && r.state !== "running" && (
+                        <span className="muted" dir="ltr">
+                          {duration(r.run.durationMs)}
+                          {r.run.exitCode !== null && r.run.exitCode !== 0 ? ` · exit ${r.run.exitCode}` : ""}
+                          {r.run.timedOut ? " · timeout" : ""}
+                        </span>
+                      )}
                     </div>
                     {r.run && r.state !== "running" && (
                       <>
-                        {runResult(r.run)}
                         {r.run.error && <p className="form-error small-text">{r.run.error}</p>}
                         <RunOutput output={r.run.output} truncated={r.run.truncated} />
                       </>
@@ -636,41 +688,41 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
                 ))}
               </ul>
             ) : (
-              <p className="muted small-text">ما اشتغل أي فحص على هذي الجلسة.</p>
+              <p className="muted small-text">المشروع ما له فحوص بعد. أضفها من «إعدادات الفحوص».</p>
             )}
-
-            <h3 className="rv-sub">{CHECK_STATE_LABEL["never-run"]}</h3>
-            {neverRows.length ? (
-              <ul className="rv-check-list">
-                {neverRows.map((r) => (
-                  <li key={r.check.id} className="rv-check-row">
-                    <span className="badge tone-warning">{CHECK_STATE_LABEL[r.state]}</span>
-                    <code className="mono path-end" dir="ltr" title={r.check.command}>
-                      {r.check.command}
-                    </code>
-                    <span className="muted small-text">{r.check.required ? "إلزامي" : "اختياري"}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small-text">{summary.rows.length ? "كل الفحوص اشتغلت على الـ diff الحالي." : "المشروع ما له فحوص بعد."}</p>
-            )}
-
-            <h3 className="rv-sub">اختبارات شغّلها الوكيل</h3>
-            {agentTests.length ? (
-              <ul className="rv-check-list">
-                {agentTests.map((h, i) => (
-                  <HistoryRow key={i} h={h} />
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small-text">ما لقينا أوامر اختبار في سجل الجلسة.</p>
-            )}
+            <button type="button" className={`btn small ${running ? "is-loading" : ""}`} disabled={!!runChecksBlock} title={runChecksBlock ?? "يشغّل فحوص المشروع في نسخة الجلسة"} onClick={() => send({ type: "review-run-checks", sessionId: s.id })}>
+              <IconPlay size={13} />
+              {running ? "الفحوص شغّالة…" : "تشغيل الفحوص"}
+            </button>
+            <details className="rv-fold">
+              <summary>اختبارات شغّلها الوكيل ({num(agentTests.length)})</summary>
+              {agentTests.length ? (
+                <ul className="rv-check-list">
+                  {agentTests.map((h, i) => (
+                    <HistoryRow key={i} h={h} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted small-text">ما لقينا أوامر اختبار في سجل الجلسة.</p>
+              )}
+            </details>
+            <details className="rv-fold">
+              <summary>سجل الأدوات والأوامر ({num(rv?.history.length ?? 0)})</summary>
+              {rv?.history.length ? (
+                <ul className="rv-check-list">
+                  {rv.history.map((h, i) => (
+                    <HistoryRow key={i} h={h} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted small-text">ما فيه أدوات أو أوامر في سجل الجلسة.</p>
+              )}
+            </details>
           </section>
 
-          <section className="rv-card" aria-label="القرار">
-            <div className="rv-card-head">
-              <h2>القرار</h2>
+          <section className="rv-sec" aria-labelledby={`rv-decide-h-${s.id}`}>
+            <div className="rv-sec-head">
+              <h3 id={`rv-decide-h-${s.id}`}>القرار</h3>
               <span className={`badge ${DECISION_STATUS_TONE[rv?.status ?? "pending"]}`}>{REVIEW_STATUS_LABEL[rv?.status ?? "pending"]}</span>
               {props.task && <span className="badge tone-neutral">المهمة: {TASK_STATUS_LABEL[props.task.status]}</span>}
             </div>
@@ -681,37 +733,22 @@ function ReviewSession(props: PageProps & { session: SessionInfo; sideOpen: bool
               </p>
             )}
             <label className="field">
-              <span>ملاحظة</span>
-              <textarea rows={4} maxLength={REVIEW_MAX_NOTE} value={note} placeholder="وش لاحظت؟ (مطلوبة لطلب التعديل)" onChange={(e) => setNote(e.target.value)} />
+              <span className="sr-only">ملاحظة</span>
+              <textarea rows={3} maxLength={REVIEW_MAX_NOTE} value={note} aria-label="ملاحظة القرار" placeholder="ملاحظة… (مطلوبة لطلب التعديل)" onChange={(e) => setNote(e.target.value)} />
             </label>
             <div className="rv-decide">
-              <button type="button" className={`btn small primary ${sending === "approved" ? "is-loading" : ""}`} disabled={!!decideBlock} title={decideBlock ?? (props.task ? "اعتماد المهمة (تصير مكتملة) بدون دمج" : "اعتماد هذا الـ diff")} onClick={() => decide("approved")}>
-                اعتماد
+              <button type="button" className={`btn small danger ${sending === "rejected" ? "is-loading" : ""}`} disabled={!!decideBlock} title={decideBlock ?? (props.task ? "المهمة تصير «فشلت» والنسخة تبقى" : "رفض هذا الـ diff (النسخة تبقى)")} onClick={() => decide("rejected")}>
+                رفض
               </button>
               <button type="button" className={`btn small ${sending === "changes-requested" ? "is-loading" : ""}`} disabled={!!decideBlock || !note.trim()} title={decideBlock ?? (!note.trim() ? "اكتب الملاحظة أولاً" : "يرسل الملاحظة لنفس الجلسة")} onClick={() => decide("changes-requested")}>
                 طلب تعديل
               </button>
-              <button type="button" className={`btn small danger ${sending === "rejected" ? "is-loading" : ""}`} disabled={!!decideBlock} title={decideBlock ?? (props.task ? "المهمة تصير «فشلت» والنسخة تبقى" : "رفض هذا الـ diff (النسخة تبقى)")} onClick={() => decide("rejected")}>
-                رفض
+              <button type="button" className={`btn small primary ${sending === "approved" ? "is-loading" : ""}`} disabled={!!decideBlock} title={decideBlock ?? (props.task ? "اعتماد المهمة (تصير مكتملة) بدون دمج" : "اعتماد هذا الـ diff")} onClick={() => decide("approved")}>
+                اعتماد
               </button>
             </div>
-            {summary.overall === "failed" || summary.overall === "needs-run" ? <p className="muted small-text">تنبيه: {OVERALL_LABEL[summary.overall]} — تقدر تعتمد، بس راجع الفحوص.</p> : null}
+            {summary.overall === "failed" || summary.overall === "needs-run" ? <p className="muted small-text">تنبيه: {OVERALL_LABEL[summary.overall]} — تقدر تعتمد، بس الدمج يحتاج الفحوص.</p> : null}
           </section>
-
-          <MergePanel session={s} review={rv} ctl={ctl} dir={dir} send={send} onNavigate={props.onNavigate} />
-
-          <details className="rv-card rv-history">
-            <summary>سجل الأدوات والأوامر ({num(rv?.history.length ?? 0)})</summary>
-            {rv?.history.length ? (
-              <ul className="rv-check-list">
-                {rv.history.map((h, i) => (
-                  <HistoryRow key={i} h={h} />
-                ))}
-              </ul>
-            ) : (
-              <p className="muted small-text">ما فيه أدوات أو أوامر في سجل الجلسة.</p>
-            )}
-          </details>
         </aside>
       )}
       {checksOpen && <ChecksDialog dir={dir} state={props.checksState} connected={props.connected} send={send} onClose={() => setChecksOpen(false)} />}

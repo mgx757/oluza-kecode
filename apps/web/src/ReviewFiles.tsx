@@ -259,7 +259,7 @@ export function DiffStack(props: {
                   </span>
                 )}
                 <label className={`rv-dfile-seen ${seen ? "on" : ""}`}>
-                  <input type="checkbox" checked={seen} onChange={() => toggleSeen(f.path)} />
+                  <input type="checkbox" checked={seen} aria-label={`شوهد: ${f.path}`} onChange={() => toggleSeen(f.path)} />
                   <span>شوهد</span>
                 </label>
               </header>
