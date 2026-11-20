@@ -224,8 +224,11 @@
 .vx-tip:hover::after, .vx-tip:focus-visible::after { transform: translate(0, -50%); opacity: 1; }
 
 /* المحتوى: حشوة المرجع (.content: 17 50 55 8 في LTR) */
-.vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 2px; padding-inline: 0 12px; }
-.vx-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 2px; padding-inline: 0; }
+.vx-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; direction: rtl; }
+/* الحاوية تمتد لحافة النافذة اليسرى (الشريط ملاصق)، والفراغ في غلاف داخلي يعيد اتجاه الواجهة */
+.vx-main-inner { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding-inline-end: 12px; direction: rtl; }
+:root[dir="ltr"] .vx-main-inner { direction: ltr; }
 .vx-main:focus { outline: none; }
 
 /* احتياطي بالقياس: لا مكان للتبويبات في الصف نفسه → نفس تخطيط ≤1080 */
@@ -249,7 +252,7 @@
   .vx-topbar { padding-inline-end: 12px; }
   .vx-top-actions { min-width: 210px; gap: 8px; }
   .vx-top-nav a { padding: 0 12px; }
-  .vx-content { padding-inline-end: 10px; }
+  .vx-main-inner { padding-inline-end: 10px; }
   .vx-cmd { width: 280px; }
   .vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 420px; }
 }
@@ -295,6 +298,7 @@
   .vx-user-menu.vx-account-menu { inset-block: calc(100% + 8px) auto; inset-inline: auto 0; }
   .vx-tip::after { display: none; }
   .vx-content { padding-block-start: 12px; padding-inline: 14px; }
+  .vx-main-inner { padding-inline-end: 0; }
   .vx-about { inset-block-start: 56px; inset-inline-end: 10px; }
   .vx-about[data-kind="help"] { inset-block: 56px auto; inset-inline: auto 10px; }
 }

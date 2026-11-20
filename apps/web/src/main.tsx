@@ -16,6 +16,7 @@ import { App } from "./App";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initGlass, initTheme } from "./theme";
+import { installScrollingFlag } from "./scrollbars";
 import "./tokens.css";
 import "./styles.css";
 import "./shell.css";
@@ -23,11 +24,13 @@ import "./overview.css";
 import "./skills.css";
 import "./shell/shell-vx.css";
 import "./parallel.css";
+import "./scrollbars.css";
 import "./glass.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
 initTheme();
+installScrollingFlag();
 initGlass();
 
 createRoot(document.getElementById("root")!).render(

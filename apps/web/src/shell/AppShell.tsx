@@ -152,7 +152,7 @@ export function AppShell(props: ShellProps) {
         <div className="vx-content">
           {props.banner}
           <main className="vx-main" id="main" tabIndex={-1} ref={mainRef} aria-label={props.crumbs[1] ?? undefined}>
-            {props.children}
+            <div className="vx-main-inner">{props.children}</div>
           </main>
         </div>
       </div>
