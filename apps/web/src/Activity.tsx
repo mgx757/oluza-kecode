@@ -61,7 +61,6 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const filterKey = `${range}|${filterToQuery(filter)}`;
   const [q, setQ] = useState(filter.q ?? "");
   const [open, setOpen] = useState<string | null>(null);
-  const [keep, setKeep] = useState(String(st.keepDays));
   const [exportNote, setExportNote] = useState("");
   const [archive, setArchive] = useState<string | null>(null);
   const [retention, setRetention] = useState(false);
@@ -96,7 +95,6 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q]);
   useEffect(() => setQ(filter.q ?? ""), [filter.q]);
-  useEffect(() => setKeep(String(st.keepDays)), [st.keepDays]);
 
   // رد التصدير ينزل ملفاً
   const ex = server.activityExport;
@@ -162,8 +160,6 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     const names = g.map((id) => ACTIVITY_CATEGORIES.find((c) => c.id === id)).filter(Boolean).map((c) => (c!.parent ? `الموافقات ${c!.label}` : c!.label));
     return names.length > 2 ? `${names.slice(0, 2).join("، ")} +${names.length - 2}` : names.join("، ");
   })();
-  const keepNum = Number(keep);
-  const keepValid = Number.isInteger(keepNum) && keepNum >= 1 && keepNum <= 3650;
 
   return (
     <div className={`act-page ${openRow ? "with-drawer" : ""}`} data-page="activity">
@@ -220,15 +216,12 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
       <Modal title="الاحتفاظ والأرشيف" onClose={() => setRetention(false)} className="act-retention-dialog">
         <div className="modal-body act-retention">
         <p className="page-sub">الأحداث الأقدم من المدة تُنقل تلقائياً إلى ملفات شهرية (ما ينحذف شي).</p>
-        <div className="act-keep">
-          <label className="field">
-            <span className="field-label">الاحتفاظ بالسجل الحالي (أيام)</span>
-            <input type="number" min={1} max={3650} value={keep} onChange={(e) => setKeep(e.target.value)} />
-          </label>
-          <button className="btn small primary" disabled={!connected || !keepValid || keepNum === st.keepDays} onClick={() => send({ type: "activity-settings-set", keepDays: keepNum })}>
-            حفظ
-          </button>
-        </div>
+        <p className="act-keep">
+          الاحتفاظ بالسجل الحالي: <strong>{st.keepDays}</strong> يوم ·{" "}
+          <a href="#/settings/data" className="link-btn">
+            تغيير من الإعدادات
+          </a>
+        </p>
         {st.settingsError && (
           <p className="act-note" role="alert">
             {st.settingsError}

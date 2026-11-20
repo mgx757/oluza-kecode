@@ -1,7 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SettingValue, type SkillEntry } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry } from "@kecode/shared";
 import { type AlertSettings } from "./alerts";
-import { alertSettingsOf, allSettings, getSetting, legacyValues, notifTypesOf, setAllSettings } from "./appSettings";
+import { alertSettingsOf, allSettings, getSetting, legacyValues, notifTypesOf, setAllSettings, useSetting } from "./appSettings";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
 import { Composer } from "./Composer";
@@ -45,10 +45,10 @@ const defaultModel = (e: Engine | undefined) => (e && agentDefaults(e).model) ||
 import { splitBulk } from "./risk";
 import { activeWorktree, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
-import { useTheme, type Theme } from "./theme";
+import { applyTheme, type Theme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
-import { buildNotifications, loadRead, saveRead, withRead, type Notif, type NotifTypes } from "./notificationsModel";
+import { buildNotifications, loadRead, saveRead, withRead, type Notif } from "./notificationsModel";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport } from "./useServer";
 import { Onboarding } from "./Onboarding";
 import { firstRunRedirect } from "./onboardingModel";
@@ -98,7 +98,13 @@ export function App() {
   }, [server.onboarding]); // eslint-disable-line react-hooks/exhaustive-deps
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => navigate({ page: "settings" })), [navigate]);
-  const [theme, setTheme] = useTheme();
+  // الوضع من الإعدادات («النظام» يُعرض بالوضع الفعلي)؛ زر الشريط يحفظ فاتح/داكن صريحاً
+  const themeSetting = useSetting<string>("appearance.theme");
+  const theme: Theme = themeSetting === "light" || (themeSetting === "system" && !globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches) ? "light" : "dark";
+  const setTheme = (t: Theme) => {
+    applyTheme(t);
+    send({ type: "settings-set", key: "appearance.theme", value: t });
+  };
   // الإعدادات من الخادم: تنطبق على الجذر وتتحفظ نسخة محلية؛ أول مرة (ما فيه ملف) تهاجر القيم المحلية القديمة
   const settingsValues = server.settings?.values;
   useEffect(() => {
@@ -113,9 +119,7 @@ export function App() {
   const liveSettings = settingsValues ?? allSettings();
   const alerts = useMemo(() => alertSettingsOf(liveSettings), [liveSettings]);
   const notifTypes = useMemo(() => notifTypesOf(liveSettings), [liveSettings]);
-  const setSetting = (key: string, value: SettingValue) => send({ type: "settings-set", key, value });
   const setAlerts = (a: AlertSettings) => send({ type: "settings-import", values: { "notify.sound": a.sound, "notify.volume": Math.round((a.volume * 100) / 5) * 5, "notify.desktop": a.notify } });
-  const setNotifTypes = (t: NotifTypes) => send({ type: "settings-import", values: Object.fromEntries(Object.entries(t).map(([k, v]) => [`notify.type.${k}`, v])) });
   const [readIds, setReadIds] = useState(loadRead);
   const markRead = (ids: string[]) =>
     setReadIds((r) => {

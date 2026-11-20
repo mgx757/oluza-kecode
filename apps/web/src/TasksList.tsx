@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, TASK_CONCURRENCY, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconChevron, IconChevronStart, IconClock, IconClose, IconCopy, IconLock, IconPencil, IconPlay, IconPlus, IconRetry, IconSearch, IconSliders, IconSparkle, IconTrash } from "./icons";
 import { Modal } from "./Modal";
@@ -146,18 +146,14 @@ export function TasksHeader(props: {
                 </select>
               </label>
               {props.concurrency && (
-                <label className="field" title="أقصى عدد مهام تشتغل بنفس الوقت (لكل الخادم)؛ الزائد ينتظر في الطابور">
+                <p className="field" title="أقصى عدد مهام تشتغل بنفس الوقت (لكل الخادم)؛ الزائد ينتظر في الطابور">
                   <span className="field-label">
                     متزامنة ({num(props.concurrency.active)}/{num(props.concurrency.value)})
                   </span>
-                  <select className="input" value={props.concurrency.value} disabled={!props.connected} onChange={(e) => props.concurrency!.onChange(Number(e.target.value))}>
-                    {Array.from({ length: TASK_CONCURRENCY.max - TASK_CONCURRENCY.min + 1 }, (_, i) => TASK_CONCURRENCY.min + i).map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <a href="#/settings/agents" className="link-btn">
+                    تغيير السقف من الإعدادات
+                  </a>
+                </p>
               )}
               {active && (
                 <button type="button" className="link-btn" onClick={() => props.onFilter({ engine: "all", status: "all", mode: "all" })}>

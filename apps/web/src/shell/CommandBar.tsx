@@ -231,16 +231,12 @@ export function CommandBar(props: CommandBarProps) {
                 طلب جديد
               </button>
             )}
-            <label className="vx-cmd-model">
-              <span>النموذج</span>
-              <select value={props.model} onChange={(e) => props.send({ type: "command-bar-settings-set", model: e.target.value })}>
-                {(COMMAND_BAR_MODELS.some((m) => m.id === props.model) ? COMMAND_BAR_MODELS : [...COMMAND_BAR_MODELS, { id: props.model, label: props.model }]).map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <span className="vx-cmd-model">
+              <span>النموذج: {COMMAND_BAR_MODELS.find((m) => m.id === props.model)?.label ?? props.model}</span>
+              <a href="#/settings/agents" className="vx-cmd-link">
+                تغيير
+              </a>
+            </span>
           </div>
         </div>
       )}
