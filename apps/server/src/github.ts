@@ -256,6 +256,8 @@ export interface GithubSettings {
   cloneParent?: string;
   excludedOwners: string[];
   hiddenRepos: string[];
+  /** حذف النسخ المُدارة غير المستخدمة بعد N يوم (0 = أبداً) */
+  cleanupDays: number;
 }
 
 export function readGithubSettings(): GithubSettings {
@@ -271,6 +273,7 @@ export function readGithubSettings(): GithubSettings {
     ...(typeof cp === "string" && cp && path.isAbsolute(cp) ? { cloneParent: cp } : {}),
     excludedOwners: list(raw.excludedOwners, OWNER),
     hiddenRepos: list(raw.hiddenRepos, NODE_ID),
+    cleanupDays: typeof raw.cleanupDays === "number" && Number.isInteger(raw.cleanupDays) && raw.cleanupDays >= 0 && raw.cleanupDays <= 3650 ? raw.cleanupDays : 30,
   };
 }
 

@@ -62,6 +62,8 @@ function ProjectCard(props: {
   onChecks: () => void;
   /** نسخة مُدارة: «نقل لمجلد على جهازي» */
   onMove?: () => void;
+  /** نسخة مُدارة: «حذف النسخة المحلية» */
+  onDeleteManaged?: () => void;
 }) {
   const { p } = props;
   const live = liveCounts(p, props.sessions, props.feeds, props.lost);
@@ -110,6 +112,12 @@ function ProjectCard(props: {
               نقل لمجلد على جهازي
             </button>
           )}
+          {props.onDeleteManaged && (
+            <button type="button" className="btn small danger" disabled={!props.connected} title="يحذف النسخة من مجلد بيانات Kecode؛ ممنوع لو فيها شغل ما اندفع لـ GitHub أو جلسات" onClick={props.onDeleteManaged}>
+              حذف النسخة المحلية
+            </button>
+          )}
+          {p.managed.blockers && p.managed.blockers.length > 0 && <p className="card-note small-text">ما انحذفت: {p.managed.blockers.join("، ")}.</p>}
         </div>
       )}
       <p className="pj-path" dir="ltr" title={p.exists ? p.dir : `${p.dir} (المجلد غير موجود)`}>
@@ -431,6 +439,13 @@ export function Projects(props: {
               onTasks={() => props.onOpenTasks(p)}
               onChecks={() => setChecksFor(p)}
               {...(props.onMoveManaged && p.managed ? { onMove: () => props.onMoveManaged!(p) } : {})}
+              {...(p.managed
+                ? {
+                    onDeleteManaged: () => {
+                      if (window.confirm(`تحذف النسخة المُدارة لـ ${p.managed!.repo} من جهازك؟ المشروع يرجع «عن بعد»، والعقل والمهام تبقى. ما تنحذف لو فيها شغل ما اندفع لـ GitHub.`)) void send({ type: "managed-delete", path: p.dir });
+                    },
+                  }
+                : {})}
             />
             );
           })}

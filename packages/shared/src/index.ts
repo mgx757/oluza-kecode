@@ -508,6 +508,8 @@ export interface GithubRemoteState {
   excludedOwners: string[];
   /** المخفية: معرّف واسم للعرض في الإعدادات */
   hidden: { id: string; nameWithOwner: string }[];
+  /** حذف النسخ المُدارة غير المستخدمة بعد N يوم (0 = أبداً) */
+  cleanupDays: number;
   fetchedAt: number;
   refreshing: boolean;
   /** gh غير جاهز أو تعذّر الجلب (منها حد الطلبات) */
@@ -789,7 +791,7 @@ export type ClientCommand =
   /** القائمة التلقائية؛ تتحدّث من GitHub مرة كل 5 دقائق كحد أقصى. الرد github-remote */
   | { type: "github-remote-get"; refresh?: boolean }
   /** إعداد القائمة: الملّاك المستبعدون، إخفاء/إظهار مستودع (node id) */
-  | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string }
+  | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string; cleanupDays?: number }
   /** تصفح مستودع عن بعد بدون نسخ؛ sha = commit (tree/commits) أو tree أو blob. الرد github-browse */
   | { type: "github-browse"; reqId: string; repo: string; what: GithubBrowseWhat; sha?: string }
   /** ينسخ مشروعاً عن بعد كنسخة مُدارة (أول تشغيل وكيل/مساحة عمل)؛ confirmLarge = وافق على مستودع أكبر من 1 غيغابايت. التقدّم github-managed */
@@ -797,6 +799,8 @@ export type ClientCommand =
   | { type: "github-managed-cancel"; repo: string }
   /** «نقل لمجلد على جهازي»: النسخة المُدارة تنتقل لـ <parent>/<repo> بنفس المفتاح (العقل والمهام تبقى) */
   | { type: "managed-move"; path: string; parent: string }
+  /** «حذف النسخة المحلية» لنسخة مُدارة (ممنوع وفيها شغل ما اندفع أو جلسات)؛ المنع يرجع في projects.error */
+  | { type: "managed-delete"; path: string }
   /** سجل المشاريع؛ الرد projects */
   | { type: "projects-get" }
   /** يضيف مجلداً محلياً للسجل */

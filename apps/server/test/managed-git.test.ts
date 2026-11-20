@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { brainDir, projectKey } from "../src/brain.js";
 import { GithubError } from "../src/github.js";
-import { managedDir, moveManaged, readManaged, reposRoot, updateManaged } from "../src/managedRepos.js";
+import { deleteBlockers, deleteManaged, managedDir, moveManaged, readManaged, reposRoot, sweepManaged, updateManaged } from "../src/managedRepos.js";
 import { addProject, clearRegistryForTests, listRegistry } from "../src/projectRegistry.js";
 import { tasksDir } from "../src/tasks.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -108,5 +108,83 @@ describe("نقل النسخة المُدارة يحافظ على الهوية", 
     const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
     tmp.push(parent);
     await expect(moveManaged(parent, os.tmpdir(), { activeSessions: () => 0 })).rejects.toThrow("مو نسخة مُدارة");
+  });
+});
+
+describe("حراسات حذف النسخة المُدارة", () => {
+  const deps = (active = 0, unregistered: string[] = []) => ({ activeSessions: () => active, unregister: (d: string) => void unregistered.push(d) });
+
+  it("نظيفة ومدفوعة: تنحذف وتطلع من القائمة", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    expect(await deleteBlockers(m.dir, 0)).toEqual([]);
+    const gone: string[] = [];
+    const r = await deleteManaged(m.dir, "user", deps(0, gone));
+    expect(r).toEqual({ deleted: true, reasons: [] });
+    expect(existsSync(m.dir)).toBe(false);
+    expect(gone).toEqual([m.dir]);
+    expect(readManaged()[m.key]).toBeUndefined();
+  });
+
+  it("تغييرات ما انحفظت: ممنوع والسبب ينحفظ للبطاقة", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    writeFileSync(path.join(m.dir, "README.md"), "changed\n");
+    const r = await deleteManaged(m.dir, "user", deps());
+    expect(r.deleted).toBe(false);
+    expect(r.reasons.join(" ")).toContain("ملف متغيّر");
+    expect(existsSync(path.join(m.dir, ".git"))).toBe(true);
+    expect(readManaged()[m.key]?.blockers).toEqual(r.reasons);
+  });
+
+  it("commit ما اندفع (حتى في فرع ثاني): ممنوع", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    run(m.dir, "checkout", "-q", "-b", "local-only");
+    writeFileSync(path.join(m.dir, "a.txt"), "a\n");
+    run(m.dir, "add", "-A");
+    run(m.dir, "commit", "-q", "-m", "local");
+    run(m.dir, "checkout", "-q", "main");
+    const reasons = await deleteBlockers(m.dir, 0);
+    expect(reasons.join(" ")).toContain("ما اندفع");
+  });
+
+  it("جلسة شغّالة أو نسخة worktree: ممنوع", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    expect((await deleteBlockers(m.dir, 1)).join(" ")).toContain("جلسة شغّالة");
+    const wt = mkdtempSync(path.join(os.tmpdir(), "kecode-wt-"));
+    tmp.push(wt);
+    run(m.dir, "worktree", "add", "-q", "--detach", path.join(wt, "x"));
+    expect((await deleteBlockers(m.dir, 0)).join(" ")).toContain("worktree");
+  });
+
+  it("فشل الفحص (مو مستودع) يمنع الحذف", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    rmSync(path.join(m.dir, ".git"), { recursive: true, force: true });
+    expect((await deleteBlockers(m.dir, 0)).join(" ")).toContain("تعذّر فحص");
+  });
+
+  it("التنظيف التلقائي: القديمة فقط، و0 = أبداً", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    const now = 100 * 86_400_000;
+    updateManaged(m.key, (r) => r && { ...r, lastUsedAt: now - 10 * 86_400_000 });
+    expect(await sweepManaged(30, deps(), now)).toEqual({ deleted: [], blocked: [] });
+    expect(await sweepManaged(0, deps(), now)).toEqual({ deleted: [], blocked: [] });
+    expect(existsSync(m.dir)).toBe(true);
+    expect(await sweepManaged(5, deps(), now)).toEqual({ deleted: ["acme/api"], blocked: [] });
+    expect(existsSync(m.dir)).toBe(false);
+  });
+
+  it("التنظيف التلقائي ما يحذف الممنوعة ويسجّل السبب", async () => {
+    const m = makeManaged();
+    tmp.push(m.origin);
+    writeFileSync(path.join(m.dir, "new.txt"), "x\n");
+    updateManaged(m.key, (r) => r && { ...r, lastUsedAt: 0 });
+    expect(await sweepManaged(1, deps(), 10 * 86_400_000)).toEqual({ deleted: [], blocked: ["acme/api"] });
+    expect(existsSync(m.dir)).toBe(true);
+    expect(readManaged()[m.key]?.blockers?.length).toBeGreaterThan(0);
   });
 });

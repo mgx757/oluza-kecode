@@ -304,6 +304,27 @@ function GlassToggle() {
   );
 }
 
+/** «حذف النسخ غير المستخدمة بعد N يوم» (0 = أبداً) */
+function CleanupDays(props: { days: number; connected: boolean; onSave: (d: number) => void }) {
+  const [v, setV] = useState(String(props.days));
+  useEffect(() => setV(String(props.days)), [props.days]);
+  const n = Number(v);
+  const ok = Number.isInteger(n) && n >= 0 && n <= 3650;
+  return (
+    <div className="field">
+      <label className="row" style={{ gap: 8, alignItems: "center" }}>
+        <span>حذف النسخ المُدارة غير المستخدمة بعد</span>
+        <input type="number" min={0} max={3650} step={1} value={v} onChange={(e) => setV(e.target.value)} style={{ width: 80 }} aria-label="عدد الأيام" />
+        <span>يوم</span>
+        <button type="button" className="btn small" disabled={!props.connected || !ok || n === props.days} onClick={() => props.onSave(n)}>
+          حفظ
+        </button>
+      </label>
+      <p className="muted small-text">0 = ما نحذف تلقائياً. ما نحذف أبداً نسخة فيها commits ما اندفعت أو تغييرات ما انحفظت أو جلسات شغّالة؛ السبب يظهر على بطاقة المشروع.</p>
+    </div>
+  );
+}
+
 /** الإعدادات › GitHub: أي ملّاك ومنظمات تظهر مستودعاتهم في المشاريع، والمستودعات المخفية */
 export function GithubSection(props: { remote: GithubRemoteState | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
   const { remote, send } = props;
@@ -334,6 +355,7 @@ export function GithubSection(props: { remote: GithubRemoteState | null; connect
               </label>
             ))}
           </fieldset>
+          <CleanupDays days={remote.cleanupDays} connected={props.connected} onSave={(d) => send({ type: "github-remote-settings", cleanupDays: d })} />
           <h3 className="small-text">المستودعات المخفية</h3>
           {remote.hidden.length === 0 ? (
             <p className="muted small-text">ما فيه مستودعات مخفية.</p>

@@ -417,3 +417,79 @@ export async function moveManaged(dir: string, parent: string, deps: { activeSes
   log.info("انتقلت نسخة مُدارة لمجلد المستخدم", { data: { repo: m.rec.repo } });
   return { key: m.key, to };
 }
+
+// ---------------------------------------------------------------- الحذف والتنظيف
+
+export const DEFAULT_CLEANUP_DAYS = 30;
+
+/**
+ * أسباب تمنع حذف النسخة المُدارة (فاضية = آمن). نحذف فقط لو كل شي فيها موجود على GitHub:
+ * ما فيه جلسات شغّالة، ولا نسخ worktree، ولا ملفات متغيّرة، ولا commits ما اندفعت (في أي فرع).
+ * أي فشل في الفحص يمنع الحذف.
+ */
+export async function deleteBlockers(dir: string, activeSessions: number): Promise<string[]> {
+  const out: string[] = [];
+  if (activeSessions) out.push(activeSessions === 1 ? "فيه جلسة شغّالة على المشروع" : `فيه ${activeSessions} جلسات شغّالة على المشروع`);
+  try {
+    const wts = await linkedWorktrees(dir);
+    if (wts) out.push(`فيه ${wts} نسخة جلسة (worktree) ما انحذفت`);
+    const status = await git(["status", "--porcelain"], { cwd: dir, timeoutMs: 60_000 });
+    const changed = status.stdout.toString("utf8").split(/\r?\n/).filter(Boolean).length;
+    if (changed) out.push(`فيه ${changed} ملف متغيّر ما انحفظ`);
+    const unpushed = await git(["rev-list", "--count", "--branches", "--not", "--remotes"], { cwd: dir, timeoutMs: 60_000 });
+    const n = Number(unpushed.stdout.toString("utf8").trim()) || 0;
+    if (n) out.push(`فيه ${n} commit ما اندفع لـ GitHub`);
+  } catch (err) {
+    out.push(`تعذّر فحص النسخة: ${(err as Error).message.slice(0, 200)}`);
+  }
+  return out;
+}
+
+export interface DeleteDeps {
+  activeSessions: (dir: string) => number;
+  /** يشيل المشروع من القائمة (المستودع يرجع يظهر «عن بعد») */
+  unregister: (dir: string) => void;
+}
+
+/** يحذف نسخة مُدارة بعد الحراسات؛ المنع يرجع الأسباب (وتنحفظ للعرض على البطاقة) */
+export async function deleteManaged(dir: string, by: "auto" | "user", deps: DeleteDeps): Promise<{ deleted: boolean; reasons: string[] }> {
+  const m = managedOf(dir);
+  if (!m) throw new GithubError("هذا المجلد مو نسخة مُدارة.");
+  const base = { project: m.key, repo: m.rec.repo, folder: m.rec.dir, by };
+  const reasons = await deleteBlockers(m.rec.dir, deps.activeSessions(m.rec.dir));
+  if (reasons.length) {
+    updateManaged(m.key, (r) => r && { ...r, blockers: reasons });
+    appendActivity({ type: "managed-cleanup", ...base, result: "blocked", reasons });
+    return { deleted: false, reasons };
+  }
+  deps.unregister(m.rec.dir);
+  try {
+    rmSync(m.rec.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (err) {
+    const reason = (err as Error).message.slice(0, 200);
+    appendActivity({ type: "managed-cleanup", ...base, result: "failed", reasons: [reason] });
+    throw new GithubError(`تعذّر حذف النسخة: ${reason}`);
+  }
+  updateManaged(m.key, () => undefined);
+  sizes.delete(m.key);
+  appendActivity({ type: "managed-cleanup", ...base, result: "deleted" });
+  log.info("انحذفت نسخة مُدارة", { data: { repo: m.rec.repo, by } });
+  return { deleted: true, reasons: [] };
+}
+
+/** الحذف التلقائي: النسخ اللي ما انستخدمت من N يوم (الممنوعة تبقى مع أسبابها) */
+export async function sweepManaged(days: number, deps: DeleteDeps, now = Date.now()): Promise<{ deleted: string[]; blocked: string[] }> {
+  const res = { deleted: [] as string[], blocked: [] as string[] };
+  if (!(days > 0)) return res;
+  for (const rec of Object.values(readManaged())) {
+    if (now - rec.lastUsedAt < days * 86_400_000) continue;
+    try {
+      const r = await deleteManaged(rec.dir, "auto", deps);
+      (r.deleted ? res.deleted : res.blocked).push(rec.repo);
+    } catch (err) {
+      log.warn("تعذّر التنظيف التلقائي لنسخة مُدارة", { data: { reason: (err as Error).message } });
+      res.blocked.push(rec.repo);
+    }
+  }
+  return res;
+}

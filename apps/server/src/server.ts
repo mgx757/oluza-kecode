@@ -17,13 +17,13 @@ import { BrainError, brainPreview, buildBrainPrompt, projectKey, readDocs, saveD
 import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
-import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent, writeCloneParent } from "./github.js";
+import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent, readGithubSettings, writeCloneParent, writeGithubSettings } from "./github.js";
 import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
-import { ManagedCloner, freshenForSession, isManagedDir, moveManaged, withManaged } from "./managedRepos.js";
+import { ManagedCloner, deleteManaged, freshenForSession, isManagedDir, moveManaged, sweepManaged, withManaged } from "./managedRepos.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.js";
@@ -33,7 +33,7 @@ import { aggregateTurns } from "./usage.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity, onActivity } from "./activity.js";
 import { archiveFile, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
-import { listRegistry } from "./projectRegistry.js";
+import { listRegistry, removeProject } from "./projectRegistry.js";
 import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js";
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 import { buildOverview } from "./overview.js";
@@ -261,6 +261,21 @@ export async function startServer({
       return projectKey(s.info().workspace.originalDir) === key && (s.hasActiveWorktree || st === "running" || st === "awaiting-approval" || st === "awaiting-answer");
     }).length;
   };
+  /** حذف النسخ المُدارة: الحراسات تحتاج الجلسات، والمحذوف يطلع من القائمة ويرجع «عن بعد» */
+  const cleanupDeps = { activeSessions: (d: string) => activeSessionsIn(d), unregister: (d: string) => void removeProject(d) };
+  /** الحذف التلقائي للنسخ غير المستخدمة (عند التشغيل وكل 6 ساعات وبعد تغيير الإعداد) */
+  const runCleanup = async () => {
+    try {
+      const r = await sweepManaged(readGithubSettings().cleanupDays, cleanupDeps);
+      if (r.deleted.length || r.blocked.length) projectsSvc.notify();
+    } catch (err) {
+      log.warn("تعذّر التنظيف التلقائي للنسخ المُدارة", { data: { reason: (err as Error).message } });
+    }
+  };
+  const cleanupFirst = setTimeout(() => void runCleanup(), 60_000);
+  cleanupFirst.unref();
+  const cleanupTimer = setInterval(() => void runCleanup(), 6 * 60 * 60_000);
+  cleanupTimer.unref();
   /** النسخ المُدارة لمشاريع عن بعد (<مجلد البيانات>/repos/<owner>/<repo>) */
   const managed = new ManagedCloner({
     emit: (e) => broadcast({ type: "github-managed", ...e }),
@@ -902,7 +917,24 @@ export async function startServer({
         return reply({ type: "github-browse", reqId, repo, error: err.message });
       }
     }
+    if (cmd.type === "managed-delete") {
+      try {
+        const r = await deleteManaged(String(cmd.path ?? ""), "user", cleanupDeps);
+        if (!r.deleted) return reply({ type: "projects", projects: projectsSvc.entries(), error: `ما انحذفت النسخة: ${r.reasons.join("، ")}.` });
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        return reply({ type: "projects", projects: projectsSvc.entries(), error: err.message });
+      }
+      projectsSvc.notify();
+      return;
+    }
     if (cmd.type === "github-remote-settings") {
+      if (cmd.cleanupDays !== undefined) {
+        const d = Number(cmd.cleanupDays);
+        if (!Number.isInteger(d) || d < 0 || d > 3650) return reply({ type: "github-remote", ...githubRemote.state(), error: "عدد الأيام لازم يكون بين 0 و3650." });
+        writeGithubSettings({ cleanupDays: d });
+        void runCleanup();
+      }
       try {
         githubRemote.settings(cmd);
       } catch (err) {
@@ -1392,6 +1424,8 @@ export async function startServer({
       for (const p of plans.values()) p.run?.cancel();
       clones.closeAll();
       managed.closeAll();
+      clearTimeout(cleanupFirst);
+      clearInterval(cleanupTimer);
       if (tokenFile) removeTokenFile(tokenFile, token);
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;

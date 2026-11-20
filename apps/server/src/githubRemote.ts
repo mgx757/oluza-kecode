@@ -285,6 +285,7 @@ export class GithubCatalog {
       owners: this.owners,
       excludedOwners: s.excludedOwners,
       hidden: s.hiddenRepos.map((id) => ({ id, nameWithOwner: this.byId(id)?.nameWithOwner ?? id })),
+      cleanupDays: s.cleanupDays,
       fetchedAt: this.fetchedAt,
       refreshing: !!this.running,
       ...(this.error ? { error: this.error } : {}),
