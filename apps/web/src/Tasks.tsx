@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   APPROVAL_MODE_LABEL,
   SCHEDULE_RESULT_LABEL,
@@ -7,7 +7,6 @@ import {
   TASK_MAX_DEPS,
   TASK_MAX_TEXT,
   TASK_MAX_TITLE,
-  TASK_STATUSES,
   TASK_STATUS_LABEL,
   unmetDeps,
   type ApprovalMode,
@@ -16,9 +15,8 @@ import {
   type Task,
   type TaskEngine,
   type TaskList,
-  type TaskRun,
 } from "@kecode/shared";
-import { IconChevron, IconClose, IconPlus, IconRetry, IconTrash } from "./icons";
+import { IconTrash } from "./icons";
 import { Modal } from "./Modal";
 import { PlanDialog } from "./PlanDialog";
 import { hashFor } from "./nav";
@@ -28,15 +26,12 @@ import { groupProjects, projectKey } from "./sidebarModel";
 import { lsGet, lsSet } from "./sessionUi";
 import { TasksRail, type TasksSel } from "./TasksRail";
 import { TaskDrawer } from "./TaskDrawer";
-import { EMPTY_VIEW_FILTER, MoveDialog, QuickAdd, TaskGroupSection, TaskRowItem, TasksHeader, type ViewFilter } from "./TasksList";
+import { EMPTY_VIEW_FILTER, EmptyView, MoveDialog, QuickAdd, TaskGroupSection, TaskRowItem, TasksHeader, viewFilterActive, type ViewFilter } from "./TasksList";
 import "./tasks.css";
 import {
   EMPTY_FILTER,
-  RUN_RESULT_LABEL,
-  ago,
   dependencyOptions,
   engineLabel,
-  filterTasks,
   inSmartView,
   groupTasks,
   taskGroup,
@@ -49,13 +44,10 @@ import {
   SMART_VIEWS,
   type SmartView,
   runPreview,
-  runTone,
   runnable,
-  statusCounts,
   taskActions,
   taskStatusLabel,
   taskTone,
-  waitingReason,
   type StatusFilter,
   type TaskFilter,
 } from "./tasksModel";
@@ -384,6 +376,8 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
   const [schedule, setSchedule] = useState(false);
   const [planning, setPlanning] = useState(false);
   const [railOpen, setRailOpen] = useState(() => lsGet(RAIL_KEY) !== "0");
+  const quickRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [drawerW, setDrawerW] = useState(() => clampDrawer(Number(lsGet(DRAWER_KEY)) || 420));
 
   useEffect(() => {
@@ -397,6 +391,30 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
     if (!connected) return;
     for (const p of projects) if (!props.tasks[p.key]) send({ type: "tasks-get", path: p.dir });
   }, [connected, projects.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // N: سطر «أضف مهمة» (في عرض ذكي ننتقل لكل القوائم أولاً)
+  const wantQuick = useRef(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "n" && e.code !== "KeyN") return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest?.("input, textarea, select, [contenteditable='true'], [role='menu'], [role='dialog'], .modal-backdrop, [data-terminal]")) return;
+      e.preventDefault();
+      if (quickRef.current) quickRef.current.focus();
+      else {
+        wantQuick.current = true;
+        setSel({ kind: "list", id: "all" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (wantQuick.current && sel.kind === "list" && quickRef.current) {
+      wantQuick.current = false;
+      quickRef.current.focus();
+    }
+  });
   // «+ مهمة جديدة» من النظرة العامة: تفتح النافذة أول ما تجهز لوحة المشروع (مرة وحدة)
   const wantNew = useRef(!!props.openNew);
   // مشروع ثاني: القائمة المختارة ما تنطبق
@@ -442,22 +460,22 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       return n;
     });
   const [moveFor, setMoveFor] = useState<TaskRow | null>(null);
-  const quickRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const selRow = selected ? allRows.find((r) => r.key === selected.key && r.task.id === selected.id) : undefined;
   useEffect(() => {
     if (!wantNew.current || !state) return;
     wantNew.current = false;
     setDialog({ task: null, listId: state.lists[0]?.id ?? "default", path: curDir! });
   }, [state]);
-  // Esc يقفل لوحة التفاصيل (برا الحقول والنوافذ)
+  // Esc يقفل لوحة التفاصيل (برا الحقول والنوافذ) والتركيز يرجع لصف المهمة
   useEffect(() => {
     if (!selRow) return;
+    const id = selRow.task.id;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const t = e.target as HTMLElement | null;
-      if (t?.closest?.("input, textarea, select, [role='menu'], .modal-backdrop")) return;
+      if (t?.closest?.("input, textarea, select, [role='menu'], [role='dialog'], .modal-backdrop")) return;
       setSelected(null);
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`.tk-row-btn[data-task="${id}"]`)?.focus());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -594,6 +612,7 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
           onSchedule={() => setSchedule(true)}
           onRun={() => setPreview(ready.map((t) => t.id))}
           onNew={() => setDialog({ task: null, listId: curList?.id ?? state?.lists[0]?.id ?? "default", path })}
+          concurrency={state ? { value: state.concurrency, active: state.active ?? tasks.filter((t) => t.status === "running").length, onChange: (value) => cmd({ type: "tasks-set-concurrency", path, value }) } : undefined}
         />
         {state?.error && (
           <p className="notice-bar" role="alert">
@@ -604,6 +623,20 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
           {sel.kind === "list" && state && <QuickAdd inputRef={quickRef} disabled={!connected} listName={curList?.name} onAdd={quickAdd} />}
           {!state && sel.kind === "list" ? (
             <p className="muted tk-loading">جارٍ التحميل…</p>
+          ) : !groups.length ? (
+            <EmptyView
+              sel={sel}
+              listName={curList?.name}
+              filtered={!!filter.query.trim() || viewFilterActive(vf)}
+              hasAny={scopeRows.length > 0}
+              connected={connected}
+              onClear={() => {
+                setFilter({ ...filter, query: "" });
+                setVf(EMPTY_VIEW_FILTER);
+              }}
+              onQuick={() => quickRef.current?.focus()}
+              onPlan={() => setPlanning(true)}
+            />
           ) : (
             groups.map((g) => (
               <TaskGroupSection key={g.group} group={g.group} count={g.items.length} collapsed={collapsed.has(g.group)} onToggle={() => toggleGroup(g.group)}>

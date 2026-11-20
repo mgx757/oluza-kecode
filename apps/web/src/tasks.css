@@ -173,3 +173,10 @@
 .tk-tl-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .tk-tl-engine { display: inline-flex; color: var(--text-3); }
 .tk-tl-actions { display: flex; gap: var(--space-3); font-size: 12px; }
+
+/* ── الحالات الفاضية ── */
+.tk-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); margin: 8vh auto 0; max-width: 420px; text-align: center; }
+.tk-empty strong { font-size: 15px; }
+.tk-empty p { margin: 0; font-size: 13px; line-height: 1.7; }
+.tk-empty kbd { font: 11px/1 var(--mono); padding: 2px 5px; border: 1px solid var(--border); border-radius: 4px; }
+.tk-empty-actions { display: flex; gap: var(--space-2); margin-top: var(--space-2); }

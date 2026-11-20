@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, TASK_CONCURRENCY, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconChevron, IconChevronStart, IconClock, IconClose, IconCopy, IconLock, IconPencil, IconPlay, IconPlus, IconRetry, IconSearch, IconSliders, IconSparkle, IconTrash } from "./icons";
 import { Modal } from "./Modal";
@@ -44,6 +44,8 @@ export function TasksHeader(props: {
   onSchedule: () => void;
   onRun: () => void;
   onNew: () => void;
+  /** أقصى عدد مهام متزامنة (لكل الخادم) */
+  concurrency?: { value: number; active: number; onChange: (n: number) => void };
 }) {
   const [searching, setSearching] = useState(!!props.query);
   const [custom, setCustom] = useState(false);
@@ -143,6 +145,20 @@ export function TasksHeader(props: {
                   <option value="manual">{APPROVAL_MODE_LABEL.manual}</option>
                 </select>
               </label>
+              {props.concurrency && (
+                <label className="field" title="أقصى عدد مهام تشتغل بنفس الوقت (لكل الخادم)؛ الزائد ينتظر في الطابور">
+                  <span className="field-label">
+                    متزامنة ({num(props.concurrency.active)}/{num(props.concurrency.value)})
+                  </span>
+                  <select className="input" value={props.concurrency.value} disabled={!props.connected} onChange={(e) => props.concurrency!.onChange(Number(e.target.value))}>
+                    {Array.from({ length: TASK_CONCURRENCY.max - TASK_CONCURRENCY.min + 1 }, (_, i) => TASK_CONCURRENCY.min + i).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {active && (
                 <button type="button" className="link-btn" onClick={() => props.onFilter({ engine: "all", status: "all", mode: "all" })}>
                   مسح التخصيص
@@ -365,3 +381,49 @@ export function MoveDialog(props: { task: Task; lists: TaskList[]; onMove: (list
   );
 }
 
+
+const SMART_EMPTY: Record<string, { title: string; text: string }> = {
+  mine: { title: "ما فيه شي ينتظرك", text: "المهام اللي بانتظار مراجعتك أو جلستها تنتظر موافقة أو إجابة تظهر هنا من كل المشاريع." },
+  running: { title: "ما فيه مهام شغّالة الحين", text: "شغّل مهمة أو قائمة، وتتابعها هنا من كل المشاريع." },
+  failed: { title: "ما فيه مهام فشلت", text: "المهام الفاشلة من كل المشاريع تظهر هنا مع سبب الفشل وإعادة المحاولة." },
+};
+
+/** حالة فاضية لكل عرض ذكي وقائمة، أو «ما فيه تطابق» لما فيه بحث أو تخصيص */
+export function EmptyView(props: { sel: { kind: "smart" | "list"; id: string }; listName?: string; filtered: boolean; hasAny: boolean; connected: boolean; onClear: () => void; onQuick: () => void; onPlan: () => void }) {
+  if (props.filtered && props.hasAny)
+    return (
+      <div className="tk-empty" role="status">
+        <strong>ما فيه مهام تطابق البحث أو التخصيص</strong>
+        <button type="button" className="btn small" onClick={props.onClear}>
+          مسح البحث والتخصيص
+        </button>
+      </div>
+    );
+  if (props.sel.kind === "smart") {
+    const e = SMART_EMPTY[props.sel.id];
+    return (
+      <div className="tk-empty" role="status">
+        <strong>{e.title}</strong>
+        <p className="muted">{e.text}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="tk-empty" role="status">
+      <strong>{props.listName ? `«${props.listName}» فاضية` : "ما فيه مهام بعد"}</strong>
+      <p className="muted">
+        اكتب عنوان مهمة في السطر فوق (أو اضغط <kbd>N</kbd>)، أو خلّ المخطّط يقترح خطة من المشروع.
+      </p>
+      <div className="tk-empty-actions">
+        <button type="button" className="btn small" disabled={!props.connected} onClick={props.onQuick}>
+          <IconPlus size={13} />
+          أضف مهمة
+        </button>
+        <button type="button" className="btn small" disabled={!props.connected} onClick={props.onPlan}>
+          <IconSparkle size={13} />
+          إنشاء خطة
+        </button>
+      </div>
+    </div>
+  );
+}
