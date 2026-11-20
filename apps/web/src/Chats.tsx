@@ -154,7 +154,7 @@ export function ChatsPage(props: {
           ))}
           {open && !shown.length && <p className="ch-none muted">{rows.length ? "ما فيه محادثة تطابق البحث." : "ما فيه محادثات بعد."}</p>}
         </div>
-        {open && <div className="ch-resize" role="separator" aria-orientation="vertical" aria-label="عرض قائمة المحادثات" aria-valuenow={width} tabIndex={0} onPointerDown={startResize} onKeyDown={resizeByKey} />}
+        {open && <div className="ch-resize" role="separator" aria-orientation="vertical" aria-label="عرض قائمة المحادثات" aria-valuenow={width} tabIndex={0} onPointerDown={startResize} onKeyDown={resizeByKey} onDoubleClick={() => (setWidth(LIST_DEFAULT), lsSet(WIDTH_KEY, String(LIST_DEFAULT)))} title="اسحب لتغيير العرض · نقرتان للإعادة" />}
       </nav>
       <div className="ch-main">{props.children}</div>
       {usageSession && <SessionUsageDialog session={usageSession} title={props.titleOf(usageSession)} feed={props.feeds[usageSession.id]} changedFiles={props.changes[usageSession.id] && !props.changes[usageSession.id].error ? props.changes[usageSession.id].files.length : undefined} onClose={() => setUsageFor(null)} />}
