@@ -71,8 +71,8 @@
 .vx-shell :is(.vx-topbar, .vx-sidebar, .vx-popover) :is(button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* ── الشريط العلوي ── */
-.vx-topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 12px 24px; padding-inline-start: 0; }
-.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 72px; flex: none; color: var(--vx-ink); text-decoration: none; }
+.vx-topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 14px; padding-inline-start: 0; }
+.vx-brand { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 60px; flex: none; color: var(--vx-ink); text-decoration: none; }
 .vx-brand-mark { width: 28px; height: 28px; flex: none; display: grid; place-items: center; }
 .vx-brand-mark svg { width: 28px; height: 28px; }
 .vx-brand-name { position: absolute; inset-inline-start: auto; left: calc(50% + 22px); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px; line-height: 1; }
@@ -163,8 +163,8 @@
 .vx-popover-title { font-size: 14px; margin: 0; }
 .vx-icon-button.vx-small { width: 30px; height: 30px; }
 .vx-icon-button.vx-small svg { width: 15px; height: 15px; }
-.vx-about { position: fixed; inset-block-start: 60px; inset-inline-end: 24px; width: min(340px, calc(100vw - 24px)); }
-.vx-about[data-kind="help"] { inset-block-start: auto; inset-block-end: 20px; inset-inline-end: auto; inset-inline-start: 84px; }
+.vx-about { position: fixed; inset-block-start: 52px; inset-inline-end: 24px; width: min(340px, calc(100vw - 24px)); }
+.vx-about[data-kind="help"] { inset-block-start: auto; inset-block-end: 20px; inset-inline-end: auto; inset-inline-start: 72px; }
 .vx-about .about-box { padding: 12px; border: 0; border-radius: 12px; background: var(--vx-surface-soft); box-shadow: none; }
 .vx-user-menu { position: absolute; inset-block-start: calc(100% + 10px); inset-inline-end: 0; min-width: 210px; padding: 6px; border-radius: 14px; display: flex; flex-direction: column; }
 .vx-user-menu button { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 0; color: var(--vx-ink); text-align: start; padding: 9px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; }
@@ -176,7 +176,7 @@
 
 /* ── التخطيط والشريط الجانبي ── */
 .vx-layout { flex: 1; min-height: 0; display: flex; width: 100%; }
-.vx-sidebar { position: relative; z-index: 20; width: 72px; flex: 0 0 72px; display: flex; flex-direction: column; align-items: center; padding: 10px 0 20px; }
+.vx-sidebar { position: relative; z-index: 20; width: 60px; flex: 0 0 60px; display: flex; flex-direction: column; align-items: center; padding: 4px 0 12px; }
 .vx-theme-buttons { background: var(--vx-surface); border-radius: 18px; padding: 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .vx-side-button { position: relative; width: 36px; height: 36px; flex: none; border: 0; border-radius: 11px; background: transparent; display: grid; place-items: center; color: var(--vx-side); text-decoration: none; transition: 0.18s ease; }
 .vx-side-button svg { width: 18px; height: 18px; }
@@ -193,7 +193,7 @@
 @keyframes vx-icon-in { from { opacity: 0; transform: rotate(90deg); } to { opacity: 1; transform: none; } }
 @keyframes vx-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes vx-fade-in { from { opacity: 0; } to { opacity: 1; } }
-.vx-sidebar-main { display: flex; flex-direction: column; gap: 6px; margin-block-start: 24px; align-items: center; }
+.vx-sidebar-main { display: flex; flex-direction: column; gap: 6px; margin-block-start: 12px; align-items: center; }
 .vx-sidebar-bottom { display: flex; flex-direction: column; gap: 6px; align-items: center; margin-block-start: auto; }
 
 /* تلميح المرجع (::after من data-tip)، نحو inline-end */
@@ -201,15 +201,15 @@
 .vx-tip:hover::after, .vx-tip:focus-visible::after { transform: translate(0, -50%); opacity: 1; }
 
 /* المحتوى: حشوة المرجع (.content: 17 50 55 8 في LTR) */
-.vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 10px; padding-inline: 4px 24px; }
+.vx-content { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-block-start: 2px; padding-inline: 0 12px; }
 .vx-main { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
 .vx-main:focus { outline: none; }
 
 @media (max-width: 1360px) {
-  .vx-topbar { padding-inline-end: 20px; }
+  .vx-topbar { padding-inline-end: 12px; }
   .vx-top-actions { min-width: 210px; gap: 8px; }
   .vx-top-nav a { padding: 0 12px; }
-  .vx-content { padding-inline-end: 20px; }
+  .vx-content { padding-inline-end: 10px; }
   .vx-cmd { width: 280px; }
   .vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 420px; }
 }
@@ -217,7 +217,7 @@
   .vx-topbar { flex-wrap: wrap; min-height: auto; row-gap: 10px; }
   .vx-top-nav { order: 3; width: 100%; justify-content: center; }
   .vx-top-nav a { flex: 1; }
-  .vx-content { padding-block-start: 14px; }
+  .vx-content { padding-block-start: 6px; }
 }
 @media (max-width: 700px) {
   .vx-topbar { padding: 10px 14px; gap: 10px; }

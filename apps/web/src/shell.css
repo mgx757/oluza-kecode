@@ -14,7 +14,7 @@
 .page-fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* الصفحة */
-.page { padding: var(--space-8) var(--space-6) var(--space-12); width: 100%; max-width: var(--content-max); margin-inline: auto; min-width: 0; }
+.page { padding: var(--space-5) var(--space-5) var(--space-8); width: 100%; max-width: var(--content-max); margin-inline: auto; min-width: 0; }
 .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-5); margin-block-end: var(--space-6); }
 .page-title { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .page-title h1 { font-size: var(--fs-24); font-weight: var(--fw-semibold); letter-spacing: var(--tracking-tight); line-height: 1.25; overflow-wrap: anywhere; }
@@ -158,7 +158,7 @@
   .brand-name { display: none; }
   .page-head { flex-direction: column; }
 }
-.ws-head { padding-inline: var(--space-6); padding-block-start: var(--space-4); flex: none; }
+.ws-head { padding-inline: var(--space-5); padding-block-start: var(--space-2); flex: none; }
 .ws-head .tabs { margin-block-end: 0; }
 .merge-link { text-decoration: none; color: var(--accent-text); border: 1px solid var(--border); }
 .merge-link:hover { background: var(--bg-2); }

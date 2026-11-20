@@ -2,7 +2,7 @@
 .pr-room { display: flex; flex-direction: column; min-height: 0; }
 
 /* ── الرأس ── */
-.pr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-6); }
+.pr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
 .pr-chips, .pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .pr-filter { position: relative; }
 .pr-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; display: grid; gap: var(--space-3); width: 260px; padding: var(--space-4); background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 24%)); }
@@ -14,10 +14,10 @@
 .pr-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── الشبكة: 3 أعمدة ≥1360، 2 ≥900، 1 تحتها ── */
-.pr-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); align-content: start; padding: 0 var(--space-6) var(--space-6); overflow-y: auto; min-height: 0; flex: 1; }
+.pr-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-4); align-content: start; padding: 0 var(--space-5) var(--space-5); overflow-y: auto; min-height: 0; flex: 1; }
 @media (min-width: 900px) { .pr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1360px) { .pr-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.pr-none { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-6); }
+.pr-none { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) var(--space-5); }
 
 /* ── البطاقة (زجاج B، زاوية 16) ── */
 .pr-card { position: relative; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; padding: var(--space-4); background: var(--bg-1); border: 1px solid var(--border); border-radius: 16px; cursor: pointer; transition: border-color var(--dur-fast) var(--ease), box-shadow 200ms var(--ease); }
@@ -72,7 +72,7 @@
 }
 
 /* ── التركيز: الجلسة بعرض كامل، وشريط مصغّر من جهة البداية ── */
-.pr-focus { display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0; gap: var(--space-3); padding: 0 var(--space-6) var(--space-4); }
+.pr-focus { display: grid; grid-template-columns: 220px minmax(0, 1fr); flex: 1; min-height: 0; gap: var(--space-3); padding: 0 var(--space-5) var(--space-4); }
 .pr-focus.rail-closed { grid-template-columns: 52px minmax(0, 1fr); }
 .pr-focus-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pr-rail { display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; padding: var(--space-2); border: 1px solid var(--border); border-radius: 16px; background: var(--bg-1); }
@@ -96,7 +96,7 @@
 @media (prefers-reduced-motion: reduce) { .pr-mini-dot.st-run { animation: none; } }
 
 /* ── جنباً إلى جنب: عمودان، كل واحد مخرجاته الحية وطلبه المعلّق ── */
-.pr-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); flex: 1; min-height: 0; padding: 0 var(--space-6) var(--space-4); }
+.pr-split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); flex: 1; min-height: 0; padding: 0 var(--space-5) var(--space-4); }
 @media (max-width: 899px) { .pr-split { grid-template-columns: 1fr; overflow-y: auto; } .pr-col { min-height: 420px; } }
 .pr-col { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; min-height: 0; padding: var(--space-3); border: 1px solid var(--border); border-radius: 16px; background: var(--bg-1); }
 .pr-col-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -107,7 +107,7 @@
 .pr-col-empty { margin: auto; }
 
 /* ── الحالة الفاضية ── */
-.pr-empty { display: grid; gap: var(--space-4); align-content: start; justify-items: center; padding: var(--space-6); overflow-y: auto; }
+.pr-empty { display: grid; gap: var(--space-4); align-content: start; justify-items: center; padding: var(--space-5); overflow-y: auto; }
 .pr-empty .empty { max-width: 520px; }
 .pr-empty-tasks { width: min(560px, 100%); }
 .pr-empty-tasks h3 { margin: 0 0 var(--space-2); font-size: var(--fs-13); color: var(--text-2); font-weight: var(--fw-medium, 500); }
