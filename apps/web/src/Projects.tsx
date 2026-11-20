@@ -414,6 +414,12 @@ function CustomizeButton({ filters, owners, onChange, onReset }: { filters: Proj
       </button>
       {open && (
         <div className="pj-pop" role="dialog" aria-label="تخصيص العرض">
+          <div className="pj-pop-head">
+            <button type="button" className="icon-btn small" title="إعادة ضبط" aria-label="إعادة ضبط" disabled={!active} onClick={onReset}>
+              <IconRetry size={14} />
+            </button>
+            <strong>تخصيص العرض</strong>
+          </div>
           {owners.length > 0 && (
             <fieldset className="pj-pop-group">
               <legend>المالك</legend>
@@ -434,9 +440,6 @@ function CustomizeButton({ filters, owners, onChange, onReset }: { filters: Proj
               </label>
             ))}
           </fieldset>
-          <button type="button" className="btn small" disabled={!active} onClick={onReset}>
-            إعادة ضبط
-          </button>
         </div>
       )}
     </div>
