@@ -23,6 +23,7 @@ interface RawRepo {
   pushed_at?: unknown;
   description?: unknown;
   html_url?: unknown;
+  permissions?: { admin?: unknown; maintain?: unknown; push?: unknown } | null;
 }
 
 /** يحوّل مستودع REST لحقول محددة (أي شي غير متوقع = null) */
@@ -48,6 +49,7 @@ export function toRemote(x: RawRepo, keyFor: (id: string) => string): GithubRemo
     pushedAt: typeof x.pushed_at === "string" ? Date.parse(x.pushed_at) || 0 : 0,
     ...(typeof x.description === "string" && x.description ? { description: x.description.slice(0, 300) } : {}),
     htmlUrl: url,
+    ...(x.permissions ? { canPush: x.permissions.admin === true || x.permissions.maintain === true || x.permissions.push === true } : {}),
   };
 }
 
@@ -106,6 +108,7 @@ export function metaOf(r: GithubRemoteRepo): ProjectGithubMeta {
     pushedAt: r.pushedAt,
     ...(r.defaultBranch ? { defaultBranch: r.defaultBranch } : {}),
     ...(r.description ? { description: r.description } : {}),
+    ...(r.canPush !== undefined ? { canPush: r.canPush } : {}),
     ...(r.openPrs !== undefined ? { openPrs: r.openPrs } : {}),
     ...(r.openIssues !== undefined ? { openIssues: r.openIssues } : {}),
   };

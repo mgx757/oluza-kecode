@@ -17,10 +17,11 @@ import { BrainError, brainPreview, buildBrainPrompt, projectKey, readDocs, saveD
 import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
-import { CloneManager, GithubError, ghStatus, listRepos, markLocal, readCloneParent, readGithubSettings, writeCloneParent, writeGithubSettings } from "./github.js";
+import { CloneManager, GithubError, ghStatus, githubSlug, listRepos, markLocal, readCloneParent, readGithubSettings, writeCloneParent, writeGithubSettings } from "./github.js";
 import { OnboardingError, completeOnboarding, onboardingEvent, saveOnboarding } from "./onboarding.js";
 import { ProjectsService } from "./projectsService.js";
 import { GithubCatalog } from "./githubRemote.js";
+import { repoPermission, resolveRepo } from "./githubLink.js";
 import { linkIdentity, readIdentityMap, remoteKey } from "./githubIdentity.js";
 import { RemoteBrowser } from "./githubBrowse.js";
 import { ManagedCloner, deleteManaged, freshenForSession, isManagedDir, moveManaged, sweepManaged, withManaged } from "./managedRepos.js";
@@ -281,6 +282,7 @@ export async function startServer({
   /** النسخ المُدارة لمشاريع عن بعد (<مجلد البيانات>/repos/<owner>/<repo>) */
   const managed = new ManagedCloner({
     emit: (e) => broadcast({ type: "github-managed", ...e }),
+    permission: async (full) => (await repoPermission(full).then((p) => p === "admin" || p === "maintain" || p === "write").catch(() => undefined)),
     registered: async (dir, repo) => {
       const p = projectsSvc.add(dir);
       const id = await githubRemote.nodeIdOf(repo).catch(() => null);
@@ -884,6 +886,18 @@ export async function startServer({
       reply({ type: "github-remote", ...githubRemote.state() });
       void githubRemote.refresh(cmd.refresh === true);
       return;
+    }
+    if (cmd.type === "github-link-resolve") {
+      const reqId = String(cmd.reqId ?? "").slice(0, 100);
+      try {
+        const info = await resolveRepo(String(cmd.input ?? ""));
+        const full = info.nameWithOwner.toLowerCase();
+        const local = projectsSvc.entries().find((p) => p.github?.id === info.id || p.managed?.repo.toLowerCase() === full || githubSlug(p.remoteUrl) === full);
+        return reply({ type: "github-link", reqId, repo: { ...info, ...(local ? { localKey: local.key } : {}) } });
+      } catch (err) {
+        if (!(err instanceof GithubError)) throw err;
+        return reply({ type: "github-link", reqId, error: err.message });
+      }
     }
     if (cmd.type === "github-managed-clone") {
       const repo = String(cmd.repo ?? "");

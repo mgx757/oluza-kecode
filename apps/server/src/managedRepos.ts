@@ -72,6 +72,8 @@ export interface ManagedRecord {
   nodeId?: string;
   clonedAt: number;
   lastUsedAt: number;
+  /** صلاحية الدفع وقت النسخ (false = للقراءة فقط) */
+  canPush?: boolean;
   /** آخر أسباب منعت الحذف التلقائي (للعرض) */
   blockers?: string[];
 }
@@ -83,7 +85,7 @@ export function readManaged(): Record<string, ManagedRecord> {
     const out: Record<string, ManagedRecord> = {};
     for (const [key, v] of Object.entries(raw as Record<string, Partial<ManagedRecord>>)) {
       if (!/^[0-9a-f]{32}$/.test(key) || typeof v?.repo !== "string" || typeof v.dir !== "string" || !isManagedDir(v.dir)) continue;
-      out[key] = { repo: v.repo, dir: v.dir, ...(typeof v.nodeId === "string" ? { nodeId: v.nodeId } : {}), clonedAt: Number(v.clonedAt) || 0, lastUsedAt: Number(v.lastUsedAt) || 0, ...(Array.isArray(v.blockers) ? { blockers: v.blockers.filter((b): b is string => typeof b === "string") } : {}) };
+      out[key] = { repo: v.repo, dir: v.dir, ...(typeof v.nodeId === "string" ? { nodeId: v.nodeId } : {}), clonedAt: Number(v.clonedAt) || 0, lastUsedAt: Number(v.lastUsedAt) || 0, ...(typeof v.canPush === "boolean" ? { canPush: v.canPush } : {}), ...(Array.isArray(v.blockers) ? { blockers: v.blockers.filter((b): b is string => typeof b === "string") } : {}) };
     }
     return out;
   } catch {
@@ -186,6 +188,8 @@ export class ManagedCloner {
       /** بعد نجاح النسخ: تسجيل المشروع وربط الهوية؛ يرجّع مفتاح المشروع */
       registered: (dir: string, repo: string) => Promise<{ key: string; nodeId?: string }>;
       size?: (full: string) => Promise<number | null>;
+      /** صلاحية الدفع على المستودع (undefined = ما نعرف) */
+      permission?: (full: string) => Promise<boolean | undefined>;
     },
   ) {}
 
@@ -201,7 +205,10 @@ export class ManagedCloner {
     const target = managedDir(repo.full);
     if (existsSync(path.join(target, ".git"))) {
       const { key, nodeId } = await this.deps.registered(target, repo.full);
-      if (!readManaged()[key]) updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
+      if (!readManaged()[key]) {
+        const canPush = await this.deps.permission?.(repo.full).catch(() => undefined);
+        updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), ...(canPush !== undefined ? { canPush } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
+      }
       return this.deps.emit({ repo: repo.full, state: "done", dir: target, percent: 100 });
     }
     let size: number | null = null;
@@ -241,7 +248,8 @@ export class ManagedCloner {
     // الجلب والدفع اللاحقة (من الجلسات وPR) تمر بنفس المساعد: نحفظه في إعداد النسخة المحلي
     await setLocalCredentialHelper(target).catch((err: unknown) => log.warn("تعذّر حفظ مساعد بيانات الدخول في النسخة", { data: { reason: (err as Error).message } }));
     const { key, nodeId } = await this.deps.registered(target, repo.full);
-    updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
+    const canPush = await this.deps.permission?.(repo.full).catch(() => undefined);
+    updateManaged(key, () => ({ repo: repo.full, dir: target, ...(nodeId ? { nodeId } : {}), ...(canPush !== undefined ? { canPush } : {}), clonedAt: Date.now(), lastUsedAt: Date.now() }));
     appendActivity({ type: "managed-clone", project: key, repo: repo.full, folder: target, result: "cloned" });
     log.info("نُسخ مستودع كنسخة مُدارة", { data: { repo: repo.full } });
     this.deps.emit({ repo: repo.full, state: "done", percent: 100, dir: target });
@@ -360,7 +368,7 @@ export function withManaged<T extends { key: string; dir: string }>(entries: T[]
         })
         .finally(() => sizing.delete(e.key));
     }
-    return { ...e, managed: { repo: rec.repo, lastUsedAt: rec.lastUsedAt, ...(s ? { sizeBytes: s.bytes } : {}), ...(rec.blockers?.length ? { blockers: rec.blockers } : {}) } };
+    return { ...e, managed: { repo: rec.repo, lastUsedAt: rec.lastUsedAt, ...(rec.canPush === false ? { readOnly: true } : {}), ...(s ? { sizeBytes: s.bytes } : {}), ...(rec.blockers?.length ? { blockers: rec.blockers } : {}) } };
   });
 }
 

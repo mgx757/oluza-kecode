@@ -17,7 +17,7 @@ import { TasksPage } from "./Tasks";
 import type { StatusFilter } from "./tasksModel";
 import { SettingsPage } from "./Settings";
 import { Projects, rememberUse, takeUse } from "./Projects";
-import { GithubImport } from "./GithubImport";
+import { GithubLinkAdd } from "./GithubLinkAdd";
 import { RemoteBrowser } from "./RemoteBrowser";
 import { pendingOf } from "./projectsModel";
 import { AppShell } from "./shell/AppShell";
@@ -49,7 +49,7 @@ const TerminalPanel = lazy(() => import("./TerminalPanel").then((m) => ({ defaul
 import { DeleteSessionDialog, StartDialog, UndoDialog } from "./Workspace";
 
 type Send = ReturnType<typeof useServer>["send"];
-type PickerMode = "new" | "session" | "dialog" | "project" | "gh-parent" | "managed-move";
+type PickerMode = "new" | "session" | "dialog" | "project" | "managed-move";
 
 export function App() {
   const server = useServer();
@@ -65,7 +65,6 @@ export function App() {
   const [moving, setMoving] = useState<ProjectEntry | null>(null);
   /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
   const [ghOpen, setGhOpen] = useState(false);
-  const [ghParent, setGhParent] = useState<string | null>(null);
   /** مفتاح مشروع تُصفّى به بطاقات مساحة العمل (من صفحة المشاريع) */
   const [wsProject, setWsProject] = useState<string | null>(null);
   /** مشروع تفتحه صفحة المهام أولاً (من صفحة المشاريع) */
@@ -689,16 +688,16 @@ export function App() {
       {usageOpen && active && <UsageDialog session={active} sessions={list} report={server.usage[active.id]} onClose={() => setUsageOpen(false)} />}
 
       {ghOpen && (
-        <GithubImport
+        <GithubLinkAdd
           github={server.github}
+          managedClones={server.github.managed}
+          projects={server.projects}
+          connected={connected}
           send={send}
-          parent={ghParent}
-          onPickParent={() => setPicker("gh-parent")}
           onClose={() => setGhOpen(false)}
-          onOpenLocal={(dir) => {
-            const p = server.projects.find((x) => projectKey(x.dir) === projectKey(dir));
+          onOpen={(p) => {
             setGhOpen(false);
-            if (p) openProjectWorkspace(p);
+            openProjectWorkspace(p);
           }}
         />
       )}
@@ -708,11 +707,10 @@ export function App() {
         initialPath={picker === "session" && active ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
-        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : picker === "gh-parent" ? "النسخ إلى هذا المجلد" : picker === "managed-move" ? "النقل إلى هذا المجلد" : "اختيار هذا المجلد"}
+        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : picker === "project" ? "إضافة هذا المجلد" : picker === "managed-move" ? "النقل إلى هذا المجلد" : "اختيار هذا المجلد"}
         onClose={() => setPicker(null)}
         onChoose={(path) => {
           if (picker === "project") send({ type: "project-add", path });
-          else if (picker === "gh-parent") setGhParent(path);
           else if (picker === "managed-move" && moving) {
             send({ type: "managed-move", path: moving.dir, parent: path });
             setMoving(null);

@@ -1,4 +1,4 @@
-import type { GithubBrowseResult, GithubBrowseWhat, GithubRemoteState, GithubRepo, ManagedCloneState, ServerEvent } from "@kecode/shared";
+import type { GithubBrowseResult, GithubLinkInfo, GithubBrowseWhat, GithubRemoteState, GithubRepo, ManagedCloneState, ServerEvent } from "@kecode/shared";
 
 export type GithubStatus = Extract<ServerEvent, { type: "github-status" }>;
 export type CloneState = Extract<ServerEvent, { type: "github-clone" }>;
@@ -22,8 +22,10 @@ export interface GithubState {
   browse: Record<string, BrowseEntry>;
   /** النسخ المُدارة الجارية/الأخيرة بـ owner/repo (حروف صغيرة) */
   managed: Record<string, ManagedCloneState>;
+  /** ردود «إضافة من رابط» بمعرّف الطلب (آخر 20) */
+  links: Record<string, { repo?: GithubLinkInfo; error?: string }>;
 }
-export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {}, remote: null, browse: {}, managed: {} });
+export const emptyGithub = (): GithubState => ({ status: null, repos: {}, clones: {}, remote: null, browse: {}, managed: {}, links: {} });
 
 /** معرّف طلب تصفح ثابت: نفس الطلب = نفس الرد المخزّن */
 export const browseId = (repo: string, what: GithubBrowseWhat, sha?: string) => `${repo.toLowerCase()}|${what}|${sha ?? ""}`;
@@ -59,6 +61,10 @@ export function applyGithubEvent(state: GithubState, e: ServerEvent): GithubStat
     const { type: _t, ...m } = e;
     void _t;
     return { ...state, managed: { ...state.managed, [e.repo.toLowerCase()]: m } };
+  }
+  if (e.type === "github-link") {
+    const kept = Object.entries(state.links).filter(([k]) => k !== e.reqId).slice(-19);
+    return { ...state, links: { ...Object.fromEntries(kept), [e.reqId]: e.error ? { error: e.error } : { ...(e.repo ? { repo: e.repo } : {}) } } };
   }
   if (e.type === "github-browse") {
     const entries = Object.entries(state.browse).filter(([k]) => k !== e.reqId);

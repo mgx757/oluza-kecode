@@ -6,6 +6,8 @@ export * from "./activity.js";
 export * from "./overview.js";
 export * from "./skills.js";
 export * from "./onboarding.js";
+export * from "./githubLink.js";
+import type { GithubLinkInfo } from "./githubLink.js";
 import type { OnboardingCommand, OnboardingEvent } from "./onboarding.js";
 import type { SkillDetail, SkillEntry, SkillRoot } from "./skills.js";
 import type { Overview } from "./overview.js";
@@ -453,6 +455,8 @@ export interface ManagedInfo {
   /** حجم المجلد بالبايت (لو انحسب) */
   sizeBytes?: number;
   lastUsedAt: number;
+  /** ما عندك صلاحية دفع على المستودع: الـ PR يطلع عبر fork */
+  readOnly?: boolean;
   /** ليش ما انحذفت تلقائياً (آخر محاولة) */
   blockers?: string[];
 }
@@ -494,6 +498,8 @@ export interface GithubRemoteRepo {
   pushedAt: number;
   description?: string;
   htmlUrl: string;
+  /** صلاحية الدفع لحسابك (undefined = ما نعرف) */
+  canPush?: boolean;
   /** undefined = ما انحسبت بعد */
   openPrs?: number;
   openIssues?: number;
@@ -528,7 +534,7 @@ export type GithubBrowseResult =
 export type GithubBrowseWhat = GithubBrowseResult["what"];
 
 /** بيانات GitHub لمشروع محلي انطابق مع مستودع */
-export type ProjectGithubMeta = Pick<GithubRemoteRepo, "id" | "owner" | "isPrivate" | "pushedAt" | "defaultBranch" | "openPrs" | "openIssues" | "description">;
+export type ProjectGithubMeta = Pick<GithubRemoteRepo, "id" | "owner" | "isPrivate" | "pushedAt" | "defaultBranch" | "openPrs" | "openIssues" | "description" | "canPush">;
 
 /** مهمة مفتوحة: جديدة (ومنها في الانتظار) أو قيد التنفيذ أو بانتظار المراجعة */
 export const isOpenTask = (t: { status: string }) => t.status === "new" || t.status === "queued" || t.status === "blocked" || t.status === "running" || t.status === "review";
@@ -559,6 +565,8 @@ export type ServerEvent =
   | { type: "github-browse"; reqId: string; repo: string; result?: GithubBrowseResult; error?: string }
   /** تقدّم النسخة المُدارة (يُبث للجميع) */
   | ({ type: "github-managed" } & ManagedCloneState)
+  /** رد github-link-resolve: بيانات المستودع (أو الخطأ) */
+  | { type: "github-link"; reqId: string; repo?: GithubLinkInfo; error?: string }
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
@@ -790,6 +798,8 @@ export type ClientCommand =
   | { type: "github-clone-cancel"; id: string }
   /** القائمة التلقائية؛ تتحدّث من GitHub مرة كل 5 دقائق كحد أقصى. الرد github-remote */
   | { type: "github-remote-get"; refresh?: boolean }
+  /** «إضافة من رابط GitHub»: يتحقق من الرابط ويجلب بيانات المستودع وصلاحيتك؛ الرد github-link */
+  | { type: "github-link-resolve"; reqId: string; input: string }
   /** إعداد القائمة: الملّاك المستبعدون، إخفاء/إظهار مستودع (node id) */
   | { type: "github-remote-settings"; excludedOwners?: string[]; hide?: string; unhide?: string; cleanupDays?: number }
   /** تصفح مستودع عن بعد بدون نسخ؛ sha = commit (tree/commits) أو tree أو blob. الرد github-browse */

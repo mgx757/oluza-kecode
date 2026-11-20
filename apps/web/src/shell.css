@@ -429,3 +429,12 @@ a.pj-stat { text-decoration: none; }
 .pj-card.is-fresh { animation: pj-fresh 4s var(--ease); }
 @keyframes pj-fresh { 0%, 60% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @media (prefers-reduced-motion: reduce) { .pj-card.is-fresh { animation: none; border-color: var(--accent); } }
+.gh-preview { margin-block-start: var(--space-3); }
+.gh-meta { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin: 0; font-size: var(--fs-12); }
+.gh-meta div { display: flex; gap: var(--space-2); }
+.gh-meta dt { color: var(--muted); }
+.gh-meta dd { margin: 0; }
+.pj-tablist { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
+.pj-tabs { margin-block-end: var(--space-4); }
+.pj-tabs .pj-actions { margin-inline-start: auto; display: flex; align-items: center; gap: var(--space-1); flex: none; }
+.pj-tabs .pj-actions .icon-btn { height: 36px; }

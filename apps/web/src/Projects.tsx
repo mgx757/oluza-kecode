@@ -77,6 +77,11 @@ function ProjectCard(props: {
         <h2 className="pj-name" title={p.name}>
           <bdi dir="ltr">{p.name}</bdi>
         </h2>
+        {p.managed?.readOnly || p.github?.canPush === false ? (
+          <span className="badge tone-warning" title="ما عندك صلاحية دفع على المستودع: الـ PR يطلع عبر fork من حسابك">
+            للقراءة فقط
+          </span>
+        ) : null}
         {p.managed ? (
           <span className="badge tone-success" title="نسخة نزّلها Kecode في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR">
             جاهز (نسخة مُدارة)
@@ -516,7 +521,14 @@ export function Projects(props: {
 
   return (
     <div className="page projects-page">
-      <div className="pj-toolbar">
+      <div className="tabs pj-tabs">
+        <div className="pj-tablist" role="tablist" aria-label="المشاريع">
+        {visibleTabs.map((t) => (
+          <button key={t.id} type="button" role="tab" id={`pj-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pj-panel" tabIndex={tab === t.id ? 0 : -1} className="tab" onClick={() => props.onTab(t.id)}>
+            {t.label} <span className="muted">({tabCount[t.id]})</span>
+          </button>
+        ))}
+        </div>
         <div className="pj-actions" role="toolbar" aria-label="أدوات المشاريع">
           <SearchButton value={filters.query} onChange={(query) => setF({ query })} />
           {tab !== "hidden" && <CustomizeButton filters={filters} owners={owners} onChange={setF} onReset={() => setF({ owners: [], visibility: "all" })} />}
@@ -527,14 +539,6 @@ export function Projects(props: {
             <IconFolderPlus size={18} />
           </button>
         </div>
-      </div>
-
-      <div className="tabs pj-tabs" role="tablist" aria-label="المشاريع">
-        {visibleTabs.map((t) => (
-          <button key={t.id} type="button" role="tab" id={`pj-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="pj-panel" tabIndex={tab === t.id ? 0 : -1} className="tab" onClick={() => props.onTab(t.id)}>
-            {t.label} <span className="muted">({tabCount[t.id]})</span>
-          </button>
-        ))}
       </div>
 
       {props.error && (
