@@ -112,8 +112,6 @@ export function AppShell(props: ShellProps) {
           notifs={props.notifs}
           onSearch={props.onSearch}
           onSlot={setSlot}
-          onAbout={() => toggle("about")}
-          aboutOpen={about === "about"}
           commandBar={{
             connected: props.connected,
             page: props.route.page,

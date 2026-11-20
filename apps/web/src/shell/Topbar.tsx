@@ -66,8 +66,6 @@ export function Topbar(props: {
   waiting: number;
   notifs?: NotificationsProps;
   onSearch: () => void;
-  onAbout: () => void;
-  aboutOpen: boolean;
   commandBar: CommandBarProps;
   onSlot: (el: HTMLElement | null) => void;
 }) {
@@ -113,9 +111,6 @@ export function Topbar(props: {
             <VxIcon name="search" />
           </button>
           <Bell items={props.notifs?.items ?? []} read={props.notifs?.read ?? []} onMarkRead={props.notifs?.onMarkRead ?? (() => {})} onOpen={props.notifs?.onOpen ?? (() => {})} onHistory={props.notifs?.onHistory ?? (() => props.onNavigate({ page: "activity" }))} />
-          <button type="button" className="vx-icon-button" data-about-trigger="" aria-label="حول Kecode" aria-haspopup="dialog" aria-expanded={props.aboutOpen} onClick={props.onAbout}>
-            <VxIcon name="info" />
-          </button>
         </div>
         <CommandBar {...props.commandBar} />
       </div>
