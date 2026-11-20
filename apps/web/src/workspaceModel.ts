@@ -101,9 +101,9 @@ export interface LineRange {
 }
 
 /** نص الطلب للوكيل: مسار الملف (نسبي لمساحته) + نطاق الأسطر المحددة لو فيه + طلب المستخدم */
-export function buildAgentPrompt(path: string, selection: LineRange | null, userPrompt: string): string {
+export function buildAgentPrompt(path: string, selection: LineRange | null, userPrompt: string, lead = "عدّل الملف"): string {
   const lines = selection ? (selection.from === selection.to ? `السطر: ${selection.from}` : `الأسطر: ${selection.from}-${selection.to}`) : null;
-  return [`عدّل الملف: ${path}`, ...(lines ? [lines] : []), "", userPrompt.trim()].join("\n");
+  return [`${lead}: ${path}`, ...(lines ? [lines] : []), "", userPrompt.trim()].join("\n");
 }
 
 /** جلسات المشروع اللي تقبل طلباً (المجلد المحلي: نسأل المستخدم أي واحدة، أو يبدأ جلسة جديدة) */

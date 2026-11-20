@@ -36,6 +36,8 @@ export interface CodeEditorProps {
   active: { key: string; content: string; lang: LangId | null } | null;
   readOnly: boolean;
   onDirty: (key: string, dirty: boolean) => void;
+  /** تغيّر تحديد التبويب الحالي (أسطر 1-based) أو انمسح */
+  onSelection?: (key: string, range: { from: number; to: number } | null) => void;
 }
 
 const LANG: Record<LangId, () => Extension> = {
@@ -79,6 +81,13 @@ const theme = EditorView.theme({
   ".cm-panels input, .cm-panels button": { fontFamily: "var(--font-ui)" },
 });
 
+/** أسطر التحديد (1-based)؛ null = بدون تحديد. تحديد ينتهي عند بداية سطر ما يحسب ذلك السطر */
+function linesOf(state: EditorState): { from: number; to: number } | null {
+  const { from, to } = state.selection.main;
+  if (from === to) return null;
+  return { from: state.doc.lineAt(from).number, to: state.doc.lineAt(to - 1 < from ? to : to - 1).number };
+}
+
 const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEditor(props, ref) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -87,6 +96,8 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   const currentKey = useRef<string | null>(null);
   const readOnlyComp = useRef(new Compartment());
   const onDirty = useRef(props.onDirty);
+  const onSelection = useRef(props.onSelection);
+  onSelection.current = props.onSelection;
   onDirty.current = props.onDirty;
   const readOnly = useRef(props.readOnly);
   readOnly.current = props.readOnly;
@@ -113,6 +124,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         readOnlyComp.current.of(roExt(readOnly.current)),
         lang ? LANG[lang]() : [],
         EditorView.updateListener.of((u) => {
+          if (u.selectionSet || u.docChanged) onSelection.current?.(key, linesOf(u.state));
           if (!u.docChanged) return;
           const base = saved.current.get(key);
           onDirty.current(key, !base || !u.state.doc.eq(base));
@@ -189,10 +201,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     selection(key) {
       const v = view.current;
       if (!v || key !== currentKey.current) return null;
-      const { from, to } = v.state.selection.main;
-      if (from === to) return null;
-      // تحديد ينتهي عند بداية سطر ما يحسب ذلك السطر
-      return { from: v.state.doc.lineAt(from).number, to: v.state.doc.lineAt(to - 1 < from ? to : to - 1).number };
+      return linesOf(v.state);
     },
   }));
 

@@ -4,8 +4,7 @@ import type { CodeEditorHandle } from "./CodeEditor";
 import { baseName, detectEol, installCloseGuard, unsavedCount, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
 import { fsStore } from "./fsStore";
 import { IconClose, IconWarn } from "./icons";
-import { AgentEditDialog, type AgentTarget } from "./AgentEdit";
-import { agentCandidates, tabId, wsChip, writeRequest, type LineRange, type WsRef } from "./workspaceModel";
+import { tabId, wsChip, writeRequest, type LineRange, type WsRef } from "./workspaceModel";
 
 // CodeMirror ولغاته كبار: يتحمّلون أول ما ينفتح المحرر
 const CodeEditor = lazy(() => import("./CodeEditor"));
@@ -36,8 +35,8 @@ export const RO_BANNER = "الوكيل يعمل هنا — للقراءة فقط
  * تبويبات الملفات والمحرر: فتح من المستكشف (openPath)، نقطة للملف غير المحفوظ، Ctrl+S للحفظ،
  * وتعارض الحفظ يعرض «استبدال / إعادة تحميل». للقراءة فقط: شريط تنبيه والمحرر ما يقبل كتابة.
  */
-export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; project: ProjectEntry | undefined; titleOf: (s: SessionInfo) => string; /** «عدّل بالوكيل»: يرسل الطلب لجلسة أو يبدأ جلسة جديدة */ onAgentEdit: (target: AgentTarget, text: string) => Promise<void> }) {
-  const [agentFor, setAgentFor] = useState<{ tab: Tab; selection: LineRange | null } | null>(null);
+export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; /** الملف الحالي وتحديده (يغذّي سياق لوحة «مهام الوكلاء») */ onContext?: (ctx: { path: string; selection: LineRange | null } | null) => void }) {
+  const [sel, setSel] = useState<LineRange | null>(null);
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const editor = useRef<CodeEditorHandle>(null);
@@ -118,6 +117,14 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
 
   const active = tabs.find((t) => t.id === activeId) ?? null;
   const ready = active && !active.loading && !active.error;
+  // سياق الوكيل: الملف المفتوح الجاهز وتحديده؛ يتصفّر التحديد مع تبديل التبويب
+  useEffect(() => setSel(null), [activeId]);
+  const onContext = useRef(props.onContext);
+  onContext.current = props.onContext;
+  const ctxPath = ready ? active.path : null;
+  useEffect(() => {
+    onContext.current?.(ctxPath ? { path: ctxPath, selection: sel } : null);
+  }, [ctxPath, sel?.from, sel?.to]); // eslint-disable-line react-hooks/exhaustive-deps
   const readOnly = !!active && rootReadOnly(active.root, props.sessions);
 
   return (
@@ -174,22 +181,7 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
             <bdi dir="ltr">{wsChip(active)}</bdi>
           </span>
           {active.saving && <span> · جاري الحفظ…</span>}
-          <button type="button" className="btn small push" disabled={!!active.loading || !!active.error} onClick={() => setAgentFor({ tab: active, selection: editor.current?.selection(active.id) ?? null })}>
-            عدّل بالوكيل
-          </button>
         </div>
-      )}
-      {agentFor && (
-        <AgentEditDialog
-          path={agentFor.tab.path}
-          selection={agentFor.selection}
-          workspace={agentFor.tab}
-          fixed={agentFor.tab.root.kind === "session" ? (props.sessions.find((s) => s.id === (agentFor.tab.root as { sessionId: string }).sessionId) ?? null) : null}
-          candidates={agentCandidates(props.project, props.sessions)}
-          titleOf={props.titleOf}
-          onSend={props.onAgentEdit}
-          onClose={() => setAgentFor(null)}
-        />
       )}
       <div className="ed-body">
         {!active && <div className="ed-empty muted">افتح ملفاً من المستكشف.</div>}
@@ -197,7 +189,7 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
         {active?.error && <div className="ed-empty muted">{active.error}</div>}
         <div className="ed-cm-wrap" hidden={!ready}>
           <Suspense fallback={<div className="ed-empty muted">جاري تحميل المحرر…</div>}>
-            <CodeEditor ref={editor} active={ready ? { key: active.id, content: active.content, lang: active.lang } : null} readOnly={readOnly} onDirty={(id, dirty) => patch(id, { dirty })} />
+            <CodeEditor ref={editor} active={ready ? { key: active.id, content: active.content, lang: active.lang } : null} readOnly={readOnly} onDirty={(id, dirty) => patch(id, { dirty })} onSelection={(id, r) => id === activeId && setSel(r)} />
           </Suspense>
         </div>
       </div>

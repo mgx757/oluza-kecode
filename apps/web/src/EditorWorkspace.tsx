@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import type { ClientCommand, ProjectEntry, SessionInfo } from "@kecode/shared";
-import { AgentsPanel } from "./AgentsPanel";
+import type { Attachment, ClientCommand, ProjectEntry, SessionInfo } from "@kecode/shared";
+import { AgentChatPanel, type AgentContext } from "./AgentChatPanel";
 import { BottomPanel } from "./BottomPanel";
 import type { FeedItem } from "./useServer";
 import { EditorPane } from "./EditorPane";
-import type { AgentTarget } from "./AgentEdit";
 import { Explorer } from "./Explorer";
 import { IconChevron, IconClose, IconTerminal } from "./icons";
 import { LAYOUT_KEY, LIMITS, loadSizes, resizeBottom, resizeInline, rootKey, rootReadOnly, type PanelSizes } from "./editorModel";
@@ -175,17 +174,44 @@ export interface EditorWorkspaceProps {
   /** «تشغيل جديد» / «ابدأ تشغيل»: جلسة جديدة في مجلد المشروع */
   onStartNew: (dir: string) => void;
   feeds: Record<string, FeedItem[]>;
+  loaded: Record<string, true>;
   lost: Record<string, true>;
+  loadHistory: (id: string) => void;
   send: (cmd: ClientCommand) => boolean;
-  /** «المحادثة»: يفتح الجلسة في صفحة المحادثات */
-  onOpenChat: (id: string) => void;
-  /** يرسل طلب تعديل لجلسة، أو يبدأ جلسة جديدة في المشروع ويرسله لها أول ما تظهر */
-  onAgentEdit: (project: ProjectEntry, target: AgentTarget, text: string) => Promise<void>;
+  sendPrompt: (sessionId: string, text: string, attachments: Attachment[]) => Promise<void>;
+  /** «فتح في الجلسات»: يفتح الجلسة في صفحة الجلسات */
+  onOpenSession: (id: string) => void;
+  /** «+ جلسة جديدة» في لوحة الوكلاء: تبدأ في المشروع وتُختار أول ما تظهر */
+  onNewAgentSession: (project: ProjectEntry) => void;
+  newAgentSession: { id: string; n: number } | null;
+  /** محادثة الجلسة (نفس مكوّنات المحادثات) بوضع مضغوط */
+  renderChat: (session: SessionInfo, mode: "workspace", extra: { compact?: boolean; composerTop?: React.ReactNode; wrapPrompt?: (t: string) => string }) => React.ReactNode;
+}
+
+/** شريط رفيع للوحة مطوية: زر الفتح واسم اللوحة عمودياً */
+function CollapsedRail(props: { label: string; onOpen: () => void; className?: string }) {
+  return (
+    <button type="button" className={`ed-rail ${props.className ?? ""}`} aria-label={`فتح ${props.label}`} aria-expanded="false" title={props.label} onClick={props.onOpen}>
+      <IconChevron size={13} />
+      <span className="ed-rail-label">{props.label}</span>
+    </button>
+  );
+}
+
+function ColHead(props: { title: string; onCollapse: () => void }) {
+  return (
+    <div className="ed-col-head">
+      <strong className="small-text">{props.title}</strong>
+      <button type="button" className="icon-btn small push" aria-label={`طي ${props.title}`} aria-expanded="true" onClick={props.onCollapse}>
+        <IconChevron size={13} />
+      </button>
+    </div>
+  );
 }
 
 /**
- * «المحرر» في مساحة العمل (RTL): المستكشف في بداية السطر، والمحرر في الوسط، ولوحة الوكلاء في النهاية،
- * ولوحة سفلية قابلة للطي. الأحجام تتغيّر بالسحب وتنحفظ.
+ * «المحرر» في مساحة العمل (RTL، من اليمين لليسار): الملفات · المحرر · مهام الوكلاء، ولوحة سفلية قابلة للطي (مطوية افتراضياً).
+ * الأحجام تتغيّر بالسحب وتنحفظ؛ المستكشف ولوحة الوكلاء ينطويان لشريط رفيع، والمحرر أقل عرض له 420px.
  */
 export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [sizes, setSizes] = useState<PanelSizes>(() => loadSizes(lsGet(LAYOUT_KEY)));
@@ -200,13 +226,15 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
   const [selected, setSelected] = useState<{ root: string; path: string; n: number } | null>(null);
   const rk = root ? rootKey(root) : "";
   const selectedPath = selected?.root === rk ? selected.path : null;
+  /** سياق الوكيل: الملف المفتوح وتحديده */
+  const [ctx, setCtx] = useState<AgentContext | null>(null);
 
-  // الأحجام تنحفظ بعد ما يهدأ السحب
   // ملف من الرابط (مثل ملف متعارض من المراجعة): ينفتح أول ما يجهز الجذر
   useEffect(() => {
     if (rk && props.route.file) setSelected((s) => ({ root: rk, path: props.route.file!, n: (s?.n ?? 0) + 1 }));
   }, [rk, props.route.file]);
 
+  // الأحجام تنحفظ بعد ما يهدأ السحب
   const saveTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
     clearTimeout(saveTimer.current);
@@ -223,25 +251,33 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
     props.onNavigate({ page: "workspace", tab: "editor", project: key, ws: LOCAL });
   };
   const startNew = () => project && props.onStartNew(project.dir);
+  const projSessions = project ? projectSessions(project, props.sessions) : [];
 
   return (
     <div className="ed-outer" role="tabpanel" id="ws-panel-editor" aria-labelledby="ws-tab-editor">
     <WorkspaceBar projects={props.projects} project={project} groups={groups} ws={props.route.ws} wsRef={wsSelect} onProject={chooseProject} onWs={chooseWs} onStart={startNew} onReview={resolved.kind === "session" || resolved.kind === "merge" ? () => props.onNavigate({ page: "review", session: resolved.session.id }) : undefined} />
     <div className="ed-ws">
-      <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="المستكشف">
-        {root ? (
-          <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected((s) => ({ root: rk, path, n: (s?.n ?? 0) + 1 }))} />
-        ) : (
-          <p className="muted ed-pad">{props.projects.length ? "اختر مساحة عمل." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
-        )}
-      </aside>
-      <Splitter value={sizes.explorer} side="start" limits={LIMITS.explorer} label="تغيير عرض المستكشف" onChange={(explorer) => set({ explorer })} />
+      {sizes.explorerOpen ? (
+        <>
+          <aside className="ed-explorer" style={{ inlineSize: sizes.explorer }} aria-label="الملفات">
+            <ColHead title="الملفات" onCollapse={() => set({ explorerOpen: false })} />
+            {root ? (
+              <Explorer root={root} readOnly={readOnly} selected={selectedPath} onOpen={(path) => setSelected((s) => ({ root: rk, path, n: (s?.n ?? 0) + 1 }))} />
+            ) : (
+              <p className="muted ed-pad">{props.projects.length ? "اختر مساحة عمل." : "أضف مشروعاً من صفحة «المشاريع» أولاً."}</p>
+            )}
+          </aside>
+          <Splitter value={sizes.explorer} side="start" limits={LIMITS.explorer} label="تغيير عرض الملفات" onChange={(explorer) => set({ explorer })} />
+        </>
+      ) : (
+        <CollapsedRail label="الملفات" onOpen={() => set({ explorerOpen: true })} />
+      )}
 
       <section className="ed-center" aria-label="المحرر">
         <div className="ed-editor">
           {/* يبقى مركّباً حتى مع مساحة فارغة: تبويباته (وتعديلاته غير المحفوظة) تظل لمساحاتها */}
           <div className="ed-editor-pane" hidden={!root}>
-            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} project={project} titleOf={props.titleOf} onAgentEdit={(target, text) => props.onAgentEdit(project!, target, text)} />
+            <EditorPane workspace={wsRefOf(resolved)} sessions={props.sessions} openPath={selectedPath} openSeq={selected?.n ?? 0} onContext={setCtx} />
           </div>
           {!root && <EmptyWorkspace reason={resolved.kind === "empty" ? resolved.reason : "no-selection"} canStart={!!project} onStart={startNew} onPick={() => wsSelect.current?.focus()} />}
         </div>
@@ -255,7 +291,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
                 <IconClose size={14} />
               </button>
             </div>
-            <BottomPanel sessions={project ? projectSessions(project, props.sessions) : []} feeds={props.feeds} titleOf={props.titleOf} preferred={resolved.kind === "session" ? resolved.ws : undefined} />
+            <BottomPanel sessions={projSessions} feeds={props.feeds} titleOf={props.titleOf} preferred={resolved.kind === "session" ? resolved.ws : undefined} />
           </div>
         )}
         <div className="ed-status">
@@ -271,18 +307,32 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
         </div>
       </section>
 
-      <Splitter value={sizes.agents} side="end" limits={LIMITS.agents} label="تغيير عرض لوحة الوكلاء" onChange={(agents) => set({ agents })} />
-      <aside className="ed-agents" style={{ inlineSize: sizes.agents }} aria-label="الوكلاء">
-        <AgentsPanel
-          sessions={project ? projectSessions(project, props.sessions) : []}
-          feeds={props.feeds}
-          lost={props.lost}
-          titleOf={props.titleOf}
-          send={props.send}
-          onOpenChat={props.onOpenChat}
-          onSideBySide={(on) => on && sizes.agents < 520 && set({ agents: 520 })}
-        />
-      </aside>
+      {sizes.agentsOpen ? (
+        <>
+          <Splitter value={sizes.agents} side="end" limits={LIMITS.agents} label="تغيير عرض مهام الوكلاء" onChange={(agents) => set({ agents })} />
+          <aside className="ed-agents" style={{ inlineSize: sizes.agents }} aria-label="مهام الوكلاء">
+            <ColHead title="مهام الوكلاء" onCollapse={() => set({ agentsOpen: false })} />
+            <AgentChatPanel
+              project={project}
+              sessions={projSessions}
+              titleOf={props.titleOf}
+              ownerId={resolved.kind === "session" ? resolved.ws : undefined}
+              rootKey={rk}
+              ctx={ctx}
+              feeds={props.feeds}
+              loaded={props.loaded}
+              loadHistory={props.loadHistory}
+              sendPrompt={props.sendPrompt}
+              onOpenSession={props.onOpenSession}
+              onNew={() => project && props.onNewAgentSession(project)}
+              hint={props.newAgentSession}
+              renderChat={props.renderChat}
+            />
+          </aside>
+        </>
+      ) : (
+        <CollapsedRail label="مهام الوكلاء" onOpen={() => set({ agentsOpen: true })} />
+      )}
     </div>
     </div>
   );

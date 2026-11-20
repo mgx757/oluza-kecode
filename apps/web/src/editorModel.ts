@@ -16,10 +16,16 @@ export interface PanelSizes {
   /** ارتفاع اللوحة السفلية */
   bottom: number;
   bottomOpen: boolean;
+  /** المستكشف ولوحة الوكلاء: مفتوحة أو مطوية لشريط رفيع */
+  explorerOpen: boolean;
+  agentsOpen: boolean;
 }
 
+/** أقل عرض للمحرر نفسه: اللوحتان الجانبيتان تنكمشان قبله */
+export const MIN_EDITOR_WIDTH = 420;
+
 export const LAYOUT_KEY = "kecode.editor.layout";
-export const DEFAULT_SIZES: PanelSizes = { explorer: 260, agents: 300, bottom: 220, bottomOpen: false };
+export const DEFAULT_SIZES: PanelSizes = { explorer: 240, agents: 360, bottom: 220, bottomOpen: false, explorerOpen: true, agentsOpen: true };
 export const LIMITS = { explorer: { min: 160, max: 600 }, agents: { min: 200, max: 640 }, bottom: { min: 100, max: 700 } } as const;
 
 const clamp = (n: number, r: { min: number; max: number }) => Math.round(Math.min(r.max, Math.max(r.min, n)));
@@ -34,7 +40,7 @@ export function loadSizes(raw: string | null): PanelSizes {
     /* تالف: الافتراضي */
   }
   const num = (k: "explorer" | "agents" | "bottom") => (typeof v[k] === "number" && Number.isFinite(v[k]) ? clamp(v[k] as number, LIMITS[k]) : DEFAULT_SIZES[k]);
-  return { explorer: num("explorer"), agents: num("agents"), bottom: num("bottom"), bottomOpen: v.bottomOpen === true };
+  return { explorer: num("explorer"), agents: num("agents"), bottom: num("bottom"), bottomOpen: v.bottomOpen === true, explorerOpen: v.explorerOpen !== false, agentsOpen: v.agentsOpen !== false };
 }
 
 /**

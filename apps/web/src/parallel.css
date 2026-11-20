@@ -52,18 +52,18 @@
 .pr-task-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── عرض الجلسة المركّز: محادثة شفافة، مربع كتابة لاصق جزء من العمود، بلا رأس ── */
-:root[data-glass="on"] .pr-focus-main .chat-ws .chat-scroll, .pr-focus-main .chat-ws .chat-scroll { background: transparent; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
-.pr-focus-main .chat-ws .chat-col { contain: none; content-visibility: visible; }
-:root[data-glass="on"] .pr-focus-main .chat-ws .composer { background: transparent; }
-.pr-focus-main .chat-ws .composer { flex: none; padding: 0 12px 12px; background: transparent; }
-.pr-focus-main .chat-ws .composer > * { max-width: 760px; }
-.pr-focus-main .chat-ws .composer-box { border-radius: 14px; }
-:root[data-glass="on"] .pr-focus-main .chat-ws .composer-box { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root[data-glass="on"] .pr-focus-main .chat-ws :is(.msg.user, .msg.notice, .edit-card, .box, .q-block, .choice) { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .chat-scroll, :is(.pr-focus-main, .ed-agents) .chat-ws .chat-scroll { background: transparent; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:is(.pr-focus-main, .ed-agents) .chat-ws .chat-col { contain: none; content-visibility: visible; }
+:root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .composer { background: transparent; }
+:is(.pr-focus-main, .ed-agents) .chat-ws .composer { flex: none; padding: 0 12px 12px; background: transparent; }
+:is(.pr-focus-main, .ed-agents) .chat-ws .composer > * { max-width: 760px; }
+:is(.pr-focus-main, .ed-agents) .chat-ws .composer-box { border-radius: 14px; }
+:root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .composer-box { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws :is(.msg.user, .msg.notice, .edit-card, .box, .q-block, .choice) { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* التمرير للقائمة فقط: المضيف ثابت في عرض التركيز وفي المحادثات، والقائمة وحدها تتمرّر، ومربع الكتابة ثابت بالأسفل */
-.vx-main:has(.pr-focus, .work > .chat) { overflow: hidden; }
-.pr-focus-main > .work, .page-fill > .work { overflow: hidden; flex-wrap: nowrap; }
+.vx-main:has(.pr-focus, .work > .chat, .ed-ws) { overflow: hidden; }
+.pr-focus-main > .work, .page-fill > .work, .ag-body > .work { overflow: hidden; flex-wrap: nowrap; }
 .work > .chat { flex: 1 1 0; height: auto; min-height: 0; }
 .chat > .chat-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .chat > .composer { flex: none; }

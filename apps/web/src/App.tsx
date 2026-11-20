@@ -303,11 +303,11 @@ export function App() {
   };
 
   /** الجلسة المفتوحة لصفحتي المحادثات ومساحة العمل (نفس العرض، وضع مختلف) */
-  const sessionView = (mode: "chat" | "workspace") =>
-    active && (
+  const sessionViewFor = (active: SessionInfo, mode: "chat" | "workspace", extra: { compact?: boolean; composerTop?: React.ReactNode; wrapPrompt?: (t: string) => string } = {}) => (
       <SessionView
         key={active.id}
         mode={mode}
+        {...extra}
         session={active}
         title={titleOf(active)}
         composerInsert={composerInsert?.sessionId === active.id ? composerInsert : null}
@@ -329,9 +329,10 @@ export function App() {
         onOpenSettings={() => navigate({ page: "settings" })}
         onNavigate={navigate}
         models={models}
-        isChat={isChatSession}
+        isChat={!!chatsKey && projectKey(projectDir(active)) === chatsKey}
       />
-    );
+  );
+  const sessionView = (mode: "chat" | "workspace") => active && sessionViewFor(active, mode);
 
   /** «عدّل بالوكيل» من المحرر: جلسة موجودة، أو جلسة جديدة نرسل لها الطلب أول ما تظهر في المشروع */
   /** «استخدم في جلسة» من المهارات: النص يُدرج في خانة الكتابة (ما يُرسل). جلسة جديدة: ينتظر ظهورها في مشروعها */
@@ -356,10 +357,11 @@ export function App() {
     pendingSkill.current = null;
     setComposerInsert({ sessionId: fresh.id, text: p.text });
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pendingAgent = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
-  const agentEdit = async (p: ProjectEntry, target: string, text: string) => {
-    if (target !== "new") return server.sendPrompt(target, text, []);
-    pendingAgent.current = { key: projectKey(p.dir), text, known: new Set(list.map((s) => s.id)) };
+  /** «+ جلسة جديدة» من لوحة «مهام الوكلاء»: نبدأها في المشروع، وأول ما تظهر تُختار في اللوحة (بدون مغادرة المحرر) */
+  const pendingAgent = useRef<{ key: string; known: Set<string> } | null>(null);
+  const [newAgentSession, setNewAgentSession] = useState<{ id: string; n: number } | null>(null);
+  const newAgentSessionIn = (p: ProjectEntry) => {
+    pendingAgent.current = { key: projectKey(p.dir), known: new Set(list.map((s) => s.id)) };
     startSession(p.dir);
   };
   useEffect(() => {
@@ -368,8 +370,7 @@ export function App() {
     const fresh = list.find((s) => !p.known.has(s.id) && projectKey(projectDir(s)) === p.key && !unusableReason(s));
     if (!fresh) return;
     pendingAgent.current = null;
-    server.sendPrompt(fresh.id, p.text, []).catch((err: Error) => setLocalError(err.message));
-    if (activeWorktree(fresh)) navigate({ page: "workspace", tab: "editor", project: p.key, ws: fresh.id });
+    setNewAgentSession((x) => ({ id: fresh.id, n: (x?.n ?? 0) + 1 }));
   }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // #/review/<sessionId>: المراجعة تُصفّى على هذي الجلسة
@@ -437,7 +438,7 @@ export function App() {
           <div className="page-fill">
             <WorkspaceTabs tab={route.tab ?? "sessions"} onTab={(tab) => navigate({ page: "workspace", tab })} />
             {route.tab === "editor" ? (
-              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
+              <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} feeds={feeds} lost={lost} send={send} loaded={loaded} loadHistory={loadHistory} sendPrompt={server.sendPrompt} onOpenSession={openSession} onNewAgentSession={newAgentSessionIn} newAgentSession={newAgentSession} renderChat={sessionViewFor} />
             ) : (
               <ParallelRoom
                 sessions={list}
@@ -799,6 +800,12 @@ export function SessionView(props: {
   isChat?: boolean;
   /** chat = المحادثات (مربع الكتابة)، workspace = مساحة العمل (المحادثة وبطاقات الموافقة بدون مربع كتابة). الافتراضي chat */
   mode?: "chat" | "workspace";
+  /** نسخة مضغوطة (لوحة «مهام الوكلاء» في المحرر): رسائل بسطرين وبطاقات أصغر ومربع كتابة بلا اختيار المحرّك */
+  compact?: boolean;
+  /** يظهر فوق مربع الكتابة (شرائح السياق والإجراءات السريعة) */
+  composerTop?: React.ReactNode;
+  /** يغلّف نص الرسالة قبل إرسالها (سياق الملف) */
+  wrapPrompt?: (text: string) => string;
   /** الانتقال لصفحة (مثلاً «التغييرات» في المراجعة وGit) */
   onNavigate?: (r: Route) => void;
 }) {
@@ -973,9 +980,21 @@ export function SessionView(props: {
       {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
 
       <div className="work">
-        <section aria-label="المحادثة" className={`chat ${mode === "workspace" ? "chat-ws" : ""}`}>
+        <section aria-label="المحادثة" className={`chat ${mode === "workspace" ? "chat-ws" : ""} ${props.compact ? "chat-compact" : ""}`}>
           <div className="chat-scroll" ref={scrollRef} onScroll={onScroll}>
-            <div className="chat-col">
+            <div
+              className="chat-col"
+              onClick={
+                props.compact
+                  ? (e) => {
+                      // المضغوط: الرسالة بسطرين، والنقر عليها يوسّعها أو يطويها
+                      const t = e.target as HTMLElement;
+                      const m = t.closest(".msg");
+                      if (m && !t.closest("a, button, input, textarea, pre, code, summary")) m.classList.toggle("expanded");
+                    }
+                  : undefined
+              }
+            >
               {feed.length === 0 && (
                 <div className="session-empty">
                   <span className="session-empty-logo">
@@ -1022,14 +1041,16 @@ export function SessionView(props: {
                 )}
               </div>
             )}
+            {props.composerTop}
             <Composer
+              compact={props.compact}
               busy={busy}
               disabled={props.lost || !!unusable || !!workspaceOp}
               disabledHint={unusable ?? workspaceOp ?? undefined}
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
               engine={session.engine}
-              onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
+              onSend={(text, attachments) => props.sendPrompt(session.id, props.wrapPrompt ? props.wrapPrompt(text) : text, attachments)}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               onPickEngine={props.onPickEngine}

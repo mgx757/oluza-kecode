@@ -7,7 +7,7 @@ describe("أحجام اللوحات", () => {
   it("المحفوظ التالف أو خارج الحدود يرجع للافتراضي أو يتقيّد", () => {
     expect(loadSizes(null)).toEqual(DEFAULT_SIZES);
     expect(loadSizes("{not json")).toEqual(DEFAULT_SIZES);
-    expect(loadSizes(JSON.stringify({ explorer: 5, agents: 99999, bottom: "x", bottomOpen: true }))).toEqual({ explorer: LIMITS.explorer.min, agents: LIMITS.agents.max, bottom: DEFAULT_SIZES.bottom, bottomOpen: true });
+    expect(loadSizes(JSON.stringify({ explorer: 5, agents: 99999, bottom: "x", bottomOpen: true }))).toEqual({ explorer: LIMITS.explorer.min, agents: LIMITS.agents.max, bottom: DEFAULT_SIZES.bottom, bottomOpen: true, explorerOpen: true, agentsOpen: true });
   });
 
   it("السحب في RTL: لوحة البداية (يمين) تكبر لما يروح الفاصل يسار، ولوحة النهاية بالعكس", () => {

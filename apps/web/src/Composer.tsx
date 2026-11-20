@@ -99,6 +99,8 @@ export function Composer(props: {
   /** نص يُدرج في الخانة (من صفحة المهارات): ما يُرسل، ويُستهلك مرة وحدة */
   insert?: { text: string } | null;
   onInserted?: () => void;
+  /** نسخة مضغوطة (لوحة المحرر): بدون زر المجلد وقوائم المحرّك والنموذج */
+  compact?: boolean;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
@@ -361,6 +363,8 @@ export function Composer(props: {
           }}
         />
 
+        {!props.compact && (
+          <>
         <button type="button" className="tool-btn" onClick={props.onPickFolder} title={`مجلد المشروع: ${props.cwd}`}>
           <IconFolder />
           <bdi dir="ltr" className="folder-name mono">{folderName(props.cwd)}</bdi>
@@ -433,6 +437,9 @@ export function Composer(props: {
             </button>
             {modelOpen && <ModelMenu models={props.models} current={current} onPick={pickModel} />}
           </div>
+        )}
+
+          </>
         )}
 
         {/* الأوامر: / */}
