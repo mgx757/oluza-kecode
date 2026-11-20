@@ -22,6 +22,7 @@ import "./shell.css";
 import "./overview.css";
 import "./skills.css";
 import "./shell/shell-vx.css";
+import "./parallel.css";
 import "./glass.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui

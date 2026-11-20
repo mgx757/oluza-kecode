@@ -26,6 +26,8 @@ import { OverviewPage } from "./Overview";
 import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
 import { AgentsPage, SessionCards, WorkspaceTabs } from "./Pages";
+import { ParallelRoom } from "./Parallel";
+import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { breadcrumbs, hashFor, type Route } from "./nav";
@@ -65,8 +67,6 @@ export function App() {
   const [moving, setMoving] = useState<ProjectEntry | null>(null);
   /** نافذة «استيراد من GitHub» ومجلد النسخ المختار فيها */
   const [ghOpen, setGhOpen] = useState(false);
-  /** مفتاح مشروع تُصفّى به بطاقات مساحة العمل (من صفحة المشاريع) */
-  const [wsProject, setWsProject] = useState<string | null>(null);
   /** مشروع تفتحه صفحة المهام أولاً (من صفحة المشاريع) */
   const [tasksDir, setTasksDir] = useState<string | null>(null);
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
@@ -134,7 +134,7 @@ export function App() {
     titleOf,
     onOpenSession: (id) => {
       setActiveId(id);
-      navigate({ page: "workspace", tab: "parallel" });
+      navigate({ page: "workspace", tab: "parallel", parallel: { view: "focus", s: id } });
     },
   });
 
@@ -238,9 +238,12 @@ export function App() {
   const waiting = list.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
   const isChatSession = !!active && activeKey === chatsKey;
   const crumbs = breadcrumbs(route, { project: active ? (isChatSession ? "دردشات منفصلة" : folderName(projectDir(active))) : undefined, session: active ? titleOf(active) : undefined });
-  const openSession = (id: string) => {
+  /** الجلسات المتوازية بعرض/مرشّحات معيّنة (تنحفظ في الرابط) */
+  const openParallel = (parallel: ParallelQuery) => navigate({ page: "workspace", tab: "parallel", parallel });
+  /** فتح جلسة = عرض «تركيز» عليها، مع إبقاء مرشّحات الرابط الحالية */
+  const openSession = (id: string, extra: ParallelQuery = {}) => {
     setActiveId(id);
-    navigate({ page: "workspace", tab: "parallel" });
+    openParallel({ ...(route.page === "workspace" ? route.parallel : undefined), ...extra, view: "focus", s: id });
   };
   const notifItems = buildNotifications({
     sessions: list,
@@ -263,8 +266,7 @@ export function App() {
   const openProjectWorkspace = (p: ProjectEntry) => {
     const key = projectKey(p.dir);
     const mine = list.filter((s) => projectKey(projectDir(s)) === key);
-    setWsProject(key);
-    if (mine.length) openSession(mine[0].id);
+    if (mine.length) openSession(mine[0].id, { project: key });
     else startSession(p.dir);
   };
   /** انتهى تنزيل نسخة مُدارة طلبها «تشغيل وكيل» أو «مساحة العمل»: نكمل الإجراء على المجلد الجديد */
@@ -284,10 +286,9 @@ export function App() {
   const openProjectPending = (p: ProjectEntry) => {
     const key = projectKey(p.dir);
     const mine = list.filter((s) => projectKey(projectDir(s)) === key);
-    setWsProject(key);
     const target = mine.find((s) => pendingOf(s, feeds[s.id]) > 0) ?? mine[0];
-    if (target) openSession(target.id);
-    else navigate({ page: "workspace", tab: "parallel" });
+    if (target) openSession(target.id, { project: key });
+    else openParallel({ project: key });
   };
   const pickSearch = (item: SearchItem) => {
     setQuickOpen(false);
@@ -434,30 +435,10 @@ export function App() {
             {route.tab === "editor" ? (
               <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} onAgentEdit={agentEdit} feeds={feeds} lost={lost} send={send} onOpenChat={(id) => { setActiveId(id); navigate({ page: "chats" }); }} />
             ) : (
-              <div className="page-fill" role="tabpanel" id="ws-panel-parallel" aria-labelledby="ws-tab-parallel">
-                {wsProject && (
-                  <div className="pj-filter" role="status">
-                    <span>مصفّاة على المشروع: <bdi dir="ltr">{folderName(server.projects.find((p) => projectKey(p.dir) === wsProject)?.dir ?? wsProject)}</bdi></span>
-                    <button type="button" className="btn small" onClick={() => setWsProject(null)}>
-                      عرض كل الجلسات
-                    </button>
-                  </div>
-                )}
-                {list.length > 0 && <SessionCards sessions={wsProject ? list.filter((s) => projectKey(projectDir(s)) === wsProject) : list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={setActiveId} />}
-                {active ? (
-                  sessionView("workspace")
-                ) : (
-                  <div className="editor-ph">
-                    <div className="empty" role="status">
-                      <h2>{list.length ? "اختر جلسة" : "ما فيه جلسات بعد"}</h2>
-                      <p>{list.length ? "اختر جلسة من البطاقات فوق لتتابع عملها وتوافق على طلباتها." : "ابدأ جلسة من «المشاريع» وتظهر هنا مع طلبات الموافقة والتنبيهات."}</p>
-                      <button type="button" className="btn primary small" onClick={() => navigate({ page: "projects" })}>
-                        فتح المشاريع
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <ParallelRoom sessions={list} feeds={feeds} lost={lost} projects={server.projects} q={route.parallel ?? {}} onQuery={openParallel} onNew={() => setPicker("new")}>
+                {list.length > 0 && <SessionCards sessions={route.parallel?.project ? list.filter((s) => projectKey(projectDir(s)) === route.parallel!.project) : list} feeds={feeds} lost={lost} activeId={activeId} titleOf={titleOf} onSelect={(id) => openSession(id)} />}
+                {active && sessionView("workspace")}
+              </ParallelRoom>
             )}
           </div>
         );

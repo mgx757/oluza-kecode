@@ -314,3 +314,7 @@
 @media (prefers-reduced-transparency: reduce) {
   :root[data-glass="on"] *, :root[data-glass="on"] *::after { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 }
+
+/* ── الجلسات المتوازية: أدوات الرأس عناصر تفاعلية، والمنبثقة طبقة A ── */
+:root[data-glass="on"] .pr-seg { background: var(--glass-ctl-bg); border-color: var(--glass-ctl-border); }
+:root[data-glass="on"] .pr-seg-btn:hover { background: var(--glass-ctl-hover); }

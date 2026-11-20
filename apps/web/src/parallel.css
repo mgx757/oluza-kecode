@@ -1,0 +1,14 @@
+/* «الجلسات المتوازية» كغرفة تحكّم: رأس، شبكة بطاقات، تركيز، جنباً إلى جنب */
+.pr-room { display: flex; flex-direction: column; min-height: 0; }
+
+/* ── الرأس ── */
+.pr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-6); }
+.pr-chips, .pr-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.pr-filter { position: relative; }
+.pr-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; display: grid; gap: var(--space-3); width: 260px; padding: var(--space-4); background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg, 0 12px 32px rgb(0 0 0 / 24%)); }
+.pr-pop .field { display: grid; gap: 4px; margin: 0; }
+.pr-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-1); }
+.pr-seg-btn { display: inline-grid; place-items: center; width: 30px; height: 26px; border: 0; border-radius: calc(var(--radius-md) - 2px); background: none; color: var(--text-2); cursor: pointer; }
+.pr-seg-btn:hover { background: var(--bg-2); color: var(--text-1); }
+.pr-seg-btn[aria-checked="true"] { background: var(--accent-muted); color: var(--accent); }
+.pr-seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -1,4 +1,5 @@
 import { ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
+import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallelQuery";
 
 /** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/parallel */
 
@@ -61,6 +62,8 @@ export interface Route {
   projectsTab?: ProjectsTab;
   /** تبويب مساحة العمل (للصفحات الباقية يبقى undefined) */
   tab?: WorkspaceTab;
+  /** الجلسات المتوازية: العرض والمرشّحات والجلسات المختارة (#/workspace/parallel?view=…) */
+  parallel?: ParallelQuery;
   /** المحرر: مفتاح المشروع المختار */
   project?: string;
   /** المحرر: «local» أو معرّف جلسة */
@@ -161,7 +164,9 @@ export function parseHash(hash: string): Route {
       const file = dec(parts.slice(3).join("/"));
       return project && ws ? { page, tab: "editor", project, ws, ...(file ? { file } : {}) } : { page, tab: "parallel" };
     }
-    return { page, tab: second === "editor" ? "editor" : "parallel" };
+    if (second === "editor") return { page, tab: "editor" };
+    const parallel = queryToParallel(query);
+    return Object.keys(parallel).length ? { page, tab: "parallel", parallel } : { page, tab: "parallel" };
   }
   if (page === "projects" && parts[1] === "remote") {
     const slug = `${dec(parts[2]) ?? ""}/${dec(parts[3]) ?? ""}`;
@@ -190,7 +195,8 @@ export function parseHash(hash: string): Route {
 export function hashFor(route: Route): string {
   if (route.page === "workspace") {
     if (route.tab === "editor" && route.project && route.ws) return `#/workspace/${encodeURIComponent(route.project)}/${encodeURIComponent(route.ws)}${route.file ? `/${encodeURIComponent(route.file)}` : ""}`;
-    return `#/workspace/${route.tab ?? "parallel"}`;
+    const q = route.tab !== "editor" && route.parallel ? parallelToQuery(route.parallel) : "";
+    return `#/workspace/${route.tab ?? "parallel"}${q ? `?${q}` : ""}`;
   }
   if (route.page === "projects" && route.remote && REMOTE_SLUG.test(route.remote)) {
     const [o, r] = route.remote.split("/");
