@@ -65,3 +65,32 @@
 .agp-defaults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .agp-defaults .field { display: grid; gap: 6px; margin: 0; align-content: start; }
 @media (max-width: 799px) { .agp-defaults { grid-template-columns: minmax(0, 1fr); } .agp-kv > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+
+/* ── الاستخدام: أعمدة رفيعة بلون واحد، طرف مدوّر 4px على الأساس، فاصل 2px، وتلميح لكل عمود ── */
+.agp-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.agp-card-head h2 { margin: 0; font-size: 15px; font-weight: 650; }
+.agp-totals { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+.agp-totals > div { display: flex; flex-direction: column; gap: 2px; }
+.agp-totals dt { color: var(--text-3); font-size: 12px; }
+.agp-totals dd { margin: 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; text-align: start; }
+.agp-chart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.agp-chart-cap { color: var(--text-3); font-size: 12px; }
+.agp-bars { display: flex; align-items: flex-end; gap: 2px; height: 120px; padding-block-end: 1px; border-block-end: 1px solid var(--border); direction: ltr; }
+.agp-bar-slot { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; }
+.agp-bar { display: block; width: min(100%, 18px); min-height: 1px; border-radius: 4px 4px 0 0; background: var(--accent); }
+.agp-bars.dense .agp-bar { width: 100%; }
+.agp-bar-slot:hover .agp-bar { background: color-mix(in srgb, var(--accent) 75%, var(--text-1)); }
+.agp-bar-slot:hover::after { content: attr(data-tip); position: absolute; inset-block-end: calc(100% + 4px); left: 50%; transform: translateX(-50%); z-index: 2; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--raised); color: var(--text-1); font-size: 11.5px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; direction: rtl; }
+.agp-axis { display: flex; justify-content: space-between; color: var(--text-3); font-size: 11px; direction: ltr; }
+.agp-projects h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.agp-projects ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.agp-projects li { display: grid; grid-template-columns: minmax(0, 160px) minmax(0, 1fr) 44px; align-items: center; gap: var(--space-2); font-size: 12.5px; }
+.agp-proj-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agp-share { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--text-1) 9%, transparent); overflow: hidden; }
+.agp-share > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+.agp-share-num { color: var(--text-2); text-align: end; font-variant-numeric: tabular-nums; }
+.agp-table > summary { cursor: pointer; color: var(--text-2); font-size: 12.5px; }
+.agp-table table { width: 100%; margin-block-start: var(--space-2); border-collapse: collapse; font-size: 12px; }
+.agp-table :is(th, td) { padding: 4px 8px; border-block-end: 1px solid var(--border); text-align: start; font-weight: 400; }
+.agp-table thead th { color: var(--text-3); font-weight: 600; }
+@media (max-width: 799px) { .agp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

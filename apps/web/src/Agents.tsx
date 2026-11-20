@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type ModelChoice } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type EngineUsageDay, type ModelChoice } from "@kecode/shared";
 import { agentDefaults, setAgentDefaults, type AgentDefaults } from "./agentDefaults";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
-import { usd } from "./cost";
+import { COST_SUBSCRIPTION, usd } from "./cost";
 import { CopyButton, STATE_LABEL } from "./EngineUi";
 import { EngineLogo } from "./engineLogos";
 import { IconCopy, IconFolder, IconRetry } from "./icons";
@@ -310,6 +310,127 @@ function DefaultsCard(props: { engine: Engine; models: ModelChoice[] }) {
   );
 }
 
+const tokensFmt = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(Math.round(n)));
+const dayLabel = (ms: number) => new Date(ms).toLocaleDateString("ar", { weekday: "short", day: "numeric", month: "numeric" });
+
+/** ج. الاستخدام: 7/30 يوم، أعمدة يومية (تكلفة Claude أو توكنز Codex)، والمجاميع، وأعلى 3 مشاريع؛ وجدول بديل */
+function UsageCard(props: { engine: Engine; usage: EngineUsageState | null; connected: boolean; send: (c: ClientCommand) => boolean }) {
+  const days = props.usage?.days === 30 ? 30 : 7;
+  const setDays = (d: 7 | 30) => props.connected && props.send({ type: "engine-usage-get", days: d });
+  const u = props.usage?.engines[props.engine];
+  const cost = !!ENGINES.find((x) => x.id === props.engine)?.reportsCost;
+  const value = (d: EngineUsageDay) => (cost ? (d.costUsd ?? 0) : d.input + d.output);
+  const fmt = (v: number) => (cost ? usd(v) : tokensFmt(v));
+  const max = Math.max(0, ...(u?.days ?? []).map(value));
+  const label = cost ? "التكلفة اليومية" : "التوكنز اليومية";
+  return (
+    <section className="agp-card" aria-labelledby="agp-use-h">
+      <div className="agp-card-head">
+        <h2 id="agp-use-h">الاستخدام</h2>
+        <div className="seg" role="radiogroup" aria-label="الفترة">
+          {([7, 30] as const).map((d) => (
+            <button key={d} type="button" role="radio" aria-checked={days === d} className={`seg-btn ${days === d ? "on" : ""}`} disabled={!props.connected} onClick={() => setDays(d)}>
+              {d} يوم
+            </button>
+          ))}
+        </div>
+      </div>
+      {!props.usage ? (
+        <p className="muted">{props.connected ? "جارٍ التحميل…" : "—"}</p>
+      ) : (
+        <>
+          <dl className="agp-totals">
+            <div>
+              <dt>التكلفة</dt>
+              <dd dir="ltr">{cost ? usd(u?.totals.costUsd ?? 0) : COST_SUBSCRIPTION}</dd>
+            </div>
+            <div>
+              <dt>توكنز داخل</dt>
+              <dd dir="ltr">{u ? tokensFmt(u.totals.input) : "—"}</dd>
+            </div>
+            <div>
+              <dt>توكنز خارج</dt>
+              <dd dir="ltr">{u ? tokensFmt(u.totals.output) : "—"}</dd>
+            </div>
+            <div>
+              <dt>الجلسات</dt>
+              <dd dir="ltr">{u ? u.totals.sessions : "—"}</dd>
+            </div>
+          </dl>
+          {u && max > 0 ? (
+            <figure className="agp-chart">
+              <figcaption className="agp-chart-cap">
+                {label} · آخر {days} يوم · الأعلى <bdi dir="ltr">{fmt(max)}</bdi>
+              </figcaption>
+              <div className={`agp-bars ${days === 30 ? "dense" : ""}`} role="img" aria-label={`${label} لآخر ${days} يوم؛ الأعلى ${fmt(max)}، والجدول تحت`}>
+                {u.days.map((d) => {
+                  const v = value(d);
+                  return (
+                    <div key={d.day} className="agp-bar-slot" data-tip={`${dayLabel(d.day)}: ${fmt(v)}`}>
+                      <span className="agp-bar" style={{ blockSize: `${max ? (v / max) * 100 : 0}%` }} />
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="agp-axis" aria-hidden="true">
+                <span>{dayLabel(u.days[0]!.day)}</span>
+                <span>اليوم</span>
+              </div>
+            </figure>
+          ) : (
+            <p className="muted small-text">ما فيه استخدام لـ {engineLabel(props.engine)} في آخر {days} يوم.</p>
+          )}
+          {u && u.projects.length > 0 && (
+            <div className="agp-projects">
+              <h3>أعلى المشاريع</h3>
+              <ul role="list">
+                {u.projects.map((p) => (
+                  <li key={p.name}>
+                    <bdi dir="ltr" className="agp-proj-name">
+                      {p.name}
+                    </bdi>
+                    <span className="agp-share" aria-hidden="true">
+                      <span style={{ inlineSize: `${Math.round(p.share * 100)}%` }} />
+                    </span>
+                    <span className="agp-share-num" dir="ltr">
+                      {Math.round(p.share * 100)}%
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {u && (
+            <details className="agp-table">
+              <summary>عرض كجدول</summary>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">اليوم</th>
+                    <th scope="col">التكلفة</th>
+                    <th scope="col">داخل</th>
+                    <th scope="col">خارج</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {u.days.map((d) => (
+                    <tr key={d.day}>
+                      <th scope="row">{dayLabel(d.day)}</th>
+                      <td dir="ltr">{cost ? usd(d.costUsd ?? 0) : "—"}</td>
+                      <td dir="ltr">{tokensFmt(d.input)}</td>
+                      <td dir="ltr">{tokensFmt(d.output)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export interface AgentsPageProps {
   engines: EnginesInfo | null;
   checking: boolean;
@@ -362,6 +483,7 @@ export function AgentsPage(props: AgentsPageProps) {
               <div className="agp-sections">
                 <ConnectionCard engine={sel} st={st} claudeAuth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={connected} checking={props.checking} onRecheck={props.onRecheck} send={send} />
                 <DefaultsCard engine={sel} models={props.models} />
+                <UsageCard engine={sel} usage={props.usage} connected={connected} send={send} />
               </div>
             </>
           )}
