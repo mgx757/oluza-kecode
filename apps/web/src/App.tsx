@@ -547,7 +547,7 @@ export function App() {
       case "welcome":
         return null;
       case "agents":
-        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} claudeAuth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} models={server.models} />;
+        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} claudeAuth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} models={server.models} sessions={list} lost={lost} titleOf={titleOf} onOpenSession={(id) => openSession(id)} />;
       case "settings":
         return (
           <SettingsPage

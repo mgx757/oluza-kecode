@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type EngineUsageDay, type ModelChoice } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type EngineUsageDay, type ModelChoice, PROTECTED_SAFE_COMMANDS, type SessionInfo } from "@kecode/shared";
+import { hashFor } from "./nav";
+import { folderName, projectDir } from "./sidebarModel";
 import { agentDefaults, setAgentDefaults, type AgentDefaults } from "./agentDefaults";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import { COST_SUBSCRIPTION, usd } from "./cost";
@@ -7,7 +9,7 @@ import { CopyButton, STATE_LABEL } from "./EngineUi";
 import { EngineLogo } from "./engineLogos";
 import { IconCopy, IconFolder, IconRetry } from "./icons";
 import { ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
-import { lsGet, lsSet } from "./sessionUi";
+import { isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { ToolBtn } from "./TasksList";
 import type { EngineUsageState, EnginesInfo } from "./useServer";
 import "./agents.css";
@@ -431,6 +433,102 @@ function UsageCard(props: { engine: Engine; usage: EngineUsageState | null; conn
   );
 }
 
+/** د. الجلسات النشطة لهذا المحرّك: الشغّالة والمنتظرة، بحالتها ومشروعها و«فتح» */
+function ActiveSessions(props: { engine: Engine; sessions: SessionInfo[]; lost: Record<string, true>; titleOf: (s: SessionInfo) => string; onOpen: (id: string) => void }) {
+  const list = props.sessions.filter((s) => s.engine === props.engine && isBusy(s.status) && !props.lost[s.id]).sort((a, b) => b.lastActivity - a.lastActivity);
+  return (
+    <section className="agp-card" aria-labelledby="agp-active-h">
+      <div className="agp-card-head">
+        <h2 id="agp-active-h">الجلسات النشطة</h2>
+        <span className="tk-count">{list.length}</span>
+      </div>
+      {list.length ? (
+        <ul className="agp-sessions" role="list">
+          {list.map((s) => {
+            const st = sessionStatus(s, false);
+            return (
+              <li key={s.id}>
+                <span className={`agp-sdot ${st.kind}`} aria-hidden="true" />
+                <span className="agp-stitle" dir="auto">
+                  {props.titleOf(s)}
+                </span>
+                <span className="agp-sstate">{st.label}</span>
+                <bdi dir="ltr" className="ch-chip mono">
+                  {folderName(projectDir(s))}
+                </bdi>
+                <button type="button" className="btn small" onClick={() => props.onOpen(s.id)}>
+                  فتح
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="muted small-text">ما فيه جلسات {engineLabel(props.engine)} تعمل أو تنتظرك الحين.</p>
+      )}
+    </section>
+  );
+}
+
+/** هـ. سياسة «محمي» كما هي في protectedVerdict (للقراءة) */
+function ProtectedPolicy() {
+  const yes = [
+    "قراءة الملفات والبحث داخل نسخة الجلسة (أوامر القراءة فقط)",
+    "تعديل الملفات داخل نسخة الجلسة (worktree)، ما عدا مجلد .git",
+    <>
+      أوامر git والمجلدات المعروفة:{" "}
+      {PROTECTED_SAFE_COMMANDS.map((c, i) => (
+        <span key={c}>
+          {i > 0 && "، "}
+          <code dir="ltr" className="mono">
+            {c}
+          </code>
+        </span>
+      ))}
+    </>,
+  ];
+  const no = [
+    "تثبيت الحزم أو التنزيل من الشبكة (npm i، pip install، npx، curl…)",
+    "أي طلب خطر (أحمر): حذف ملفات، أوامر مدمّرة، أو تعديل داخل .git",
+    "أي شي خارج مجلد المشروع (أصفر)",
+    "الأوامر اللي ما يعرف المصنّف يحكم عليها (تنفيذ داخل أمر، تحويل للملفات، أسئلة الوكيل)",
+    "أوامر الاختبار والبناء وnpm run وgit commit: تشغّل سكربتات أو hooks ممكن الوكيل عدّلها",
+  ];
+  return (
+    <section className="agp-card" aria-labelledby="agp-policy-h">
+      <h2 id="agp-policy-h">وش يوافق عليه «محمي» تلقائياً؟</h2>
+      <p className="muted small-text">في الوضع «محمي» Kecode يوافق بنفسه على الآمن داخل نسخة الجلسة بس؛ الباقي ينتظرك دائماً. للقراءة فقط.</p>
+      <div className="agp-policy">
+        <ul role="list" aria-label="يوافق تلقائياً">
+          {yes.map((t, i) => (
+            <li key={i} className="ok">
+              <span className="agp-mark" aria-hidden="true">
+                ✓
+              </span>
+              <span className="sr-only">يوافق: </span>
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+        <ul role="list" aria-label="ينتظرك دائماً">
+          {no.map((t) => (
+            <li key={t} className="no">
+              <span className="agp-mark" aria-hidden="true">
+                ✗
+              </span>
+              <span className="sr-only">ينتظرك: </span>
+              <span>{t}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <a className="link-btn agp-log" href={hashFor({ page: "activity", filter: { type: "auto-approved" } })}>
+        سجل الموافقات التلقائية
+      </a>
+    </section>
+  );
+}
+
 export interface AgentsPageProps {
   engines: EnginesInfo | null;
   checking: boolean;
@@ -442,6 +540,10 @@ export interface AgentsPageProps {
   keyTest: KeyTestState;
   onClearKeyTest: () => void;
   models: ModelChoice[];
+  sessions: SessionInfo[];
+  lost: Record<string, true>;
+  titleOf: (s: SessionInfo) => string;
+  onOpenSession: (id: string) => void;
 }
 
 /** الوكلاء: شريط (240px) · تفاصيل الوكيل المختار (حد 920px، أقسام تتمرّر) */
@@ -484,6 +586,8 @@ export function AgentsPage(props: AgentsPageProps) {
                 <ConnectionCard engine={sel} st={st} claudeAuth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={connected} checking={props.checking} onRecheck={props.onRecheck} send={send} />
                 <DefaultsCard engine={sel} models={props.models} />
                 <UsageCard engine={sel} usage={props.usage} connected={connected} send={send} />
+                <ActiveSessions engine={sel} sessions={props.sessions} lost={props.lost} titleOf={props.titleOf} onOpen={props.onOpenSession} />
+                <ProtectedPolicy />
               </div>
             </>
           )}

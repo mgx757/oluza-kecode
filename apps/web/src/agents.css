@@ -94,3 +94,24 @@
 .agp-table :is(th, td) { padding: 4px 8px; border-block-end: 1px solid var(--border); text-align: start; font-weight: 400; }
 .agp-table thead th { color: var(--text-3); font-weight: 600; }
 @media (max-width: 799px) { .agp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ── الجلسات النشطة وسياسة «محمي» ── */
+.agp-sessions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.agp-sessions li { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-2); border-radius: var(--radius-md); }
+.agp-sessions li:hover { background: color-mix(in srgb, var(--text-1) 5%, transparent); }
+.agp-sdot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--neutral); }
+.agp-sdot.run { background: var(--accent); animation: pr-pulse 1.6s ease-in-out infinite; }
+.agp-sdot.wait { background: var(--warning); }
+.agp-sdot.err { background: var(--danger); }
+.agp-stitle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-13); }
+.agp-sstate { flex: none; color: var(--text-3); font-size: 12px; }
+.agp-policy { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.agp-policy ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.agp-policy li { display: flex; gap: var(--space-2); font-size: var(--fs-13); line-height: 1.6; }
+.agp-mark { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; font-weight: 700; color: #fff; margin-block-start: 2px; }
+.agp-policy li.ok .agp-mark { background: var(--success); }
+.agp-policy li.no .agp-mark { background: var(--danger); }
+.agp-policy code { font-size: 12px; padding: 0 4px; border-radius: 4px; background: color-mix(in srgb, var(--text-1) 7%, transparent); }
+.agp-log { align-self: flex-start; }
+@media (max-width: 799px) { .agp-policy { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .agp-sdot.run { animation: none; } }
