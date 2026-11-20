@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Attachment, ProjectEntry, SessionInfo } from "@kecode/shared";
-import { IconClose, IconExternal } from "./icons";
+import { IconClose } from "./icons";
+import { SessionPicker } from "./SessionPicker";
 import { unusableReason } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { buildAgentPrompt, type LineRange } from "./workspaceModel";
@@ -11,15 +12,11 @@ export interface AgentContext {
   selection: LineRange | null;
 }
 
-const NEW = "__new";
-
 const QUICK: { id: string; label: string; prompt: string }[] = [
   { id: "explain", label: "اشرح الملف", prompt: "اشرح هذا الملف (أو الأسطر المحددة) بإيجاز: وش يسوي وكيف تترابط أجزاؤه." },
   { id: "fix", label: "أصلح الأخطاء", prompt: "افحص هذا الملف (أو الأسطر المحددة) وأصلح الأخطاء والمشاكل اللي تلقاها، واشرح ما غيّرته." },
   { id: "test", label: "اكتب اختبار", prompt: "اكتب اختباراً لهذا الملف (أو الأسطر المحددة) بنفس أسلوب الاختبارات الموجودة في المشروع." },
 ];
-
-const dotTone = (s: SessionInfo) => (s.status === "running" ? "accent" : s.status === "awaiting-approval" || s.status === "awaiting-answer" ? "warning" : s.status === "error" ? "danger" : "neutral");
 
 const rangeLabel = (r: LineRange) => (r.from === r.to ? `السطر ${r.from}` : `الأسطر ${r.from}–${r.to}`);
 
@@ -111,26 +108,7 @@ export function AgentChatPanel(props: {
   return (
     <div className="ag-chat">
       <div className="ag-head">
-        {sel && <span className={`ag-dot tone-${dotTone(sel)} ${sel.status === "running" ? "run" : ""}`} role="img" aria-label={sel.status === "running" ? "يعمل" : "الحالة"} />}
-        <select
-          className="input ag-pick"
-          aria-label="الجلسة"
-          value={sel?.id ?? ""}
-          onChange={(e) => (e.target.value === NEW ? props.onNew() : setPicked(e.target.value))}
-        >
-          {!sel && <option value="">{props.sessions.length ? "اختر جلسة…" : "ما فيه جلسات"}</option>}
-          {props.sessions.map((s) => (
-            <option key={s.id} value={s.id} disabled={!!unusableReason(s)}>
-              {props.titleOf(s)}
-            </option>
-          ))}
-          <option value={NEW}>+ جلسة جديدة</option>
-        </select>
-        {sel && (
-          <button type="button" className="icon-btn small" aria-label="فتح في الجلسات" title="فتح في الجلسات" onClick={() => props.onOpenSession(sel.id)}>
-            <IconExternal size={14} />
-          </button>
-        )}
+        <SessionPicker sessions={props.sessions} feeds={props.feeds} titleOf={props.titleOf} selectedId={sel?.id} onPick={setPicked} onNew={props.onNew} onOpenSession={props.onOpenSession} />
       </div>
       {sel ? (
         <div className="ag-body">{props.renderChat(sel, "workspace", { compact: true, composerTop: top, wrapPrompt: wrap })}</div>
