@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { activityDetails, activitySummary, activityTone, isAutoDecision, isHumanDecision, type ActivityFilter, type ClientCommand } from "@kecode/shared";
-import { archiveLabel, bytesLabel, dateToMs, exportFileName, groupByDay, hasFilter, msToDate, startActivity, startMore, withRange } from "./activityModel";
+import { ACTIVITY_CATEGORIES, activityDetails, activitySummary, activityTone, isAutoDecision, isHumanDecision, type ActivityFilter, type ClientCommand } from "@kecode/shared";
+import { archiveLabel, bytesLabel, exportFileName, groupByDay, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
 import { ActivityRail } from "./ActivityRail";
+import { ActivityHeader, ActivitySummary } from "./ActivityHeader";
+import { Modal } from "./Modal";
 import "./activity.css";
 import { NavIcon } from "./icons";
 import { filterToQuery, type ActivityRange, type Route } from "./nav";
-import { PageHead } from "./PageParts";
 import type { useServer } from "./useServer";
 
 type Server = ReturnType<typeof useServer>;
@@ -38,6 +39,7 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const [keep, setKeep] = useState(String(st.keepDays));
   const [exportNote, setExportNote] = useState("");
   const [archive, setArchive] = useState<string | null>(null);
+  const [retention, setRetention] = useState(false);
   const exportReq = useRef("");
   const setFilter = (patch: Partial<ActivityFilter>) => {
     const next = { ...filter, ...patch } as ActivityFilter;
@@ -88,6 +90,14 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     setExportNote("جارٍ التصدير…");
     send({ type: "activity-export", reqId: exportReq.current, format, filter: effective, ...(archive ? { archive } : {}) });
   };
+  // TODO(step 6): تقرير التدقيق
+  const doAudit = () => setExportNote("تقرير التدقيق قريباً.");
+  const headerTitle = (() => {
+    const g = filter.groups ?? [];
+    if (!g.length) return "النشاط";
+    const names = g.map((id) => ACTIVITY_CATEGORIES.find((c) => c.id === id)).filter(Boolean).map((c) => (c!.parent ? `الموافقات ${c!.label}` : c!.label));
+    return names.length > 2 ? `${names.slice(0, 2).join("، ")} +${names.length - 2}` : names.join("، ");
+  })();
   const keepNum = Number(keep);
   const keepValid = Number.isInteger(keepNum) && keepNum >= 1 && keepNum <= 3650;
 
@@ -96,49 +106,24 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     <div className="act-page" data-page="activity">
       <ActivityRail counts={st.counts} groups={filter.groups ?? []} projects={filter.projects ?? []} projectNames={st.projects} onGroups={(g) => setFilter({ groups: g.length ? g : undefined, group: undefined, type: undefined })} onProjects={(p) => setFilter({ projects: p.length ? p : undefined, project: undefined })} />
       <section className="act-center" aria-label="الخط الزمني">
-      <div className="act-scroll">
-      <PageHead
-        title="النشاط"
-        sub="سجل الأحداث وقرارات المراجعة والدمج بترتيبها الزمني"
-        actions={
-          <>
-            <button className="btn small" onClick={() => doExport("csv")} disabled={!connected}>
-              تصدير CSV
-            </button>
-            <button className="btn small" onClick={() => doExport("json")} disabled={!connected}>
-              تصدير JSON
-            </button>
-          </>
-        }
+      <ActivityHeader
+        title={headerTitle}
+        total={st.counts?.total}
+        range={range}
+        onRange={(r) => props.onNavigate({ page: "activity", ...(hasFilter(r === "custom" ? filter : { ...filter, from: undefined, to: undefined }) ? { filter: r === "custom" ? filter : (({ from: _f, to: _t, ...x }) => x)(filter) } : {}), ...(r !== "7d" ? { range: r } : {}) })}
+        filter={filter}
+        onFilter={setFilter}
+        q={q}
+        onQ={setQ}
+        paused={st.paused}
+        buffered={st.buffer.length}
+        onPause={() => server.setActivity((a) => setPaused(a, !a.paused))}
+        onExport={(k) => (k === "audit" ? doAudit() : doExport(k))}
+        onRetention={() => setRetention(true)}
+        connected={connected}
       />
-      <div className="act-filters" role="search">
-        <label className="field">
-          <span className="field-label">من</span>
-          <input type="date" value={msToDate(filter.from)} onChange={(e) => setFilter({ from: dateToMs(e.target.value, false) })} />
-        </label>
-        <label className="field">
-          <span className="field-label">إلى</span>
-          <input type="date" value={msToDate(filter.to)} onChange={(e) => setFilter({ to: dateToMs(e.target.value, true) })} />
-        </label>
-        <label className="field act-q">
-          <span className="field-label">بحث</span>
-          <input type="search" value={q} placeholder="في الملخص والتفاصيل" onChange={(e) => setQ(e.target.value)} />
-        </label>
-        {(filter.session || filter.task) && (
-          <span className="badge tone-accent">
-            {filter.session ? `جلسة ${filter.session.slice(0, 8)}` : `مهمة ${filter.task?.slice(0, 8)}`}
-            <button className="act-x" aria-label="إزالة" onClick={() => setFilter({ session: undefined, task: undefined })}>
-              ×
-            </button>
-          </span>
-        )}
-        {hasFilter(filter) && (
-          <button className="btn small" onClick={() => props.onNavigate({ page: "activity" })}>
-            مسح المرشّحات
-          </button>
-        )}
-      </div>
-
+      <ActivitySummary counts={st.counts} groups={filter.groups ?? []} onToggle={(id) => { const g = filter.groups ?? []; const next = g.includes(id) ? g.filter((x) => x !== id) : [...g, id]; setFilter({ groups: next.length ? next : undefined }); }} />
+      <div className="act-scroll">
       {exportNote && (
         <p className="act-note" role="status">
           {exportNote}
@@ -231,8 +216,11 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
         </div>
       )}
 
-      <section className="act-retention">
-        <h3>الاحتفاظ والأرشيف</h3>
+      </div>
+      </section>
+      {retention && (
+      <Modal title="الاحتفاظ والأرشيف" onClose={() => setRetention(false)} className="act-retention-dialog">
+        <div className="modal-body act-retention">
         <p className="page-sub">الأحداث الأقدم من المدة تُنقل تلقائياً إلى ملفات شهرية (ما ينحذف شي).</p>
         <div className="act-keep">
           <label className="field">
@@ -265,9 +253,9 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
             ))}
           </ul>
         )}
-      </section>
       </div>
-      </section>
+      </Modal>
+      )}
     </div>
   );
 }
