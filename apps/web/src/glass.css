@@ -329,3 +329,5 @@
 :root[data-glass="on"] .pr-card.st-wait { border-color: color-mix(in srgb, var(--warning) 70%, transparent); box-shadow: inset 0 1px 0 var(--glass-highlight), 0 0 0 1px color-mix(in srgb, var(--warning) 35%, transparent), 0 0 18px -4px color-mix(in srgb, var(--warning) 45%, transparent); }
 :root[data-glass="on"] .pr-card-foot { border-top-color: var(--glass-border); }
 :root[data-glass="on"] .pr-chip { background: var(--glass-ctl-bg); }
+:root[data-glass="on"] .pr-rail { background: var(--glass-b-bg); border-color: var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight); }
+:root[data-glass="on"] .pr-mini:hover { background: var(--glass-row-hover); }

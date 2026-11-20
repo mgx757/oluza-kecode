@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
 import { COST_SUBSCRIPTION } from "./cost";
-import { IconFilter, IconPlus } from "./icons";
-import { CARD_STATUS_LABEL, CARD_STATUSES, PARALLEL_VIEWS, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
+import { IconFilter, IconPlus, IconSidebarCollapse, IconSidebarExpand } from "./icons";
+import { inTerminal } from "./keys";
+import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, PARALLEL_VIEWS, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
 import { SessionCard, StopDialog } from "./ParallelCard";
-import { num } from "./sessionUi";
+import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem } from "./useServer";
 
@@ -208,6 +209,34 @@ export function ParallelRoom(props: {
   }, [props.connected, shown, props.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const focus = (id: string) => props.onQuery({ ...q, view: "focus", s: id });
+  const view = q.view ?? "grid";
+  // التركيز: الجلسة من الرابط لو ظاهرة، وإلا أول جلسة في الترتيب
+  const focusId = q.s && shown.some((r) => r.session.id === q.s) ? q.s : shown[0]?.session.id;
+  useEffect(() => {
+    if (view === "focus" && focusId && focusId !== q.s) props.onQuery({ ...q, s: focusId });
+  }, [view, focusId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // [ و ] تنتقل بين الجلسات في التركيز (برا حقول الكتابة والطرفية)
+  useEffect(() => {
+    if (view !== "focus" || !focusId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || (e.code !== "BracketLeft" && e.code !== "BracketRight")) return;
+      const t = e.target as HTMLElement | null;
+      if (inTerminal(t) || t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const i = shown.findIndex((r) => r.session.id === focusId);
+      const next = shown[(i + (e.code === "BracketRight" ? 1 : -1) + shown.length) % shown.length];
+      if (!next || next.session.id === focusId) return;
+      e.preventDefault();
+      focus(next.session.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [view, focusId, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [railOpen, setRailOpen] = useState(() => lsGet("kecode.pr.rail") !== "0");
+  const toggleRail = () =>
+    setRailOpen((v) => {
+      lsSet("kecode.pr.rail", v ? "0" : "1");
+      return !v;
+    });
   const card = (r: Row) => {
     const ch = props.changes[r.session.id];
     return (
@@ -239,6 +268,11 @@ export function ParallelRoom(props: {
             مسح التصفية
           </button>
         </div>
+      ) : view === "focus" && focusId ? (
+        <div className={`pr-focus ${railOpen ? "" : "rail-closed"}`}>
+          <FocusRail rows={shown} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+          <div className="pr-focus-main">{props.focusView}</div>
+        </div>
       ) : (
         <div className="pr-grid">{shown.map(card)}</div>
       )}
@@ -253,6 +287,32 @@ export function ParallelRoom(props: {
         />
       )}
     </div>
+  );
+}
+
+/** شريط الجلسات المصغّر في التركيز (من جهة البداية، ينطوي): نقطة الحالة والعنوان وعدد ما ينتظرك */
+function FocusRail(props: { rows: Row[]; activeId: string; open: boolean; titleOf: (s: SessionInfo) => string; onToggle: () => void; onPick: (id: string) => void }) {
+  return (
+    <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="الجلسات">
+      <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
+        {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
+      </button>
+      <ul className="pr-rail-list">
+        {props.rows.map((r) => {
+          const n = pendingItems(r.feed).length;
+          const title = props.titleOf(r.session);
+          return (
+            <li key={r.session.id}>
+              <button type="button" className="pr-mini" aria-current={r.session.id === props.activeId ? "true" : undefined} title={`${title} · ${CARD_STATUS_LABEL[r.status]}`} onClick={() => props.onPick(r.session.id)}>
+                <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
+                {props.open ? <span className="pr-mini-title">{title}</span> : <span className="sr-only">{title}</span>}
+                {n > 0 && <span className="badge tone-warning pr-mini-wait">{props.open ? `تنتظرك ${num(n)}` : num(n)}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }
 

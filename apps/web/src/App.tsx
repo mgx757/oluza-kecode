@@ -150,6 +150,12 @@ export function App() {
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // عرض «تركيز» في الجلسات المتوازية: الجلسة المختارة في الرابط هي المفتوحة
+  const focusId = route.page === "workspace" && route.tab !== "editor" && route.parallel?.view === "focus" ? route.parallel.s : undefined;
+  useEffect(() => {
+    if (focusId && sessions[focusId] && focusId !== activeId) setActiveId(focusId);
+  }, [focusId, !!sessions[focusId ?? ""]]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // الجلسة المفتوحة انحذفت فعلاً من الخادم: ننسى معرّفها
   useEffect(() => {
     if (activeId && !sessions[activeId]) setActiveId(null);
