@@ -115,3 +115,14 @@
 .agp-log { align-self: flex-start; }
 @media (max-width: 799px) { .agp-policy { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .agp-sdot.run { animation: none; } }
+
+/* TEMP: agent placeholders — مجموعات الشريط، والأيقونة المحايدة، وبطاقة «قريباً» */
+.agp-rail-groups { display: flex; flex-direction: column; gap: var(--space-3); }
+.agp-rail-sec { display: flex; flex-direction: column; gap: 2px; }
+.agp-mono { flex: none; display: inline-grid; place-items: center; border-radius: 6px; background: color-mix(in srgb, var(--text-1) 10%, transparent); color: var(--text-3); font-weight: 700; letter-spacing: -0.5px; font-family: var(--font-mono, var(--mono)); }
+.agp-rail-item.soon .agp-rail-name { color: var(--text-3); }
+.agp-soon.big { font-size: 12.5px; padding: 2px 12px; }
+.agp-soon-kv { margin: 0; display: grid; gap: 4px; font-size: var(--fs-13); }
+.agp-soon-kv > div { display: flex; justify-content: center; gap: var(--space-2); }
+.agp-soon-kv dt { color: var(--text-3); }
+.agp-soon-kv dd { margin: 0; }

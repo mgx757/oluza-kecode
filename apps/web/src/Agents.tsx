@@ -3,6 +3,7 @@ import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type 
 import { hashFor } from "./nav";
 import { folderName, projectDir } from "./sidebarModel";
 import { agentDefaults, setAgentDefaults, type AgentDefaults } from "./agentDefaults";
+import { AGENT_KIND_LABEL, AGENT_KIND_ONE, AGENT_REGISTRY, PLATFORM_LABEL, agentGroups, monogram, type AgentEntry } from "./agentRegistry";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import { COST_SUBSCRIPTION, usd } from "./cost";
 import { CopyButton, STATE_LABEL } from "./EngineUi";
@@ -15,7 +16,21 @@ import type { EngineUsageState, EnginesInfo } from "./useServer";
 import "./agents.css";
 
 const SEL_KEY = "kecode.agents.sel";
-const AGENTS: Engine[] = ["claude-code", "codex", "cursor"];
+/** ترتيب الشريط (مسطّح، لـ ↑↓): المجموعات بالترتيب والمدعوم أولاً */
+const GROUPS = agentGroups();
+const ORDER = GROUPS.flatMap((g) => g.items);
+const byId = (id: string) => AGENT_REGISTRY.find((a) => a.id === id);
+
+// TEMP: agent placeholders — الأيقونة المحايدة والبطاقة لعناصر «قريباً» من agentRegistry
+/** أيقونة الوكيل: شعار المحرّك للمدعوم، وحرفين محايدين لـ «قريباً» */
+function AgentIcon({ a, size }: { a: AgentEntry; size: number }) {
+  if (a.engine && a.status === "supported") return <EngineLogo engine={a.engine} size={size} />;
+  return (
+    <span className="agp-mono" style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }} aria-hidden="true">
+      {monogram(a.name)}
+    </span>
+  );
+}
 
 /** نقطة الحالة: جاهز / يحتاج خطوة / غير مثبّت */
 export type Health = "ready" | "warning" | "missing" | "unknown";
@@ -29,8 +44,8 @@ const HEALTH_LABEL: Record<Health, string> = { ready: "جاهز", warning: "يح
 const engineLabel = (e: Engine) => ENGINES.find((x) => x.id === e)?.label ?? e;
 
 /** شريط الوكلاء (240px): Claude وCodex بنقطة حالتهم وCursor «قريباً»، وتحتها ملخص «اليوم»؛ ↑↓ للتنقل */
-function AgentsRail(props: { sel: Engine; onSel: (e: Engine) => void; statuses: EngineStatus[]; usage: EngineUsageState | null; checking: boolean; connected: boolean; onRecheck: () => void }) {
-  const listRef = useRef<HTMLUListElement>(null);
+function AgentsRail(props: { sel: string; onSel: (id: string) => void; statuses: EngineStatus[]; usage: EngineUsageState | null; checking: boolean; connected: boolean; onRecheck: () => void }) {
+  const listRef = useRef<HTMLDivElement>(null);
   const today = (e: Engine) => {
     const d = props.usage?.engines[e]?.days;
     return d?.[d.length - 1];
@@ -39,9 +54,9 @@ function AgentsRail(props: { sel: Engine; onSel: (e: Engine) => void; statuses: 
   const onKey = (e: React.KeyboardEvent, i: number) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
     e.preventDefault();
-    const n = AGENTS.length;
+    const n = ORDER.length;
     const to = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowDown" ? 1 : -1) + n) % n;
-    props.onSel(AGENTS[to]!);
+    props.onSel(ORDER[to]!.id);
     listRef.current?.querySelectorAll<HTMLElement>(".agp-rail-item")[to]?.focus();
   };
   return (
@@ -54,34 +69,45 @@ function AgentsRail(props: { sel: Engine; onSel: (e: Engine) => void; statuses: 
           </span>
         </ToolBtn>
       </div>
-      <ul className="agp-rail-list" role="list" ref={listRef}>
-        {AGENTS.map((e, i) => {
-          const soon = !ENGINES.find((x) => x.id === e)?.available;
-          const st = props.statuses.find((x) => x.engine === e);
-          const h = soon ? null : health(st);
-          return (
-            <li key={e}>
-              <button
-                type="button"
-                className={`agp-rail-item ${soon ? "soon" : ""}`}
-                aria-current={props.sel === e ? "true" : undefined}
-                aria-disabled={soon || undefined}
-                tabIndex={props.sel === e ? 0 : -1}
-                onClick={() => props.onSel(e)}
-                onKeyDown={(ev) => onKey(ev, i)}
-              >
-                <EngineLogo engine={e} size={18} />
-                <span className="agp-rail-name">{engineLabel(e)}</span>
-                {soon ? (
-                  <span className="agp-soon">قريباً</span>
-                ) : (
-                  <span className={`agp-dot ${h}`} role="img" aria-label={st ? STATE_LABEL[st.state] : HEALTH_LABEL[h!]} title={st ? STATE_LABEL[st.state] : HEALTH_LABEL[h!]} />
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      <div ref={listRef} className="agp-rail-groups">
+        {GROUPS.map((g) => (
+          <section key={g.kind} className="agp-rail-sec" aria-labelledby={`agp-k-${g.kind}`}>
+            <h3 id={`agp-k-${g.kind}`} className="agp-rail-title">
+              {AGENT_KIND_LABEL[g.kind]}
+            </h3>
+            <ul className="agp-rail-list" role="list">
+              {g.items.map((a) => {
+                const i = ORDER.indexOf(a);
+                const soon = a.status === "soon";
+                const st = a.engine ? props.statuses.find((x) => x.engine === a.engine) : undefined;
+                const h = soon ? null : health(st);
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      className={`agp-rail-item ${soon ? "soon" : ""}`}
+                      aria-current={props.sel === a.id ? "true" : undefined}
+                      aria-disabled={soon || undefined}
+                      tabIndex={props.sel === a.id ? 0 : -1}
+                      title={soon ? `${a.name} — ${a.provider} · قريباً` : a.name}
+                      onClick={() => props.onSel(a.id)}
+                      onKeyDown={(ev) => onKey(ev, i)}
+                    >
+                      <AgentIcon a={a} size={18} />
+                      <span className="agp-rail-name">{a.name}</span>
+                      {soon ? (
+                        <span className="agp-soon">قريباً</span>
+                      ) : (
+                        <span className={`agp-dot ${h}`} role="img" aria-label={st ? STATE_LABEL[st.state] : HEALTH_LABEL[h!]} title={st ? STATE_LABEL[st.state] : HEALTH_LABEL[h!]} />
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
+      </div>
       <section className="agp-today" aria-labelledby="agp-today-h">
         <h3 id="agp-today-h" className="agp-rail-title">
           اليوم
@@ -548,23 +574,25 @@ export interface AgentsPageProps {
 
 /** الوكلاء: شريط (240px) · تفاصيل الوكيل المختار (حد 920px، أقسام تتمرّر) */
 export function AgentsPage(props: AgentsPageProps) {
-  const [sel, setSelState] = useState<Engine>(() => (AGENTS.includes(lsGet(SEL_KEY) as Engine) ? (lsGet(SEL_KEY) as Engine) : "claude-code"));
-  const setSel = (e: Engine) => {
-    setSelState(e);
-    lsSet(SEL_KEY, e);
+  const [selId, setSelState] = useState<string>(() => (byId(lsGet(SEL_KEY) ?? "") ? lsGet(SEL_KEY)! : "claude-code"));
+  const setSel = (id: string) => {
+    setSelState(id);
+    lsSet(SEL_KEY, id);
   };
+  const agent = byId(selId) ?? AGENT_REGISTRY[0]!;
+  const sel: Engine = agent.engine ?? "claude-code";
   const { send, connected } = props;
   useEffect(() => {
     if (connected) send({ type: "engine-usage-get", days: 7 });
   }, [connected, send]);
   const statuses = props.engines?.statuses ?? [];
   const st = statuses.find((x) => x.engine === sel);
-  const soon = !ENGINES.find((x) => x.id === sel)?.available;
+  const soon = agent.status === "soon";
 
   return (
     <div className="agp-page">
-      <AgentsRail sel={sel} onSel={setSel} statuses={statuses} usage={props.usage} checking={props.checking} connected={connected} onRecheck={props.onRecheck} />
-      <section className="agp-main" aria-label={engineLabel(sel)}>
+      <AgentsRail sel={agent.id} onSel={setSel} statuses={statuses} usage={props.usage} checking={props.checking} connected={connected} onRecheck={props.onRecheck} />
+      <section className="agp-main" aria-label={agent.name}>
         <div className="agp-col">
           {!connected && (
             <div className="banner tone-danger" role="alert">
@@ -575,9 +603,25 @@ export function AgentsPage(props: AgentsPageProps) {
           )}
           {soon ? (
             <div className="agp-card agp-soon-card" role="status">
-              <EngineLogo engine={sel} size={32} />
-              <h2>{engineLabel(sel)} — قريباً</h2>
-              <p className="muted">دعم {engineLabel(sel)} جاي في إصدار قادم. لين ذاك الوقت، استخدم Claude أو Codex.</p>
+              <AgentIcon a={agent} size={40} />
+              <h2>{agent.name}</h2>
+              <dl className="agp-soon-kv">
+                <div>
+                  <dt>المزوّد</dt>
+                  <dd>{agent.provider}</dd>
+                </div>
+                <div>
+                  <dt>النوع</dt>
+                  <dd>{AGENT_KIND_ONE[agent.kind]}</dd>
+                </div>
+                <div>
+                  <dt>الأنظمة</dt>
+                  <dd>{agent.platforms.map((p) => PLATFORM_LABEL[p]).join("، ")}</dd>
+                </div>
+              </dl>
+              {agent.note && <p className="agp-note">{agent.note}</p>}
+              <span className="agp-soon big">قريباً</span>
+              <p className="muted small-text">ما يشتغل في Kecode بعد. لين ذاك الوقت، استخدم Claude أو Codex.</p>
             </div>
           ) : (
             <>
