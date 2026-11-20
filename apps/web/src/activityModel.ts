@@ -123,3 +123,55 @@ export function withRange(f: ActivityFilter, range: "today" | "7d" | "30d" | "cu
   void _to;
   return { ...rest, from: rangeFrom(range, now)! };
 }
+
+// ---------------------------------------------------------------- جمل الخط الزمني
+
+const s_ = (v: unknown) => (typeof v === "string" ? v : "");
+const baseName = (p: unknown) => s_(p).split(/[\/]/).filter(Boolean).pop() ?? s_(p);
+
+/** فعل الأداة بالعربي (تعديل ملف، تشغيل أمر، قراءة…) */
+export function toolAction(tool: string): string {
+  const t = tool.toLowerCase();
+  if (/^(edit|write|multiedit|notebookedit|apply_patch|patch)$/.test(t) || t.includes("edit") || t.includes("write")) return "تعديل";
+  if (/(bash|shell|powershell|exec|command)/.test(t)) return "تشغيل أمر";
+  if (/(read|grep|glob|ls|search|view)/.test(t)) return "قراءة";
+  if (t.includes("delete")) return "حذف";
+  if (t.includes("fetch") || t.includes("web")) return "طلب من الشبكة";
+  return tool;
+}
+
+/** جملة الحدث في الخط الزمني (بصيغة الفاعل)؛ والباقي من activitySummary */
+export function activitySentence(rec: ActivityRecord, fallback: (r: ActivityRecord) => string): string {
+  const file = rec.file ? ` ${baseName(rec.file)}` : "";
+  switch (rec.type) {
+    case "auto-approved":
+      return `وافق تلقائياً على ${toolAction(s_(rec.tool))}${file}`;
+    case "approval-decided":
+      return rec.decision === "rejected" ? `رفضتَ ${toolAction(s_(rec.tool))}${file}` : `وافقتَ على ${toolAction(s_(rec.tool))}${file}`;
+    case "review-decision": {
+      const h = s_(rec.diffHash).slice(0, 8);
+      const v = rec.decision === "approved" ? "اعتمدتَ" : rec.decision === "rejected" ? "رفضتَ" : "طلبتَ تعديلات على";
+      return `${v} التغييرات${h ? ` (#${h})` : ""}`;
+    }
+    case "merge-done":
+      return `دمج ناجح في ${s_(rec.target)}${rec.commit ? ` · ${s_(rec.commit).slice(0, 7)}` : ""}${rec.afterConflicts ? " بعد حل تعارض" : ""}`;
+    case "review-pr":
+      return rec.result === "opened" ? `فتحتَ PR إلى ${s_(rec.base)}` : `تعذّر فتح PR إلى ${s_(rec.base)}`;
+    case "merge-aborted":
+      return rec.by === "user" ? `ألغيتَ دمج ${s_(rec.target)}` : `انتهى دمج ${s_(rec.target)} من خارج Kecode`;
+    case "manual-edit":
+      return `حفظتَ ${baseName(rec.file)} يدوياً`;
+    case "terminal-opened":
+      return `فتحتَ طرفية في ${baseName(rec.root)}`;
+    case "terminal-closed":
+      return `أغلقتَ طرفية في ${baseName(rec.root)}`;
+    default:
+      return fallback(rec);
+  }
+}
+
+/** HH:mm محلي (أرقام لاتينية) */
+export const hhmm = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};

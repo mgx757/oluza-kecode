@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ACTIVITY_CATEGORIES, activityDetails, activitySummary, activityTone, isAutoDecision, isHumanDecision, type ActivityFilter, type ClientCommand } from "@kecode/shared";
-import { archiveLabel, bytesLabel, exportFileName, groupByDay, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
+import { ACTIVITY_CATEGORIES, type ActivityFilter, type ClientCommand } from "@kecode/shared";
+import { archiveLabel, bytesLabel, exportFileName, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
 import { ActivityRail } from "./ActivityRail";
+import { ActivityTimeline } from "./ActivityTimeline";
 import { ActivityHeader, ActivitySummary } from "./ActivityHeader";
 import { Modal } from "./Modal";
 import "./activity.css";
@@ -11,7 +12,6 @@ import type { useServer } from "./useServer";
 
 type Server = ReturnType<typeof useServer>;
 
-const time = (at: number) => new Date(at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 let seq = 0;
 const nextReq = () => `act-${Date.now()}-${++seq}`;
 
@@ -101,7 +101,6 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const keepNum = Number(keep);
   const keepValid = Number.isInteger(keepNum) && keepNum >= 1 && keepNum <= 3650;
 
-  const groups = groupByDay(st.rows);
   return (
     <div className="act-page" data-page="activity">
       <ActivityRail counts={st.counts} groups={filter.groups ?? []} projects={filter.projects ?? []} projectNames={st.projects} onGroups={(g) => setFilter({ groups: g.length ? g : undefined, group: undefined, type: undefined })} onProjects={(p) => setFilter({ projects: p.length ? p : undefined, project: undefined })} />
@@ -138,82 +137,16 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
         </p>
       )}
 
-      {groups.length === 0 ? (
-        <div className="empty" role="status">
+      {st.rows.length === 0 ? (
+        <div className="empty act-empty" role="status">
           <div className="empty-icon">
             <NavIcon name="activity" size={20} />
           </div>
-          <h2>{st.loading ? "جارٍ التحميل…" : hasFilter(filter) ? "ما فيه أحداث تطابق المرشّحات" : "ما فيه نشاط مسجّل بعد"}</h2>
-          {!st.loading && <p>تظهر هنا قرارات المراجعة والدمج وتغيّر حالة المهام وتعديلات العقل أول بأول.</p>}
+          <h2>{st.loading ? "جارٍ التحميل…" : hasFilter(filter) ? "ما فيه أحداث تطابق المرشّحات في هذي الفترة" : "ما فيه نشاط في هذي الفترة"}</h2>
+          {!st.loading && <p>تظهر هنا الموافقات وقرارات المراجعة والدمج وتغيّر حالة المهام وتعديلات العقل أول بأول.</p>}
         </div>
       ) : (
-        <div className="act-timeline">
-          {groups.map((g) => (
-            <section key={g.key} className="act-day">
-              <h3 className="act-day-h">{g.label}</h3>
-              <ol className="act-list">
-                {g.rows.map((r) => {
-                  const tone = activityTone(r.rec);
-                  const details = open === r.id ? activityDetails(r.rec) : [];
-                  const project = typeof r.rec.project === "string" ? (st.projects[r.rec.project]?.name ?? r.rec.project) : "";
-                  const sid = typeof r.rec.sessionId === "string" ? r.rec.sessionId : "";
-                  return (
-                    <li key={r.id} className={`act-item tone-${tone}`}>
-                      <span className="act-dot" aria-hidden="true" />
-                      <button className="act-row" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>
-                        <span className="act-sum">{activitySummary(r.rec)}</span>
-                        <span className="badges">
-                          {isAutoDecision(r.rec) && <span className="badge tone-accent">آلي</span>}
-                          {isHumanDecision(r.rec) && <span className="badge tone-success">بقرارك</span>}
-                          {project && <span className="badge">{project}</span>}
-                          {sid && (
-                            <span
-                              className="badge act-link"
-                              role="link"
-                              tabIndex={0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setFilter({ session: sid });
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  e.stopPropagation();
-                                  setFilter({ session: sid });
-                                }
-                              }}
-                            >
-                              {sid.slice(0, 8)}
-                            </span>
-                          )}
-                        </span>
-                        <time className="act-time" dateTime={new Date(r.rec.at).toISOString()}>
-                          {time(r.rec.at)}
-                        </time>
-                      </button>
-                      {open === r.id && (
-                        <dl className="act-details">
-                          <dt>النوع</dt>
-                          <dd dir="ltr">{r.rec.type}</dd>
-                          {details.map((d, i) => (
-                            <div key={i} className="act-d">
-                              <dt>{d.label}</dt>
-                              <dd dir={d.ltr ? "ltr" : undefined}>{d.value}</dd>
-                            </div>
-                          ))}
-                        </dl>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
-            </section>
-          ))}
-          {st.next && (
-            <button className="btn" onClick={more} disabled={st.loading}>
-              {st.loading ? "جارٍ التحميل…" : "تحميل الأقدم"}
-            </button>
-          )}
-        </div>
+        <ActivityTimeline rows={st.rows} projects={st.projects} selected={open} onSelect={setOpen} onOpen={(id) => setOpen(id)} hasMore={!!st.next} loading={st.loading} onMore={more} />
       )}
 
       </div>
