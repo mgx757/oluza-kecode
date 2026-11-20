@@ -111,7 +111,7 @@
 .vx-action-group { display: flex; align-items: center; gap: 0; background: var(--vx-surface); border-radius: 999px; padding: 3px 6px; }
 .vx-icon-button { position: relative; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; color: var(--vx-icon); background: transparent; border: 0; border-radius: 50%; transition: background 0.15s; }
 .vx-icon-button svg { width: 17px; height: 17px; }
-.vx-icon-button:hover, .vx-icon-button[aria-expanded="true"] { background: var(--vx-surface-soft2); }
+.vx-icon-button:hover, .vx-bell > .vx-icon-button[aria-expanded="true"] { background: var(--vx-surface-soft2); }
 .vx-dot { position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 6px; height: 6px; background: var(--vx-dot); border-radius: 50%; border: 1px solid var(--vx-surface); }
 .vx-bell { position: relative; }
 .vx-notif-pop { inset-block-start: calc(100% + 10px); }
@@ -334,6 +334,14 @@
 .vx-search-hint { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--vx-muted); }
 .vx-search-kind { flex: none; padding: 1px 8px; border-radius: 999px; background: var(--vx-surface-soft2); color: var(--vx-muted); font-size: 11px; font-weight: 600; }
 .vx-search-empty { padding: 12px; font-size: 12px; color: var(--vx-muted); }
+/* أقل من 700px: البحث شريط بعرض كامل تحت الشريط العلوي (نفس ورقة شريط الأوامر) والنتائج تحته، وزر شريط الأوامر مخفي */
+@media (max-width: 700px) {
+  .vx-search-field { position: fixed; inset-block: 0 auto; inset-inline: 0; width: auto; height: auto; padding: 10px 12px 12px; background: var(--vx-page); box-shadow: var(--vx-pop-shadow); transform: none; z-index: 50; transition: opacity 160ms var(--ease), visibility 160ms; }
+  :root[dir="ltr"] .vx-search-field { transform: none; }
+  .vx-search[data-open="true"] .vx-search-field { transform: none; }
+  .vx-search .vx-search-pop { position: static; width: 100%; margin-block-start: 8px; max-height: calc(100vh - 96px); }
+  .vx-top-actions:has(.vx-search[data-open="true"]) .vx-cmd { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { .vx-search-field, .vx-cmd { transition: none; } }
 
 /* اختيار نموذج شريط الأوامر: قرص + قائمة */
