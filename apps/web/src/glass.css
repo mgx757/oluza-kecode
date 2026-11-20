@@ -14,20 +14,39 @@
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
 }
 
-/* ── الخلفية: --bg-0 + توهّجان ثابتان من --accent (أعلى inline-start وأسفل inline-end) + ضجيج 3% ضد التدرّج.
-   .vx-shell بارتفاع الشاشة والتمرير داخل .vx-main، فالخلفية ثابتة بلا إعادة رسم عند التمرير، وبلا حركة. ── */
-:root[data-glass="on"] .vx-shell {
-  --glass-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.03'/%3E%3C/svg%3E");
-  --glass-glow-start: 0% 0%;
-  --glass-glow-end: 100% 100%;
-  background:
-    var(--glass-noise),
-    radial-gradient(55% 60% at var(--glass-glow-start), var(--glass-glow), transparent 70%),
-    radial-gradient(50% 55% at var(--glass-glow-end), var(--glass-glow), transparent 70%),
-    var(--bg-0);
+/* ── الخلفية: تدرّج شبكي ضبابي مرسوم بـ CSS (بلا صورة)، يظهر في الزجاج والصلب معاً.
+   طبقة ::before ثابتة على الشاشة (position: fixed) بلا حركة ولا إعادة رسم عند التمرير.
+   الإحداثيات فيزيائية عمداً (يسار ساطع، يمين-أسفل داكن) فلا تنعكس في RTL. ── */
+.vx-shell, .ob-root {
+  --bg-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.04'/%3E%3C/svg%3E");
+  --bg-mesh:
+    linear-gradient(180deg, #14171D 0%, rgb(20 23 29 / 0%) 6px) right top / 50% 6px no-repeat,
+    radial-gradient(60% 55% at 70% 25%, #1A2629 0%, rgb(26 38 41 / 0%) 70%),
+    radial-gradient(55% 55% at 45% 50%, #1E2330 0%, rgb(30 35 48 / 0%) 70%),
+    radial-gradient(60% 60% at 95% 100%, #0C0E12 0%, rgb(12 14 18 / 0%) 45%),
+    radial-gradient(45% 45% at 20% 95%, #1B2027 0%, rgb(27 32 39 / 0%) 70%),
+    linear-gradient(90deg, #14171D 0%, #1E2330 50%, #181D26 75%, #0C0E12 100%);
+  position: relative;
+  isolation: isolate;
+  background: transparent;
 }
-:root[data-glass="on"] [dir="rtl"] .vx-shell,
-:root[data-glass="on"][dir="rtl"] .vx-shell { --glass-glow-start: 100% 0%; --glass-glow-end: 0% 100%; }
+:root[data-theme="light"] .vx-shell, :root[data-theme="light"] .ob-root {
+  --bg-mesh:
+    linear-gradient(180deg, #5E6672 0%, rgb(94 102 114 / 0%) 6px) right top / 50% 6px no-repeat,
+    radial-gradient(60% 55% at 70% 25%, #9FB6B9 0%, rgb(159 182 185 / 0%) 70%),
+    radial-gradient(55% 55% at 45% 50%, #A9B1C4 0%, rgb(169 177 196 / 0%) 70%),
+    radial-gradient(60% 60% at 95% 100%, #555A68 0%, rgb(85 90 104 / 0%) 45%),
+    radial-gradient(45% 45% at 20% 95%, #E6ECEF 0%, rgb(230 236 239 / 0%) 70%),
+    linear-gradient(90deg, #EEF1F5 0%, #DDE2EA 22%, #B9C0CF 42%, #A3ACBF 55%, #9FB2B8 72%, #8E9DA6 100%);
+}
+:is(.vx-shell, .ob-root)::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--bg-noise), var(--bg-mesh);
+}
 
 /* ── ضبابية حقيقية: الشريط العلوي، الشريط الجانبي، شريط الأوامر، النوافذ المنبثقة، الحوارات، الإشعارات العائمة، التلميحات ── */
 :root[data-glass="on"] :is(
@@ -94,6 +113,9 @@
   --glass-ctl-border: var(--border);
   /* الحوار فوق ستارة داكنة: 72% يطلع رمادي باهت */
   --glass-dialog-bg: color-mix(in srgb, #ffffff 90%, transparent);
+  /* الزاوية الفحمية أسفل اليمين تُرمّد اللوحات: A/B أكثف ليبقى النص ≥ 4.5:1 (--text-3 على ~#E8E8E9) */
+  --glass-bg-strong: color-mix(in srgb, #ffffff 90%, transparent);
+  --glass-bg: color-mix(in srgb, #ffffff 86%, transparent);
 }
 :root[data-glass="on"] .modal { background: var(--glass-dialog-bg); }
 
@@ -277,13 +299,13 @@
   :root[data-glass="on"] { --glass-bg-strong: var(--bg-1); }
 }
 :root.glass-reduced[data-glass="on"] {
-  --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-glow: transparent; --glass-blur: 0px; --glass-saturate: 100%;
+  --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-blur: 0px; --glass-saturate: 100%;
   --glass-b-bg: var(--bg-1); --glass-c-bg: var(--bg-1); --glass-ctl-bg: var(--bg-0); --glass-ctl-hover: var(--bg-2); --glass-dialog-bg: var(--bg-1);
 }
 @media (prefers-reduced-transparency: reduce) {
   /* الفاتح يعرّف tokens الطبقات بمحدِّد أعلى، فنذكره هنا صراحة */
   :root[data-glass="on"], :root[data-theme="light"][data-glass="on"] {
-    --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-glow: transparent; --glass-blur: 0px; --glass-saturate: 100%;
+    --glass-bg-strong: var(--bg-1); --glass-bg: var(--bg-1); --glass-blur: 0px; --glass-saturate: 100%;
     --glass-b-bg: var(--bg-1); --glass-c-bg: var(--bg-1); --glass-ctl-bg: var(--bg-0); --glass-ctl-hover: var(--bg-2); --glass-dialog-bg: var(--bg-1);
   }
 }

@@ -115,7 +115,6 @@
   --glass-blur: 20px;
   --glass-saturate: 150%;
   --glass-shadow: 0 1px 2px rgb(0 0 0 / 20%), 0 12px 40px rgb(0 0 0 / 28%);
-  --glass-glow: color-mix(in srgb, var(--accent) 12%, transparent);
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -196,6 +195,5 @@
   --glass-border: rgb(255 255 255 / 70%);
   --glass-highlight: rgb(255 255 255 / 90%);
   --glass-shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 8px 32px rgb(16 24 40 / 10%);
-  --glass-glow: color-mix(in srgb, var(--accent) 8%, transparent);
   --mark-arrow: #0a0c0f;
 }
