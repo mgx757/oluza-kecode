@@ -1,0 +1,46 @@
+/* «المحادثات»: قائمة المحادثات (بداية السطر، 280px، تنطوي لشريط) ومنطقة المحادثة، شفافة فوق خلفية التطبيق بلا صندوق ولا حدود */
+.vx-main:has(.ch-page) { overflow: hidden; }
+.ch-page { --ch-list-w: 280px; flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ch-list-w) minmax(0, 1fr); }
+.ch-page.list-closed { grid-template-columns: 52px minmax(0, 1fr); }
+body.ch-resizing { cursor: col-resize; user-select: none; }
+.ch-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ── القائمة ── */
+.ch-list { position: relative; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-2) var(--space-3); }
+.ch-list-head { display: flex; align-items: center; gap: var(--space-1); }
+.ch-list.closed .ch-list-head { flex-direction: column; }
+.ch-new { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 4%, transparent); color: inherit; font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
+.ch-new:hover { background: color-mix(in srgb, var(--text-1) 8%, transparent); }
+.ch-new:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ch-new > span { flex: 1; text-align: start; }
+.ch-kbd { font: 10.5px/1 var(--mono); color: var(--text-3); padding: 3px 5px; border-radius: 5px; border: 1px solid var(--border); }
+.ch-list:not(:hover) .ch-kbd { opacity: .6; }
+.ch-search { display: flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 var(--space-2); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-3); }
+.ch-search:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ch-search input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent !important; color: var(--text-1); font: inherit; font-size: var(--fs-13); outline: none; }
+.ch-groups { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); direction: rtl; }
+:root[dir="ltr"] .ch-groups > * { direction: ltr; }
+.ch-group-title { margin: 0 0 2px; padding-inline: var(--space-2); font-size: 11.5px; font-weight: 600; color: var(--text-3); }
+.ch-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.ch-row { position: relative; }
+.ch-row.has-kebab .ch-item { padding-inline-end: 32px; }
+.ch-row .sm-kebab { position: absolute; inset-inline-end: 2px; inset-block-start: 50%; transform: translateY(-50%); }
+.ch-row:hover .sm-kebab, .ch-row:focus-within .sm-kebab { opacity: 1; }
+.ch-item { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 34px; padding: 6px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; font-size: var(--fs-13); text-align: start; cursor: pointer; }
+.ch-item:hover { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.ch-item[aria-current="true"] { background: var(--accent-muted); color: var(--text-1); font-weight: 600; }
+.ch-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ch-engine { flex: none; display: inline-flex; color: var(--text-3); }
+.ch-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-chip { flex: none; max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--text-1) 6%, transparent); color: var(--text-3); font-size: 10.5px; font-weight: 400; }
+.ch-wait { flex: none; }
+.ch-list.closed .ch-item { justify-content: center; flex-wrap: wrap; padding-inline: 0; }
+.ch-none { margin: var(--space-3) var(--space-2); font-size: var(--fs-12); }
+.ch-resize { position: absolute; inset-block: 0; inset-inline-end: -3px; width: 6px; cursor: col-resize; z-index: 2; }
+.ch-resize:hover, .ch-resize:focus-visible { background: color-mix(in srgb, var(--accent) 40%, transparent); outline: none; }
+@media (max-width: 899px) { .ch-page { grid-template-columns: 52px minmax(0, 1fr); } .ch-list :is(.ch-search, .ch-group-title, .ch-title, .ch-chip, .ch-engine, .ch-kbd, .ch-new > span, .ch-resize) { display: none; } .ch-item { justify-content: center; } }
+
+/* المحادثة فوق خلفية التطبيق: بلا صندوق ولا حدود (مثل عرض الجلسات في مساحة العمل) */
+.ch-main .chat-scroll, :root[data-glass="on"] .ch-main .chat-scroll { background: transparent; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.ch-main .composer, :root[data-glass="on"] .ch-main .composer { background: transparent; }
+:root[data-glass="on"] .ch-main .chat-col { contain: none; content-visibility: visible; }

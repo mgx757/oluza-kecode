@@ -27,6 +27,7 @@ import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
 import { AgentsPage, WorkspaceTabs } from "./Pages";
 import { ParallelRoom } from "./Parallel";
+import { ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
 import { EditorWorkspace } from "./EditorWorkspace";
@@ -463,18 +464,22 @@ export function App() {
           </div>
         );
       case "chats":
-        return active ? (
-          <div className="page-fill">{sessionView("chat")}</div>
-        ) : (
-          <Welcome
-            sessions={list}
-            engines={engines}
-            checking={checking}
-            connected={connected}
-            onNewSession={() => setPicker("new")}
-            onRecheck={() => send({ type: "check-engines" })}
-            onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
-          />
+        return (
+          <ChatsPage sessions={list} feeds={feeds} lost={lost} changes={changes} titleOf={titleOf} chatsKey={chatsKey} activeId={active?.id} onPick={setActiveId} onNew={newChat} onDelete={requestDelete} send={send}>
+            {active ? (
+              <div className="page-fill">{sessionView("chat")}</div>
+            ) : (
+              <Welcome
+                sessions={list}
+                engines={engines}
+                checking={checking}
+                connected={connected}
+                onNewSession={() => setPicker("new")}
+                onRecheck={() => send({ type: "check-engines" })}
+                onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
+              />
+            )}
+          </ChatsPage>
         );
       case "review":
         return (
