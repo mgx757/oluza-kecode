@@ -52,18 +52,19 @@
 .tk-head-title { flex: 1; min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; overflow: hidden; white-space: nowrap; font-size: 15px; font-weight: 650; }
 .tk-head-count { color: var(--text-3); font-size: 12.5px; font-weight: 500; }
 .tk-head-tools { flex: none; display: flex; align-items: center; gap: 2px; }
-.tk-tool { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-2); cursor: pointer; }
+.tk-tool { position: relative; display: grid; place-items: center; flex: none; width: 36px; height: 36px; box-sizing: border-box; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-2); cursor: pointer; }
 .tk-tool:hover:not(:disabled), .tk-tool.on { background: color-mix(in srgb, var(--text-1) 7%, transparent); color: var(--text-1); }
 .tk-tool:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tk-tool:disabled { opacity: .45; cursor: default; }
-.tk-tool-dot { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-0); }
+.tk-tool > svg { flex: none; }
+.tk-tool-dot { position: absolute; inset-block-start: 6px; inset-inline-end: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-1, var(--bg-0)); pointer-events: none; }
 .tk-new { margin-inline-start: var(--space-2); height: 32px; }
 .tk-search { display: flex; align-items: center; gap: 6px; width: 220px; height: 34px; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-3); animation: tk-grow .15s ease-out; }
 .tk-search:focus-within { border-color: var(--accent); }
 .tk-search input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent !important; color: var(--text-1); font: inherit; font-size: var(--fs-13); outline: none; }
 .tk-search-x { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--text-3); cursor: pointer; }
 @keyframes tk-grow { from { width: 36px; opacity: .4; } }
-.tk-custom { position: relative; }
+.tk-custom { position: relative; display: flex; align-items: center; flex: none; }
 .tk-pop { position: absolute; inset-inline-end: 0; top: calc(100% + 6px); z-index: 30; display: grid; gap: var(--space-3); width: 260px; padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--raised); box-shadow: var(--shadow); }
 .tk-pop .field { display: grid; gap: 4px; margin: 0; }
 
