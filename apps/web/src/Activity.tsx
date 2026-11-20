@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { ACTIVITY_GROUPS, activityDetails, activitySummary, activityTone, isAutoDecision, isHumanDecision, type ActivityFilter, type ClientCommand } from "@kecode/shared";
-import { archiveLabel, bytesLabel, dateToMs, exportFileName, groupByDay, hasFilter, msToDate, startActivity, startMore } from "./activityModel";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { activityDetails, activitySummary, activityTone, isAutoDecision, isHumanDecision, type ActivityFilter, type ClientCommand } from "@kecode/shared";
+import { archiveLabel, bytesLabel, dateToMs, exportFileName, groupByDay, hasFilter, msToDate, startActivity, startMore, withRange } from "./activityModel";
+import { ActivityRail } from "./ActivityRail";
+import "./activity.css";
 import { NavIcon } from "./icons";
-import { filterToQuery, type Route } from "./nav";
+import { filterToQuery, type ActivityRange, type Route } from "./nav";
 import { PageHead } from "./PageParts";
 import type { useServer } from "./useServer";
 
@@ -27,7 +29,10 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const { server, send, connected } = props;
   const st = server.activity;
   const filter: ActivityFilter = props.route.filter ?? {};
-  const filterKey = filterToQuery(filter);
+  const range: ActivityRange = props.route.range ?? "7d";
+  /** المرشّح الفعلي: المرشّحات + الفترة (الجاهزة تنحسب من الحين؛ «مخصص» = from/to) */
+  const effective = useMemo(() => withRange(filter, range), [filterToQuery(filter), range]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filterKey = `${range}|${filterToQuery(filter)}`;
   const [q, setQ] = useState(filter.q ?? "");
   const [open, setOpen] = useState<string | null>(null);
   const [keep, setKeep] = useState(String(st.keepDays));
@@ -37,16 +42,16 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
   const setFilter = (patch: Partial<ActivityFilter>) => {
     const next = { ...filter, ...patch } as ActivityFilter;
     for (const k of Object.keys(next) as (keyof ActivityFilter)[]) if (next[k] === undefined || next[k] === "") delete next[k];
-    props.onNavigate({ page: "activity", ...(hasFilter(next) ? { filter: next } : {}) });
+    props.onNavigate({ page: "activity", ...(hasFilter(next) ? { filter: next } : {}), ...(range !== "7d" ? { range } : {}) });
   };
 
   // تحميل أول صفحة عند تغيّر المرشّحات/الأرشيف أو الاتصال
   useEffect(() => {
     if (!connected) return;
-    server.activityFilterRef.current = filter;
+    server.activityFilterRef.current = effective;
     const reqId = nextReq();
     server.setActivity((a) => startActivity(a, reqId, archive));
-    send({ type: "activity-get", reqId, filter, ...(archive ? { archive } : {}) });
+    send({ type: "activity-get", reqId, filter: effective, counts: true, ...(archive ? { archive } : {}) });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterKey, archive, connected]);
 
@@ -76,22 +81,22 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
     const reqId = nextReq();
     server.activityAppendRef.current.add(reqId);
     server.setActivity((a) => startMore(a, reqId));
-    send({ type: "activity-get", reqId, filter, cursor: st.next, ...(archive ? { archive } : {}) });
+    send({ type: "activity-get", reqId, filter: effective, cursor: st.next, ...(archive ? { archive } : {}) });
   };
   const doExport = (format: "json" | "csv") => {
     exportReq.current = nextReq();
     setExportNote("جارٍ التصدير…");
-    send({ type: "activity-export", reqId: exportReq.current, format, filter, ...(archive ? { archive } : {}) });
+    send({ type: "activity-export", reqId: exportReq.current, format, filter: effective, ...(archive ? { archive } : {}) });
   };
   const keepNum = Number(keep);
   const keepValid = Number.isInteger(keepNum) && keepNum >= 1 && keepNum <= 3650;
 
   const groups = groupByDay(st.rows);
-  const typesOfGroup = filter.group ? (ACTIVITY_GROUPS.find((g) => g.id === filter.group)?.types ?? []) : ACTIVITY_GROUPS.flatMap((g) => g.types);
-  const projectEntries = Object.entries(st.projects);
-
   return (
-    <div className="page" data-page="activity">
+    <div className="act-page" data-page="activity">
+      <ActivityRail counts={st.counts} groups={filter.groups ?? []} projects={filter.projects ?? []} projectNames={st.projects} onGroups={(g) => setFilter({ groups: g.length ? g : undefined, group: undefined, type: undefined })} onProjects={(p) => setFilter({ projects: p.length ? p : undefined, project: undefined })} />
+      <section className="act-center" aria-label="الخط الزمني">
+      <div className="act-scroll">
       <PageHead
         title="النشاط"
         sub="سجل الأحداث وقرارات المراجعة والدمج بترتيبها الزمني"
@@ -107,40 +112,6 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
         }
       />
       <div className="act-filters" role="search">
-        <label className="field">
-          <span className="field-label">المشروع</span>
-          <select value={filter.project ?? ""} onChange={(e) => setFilter({ project: e.target.value || undefined })}>
-            <option value="">الكل</option>
-            {projectEntries.map(([key, p]) => (
-              <option key={key} value={key}>
-                {p.name}
-              </option>
-            ))}
-            {filter.project && !st.projects[filter.project] && <option value={filter.project}>{filter.project}</option>}
-          </select>
-        </label>
-        <label className="field">
-          <span className="field-label">الفئة</span>
-          <select value={filter.group ?? ""} onChange={(e) => setFilter({ group: (e.target.value || undefined) as ActivityFilter["group"], type: undefined })}>
-            <option value="">الكل</option>
-            {ACTIVITY_GROUPS.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span className="field-label">النوع</span>
-          <select value={filter.type ?? ""} onChange={(e) => setFilter({ type: e.target.value || undefined })}>
-            <option value="">الكل</option>
-            {typesOfGroup.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </label>
         <label className="field">
           <span className="field-label">من</span>
           <input type="date" value={msToDate(filter.from)} onChange={(e) => setFilter({ from: dateToMs(e.target.value, false) })} />
@@ -294,6 +265,8 @@ export function ActivityPage(props: { route: Route; server: Server; connected: b
             ))}
           </ul>
         )}
+      </section>
+      </div>
       </section>
     </div>
   );

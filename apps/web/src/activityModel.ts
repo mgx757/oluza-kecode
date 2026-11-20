@@ -1,4 +1,4 @@
-import { matchActivity, type ActivityFilter, type ActivityRecord } from "@kecode/shared";
+import { matchActivity, type ActivityCounts, type ActivityFilter, type ActivityRecord } from "@kecode/shared";
 
 export interface ActivityRow {
   id: string;
@@ -20,29 +20,42 @@ export interface ActivityState {
   /** نتيجة آخر أرشفة (للإشعار) */
   rotated: number;
   settingsError?: string;
+  /** عدّادات الفترة (الشريط والملخص) من أول صفحة */
+  counts?: ActivityCounts;
+  /** البث الحي موقوف: الأحداث الجديدة تنتظر في buffer */
+  paused: boolean;
+  buffer: ActivityRow[];
 }
 
-export const emptyActivity = (): ActivityState => ({ reqId: "", rows: [], next: null, loading: false, archive: null, projects: {}, archives: [], keepDays: 90, rotated: 0 });
+export const emptyActivity = (): ActivityState => ({ reqId: "", rows: [], next: null, loading: false, archive: null, projects: {}, archives: [], keepDays: 90, rotated: 0, paused: false, buffer: [] });
 
 /** بداية عرض جديد (مرشّح/أرشيف تغيّر): يفرّغ الصفوف ويحجز رقم الطلب */
-export const startActivity = (s: ActivityState, reqId: string, archive: string | null): ActivityState => ({ ...s, reqId, rows: [], next: null, loading: true, archive });
+export const startActivity = (s: ActivityState, reqId: string, archive: string | null): ActivityState => ({ ...s, reqId, rows: [], next: null, loading: true, archive, buffer: [] });
 
 /** صفحة تالية بنفس العرض: تبقي الصفوف وتضيف بعدها */
 export const startMore = (s: ActivityState, reqId: string): ActivityState => ({ ...s, reqId, loading: true });
 
-export function applyPage(s: ActivityState, ev: { reqId: string; events: ActivityRow[]; next: string | null; projects: ActivityState["projects"]; archives: ActivityState["archives"]; keepDays: number }, append: boolean): ActivityState {
+export function applyPage(s: ActivityState, ev: { reqId: string; events: ActivityRow[]; next: string | null; projects: ActivityState["projects"]; archives: ActivityState["archives"]; keepDays: number; counts?: ActivityCounts }, append: boolean): ActivityState {
   const meta = { projects: ev.projects, archives: ev.archives, keepDays: ev.keepDays };
   if (ev.reqId !== s.reqId) return { ...s, ...meta };
   const seen = new Set(append ? s.rows.map((r) => r.id) : []);
   const rows = [...(append ? s.rows : []), ...ev.events.filter((r) => !seen.has(r.id))];
-  return { ...s, ...meta, rows, next: ev.next, loading: false };
+  return { ...s, ...meta, rows, next: ev.next, loading: false, ...(ev.counts ? { counts: ev.counts } : {}) };
 }
 
 /** حدث حي: يدخل أعلى القائمة لو يطابق المرشّحات ونحن على السجل الحالي (مو أرشيف) */
 export function applyLive(s: ActivityState, rec: ActivityRecord, filter: ActivityFilter): ActivityState {
   if (s.archive !== null || !matchActivity(rec, filter)) return s;
-  const id = `live-${rec.at}-${s.rows.length}-${rec.type}`;
+  const id = `live-${rec.at}-${s.rows.length + s.buffer.length}-${rec.type}`;
+  // موقوف: ينتظر في الطابور لين يرجع البث
+  if (s.paused) return { ...s, buffer: [{ id, rec }, ...s.buffer] };
   return { ...s, rows: [{ id, rec }, ...s.rows] };
+}
+
+/** إيقاف البث الحي أو استئنافه (الاستئناف يدخل المنتظر أعلى القائمة) */
+export function setPaused(s: ActivityState, paused: boolean): ActivityState {
+  if (paused) return { ...s, paused: true };
+  return { ...s, paused: false, rows: [...s.buffer, ...s.rows], buffer: [] };
 }
 
 export function applySettings(s: ActivityState, ev: { keepDays: number; archives: ActivityState["archives"]; rotated?: number; error?: string }): ActivityState {
@@ -91,3 +104,22 @@ export function exportFileName(format: "json" | "csv", now = Date.now()): string
 
 export const archiveLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("ar", { year: "numeric", month: "long", timeZone: "UTC" });
 export const bytesLabel = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+
+const startOfDay = (ms: number) => {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+};
+
+/** الفترة الجاهزة → from (اليوم، 7 أيام، 30 يوم)؛ «مخصص» يبقي from/to من المرشّحات */
+export function rangeFrom(range: "today" | "7d" | "30d" | "custom", now = Date.now()): number | undefined {
+  if (range === "custom") return undefined;
+  const back = range === "today" ? 0 : range === "7d" ? 6 : 29;
+  return startOfDay(now) - back * 86_400_000;
+}
+
+export function withRange(f: ActivityFilter, range: "today" | "7d" | "30d" | "custom", now = Date.now()): ActivityFilter {
+  if (range === "custom") return f;
+  const { to: _to, ...rest } = f;
+  void _to;
+  return { ...rest, from: rangeFrom(range, now)! };
+}
