@@ -648,7 +648,21 @@ export type ServerEvent =
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
   /** عقل المشروع (للطالب فقط): القواعد العامة، ووثائق المشروع لو طُلب path، والمطبّق بترتيب الحقن؛ error لرفض الحفظ */
-  | { type: "brain"; path?: string; global: BrainDoc[]; project: BrainDoc[]; applied: BrainApplied[]; budget?: BrainBudget; error?: string }
+  | {
+      type: "brain";
+      path?: string;
+      global: BrainDoc[];
+      project: BrainDoc[];
+      applied: BrainApplied[];
+      budget?: BrainBudget;
+      /** نص الحقن كما يشوفه الوكيل بالضبط (للمعاينة)؛ فاضي لو ما فيه شي */
+      injection?: string;
+      /** عدد وثائق كل مشروع طُلب في counts (المفتاح = النص المرسل) */
+      counts?: Record<string, number>;
+      /** ملفات تعليمات في جذر المشروع (CLAUDE.md / AGENTS.md) للاستيراد للقراءة فقط */
+      imports?: BrainImport[];
+      error?: string;
+    }
   /**
    * مهام مشروع (يُبث للجميع بعد أي تغيير، وللطالب رداً على tasks-get)؛ concurrency = سقف المهام المتزامنة،
    * error = سبب رفض آخر أمر (للطالب فقط)
@@ -882,7 +896,16 @@ export type ClientCommand =
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
   /** يطلب عقل المشروع (path بدونه = العامة فقط)؛ الرد brain */
-  | { type: "brain-get"; path?: string }
+  | {
+      type: "brain-get";
+      path?: string;
+      /** مجلدات مشاريع نبي عدد وثائقها (لشريط النطاق)؛ الرد فيه counts بنفس النصوص */
+      counts?: string[];
+    }
+  /**
+   * ينقل وثيقة محفوظة (أو ينسخها مع copy) من مخزن لمخزن (العامة أو مشروع)؛ الرد brain للمسار path (العرض الحالي)
+   */
+  | { type: "brain-move"; id: string; from: { scope: BrainScope; path?: string }; to: { scope: BrainScope; path?: string }; copy?: boolean; path?: string }
   /** صفحة من سجل النشاط (50)؛ cursor من next السابق؛ archive = شهر أرشيف YYYY-MM بدل السجل الحالي؛ الرد activity-page بنفس reqId */
   | { type: "activity-get"; reqId: string; filter?: ActivityFilter; cursor?: string; archive?: string }
   /** يصدّر العرض المصفّى كله (سقف 20000)؛ الرد activity-export */
@@ -1884,13 +1907,22 @@ export const BRAIN_MAX_TITLE = 100;
 /** سقف مشترك (عامة + مشروع) للمحقون في تعليمات الجلسة؛ فوقه تبدأ الجلسة وتُحقن الوثائق لحد السقف فقط */
 export const BRAIN_INJECT_MAX_BYTES = 32 * 1024;
 
-/** وثيقة في عقل المشروع: عنوان ومحتوى markdown */
+/** وثيقة في عقل المشروع: عنوان ومحتوى markdown؛ order = ترتيب الحقن داخل مخزنها (يُحفظ مع الوثيقة) */
 export interface BrainDoc {
   id: string;
   title: string;
   content: string;
   updatedAt: number;
+  order?: number;
 }
+
+/** ملف تعليمات موجود في جذر المشروع يقدر المستخدم يستورده لوثيقة جديدة (ما نعدّل المستودع أبداً) */
+export interface BrainImport {
+  name: "CLAUDE.md" | "AGENTS.md";
+  content: string;
+}
+/** أكبر ملف تعليمات نعرضه للاستيراد */
+export const BRAIN_IMPORT_MAX_BYTES = 64 * 1024;
 
 export type BrainScope = "global" | "project";
 
@@ -1913,6 +1945,8 @@ export interface BrainBudget {
   tokens: number;
   over: boolean;
   dropped: { id: string; title: string; source: BrainScope }[];
+  /** المحقون فعلاً من كل مصدر (بايت، بدون المقدّمة) */
+  bySource?: Record<BrainScope, number>;
 }
 
 // ---------------------------------------------------------------- «إنشاء خطة»

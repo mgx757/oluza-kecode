@@ -13,7 +13,7 @@ import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapte
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { listDir } from "./dirs.js";
 import { clip, engineSource, getLogger, scope } from "./log.js";
-import { BrainError, brainPreview, buildBrainPrompt, projectKey, readDocs, saveDocs } from "./brain.js";
+import { BrainError, brainImports, brainPreview, buildBrainPrompt, moveDoc, projectKey, readDocs, saveDocs } from "./brain.js";
 import { PlannerCancelled, runPlanner, type PlannerRun } from "./planner.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { normalizeModel, Session } from "./session.js";
@@ -757,9 +757,24 @@ export async function startServer({
       return broadcast({ type: "activity-settings", keepDays: days, rotated: rotateActivity({ keepDays: days }), archives: listArchives() });
     }
 
-    if (cmd.type === "brain-get" || cmd.type === "brain-save") {
+    if (cmd.type === "brain-get" || cmd.type === "brain-save" || cmd.type === "brain-move") {
       const dir = typeof cmd.path === "string" && cmd.path ? path.resolve(cmd.path) : undefined;
       let error: string | undefined;
+      if (cmd.type === "brain-move") {
+        try {
+          const end = (e: { scope?: unknown; path?: unknown } | undefined) => {
+            if (!e || (e.scope !== "global" && e.scope !== "project")) throw new BrainError("نوع المخزن غير معروف.");
+            if (e.scope === "global") return { scope: "global" as const };
+            if (typeof e.path !== "string" || !e.path) throw new BrainError("مسار المشروع مطلوب.");
+            return { scope: "project" as const, dir: path.resolve(e.path) };
+          };
+          if (typeof cmd.id !== "string" || !cmd.id) throw new BrainError("الوثيقة غير محددة.");
+          moveDoc(cmd.id, end(cmd.from), end(cmd.to), cmd.copy === true);
+        } catch (err) {
+          if (!(err instanceof BrainError)) throw err;
+          error = err.message;
+        }
+      }
       if (cmd.type === "brain-save") {
         try {
           if (cmd.scope !== "global" && cmd.scope !== "project") throw new BrainError("نوع المخزن غير معروف.");
@@ -771,7 +786,19 @@ export async function startServer({
           error = err.message;
         }
       }
-      return reply({ type: "brain", ...(dir ? { path: dir } : {}), global: readDocs("global"), project: dir ? readDocs("project", dir) : [], ...(dir ? brainPreview(dir) : { applied: [] }), ...(error ? { error } : {}) });
+      // عدد وثائق المشاريع المطلوبة (شريط النطاق)، وملفات التعليمات في جذر المشروع للاستيراد (قراءة فقط)
+      const asked = cmd.type === "brain-get" && Array.isArray(cmd.counts) ? cmd.counts.filter((x): x is string => typeof x === "string" && !!x).slice(0, 200) : [];
+      const counts = asked.length ? Object.fromEntries(asked.map((p) => [p, readDocs("project", path.resolve(p)).length])) : undefined;
+      return reply({
+        type: "brain",
+        ...(dir ? { path: dir } : {}),
+        global: readDocs("global"),
+        project: dir ? readDocs("project", dir) : [],
+        ...(dir ? brainPreview(dir) : { applied: [] }),
+        ...(counts ? { counts } : {}),
+        ...(dir ? { imports: brainImports(dir) } : {}),
+        ...(error ? { error } : {}),
+      });
     }
 
     if (cmd.type === "set-project-config") {

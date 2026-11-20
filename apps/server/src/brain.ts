@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { appendActivity } from "./activity.js";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainScope } from "@kecode/shared";
+import { BRAIN_IMPORT_MAX_BYTES, BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope as logScope } from "./log.js";
@@ -122,17 +122,28 @@ export function validateDocs(input: unknown): BrainDoc[] {
     let id = typeof d.id === "string" && /^[\w-]{1,64}$/.test(d.id) ? d.id : randomUUID();
     if (ids.has(id)) id = randomUUID();
     ids.add(id);
-    return { id, title, content: d.content, updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : Date.now() };
+    return { id, title, content: d.content, updatedAt: typeof d.updatedAt === "number" ? d.updatedAt : Date.now(), ...(typeof d.order === "number" && Number.isFinite(d.order) ? { order: d.order } : {}) };
   });
   if (bytesOf(docs) > BRAIN_MAX_BYTES) throw new BrainError(`حجم الوثائق يتعدى ${BRAIN_MAX_BYTES / 1024} كيلوبايت.`);
   return docs;
+}
+
+/**
+ * الترتيب: حسب order، والوثائق القديمة بدونه تاخذ موقعها في الملف (فالهجرة تحافظ على الترتيب الحالي)،
+ * والنتيجة مرقّمة من جديد 0..n-1
+ */
+export function sortDocs(docs: BrainDoc[]): BrainDoc[] {
+  return docs
+    .map((d, i) => ({ d, k: d.order ?? i, i }))
+    .sort((a, b) => a.k - b.k || a.i - b.i)
+    .map(({ d }, i) => ({ ...d, order: i }));
 }
 
 /** ملف مفقود أو تالف = قائمة فاضية (ما نمنع الجلسات بسبب عقل تالف) */
 export function readDocs(scope: BrainScope, dir?: string): BrainDoc[] {
   const file = storeFile(scope, dir);
   try {
-    return validateDocs(JSON.parse(readFileSync(file, "utf8"))?.docs);
+    return sortDocs(validateDocs(JSON.parse(readFileSync(file, "utf8"))?.docs));
   } catch {
     return [];
   }
@@ -177,10 +188,10 @@ export function saveDocs(scope: BrainScope, input: unknown, dir?: string): Brain
   const file = storeFile(scope, dir);
   const before = readDocs(scope, dir);
   const old = new Map(before.map((d) => [d.id, d]));
-  // updatedAt يتحدّث للوثائق اللي تغيّرت فقط
-  const saved = docs.map((d) => {
+  // updatedAt يتحدّث للوثائق اللي تغيّرت فقط؛ order = ترتيب القائمة المرسلة (ترتيب الحقن)
+  const saved = docs.map((d, i) => {
     const o = old.get(d.id);
-    return { ...d, updatedAt: o && o.title === d.title && o.content === d.content ? o.updatedAt : Date.now() };
+    return { ...d, order: i, updatedAt: o && o.title === d.title && o.content === d.content ? o.updatedAt : Date.now() };
   });
   mkdirSync(path.dirname(file), { recursive: true });
   atomicWriteFileSync(file, JSON.stringify({ v: 1, docs: saved }, null, 2));
@@ -243,11 +254,14 @@ export function buildBrainPrompt(projectDir: string): string | null {
 }
 
 /** «القواعد المطبّقة» قبل بدء الجلسة: كل وثيقة ومصدرها وهل انحقنت، مع ميزانية الحقن */
-export function brainPreview(projectDir: string): { applied: BrainApplied[]; budget: BrainBudget } {
+export function brainPreview(projectDir: string): { applied: BrainApplied[]; budget: BrainBudget; injection: string } {
   const { all, included, dropped } = selectInjected(projectDir);
   const gone = new Set(dropped.map((d) => `${d.source}:${d.doc.id}`));
   const injected = included.length ? wrap(included.map(({ doc, source }) => docText(doc, source)).join("\n\n")) : "";
+  const bySource = { global: 0, project: 0 };
+  for (const { doc, source } of included) bySource[source] += byteLen(docText(doc, source));
   return {
+    injection: injected,
     applied: all.map(({ doc, source }) => ({ id: doc.id, title: doc.title, source, ...(gone.has(`${source}:${doc.id}`) ? { dropped: true } : {}) })),
     budget: {
       capBytes: BRAIN_INJECT_MAX_BYTES,
@@ -256,9 +270,41 @@ export function brainPreview(projectDir: string): { applied: BrainApplied[]; bud
       tokens: Math.ceil(injected.length / 4),
       over: dropped.length > 0,
       dropped: dropped.map(({ doc, source }) => ({ id: doc.id, title: doc.title, source })),
+      bySource,
     },
   };
 }
 
 /** قائمة «القواعد المطبّقة» (نفس ترتيب الحقن، مع علامة المسقَط) */
 export const previewApplied = (projectDir: string): BrainApplied[] => brainPreview(projectDir).applied;
+
+/** ينقل وثيقة محفوظة (أو ينسخها) بين مخزنين؛ الهدف يتحقق من حدوده قبل ما يتغيّر المصدر */
+export function moveDoc(id: string, from: { scope: BrainScope; dir?: string }, to: { scope: BrainScope; dir?: string }, copy = false): void {
+  const src = readDocs(from.scope, from.dir);
+  const doc = src.find((d) => d.id === id);
+  if (!doc) throw new BrainError("الوثيقة ما عادت موجودة؛ حدّث الصفحة.");
+  const same = from.scope === to.scope && (from.scope === "global" || (!!from.dir && !!to.dir && projectKey(from.dir) === projectKey(to.dir)));
+  if (same && !copy) return;
+  const dst = same ? src : readDocs(to.scope, to.dir);
+  const taken = new Set(dst.map((d) => d.id));
+  const moved: BrainDoc = { ...doc, id: copy || taken.has(doc.id) ? randomUUID() : doc.id, updatedAt: Date.now() };
+  saveDocs(to.scope, [...dst, moved], to.dir);
+  if (!copy) saveDocs(from.scope, src.filter((d) => d.id !== id), from.dir);
+}
+
+const IMPORT_NAMES = ["CLAUDE.md", "AGENTS.md"] as const;
+/** ملفات التعليمات في جذر المشروع (قراءة فقط) للاستيراد لوثيقة جديدة؛ ما نكتب في المستودع أبداً */
+export function brainImports(dir: string): BrainImport[] {
+  const out: BrainImport[] = [];
+  for (const name of IMPORT_NAMES) {
+    try {
+      const file = path.join(dir, name);
+      const st = statSync(file);
+      if (!st.isFile() || st.size > BRAIN_IMPORT_MAX_BYTES) continue;
+      out.push({ name, content: readFileSync(file, "utf8") });
+    } catch {
+      // غير موجود
+    }
+  }
+  return out;
+}
