@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { APPROVAL_MODE_LABEL, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { QUICK_REJECT_REASONS } from "./Chat";
 import { costLabel } from "./cost";
@@ -291,6 +291,79 @@ export function SessionCard(props: {
         </span>
       </footer>
     </article>
+  );
+}
+
+/** عمود «جنباً إلى جنب»: اختيار الجلسة، ثم مخرجاتها الحية (تلتصق بالأسفل) وطلبها المعلّق تحتها */
+export function SplitColumn(props: {
+  label: string;
+  rows: { session: SessionInfo; status: CardStatus; feed: FeedItem[] | undefined }[];
+  id: string | undefined;
+  titleOf: (s: SessionInfo) => string;
+  connected: boolean;
+  send: Send;
+  onPick: (id: string) => void;
+  onFocus: (id: string) => void;
+}) {
+  const row = props.rows.find((r) => r.session.id === props.id);
+  const pending = pendingItems(row?.feed);
+  const [rejecting, setRejecting] = useState(false);
+  const events = lastEvents(row?.feed, 80, true);
+  const feedRef = useRef<HTMLUListElement>(null);
+  const last = events[events.length - 1]?.key;
+  // المخرجات تلتصق بالأسفل (بدون تحريك الصفحة نفسها)
+  useEffect(() => {
+    const el = feedRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [last, props.id]);
+  const selectId = `pr-split-${props.label}`;
+  return (
+    <section className="pr-col" aria-labelledby={`${selectId}-h`}>
+      <header className="pr-col-head">
+        <h3 className="sr-only" id={`${selectId}-h`}>
+          {props.label}
+          {row ? `: ${props.titleOf(row.session)}` : ""}
+        </h3>
+        <label className="sr-only" htmlFor={selectId}>
+          جلسة {props.label}
+        </label>
+        <select id={selectId} className="input pr-col-select" value={props.id ?? ""} onChange={(e) => e.target.value && props.onPick(e.target.value)}>
+          {!row && <option value="">اختر جلسة…</option>}
+          {props.rows.map((r) => (
+            <option key={r.session.id} value={r.session.id}>
+              {props.titleOf(r.session)} · {CARD_STATUS_LABEL[r.status]}
+            </option>
+          ))}
+        </select>
+        {row && statusBadge(row.status)}
+        {row && (
+          <button type="button" className="btn small" onClick={() => props.onFocus(row.session.id)}>
+            تركيز
+          </button>
+        )}
+      </header>
+      {row ? (
+        <>
+          <ul ref={feedRef} className="pr-col-feed" aria-label="المخرجات الحية">
+            {events.length ? events.map((r) => <EventLine key={r.key} row={r} max={72} />) : <li className="pr-ev muted">ما فيه أحداث بعد</li>}
+          </ul>
+          {pending[0] && (
+            <InlineRequest
+              session={row.session}
+              item={pending[0]}
+              more={pending.length - 1}
+              lock={workspaceOpLabel(row.session) ?? (props.connected ? null : "الخادم غير متصل")}
+              send={props.send}
+              rejecting={rejecting}
+              onRejecting={setRejecting}
+              onOpen={() => props.onFocus(row.session.id)}
+            />
+          )}
+        </>
+      ) : (
+        <p className="muted pr-col-empty">اختر جلسة من القائمة فوق.</p>
+      )}
+    </section>
   );
 }
 

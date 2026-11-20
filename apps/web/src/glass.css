@@ -331,3 +331,10 @@
 :root[data-glass="on"] .pr-chip { background: var(--glass-ctl-bg); }
 :root[data-glass="on"] .pr-rail { background: var(--glass-b-bg); border-color: var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight); }
 :root[data-glass="on"] .pr-mini:hover { background: var(--glass-row-hover); }
+:root[data-glass="on"] .pr-col {
+  background: var(--glass-b-bg);
+  border-color: var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight), var(--glass-shadow);
+  -webkit-backdrop-filter: blur(var(--glass-b-blur)) saturate(var(--glass-b-saturate));
+  backdrop-filter: blur(var(--glass-b-blur)) saturate(var(--glass-b-saturate));
+}

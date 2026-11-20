@@ -4,7 +4,7 @@ import { COST_SUBSCRIPTION } from "./cost";
 import { IconFilter, IconPlus, IconSidebarCollapse, IconSidebarExpand } from "./icons";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, PARALLEL_VIEWS, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery, type ParallelView } from "./parallelModel";
-import { SessionCard, StopDialog } from "./ParallelCard";
+import { SessionCard, SplitColumn, StopDialog } from "./ParallelCard";
 import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem } from "./useServer";
@@ -231,6 +231,10 @@ export function ParallelRoom(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [view, focusId, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  // جنباً إلى جنب: الجلستان من الرابط لو ظاهرتين، وإلا أول جلستين في الترتيب
+  const visible = (id?: string) => (id && shown.some((r) => r.session.id === id) ? id : undefined);
+  const pickA = visible(q.a) ?? shown.find((r) => r.session.id !== q.b)?.session.id;
+  const pair: [string | undefined, string | undefined] = [pickA, visible(q.b) ?? shown.find((r) => r.session.id !== pickA)?.session.id];
   const [railOpen, setRailOpen] = useState(() => lsGet("kecode.pr.rail") !== "0");
   const toggleRail = () =>
     setRailOpen((v) => {
@@ -272,6 +276,22 @@ export function ParallelRoom(props: {
         <div className={`pr-focus ${railOpen ? "" : "rail-closed"}`}>
           <FocusRail rows={shown} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
           <div className="pr-focus-main">{props.focusView}</div>
+        </div>
+      ) : view === "split" && shown.length ? (
+        <div className="pr-split">
+          {(["a", "b"] as const).map((k, i) => (
+            <SplitColumn
+              key={k}
+              label={i === 0 ? "العمود الأول" : "العمود الثاني"}
+              rows={shown}
+              id={pair[i]}
+              titleOf={props.titleOf}
+              connected={props.connected}
+              send={props.send}
+              onPick={(id) => props.onQuery({ ...q, a: pair[0], b: pair[1], [k]: id })}
+              onFocus={focus}
+            />
+          ))}
         </div>
       ) : (
         <div className="pr-grid">{shown.map(card)}</div>
