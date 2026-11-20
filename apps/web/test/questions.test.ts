@@ -68,7 +68,7 @@ describe("بطاقة السؤال في المحادثة", () => {
     let s: State = reducer(emptyState(), ev({ type: "session", session: session("a") }));
     s = reducer(s, ev({ type: "tool-use", sessionId: "a", tool: "AskUserQuestion", summary: "" }));
     s = reducer(s, ev({ type: "question-request", sessionId: "a", id: "q1", questions: [single, multi] }));
-    expect(s.feeds.a).toEqual([{ kind: "question", key: "q1", questions: [single, multi], state: "pending" }]);
+    expect(s.feeds.a).toMatchObject([{ kind: "question", key: "q1", questions: [single, multi], state: "pending" }]);
     const answers = { "أي مكتبة؟": "dayjs", "وش الميزات؟": "ترجمة, تقويم هجري" };
     s = reducer(s, ev({ type: "approval-resolved", sessionId: "a", id: "q1", approved: true, answers }));
     expect(s.feeds.a[0]).toMatchObject({ state: "approved", answers });

@@ -87,3 +87,69 @@ export function summarizeTools(items: { tool: string }[]): string {
   if (others) parts.push(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`);
   return parts.reduce((acc, p, i) => (i === 0 ? p : `${acc} و${p}`), "");
 }
+
+export type EditItem = Extract<FeedItem, { kind: "edit" }>;
+export type CommandItem = Extract<FeedItem, { kind: "command" }>;
+export type ShellItem = Extract<FeedItem, { kind: "shell" }>;
+/** خطوة داخل صف النشاط المطوي */
+export type ActivityEntry = ToolItem | CommandItem | ShellItem | EditItem | RequestItem;
+
+/** كتلة عرض: كتل buildBlocks، أو نشاط أدوات متتالي مطوي في صف واحد */
+export type ViewBlock = Block | { kind: "activity"; key: string; entries: ActivityEntry[] };
+
+/** خطوات تنطوي: الأدوات ونتائج الأوامر، والتعديلات والطلبات اللي انحسمت. البطاقات المعلّقة والأسئلة ما تنطوي أبداً */
+function foldable(b: Block): ActivityEntry[] | null {
+  if (b.kind === "tools") return b.items;
+  if (b.kind === "reads") return b.items.every((i) => i.state !== "pending") ? b.items : null;
+  if (b.kind !== "item") return null;
+  const it = b.item;
+  if (it.kind === "command" || it.kind === "shell") return [it];
+  if ((it.kind === "edit" || it.kind === "request") && it.state !== "pending") return [it];
+  return null;
+}
+
+/** يدمج خطوات النشاط المتتالية في صف واحد قابل للفتح */
+export function foldActivity(blocks: Block[]): ViewBlock[] {
+  const out: ViewBlock[] = [];
+  for (const b of blocks) {
+    const entries = foldable(b);
+    if (!entries) {
+      out.push(b);
+      continue;
+    }
+    const last = out[out.length - 1];
+    if (last?.kind === "activity") last.entries.push(...entries);
+    else out.push({ kind: "activity", key: `act-${entries[0].key}`, entries: [...entries] });
+  }
+  return out;
+}
+
+/** طلب أمر shell (له نص أمر) */
+const isCommandRequest = (r: RequestItem) => typeof r.request.input.command === "string";
+
+/** عدّاد صف النشاط: أدوات، ملفات عُدّلت (بالموافقة)، وأوامر (الطلب ونتيجته يُحسبان مرة) */
+export function activityCounts(entries: ActivityEntry[]): { tools: number; files: number; commands: number } {
+  const files = new Set<string>();
+  const commands = new Set<string>();
+  let tools = 0;
+  for (const e of entries) {
+    if (e.kind === "tool") tools++;
+    else if (e.kind === "edit") {
+      if (e.state === "approved") [e.edit, ...(e.edit.more ?? [])].forEach((f) => files.add(f.filePath));
+    } else if (e.kind === "request") {
+      if (isCommandRequest(e)) commands.add(e.key);
+      else tools++;
+    } else if (e.kind === "command") commands.add(e.key.replace(/^cmd-/, ""));
+  }
+  return { tools, files: files.size, commands: commands.size };
+}
+
+/** «استخدم 3 أدوات · عدّل ملفين · شغّل أمراً» */
+export function summarizeActivity(entries: ActivityEntry[]): string {
+  const c = activityCounts(entries);
+  const parts: string[] = [];
+  if (c.tools) parts.push(`استخدم ${plural(c.tools, "أداة", "أداتين", "أدوات", "أداة")}`);
+  if (c.files) parts.push(`عدّل ${plural(c.files, "ملفاً", "ملفين", "ملفات", "ملفاً")}`);
+  if (c.commands) parts.push(`شغّل ${plural(c.commands, "أمراً", "أمرين", "أوامر", "أمراً")}`);
+  return parts.join(" · ") || `${plural(entries.length, "خطوة", "خطوتين", "خطوات", "خطوة")}`;
+}

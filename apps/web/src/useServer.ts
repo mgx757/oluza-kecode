@@ -56,7 +56,7 @@ async function fetchToken(): Promise<string> {
   return ((await res.json()) as { token: string }).token;
 }
 
-export type FeedItem =
+export type FeedItem = (
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
   | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
   | { kind: "assistant"; key: string; text: string }
@@ -75,7 +75,11 @@ export type FeedItem =
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
   | { kind: "error"; key: string; text: string }
-  | { kind: "notice"; key: string; text: string };
+  | { kind: "notice"; key: string; text: string }
+) & {
+  /** وقت وصول العنصر للواجهة (الأحداث الحيّة فقط؛ السجل المحفوظ ما فيه أوقات) */
+  at?: number;
+};
 
 /** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
 export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
@@ -103,7 +107,7 @@ const key = () => `k${++seq}`;
 const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | "request" | "question" }> => it.kind === "edit" || it.kind === "request" || it.kind === "question";
 
 function push(state: State, sessionId: string, item: FeedItem): State {
-  return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
+  return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), { ...item, at: Date.now() }] } };
 }
 
 /** يظهر لما ينقطع الاتصال وفيه حذف ما وصل تأكيده */
@@ -144,7 +148,9 @@ export function reducer(state: State, action: Action): State {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
       for (const ev of e.events) replay = reducer(replay, { type: "event", event: ev });
-      return { ...state, feeds: { ...state.feeds, [e.sessionId]: replay.feeds[e.sessionId] ?? [] }, loaded: { ...state.loaded, [e.sessionId]: true } };
+      // السجل ما فيه أوقات: وقت الإعادة مو وقت الرسالة، فنشيله
+      const replayed = (replay.feeds[e.sessionId] ?? []).map(({ at: _at, ...it }) => it as FeedItem);
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: replayed }, loaded: { ...state.loaded, [e.sessionId]: true } };
     }
     case "session-deleted":
       return remove(state, e.sessionId);

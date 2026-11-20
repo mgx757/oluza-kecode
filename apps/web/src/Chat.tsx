@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
-import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
+import { activityCounts, buildBlocks, foldActivity, isReadTool, isSearchTool, readGroups, summarizeActivity, summarizeTools, type ActivityEntry, type RequestItem, type ToolItem } from "./chatModel";
+import { dayLabel, sameDay, timeLabel } from "./chatsModel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineLogo } from "./engineLogos";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn } from "./icons";
+import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconRetry, IconSearch, IconTerminal, IconWarn } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -653,7 +654,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; /** أول رد للمساعد بعد رسالة المستخدم: يظهر معه الأفاتار والاسم */ lead?: boolean; send: Send }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; /** أول رد للمساعد بعد رسالة المستخدم: يظهر معه الأفاتار والاسم */ lead?: boolean; /** نهاية الدور اللي ينتهي بهذا الرد: نسخ وإعادة المحاولة والنموذج والتكلفة (تظهر بالمرور) */ turn?: TurnInfo; send: Send }) {
   const { item, sessionId, send } = props;
   const worktree = !!props.worktree;
   switch (item.kind) {
@@ -672,17 +673,32 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
               ))}
             </div>
           ) : null}
+          {item.at && (
+            <time className="msg-time" dateTime={new Date(item.at).toISOString()}>
+              {timeLabel(item.at)}
+            </time>
+          )}
         </div>
       );
     case "assistant":
       return (
-        <div className={`msg assistant ${props.lead ? "lead" : ""}`}>
+        <div className={`msg assistant ${props.lead ? "lead" : ""} ${props.turn ? "has-turn" : ""}`}>
           <span className="msg-avatar" aria-hidden="true">
             {props.lead && props.engine && <EngineLogo engine={props.engine} size={16} />}
           </span>
           <div className="msg-body">
-            {props.lead && props.engine && <span className="msg-who">{ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine}</span>}
+            {props.lead && props.engine && (
+              <span className="msg-who">
+                {ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine}
+                {item.at && (
+                  <time className="msg-who-time" dateTime={new Date(item.at).toISOString()}>
+                    {timeLabel(item.at)}
+                  </time>
+                )}
+              </span>
+            )}
             <RichText text={item.text} />
+            {props.turn && props.engine && <TurnActions {...props.turn} engine={props.engine} />}
           </div>
         </div>
       );
@@ -747,63 +763,293 @@ export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
   return out;
 }
 
-/** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; send: Send }) {
-  const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
+/** نهاية دور مربوطة بآخر رد فيه */
+interface TurnInfo {
+  item: Extract<FeedItem, { kind: "turn" }>;
+  reply: string;
+  /** إعادة إرسال آخر رسالة لك (آخر دور بس، والجلسة واقفة) */
+  onRetry?: () => void;
+}
+
+/** إجراءات الرد (بالمرور أو التركيز): نسخ، إعادة المحاولة، وجنبها النموذج والتكلفة بخفوت */
+function TurnActions(props: TurnInfo & { engine: Engine }) {
+  const { item } = props;
+  return (
+    <div className="turn-actions">
+      {props.reply && <CopyIconButton text={props.reply} label="نسخ الرد" />}
+      {props.onRetry && (
+        <button type="button" className="icon-btn small" aria-label="إعادة المحاولة" title="إعادة المحاولة: يرسل آخر رسالة لك من جديد" onClick={props.onRetry}>
+          <IconRetry size={14} />
+        </button>
+      )}
+      <span className="turn-meta muted small-text">
+        {item.models?.length ? <span title="النموذج اللي اشتغل فعلاً في هذا الرد">{item.models.map((m) => modelLabel(m)).join(" + ")} · </span> : null}
+        <span className="mono" dir="ltr" title={usdFull(item.costUsd)}>
+          {costLabel(item.costUsd, props.engine)}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/** حالة خطوة منحسمة في صف النشاط */
+const stepState = (e: { state: Decision; auto?: true }) => (e.auto && e.state === "approved" ? "تلقائي (محمي)" : STATE_TEXT[e.state]);
+
+/** خطوة واحدة داخل صف النشاط المفتوح: أيقونة حسب النوع، والملفات بـ +/− و«عرض الفرق» */
+function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sessionId: string; send: Send }) {
+  const e = props.entry;
+  const [diff, setDiff] = useState(false);
+  switch (e.kind) {
+    case "tool":
+      return (
+        <li className="fold-step">
+          {isSearchTool(e.tool) ? <IconSearch size={13} /> : isReadTool(e.tool) ? <IconFile size={13} /> : <IconTerminal size={13} />}
+          {isReadTool(e.tool) ? "قراءة" : isSearchTool(e.tool) ? "بحث عن" : <span className="mono">{e.tool}</span>}
+          {e.summary && (
+            <bdi dir="ltr" className="mono fold-sum">
+              {e.summary}
+            </bdi>
+          )}
+        </li>
+      );
+    case "request": {
+      const cmd = requestCommand(e.request);
+      return (
+        <li className={`fold-step ${e.state}`}>
+          {cmd ? <IconTerminal size={13} /> : <IconSearch size={13} />}
+          {!cmd && <span className="mono">{e.request.tool}</span>}
+          <bdi dir="ltr" className="mono fold-sum">
+            {cmd ?? readTarget(e.request)}
+          </bdi>
+          <span className={`edit-state ${e.state}`}>{stepState(e)}</span>
+        </li>
+      );
+    }
+    case "command":
+      return (
+        <li className={`fold-step ${e.failed ? "failed" : ""}`}>
+          <IconTerminal size={13} />
+          <bdi dir="ltr" className="mono fold-sum" title={e.output || undefined}>
+            {e.command}
+          </bdi>
+          <span className={`fold-exit mono ${e.failed ? "bad" : ""}`} dir="ltr" title="رمز الخروج · المدة">
+            {e.exitCode ?? "?"} · {(e.durationMs / 1000).toFixed(1)}s
+          </span>
+        </li>
+      );
+    case "shell":
+      if (props.shellMode === "hidden") return null;
+      return (
+        <li className="fold-step fold-block">
+          <ShellCard item={e} compact={props.shellMode === "compact"} onUndo={() => props.send({ type: "undo-shell", sessionId: props.sessionId, id: e.key.replace(/^shell-/, "") })} />
+        </li>
+      );
+    case "edit": {
+      const files: EditFile[] = [e.edit, ...(e.edit.more ?? [])];
+      const single = files.length === 1 ? editStats(files[0]) : null;
+      return (
+        <li className={`fold-step fold-edit ${e.state}`}>
+          <div className="fold-edit-row">
+            <IconFile size={13} />
+            <bdi dir="ltr" className="mono fold-sum">
+              {files.length === 1 ? filePathLabel(files[0]) : files.map((f) => f.filePath).join(", ")}
+            </bdi>
+            {single && <DiffStats {...single} />}
+            <span className={`edit-state ${e.state}`}>{stepState(e)}</span>
+            <button type="button" className="link-btn fold-diff-btn" aria-expanded={diff} onClick={() => setDiff((v) => !v)}>
+              {diff ? "إخفاء الفرق" : "عرض الفرق"}
+            </button>
+          </div>
+          {diff &&
+            files.map((f, i) => {
+              const st = editStats(f);
+              return (
+                <section key={i} className="edit-file">
+                  {files.length > 1 && (
+                    <div className="edit-file-head">
+                      <bdi dir="ltr" className="mono">
+                        {filePathLabel(f)}
+                      </bdi>
+                      {st && <DiffStats {...st} />}
+                    </div>
+                  )}
+                  <EditBody file={f} />
+                </section>
+              );
+            })}
+        </li>
+      );
+    }
+  }
+}
+
+/** خطوات الأدوات المتتالية في صف واحد «▸ استخدم 3 أدوات · عدّل ملفين · شغّل أمراً» يتفتح للتفاصيل */
+function ActivityGroup(props: { entries: ActivityEntry[]; shells: Record<string, ShellMode>; sessionId: string; send: Send }) {
+  const [open, setOpen] = useState(false);
+  const total = useMemo(() => {
+    if (!activityCounts(props.entries).files) return null;
+    let added = 0;
+    let removed = 0;
+    for (const e of props.entries) {
+      if (e.kind !== "edit" || e.state !== "approved") continue;
+      for (const f of [e.edit, ...(e.edit.more ?? [])]) {
+        const st = editStats(f);
+        if (!st) continue;
+        added += st.added;
+        removed += st.removed;
+      }
+    }
+    return { added, removed };
+  }, [props.entries]);
+  const failed = props.entries.some((e) => e.kind === "command" && e.failed);
+  return (
+    <div className="fold">
+      <button type="button" className="fold-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
+        <span>{summarizeActivity(props.entries)}</span>
+        {total && <DiffStats {...total} />}
+        {failed && <span className="fold-bad">فشل أمر</span>}
+      </button>
+      {open && (
+        <ol className="fold-steps">
+          {props.entries.map((e) => (
+            <ActivityStep key={e.key} entry={e} shellMode={props.shells[e.key]} sessionId={props.sessionId} send={props.send} />
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+type View = ReturnType<typeof foldActivity>[number];
+
+/** وقت كتلة العرض (أول عنصر فيها له وقت) */
+function blockAt(b: View): number | undefined {
+  if (b.kind === "item" || b.kind === "turn") return b.item.at;
+  if (b.kind === "activity") return b.entries[0]?.at;
+  return b.items[0]?.at;
+}
+
+/** «Claude يفكر… 12 ث»: الثواني من آخر رسالة لك (أو من لحظة ظهوره لو ما نعرف وقتها) */
+function Working(props: { label: string; since?: number }) {
+  const [start] = useState(() => props.since ?? Date.now());
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const sec = Math.max(0, Math.floor((now - start) / 1000));
+  const elapsed = sec < 60 ? `${num(sec)} ث` : `${num(Math.floor(sec / 60))} د ${num(sec % 60)} ث`;
+  return (
+    <div className="working" role="status">
+      <span className="working-bars" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="working-text">{props.label} يفكر…</span>
+      <span className="working-time mono" aria-hidden="true">
+        {elapsed}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * المحادثة: رسائل المستخدم فقاعات، وردود المساعد نص مفتوح بإجراءات بالمرور، وخطوات الأدوات المتتالية صف واحد مطوي
+ * (بطاقات الموافقة المعلّقة والأسئلة ما تنطوي أبداً)، وفاصل لكل يوم جديد.
+ */
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; send: Send; /** إعادة إرسال آخر رسالة لك (تظهر على آخر رد) */ onRetry?: () => void }) {
+  const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? "المحرّك";
+  // كل نهاية دور تنربط بآخر رد قبلها في نفس الدور (إجراءاتها تظهر معه بالمرور)
+  const { turnOf, attached, lastTurnKey } = useMemo(() => {
+    const turnOf = new Map<string, Extract<View, { kind: "turn" }>>();
+    const attached = new Set<string>();
+    let lastAssistant: string | null = null;
+    let lastTurnKey: string | null = null;
+    for (const b of blocks) {
+      if (b.kind === "item" && b.item.kind === "user") {
+        lastAssistant = null;
+        lastTurnKey = null;
+      } else if (b.kind === "item" && b.item.kind === "assistant") lastAssistant = b.item.key;
+      else if (b.kind === "turn") {
+        lastTurnKey = b.item.key;
+        if (lastAssistant) {
+          turnOf.set(lastAssistant, b);
+          attached.add(b.item.key);
+        }
+        lastAssistant = null;
+      }
+    }
+    return { turnOf, attached, lastTurnKey };
+  }, [blocks]);
+  const lastUserAt = useMemo(() => {
+    for (let i = props.feed.length - 1; i >= 0; i--) if (props.feed[i].kind === "user") return props.feed[i].at;
+    return undefined;
+  }, [props.feed]);
+  const retryFor = (turnKey: string) => (!props.running && props.onRetry && turnKey === lastTurnKey ? props.onRetry : undefined);
   // الأفاتار والاسم مع أول رد للمساعد بعد رسالة المستخدم بس
   let lead = true;
+  let lastDay: number | undefined;
+  const out: React.ReactNode[] = [];
+  for (const b of blocks) {
+    const at = blockAt(b);
+    if (at && (lastDay === undefined || !sameDay(at, lastDay))) {
+      out.push(
+        <div key={`day-${at}`} className="day-sep" role="separator">
+          <span>{dayLabel(at)}</span>
+        </div>,
+      );
+    }
+    if (at) lastDay = at;
+    if (b.kind === "activity") {
+      out.push(<ActivityGroup key={b.key} entries={b.entries} shells={shells} sessionId={props.sessionId} send={props.send} />);
+      continue;
+    }
+    if (b.kind === "tools") {
+      out.push(<ToolsGroup key={b.key} items={b.items} />);
+      continue;
+    }
+    if (b.kind === "turn") {
+      if (!attached.has(b.item.key))
+        out.push(
+          <div key={b.item.key} className="turn-solo">
+            <TurnActions item={b.item} reply={b.reply} onRetry={retryFor(b.item.key)} engine={props.engine} />
+          </div>,
+        );
+      continue;
+    }
+    if (b.kind === "reads") {
+      out.push(<ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} nav={navs[b.key]} send={props.send} />);
+      continue;
+    }
+    if (b.item.kind === "user") lead = true;
+    const isLead = b.item.kind === "assistant" && lead;
+    if (isLead) lead = false;
+    const t = b.item.kind === "assistant" ? turnOf.get(b.item.key) : undefined;
+    out.push(
+      <FeedEntry
+        key={b.item.key}
+        item={b.item}
+        sessionId={props.sessionId}
+        cwd={props.cwd}
+        engine={props.engine}
+        worktree={props.worktree}
+        nav={navs[b.item.key]}
+        shellMode={shells[b.item.key]}
+        lead={isLead}
+        turn={t ? { item: t.item, reply: t.reply, onRetry: retryFor(t.item.key) } : undefined}
+        send={props.send}
+      />,
+    );
+  }
   return (
     <>
-      {blocks.map((b) => {
-        if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
-        if (b.kind === "turn") {
-          return (
-            <div key={b.item.key} className="turn-actions">
-              {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
-              {b.reply && <CopyIconButton text={b.reply} label="نسخ الرد" />}
-              {b.item.models?.length ? (
-                <span className="muted small-text" title="النموذج اللي اشتغل فعلاً في هذا الرد">
-                  {b.item.models.map((m) => modelLabel(m)).join(" + ")} ·
-                </span>
-              ) : null}
-              <span className="mono muted small-text" dir="ltr" title={usdFull(b.item.costUsd)}>
-                {costLabel(b.item.costUsd, props.engine)}
-              </span>
-            </div>
-          );
-        }
-        if (b.kind === "item" && b.item.kind === "user") lead = true;
-        const isLead = b.kind === "item" && b.item.kind === "assistant" && lead;
-        if (isLead) lead = false;
-        if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} nav={navs[b.key]} send={props.send} />;
-        return (
-          <FeedEntry
-            key={b.item.key}
-            item={b.item}
-            sessionId={props.sessionId}
-            cwd={props.cwd}
-            engine={props.engine}
-            worktree={props.worktree}
-            nav={navs[b.item.key]}
-            shellMode={shells[b.item.key]}
-            lead={isLead}
-            send={props.send}
-          />
-        );
-      })}
-      {props.running && (
-        <div className="working" role="status">
-          <span className="working-bars" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span className="working-text">{label} يعمل…</span>
-        </div>
-      )}
+      {out}
+      {props.running && <Working key={`w-${lastUserAt ?? 0}`} label={label} since={lastUserAt} />}
     </>
   );
 }

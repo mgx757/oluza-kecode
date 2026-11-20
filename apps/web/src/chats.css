@@ -70,3 +70,61 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 .ch-pop .usage { padding: 0; height: auto; }
 .ch-pop p { margin: var(--space-2) 0 0; }
 @media (prefers-reduced-motion: reduce) { .ch-info-dot.run { animation: none; } }
+
+/* ===== الرسائل (كل عروض المحادثة) ===== */
+/* فقاعة المستخدم: زوايا 16px، زجاج B، والوقت بالمرور */
+.msg.user { position: relative; border-radius: 16px; border-end-end-radius: 16px; }
+:root[data-glass="on"] .msg.user { background: var(--glass-b-bg); border-color: var(--glass-border); }
+.msg-time { position: absolute; inset-block-start: 50%; inset-inline-end: calc(100% + 8px); transform: translateY(-50%); color: var(--text-3); font-size: 11px; white-space: nowrap; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.msg.user:hover .msg-time { opacity: 1; }
+
+/* رد المساعد: رأس (أيقونة واسم ووقت)، نص 15/26، وإجراءات بالمرور */
+.msg.assistant .rich { font-size: 15px; line-height: 26px; }
+.msg.assistant .rich p { line-height: 26px; }
+.msg-who { display: inline-flex; align-items: baseline; gap: 8px; }
+.msg-who-time { font-weight: 400; font-size: 11px; color: var(--text-3); }
+.msg.assistant .turn-actions { margin-top: 2px; opacity: 0; transition: opacity .15s; }
+.msg.assistant:hover .turn-actions, .msg.assistant .turn-actions:focus-within, .turn-solo:hover .turn-actions, .turn-solo .turn-actions:focus-within { opacity: 1; }
+.turn-solo .turn-actions { margin-top: -10px; opacity: 0; }
+@media (hover: none) { .msg.assistant .turn-actions, .turn-solo .turn-actions { opacity: .8; } }
+.turn-actions { display: flex; align-items: center; gap: 2px; }
+.turn-meta { margin-inline-start: 6px; color: var(--text-3); }
+
+/* صف النشاط المطوي */
+.fold { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.fold-toggle { align-self: flex-start; max-width: 100%; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 999px; background: color-mix(in srgb, var(--text-1) 4%, transparent); color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; }
+.fold-toggle > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-toggle:hover { color: var(--text-1); background: color-mix(in srgb, var(--text-1) 7%, transparent); }
+.fold-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fold-bad { color: var(--danger); font-size: 11.5px; }
+.fold-steps { list-style: none; margin: 0; margin-inline-start: 12px; padding: 2px 0; padding-inline-start: 14px; border-inline-start: 2px solid color-mix(in srgb, var(--accent) 25%, var(--border)); display: flex; flex-direction: column; gap: 6px; font-size: 12px; line-height: 18px; color: var(--text-2); }
+.fold-step { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.fold-step > svg { flex: none; color: var(--text-3); }
+.fold-step.rejected, .fold-step.cancelled, .fold-step.restart { opacity: .7; }
+.fold-sum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-step .edit-state { margin-inline-start: auto; flex: none; }
+.fold-exit { flex: none; margin-inline-start: auto; color: var(--text-3); font-size: 11px; }
+.fold-exit.bad { color: var(--danger); }
+.fold-block { display: block; }
+.fold-edit { flex-direction: column; align-items: stretch; gap: 6px; }
+.fold-edit-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.fold-edit-row > svg { flex: none; color: var(--text-3); }
+.fold-edit-row .edit-state { margin-inline-start: auto; }
+.fold-diff-btn { flex: none; font-size: 11.5px; }
+.fold-edit .edit-file { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+
+/* كتل الكود: ارتفاع أقصى 420px و«عرض الكل»، وتمرير أفقي */
+.code-head { justify-content: flex-start; }
+.code-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.code-copy { margin-inline-start: auto; }
+.code-fig .code-block { max-height: 420px; overflow: auto; white-space: pre; }
+.code-fig.clipped .code-block { overflow-y: hidden; -webkit-mask-image: linear-gradient(#000 85%, transparent); mask-image: linear-gradient(#000 85%, transparent); }
+.code-more { display: block; width: 100%; height: 30px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+.code-more:hover { background: color-mix(in srgb, var(--text-1) 5%, transparent); }
+
+/* فاصل اليوم */
+.day-sep { display: flex; align-items: center; gap: 12px; margin-inline-start: 0 !important; color: var(--text-3); font-size: 11.5px; }
+.day-sep::before, .day-sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* «Claude يفكر… 12 ث» */
+.working-time { color: var(--text-3); font-size: 11.5px; }

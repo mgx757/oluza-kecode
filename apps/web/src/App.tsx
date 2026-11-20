@@ -882,6 +882,16 @@ export function SessionView(props: {
     if (stick.current || feed[feed.length - 1]?.kind === "user") endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [feed.length]);
 
+  /** «إعادة المحاولة»: آخر رسالة لك تنرسل من جديد (نصها بس؛ المرفقات ما تنعاد) */
+  const lastUserText = (() => {
+    for (let i = feed.length - 1; i >= 0; i--) {
+      const it = feed[i];
+      if (it.kind === "user") return it.text;
+    }
+    return null;
+  })();
+  const retry = lastUserText && !busy && !lock && !props.lost && !unusable ? () => void props.sendPrompt(session.id, lastUserText, []).catch(() => {}) : undefined;
+
   const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
   const { bulk, risky } = splitBulk(pending, session.cwd);
 
@@ -957,7 +967,7 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} onRetry={retry} />
               </ActionLock.Provider>
               <div ref={endRef} />
             </div>
