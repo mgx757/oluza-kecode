@@ -101,6 +101,8 @@ export function Composer(props: {
   onInserted?: () => void;
   /** نسخة مضغوطة (لوحة المحرر): بدون زر المجلد وقوائم المحرّك والنموذج */
   compact?: boolean;
+  /** أدوات إضافية في الشريط قبل زر الإرسال (مفتاح الوضع يدوي/محمي) */
+  tools?: React.ReactNode;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<Pending[]>([]);
@@ -462,6 +464,8 @@ export function Composer(props: {
             <IconSlash />
           </button>
         </div>
+
+        {props.tools}
 
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (

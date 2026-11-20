@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry, type UsageTotals } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
@@ -8,7 +8,7 @@ import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import { EngineLogo } from "./engineLogos";
-import { IconBranch, IconChevron, IconClose, IconFolder, IconMerge, IconTerminal } from "./icons";
+import { IconChevron, IconClose } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { ActivityPage } from "./Activity";
@@ -30,13 +30,15 @@ import { ParallelRoom } from "./Parallel";
 import { ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
+import { ChatHeader } from "./ChatHeader";
+import { changedCount } from "./parallelModel";
 import { EditorWorkspace } from "./EditorWorkspace";
 import { breadcrumbs, hashFor, type Route } from "./nav";
 import { searchItems, type SearchItem } from "./searchModel";
 import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { activeWorktree, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
 import { useTheme, type Theme } from "./theme";
 import { useSessionTitles } from "./titles";
@@ -331,6 +333,7 @@ export function App() {
         onNavigate={navigate}
         models={models}
         isChat={!!chatsKey && projectKey(projectDir(active)) === chatsKey}
+        onDelete={() => requestDelete(active)}
       />
   );
   const sessionView = (mode: "chat" | "workspace") => active && sessionViewFor(active, mode);
@@ -813,11 +816,12 @@ export function SessionView(props: {
   wrapPrompt?: (text: string) => string;
   /** الانتقال لصفحة (مثلاً «التغييرات» في المراجعة وGit) */
   onNavigate?: (r: Route) => void;
+  /** «حذف» من قائمة ⋮ في رأس المحادثة */
+  onDelete?: () => void;
 }) {
   const { session, feed, send } = props;
   const mode = props.mode ?? "chat";
   const ws = session.workspace;
-  const supportsModels = !!ENGINES.find((e) => e.id === session.engine)?.models;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = isBusy(session.status);
   const status = sessionStatus(session, !!props.lost);
@@ -884,88 +888,19 @@ export function SessionView(props: {
   return (
     <>
       {mode === "chat" && (
-      <header className="session-bar">
-        {/* يمين: أين أنا */}
-        <div className="session-bar-where">
-          <nav aria-label="المسار" className="session-crumbs">
-            <span className="crumb-project">
-              <IconFolder size={14} />
-              <bdi dir="ltr" className="mono">
-                {folderName(ws?.originalDir ?? session.cwd)}
-              </bdi>
-            </span>
-            <span className="crumb-sep" aria-hidden="true">
-              ›
-            </span>
-            <h1>{props.title}</h1>
-          </nav>
-          <div className="badges">
-            <span className={`pill status ${status.kind}`} role="status" title={status.label}>
-              <i aria-hidden="true" />
-              {status.label}
-            </span>
-            <span className="pill engine">
-              <EngineLogo engine={session.engine} size={13} />
-              {engineName(session.engine)}
-            </span>
-            {session.restored && (
-              <span className="pill restored" title="تلف ملف بيانات هذه الجلسة فأُعيد بناؤها من سجلها. المحادثة والمجلد والمحرّك كما كانت، والتكلفة من آخر دور مسجّل.">
-                مستعادة
-              </span>
-      
-      )}
-              {ws?.mode === "worktree" && (
-                <span className="pill branch" title={ws.originalDir}>
-                  <IconBranch size={12} />
-                  <bdi dir="ltr" className="mono ink">
-                    {ws.branch}
-                  </bdi>
-                  <span>من</span>
-                  <bdi dir="ltr" className="mono">
-                    {ws.baseBranch ?? "HEAD منفصل"}
-                  </bdi>
-                </span>
-              )}
-              <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} />
-              {session.task && (
-                <a className="pill task-link" href="#/tasks" title="هذي الجلسة تشغّل مهمة؛ افتح صفحة المهام">
-                  مهمة: {session.task.title}
-                </a>
-              )}
-            </div>
-          </div>
-
-          {/* يسار: الاستهلاك ثم الإجراءات */}
-          <div className="session-bar-end">
-            {supportsModels && (
-              <span className="pill model" title="النموذج للرسائل الجاية">
-                {modelLabel(session.model, props.models)}
-              </span>
-            )}
-            <UsageBar usage={session.usage} />
-            {worktree && <span className="vsep" aria-hidden="true" />}
-            <div className="session-bar-actions">
-              <button
-                type="button"
-                className={`icon-btn ${showTerminal ? "on" : ""}`}
-                aria-label="الطرفية"
-                aria-expanded={showTerminal}
-                aria-keyshortcuts="Control+`"
-                disabled={terminalUnavailable && !showTerminal}
-                title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
-                onClick={() => setShowTerminal(!showTerminal)}
-              >
-                <IconTerminal size={16} />
-              </button>
-              {worktree && (
-                <a className="btn small merge-link" href={hashFor({ page: "review", session: session.id })} title="مراجعة التغييرات والدمج في صفحة المراجعة وGit">
-                  <IconMerge size={14} />
-                  راجع وادمج
-                </a>
-              )}
-            </div>
-          </div>
-        </header>
+        <ChatHeader
+          session={session}
+          title={props.title}
+          project={folderName(ws?.originalDir ?? session.cwd)}
+          status={status}
+          models={props.models}
+          changed={worktree ? changedCount(feed, props.changes && !props.changes.error ? props.changes.files.length : undefined) : 0}
+          reviewHref={hashFor({ page: "review", session: session.id })}
+          onRename={(t) => send({ type: "rename-session", sessionId: session.id, title: t, from: props.title })}
+          terminal={{ open: showTerminal, blocked: terminalBlock, unavailable: terminalUnavailable, toggle: () => setShowTerminal((v) => !v) }}
+          onUsage={() => kecodeCommand("usage")}
+          onDelete={props.onDelete}
+        />
       )}
 
       {session.unsaved && (
@@ -1070,6 +1005,7 @@ export function SessionView(props: {
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
+              tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : undefined}
               insert={props.composerInsert}
               onInserted={props.onInserted}
             />
@@ -1083,24 +1019,5 @@ export function SessionView(props: {
 
       </div>
     </>
-  );
-}
-
-/** مربع الاستهلاك: ↑ مدخلات ↓ مخرجات (التسميات لقارئ الشاشة فقط). التكلفة تبقى في الحالة وتظهر في /usage والإعدادات */
-export function UsageBar({ usage }: { usage: UsageTotals }) {
-  const compact = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
-  return (
-    <dl className="usage" aria-label="استهلاك الجلسة" dir="ltr" title={`من الكاش: ${num(usage.cacheReadTokens)} · مدخلات: ${num(usage.inputTokens)} · مخرجات: ${num(usage.outputTokens)}`}>
-      <div className="usage-tok">
-        <dt className="sr-only">مدخلات</dt>
-        <span aria-hidden="true">↑</span>
-        <dd>{compact(usage.inputTokens)}</dd>
-      </div>
-      <div className="usage-tok">
-        <dt className="sr-only">مخرجات</dt>
-        <span aria-hidden="true">↓</span>
-        <dd>{compact(usage.outputTokens)}</dd>
-      </div>
-    </dl>
   );
 }
