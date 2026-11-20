@@ -28,6 +28,7 @@ import { TasksRail, type TasksSel } from "./TasksRail";
 import { TaskDrawer } from "./TaskDrawer";
 import { EMPTY_VIEW_FILTER, EmptyView, MoveDialog, QuickAdd, TaskGroupSection, TaskRowItem, TasksHeader, viewFilterActive, type ViewFilter } from "./TasksList";
 import "./tasks.css";
+import { taskModeFor } from "./agentDefaults";
 import {
   EMPTY_FILTER,
   dependencyOptions,
@@ -67,7 +68,7 @@ function TaskDialog(props: { task: Task | null; tasks: Task[]; lists: TaskList[]
   const [description, setDescription] = useState(t?.description ?? "");
   const [acceptance, setAcceptance] = useState(t?.acceptance ?? "");
   const [engine, setEngine] = useState<TaskEngine>(t?.engine ?? "claude-code");
-  const [mode, setMode] = useState<ApprovalMode>(t?.approvalMode ?? "protected");
+  const [mode, setMode] = useState<ApprovalMode>(t?.approvalMode ?? taskModeFor(t?.engine ?? "claude-code"));
   const [listId, setListId] = useState(t?.listId ?? props.listId);
   const [newList, setNewList] = useState("");
   const [deps, setDeps] = useState<string[]>(t?.dependsOn ?? []);
@@ -517,7 +518,7 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
   const fields = (t: Task) => ({ listId: t.listId, title: t.title, description: t.description, ...(t.acceptance ? { acceptance: t.acceptance } : {}), engine: t.engine, approvalMode: t.approvalMode, dependsOn: t.dependsOn ?? [] });
   const quickAdd = (title: string) => {
     const listId = listSel === "all" ? (state?.lists[0]?.id ?? "default") : listSel;
-    cmd({ type: "task-save", path, task: { listId, title, description: "", engine: defaultEngine, approvalMode: "protected", dependsOn: [] } });
+    cmd({ type: "task-save", path, task: { listId, title, description: "", engine: defaultEngine, approvalMode: taskModeFor(defaultEngine), dependsOn: [] } });
   };
   const duplicate = (r: TaskRow) => {
     const title = `${r.task.title} (نسخة)`.slice(0, TASK_MAX_TITLE);

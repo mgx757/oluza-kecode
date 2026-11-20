@@ -38,6 +38,9 @@ import { breadcrumbs, hashFor, type Route } from "./nav";
 import { searchItems, type SearchItem } from "./searchModel";
 import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
+import { agentDefaults, sessionModeFor } from "./agentDefaults";
+/** نموذج الجلسة الجديدة: الافتراضي من صفحة الوكلاء، وإلا آخر نموذج اخترته */
+const defaultModel = (e: Engine | undefined) => (e && agentDefaults(e).model) || lastModel();
 import { splitBulk } from "./risk";
 import { activeWorktree, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
@@ -75,7 +78,7 @@ export function App() {
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
-  const [startModel, setStartModel] = useState(lastModel);
+  const [startModel, setStartModel] = useState(() => defaultModel("claude-code"));
   /** جلسة نسأل المستخدم يؤكد حذفها */
   const [deleteFor, setDeleteFor] = useState<SessionInfo | null>(null);
   /** عدد الملفات غير المدموجة اللي أكّدها الخادم (هو المرجع لو اختلف عن قائمتنا) */
@@ -197,13 +200,13 @@ export function App() {
     if (server.chatsDir && projectKey(d) === projectKey(server.chatsDir)) {
       const withModel = !!info?.models;
       startedAt.current = Date.now();
-      send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: lastModel() } : {}) });
+      send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: defaultModel(engine) } : {}), ...sessionModeFor(engine) });
       return;
     }
     setCwd(d);
     lsSet("kecode.cwd", d);
     // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
-    if (!starting) setStartModel(lastModel());
+    if (!starting) setStartModel(defaultModel("claude-code"));
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
@@ -544,7 +547,7 @@ export function App() {
       case "welcome":
         return null;
       case "agents":
-        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} />;
+        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} claudeAuth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} models={server.models} />;
       case "settings":
         return (
           <SettingsPage
@@ -687,7 +690,7 @@ export function App() {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
             startedAt.current = Date.now();
-            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) });
+            send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}), ...sessionModeFor(starting.engine) });
             setStarting(null);
           }}
         />

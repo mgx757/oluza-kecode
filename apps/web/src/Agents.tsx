@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { ENGINES, type ClientCommand, type Engine, type EngineStatus } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type ModelChoice } from "@kecode/shared";
+import { agentDefaults, setAgentDefaults, type AgentDefaults } from "./agentDefaults";
+import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import { usd } from "./cost";
-import { STATE_LABEL } from "./EngineUi";
+import { CopyButton, STATE_LABEL } from "./EngineUi";
 import { EngineLogo } from "./engineLogos";
 import { IconCopy, IconFolder, IconRetry } from "./icons";
 import { ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
@@ -139,13 +141,186 @@ function AgentHead(props: { engine: Engine; st: EngineStatus | undefined; checki
   );
 }
 
+/** أمر بخط ثابت مع زر نسخ */
+function CmdChip({ cmd }: { cmd: string }) {
+  return (
+    <div className="agp-cmd">
+      <code dir="ltr" className="mono">
+        {cmd}
+      </code>
+      <CopyButton text={cmd} />
+    </div>
+  );
+}
+
+/** أ. الاتصال: طريقة الدخول والحساب، وإجراءاتها، ومسار البرنامج؛ وغير المثبّت: أمر التثبيت وإعادة الفحص */
+function ConnectionCard(props: {
+  engine: Engine;
+  st: EngineStatus | undefined;
+  claudeAuth: ClaudeAuthState;
+  keyTest: KeyTestState;
+  onClearKeyTest: () => void;
+  connected: boolean;
+  checking: boolean;
+  onRecheck: () => void;
+  send: (c: ClientCommand) => boolean;
+}) {
+  const { st } = props;
+  const [switching, setSwitching] = useState(false);
+  const [logoutHint, setLogoutHint] = useState(false);
+  useEffect(() => {
+    setSwitching(false);
+    setLogoutHint(false);
+  }, [props.engine]);
+  const info = props.claudeAuth?.info;
+  const claude = props.engine === "claude-code";
+  const installed = st && st.state !== "not-installed";
+  const method = claude ? (info?.mode === "apiKey" ? "مفتاح API" : "تسجيل دخول Claude Code") : st?.loginVia === "apiKey" ? "مفتاح API" : st?.loginVia === "account" ? "حساب ChatGPT" : "—";
+  const account = claude && info?.mode === "apiKey" ? (info.keySaved ? `••••${info.keyHint ?? ""}` : "ما فيه مفتاح محفوظ") : (st?.account ?? (st?.state === "ready" ? "مسجّل" : "—"));
+  const logout = () => {
+    if (!info) return;
+    if (info.mode === "apiKey") {
+      if (window.confirm("تسجيل الخروج يحذف مفتاح API المحفوظ من مخزن كلمات المرور. متأكد؟")) props.send({ type: "delete-claude-key" });
+    } else if (window.confirm("تسجيل الخروج من Claude Code يصير من طرفيته نفسها. نعرض لك الأمر؟")) setLogoutHint(true);
+  };
+  return (
+    <section className="agp-card" aria-labelledby="agp-conn-h">
+      <h2 id="agp-conn-h">الاتصال</h2>
+      {!st ? (
+        <p className="muted">{props.connected ? "جارٍ الفحص…" : "الخادم غير متصل."}</p>
+      ) : !installed ? (
+        <>
+          <p>
+            {engineLabel(props.engine)} غير مثبّت على هذا الجهاز{st.message ? `: ${st.message}` : "."} ثبّته من الطرفية ثم أعد الفحص.
+          </p>
+          {st.installCommand && <CmdChip cmd={st.installCommand} />}
+          <div className="agp-actions">
+            <button type="button" className="btn small" disabled={props.checking || !props.connected} onClick={props.onRecheck}>
+              <IconRetry size={14} />
+              إعادة الفحص
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <dl className="agp-kv">
+            <div>
+              <dt>طريقة الدخول</dt>
+              <dd>{method}</dd>
+            </div>
+            <div>
+              <dt>الحساب</dt>
+              <dd dir="auto">
+                <bdi>{account}</bdi>
+              </dd>
+            </div>
+            <div>
+              <dt>البرنامج</dt>
+              <dd>
+                <code dir="ltr" className="mono agp-path" title={st.path}>
+                  {st.path ?? "—"}
+                </code>
+              </dd>
+            </div>
+          </dl>
+          {st.state !== "ready" && st.message && (
+            <p className="agp-note" role="status">
+              {st.message}
+            </p>
+          )}
+          {claude ? (
+            <>
+              <div className="agp-actions">
+                <button type="button" className="btn small" aria-expanded={switching} disabled={!info} onClick={() => setSwitching((v) => !v)}>
+                  تبديل حساب/مفتاح API
+                </button>
+                <button type="button" className="btn small danger" disabled={!info || !props.connected || (info.mode === "apiKey" && !info.keySaved)} onClick={logout}>
+                  تسجيل خروج
+                </button>
+              </div>
+              {logoutHint && (
+                <div className="agp-hint">
+                  <p className="small-text">شغّل Claude Code في الطرفية واكتب فيه الأمر التالي، ثم ارجع واضغط ↻:</p>
+                  <CmdChip cmd="/logout" />
+                </div>
+              )}
+              {switching && (
+                <div className="agp-switch">
+                  <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="agp-hint">
+              <p className="small-text">{st.state === "ready" ? "لتبديل الحساب، سجّل الدخول من الطرفية بالأمر:" : "سجّل الدخول من الطرفية ثم أعد الفحص:"}</p>
+              <CmdChip cmd={st.loginCommand ?? "codex login"} />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+/** ب. الافتراضيات: النموذج (من قائمة المحرّك) والوضع للجلسات والمهام الجديدة */
+function DefaultsCard(props: { engine: Engine; models: ModelChoice[] }) {
+  const [d, setD] = useState<AgentDefaults>(() => agentDefaults(props.engine));
+  useEffect(() => setD(agentDefaults(props.engine)), [props.engine]);
+  const save = (next: AgentDefaults) => {
+    setD(next);
+    setAgentDefaults(props.engine, next);
+  };
+  const hasModels = !!ENGINES.find((x) => x.id === props.engine)?.models;
+  const mode = d.mode ?? null;
+  return (
+    <section className="agp-card" aria-labelledby="agp-def-h">
+      <h2 id="agp-def-h">الافتراضيات</h2>
+      <p className="muted small-text">للجلسات والمهام الجديدة بهذا المحرّك؛ تقدر تغيّرها لكل جلسة أو مهمة.</p>
+      <div className="agp-defaults">
+        <label className="field">
+          <span className="field-label">النموذج الافتراضي</span>
+          {hasModels ? (
+            <select className="input" value={d.model ?? ""} onChange={(e) => save({ ...d, ...(e.target.value ? { model: e.target.value } : { model: undefined }) })}>
+              <option value="">آخر نموذج اخترته</option>
+              {props.models.map((m) => (
+                <option key={m.value} value={m.value}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span className="muted small-text">{engineLabel(props.engine)} يستخدم نموذج إعداده نفسه (—)</span>
+          )}
+        </label>
+        <div className="field">
+          <span className="field-label" id="agp-mode-l">
+            الوضع الافتراضي
+          </span>
+          <div className="seg" role="radiogroup" aria-labelledby="agp-mode-l">
+            {APPROVAL_MODES.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={mode === m} className={`seg-btn ${mode === m ? "on" : ""}`} onClick={() => save({ ...d, mode: m })}>
+                {APPROVAL_MODE_LABEL[m]}
+              </button>
+            ))}
+          </div>
+          <span className="muted small-text">{mode ? `الجلسات والمهام الجديدة تبدأ «${APPROVAL_MODE_LABEL[mode]}».` : "ما حدّدت: الجلسة تبدأ «يدوي» والمهمة «محمي»."}</span>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export interface AgentsPageProps {
   engines: EnginesInfo | null;
   checking: boolean;
   connected: boolean;
   onRecheck: () => void;
-  send: (c: ClientCommand) => boolean | void;
+  send: (c: ClientCommand) => boolean;
   usage: EngineUsageState | null;
+  claudeAuth: ClaudeAuthState;
+  keyTest: KeyTestState;
+  onClearKeyTest: () => void;
+  models: ModelChoice[];
 }
 
 /** الوكلاء: شريط (240px) · تفاصيل الوكيل المختار (حد 920px، أقسام تتمرّر) */
@@ -184,7 +359,10 @@ export function AgentsPage(props: AgentsPageProps) {
           ) : (
             <>
               <AgentHead engine={sel} st={st} checking={props.checking} connected={connected} onRecheck={props.onRecheck} send={send} />
-              <div className="agp-sections" />
+              <div className="agp-sections">
+                <ConnectionCard engine={sel} st={st} claudeAuth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={connected} checking={props.checking} onRecheck={props.onRecheck} send={send} />
+                <DefaultsCard engine={sel} models={props.models} />
+              </div>
             </>
           )}
         </div>

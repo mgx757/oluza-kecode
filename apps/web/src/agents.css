@@ -47,3 +47,21 @@
 .agp-card > h2 { margin: 0; font-size: 15px; font-weight: 650; }
 .agp-soon-card { align-items: center; text-align: center; padding-block: var(--space-6); margin-block-start: var(--space-5); }
 @media (max-width: 899px) { .agp-page { grid-template-columns: 56px minmax(0, 1fr); } .agp-rail :is(.agp-rail-name, .agp-rail-h, .agp-today, .agp-soon) { display: none; } .agp-rail-item { justify-content: center; } }
+
+/* ── الاتصال والافتراضيات ── */
+.agp-kv { margin: 0; display: grid; gap: var(--space-2); }
+.agp-kv > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-3); align-items: baseline; font-size: var(--fs-13); }
+.agp-kv dt { color: var(--text-3); }
+.agp-kv dd { margin: 0; min-width: 0; }
+.agp-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; font-size: 12px; color: var(--text-2); }
+.agp-note { margin: 0; color: var(--warning); font-size: var(--fs-13); }
+.agp-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.agp-hint { display: flex; flex-direction: column; gap: 6px; }
+.agp-hint p { margin: 0; }
+.agp-cmd { display: flex; align-items: center; gap: var(--space-2); padding-block: 6px; padding-inline: 12px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 5%, transparent); }
+.agp-cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-size: 12.5px; text-align: left; }
+.agp-switch { padding: var(--space-3); border: 1px dashed var(--border); border-radius: var(--radius-md); }
+.agp-switch h3 { display: none; }
+.agp-defaults { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.agp-defaults .field { display: grid; gap: 6px; margin: 0; align-content: start; }
+@media (max-width: 799px) { .agp-defaults { grid-template-columns: minmax(0, 1fr); } .agp-kv > div { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
