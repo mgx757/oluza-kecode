@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { IconFolder, NavIcon } from "../icons";
 import { filterSearch, type SearchItem } from "../searchModel";
+import { FOCUS_EVENT } from "./CommandBar";
 import { VxIcon } from "./shellIcons";
 
 /** حدث Ctrl+K من AppShell */
@@ -8,14 +9,12 @@ export const SEARCH_EVENT = "kecode:quick-search";
 
 const KIND_LABEL: Record<SearchItem["kind"], string> = { page: "قسم", project: "مشروع", session: "جلسة" };
 
-/** البحث السريع: الأيقونة تتمدد لحقل في مكانها (0→280px)، والنتائج في قائمة تحته. Esc أو فقدان التركيز بحقل فاضي يطويه */
+/** البحث السريع: يفتح فوق مكان شريط الأوامر (نفس صندوقه 320px) وشريط الأوامر ينسحب، والنتائج في قائمة تحته. Esc أو فقدان التركيز بحقل فاضي يطويه */
 export function InlineSearch(props: { items: SearchItem[]; onPick: (item: SearchItem) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
   const root = useRef<HTMLDivElement>(null);
-  /** عرض الحقل: min(280، فراغ الفاصل − 16)؛ الحقل مطلق فما يغيّر أعمدة الشبكة */
-  const [width, setWidth] = useState(280);
   const input = useRef<HTMLInputElement>(null);
   const listId = useId().replace(/:/g, "");
   const results = useMemo(() => filterSearch(props.items, query), [props.items, query]);
@@ -27,38 +26,30 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
     setIndex(0);
     if (back) (root.current?.querySelector(".vx-search-trigger") as HTMLElement | null)?.focus();
   };
-  /** الفراغ بين زر البحث وعنقود التبويبات (الفاصل)، حسب اتجاه الصفحة */
-  const measure = () => {
-    const trigger = root.current?.querySelector(".vx-search-trigger")?.getBoundingClientRect();
-    const center = document.querySelector(".vx-center")?.getBoundingClientRect();
-    if (!trigger || !center) return setWidth(280);
-    const rtl = getComputedStyle(root.current!).direction === "rtl";
-    const free = rtl ? center.left - trigger.right : trigger.left - center.right;
-    setWidth(Math.max(0, Math.min(280, Math.floor(free) - 16)));
-  };
   const expand = () => {
-    measure();
     setOpen(true);
     requestAnimationFrame(() => input.current?.focus());
   };
 
   useEffect(() => {
+    // Ctrl+K يفتح البحث (شريط الأوامر ينسحب)؛ Ctrl+J يقفل البحث أولاً ثم يركّز شريط الأوامر
+    const onCmd = () => collapse();
     window.addEventListener(SEARCH_EVENT, expand);
-    return () => window.removeEventListener(SEARCH_EVENT, expand);
+    window.addEventListener(FOCUS_EVENT, onCmd);
+    return () => {
+      window.removeEventListener(SEARCH_EVENT, expand);
+      window.removeEventListener(FOCUS_EVENT, onCmd);
+    };
   }, []);
 
-  // نقرة خارج البحث تطويه، وتغيّر حجم النافذة يعيد قياس الفراغ
+  // نقرة خارج البحث تطويه
   useEffect(() => {
     if (!open) return;
-    window.addEventListener("resize", measure);
     const onDown = (e: MouseEvent) => {
       if (!root.current?.contains(e.target as Node)) collapse();
     };
     document.addEventListener("mousedown", onDown);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("resize", measure);
-    };
+    return () => document.removeEventListener("mousedown", onDown);
   }, [open]);
 
   const key = (e: React.KeyboardEvent) => {
@@ -86,7 +77,7 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
       <button type="button" className="vx-icon-button vx-search-trigger" aria-label="بحث سريع" aria-keyshortcuts="Control+K Meta+K" aria-expanded={open} tabIndex={open ? -1 : 0} onClick={() => (open ? input.current?.focus() : expand())}>
         <VxIcon name="search" />
       </button>
-      <div className="vx-search-field" style={{ "--vx-sw": `${width}px` } as React.CSSProperties}>
+      <div className="vx-search-field">
         <input
           ref={input}
           className="vx-search-input"
