@@ -143,9 +143,10 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 .engine-list { min-width: 240px; max-height: min(480px, 70vh); overflow-y: auto; }
 
 /* ===== محادثة جديدة: تحية، اختيار المشروع، و4 اقتراحات ===== */
-.ch-fresh { overflow-y: auto; }
+.ch-fresh { overflow-y: auto; direction: rtl; }
+:root[dir="ltr"] .ch-fresh > * { direction: ltr; }
 .ch-empty { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); width: 100%; max-width: 640px; margin: 10vh auto 0; padding: 0 var(--space-4) var(--space-5); text-align: center; }
-.chat-col > .ch-empty { margin-top: 8vh; }
+.chat-col > .ch-empty { margin: 8vh auto 0 !important; }
 .ch-empty-logo { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: color-mix(in srgb, var(--text-1) 5%, transparent); border: 1px solid var(--border); }
 .ch-empty-hi { margin: 0; font-size: 26px; line-height: 36px; font-weight: 650; letter-spacing: -.005em; }
 .ch-empty > p { margin: 0; }
