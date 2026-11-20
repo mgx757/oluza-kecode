@@ -5,9 +5,12 @@ import {
   checkScheduleInput,
   isValidTime,
   isValidTimeZone,
-  lastSlot,
+  SCHEDULE_DAILY,
+  checkRepeat,
+  lastSlotOf,
   missedSlot,
-  nextRun,
+  nextRunOf,
+  type ScheduleRepeat,
   type ProjectSchedule,
   type ScheduleLastRun,
   type ScheduleResult,
@@ -20,7 +23,7 @@ import { scope } from "./log.js";
 import { TaskError, readBoard, type EnqueueResult } from "./tasks.js";
 
 /**
- * «الجدولة»: جدول يومي واحد لكل مشروع، في <مجلد البيانات>/schedules/<مفتاح المشروع>.json.
+ * «الجدولة»: جدول واحد لكل مشروع (مرة واحدة، يومي، أيام العمل، أسبوعي، شهري)، في <مجلد البيانات>/schedules/<مفتاح المشروع>.json.
  * يشتغل فقط والخادم شغّال: موعد يفوت والخادم مطفي ينعلّم «فات» عند التشغيل التالي ولا يُشغَّل.
  * قائمة المهام تنقرأ وقت التنفيذ: يشغّل المهام «الجديدة» في القائمة الآن، مو لقطة وقت الإعداد.
  */
@@ -41,6 +44,8 @@ export interface StoredSchedule {
   time: string;
   timeZone: string;
   enabled: boolean;
+  /** القديم بلا تكرار يُقرأ يومياً */
+  repeat: ScheduleRepeat;
   /** آخر موعد حُسب (نُفّذ أو فات أو سبق الإعداد)؛ اللي بعده هو اللي ينتظر */
   handledUntil: number;
   lastRun?: ScheduleLastRun;
@@ -62,6 +67,7 @@ function parse(raw: unknown): StoredSchedule | null {
     time: r.time,
     timeZone: isValidTimeZone(r.timeZone) ? r.timeZone : SCHEDULE_DEFAULT_TZ,
     enabled: r.enabled === true,
+    repeat: checkRepeat(r.repeat) ?? SCHEDULE_DAILY,
     handledUntil: typeof r.handledUntil === "number" ? r.handledUntil : 0,
     ...(lastRun ? { lastRun } : {}),
   };
@@ -115,7 +121,7 @@ export function allSchedules(): StoredSchedule[] {
 /** كما تراه الواجهة */
 export function scheduleView(s: StoredSchedule | null, now: number): ProjectSchedule | null {
   if (!s) return null;
-  return { listId: s.listId, time: s.time, timeZone: s.timeZone, enabled: s.enabled, nextRun: s.enabled ? nextRun(s.time, s.timeZone, now) : null, ...(s.lastRun ? { lastRun: s.lastRun } : {}) };
+  return { listId: s.listId, time: s.time, timeZone: s.timeZone, enabled: s.enabled, repeat: s.repeat, nextRun: s.enabled ? nextRunOf(s, now) : null, ...(s.lastRun ? { lastRun: s.lastRun } : {}) };
 }
 
 /**
@@ -127,7 +133,7 @@ export function saveSchedule(dir: string, input: unknown, now = Date.now()): Sto
   const c = checkScheduleInput(input, board.lists.map((l) => l.id));
   if (!c.ok) throw new TaskError(c.error);
   const old = readSchedule(dir);
-  const s: StoredSchedule = { dir, listId: c.listId, time: c.time, timeZone: c.timeZone, enabled: c.enabled, handledUntil: lastSlot(c.time, c.timeZone, now), ...(old?.lastRun ? { lastRun: old.lastRun } : {}) };
+  const s: StoredSchedule = { dir, listId: c.listId, time: c.time, timeZone: c.timeZone, enabled: c.enabled, repeat: c.repeat, handledUntil: lastSlotOf(c, now) ?? 0, ...(old?.lastRun ? { lastRun: old.lastRun } : {}) };
   writeSchedule(s);
   return s;
 }

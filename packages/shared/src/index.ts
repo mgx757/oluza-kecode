@@ -855,7 +855,7 @@ export type ClientCommand =
   /** جدول المشروع اليومي؛ الرد schedule */
   | { type: "schedule-get"; path: string }
   /** يحفظ الجدول (قائمة + HH:MM + منطقة زمنية + تفعيل)؛ الرد schedule للجميع، أو error للطالب */
-  | { type: "schedule-save"; path: string; schedule: { listId: string; time: string; timeZone?: string; enabled: boolean } }
+  | { type: "schedule-save"; path: string; schedule: { listId: string; time: string; timeZone?: string; enabled: boolean; repeat?: ScheduleRepeat } }
   /**
    * إنشاء مهمة (بدون id) أو تعديلها (فقط وهي جديدة أو فشلت أو توقفت)؛ الحالة ما تتغير من هنا.
    * newList = اسم قائمة جديدة تنشأ وتنحط فيها المهمة (بدل listId). dependsOn = مهام نفس المشروع؛ الحلقة تنرفض
@@ -2180,9 +2180,15 @@ export interface ScheduleLastRun {
   tasks?: number;
 }
 
+/** التكرار: مرة واحدة (تاريخ YYYY-MM-DD)، يومياً، أيام العمل (الأحد–الخميس)، أسبوعياً (أيام 0=الأحد…6=السبت)، شهرياً (يوم 1–31؛ الشهر الأقصر ينزل لآخر يوم فيه) */
+export type ScheduleRepeat = { kind: "once"; date: string } | { kind: "daily" } | { kind: "weekdays" } | { kind: "weekly"; days: number[] } | { kind: "monthly"; day: number };
+export const SCHEDULE_DAILY: ScheduleRepeat = { kind: "daily" };
+
 /** الجدول كما تراه الواجهة */
 export interface ProjectSchedule {
   listId: string;
+  /** القديم بلا تكرار = يومياً */
+  repeat?: ScheduleRepeat;
   /** HH:MM بتوقيت المنطقة */
   time: string;
   timeZone: string;
@@ -2258,28 +2264,129 @@ export function lastSlot(time: string, tz: string, at: number): number {
   throw new Error("تعذّر حساب آخر موعد");
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+type Recurring = { time: string; timeZone: string; repeat?: ScheduleRepeat };
+
+/** هل اليوم المحلي (y-mo-d) يطابق التكرار */
+function dayMatches(r: ScheduleRepeat, y: number, mo: number, d: number): boolean {
+  const dow = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+  switch (r.kind) {
+    case "daily":
+      return true;
+    case "weekdays":
+      return dow <= 4;
+    case "weekly":
+      return r.days.includes(dow);
+    case "monthly":
+      return d === Math.min(r.day, new Date(Date.UTC(y, mo, 0)).getUTCDate());
+    case "once":
+      return r.date === `${y}-${pad2(mo)}-${pad2(d)}`;
+  }
+}
+
+/** موعد يوم (ref + shift) بتوقيت المنطقة لو اليوم يطابق التكرار */
+function repeatSlot(ref: number, shift: number, time: string, tz: string, r: ScheduleRepeat): number | null {
+  const p = parts(ref, tz);
+  const day = new Date(Date.UTC(p.year, p.month - 1, p.day + shift));
+  if (!dayMatches(r, day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate())) return null;
+  const [h, m] = time.split(":").map(Number);
+  return zonedTimeToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), h, m, tz);
+}
+
+const onceAt = (s: Recurring & { repeat: { kind: "once"; date: string } }) => {
+  const [y, mo, d] = s.repeat.date.split("-").map(Number);
+  const [h, m] = s.time.split(":").map(Number);
+  return zonedTimeToUtc(y, mo, d, h, m, s.timeZone);
+};
+
+const REPEAT_SPAN = 400;
+
+/** أول موعد بعد `after` حسب التكرار؛ null لو ما بقي (مرة واحدة مضت) */
+export function nextRunOf(s: Recurring, after: number): number | null {
+  const r = s.repeat ?? SCHEDULE_DAILY;
+  if (r.kind === "once") {
+    const t = onceAt({ ...s, repeat: r });
+    return t > after ? t : null;
+  }
+  for (let k = -1; k <= REPEAT_SPAN; k++) {
+    const t = repeatSlot(after, k, s.time, s.timeZone, r);
+    if (t !== null && t > after) return t;
+  }
+  return null;
+}
+
+/** آخر موعد قبل `at` أو عنده حسب التكرار؛ null لو ما فيه */
+export function lastSlotOf(s: Recurring, at: number): number | null {
+  const r = s.repeat ?? SCHEDULE_DAILY;
+  if (r.kind === "once") {
+    const t = onceAt({ ...s, repeat: r });
+    return t <= at ? t : null;
+  }
+  for (let k = 1; k >= -REPEAT_SPAN; k--) {
+    const t = repeatSlot(at, k, s.time, s.timeZone, r);
+    if (t !== null && t <= at) return t;
+  }
+  return null;
+}
+
+/** المواعيد الجاية (حتى n) */
+export function nextRunsOf(s: Recurring, after: number, n: number): number[] {
+  const out: number[] = [];
+  let t = after;
+  while (out.length < n) {
+    const x = nextRunOf(s, t);
+    if (x === null) break;
+    out.push(x);
+    t = x;
+  }
+  return out;
+}
+
 /**
  * موعد فات والخادم مطفي: آخر موعد (≤ now) أحدث من المحسوب `handledUntil` والجدول مفعّل.
  * يرجّع وقته، أو null لو ما فات شي.
  */
-export function missedSlot(s: { time: string; timeZone: string; enabled: boolean; handledUntil: number }, now: number): number | null {
+export function missedSlot(s: Recurring & { enabled: boolean; handledUntil: number }, now: number): number | null {
   if (!s.enabled) return null;
-  const slot = lastSlot(s.time, s.timeZone, now);
-  return slot > s.handledUntil ? slot : null;
+  const slot = lastSlotOf(s, now);
+  return slot !== null && slot > s.handledUntil ? slot : null;
 }
 
-export type ScheduleCheck = { ok: true; listId: string; time: string; timeZone: string; enabled: boolean } | { ok: false; error: string };
+/** تحقق من تكرار مدخل (القديم بلا تكرار = يومياً)؛ null = غير صالح */
+export function checkRepeat(v: unknown): ScheduleRepeat | null {
+  if (v === undefined || v === null) return SCHEDULE_DAILY;
+  if (typeof v !== "object") return null;
+  const r = v as { kind?: unknown; date?: unknown; days?: unknown; day?: unknown };
+  if (r.kind === "daily" || r.kind === "weekdays") return { kind: r.kind };
+  if (r.kind === "once") {
+    if (typeof r.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return null;
+    const [y, m, d] = r.date.split("-").map(Number);
+    const t = new Date(Date.UTC(y, m - 1, d));
+    return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? { kind: "once", date: r.date } : null;
+  }
+  if (r.kind === "weekly") {
+    if (!Array.isArray(r.days) || !r.days.length || !r.days.every((x) => Number.isInteger(x) && x >= 0 && x <= 6)) return null;
+    return { kind: "weekly", days: [...new Set(r.days as number[])].sort((a, b) => a - b) };
+  }
+  if (r.kind === "monthly") return Number.isInteger(r.day) && (r.day as number) >= 1 && (r.day as number) <= 31 ? { kind: "monthly", day: r.day as number } : null;
+  return null;
+}
+
+export type ScheduleCheck = { ok: true; listId: string; time: string; timeZone: string; enabled: boolean; repeat: ScheduleRepeat } | { ok: false; error: string };
 
 /** تحقق من مدخلات الحفظ */
 export function checkScheduleInput(v: unknown, listIds: readonly string[]): ScheduleCheck {
-  const x = v as { listId?: unknown; time?: unknown; timeZone?: unknown; enabled?: unknown } | null;
+  const x = v as { listId?: unknown; time?: unknown; timeZone?: unknown; enabled?: unknown; repeat?: unknown } | null;
   if (!x || typeof x !== "object") return { ok: false, error: "صيغة الجدول غير صالحة." };
   if (typeof x.listId !== "string" || !listIds.includes(x.listId)) return { ok: false, error: "القائمة غير موجودة." };
   if (!isValidTime(x.time)) return { ok: false, error: "الوقت لازم يكون بصيغة HH:MM (مثل 09:30)." };
   const timeZone = x.timeZone === undefined || x.timeZone === "" ? SCHEDULE_DEFAULT_TZ : x.timeZone;
   if (!isValidTimeZone(timeZone)) return { ok: false, error: "المنطقة الزمنية غير معروفة." };
   if (typeof x.enabled !== "boolean") return { ok: false, error: "حالة التفعيل غير صالحة." };
-  return { ok: true, listId: x.listId, time: x.time, timeZone, enabled: x.enabled };
+  const repeat = checkRepeat(x.repeat);
+  if (!repeat) return { ok: false, error: "التكرار غير صالح." };
+  return { ok: true, listId: x.listId, time: x.time, timeZone, enabled: x.enabled, repeat };
 }
 
 /** يوم في «الاستخدام» (بداية اليوم بتوقيت الجهاز): التكلفة (Claude فقط) والتوكنز */

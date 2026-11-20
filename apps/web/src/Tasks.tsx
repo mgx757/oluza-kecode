@@ -21,7 +21,7 @@ import { Modal } from "./Modal";
 import { PlanDialog } from "./PlanDialog";
 import { hashFor } from "./nav";
 import { PageHead } from "./PageParts";
-import { SCHEDULE_TIME_ZONES, initialScheduleForm, lastRunText, lastRunTone, nextRunText, scheduleProblem, type ScheduleForm } from "./scheduleModel";
+import { REPEAT_KINDS, SCHEDULE_TIME_ZONES, WEEK_DAYS, initialScheduleForm, lastRunText, lastRunTone, nextRunText, repeatOfKind, schedulePreview, scheduleProblem, upcomingRuns, type ScheduleForm } from "./scheduleModel";
 import { groupProjects, projectKey } from "./sidebarModel";
 import { lsGet, lsSet } from "./sessionUi";
 import { TasksRail, type TasksSel } from "./TasksRail";
@@ -267,7 +267,7 @@ function RunPreviewDialog(props: { scope: string; tasks: Task[]; ids: string[]; 
   );
 }
 
-/** «الجدولة»: جدول يومي واحد للمشروع؛ وقت الموعد يشغّل المهام «الجديدة» في القائمة وقتها (مو لقطة الإعداد) */
+/** «الجدولة»: جدول واحد للمشروع (مرة واحدة، يومي، أيام العمل، أسبوعي، شهري)؛ وقت الموعد يشغّل المهام «الجديدة» في القائمة وقتها (مو لقطة الإعداد) */
 function ScheduleDialog(props: { path: string; lists: TaskList[]; state: ScheduleState | undefined; connected: boolean; cmd: Cmd; onClose: () => void }) {
   const cur = props.state?.schedule ?? null;
   const [form, setForm] = useState<ScheduleForm>(() => initialScheduleForm(cur, props.lists[0]?.id ?? "default"));
@@ -282,7 +282,7 @@ function ScheduleDialog(props: { path: string; lists: TaskList[]; state: Schedul
     <Modal title="الجدولة" onClose={props.onClose} className="task-dialog">
       <form className="task-form" onSubmit={save}>
         <p className="muted small-text">
-          يشتغل مرة باليوم في الوقت المحدد، وبس والخادم شغّال: لو انطفى الخادم وقت الموعد يظهر «فات» عند التشغيل التالي ولا تُشغَّل المهام تلقائياً. وقت الموعد تشتغل المهام «الجديدة» في القائمة وقتها، وتحترم السقف والاعتماديات.
+          يشتغل في الوقت المحدد حسب التكرار، وبس والخادم شغّال: لو انطفى الخادم وقت الموعد يظهر «فات» عند التشغيل التالي ولا تُشغَّل المهام تلقائياً. وقت الموعد تشتغل المهام «الجديدة» في القائمة وقتها، وتحترم السقف والاعتماديات.
         </p>
         <label className="field">
           <span>القائمة</span>
@@ -294,6 +294,53 @@ function ScheduleDialog(props: { path: string; lists: TaskList[]; state: Schedul
             ))}
           </select>
         </label>
+        <label className="field">
+          <span>التكرار</span>
+          <select value={form.repeat.kind} onChange={(e) => setForm({ ...form, repeat: repeatOfKind(e.target.value as ScheduleForm["repeat"]["kind"]) })}>
+            {REPEAT_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {form.repeat.kind === "once" && (
+          <label className="field">
+            <span>التاريخ</span>
+            <input type="date" value={form.repeat.date} onChange={(e) => setForm({ ...form, repeat: { kind: "once", date: e.target.value } })} required dir="ltr" />
+          </label>
+        )}
+        {form.repeat.kind === "weekly" && (
+          <div className="field" role="group" aria-label="أيام الأسبوع">
+            <span>الأيام</span>
+            <div className="sched-days">
+              {WEEK_DAYS.map((d) => {
+                const on = form.repeat.kind === "weekly" && form.repeat.days.includes(d.n);
+                return (
+                  <button
+                    key={d.n}
+                    type="button"
+                    className={`sched-day${on ? " on" : ""}`}
+                    aria-pressed={on}
+                    onClick={() => {
+                      if (form.repeat.kind !== "weekly") return;
+                      const days = on ? form.repeat.days.filter((x) => x !== d.n) : [...form.repeat.days, d.n].sort((a, b) => a - b);
+                      setForm({ ...form, repeat: { kind: "weekly", days } });
+                    }}
+                  >
+                    {d.short}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {form.repeat.kind === "monthly" && (
+          <label className="field">
+            <span>يوم الشهر</span>
+            <input type="number" min={1} max={31} value={form.repeat.day} onChange={(e) => setForm({ ...form, repeat: { kind: "monthly", day: Math.min(31, Math.max(1, Math.round(Number(e.target.value)) || 1)) } })} dir="ltr" />
+          </label>
+        )}
         <div className="task-form-row">
           <label className="field">
             <span>الوقت</span>
@@ -313,6 +360,20 @@ function ScheduleDialog(props: { path: string; lists: TaskList[]; state: Schedul
           <input type="checkbox" checked={form.enabled} onChange={(e) => setForm({ ...form, enabled: e.target.checked })} />
           <span>مفعّل</span>
         </label>
+        {!problem && (
+          <div className="sched-preview" aria-live="polite">
+            <strong>{schedulePreview(form)}</strong>
+            {upcomingRuns(form).length > 0 ? (
+              <ol>
+                {upcomingRuns(form).map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ol>
+            ) : (
+              <span className="muted"> — ما فيه مواعيد جاية.</span>
+            )}
+          </div>
+        )}
         {cur && (
           <dl className="schedule-status">
             <dt>الموعد الجاي</dt>
