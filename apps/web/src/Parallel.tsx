@@ -58,9 +58,9 @@ function FilterPopover(props: { q: ParallelQuery; projects: { key: string; label
   const set = (patch: Partial<ParallelQuery>) => props.onQuery({ ...q, ...patch });
   return (
     <div className="pr-filter" ref={ref}>
-      <button type="button" className={`btn small ${n ? "outline-accent" : ""}`} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((v) => !v)}>
-        <IconFilter size={14} />
-        تصفية{n ? ` · ${num(n)}` : ""}
+      <button type="button" className={`icon-btn small pr-filter-btn ${n ? "on" : ""}`} aria-expanded={open} aria-haspopup="dialog" aria-label={n ? `تصفية الجلسات (${num(n)})` : "تصفية الجلسات"} title="تصفية" onClick={() => setOpen((v) => !v)}>
+        <IconFilter size={15} />
+        {n > 0 && <i className="pr-filter-dot" aria-hidden="true" />}
       </button>
       {open && (
         <div className="pr-pop glass-strong" role="dialog" aria-label="تصفية الجلسات">
@@ -327,7 +327,10 @@ function FocusRail(props: {
             {props.projectName ?? "الجلسات"}
           </h2>
         )}
-        {toggle}
+        <div className="pr-rail-head-end">
+          {props.open && <FilterPopover q={props.q} projects={props.projects} onQuery={props.onQuery} />}
+          {toggle}
+        </div>
       </div>
       {props.open && (
         <>
@@ -344,7 +347,6 @@ function FocusRail(props: {
               ${cost.usd.toFixed(2)} اليوم
             </span>
           </div>
-          <FilterPopover q={props.q} projects={props.projects} onQuery={props.onQuery} />
         </>
       )}
       <button type="button" className={props.open ? "pr-rail-new" : "icon-btn small pr-rail-new-ico"} aria-label="جلسة جديدة" title="جلسة جديدة" onClick={props.onNew}>
