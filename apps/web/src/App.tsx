@@ -585,7 +585,7 @@ export function App() {
           />
         );
       case "brain":
-        return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} />;
+        return <BrainPage sessions={list} brain={server.brain} connected={connected} send={send} activeDir={active ? projectDir(active) : null} initialGlobal={route.brainScope === "global"} />;
       case "activity":
         return <ActivityPage route={route} server={server} connected={connected} send={send} onNavigate={navigate} />;
       case "overview":

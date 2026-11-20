@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { BrainEditor } from "./Brain";
 import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type GithubRemoteState, type SessionInfo } from "@kecode/shared";
 import { NOTIF_GROUPS, type NotifTypes } from "./notificationsModel";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -453,11 +452,12 @@ export function SettingsPage(props: {
       <section aria-labelledby="set-rules" className="card settings-card">
         <h2 id="set-rules">القواعد العامة</h2>
         <p className="muted">قواعد تنضاف لتعليمات كل جلسة جديدة في كل مشاريعك، قبل وثائق المشروع (عقل المشروع).</p>
-        {props.brain ? (
-          <BrainEditor saved={props.brain.global} error={props.brain.error} connected={connected} emptyHint="ما فيه قواعد عامة بعد. أضف وثيقة (مثلاً: أسلوب الكتابة، ما تبي الوكيل يسويه)." onSave={(docs) => send({ type: "brain-save", scope: "global", docs })} />
-        ) : (
-          <p className="muted">جارٍ التحميل…</p>
-        )}
+        <p>
+          {props.brain ? `${props.brain.global.length.toLocaleString("en-US")} وثيقة عامة. ` : ""}
+          <a className="link-btn" href="#/brain/global">
+            تحرير في عقل المشروع
+          </a>
+        </p>
       </section>
 
       <GithubSection remote={props.githubRemote ?? null} connected={connected} send={send} />

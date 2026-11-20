@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { IconChevron, IconPlus, IconTrash } from "./icons";
 import { SOURCE_LABEL, addDoc, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, editDoc, pickSelected, renameDoc } from "./brainModel";
-import { PageHead } from "./PageParts";
+import { BrainRail, type BrainSel } from "./BrainRail";
+import "./brain.css";
 import { folderName, groupProjects, projectKey } from "./sidebarModel";
 import type { BrainState } from "./useServer";
 
@@ -141,58 +142,67 @@ export function BrainEditor(props: { saved: BrainDoc[]; error?: string; connecte
   );
 }
 
-/** صفحة عقل المشروع: اختيار مشروع (من جلساتك) ثم وثائقه */
-export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | null; connected: boolean; send: (c: ClientCommand) => boolean }) {
+/**
+ * صفحة عقل المشروع: شريط النطاق (العامة/المشاريع) · الوثائق · المحرر · شريط الحقن.
+ * المشروع «الحالي» للحقن هو آخر مشروع اخترته (أو مشروع الجلسة النشطة)، ويبقى لما تفتح القواعد العامة.
+ */
+export function BrainPage(props: { sessions: SessionInfo[]; brain: BrainState | null; connected: boolean; send: (c: ClientCommand) => boolean; activeDir?: string | null; initialGlobal?: boolean }) {
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
-  const [dir, setDir] = useState<string | null>(null);
-  const current = projects.find((p) => p.dir === dir) ?? projects[0];
+  const activeKey = props.activeDir ? projectKey(props.activeDir) : null;
+  const [sel, setSel] = useState<BrainSel>(() => (props.initialGlobal ? { kind: "global" } : { kind: "project", dir: props.activeDir ?? "" }));
+  const [projectDirSel, setProjectDirSel] = useState<string | null>(props.activeDir ?? null);
   const { send, connected } = props;
+  useEffect(() => {
+    if (props.initialGlobal) setSel({ kind: "global" });
+  }, [props.initialGlobal]);
+  /** مشروع الحقن: المختار، وإلا مشروع الجلسة النشطة، وإلا الأحدث */
+  const current = projects.find((p) => p.dir === projectDirSel) ?? projects.find((p) => p.key === activeKey) ?? projects[0];
   const curDir = current?.dir;
+  const dirs = useMemo(() => projects.map((p) => p.dir), [projects]);
 
   useEffect(() => {
-    if (connected && curDir) send({ type: "brain-get", path: curDir });
-  }, [curDir, connected, send]);
+    if (connected) send({ type: "brain-get", ...(curDir ? { path: curDir } : {}), counts: dirs });
+  }, [curDir, connected, send, dirs.join("|")]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const pick = (s: BrainSel) => {
+    if (s.kind === "project") setProjectDirSel(s.dir);
+    setSel(s);
+  };
+  const view: BrainSel = sel.kind === "project" && current ? { kind: "project", dir: current.dir } : { kind: "global" };
   // ما نعرض وثائق مشروع ثاني لحد ما يوصل رد المشروع المختار
-  const fresh = !!(curDir && props.brain?.path && projectKey(props.brain.path) === projectKey(curDir));
+  const fresh = !!props.brain && (view.kind === "global" || (!!props.brain.path && projectKey(props.brain.path) === projectKey(view.dir)));
+  const counts = useMemo(() => {
+    const c = { ...(props.brain?.counts ?? {}) };
+    if (props.brain?.path && curDir && projectKey(props.brain.path) === projectKey(curDir)) c[curDir] = props.brain.project.length;
+    return c;
+  }, [props.brain, curDir]);
 
   return (
-    <div className="page brain-page">
-      <PageHead title="عقل المشروع" sub="وثائق markdown تنضاف لتعليمات كل جلسة جديدة في هذا المشروع، بعد القواعد العامة. تنحفظ في بيانات Kecode ولا تلمس مستودعك." />
-      {!current ? (
-        <div className="empty" role="status">
-          <h2>ما فيه مشاريع بعد</h2>
-          <p>ابدأ جلسة في مجلد، وبعدها تقدر تضيف وثائق لعقله هنا. القواعد العامة (لكل المشاريع) في الإعدادات.</p>
-        </div>
-      ) : (
-        <>
-          <label className="field brain-project">
-            <span>المشروع</span>
-            <select value={current.dir} onChange={(e) => setDir(e.target.value)}>
-              {projects.map((p) => (
-                <option key={p.key} value={p.dir}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <small className="muted" dir="ltr">
-              {current.dir}
-            </small>
-          </label>
-          {fresh ? (
-            <BrainEditor
-              key={current.dir}
-              saved={props.brain!.project}
-              error={props.brain!.error}
-              connected={connected}
-              emptyHint={`ما فيه وثائق لمشروع ${folderName(current.dir)} بعد. أضف وثيقة (مثلاً: قواعد الكود، قرارات معمارية).`}
-              onSave={(docs) => send({ type: "brain-save", scope: "project", path: current.dir, docs })}
-            />
-          ) : (
-            <p className="muted">جارٍ التحميل…</p>
-          )}
-        </>
-      )}
+    <div className="br-page">
+      <BrainRail sel={view} onSel={pick} globalCount={props.brain ? props.brain.global.length : null} projects={projects} counts={counts} activeKey={activeKey} />
+      <section className="br-main" aria-label={view.kind === "global" ? "القواعد العامة" : `وثائق ${current ? folderName(current.dir) : ""}`}>
+        {!fresh ? (
+          <p className="muted br-loading">جارٍ التحميل…</p>
+        ) : view.kind === "global" ? (
+          <BrainEditor
+            key="global"
+            saved={props.brain!.global}
+            error={props.brain!.error}
+            connected={connected}
+            emptyHint="ما فيه قواعد عامة بعد. أضف وثيقة (مثلاً: أسلوب الكتابة، ما تبي الوكيل يسويه)."
+            onSave={(docs) => send({ type: "brain-save", scope: "global", ...(curDir ? { path: curDir } : {}), docs })}
+          />
+        ) : (
+          <BrainEditor
+            key={view.dir}
+            saved={props.brain!.project}
+            error={props.brain!.error}
+            connected={connected}
+            emptyHint={`ما فيه وثائق لمشروع ${folderName(view.dir)} بعد. أضف وثيقة (مثلاً: قواعد الكود، قرارات معمارية).`}
+            onSave={(docs) => send({ type: "brain-save", scope: "project", path: view.dir, docs })}
+          />
+        )}
+      </section>
     </div>
   );
 }

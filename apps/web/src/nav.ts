@@ -78,6 +78,8 @@ export interface Route {
   tasks?: TasksQuery;
   /** المشاريع: مستودع GitHub مفتوح للتصفح عن بعد «owner/repo» (#/projects/remote/<owner>/<repo>) */
   remote?: string;
+  /** عقل المشروع: «القواعد العامة» مفتوحة (#/brain/global) */
+  brainScope?: "global";
 }
 
 /** «owner/repo» صالح للرابط (نفس قواعد الخادم تقريباً؛ الخادم يتحقق من جديد) */
@@ -176,6 +178,7 @@ export function parseHash(hash: string): Route {
     const t = parts[1];
     return t === "all" || t === "local" || t === "github" || t === "hidden" ? { page, projectsTab: t } : { page };
   }
+  if (page === "brain") return parts[1] === "global" ? { page, brainScope: "global" } : { page };
   if (page === "review") {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
@@ -203,6 +206,7 @@ export function hashFor(route: Route): string {
     return `#/projects/remote/${encodeURIComponent(o!)}/${encodeURIComponent(r!)}`;
   }
   if (route.page === "projects" && route.projectsTab) return `#/projects/${route.projectsTab}`;
+  if (route.page === "brain" && route.brainScope === "global") return "#/brain/global";
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {
     const q = tasksToQuery(route.tasks);
