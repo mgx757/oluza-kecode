@@ -456,6 +456,24 @@ function SkillsHeader(props: {
   );
 }
 
+/** الحالة الفاضية لكل مصدر: وين تنحط مهاراته */
+function SOURCE_EMPTY(src: string): { title: string; body: string } | null {
+  switch (src) {
+    case "user":
+      return { title: "ما فيه مهارات شخصية", body: "المهارات الشخصية تكون في ~/.claude/skills/<الاسم>/SKILL.md (أو ~/.codex/skills لـ Codex) وتشتغل في كل مشاريعك." };
+    case "project":
+      return { title: "ما فيه مهارات لهذا المشروع", body: "مهارات المشروع في .claude/skills/<الاسم>/SKILL.md داخل المستودع، وتنشارك مع فريقك عبر git." };
+    case "plugin":
+      return { title: "ما فيه مهارات من الإضافات", body: "الإضافات المثبّتة في Claude Code تجيب مهاراتها معها، وتُستدعى بـ /<الإضافة>:<المهارة>." };
+    case "account":
+      return { title: "ما فيه مهارات من حسابك", body: "مهارات حساب claude.ai تتزامن لجهازك وتنعرض هنا للقراءة فقط؛ تعديلها من claude.ai." };
+    case "enterprise":
+      return { title: "ما فيه مهارات من المؤسسة", body: "مهارات المؤسسة يوزّعها المسؤول عبر الإعدادات المُدارة، ولها الأولوية على الباقي." };
+    default:
+      return null;
+  }
+}
+
 /** العرض من الرابط (أو حالة محلية لو الصفحة بدون رابط) */
 function useSkillView(query: SkillsQuery | undefined, onQuery: ((q: SkillsQuery) => void) | undefined) {
   const [local, setLocal] = useState<SkillsQuery>({});
@@ -546,6 +564,29 @@ export function SkillsPage(props: {
     setFocusId(t.id);
     requestAnimationFrame(() => gridRef.current?.querySelector<HTMLElement>(`[data-skill="${CSS.escape(t.id)}"]`)?.focus());
   };
+  // «/» يركّز البحث، وEsc يقفل التفاصيل (خارج حقول الكتابة والنوافذ)
+  const selRef = useRef(selected);
+  selRef.current = selected;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='menu']")) return;
+      if (e.key === "/") {
+        e.preventDefault();
+        document.getElementById("sk-search")?.focus();
+      } else if (e.key === "Escape" && selRef.current) {
+        e.preventDefault();
+        const id = selRef.current;
+        setSelected(null);
+        requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-skill="${CSS.escape(id)}"]`)?.focus());
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  /** الحالة الفاضية لمصدر بعينه (بدون بحث أو أعلام) */
+  const sourceEmpty = !view.q.trim() && !flagsActive(view.flags) && view.src !== "all" ? SOURCE_EMPTY(view.src.split(":")[0]!) : null;
   const filtered = !!view.q.trim() || view.src !== "all" || view.engine !== "all" || flagsActive(view.flags);
   const refresh = () => {
     setRefreshing(true);
@@ -585,14 +626,31 @@ export function SkillsPage(props: {
             />
             <div className="sk-scroll">
               {shown.length === 0 ? (
-                <div className="empty" role="status">
-                  <h2>ما فيه نتائج</h2>
-                  <p>{filtered ? "ما لقينا مهارة تطابق البحث والمرشّحات." : "ما فيه مهارات."}</p>
-                  {filtered && (
-                    <button type="button" className="btn small" onClick={() => set({ ...DEFAULT_SKILL_VIEW })}>
-                      مسح المرشّحات
-                    </button>
+                <div className="empty sk-empty" role="status">
+                  {sourceEmpty ? (
+                    <>
+                      <div className="empty-icon" aria-hidden="true">
+                        {SOURCE_ICON[view.src.split(":")[0]!] ?? "✦"}
+                      </div>
+                      <h2>{sourceEmpty.title}</h2>
+                      <p>{sourceEmpty.body}</p>
+                    </>
+                  ) : (
+                    <>
+                      <h2>ما فيه نتائج</h2>
+                      <p>{filtered ? "ما لقينا مهارة تطابق البحث والمرشّحات." : "ما فيه مهارات."}</p>
+                    </>
                   )}
+                  <div className="sk-empty-actions">
+                    {filtered && (
+                      <button type="button" className="btn small" onClick={() => set({ ...DEFAULT_SKILL_VIEW })}>
+                        مسح المرشّحات
+                      </button>
+                    )}
+                    <a className="btn small" href={SKILLS_DOCS_URL} target="_blank" rel="noopener noreferrer">
+                      دليل المهارات
+                    </a>
+                  </div>
                 </div>
               ) : (
                 <div className={layout === "list" ? "sk-rows" : "sk-grid"} role="list" ref={gridRef} aria-label="المهارات" aria-describedby="sk-keys">
@@ -606,6 +664,9 @@ export function SkillsPage(props: {
                   })}
                 </div>
               )}
+              <p id="sk-keys" className="sr-only">
+                ↑↓ و←→ للتنقل، Enter يفتح التفاصيل، / للبحث، Esc يقفل التفاصيل.
+              </p>
             </div>
           </>
         )}

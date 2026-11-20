@@ -141,3 +141,8 @@
 .sk-body { min-width: 0; }
 .sk-where { display: flex; align-items: center; gap: var(--space-2); padding-block-start: var(--space-3); border-block-start: 1px solid var(--border); }
 .sk-path-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; font-size: 11.5px; color: var(--text-3); unicode-bidi: plaintext; }
+
+/* ── الحالات الفاضية ── */
+.sk-empty { margin-block-start: var(--space-5); }
+.sk-empty .empty-icon { font-size: 20px; }
+.sk-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); }
