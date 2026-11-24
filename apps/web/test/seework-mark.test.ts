@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { SeeWorkIcon, SeeWorkMark } from "../src/icons";
 
 describe("شعار SeeWork", () => {
-  it("يرسم السهم والنقطة بالهندسة المعتمدة", () => {
+  it("يرسم الإطارين والبؤبؤين بالهندسة المعتمدة", () => {
     const html = renderToStaticMarkup(createElement(SeeWorkMark, { label: "SeeWork" }));
-    expect(html).toContain('viewBox="0 0 120 120"');
-    expect(html).toContain('points="46,60 80,20 104,20 70,60 104,100 80,100"');
-    expect(html).toContain('cx="24" cy="60" r="12"');
+    expect(html).toContain('viewBox="6 6 108 108"');
+    expect(html).toContain('x="14" y="39" width="42" height="42" rx="13"');
+    expect(html).toContain('x="64" y="39" width="42" height="42" rx="13"');
+    expect(html).toContain('cx="42" cy="60" r="7"');
+    expect(html).toContain('cx="92" cy="60" r="7"');
   });
 
   it("فيه role وaria-label، ويصير زخرفيًا بدون label", () => {
@@ -22,7 +24,7 @@ describe("شعار SeeWork", () => {
 
   it("الألوان من المتغيّرات مو مكتوبة مباشرة", () => {
     const html = renderToStaticMarkup(createElement(SeeWorkMark, {}));
-    expect(html).toContain("fill:var(--mark-arrow)");
+    expect(html).toContain("stroke:var(--mark-arrow)");
     expect(html).toContain("fill:var(--oluza)");
     expect(html).not.toMatch(/#[0-9a-fA-F]{3,8}/);
   });
@@ -31,8 +33,8 @@ describe("شعار SeeWork", () => {
     const html = renderToStaticMarkup(createElement(SeeWorkIcon, { size: 56 }));
     expect(html).toContain('width="56"');
     expect(html).toContain('fill="#0B0B0F"');
-    expect(html).toContain('fill="#FFFFFF"');
-    expect(html).toContain('fill="#2EE6C8"');
+    expect(html).toContain('stroke="#FFFFFF"');
+    expect(html).toContain('fill="#168DCD"');
     expect(html).toContain('aria-label="SeeWork"');
   });
 });

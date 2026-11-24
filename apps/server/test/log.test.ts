@@ -228,7 +228,7 @@ describe("الملفات: يوم وحجم وحذف", () => {
     mk(logFileName("2026-05-20")); // اليوم
     mk("notes.txt");
     new Logger({ dir, console: false, now: () => now });
-    expect(readdirSync(dir).sort()).toEqual(["seework-2026-05-06.log", "seework-2026-05-20.log", "notes.txt"]);
+    expect(readdirSync(dir).sort()).toEqual(["notes.txt", "seework-2026-05-06.log", "seework-2026-05-20.log"]);
   });
 
   it("pruneOldLogs لا يرمي لو المجلد غير موجود", () => {
