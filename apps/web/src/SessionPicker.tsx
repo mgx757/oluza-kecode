@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconChevron, IconExternal, IconPlus } from "./icons";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, cardStatus, pendingItems, type CardStatus } from "./parallelModel";

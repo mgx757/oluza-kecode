@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { WorkspaceInfo } from "@kecode/shared";
+import type { WorkspaceInfo } from "@seework/shared";
 import { findUrl, isPermissionError, openPullRequest, type GhRunner } from "../src/pullRequest.js";
 import { cleanupProblem, createWorktree, discardWorktree } from "../src/workspace.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -20,10 +20,10 @@ function sh(cwd: string, ...args: string[]): string {
 
 /** مستودع بـ commit واحد، وorigin = مستودع bare محلي (الدفع الحقيقي بدون شبكة) */
 function setup(withRemote: boolean) {
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-repo-"));
-  remote = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-remote-"));
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-pr-repo-"));
+  remote = mkdtempSync(path.join(os.tmpdir(), "seework-pr-remote-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hello\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -47,18 +47,18 @@ function fakeGh(pr: { code: number; stdout?: string; stderr?: string }, opts: { 
 }
 
 beforeEach(() => {
-  prevData = process.env.KECODE_DATA_DIR;
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-pr-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  prevData = process.env.SEEWORK_DATA_DIR;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-pr-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
 });
 afterEach(async () => {
-  if (prevData === undefined) delete process.env.KECODE_DATA_DIR;
-  else process.env.KECODE_DATA_DIR = prevData;
+  if (prevData === undefined) delete process.env.SEEWORK_DATA_DIR;
+  else process.env.SEEWORK_DATA_DIR = prevData;
   await removeDirs([dataDir, repo, remote]);
 });
 
 /** فتح PR على فرع البداية بنص ثابت (اختصار للاختبار؛ المسار الحقيقي من المراجعة وراه بوابة) */
-const createPullRequest = (ws: WorkspaceInfo, title: string, run: GhRunner) => openPullRequest(ws, { base: ws.baseBranch ?? "main", title, body: "أُنشئ من Kecode." }, run);
+const createPullRequest = (ws: WorkspaceInfo, title: string, run: GhRunner) => openPullRequest(ws, { base: ws.baseBranch ?? "main", title, body: "أُنشئ من SeeWork." }, run);
 
 describe("pull request", () => {
   it("يسوي commit، يدفع فرع الجلسة إلى origin، ويفتح PR بـ gh على الفرع الأصلي", async () => {
@@ -71,10 +71,10 @@ describe("pull request", () => {
 
     expect(r).toMatchObject({ ok: true, url: "https://github.com/o/r/pull/7" });
     // الفرع وصل للـ remote وفيه الـ commit
-    expect(sh(remote, "log", "-1", "--format=%s", "kecode/abcd1234")).toBe("إضافة ملف");
+    expect(sh(remote, "log", "-1", "--format=%s", "seework/abcd1234")).toBe("إضافة ملف");
     // gh استلم الوسائط كل واحد لحاله (العنوان ما انكسر)
     const create = gh.calls.find((c) => c[0] === "pr")!;
-    expect(create).toEqual(expect.arrayContaining(["--head", "kecode/abcd1234", "--base", "main", "--title=إضافة ملف"]));
+    expect(create).toEqual(expect.arrayContaining(["--head", "seework/abcd1234", "--base", "main", "--title=إضافة ملف"]));
     // المجلد الأصلي ما تغيّر، والنسخة باقية
     expect(sh(repo, "log", "-1", "--format=%s")).toBe("init");
     expect(sh(repo, "status", "--porcelain")).toBe("");
@@ -173,10 +173,10 @@ describe("pull request", () => {
     const r = await openPullRequest(workspace, { base: "release", title: "--repo=evil/x", body }, gh.run);
     expect(r.ok).toBe(true);
     const create = gh.calls.find((c) => c[0] === "pr")!;
-    expect(create).toEqual(["pr", "create", "--head", "kecode/abcd1234", "--base", "release", "--title=--repo=evil/x", `--body=${body}`]);
+    expect(create).toEqual(["pr", "create", "--head", "seework/abcd1234", "--base", "release", "--title=--repo=evil/x", `--body=${body}`]);
     // ما فيه وسيط مستقل يبدأ بـ --repo
     expect(create.some((a) => a.startsWith("--repo"))).toBe(false);
-    for (const base of ["--repo=x", "-R", "a..b", "x y", "main~1", "kecode/abcd1234"]) {
+    for (const base of ["--repo=x", "-R", "a..b", "x y", "main~1", "seework/abcd1234"]) {
       await expect(openPullRequest(workspace, { base, title: "t", body: "" }, gh.run)).rejects.toThrow(/الفرع/);
     }
     await discardWorktree(workspace);

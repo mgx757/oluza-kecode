@@ -29,7 +29,7 @@ import {
   type TaskList,
   type TaskRun,
   type TaskStatus,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { appendActivity } from "./activity.js";
 import { atomicWriteFileSync } from "./atomic.js";
 import { projectKey } from "./brain.js";

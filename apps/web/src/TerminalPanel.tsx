@@ -4,13 +4,13 @@ import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal, type ILink, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
-import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCommand } from "@kecode/shared";
+import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCommand } from "@seework/shared";
 import { IconClose, IconPlus } from "./icons";
 import { TERMINAL_ATTR, isTerminalToggle } from "./keys";
 import { lsGet, lsSet } from "./sessionUi";
 import { TERMINAL_MIN_HEIGHT, clampTerminalHeight, exitLabel, inputCommands, terminalStore, type TerminalEntry } from "./terminals";
 
-const DEFAULT_HEIGHT_KEY = "kecode.terminal.height";
+const DEFAULT_HEIGHT_KEY = "seework.terminal.height";
 const DEFAULT_HEIGHT = 260;
 /** خرجت مخرجات خلال هذي المدة = فيه شي شغّال (تقدير؛ الواجهة ما ترى عمليات الصدفة) */
 const BUSY_MS = 1500;

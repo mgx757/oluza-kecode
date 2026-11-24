@@ -1,5 +1,5 @@
 import path from "node:path";
-import { PLAN_MAX_TASKS, TASK_ENGINES, parsePlanOutput, type PlanCheck, type TaskEngine } from "@kecode/shared";
+import { PLAN_MAX_TASKS, TASK_ENGINES, parsePlanOutput, type PlanCheck, type TaskEngine } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import type { ScopedLogger } from "./log.js";

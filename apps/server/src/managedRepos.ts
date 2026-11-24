@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, promises as fsp, readFileSync, renameSync, rmSync, rmdirSync } from "node:fs";
-import type { ManagedInfo } from "@kecode/shared";
+import type { ManagedInfo } from "@seework/shared";
 import path from "node:path";
 import { appendActivity } from "./activity.js";
 import { atomicWriteFileSync } from "./atomic.js";
@@ -404,7 +404,7 @@ export async function moveManaged(dir: string, parent: string, deps: { activeSes
   if (!m) throw new GithubError("هذا المجلد مو نسخة مُدارة.");
   const { name } = assertRepo(m.rec.repo);
   const to = validateTarget(parent, name);
-  if (isManagedDir(to) || norm(to).startsWith(norm(reposRoot()) + path.sep)) throw new GithubError("اختر مجلداً برا مجلد بيانات Kecode.");
+  if (isManagedDir(to) || norm(to).startsWith(norm(reposRoot()) + path.sep)) throw new GithubError("اختر مجلداً برا مجلد بيانات SeeWork.");
   const active = deps.activeSessions(m.rec.dir);
   if (active) throw new GithubError(`فيه ${active === 1 ? "جلسة شغّالة" : `${active} جلسات شغّالة`} على المشروع؛ أوقفها أولاً.`);
   const wts = await linkedWorktrees(m.rec.dir);

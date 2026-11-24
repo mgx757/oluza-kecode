@@ -7,13 +7,13 @@ import { DEV_TOKEN_PATH } from "../../packages/shared/src/constants";
 
 // نفس مكان الكتابة في apps/server/src/auth.ts (userDataDir)؛ منفصل لأن الواجهة ما تستورد كود الخادم
 export function defaultTokenFile(): string {
-  const dir = process.env.KECODE_DATA_DIR
-    ? process.env.KECODE_DATA_DIR
+  const dir = process.env.SEEWORK_DATA_DIR
+    ? process.env.SEEWORK_DATA_DIR
     : process.platform === "win32"
-      ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "Kecode")
+      ? path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), "SeeWork")
       : process.platform === "darwin"
-        ? path.join(os.homedir(), "Library", "Application Support", "Kecode")
-        : path.join(process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state"), "kecode");
+        ? path.join(os.homedir(), "Library", "Application Support", "SeeWork")
+        : path.join(process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state"), "seework");
   return path.join(dir, "dev-token");
 }
 
@@ -47,9 +47,9 @@ export function tokenHandler(file: string) {
   };
 }
 
-export function kecodeDevToken(file = defaultTokenFile()): Plugin {
+export function seeworkDevToken(file = defaultTokenFile()): Plugin {
   return {
-    name: "kecode-dev-token",
+    name: "seework-dev-token",
     apply: "serve",
     configureServer(server) {
       server.middlewares.use(tokenHandler(file));

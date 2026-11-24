@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -28,11 +28,11 @@ const servers: ServerHandle[] = [];
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ovw-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-ovw-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ovw-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-ovw-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hi\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");

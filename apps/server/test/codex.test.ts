@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyUsage, type ServerEvent } from "@kecode/shared";
+import { emptyUsage, type ServerEvent } from "@seework/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
 import { saveDocs } from "../src/brain.js";
 import { Logger, scope, setLogger, type LogRecord } from "../src/log.js";
@@ -22,9 +22,9 @@ const sessions: Session[] = [];
 const pidSources: (() => number[])[] = [];
 
 beforeEach(() => {
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-proj-"));
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-tmp-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-codex-log-"));
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-codex-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-codex-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-codex-log-"));
   writeFileSync(path.join(project, "a.txt"), "hello\nworld\nline3\n");
   writeFileSync(path.join(project, "old.txt"), "remove me\n");
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
@@ -185,24 +185,24 @@ describe("CodexAdapter: تعديل الملفات", () => {
     await t.session.send("scenario:edit:ok");
     await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
     const { edit } = t.of("edit-request")[0];
-    expect(edit).toMatchObject({ tool: "Edit", filePath: "a.txt", before: "hello\nworld\nline3\n", after: "hello\nkecode\nline3\n" });
+    expect(edit).toMatchObject({ tool: "Edit", filePath: "a.txt", before: "hello\nworld\nline3\n", after: "hello\nseework\nline3\n" });
     expect(edit.more).toBeUndefined();
     t.session.approve(edit.id);
     await t.idleAfterTurn();
     expect(t.decisions()).toEqual(["accept"]);
-    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\nline3\n");
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nseework\nline3\n");
   });
 
   it("رفض تعديل بسبب: الملف ما يتغير والسبب يوصل", async () => {
     const t = setup();
     await t.session.send("scenario:edit:ok");
     await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
-    t.session.reject(t.of("edit-request")[0].edit.id, "أبي سلام بدل kecode");
+    t.session.reject(t.of("edit-request")[0].edit.id, "أبي سلام بدل seework");
     await t.idleAfterTurn();
     expect(t.decisions()).toEqual(["decline"]);
-    expect(t.requests("turn/steer")[0].params.input[0].text).toContain("أبي سلام بدل kecode");
+    expect(t.requests("turn/steer")[0].params.input[0].text).toContain("أبي سلام بدل seework");
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
-    expect(t.of("assistant-text").at(-1)?.text).toContain("أبي سلام بدل kecode");
+    expect(t.of("assistant-text").at(-1)?.text).toContain("أبي سلام بدل seework");
   });
 
   it("طلب واحد بعدة ملفات (من التسجيل الحقيقي): بطاقة وحدة فيها كل الملفات وقرار واحد", async () => {
@@ -210,7 +210,7 @@ describe("CodexAdapter: تعديل الملفات", () => {
     await t.session.send("scenario:edit:multi");
     await waitFor(() => t.of("edit-request").length === 1, "طلب التعديل");
     const { edit } = t.of("edit-request")[0];
-    expect(edit).toMatchObject({ filePath: "a.txt", after: "hello\nkecode\nline3\n" });
+    expect(edit).toMatchObject({ filePath: "a.txt", after: "hello\nseework\nline3\n" });
     expect(edit.more).toEqual([
       { tool: "Write", filePath: "new.txt", before: "", after: "new file\n" },
       { tool: "Delete", filePath: "old.txt", before: "remove me\n", after: "" },
@@ -227,7 +227,7 @@ describe("CodexAdapter: تعديل الملفات", () => {
     expect(t.of("edit-request")).toEqual([]);
     expect(t.decisions()).toEqual(["decline"]);
     expect(t.requests("turn/steer")[0].params.input[0].text).toContain("خارج مجلد المشروع");
-    expect(existsSync(path.join(project, "..", "outside-kecode.txt"))).toBe(false);
+    expect(existsSync(path.join(project, "..", "outside-seework.txt"))).toBe(false);
   });
 
   it("patch ما ينطبق: يُعرض خاماً وما يتوافق عليه تلقائياً", async () => {

@@ -1,4 +1,4 @@
-import { SKILL_SOURCE_LABEL, type SessionInfo, type SkillEngine, type SkillEntry, type SkillSource } from "@kecode/shared";
+import { SKILL_SOURCE_LABEL, type SessionInfo, type SkillEngine, type SkillEntry, type SkillSource } from "@seework/shared";
 import { projectKey } from "./sidebarModel";
 
 export interface SkillFilter {

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type GitStatus, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type GitStatus, type ServerEvent } from "@seework/shared";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -12,13 +12,13 @@ let dataDir: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-onb-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  delete process.env.KECODE_ONBOARDING;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-onb-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  delete process.env.SEEWORK_ONBOARDING;
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
-  delete process.env.KECODE_ONBOARDING;
+  delete process.env.SEEWORK_ONBOARDING;
   await removeDirs([dataDir]);
 });
 
@@ -97,8 +97,8 @@ describe("الإعداد الأول عبر WebSocket", () => {
     expect((await c.ask({ type: "onboarding-save", projectsDir: null })).state.projectsDir).toBeUndefined();
   });
 
-  it("KECODE_ONBOARDING=1 يجبر الإعداد حتى بعد الإكمال", async () => {
-    process.env.KECODE_ONBOARDING = "1";
+  it("SEEWORK_ONBOARDING=1 يجبر الإعداد حتى بعد الإكمال", async () => {
+    process.env.SEEWORK_ONBOARDING = "1";
     const c = await boot();
     expect(c.first.forced).toBe(true);
   });

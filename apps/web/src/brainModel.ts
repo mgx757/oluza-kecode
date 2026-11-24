@@ -1,4 +1,4 @@
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc } from "@kecode/shared";
+import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc } from "@seework/shared";
 
 /** منطق محرر عقل المشروع (بدون React): الإضافة والتسمية والحذف وحدود الحجم */
 

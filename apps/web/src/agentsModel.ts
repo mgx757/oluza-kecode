@@ -1,4 +1,4 @@
-import { APPROVAL_MODE_LABEL, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, type SessionInfo } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 import { pendingOf } from "./projectsModel";
 import { engineName, isBusy, sessionStatus, type StatusKind } from "./sessionUi";

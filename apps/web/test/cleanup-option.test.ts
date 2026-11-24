@@ -1,14 +1,14 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type SessionInfo } from "@seework/shared";
 import { MergePanel } from "../src/MergePanel";
 import type { ReviewState } from "../src/useServer";
 
 const session: SessionInfo = {
   id: "s1",
   cwd: "C:\wt",
-  workspace: { mode: "worktree", originalDir: "C:\p", git: true, worktreePath: "C:\wt", branch: "kecode/s1", baseBranch: "main", state: "active" },
+  workspace: { mode: "worktree", originalDir: "C:\p", git: true, worktreePath: "C:\wt", branch: "seework/s1", baseBranch: "main", state: "active" },
   engine: "claude-code",
   status: "idle",
   usage: emptyUsage(),

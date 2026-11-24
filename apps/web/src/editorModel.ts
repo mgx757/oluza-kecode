@@ -1,4 +1,4 @@
-import type { FsEntry, FsRoot, GitMark, SessionInfo } from "@kecode/shared";
+import type { FsEntry, FsRoot, GitMark, SessionInfo } from "@seework/shared";
 import { isBusy } from "./sessionUi";
 
 /**
@@ -24,7 +24,7 @@ export interface PanelSizes {
 /** أقل عرض للمحرر نفسه: اللوحتان الجانبيتان تنكمشان قبله */
 export const MIN_EDITOR_WIDTH = 420;
 
-export const LAYOUT_KEY = "kecode.editor.layout";
+export const LAYOUT_KEY = "seework.editor.layout";
 export const DEFAULT_SIZES: PanelSizes = { explorer: 240, agents: 360, bottom: 220, bottomOpen: false, explorerOpen: true, agentsOpen: true };
 export const LIMITS = { explorer: { min: 160, max: 600 }, agents: { min: 200, max: 640 }, bottom: { min: 100, max: 700 } } as const;
 

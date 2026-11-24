@@ -1,4 +1,4 @@
-import { OVERVIEW_ATTENTION_MAX, type Overview, type OverviewAttention, type OverviewAttentionKind } from "@kecode/shared";
+import { OVERVIEW_ATTENTION_MAX, type Overview, type OverviewAttention, type OverviewAttentionKind } from "@seework/shared";
 import type { NavIconName } from "./icons";
 import type { Route } from "./nav";
 import type { Tone } from "./tasksModel";

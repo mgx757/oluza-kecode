@@ -88,7 +88,7 @@ export function redactSecrets(text: string, secrets: Iterable<string> = []): str
   let out = text;
   for (const s of secrets) if (s.length >= 8) out = out.split(s).join(REDACTED);
   out = out.replace(/sec-websocket-protocol["']?\s*[:=]\s*["']?[^\r\n"']*/gi, `Sec-WebSocket-Protocol: ${REDACTED}`);
-  out = out.replace(/kecode\.token\.\S+/gi, `kecode.token.${REDACTED}`);
+  out = out.replace(/seework\.token\.\S+/gi, `seework.token.${REDACTED}`);
   out = out.replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`);
   out = out.replace(
     /\b((?:access_?|auth_?|api_?|refresh_?|client_?)?(?:token|secret|passw(?:or)?d|pwd|api[_-]?key|authorization|credentials?))(["']?\s*[:=]\s*["']?)[^\s"',;&]+/gi,
@@ -122,9 +122,9 @@ const pad = (n: number) => String(n).padStart(2, "0");
 /** تاريخ اليوم المحلي بصيغة YYYY-MM-DD (اسم ملف السجل) */
 export const dayString = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
-/** kecode-2026-05-01.log ثم kecode-2026-05-01.1.log بعد تجاوز الحجم… */
-export const logFileName = (day: string, index = 0) => (index === 0 ? `kecode-${day}.log` : `kecode-${day}.${index}.log`);
-const FILE_RE = /^kecode-(\d{4}-\d{2}-\d{2})(?:\.(\d+))?\.log$/;
+/** seework-2026-05-01.log ثم seework-2026-05-01.1.log بعد تجاوز الحجم… */
+export const logFileName = (day: string, index = 0) => (index === 0 ? `seework-${day}.log` : `seework-${day}.${index}.log`);
+const FILE_RE = /^seework-(\d{4}-\d{2}-\d{2})(?:\.(\d+))?\.log$/;
 
 /** ملفات سجل يوم معيّن مرتبة من الأقدم للأحدث */
 export function logFilesForDay(dir: string, day: string): { file: string; index: number }[] {
@@ -218,12 +218,12 @@ export class Logger {
     if (this.dir) pruneOldLogs(this.dir, opts.retentionDays ?? DEFAULT_RETENTION_DAYS, this.now());
   }
 
-  /** من البيئة: KECODE_LOG_LEVEL وKECODE_LOG_CONSOLE=0 وKECODE_DATA_DIR */
+  /** من البيئة: SEEWORK_LOG_LEVEL وSEEWORK_LOG_CONSOLE=0 وSEEWORK_DATA_DIR */
   static fromEnv(): Logger {
-    const raw = process.env.KECODE_LOG_LEVEL?.trim().toLowerCase();
+    const raw = process.env.SEEWORK_LOG_LEVEL?.trim().toLowerCase();
     const level = isLogLevel(raw) ? raw : "info";
-    const logger = new Logger({ dir: logsDir(), level, console: process.env.KECODE_LOG_CONSOLE !== "0" });
-    if (raw && !isLogLevel(raw)) logger.write("warn", "server", `قيمة KECODE_LOG_LEVEL غير صالحة (${clip(raw, 20)})؛ نستخدم info`);
+    const logger = new Logger({ dir: logsDir(), level, console: process.env.SEEWORK_LOG_CONSOLE !== "0" });
+    if (raw && !isLogLevel(raw)) logger.write("warn", "server", `قيمة SEEWORK_LOG_LEVEL غير صالحة (${clip(raw, 20)})؛ نستخدم info`);
     return logger;
   }
 
@@ -329,7 +329,7 @@ export class Logger {
       if (!this.fileFailing) {
         this.fileFailing = true;
         try {
-          console.error(`Kecode: تعذّرت الكتابة في ملف السجل (${(err as Error).message})؛ نكمل بدون ملف.`);
+          console.error(`SeeWork: تعذّرت الكتابة في ملف السجل (${(err as Error).message})؛ نكمل بدون ملف.`);
         } catch {
           // لا شي
         }

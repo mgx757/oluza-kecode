@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { COMMAND_PAGES, type CommandAction, type CommandBarEvent, type CommandContextProject } from "@kecode/shared";
+import { COMMAND_PAGES, type CommandAction, type CommandBarEvent, type CommandContextProject } from "@seework/shared";
 import { actionCommands, appendDoc, editAction, loadRecent, pushRecent, routeOf, saveRecent, withChoice } from "../src/commandBarModel";
 import { PAGES } from "../src/nav";
 import { AppShell, type ShellProps } from "../src/shell/AppShell";
@@ -16,7 +16,7 @@ const render = (over: Partial<ShellProps> = {}) =>
     createElement(AppShell, {
       route: { page: "tasks" },
       onNavigate: () => {},
-      crumbs: ["kecode", "المهام"],
+      crumbs: ["seework", "المهام"],
       connected: true,
       waiting: 0,
       searchItems: [], onPickSearch: () => {},
@@ -34,7 +34,7 @@ describe("شريط الأوامر: الهيكل", () => {
     const html = render();
     const actions = html.slice(html.indexOf("vx-top-actions"));
     expect(actions).toContain('class="vx-cmd"');
-    expect(actions).toContain("اطلب من Kecode… مثلاً: سجّل مهمة في zarx");
+    expect(actions).toContain("اطلب من SeeWork… مثلاً: سجّل مهمة في zarx");
     expect(actions).toMatch(/class="vx-cmd-send"[^>]*disabled=""|disabled=""[^>]*class="vx-cmd-send"/);
     expect(actions).toContain('aria-keyshortcuts="Control+J"');
     expect(html).not.toContain("vx-user-pill");

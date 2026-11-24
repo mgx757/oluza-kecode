@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainDoc } from "@kecode/shared";
+import { BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainDoc } from "@seework/shared";
 import { addDoc, brainDirty, brainProblem, brainUsage, deleteDoc, editDoc, pickSelected, renameDoc } from "../src/brainModel";
 
 const d = (id: string, title = id, content = ""): BrainDoc => ({ id, title, content, updatedAt: 0 });

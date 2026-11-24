@@ -1,4 +1,4 @@
-import { checkPlanDraft, findDraftCycle, type PlanDraftTask } from "@kecode/shared";
+import { checkPlanDraft, findDraftCycle, type PlanDraftTask } from "@seework/shared";
 
 /**
  * مسودة «إنشاء خطة» في الواجهة: تعديل وحذف وترتيب واعتماديات، كلها دوال صافية ترجّع مسودة جديدة.

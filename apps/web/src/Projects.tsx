@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type GithubRemoteRepo, type GithubRemoteState, type ManagedCloneState, type ProjectEntry, type SessionInfo } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconMore, IconPlay, IconExternal, IconFolderPlus, IconRetry, IconSearch, IconSettings, IconTrash, IconWarn, IconLink, IconSliders, IconPullRequest } from "./icons";
 import { Modal } from "./Modal";
@@ -131,7 +131,7 @@ function ProjectCard(props: {
           </span>
         ) : null}
         {p.managed ? (
-          <span className="pj-status ok" role="img" aria-label="جاهز (نسخة مُدارة)" title="جاهز (نسخة مُدارة): نسخة نزّلها Kecode في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR" />
+          <span className="pj-status ok" role="img" aria-label="جاهز (نسخة مُدارة)" title="جاهز (نسخة مُدارة): نسخة نزّلها SeeWork في مجلد بياناته؛ الجلسات تشتغل في نسخ منها وترجع بـ PR" />
         ) : p.github ? (
           <span className="pj-status muted-dot" role="img" aria-label="محلي" title={`محلي · ${p.github.owner} · ${p.github.isPrivate ? "خاص" : "عام"}`} />
         ) : (

@@ -206,9 +206,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .working { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
 .working-logo { display: inline-flex; }
-.working-logo .kecode-dot { animation: kecode-pulse 1.2s ease-in-out infinite; }
-@keyframes kecode-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .working-logo .kecode-dot { animation: none; } }
+.working-logo .seework-dot { animation: seework-pulse 1.2s ease-in-out infinite; }
+@keyframes seework-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .working-logo .seework-dot { animation: none; } }
 
 /* بطاقة التعديل: شكل كتلة كود */
 .edit-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--raised); font-size: 12px; line-height: 18px; }
@@ -467,7 +467,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .engine-state { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .engine-state i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .engine-state.ok { color: var(--oluza); }
-.engine-state.ok i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 22%, transparent); animation: kecode-pulse 2.4s ease-in-out infinite; }
+.engine-state.ok i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 22%, transparent); animation: seework-pulse 2.4s ease-in-out infinite; }
 .engine-state.warn { color: var(--signal); }
 .engine-state.err { color: var(--danger); }
 .engine-card .engine-hint { grid-column: 2 / -1; margin: 10px 0 0; background: var(--surface); }
@@ -480,7 +480,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* شريط المحرّكات في الترحيب: سطر بدون إطارات، فواصل رفيعة، شعار بتوهّج */
 .engine-strip-wrap { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .engine-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 0; }
-.engine-chip { --brand: var(--ink); position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 6px 22px; font-size: 13px; cursor: default; animation: kecode-rise .5s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 90ms); }
+.engine-chip { --brand: var(--ink); position: relative; display: inline-flex; align-items: center; gap: 10px; padding: 6px 22px; font-size: 13px; cursor: default; animation: seework-rise .5s cubic-bezier(.2, .7, .2, 1) both; animation-delay: calc(var(--i, 0) * 90ms); }
 .engine-chip.eng-claude-code { --brand: var(--brand-claude); }
 .engine-chip.eng-codex { --brand: var(--brand-codex); }
 .engine-chip + .engine-chip::before { content: ""; position: absolute; inset-inline-start: 0; top: 18%; bottom: 18%; width: 1px; background: linear-gradient(transparent, color-mix(in srgb, var(--ink) 22%, transparent), transparent); }
@@ -496,24 +496,24 @@ button:disabled { opacity: 0.45; cursor: default; }
 .engine-chip.soon .engine-chip-logo::before { display: none; }
 .engine-strip .recheck { margin-inline-start: 14px; }
 .engine-caption { margin: 0; font-size: 12px; line-height: 18px; color: var(--muted); letter-spacing: .01em; }
-.engine-strip-wrap.checking .engine-caption, .engine-chip:not(.ok):not(.soon):not(.warn):not(.err) .engine-state { background: linear-gradient(90deg, var(--muted) 30%, var(--ink) 50%, var(--muted) 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: kecode-shimmer 1.4s linear infinite; }
-.engine-chip:not(.ok):not(.soon):not(.warn):not(.err) .engine-state i { animation: kecode-pulse 1.2s ease-in-out infinite; }
-.engine-strip-wrap.checking .engine-chip-logo svg { animation: kecode-pulse 1.2s ease-in-out infinite; }
+.engine-strip-wrap.checking .engine-caption, .engine-chip:not(.ok):not(.soon):not(.warn):not(.err) .engine-state { background: linear-gradient(90deg, var(--muted) 30%, var(--ink) 50%, var(--muted) 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: seework-shimmer 1.4s linear infinite; }
+.engine-chip:not(.ok):not(.soon):not(.warn):not(.err) .engine-state i { animation: seework-pulse 1.2s ease-in-out infinite; }
+.engine-strip-wrap.checking .engine-chip-logo svg { animation: seework-pulse 1.2s ease-in-out infinite; }
 /* خط توهّج تحت المحرّك الجاهز */
 .engine-chip::after { content: ""; position: absolute; inset-inline: 22px; bottom: -2px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--brand), transparent); opacity: 0; transform: scaleX(.4); transition: opacity .3s, transform .3s; }
 .engine-chip.ok::after { opacity: .55; transform: scaleX(.7); }
 .engine-chip.soon::after { display: none; }
-@keyframes kecode-shimmer { to { background-position: -220% 0; } }
-.engine-need { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 6px 14px; border-radius: 999px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--signal) 9%, transparent); animation: kecode-rise .4s ease both; }
+@keyframes seework-shimmer { to { background-position: -220% 0; } }
+.engine-need { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; padding: 6px 14px; border-radius: 999px; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--signal) 9%, transparent); animation: seework-rise .4s ease both; }
 .engine-need strong { color: var(--ink); font-weight: 600; }
 .engine-need .cmd-row code { max-width: 320px; }
-@keyframes kecode-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes seework-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 760px) { .engine-chip { padding: 6px 14px; } .engine-chip + .engine-chip::before { display: none; } }
 .recheck svg { transition: transform .3s; }
 .recheck:hover:not(:disabled) svg { transform: rotate(-60deg); }
-.recheck.spinning svg { animation: kecode-spin .9s linear infinite; }
+.recheck.spinning svg { animation: seework-spin .9s linear infinite; }
 .recheck.spinning:disabled { opacity: 1; }
-@keyframes kecode-spin { to { transform: rotate(360deg); } }
+@keyframes seework-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .recheck.spinning svg, .engine-state.ok i, .engine-chip, .engine-need, .engine-chip-logo svg, .engine-caption, .engine-chip .engine-state, .engine-chip .engine-state i { animation: none; } .engine-card, .engine-logo { transition: none; } .engine-card:hover .engine-logo { transform: none; } }
 .total-cost { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px; font-size: 13px; color: var(--muted); }
 .total-cost strong { color: var(--ink); }
@@ -600,7 +600,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .pill i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .pill.status { font-weight: 600; background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--muted); }
 .pill.status.run { color: var(--oluza); background: color-mix(in srgb, var(--oluza) 13%, transparent); }
-.pill.status.run i, .pill.status.wait i { animation: kecode-pulse 1.1s ease-in-out infinite; }
+.pill.status.run i, .pill.status.wait i { animation: seework-pulse 1.1s ease-in-out infinite; }
 .pill.status.wait { color: var(--signal); background: color-mix(in srgb, var(--signal) 14%, transparent); }
 .pill.status.err { color: var(--danger); background: color-mix(in srgb, var(--danger) 13%, transparent); }
 .pill.engine { background: var(--surface); border: 1px solid var(--line); color: var(--ink); font-weight: 600; gap: 6px; }
@@ -649,11 +649,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* مؤشر العمل */
 .working { width: fit-content; gap: 11px; padding: 7px 14px 7px 16px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
 .working-bars { display: inline-flex; align-items: center; gap: 3px; height: 14px; }
-.working-bars i { width: 3px; height: 100%; border-radius: 2px; background: var(--oluza); transform-origin: center; animation: kecode-bars 1s ease-in-out infinite; }
+.working-bars i { width: 3px; height: 100%; border-radius: 2px; background: var(--oluza); transform-origin: center; animation: seework-bars 1s ease-in-out infinite; }
 .working-bars i:nth-child(2) { animation-delay: .15s; }
 .working-bars i:nth-child(3) { animation-delay: .3s; }
-.working-text { background: linear-gradient(90deg, var(--muted) 30%, var(--ink) 50%, var(--muted) 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: kecode-shimmer 1.6s linear infinite; }
-@keyframes kecode-bars { 0%, 100% { transform: scaleY(.35); opacity: .6; } 50% { transform: scaleY(1); opacity: 1; } }
+.working-text { background: linear-gradient(90deg, var(--muted) 30%, var(--ink) 50%, var(--muted) 70%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: seework-shimmer 1.6s linear infinite; }
+@keyframes seework-bars { 0%, 100% { transform: scaleY(.35); opacity: .6; } 50% { transform: scaleY(1); opacity: 1; } }
 .turn-actions { margin-top: -10px; opacity: .7; transition: opacity .2s; }
 .turn-actions:hover { opacity: 1; }
 
@@ -703,7 +703,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .bulk { padding: 9px 14px; border-radius: 12px; background: color-mix(in srgb, var(--signal) 8%, var(--raised)); border: 1px solid color-mix(in srgb, var(--signal) 28%, var(--line)); }
 
 /* زر «لآخر المحادثة» */
-.to-bottom { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 34px; height: 34px; z-index: 4; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); color: var(--ink); box-shadow: var(--shadow); cursor: pointer; animation: kecode-rise .25s ease both; }
+.to-bottom { position: absolute; top: -40px; left: 50%; transform: translateX(-50%); width: 34px; height: 34px; z-index: 4; display: inline-flex; align-items: center; justify-content: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); color: var(--ink); box-shadow: var(--shadow); cursor: pointer; animation: seework-rise .25s ease both; }
 .to-bottom:hover { border-color: color-mix(in srgb, var(--oluza) 55%, var(--line)); color: var(--oluza); }
 
 /* ---- اللوحات الجانبية: نفس اللغة ---- */

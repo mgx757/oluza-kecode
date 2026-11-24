@@ -1,4 +1,4 @@
-import type { ClientCommand, FsCommand, FsEvent, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, FsCommand, FsEvent, ServerEvent } from "@seework/shared";
 
 /**
  * طلبات ملفات مساحة العمل: كل أمر fs-* له reqId، والرد بنفس المعرّف يحل الوعد.

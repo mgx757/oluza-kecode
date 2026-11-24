@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ACTIVITY_ACTOR_LABEL, ENGINES, type ActivityActor, type ActivityCounts, type ActivityFilter } from "@kecode/shared";
+import { ACTIVITY_ACTOR_LABEL, ENGINES, type ActivityActor, type ActivityCounts, type ActivityFilter } from "@seework/shared";
 import { dateToMs, msToDate } from "./activityModel";
 import { IconDownload, IconMore, IconSearch, IconSliders } from "./icons";
 import type { ActivityRange } from "./nav";

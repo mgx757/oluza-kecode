@@ -115,7 +115,7 @@ describe("التنظيف عند التشغيل", () => {
     expect(records()).toEqual([]);
   });
 
-  it("خادم Kecode ثاني لسا شغّال: عملياته ما تنقتل وتبقى في السجل", async () => {
+  it("خادم SeeWork ثاني لسا شغّال: عملياته ما تنقتل وتبقى في السجل", async () => {
     const other = dead({ ownerPid: 777, ownerStartedAt: 2_000_000 });
     writeFileSync(file(), JSON.stringify([other]));
     const killed: number[] = [];

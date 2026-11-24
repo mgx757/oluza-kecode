@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { EngineCommand } from "@kecode/shared";
+import type { EngineCommand } from "@seework/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { trackProcess } from "../procs.js";
@@ -90,7 +90,7 @@ const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guar
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
 export const NEEDS_LOGIN_MESSAGE = "Codex يحتاج تسجيل دخول بحساب ChatGPT. شغّل في الطرفية: codex login ثم أرسل رسالتك من جديد.";
 export const API_KEY_MESSAGE =
-  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وKecode يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
+  "Codex مسجّل دخول بمفتاح API أو بمزوّد آخر، وSeeWork يشغّل Codex باشتراك ChatGPT فقط ولا يستخدم مفاتيح API. شغّل في الطرفية: codex login واختر تسجيل الدخول بـ ChatGPT، ثم أرسل رسالتك من جديد.";
 export const POLICY_MESSAGE =
   "Codex ما طبّق وضع الأمان المطلوب (صندوق workspace-write وموافقة على كل أمر وتعديل)، فأوقفته احتياطاً. ممكن إعدادات requirements في Codex تفرض وضعاً ثانياً.";
 export const crashMessage = (detail: string) =>
@@ -328,7 +328,7 @@ export class CodexAdapter implements EngineAdapter {
 
     try {
       const init = await rpc.request<InitializeResponse>("initialize", {
-        clientInfo: { name: "kecode", title: "Kecode", version: this.clientVersion },
+        clientInfo: { name: "seework", title: "SeeWork", version: this.clientVersion },
         capabilities: { experimentalApi: false, requestAttestation: false },
       } satisfies InitializeParams);
       const version = init.userAgent.match(/\/(\d+\.\d+\.\d+)/)?.[1];
@@ -599,7 +599,7 @@ export class CodexAdapter implements EngineAdapter {
     if (method === "item/fileChange/requestApproval") return void this.onFileApproval(id, params as FileChangeRequestApprovalParams);
     // أي طلب ثاني (أسئلة للمستخدم، صلاحيات إضافية، MCP…) ما ندعمه: نرد بخطأ حتى ما يعلق codex بانتظارنا
     this.log.debug("طلب غير مدعوم من Codex؛ رددت بخطأ", { data: { method } });
-    this.rpc?.respondError(id, -32601, `Kecode does not support ${method}`);
+    this.rpc?.respondError(id, -32601, `SeeWork does not support ${method}`);
   }
 
   private async onCommandApproval(id: RequestId, p: CommandExecutionRequestApprovalParams) {

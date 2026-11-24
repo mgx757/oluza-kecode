@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { Typewriter } from "./Typewriter";
-import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, engineToolName, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ProjectEntry, type SessionInfo, type SkillEntry } from "@seework/shared";
 import { type AlertSettings } from "./alerts";
 import { alertSettingsOf, allSettings, getSetting, legacyValues, notifTypesOf, setAllSettings, useSetting } from "./appSettings";
 import { buildMenu } from "./commands";
@@ -70,7 +70,7 @@ export function App() {
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
-  const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
+  const [cwd, setCwd] = useState(() => lsGet("seework.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
   /** «إضافة مشروع محلي»: طلب نافذة النظام الأصلية الجاري (رده في server.nativeFolder) */
   const nativeReq = useRef<string | null>(null);
@@ -91,7 +91,7 @@ export function App() {
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
   /** نافذة الاستهلاك من القائمة الجانبية (للجلسة المفتوحة) */
   const [usageOpen, setUsageOpen] = useState(false);
-  // الإعداد الأول: أول حالة من الخادم تقرر مرة وحدة (ما اكتمل أو KECODE_ONBOARDING=1 → #/welcome)
+  // الإعداد الأول: أول حالة من الخادم تقرر مرة وحدة (ما اكتمل أو SEEWORK_ONBOARDING=1 → #/welcome)
   const firstRunDecided = useRef(false);
   useEffect(() => {
     const ev = server.onboarding?.ev ?? null;
@@ -219,7 +219,7 @@ export function App() {
       return;
     }
     setCwd(d);
-    lsSet("kecode.cwd", d);
+    lsSet("seework.cwd", d);
     // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
     if (!starting) setStartModel(defaultModel("claude-code"));
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
@@ -253,7 +253,7 @@ export function App() {
     nativeReq.current = null;
     if (nativeAnswer.path) {
       setCwd(nativeAnswer.path);
-      lsSet("kecode.cwd", nativeAnswer.path);
+      lsSet("seework.cwd", nativeAnswer.path);
       send({ type: "project-add", path: nativeAnswer.path });
     } else if (nativeAnswer.unavailable) setPicker("project");
   }, [nativeAnswer]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -787,7 +787,7 @@ export function App() {
             // الاختيار يعبّي حقل المجلد فقط ويفحصه؛ البدء بيد المستخدم (زر «بدء الجلسة»)
             const d = path.trim();
             setCwd(d);
-            lsSet("kecode.cwd", d);
+            lsSet("seework.cwd", d);
             setStarting({ ...starting, dir: d });
             send({ type: "inspect-folder", path: d });
           }
@@ -900,12 +900,12 @@ export function SessionView(props: {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [terminalUnavailable, props.compact]);
-  /** نوافذ أوامر Kecode: /usage و/help */
+  /** نوافذ أوامر SeeWork: /usage و/help */
   const [showUsage, setShowUsage] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
-  /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "settings" | "help") => {
+  /** أوامر SeeWork اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
+  const seeworkCommand = (name: "clear" | "usage" | "settings" | "help") => {
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
     if (name === "settings") return props.onOpenSettings();
     if (name === "usage") {
@@ -958,7 +958,7 @@ export function SessionView(props: {
           changed={worktree ? changedCount(feed, props.changes && !props.changes.error ? props.changes.files.length : undefined) : 0}
           reviewHref={hashFor({ page: "review", session: session.id })}
           onRename={(t) => send({ type: "rename-session", sessionId: session.id, title: t, from: props.title })}
-          onUsage={() => kecodeCommand("usage")}
+          onUsage={() => seeworkCommand("usage")}
           onDelete={props.onDelete}
         />
       )}
@@ -1066,7 +1066,7 @@ export function SessionView(props: {
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
-              onKecodeCommand={kecodeCommand}
+              onSeeWorkCommand={seeworkCommand}
               skills={props.skills}
               tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : undefined}
               terminal={mode === "chat" ? { open: showTerminal, unavailable: terminalUnavailable, toggle: () => setShowTerminal((v) => !v) } : undefined}

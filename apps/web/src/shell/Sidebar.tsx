@@ -62,7 +62,7 @@ export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; t
         })}
       </nav>
       <div className="vx-sidebar-bottom">
-        <button type="button" className="vx-side-button vx-tip" data-about-trigger="" data-tip="المساعدة وحول Kecode" aria-label="المساعدة وحول Kecode" aria-haspopup="dialog" aria-expanded={props.helpOpen} onClick={props.onHelp}>
+        <button type="button" className="vx-side-button vx-tip" data-about-trigger="" data-tip="المساعدة وحول SeeWork" aria-label="المساعدة وحول SeeWork" aria-haspopup="dialog" aria-expanded={props.helpOpen} onClick={props.onHelp}>
           <VxIcon name="info" />
         </button>
         <AccountButton auth={props.auth ?? null} connected={props.connected ?? false} send={props.send ?? (() => false)} onNavigate={props.onNavigate} />

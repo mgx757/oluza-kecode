@@ -1,4 +1,4 @@
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@seework/shared";
 
 export const OFFLINE_MESSAGE = "غير متصل، جاري إعادة الاتصال…";
 export const NOT_SENT_MESSAGE = "غير متصل، ما انرسلت الرسالة. نصّك باقٍ؛ أرسله بعد ما يرجع الاتصال.";

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, summarizeChecks, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, summarizeChecks, type SessionInfo } from "@seework/shared";
 import { ReviewPage } from "../src/Review";
 import { checksLine, fileEntries, filterEntries, sideBySide } from "../src/reviewModel";
 import type { ReviewState } from "../src/useServer";
@@ -9,7 +9,7 @@ import type { ReviewState } from "../src/useServer";
 const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
   cwd: `C:\\data\\wt\\${id}`,
-  workspace: { mode: "worktree", originalDir: "C:\\p", git: true, worktreePath: `C:\\data\\wt\\${id}`, branch: `kecode/${id}`, baseBranch: "main", baseCommit: "a".repeat(40), state: "active" },
+  workspace: { mode: "worktree", originalDir: "C:\\p", git: true, worktreePath: `C:\\data\\wt\\${id}`, branch: `seework/${id}`, baseBranch: "main", baseCommit: "a".repeat(40), state: "active" },
   engine: "claude-code",
   status: "idle",
   usage: emptyUsage(),

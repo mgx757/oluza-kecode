@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClaudeAuthMode, type ClientCommand, type EngineStatus, type ServerEvent } from "@seework/shared";
 import {
   ANTHROPIC_API_URL,
   ClaudeAuth,
@@ -40,11 +40,11 @@ let plain: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-log-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-auth-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-auth-log-"));
   sessionsDir = path.join(dataDir, "sessions");
-  plain = mkdtempSync(path.join(os.tmpdir(), "kecode-auth-proj-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  plain = mkdtempSync(path.join(os.tmpdir(), "seework-auth-proj-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -335,7 +335,7 @@ describe("قراءة مخزن كلمات المرور", () => {
     expect(() => a.deleteKey()).toThrow(/تعذّر الوصول لمخزن كلمات المرور/);
   });
 
-  it("systemKeyStore: مدخل Kecode/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {
+  it("systemKeyStore: مدخل SeeWork/anthropic-api-key، والحذف بدون مفتاح ينجح، وأي خطأ ثاني يوصل", () => {
     const made: string[] = [];
     let value: string | null = null;
     let deleteError: Error | null = null;

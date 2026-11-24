@@ -1,8 +1,8 @@
-import { requestRisks, riskLevel, type PendingTool } from "@kecode/shared";
+import { requestRisks, riskLevel, type PendingTool } from "@seework/shared";
 import { inTerminal } from "./keys";
 
 // المصنّف في shared: الخادم يستخدمه لفلتر «محمي» بنفس الحكم اللي تعرضه البطاقة
-export { requestCommand, requestPath, requestRisks } from "@kecode/shared";
+export { requestCommand, requestPath, requestRisks } from "@seework/shared";
 
 /**
  * «موافقة على الكل» تشمل كل المعلّق إلا الخطر (حذف، كتابة فوق، git هدّام، كتابة برا المجلد):

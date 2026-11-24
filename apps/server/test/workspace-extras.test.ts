@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { detectInstall } from "../src/install.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { ProjectConfigError, copyConfiguredFiles, matchFiles, normalizePattern, projectsDir, readProjectConfig, sourceProblem, writeProjectConfig } from "../src/projects.js";
@@ -14,7 +14,7 @@ import { FakeAdapter } from "./fake-adapter.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
 import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
-// مستودعات ومجلدات بيانات مؤقتة فقط: ما نلمس مجلد Kecode ولا أي pnpm/محرّك حقيقي، والخادم على منفذ عشوائي (0)
+// مستودعات ومجلدات بيانات مؤقتة فقط: ما نلمس مجلد SeeWork ولا أي pnpm/محرّك حقيقي، والخادم على منفذ عشوائي (0)
 let dataDir: string;
 let repo: string;
 let logDir: string;
@@ -32,9 +32,9 @@ function sh(cwd: string, ...args: string[]): string {
 
 /** مستودع مؤقت: .env* متجاهلة، وpackage.json مع pnpm-lock.yaml متتبَّعين */
 function makeRepo(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-ex-repo-"));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
   writeFileSync(path.join(dir, "a.txt"), "hello\nworld\n");
   writeFileSync(path.join(dir, "keep.txt"), "keep\n");
   writeFileSync(path.join(dir, ".gitignore"), "node_modules/\n.env*\nlinkdir\n.env.link\n");
@@ -46,10 +46,10 @@ function makeRepo(): string {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-log-"));
-  outside = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-outside-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ex-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-ex-log-"));
+  outside = mkdtempSync(path.join(os.tmpdir(), "seework-ex-outside-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   repo = makeRepo();
 });
@@ -237,7 +237,7 @@ describe("ملفات تنسخ للنسخة", () => {
     if (fileLink) expect(sourceProblem(repo, ".env.link")).toContain("رابط رمزي");
 
     writeProjectConfig(repo, ["linkdir/.env", ".env.link", ".env"]);
-    const wt = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-wt-"));
+    const wt = mkdtempSync(path.join(os.tmpdir(), "seework-ex-wt-"));
     try {
       const r = await copyConfiguredFiles(repo, wt);
       expect(r.copied).toEqual([".env"]);
@@ -254,7 +254,7 @@ describe("ملفات تنسخ للنسخة", () => {
   it("ما نكتب فوق ملف موجود في النسخة", async () => {
     writeFileSync(path.join(repo, "tracked-ignored.txt"), "x\n");
     writeProjectConfig(repo, [".env"]);
-    const wt = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-wt-"));
+    const wt = mkdtempSync(path.join(os.tmpdir(), "seework-ex-wt-"));
     try {
       writeFileSync(path.join(wt, ".env"), "ALREADY\n");
       const r = await copyConfiguredFiles(repo, wt);
@@ -293,7 +293,7 @@ describe("ملفات تنسخ للنسخة", () => {
   });
 
   it("مجلد البيانات داخل المشروع: نرفض حفظ الإعداد هناك", () => {
-    process.env.KECODE_DATA_DIR = path.join(repo, ".kdata");
+    process.env.SEEWORK_DATA_DIR = path.join(repo, ".kdata");
     expect(() => writeProjectConfig(repo, [".env"])).toThrow(/داخل المشروع/);
     expect(existsSync(path.join(repo, ".kdata"))).toBe(false);
   });
@@ -303,7 +303,7 @@ describe("ملفات تنسخ للنسخة", () => {
 
 /** pnpm وهمي على PATH: يسجّل مجلد التشغيل ووسائطه، ويتصرف حسب FAKE_PNPM_MODE (ok | fail | hang) */
 function installFakePnpm(): string {
-  const bin = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-bin-"));
+  const bin = mkdtempSync(path.join(os.tmpdir(), "seework-ex-bin-"));
   writeFileSync(
     path.join(bin, "pnpm-fake.mjs"),
     `import { readFileSync, writeFileSync } from "node:fs";
@@ -334,7 +334,7 @@ describe("تثبيت الحزم بزر", () => {
   afterEach(() => removeDir(bin));
 
   it("اكتشاف ملف lock والأمر المناسب", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ex-lock-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-ex-lock-"));
     try {
       expect(detectInstall(dir, dir)).toBeNull();
       const cases: [string, string][] = [

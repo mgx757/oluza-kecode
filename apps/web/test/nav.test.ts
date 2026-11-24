@@ -35,7 +35,7 @@ describe("التنقل: الـ hash", () => {
     expect(parseHash("#settings")).toEqual({ page: "settings" });
   });
   it("المسار: مشروع / قسم / تبويب أو جلسة", () => {
-    expect(breadcrumbs({ page: "tasks" }, { project: "kecode" })).toEqual(["kecode", "المهام"]);
+    expect(breadcrumbs({ page: "tasks" }, { project: "seework" })).toEqual(["seework", "المهام"]);
     expect(breadcrumbs({ page: "workspace", tab: "editor" }, { project: "p" })).toEqual(["p", "مساحة العمل", "المحرر"]);
     expect(breadcrumbs({ page: "chats" }, { project: "p", session: "إصلاح الدخول" })).toEqual(["p", "المحادثات", "إصلاح الدخول"]);
     expect(breadcrumbs({ page: "overview" }, {})).toEqual(["بدون مشروع", "نظرة عامة"]);

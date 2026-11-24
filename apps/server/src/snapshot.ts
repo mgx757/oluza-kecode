@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ChangedFile } from "@kecode/shared";
+import type { ChangedFile } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { resolveInProject } from "./edit.js";
 import { assertRepoPath, assertSha, git, gitText, GitTimeout, splitZ } from "./git.js";

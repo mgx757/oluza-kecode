@@ -59,7 +59,7 @@ export type OnboardingEvent = {
   /** مسار مجلد البيانات وهل يقبل الكتابة (يُفحص بملف تجريبي) */
   dataDir: string;
   dataDirWritable: boolean;
-  /** KECODE_ONBOARDING=1: الإعداد يفتح عند كل تشغيل (للتطوير) */
+  /** SEEWORK_ONBOARDING=1: الإعداد يفتح عند كل تشغيل (للتطوير) */
   forced: boolean;
   /** سبب رفض آخر أمر (للطالب فقط) */
   error?: string;

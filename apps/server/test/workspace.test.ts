@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { CodexAdapter } from "../src/engines/codex.js";
 import { assertBranchName, assertRepoPath, assertSafePath, assertSessionBranch, assertSha, git } from "../src/git.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
@@ -20,7 +20,7 @@ import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDir, removeDirs } from "./tmp-helper.js";
 import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
-// كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
+// كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (SEEWORK_DATA_DIR)؛ ما نلمس مجلد SeeWork ولا أي محرّك حقيقي
 let dataDir: string;
 let repo: string;
 let logDir: string;
@@ -37,9 +37,9 @@ function sh(cwd: string, ...args: string[]): string {
 
 /** مستودع مؤقت بملفين وcommit واحد، وإعدادات محلية ثابتة (ما نلمس إعدادات المستخدم العامة) */
 function makeRepo(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-repo-"));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
   writeFileSync(path.join(dir, "a.txt"), "hello\nworld\n");
   writeFileSync(path.join(dir, "keep.txt"), "keep\n");
   writeFileSync(path.join(dir, ".gitignore"), "ignored/\n");
@@ -49,9 +49,9 @@ function makeRepo(): string {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   repo = makeRepo();
 });
@@ -124,14 +124,14 @@ const head = (dir: string) => sh(dir, "rev-parse", "HEAD");
 const status = (dir: string) => sh(dir, "status", "--porcelain");
 
 describe("نسخة لكل جلسة (worktree)", () => {
-  it("مستودع git: الجلسة تشتغل في نسخة مستقلة بفرع kecode/<معرّف> داخل مجلد البيانات", async () => {
+  it("مستودع git: الجلسة تشتغل في نسخة مستقلة بفرع seework/<معرّف> داخل مجلد البيانات", async () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     const ws = s.workspace;
     expect(ws.mode).toBe("worktree");
-    expect(ws.branch).toMatch(/^kecode\/[0-9a-f]{8}$/);
-    expect(ws.branch).toBe(`kecode/${s.id.slice(0, 8)}`);
+    expect(ws.branch).toMatch(/^seework\/[0-9a-f]{8}$/);
+    expect(ws.branch).toBe(`seework/${s.id.slice(0, 8)}`);
     expect(ws.originalDir).toBe(path.resolve(repo));
     expect(ws.baseBranch).toBe("main");
     expect(ws.baseCommit).toBe(head(repo));
@@ -172,7 +172,7 @@ describe("نسخة لكل جلسة (worktree)", () => {
   });
 
   it("مجلد مو git: الجلسة تشتغل مباشرة فيه مع ملاحظة إن العزل غير متوفر، وما نسوي git init", async () => {
-    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-plain-"));
+    const plain = mkdtempSync(path.join(os.tmpdir(), "seework-ws-plain-"));
     try {
       const { h } = await boot();
       const c = await connect(h);
@@ -216,7 +216,7 @@ describe("تأكيد استلام الرسالة (prompt-ack)", () => {
     const { h } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nseework\n");
     slowCommitHook(repo);
     const g = await gatedMerge(c, s.id);
     c.send(g.cmd);
@@ -233,7 +233,7 @@ describe("الإرسال والنسخة تُدمج أو تُحذف", () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
-    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nkecode\n");
+    writeFileSync(path.join(s.cwd, "a.txt"), "hello\nseework\n");
     const errors = c.of("error").length;
 
     slowCommitHook(repo);
@@ -494,7 +494,7 @@ describe("لقطة قبل وبعد أوامر shell", () => {
   });
 
   it("مجلد مو git وأمر يقرأ بس (Test-Path، ls): ما في لقطة ولا بطاقة «تغييرات غير معروفة»", async () => {
-    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-plain-"));
+    const plain = mkdtempSync(path.join(os.tmpdir(), "seework-ws-plain-"));
     try {
       const events: ServerEvent[] = [];
       const adapter = new FakeAdapter();
@@ -515,7 +515,7 @@ describe("لقطة قبل وبعد أوامر shell", () => {
   });
 
   it("مجلد مو git: البطاقة تذكر إن المقارنة غير متوفرة", async () => {
-    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-plain-"));
+    const plain = mkdtempSync(path.join(os.tmpdir(), "seework-ws-plain-"));
     try {
       const events: ServerEvent[] = [];
       const adapter = new FakeAdapter();
@@ -568,8 +568,8 @@ describe("لقطة قبل وبعد أوامر shell", () => {
 
 describe("التحقق من المدخلات الخطرة", () => {
   it("أسماء فروع ومسارات فيها رموز خطرة تُرفض", () => {
-    for (const b of ["kecode/../x", "kecode/abc; rm", "kecode/ABCDEF12", "-f", "kecode/1234567", "kecode/12345678 ", "main"]) expect(() => assertSessionBranch(b)).toThrow();
-    expect(assertSessionBranch("kecode/0a1b2c3d")).toBe("kecode/0a1b2c3d");
+    for (const b of ["seework/../x", "seework/abc; rm", "seework/ABCDEF12", "-f", "seework/1234567", "seework/12345678 ", "main"]) expect(() => assertSessionBranch(b)).toThrow();
+    expect(assertSessionBranch("seework/0a1b2c3d")).toBe("seework/0a1b2c3d");
     for (const b of ["--force", "a b", "a..b", "x~1", "x^", "a:b", "a\\b", "x.lock", "@{-1}x@{"]) expect(() => assertBranchName(b)).toThrow();
     expect(assertBranchName("feature/x-1")).toBe("feature/x-1");
     for (const p of ["-rf", "relative/dir", "C:\\x\ny"]) expect(() => assertSafePath(p)).toThrow();
@@ -587,7 +587,7 @@ describe("التحقق من المدخلات الخطرة", () => {
     await expect(createWorktree(repo, "ABCDEF12")).rejects.toThrow("اسم فرع غير صالح");
     expect(branches(repo)).toEqual(["main"]);
     // ملف جلسة متلاعب فيه: يحاول يحذف مجلد المستخدم الأصلي
-    const evil = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: repo, branch: "kecode/0a1b2c3d", baseCommit: head(repo), baseBranch: "main", state: "active" as const };
+    const evil = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: repo, branch: "seework/0a1b2c3d", baseCommit: head(repo), baseBranch: "main", state: "active" as const };
     await expect(discardWorktree(evil)).rejects.toThrow("مسار النسخة غير صالح");
     await expect(discardWorktree({ ...evil, worktreePath: path.join(worktreesRoot(), "..", "x", "y") })).rejects.toThrow("مسار النسخة غير صالح");
     expect(existsSync(path.join(repo, "a.txt"))).toBe(true);

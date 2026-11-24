@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { inQuietHours, type SessionInfo } from "@kecode/shared";
+import { inQuietHours, type SessionInfo } from "@seework/shared";
 import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
 import type { NotifTypes } from "./notificationsModel";
 import { attentionNotice } from "./scheduleModel";
 import { isBusy } from "./sessionUi";
 import type { FeedItem, TaskAttention } from "./useServer";
 
-export const BASE_TITLE = "Kecode";
+export const BASE_TITLE = "SeeWork";
 
 /** ساعات الهدوء (من الإعدادات): بدون صوت ولا إشعار سطح المكتب */
 const quietNow = (s: AlertSettings & { quiet?: boolean; quietFrom?: string; quietTo?: string }) => !!s.quiet && inQuietHours(s.quietFrom ?? "", s.quietTo ?? "");
@@ -97,7 +97,7 @@ export function useAlerts(opts: {
       notified.add(sessionId);
       const session = list.find((x) => x.id === sessionId);
       const many = fresh.filter((f) => f.sessionId === sessionId).length;
-      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? `${many} طلبات تنتظرك` : requestLabel(item), `kecode-${sessionId}`, () => onOpenSession(sessionId));
+      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? `${many} طلبات تنتظرك` : requestLabel(item), `seework-${sessionId}`, () => onOpenSession(sessionId));
     }
   }, [feeds]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -110,7 +110,7 @@ export function useAlerts(opts: {
     const { settings: s, onOpenSession } = latest.current;
     if (!s.notify || quietNow(s) || document.visibilityState === "visible") return;
     const n = attentionNotice(a);
-    showNotification(n.title, n.body, `kecode-${a.sessionId}`, () => onOpenSession(a.sessionId));
+    showNotification(n.title, n.body, `seework-${a.sessionId}`, () => onOpenSession(a.sessionId));
   }, [attentionN]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // دور خلص: الجلسة كانت تعمل أو تنتظر، وصارت جاهزة أو خطأ

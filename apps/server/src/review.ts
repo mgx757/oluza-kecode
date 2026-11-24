@@ -25,7 +25,7 @@ import {
   type ReviewBlocker,
   type ReviewPeer,
   type ServerEvent,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { appendActivity } from "./activity.js";
 import { atomicWriteFileSync } from "./atomic.js";
 import { projectKey } from "./brain.js";
@@ -349,7 +349,7 @@ export class ReviewService {
     if (!(await stillPending(m).catch(() => false))) {
       updateSession(dir, s.id, (x) => delete x.merge);
       appendActivity({ type: "merge-aborted", project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target: m.target, where: m.where, by: "external" });
-      log.info("الدمج المعلّق انتهى من برا Kecode", { sessionId: s.id, data: { where: m.where } });
+      log.info("الدمج المعلّق انتهى من برا SeeWork", { sessionId: s.id, data: { where: m.where } });
       return undefined;
     }
     let resultHash: string | null = null;
@@ -466,7 +466,7 @@ export class ReviewService {
     const r = await asReview(s.withWorkspaceOp("merging", () => {
       // إعادة فحص قبل الـ commit مباشرة: جلسة ثانية ممكن تكون بدأت بعد البوابة
       this.assertQuiet(s);
-      return startMerge(ws, { target, targetHead: input.targetHead as string, sessionMessage: title ?? `Kecode: ${ws.branch}`, ...(title ? { title } : {}) });
+      return startMerge(ws, { target, targetHead: input.targetHead as string, sessionMessage: title ?? `SeeWork: ${ws.branch}`, ...(title ? { title } : {}) });
     }));
     const base = { project: projectKey(dir), sessionId: s.id, ...(s.task ? { taskId: s.task.id } : {}), target, where: r.where };
     if (r.kind === "merged") {

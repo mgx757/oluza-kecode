@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { CONTENT_PREVIEW_CHARS, Logger, dayString, formatLine, logFileName, pruneOldLogs, redactSecrets, scope, setLogger, type LogRecord } from "../src/log.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -10,7 +10,7 @@ import { removeDir } from "./tmp-helper.js";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-log-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-log-"));
 });
 afterEach(async () => {
   setLogger(null);
@@ -19,8 +19,8 @@ afterEach(async () => {
 
 /** كل سجلات ملفات المجلد كنص وككائنات */
 function readLogs(d: string) {
-  // الترتيب بحسب (اليوم، رقم الملف) لا أبجدياً: kecode-…01.1.log يأتي بعد kecode-…01.log
-  const key = (n: string) => n.replace(/\.log$/, "").replace(/^kecode-/, "").replace(/^(\d{4}-\d{2}-\d{2})$/, "$1.0");
+  // الترتيب بحسب (اليوم، رقم الملف) لا أبجدياً: seework-…01.1.log يأتي بعد seework-…01.log
+  const key = (n: string) => n.replace(/\.log$/, "").replace(/^seework-/, "").replace(/^(\d{4}-\d{2}-\d{2})$/, "$1.0");
   const text = readdirSync(d)
     .sort((a, b) => key(a).localeCompare(key(b), "en", { numeric: true }))
     .map((n) => readFileSync(path.join(d, n), "utf8"))
@@ -35,8 +35,8 @@ function readLogs(d: string) {
 describe("التنقية redactSecrets", () => {
   const token = "a3f9c1d2e4b5a6978877665544332211a3f9c1d2e4b5a6978877665544332211";
 
-  it("تمسح رمز الاتصال (hex طويل) وبادئة kecode.token", () => {
-    const out = redactSecrets(`connect with ${token} and kecode.token.${token}`);
+  it("تمسح رمز الاتصال (hex طويل) وبادئة seework.token", () => {
+    const out = redactSecrets(`connect with ${token} and seework.token.${token}`);
     expect(out).not.toContain(token);
     expect(out).toContain("[مخفي]");
   });
@@ -54,9 +54,9 @@ describe("التنقية redactSecrets", () => {
   });
 
   it("تمسح ترويسة Sec-WebSocket-Protocol كاملة", () => {
-    const out = redactSecrets("headers: Sec-WebSocket-Protocol: kecode.v1, kecode.token.XYZ\nnext");
+    const out = redactSecrets("headers: Sec-WebSocket-Protocol: seework.v1, seework.token.XYZ\nnext");
     expect(out).not.toContain("XYZ");
-    expect(out).not.toContain("kecode.v1");
+    expect(out).not.toContain("seework.v1");
     expect(out).toContain("next");
   });
 
@@ -72,7 +72,7 @@ describe("التنقية redactSecrets", () => {
   });
 
   it("لا تمسح النص العادي ولا UUID ولا المسارات", () => {
-    const txt = "فشل فتح D:\\myprojects2\\oluza-kecode\\apps\\server\\src\\log.ts في الجلسة 3bf0296b-027b-437e-9f5b-510405d8e76d بعد 12 ثانية";
+    const txt = "فشل فتح D:\\myprojects2\\oluza-seework\\apps\\server\\src\\log.ts في الجلسة 3bf0296b-027b-437e-9f5b-510405d8e76d بعد 12 ثانية";
     expect(redactSecrets(txt)).toBe(txt);
   });
 });
@@ -228,7 +228,7 @@ describe("الملفات: يوم وحجم وحذف", () => {
     mk(logFileName("2026-05-20")); // اليوم
     mk("notes.txt");
     new Logger({ dir, console: false, now: () => now });
-    expect(readdirSync(dir).sort()).toEqual(["kecode-2026-05-06.log", "kecode-2026-05-20.log", "notes.txt"]);
+    expect(readdirSync(dir).sort()).toEqual(["seework-2026-05-06.log", "seework-2026-05-20.log", "notes.txt"]);
   });
 
   it("pruneOldLogs لا يرمي لو المجلد غير موجود", () => {

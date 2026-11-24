@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ENGINES, SESSION_TITLE_MAX, type SessionInfo } from "@kecode/shared";
+import { ENGINES, SESSION_TITLE_MAX, type SessionInfo } from "@seework/shared";
 import { COST_SUBSCRIPTION, usd } from "./cost";
 import { IconMore } from "./icons";
 import { Modal } from "./Modal";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCheckCommands, isTestCommand, reviewStatus, sharedFiles, summarizeChecks, type CheckCommand, type CheckRun } from "@kecode/shared";
+import { checkCheckCommands, isTestCommand, reviewStatus, sharedFiles, summarizeChecks, type CheckCommand, type CheckRun } from "@seework/shared";
 
 const run = (checkId: string, command: string, exitCode: number | null, diffHash = "h1", extra: Partial<CheckRun> = {}): CheckRun => ({ checkId, command, required: true, exitCode, durationMs: 10, output: "", at: 1, diffHash, ...extra });
 

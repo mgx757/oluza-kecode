@@ -1,4 +1,4 @@
-import { MAX_ANSWER_CHARS, type AskQuestion } from "@kecode/shared";
+import { MAX_ANSWER_CHARS, type AskQuestion } from "@seework/shared";
 
 const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 

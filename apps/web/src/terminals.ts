@@ -1,4 +1,4 @@
-import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@seework/shared";
 
 /**
  * حالة الطرفيات خارج React: المخرجات تجي كل ~16ms، فما نمررها عبر الـ reducer.

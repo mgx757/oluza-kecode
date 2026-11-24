@@ -1,4 +1,4 @@
-import { ACTIVITY_ACTOR_LABEL, HOLD_LABEL, activityActor, activityCategory, activitySummary, type ActivityRecord } from "@kecode/shared";
+import { ACTIVITY_ACTOR_LABEL, HOLD_LABEL, activityActor, activityCategory, activitySummary, type ActivityRecord } from "@seework/shared";
 import { activitySentence } from "./activityModel";
 
 /**
@@ -57,7 +57,7 @@ export function buildAuditHtml(a: AuditInput): string {
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<title>تقرير تدقيق النشاط — Kecode</title>
+<title>تقرير تدقيق النشاط — SeeWork</title>
 <style>
   @page { size: A4; margin: 14mm 12mm; }
   * { box-sizing: border-box; }
@@ -105,7 +105,7 @@ export function buildAuditHtml(a: AuditInput): string {
 ${decisions.length ? `<table><thead><tr><th>الوقت</th><th>الفاعل</th><th>القرار</th><th>الأداة / الملف</th><th>التصنيف / البصمة</th><th>الجلسة</th></tr></thead><tbody>${decisionRows}</tbody></table>` : "<p>ما فيه قرارات في هذي الفترة.</p>"}
 <h2>الدمج وPR (${merges.length})</h2>
 ${merges.length ? `<table><thead><tr><th>الوقت</th><th>الحدث</th><th>الهدف</th><th>الـ commit / الرابط</th><th>بصمة الـ diff</th><th>الجلسة</th></tr></thead><tbody>${mergeRows}</tbody></table>` : "<p>ما فيه دمج أو PR في هذي الفترة.</p>"}
-<p class="note">من سجل النشاط المحلي في Kecode. السجل يحفظ الأداة والملف فقط لكل موافقة (بدون الأوامر أو المحتوى). الموافقات اليدوية والرفض تُسجَّل من هذا الإصدار وطالع.</p>
+<p class="note">من سجل النشاط المحلي في SeeWork. السجل يحفظ الأداة والملف فقط لكل موافقة (بدون الأوامر أو المحتوى). الموافقات اليدوية والرفض تُسجَّل من هذا الإصدار وطالع.</p>
 </body>
 </html>`;
 }

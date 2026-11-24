@@ -2,14 +2,14 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_ALERTS, type AlertSettings } from "./alerts";
 import { DEFAULT_NOTIF_TYPES, NOTIF_GROUPS, type NotifTypes } from "./notificationsModel";
 import { applyGlass, applyTheme, loadGlass } from "./theme";
-import { NOTIFY_TYPE_KEYS, SETTING_BY_KEY, settingDefaults, type SettingValue } from "@kecode/shared";
+import { NOTIFY_TYPE_KEYS, SETTING_BY_KEY, settingDefaults, type SettingValue } from "@seework/shared";
 
 /**
  * تطبيق الإعدادات في الواجهة: المظهر (الوضع/النظام، الزجاج والضبابية، الكثافة، حجم الخط، الحركة) على جذر الصفحة،
  * والمحرر والطرفية والتنبيهات من مخزن صغير يشترك فيه من يحتاجه. القيم تنحفظ نسخة محلية عشان تنطبق قبل أول رسم.
  */
 
-const CACHE = "kecode.settings.cache";
+const CACHE = "seework.settings.cache";
 type Values = Record<string, SettingValue>;
 
 let values: Values = { ...settingDefaults(), ...readCache() };
@@ -77,16 +77,16 @@ export function initAppSettings() {
 export function legacyValues(): Values {
   const out: Values = {};
   try {
-    const t = localStorage.getItem("kecode.theme");
+    const t = localStorage.getItem("seework.theme");
     if (t === "light" || t === "dark") out["appearance.theme"] = t;
-    if (localStorage.getItem("kecode.glass") !== null) out["appearance.glass"] = loadGlass();
-    const a = JSON.parse(localStorage.getItem("kecode.alerts") ?? "null") as Partial<AlertSettings> | null;
+    if (localStorage.getItem("seework.glass") !== null) out["appearance.glass"] = loadGlass();
+    const a = JSON.parse(localStorage.getItem("seework.alerts") ?? "null") as Partial<AlertSettings> | null;
     if (a && typeof a === "object") {
       if (typeof a.sound === "boolean") out["notify.sound"] = a.sound;
       if (typeof a.volume === "number") out["notify.volume"] = Math.max(0, Math.min(100, Math.round((a.volume * 100) / 5) * 5));
       if (typeof a.notify === "boolean") out["notify.desktop"] = a.notify;
     }
-    const types = JSON.parse(localStorage.getItem("kecode.notif.types") ?? "null") as Partial<NotifTypes> | null;
+    const types = JSON.parse(localStorage.getItem("seework.notif.types") ?? "null") as Partial<NotifTypes> | null;
     if (types && typeof types === "object") for (const g of NOTIF_GROUPS) if (types[g.id] === false) out[`notify.type.${g.id}`] = false;
   } catch {
     /* تالف = نتجاهله */

@@ -1,4 +1,4 @@
-import type { SkillEngine, SkillEntry } from "@kecode/shared";
+import type { SkillEngine, SkillEntry } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { num } from "./sessionUi";
 import { matchSrc, skillPlugins, type SkillSrc } from "./skillsModel";

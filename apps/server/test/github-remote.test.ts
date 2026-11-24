@@ -1,7 +1,7 @@
 import { rmSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { GithubRemoteRepo } from "@kecode/shared";
+import type { GithubRemoteRepo } from "@seework/shared";
 import { userDataDir } from "../src/datadir.js";
 import { setGhSpawnForTests, writeGithubSettings, type GhResult, type GhSpawn, type GhStatus } from "../src/github.js";
 import { etags, resetRateLimitForTests } from "../src/githubApi.js";

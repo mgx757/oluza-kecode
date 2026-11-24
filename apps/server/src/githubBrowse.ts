@@ -1,4 +1,4 @@
-import type { GithubBrowseResult, GithubBrowseWhat } from "@kecode/shared";
+import type { GithubBrowseResult, GithubBrowseWhat } from "@seework/shared";
 import { GithubError, assertRepo } from "./github.js";
 import { ghApi, ghApiPaged, parseJson } from "./githubApi.js";
 

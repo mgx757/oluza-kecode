@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_DEPS, TASK_MAX_TEXT, TASK_MAX_TITLE, TASK_STATUS_LABEL, findDependencyCycle, type ApprovalMode, type ClientCommand, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_DEPS, TASK_MAX_TEXT, TASK_MAX_TITLE, TASK_STATUS_LABEL, findDependencyCycle, type ApprovalMode, type ClientCommand, type Task, type TaskEngine, type TaskList } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconClose, IconPlay, IconPlus, IconRetry } from "./icons";
 import { Markdown } from "./markdown";

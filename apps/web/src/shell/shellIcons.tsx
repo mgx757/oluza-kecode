@@ -1,5 +1,5 @@
 /* أيقونات مرجع Vertix (design-reference/vertix-dashboard-v14.html، رموز SVG المضمّنة) كما هي: 24×24 وخط 1.6–1.8.
-   branch وbrain وpulse ليست في المرجع: مرسومة بنفس الأسلوب (خط 1.8، أطراف مستديرة) لأقسام Kecode. */
+   branch وbrain وpulse ليست في المرجع: مرسومة بنفس الأسلوب (خط 1.8، أطراف مستديرة) لأقسام SeeWork. */
 import type { ReactNode } from "react";
 
 const S = { fill: "none", stroke: "currentColor" } as const;

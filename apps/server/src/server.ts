@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@kecode/shared";
+import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -69,7 +69,7 @@ export interface ServerOptions {
   tokenFile?: string;
   /** حد الرسالة الواحدة بالبايت؛ الافتراضي يناسب حد المرفقات، ويُغيَّر في الاختبارات فقط */
   maxPayload?: number;
-  /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
+  /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (SEEWORK_DATA_DIR) */
   sessionsDir?: string;
   /** يبني محوّل المحرّك؛ يُستبدل في الاختبارات بمحرّك وهمي */
   createAdapter?: (engine: Engine, deps: AdapterDeps) => EngineAdapter;
@@ -84,7 +84,7 @@ export interface ServerOptions {
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
-const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
+const NEEDS_KEY_MESSAGE = "SeeWork يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
 
 /**
  * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
@@ -207,8 +207,8 @@ export async function startServer({
   /** أدوار الجلسة المحسوبة (تتجدّد لما يتغيّر آخر نشاط): قراءة سجل القرص مرة لكل تغيّر لا لكل تحديث */
   const turnCache = new Map<string, { at: number; turns: { ts: number; costUsd?: number }[] }>();
   // DEMO: remove before release
-  // الوضع التجريبي: تُحمَّل الوحدة فقط لما KECODE_DEMO=1 (وليس production)، فلا تُستورد في التشغيل العادي
-  const demoOverview = process.env.KECODE_DEMO === "1" && process.env.NODE_ENV !== "production" ? (await import("./demo/overviewFixture.js")).buildDemoOverview : null;
+  // الوضع التجريبي: تُحمَّل الوحدة فقط لما SEEWORK_DEMO=1 (وليس production)، فلا تُستورد في التشغيل العادي
+  const demoOverview = process.env.SEEWORK_DEMO === "1" && process.env.NODE_ENV !== "production" ? (await import("./demo/overviewFixture.js")).buildDemoOverview : null;
   const overviewNow = () =>
     // DEMO: remove before release
     demoOverview?.() ??
@@ -495,7 +495,7 @@ export async function startServer({
     ...(schedule?.tickMs ? { tickMs: schedule.tickMs } : {}),
   });
 
-  /** شريط الأوامر: Claude بأدوات Kecode فقط؛ الإجراءات المعدِّلة ترجع اقتراحات تنفّذها الواجهة بأوامرها الموجودة */
+  /** شريط الأوامر: Claude بأدوات SeeWork فقط؛ الإجراءات المعدِّلة ترجع اقتراحات تنفّذها الواجهة بأوامرها الموجودة */
   const commandBar = new CommandBar({
     projects: () => projectsSvc.entries().filter((p) => p.exists).map((p) => ({ key: p.key, name: p.name, dir: p.dir })),
     board: (dir) => readBoard(dir),
@@ -519,7 +519,7 @@ export async function startServer({
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
-    res.end("kecode server ok");
+    res.end("seework server ok");
   });
 
   const wss = new WebSocketServer({

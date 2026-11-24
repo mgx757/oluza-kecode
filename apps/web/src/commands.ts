@@ -1,11 +1,11 @@
-import { KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName } from "@kecode/shared";
+import { SEEWORK_COMMANDS, terminalOnlyMessage, type EngineCommand, type SeeWorkCommandName } from "@seework/shared";
 
-export type { KecodeCommandName };
+export type { SeeWorkCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
 export { terminalOnlyMessage };
 
-/** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص، skills = من مكتبة المهارات (تُدرج صيغة استدعائها في المربع) */
-export type CommandGroup = "kecode" | "engine" | "skills";
+/** seework = ينفّذها SeeWork بنفسه، engine = تنرسل للوكيل كنص، skills = من مكتبة المهارات (تُدرج صيغة استدعائها في المربع) */
+export type CommandGroup = "seework" | "engine" | "skills";
 
 export interface MenuCommand {
   group: CommandGroup;
@@ -26,9 +26,9 @@ export function withSkills(menu: MenuCommand[], skills: readonly { name: string;
   return [...own, ...menu.filter((c) => c.group !== "engine" || !names.has(c.name.toLowerCase()))];
 }
 
-/** قائمة القائمة المنسدلة: أوامر Kecode أولاً ثم أوامر المحرّك وسكلزه */
+/** قائمة القائمة المنسدلة: أوامر SeeWork أولاً ثم أوامر المحرّك وسكلزه */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
-  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
+  const own = SEEWORK_COMMANDS.map((c): MenuCommand => ({ group: "seework", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
   return [...own, ...engine.map((c): MenuCommand => ({ group: "engine", name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.aliases ? { aliases: c.aliases } : {}) }))];
 }
 
@@ -65,27 +65,27 @@ export function parseSlash(text: string): { name: string; args: string } | null 
   return m ? { name: m[1], args: m[2]?.trim() ?? "" } : null;
 }
 
-/** اسم أمر Kecode (أو مرادفه) كما في التعريف، وإلا undefined */
-export function kecodeCommand(name: string): KecodeCommandName | undefined {
+/** اسم أمر SeeWork (أو مرادفه) كما في التعريف، وإلا undefined */
+export function seeworkCommand(name: string): SeeWorkCommandName | undefined {
   const n = name.toLowerCase();
-  return KECODE_COMMANDS.find((c) => c.name === n || c.aliases?.includes(n))?.name;
+  return SEEWORK_COMMANDS.find((c) => c.name === n || c.aliases?.includes(n))?.name;
 }
 
 export type SlashRoute =
   | { kind: "text" }
-  | { kind: "kecode"; name: KecodeCommandName; args: string }
+  | { kind: "seework"; name: SeeWorkCommandName; args: string }
   /** قائمة المحرّك ما انجابت بعد: لازم نجيبها قبل ما نقرر */
   | { kind: "need-list" }
   | { kind: "engine" }
   /** مو في قائمة المحرّك: ما ينرسل */
   | { kind: "blocked"; name: string };
 
-/** وين يروح النص: Kecode ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
+/** وين يروح النص: SeeWork ينفّذه، أو للمحرّك، أو يُمنع، أو نص عادي. engine = undefined لو القائمة ما انجابت */
 export function routeSlash(text: string, engine: readonly EngineCommand[] | undefined): SlashRoute {
   const cmd = parseSlash(text);
   if (!cmd) return { kind: "text" };
-  const own = kecodeCommand(cmd.name);
-  if (own) return { kind: "kecode", name: own, args: cmd.args };
+  const own = seeworkCommand(cmd.name);
+  if (own) return { kind: "seework", name: own, args: cmd.args };
   if (!engine) return { kind: "need-list" };
   const n = cmd.name.toLowerCase();
   return engine.some((c) => c.name.toLowerCase() === n || c.aliases?.some((a) => a.toLowerCase() === n)) ? { kind: "engine" } : { kind: "blocked", name: cmd.name };

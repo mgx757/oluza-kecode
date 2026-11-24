@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
+  readonly VITE_SEEWORK_WS?: string;
   readonly VITE_KECODE_WS?: string;
 }
 

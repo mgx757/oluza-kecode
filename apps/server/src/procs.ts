@@ -8,7 +8,7 @@ import { scope } from "./log.js";
 const log = scope("server");
 
 /**
- * سجل العمليات الطويلة اللي يشغّلها Kecode (Claude وCodex وتثبيت الحزم) في ملف داخل مجلد البيانات.
+ * سجل العمليات الطويلة اللي يشغّلها SeeWork (Claude وCodex وتثبيت الحزم) في ملف داخل مجلد البيانات.
  * لو الخادم مات بدون تنظيف (طاح، أو tsx watch أعاد تشغيله على ويندوز بقتل عنيف، أو طفاه مدير المهام)،
  * التشغيل التالي يلقى هذا الملف ويقتل اللي بقي حيّاً منها.
  */
@@ -209,7 +209,7 @@ export async function cleanupStaleProcesses(deps: { inspect?: Inspector; kill?: 
   const found = await inspect([...records.map((r) => r.pid), ...records.map((r) => r.ownerPid)]);
   const keep: ProcRecord[] = [];
   for (const r of records) {
-    // صاحبها (خادم Kecode ثاني) ما زال شغّالاً: عملياته مو يتيمة
+    // صاحبها (خادم SeeWork ثاني) ما زال شغّالاً: عملياته مو يتيمة
     const owner = found.get(r.ownerPid);
     if (owner && Math.abs(owner.startedAt - r.ownerStartedAt) <= START_TOLERANCE_MS) {
       keep.push(r);

@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { ANTHROPIC_KEY_PATTERN, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@kecode/shared";
+import { ANTHROPIC_KEY_PATTERN, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { getLogger, scope } from "./log.js";
 
 /**
- * طريقة اتصال Kecode بـ Claude. القواعد:
+ * طريقة اتصال SeeWork بـ Claude. القواعد:
  * - الافتراضي تسجيل دخول Claude Code الموجود على الجهاز (claudeLogin)، و«مفتاح API» خيار في الإعدادات.
  * - المفتاح ينحفظ في مخزن كلمات المرور حق النظام فقط (Windows Credential Manager، Keychain في ماك، Secret Service في لينكس).
  *   ما يُكتب في ملف ولا سجل، وما يرجع للواجهة (آخر 4 أحرف بس)، وما يدخل process.env: ينمرّر لعملية Claude وحدها عبر env حق SDK.
@@ -16,7 +16,7 @@ import { getLogger, scope } from "./log.js";
 const log = scope("server");
 
 /** مكان المفتاح في مخزن كلمات المرور */
-export const KEYRING_SERVICE = "Kecode";
+export const KEYRING_SERVICE = "SeeWork";
 export const KEYRING_ACCOUNT = "anthropic-api-key";
 
 /** مخزن سر واحد (يُستبدل في الاختبارات بمخزن في الذاكرة) */
@@ -270,7 +270,7 @@ export function setDefaultSettingsResolver(r: SettingsResolver) {
 }
 
 export const ENDPOINT_MANAGED_MESSAGE = (host: string) =>
-  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وKecode ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
+  `ما بدأنا Claude: إعدادات Claude المُدارة على هذا الجهاز (من جهة عملك) توجّه الطلبات لعنوان غير Anthropic (${host})، وSeeWork ما يرسل مفتاح API إلا لـ api.anthropic.com. استخدم «تسجيل دخول Claude Code»، أو اطلب من مسؤول الأجهزة تعديل الإعدادات.`;
 export const ENDPOINT_UNVERIFIED_MESSAGE =
   "ما بدأنا Claude: تعذّرت قراءة إعدادات Claude، فما قدرنا نتأكد إن مفتاح API بيروح لـ api.anthropic.com بس. جرّب مرة ثانية، أو استخدم «تسجيل دخول Claude Code».";
 

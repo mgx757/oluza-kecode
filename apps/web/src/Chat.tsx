@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@kecode/shared";
+import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@seework/shared";
 import { activityCounts, buildBlocks, foldActivity, isReadTool, isSearchTool, readGroups, summarizeActivity, summarizeTools, type ActivityEntry, type RequestItem, type ToolItem } from "./chatModel";
 import { dayLabel, sameDay, timeLabel } from "./chatsModel";
 import { costLabel, usdFull } from "./cost";

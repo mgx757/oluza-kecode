@@ -2,14 +2,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { blockedReason, canTransition, findDependencyCycle, planTaskRun, TASK_STATUSES, type Task, type TaskStatus } from "@kecode/shared";
+import { blockedReason, canTransition, findDependencyCycle, planTaskRun, TASK_STATUSES, type Task, type TaskStatus } from "@seework/shared";
 import { activityFile, readActivity } from "../src/activity.js";
 import { projectKey } from "../src/brain.js";
 import { TaskError, TaskRunner, allBoards, approveTask, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, tasksDir, transition, writeConcurrency, type TaskRunEnd } from "../src/tasks.js";
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-tasks-proj-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-tasks-proj-"));
   rmSync(activityFile(), { force: true });
   // كل اختبار يبدأ بدون مهام مشاريع سابقة (restore يقرأ كل الملفات)
   rmSync(tasksDir(), { recursive: true, force: true });

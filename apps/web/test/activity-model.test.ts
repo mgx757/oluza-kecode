@@ -51,7 +51,7 @@ describe("نموذج صفحة النشاط", () => {
     expect(msToDate(undefined)).toBe("");
     expect(hasFilter({})).toBe(false);
     expect(hasFilter({ q: "x" })).toBe(true);
-    expect(exportFileName("csv", Date.parse("2026-11-19T10:00:00Z"))).toBe("kecode-activity-2026-11-19.csv");
+    expect(exportFileName("csv", Date.parse("2026-11-19T10:00:00Z"))).toBe("seework-activity-2026-11-19.csv");
   });
 });
 

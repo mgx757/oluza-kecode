@@ -80,7 +80,7 @@ describe("atomicWriteFileSync", () => {
 
 describe("atomicWriteFileSync على القرص الحقيقي", () => {
   it("يكتب الملف كاملاً ويستبدل القديم، وما يبقى ملف مؤقت", () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-atomic-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-atomic-"));
     const file = path.join(dir, "s.json");
     writeFileSync(file, "قديم");
     atomicWriteFileSync(file, JSON.stringify({ a: "جديد ✓" }));
@@ -93,8 +93,8 @@ describe("atomicWriteFileSync على القرص الحقيقي", () => {
 describe("النسخة الاحتياطية للبيانات الوصفية (SessionWriter)", () => {
   it("تنكتب لما تتغير الحقول الثابتة فقط، لا مع كل دور", async () => {
     const { SessionStore } = await import("../src/store.js");
-    const { emptyUsage } = await import("@kecode/shared");
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-bak-"));
+    const { emptyUsage } = await import("@seework/shared");
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-bak-"));
     const id = "11111111-2222-3333-4444-555555555555";
     const w = new SessionStore(dir).writer(id);
     const meta = { v: 1, id, engine: "claude-code" as const, cwd: "C:\p", createdAt: 1, lastActivity: 1, usage: emptyUsage(), status: "idle" as const };

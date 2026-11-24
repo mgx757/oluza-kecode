@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { Overview, OverviewAttention, ProjectEntry } from "@kecode/shared";
+import type { Overview, OverviewAttention, ProjectEntry } from "@seework/shared";
 import { hashFor, parseHash } from "../src/nav";
 import { Onboarding, OverviewPage } from "../src/Overview";
 import { ATTENTION_VIEW, attentionSlice, attentionTarget, greeting, kpiTiles, money, onboardingSteps, showOnboarding, sparkline } from "../src/overviewModel";

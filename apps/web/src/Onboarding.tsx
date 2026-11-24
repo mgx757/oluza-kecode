@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { ONBOARDING_STEPS, normalizeProfile, validateProfile, type ClientCommand, type OnboardingEvent, type OnboardingStep, type ProfileErrors } from "@kecode/shared";
+import { ONBOARDING_STEPS, normalizeProfile, validateProfile, type ClientCommand, type OnboardingEvent, type OnboardingStep, type ProfileErrors } from "@seework/shared";
 import type { AlertSettings } from "./alerts";
 import { CREDITS } from "./brand";
 import { CopyButton } from "./EngineUi";
 import { EngineLogo } from "./engineLogos";
 import { FolderPicker } from "./FolderPicker";
 import type { GithubStatus } from "./githubModel";
-import { IconCheck, IconWarn, KecodeIcon } from "./icons";
+import { IconCheck, IconWarn, SeeWorkIcon } from "./icons";
 import { GIT_DOWNLOAD_URL, GIT_INSTALL, engineCard, initialStep, githubCard, notifPermission, readiness, readinessSummary, type NotifPermission, type ReadinessItem, type ToolCard } from "./onboardingModel";
 import { ClaudeSection, type ClaudeAuthState, type KeyTestState } from "./Settings";
 import { ThemeToggle } from "./shell/Sidebar";
@@ -117,9 +117,9 @@ export function Onboarding(props: OnboardingProps) {
       <header className="ob-top">
         <span className="ob-brand">
           <span aria-hidden="true">
-            <KecodeIcon size={28} />
+            <SeeWorkIcon size={28} />
           </span>
-          <span className="brand-name">Kecode</span>
+          <span className="brand-name">SeeWork</span>
         </span>
         <nav aria-label="خطوات الإعداد" className="ob-steps-nav">
           <ol className="ob-steps">
@@ -193,9 +193,9 @@ function StepWelcome(props: OnboardingProps & { ev: OnboardingEvent; at: number;
   return (
     <form className="ob-step-body" onSubmit={submit} noValidate aria-labelledby="ob-h1">
       <div className="ob-hero">
-        <KecodeIcon size={64} label="شعار Kecode" className="ob-logo" />
+        <SeeWorkIcon size={64} label="شعار SeeWork" className="ob-logo" />
         <h1 id="ob-h1" ref={props.headRef} tabIndex={-1}>
-          مرحباً بك في Kecode
+          مرحباً بك في SeeWork
         </h1>
         <p className="ob-pitch">أدر مشاريعك البرمجية بالوكلاء، بأمان، وبالعربي</p>
       </div>

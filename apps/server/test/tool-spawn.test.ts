@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 describe("تشغيل الأدوات بدون shell", () => {
-  it("gh انثبّت وKecode شغّال: الفحص يلقاه ويشغّله بمساره المطلق، وسائط مصفوفة وshell: false", async () => {
+  it("gh انثبّت وSeeWork شغّال: الفحص يلقاه ويشغّله بمساره المطلق، وسائط مصفوفة وshell: false", async () => {
     const gh = "C:\\Program Files\\GitHub CLI\\gh.exe";
     setPathDepsForTests({
       platform: "win32",

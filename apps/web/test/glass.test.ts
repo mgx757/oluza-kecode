@@ -27,7 +27,7 @@ describe("المظهر الزجاجي: التفضيل", () => {
     const s = memStore();
     expect(loadGlass(s)).toBe(true);
     saveGlass(false, s);
-    expect(s.m.get("kecode.glass")).toBe("off");
+    expect(s.m.get("seework.glass")).toBe("off");
     expect(loadGlass(s)).toBe(false);
     saveGlass(true, s);
     expect(loadGlass(s)).toBe(true);

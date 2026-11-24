@@ -1,9 +1,9 @@
-import { validateProfile, type EngineStatus, type GitStatus, type OnboardingEvent, type OnboardingStep, type UserProfile } from "@kecode/shared";
+import { validateProfile, type EngineStatus, type GitStatus, type OnboardingEvent, type OnboardingStep, type UserProfile } from "@seework/shared";
 import type { GithubStatus } from "./githubModel";
 
 /** الإعداد الأول: منطق بلا واجهة (التوجيه، حالات البطاقات، قائمة الجاهزية) */
 
-/** يفتح الإعداد عند التشغيل؟ ما اكتمل بعد، أو KECODE_ONBOARDING=1 */
+/** يفتح الإعداد عند التشغيل؟ ما اكتمل بعد، أو SEEWORK_ONBOARDING=1 */
 export const needsOnboarding = (ev: Pick<OnboardingEvent, "state" | "forced"> | null): boolean => !!ev && (ev.forced || !ev.state.completedAt);
 
 /**
@@ -166,7 +166,7 @@ export function readiness(i: ReadinessInput): ReadinessItem[] {
       ? { id: "git", label: "Git مثبّت", status: "pending", detail: "جارٍ الفحص…", blocking: true }
       : i.git?.installed
         ? { id: "git", label: "Git مثبّت", status: "ok", detail: i.git.version ? `v${i.git.version}` : "مثبّت" }
-        : { id: "git", label: "Git مثبّت", status: "err", blocking: true, detail: i.git?.message ?? "Kecode يحتاج git لنسخ الجلسات المعزولة ولقطات التراجع. ثبّته ثم أعد الفحص.", fix: { kind: "git" } },
+        : { id: "git", label: "Git مثبّت", status: "err", blocking: true, detail: i.git?.message ?? "SeeWork يحتاج git لنسخ الجلسات المعزولة ولقطات التراجع. ثبّته ثم أعد الفحص.", fix: { kind: "git" } },
     {
       id: "github",
       label: "GitHub",
@@ -185,7 +185,7 @@ export function readiness(i: ReadinessInput): ReadinessItem[] {
     },
     i.dataDirWritable
       ? { id: "datadir", label: "مجلد البيانات قابل للكتابة", status: "ok", detail: i.dataDir }
-      : { id: "datadir", label: "مجلد البيانات قابل للكتابة", status: "err", detail: `ما نقدر نكتب في ${i.dataDir}. الإعدادات والجلسات ما راح تنحفظ. تأكد من الصلاحيات أو حدد KECODE_DATA_DIR.`, fix: { kind: "recheck" } },
+      : { id: "datadir", label: "مجلد البيانات قابل للكتابة", status: "err", detail: `ما نقدر نكتب في ${i.dataDir}. الإعدادات والجلسات ما راح تنحفظ. تأكد من الصلاحيات أو حدد SEEWORK_DATA_DIR.`, fix: { kind: "recheck" } },
     {
       id: "notify",
       label: "التنبيهات",

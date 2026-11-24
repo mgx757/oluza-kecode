@@ -9,7 +9,7 @@ import {
   type CommandAction,
   type CommandBarEvent,
   type CommandContextProject,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { actionCommands, appendDoc, loadRecent, pushRecent, routeOf, saveRecent, withChoice } from "../commandBarModel";
 import type { PageId, Route } from "../nav";
 import { useDismiss } from "./dismiss";
@@ -17,7 +17,7 @@ import { VxIcon } from "./shellIcons";
 import { EngineLogo } from "../engineLogos";
 
 /** حدث Ctrl+J من AppShell */
-export const FOCUS_EVENT = "kecode:command-bar";
+export const FOCUS_EVENT = "seework:command-bar";
 
 export interface CommandBarProps {
   connected: boolean;
@@ -141,7 +141,7 @@ export function CommandBar(props: CommandBarProps) {
 
   return (
     <div ref={root} className="vx-cmd" data-open={showPanel ? "true" : "false"} data-sheet={sheet ? "true" : "false"}>
-      <button type="button" className="vx-icon-button vx-cmd-trigger" aria-label="اطلب من Kecode" aria-keyshortcuts="Control+J" aria-expanded={sheet} onClick={() => (setSheet(true), setOpen(true), requestAnimationFrame(() => input.current?.focus()))}>
+      <button type="button" className="vx-icon-button vx-cmd-trigger" aria-label="اطلب من SeeWork" aria-keyshortcuts="Control+J" aria-expanded={sheet} onClick={() => (setSheet(true), setOpen(true), requestAnimationFrame(() => input.current?.focus()))}>
         <VxIcon name="spark" />
       </button>
       <form
@@ -161,7 +161,7 @@ export function CommandBar(props: CommandBarProps) {
           dir="auto"
           value={text}
           maxLength={COMMAND_BAR_MAX_TEXT}
-          aria-label="اطلب من Kecode"
+          aria-label="اطلب من SeeWork"
           aria-keyshortcuts="Control+J"
           aria-controls={showPanel ? popId : undefined}
           aria-expanded={showPanel}
@@ -194,7 +194,7 @@ export function CommandBar(props: CommandBarProps) {
         </button>
       </form>
       {showPanel && (
-        <div id={popId} className="notif-pop vx-cmd-pop" role="dialog" aria-label="Kecode">
+        <div id={popId} className="notif-pop vx-cmd-pop" role="dialog" aria-label="SeeWork">
           {!text.trim() && !reqId && <Recent items={recent} onPick={ask} />}
           {reqId && (
             <div className="vx-cmd-body" aria-live="polite">

@@ -15,7 +15,7 @@ import {
   type Task,
   type TaskEngine,
   type TaskList,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { IconTrash } from "./icons";
 import { Modal } from "./Modal";
 import { PlanDialog } from "./PlanDialog";
@@ -410,8 +410,8 @@ interface TaskRow {
   project: string;
 }
 
-const RAIL_KEY = "kecode.tasks.rail";
-const DRAWER_KEY = "kecode.tasks.drawerW";
+const RAIL_KEY = "seework.tasks.rail";
+const DRAWER_KEY = "seework.tasks.drawerW";
 const DRAWER_MIN = 340;
 const DRAWER_MAX = 720;
 const clampDrawer = (w: number) => Math.round(Math.min(DRAWER_MAX, Math.max(DRAWER_MIN, w)));

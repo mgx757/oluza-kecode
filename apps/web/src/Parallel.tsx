@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@seework/shared";
 import { COST_SUBSCRIPTION } from "./cost";
 import { IconFilter, IconPencil, IconPlay, IconPlus, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
@@ -31,7 +31,7 @@ export function useRows(sessions: SessionInfo[], feeds: Record<string, FeedItem[
   }, [sessions, feeds, lost, q.project, q.engine, q.status, q.mode]);
 }
 
-const lastKey = (project: string) => `kecode.pr.last.${project}`;
+const lastKey = (project: string) => `seework.pr.last.${project}`;
 
 /** الجلسة المختارة تلقائياً: آخر جلسة اخترتها في المشروع (لو الرابط يحدّد مشروعاً)، وإلا أول جلسة تنتظرك، وإلا أول جلسة تعمل، وإلا الأحدث نشاطاً */
 export function autoSelect(shown: Row[], project?: string): string | undefined {
@@ -193,10 +193,10 @@ export function ParallelRoom(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [focusId, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [railOpen, setRailOpen] = useState(() => lsGet("kecode.pr.rail") !== "0");
+  const [railOpen, setRailOpen] = useState(() => lsGet("seework.pr.rail") !== "0");
   const toggleRail = () =>
     setRailOpen((v) => {
-      lsSet("kecode.pr.rail", v ? "0" : "1");
+      lsSet("seework.pr.rail", v ? "0" : "1");
       return !v;
     });
   // إعلان القارئ: فقط لما جلسة تبدأ تنتظرك (مو كل تغيّر حالة)

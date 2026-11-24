@@ -1,7 +1,7 @@
 // DEMO: remove before release
-// بيانات تجريبية لصفحة «نظرة عامة» (KECODE_DEMO=1 فقط). في الذاكرة بالكامل: ما تُكتب في مجلد البيانات
+// بيانات تجريبية لصفحة «نظرة عامة» (SEEWORK_DEMO=1 فقط). في الذاكرة بالكامل: ما تُكتب في مجلد البيانات
 // ولا في سجل النشاط ولا تختلط ببيانات حقيقية. عشوائية ثابتة (seed) والأوقات نسبة لـ now.
-import type { ActivityRecord, Overview, ProjectEntry, ProjectSchedule, SessionInfo, Task, TaskList, TaskStatus } from "@kecode/shared";
+import type { ActivityRecord, Overview, ProjectEntry, ProjectSchedule, SessionInfo, Task, TaskList, TaskStatus } from "@seework/shared";
 import { buildOverview, type OverviewDeps } from "../overview.js";
 
 // DEMO: remove before release
@@ -24,7 +24,7 @@ function rng(seed: number) {
 
 // DEMO: remove before release
 /** الدعوة الوحيدة المسموحة: تفعيل الوضع التجريبي في التطوير فقط */
-export const demoEnabled = () => process.env.KECODE_DEMO === "1" && process.env.NODE_ENV !== "production";
+export const demoEnabled = () => process.env.SEEWORK_DEMO === "1" && process.env.NODE_ENV !== "production";
 
 interface DemoProject {
   key: string;

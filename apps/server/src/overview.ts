@@ -19,7 +19,7 @@ import {
   type SessionInfo,
   type Task,
   type TaskList,
-} from "@kecode/shared";
+} from "@seework/shared";
 import path from "node:path";
 import { projectKey } from "./brain.js";
 

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { DirEntry, ServerEvent } from "@kecode/shared";
+import type { DirEntry, ServerEvent } from "@seework/shared";
 
 // مجلدات كبيرة أو داخلية ما لها فايدة في اختيار مجلد مشروع
 const SKIP = new Set(["node_modules", "$RECYCLE.BIN", "System Volume Information"]);

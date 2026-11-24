@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { MergeTarget } from "@kecode/shared";
+import type { MergeTarget } from "@seework/shared";
 import { IconBranch, IconCheck, IconChevron, IconSearch } from "./icons";
 import { norm } from "./searchModel";
 import { num } from "./sessionUi";

@@ -1,4 +1,4 @@
-import { activitySummary, type ActivityRecord, type EngineStatus, type SessionInfo } from "@kecode/shared";
+import { activitySummary, type ActivityRecord, type EngineStatus, type SessionInfo } from "@seework/shared";
 import type { ActivityRow } from "./activityModel";
 import type { NavIconName } from "./icons";
 import type { Route } from "./nav";
@@ -39,7 +39,7 @@ export const NOTIF_GROUPS: { id: NotifGroup; label: string }[] = [
 ];
 export type NotifTypes = Record<NotifGroup, boolean>;
 export const DEFAULT_NOTIF_TYPES: NotifTypes = { approvals: true, questions: true, tasks: true, merge: true, schedule: true, engine: true };
-const TYPES_KEY = "kecode.notif.types";
+const TYPES_KEY = "seework.notif.types";
 
 export function loadNotifTypes(): NotifTypes {
   try {
@@ -54,7 +54,7 @@ export function loadNotifTypes(): NotifTypes {
 export const saveNotifTypes = (t: NotifTypes) => lsSet(TYPES_KEY, JSON.stringify(t));
 
 /** حالة «مقروء»: المعرّفات في localStorage (ما فيه مخزن حالة مستخدم في الخادم)؛ آخر 500 فقط */
-export const READ_KEY = "kecode.notif.read";
+export const READ_KEY = "seework.notif.read";
 const READ_CAP = 500;
 type Store = Pick<Storage, "getItem" | "setItem">;
 const defaultStore = (): Store | undefined => {

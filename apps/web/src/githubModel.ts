@@ -1,4 +1,4 @@
-import type { GithubBrowseResult, GithubLinkInfo, GithubBrowseWhat, GithubRemoteState, GithubRepo, ManagedCloneState, ServerEvent } from "@kecode/shared";
+import type { GithubBrowseResult, GithubLinkInfo, GithubBrowseWhat, GithubRemoteState, GithubRepo, ManagedCloneState, ServerEvent } from "@seework/shared";
 
 export type GithubStatus = Extract<ServerEvent, { type: "github-status" }>;
 export type CloneState = Extract<ServerEvent, { type: "github-clone" }>;

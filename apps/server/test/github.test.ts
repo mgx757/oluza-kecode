@@ -48,7 +48,7 @@ const ok = (stdout = ""): GhResult => ({ code: 0, stdout, stderr: "" });
 let tmp: string;
 beforeEach(() => {
   calls = [];
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-gh-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-gh-"));
   rmSync(activityFile(), { force: true });
 });
 afterEach(() => setGhSpawnForTests());

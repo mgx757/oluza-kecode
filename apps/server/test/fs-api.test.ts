@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MAX_EDITOR_FILE_BYTES, MAX_EDITOR_WRITE_BYTES } from "@kecode/shared";
+import { MAX_EDITOR_FILE_BYTES, MAX_EDITOR_WRITE_BYTES } from "@seework/shared";
 import { FsError, gitStatusIn, hashBytes, listDirIn, parsePorcelain, readFileIn, realRoot, resolveInRoot, splitRel, writeFileIn } from "../src/fsApi.js";
 import { removeDir } from "./tmp-helper.js";
 
@@ -13,7 +13,7 @@ let outside: string;
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
-  base = mkdtempSync(path.join(os.tmpdir(), "kecode-fs-"));
+  base = mkdtempSync(path.join(os.tmpdir(), "seework-fs-"));
   root = path.join(base, "root");
   outside = path.join(base, "outside");
   mkdirSync(root);
@@ -203,7 +203,7 @@ describe("قراءة git status --porcelain", () => {
 
   it("على مستودع حقيقي من مجلد فرعي", async () => {
     sh(root, "init", "-q", "-b", "main");
-    for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(root, "config", k, v);
+    for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(root, "config", k, v);
     mkdirSync(path.join(root, "app"));
     writeFileSync(path.join(root, "app", "keep.ts"), "1");
     writeFileSync(path.join(root, "app", "del.ts"), "1");

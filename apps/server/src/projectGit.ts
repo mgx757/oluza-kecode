@@ -1,5 +1,5 @@
 import { git, GitError, GitTimeout } from "./git.js";
-import type { ProjectGitInfo, ProjectSource } from "@kecode/shared";
+import type { ProjectGitInfo, ProjectSource } from "@seework/shared";
 
 /**
  * حالة git لمجلد مشروع، من القراءة المحلية فقط (بدون fetch إلا بطلب صريح من زر الصفحة).

@@ -5,12 +5,12 @@ import { startServer } from "./server.js";
 
 // أول شي: نُنشئ المسجّل (يحذف السجلات القديمة) ونعرّف المستخدم بمكان ملف السجل
 const logFile = getLogger().currentFile();
-if (logFile) console.log(`Kecode: ملف السجل: ${logFile}`);
+if (logFile) console.log(`SeeWork: ملف السجل: ${logFile}`);
 const log = scope("server");
 
-const PORT = Number(process.env.KECODE_PORT ?? 4317);
+const PORT = Number(process.env.SEEWORK_PORT ?? 4317);
 // نستمع على الجهاز المحلي فقط: الخادم يقدر ينفّذ أوامر على جهازك
-const HOST = process.env.KECODE_HOST ?? "127.0.0.1";
+const HOST = process.env.SEEWORK_HOST ?? "127.0.0.1";
 
 // نسجّل الأخطاء غير المتوقعة بدل ما يطيح الخادم بصمت وتنقطع كل الجلسات
 process.on("uncaughtException", (err) => log.error("خطأ غير متوقع (uncaughtException)", { err }));
@@ -22,7 +22,7 @@ try {
   // في التشغيل المستقل (pnpm dev) نكتب الرمز في ملف خاص بالمستخدم لتقرأه واجهة Vite؛ ما نطبع الرمز نفسه
   const tokenFile = defaultTokenFile();
   const server = await startServer({ port: PORT, host: HOST, tokenFile });
-  console.log(`Kecode: رمز الاتصال محفوظ في ${tokenFile}`);
+  console.log(`SeeWork: رمز الاتصال محفوظ في ${tokenFile}`);
 
   // الإغلاق مرة وحدة مهما تكررت الإشارات: نوقف الخادم (يقفل الجلسات)، ثم نقتل أي عملية محرّك بقيت وننتظر taskkill
   const stopAll = once(async () => {
@@ -43,9 +43,9 @@ try {
 } catch (err) {
   const code = (err as NodeJS.ErrnoException).code;
   if (code === "EADDRINUSE" || code === "EACCES") {
-    console.error(`Kecode: المنفذ ${PORT} مستخدم أو محجوز من النظام.`);
+    console.error(`SeeWork: المنفذ ${PORT} مستخدم أو محجوز من النظام.`);
     console.error(`  لمعرفة من يستخدمه: netstat -ano | findstr ${PORT}`);
-    console.error(`  أو جرّب منفذ ثاني: KECODE_PORT=7431 وVITE_KECODE_WS=ws://127.0.0.1:7431`);
+    console.error(`  أو جرّب منفذ ثاني: SEEWORK_PORT=7431 وVITE_SEEWORK_WS=ws://127.0.0.1:7431`);
     log.error("فشل التشغيل: المنفذ مستخدم أو محجوز", { err, data: { port: PORT } });
   } else log.error("فشل تشغيل الخادم", { err });
   process.exit(1);

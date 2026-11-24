@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { buildDemoOverview } from "../src/demo/overviewFixture.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -39,24 +39,24 @@ describe("بيانات النظرة العامة التجريبية", () => {
   });
 });
 
-describe("وضع KECODE_DEMO في الخادم", () => {
+describe("وضع SEEWORK_DEMO في الخادم", () => {
   let dataDir: string;
   const servers: ServerHandle[] = [];
-  const prevDemo = process.env.KECODE_DEMO;
+  const prevDemo = process.env.SEEWORK_DEMO;
   beforeEach(() => {
-    dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-demo-data-"));
-    process.env.KECODE_DATA_DIR = dataDir;
+    dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-demo-data-"));
+    process.env.SEEWORK_DATA_DIR = dataDir;
   });
   afterEach(async () => {
-    if (prevDemo === undefined) delete process.env.KECODE_DEMO;
-    else process.env.KECODE_DEMO = prevDemo;
+    if (prevDemo === undefined) delete process.env.SEEWORK_DEMO;
+    else process.env.SEEWORK_DEMO = prevDemo;
     for (const s of servers.splice(0)) await s.stop();
     await removeDirs([dataDir]);
   });
 
   async function overview(demo: boolean) {
-    if (demo) process.env.KECODE_DEMO = "1";
-    else delete process.env.KECODE_DEMO;
+    if (demo) process.env.SEEWORK_DEMO = "1";
+    else delete process.env.SEEWORK_DEMO;
     const h = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [] });
     servers.push(h);
     const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
@@ -70,13 +70,13 @@ describe("وضع KECODE_DEMO في الخادم", () => {
     return ev.overview;
   }
 
-  it("بدون KECODE_DEMO: بيانات حقيقية (فاضية هنا) بدون علامة demo", async () => {
+  it("بدون SEEWORK_DEMO: بيانات حقيقية (فاضية هنا) بدون علامة demo", async () => {
     const o = await overview(false);
     expect(o.demo).toBeUndefined();
     expect(o.projectCount).toBe(0);
   });
 
-  it("مع KECODE_DEMO=1: الـ fixture، وما يُكتب شي في مجلد البيانات ولا سجل النشاط", async () => {
+  it("مع SEEWORK_DEMO=1: الـ fixture، وما يُكتب شي في مجلد البيانات ولا سجل النشاط", async () => {
     const before = readdirSync(dataDir).sort();
     const o = await overview(true);
     expect(o.demo).toBe(true);

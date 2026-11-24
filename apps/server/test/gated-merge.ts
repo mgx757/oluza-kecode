@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import type { ClientCommand, ServerEvent } from "@seework/shared";
 
 /** عميل الاختبار: يرسل أمراً وينتظر حدثاً من نوع معيّن */
 export interface Asker {

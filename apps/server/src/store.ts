@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";

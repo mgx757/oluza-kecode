@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectEntry, ProjectSchedule, SessionInfo, Task } from "@kecode/shared";
+import type { ProjectEntry, ProjectSchedule, SessionInfo, Task } from "@seework/shared";
 import { projectKey } from "../src/brain.js";
 import { buildOverview, dailyCost, type OverviewDeps } from "../src/overview.js";
 

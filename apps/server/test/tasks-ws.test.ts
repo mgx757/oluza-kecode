@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -16,11 +16,11 @@ const servers: ServerHandle[] = [];
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-tasksws-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-tasksws-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-tasksws-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-tasksws-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hi\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -108,7 +108,7 @@ describe("المهام عبر WebSocket", () => {
   });
 
   it("مجلد مو git: المهمة تفشل بالسبب", async () => {
-    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-tasksws-plain-"));
+    const plain = mkdtempSync(path.join(os.tmpdir(), "seework-tasksws-plain-"));
     const c = await boot();
     const saved = await c.ask({ type: "task-save", path: plain, task: { listId: "default", title: "T", description: "x", engine: "claude-code", approvalMode: "protected" } }, "tasks");
     c.send({ type: "task-run", path: plain, taskId: saved.tasks[0].id });

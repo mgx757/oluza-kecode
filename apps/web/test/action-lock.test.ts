@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { emptyUsage, type AskQuestion, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type AskQuestion, type SessionInfo } from "@seework/shared";
 import { SessionView } from "../src/App";
 import { ReviewPage } from "../src/Review";
 import { ACK_TIMEOUT_MESSAGE, LOST_BEFORE_ACK_MESSAGE, NOT_SENT_MESSAGE, OFFLINE_MESSAGE, PromptTracker, sendIfOpen } from "../src/promptAck";
@@ -17,7 +17,7 @@ const feed: FeedItem[] = [
 const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
   id: "s1",
   cwd: "C:\\data\\wt\\s1",
-  workspace: { mode: "worktree", originalDir: "C:\\p", git: true, worktreePath: "C:\\data\\wt\\s1", branch: "kecode/s1", baseBranch: "main", state: "active" },
+  workspace: { mode: "worktree", originalDir: "C:\\p", git: true, worktreePath: "C:\\data\\wt\\s1", branch: "seework/s1", baseBranch: "main", state: "active" },
   engine: "claude-code",
   status: "awaiting-approval",
   usage: emptyUsage(),

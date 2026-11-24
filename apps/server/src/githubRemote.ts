@@ -1,4 +1,4 @@
-import type { GithubRemoteRepo, GithubRemoteState, ProjectEntry, ProjectGithubMeta } from "@kecode/shared";
+import type { GithubRemoteRepo, GithubRemoteState, ProjectEntry, ProjectGithubMeta } from "@seework/shared";
 import { GithubError, NODE_ID, assertOwner, assertRepo, ghStatus, githubSlug, readGithubSettings, writeGithubSettings, type GhStatus } from "./github.js";
 import { GithubRateLimitError, ghApi, ghApiPaged, parseJson } from "./githubApi.js";
 import { scope } from "./log.js";
@@ -145,7 +145,7 @@ export interface CatalogDeps {
   locals?: () => LocalRef[];
   /** ربط الهوية: معرّف GitHub → مفتاح المشروع المحلي */
   idMap?: () => Record<string, string>;
-  /** مطابقة بـ origin لمستودع ما له ربط هوية بعد (انسخ برا Kecode): نحفظ الربط وننقل المخازن */
+  /** مطابقة بـ origin لمستودع ما له ربط هوية بعد (انسخ برا SeeWork): نحفظ الربط وننقل المخازن */
   link?: (id: string, localKey: string, dir: string) => void;
   now?: () => number;
 }

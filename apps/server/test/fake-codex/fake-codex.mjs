@@ -76,13 +76,13 @@ const lastSteer = () => steers.at(-1) ?? "بدون سبب";
 
 function fileChanges(variant) {
   const a = path.join(cwd, "a.txt");
-  const update = { path: a, kind: { type: "update", move_path: null }, diff: "@@ -1,3 +1,3 @@\n hello\n-world\n+kecode\n line3\n" };
+  const update = { path: a, kind: { type: "update", move_path: null }, diff: "@@ -1,3 +1,3 @@\n hello\n-world\n+seework\n line3\n" };
   if (variant === "ok") return [update];
   if (variant === "multi") {
     const real = tpl("fileChangeStarted").params.item.changes;
     return real;
   }
-  if (variant === "outside") return [update, { path: path.join(cwd, "..", "outside-kecode.txt"), kind: { type: "add" }, diff: "x\n" }];
+  if (variant === "outside") return [update, { path: path.join(cwd, "..", "outside-seework.txt"), kind: { type: "add" }, diff: "x\n" }];
   if (variant === "badpatch") return [{ path: a, kind: { type: "update", move_path: null }, diff: "@@ -1 +1 @@\n-not in the file\n+y\n" }];
   throw new Error("variant " + variant);
 }
@@ -141,7 +141,7 @@ async function runScenario(text) {
     send(started2);
     const { result } = await serverRequest("fileChangeRequest", { itemId: item.id });
     notify("serverRequestResolved", { requestId: reqSeq - 1 });
-    if (result.decision === "accept" && variant === "ok") writeFileSync(path.join(cwd, "a.txt"), "hello\nkecode\nline3\n");
+    if (result.decision === "accept" && variant === "ok") writeFileSync(path.join(cwd, "a.txt"), "hello\nseework\nline3\n");
     usage();
     agentText(result.decision === "accept" ? "عدّلت الملف." : `ما عدّلت، لأن: ${lastSteer()}`);
     return complete();

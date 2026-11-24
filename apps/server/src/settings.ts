@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SETTINGS, SETTING_BY_KEY, checkSetting, settingDefaults, type SettingValue } from "@kecode/shared";
+import { SETTINGS, SETTING_BY_KEY, checkSetting, settingDefaults, type SettingValue } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { logsDir, userDataDir } from "./datadir.js";
 import { resolveCommand } from "./engines/check.js";
 
 /**
- * إعدادات Kecode (المخطط في shared/settings.ts) في <مجلد البيانات>/settings.json.
+ * إعدادات SeeWork (المخطط في shared/settings.ts) في <مجلد البيانات>/settings.json.
  * الإعدادات «bridge» قيمتها في مكانها الأصلي (مثل مدة الاحتفاظ وسقف التزامن): نقرأها ونكتبها عبر جسور يمرّرها الخادم،
  * عشان يبقى مصدر واحد للحقيقة والسلوك القديم يشتغل كما هو.
  */
@@ -189,7 +189,7 @@ export function diagnostics(input: { version: string; values: Record<string, Set
   delete values["profile.name"];
   const bundle = {
     generatedAt: new Date().toISOString(),
-    kecode: input.version,
+    seework: input.version,
     node: process.version,
     platform: `${process.platform} ${os.release()} ${process.arch}`,
     engines: input.engines ?? null,

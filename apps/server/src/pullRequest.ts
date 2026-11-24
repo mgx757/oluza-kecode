@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { setting } from "./settings.js";
 import { existsSync } from "node:fs";
-import { PR_MAX_BODY, PR_MAX_TITLE, type WorkspaceInfo } from "@kecode/shared";
+import { PR_MAX_BODY, PR_MAX_TITLE, type WorkspaceInfo } from "@seework/shared";
 import { killTree } from "./engines/check.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, git } from "./git.js";
 import { ghEnv, scrub } from "./github.js";
@@ -10,7 +10,7 @@ import { WorkspaceError } from "./workspace.js";
 
 /**
  * «Pull request» لجلسة نسخة مستقلة (worktree). من صفحة المراجعة فقط وبعد تحقق شروطها، وبالترتيب:
- *   1. commit لتغييرات النسخة في فرع الجلسة (kecode/xxxx) برسالة = عنوان الـ PR
+ *   1. commit لتغييرات النسخة في فرع الجلسة (seework/xxxx) برسالة = عنوان الـ PR
  *   2. git push -u origin <فرع الجلسة>  (دفع عادي، بدون force)
  *   3. gh pr create --head <فرع الجلسة> --base <الفرع الأصلي>
  * المجلد الأصلي ما يتلمس، والنسخة تبقى والجلسة تكمّل (بدون دمج). كل وسيط يدخل كعنصر مستقل بدون shell.
@@ -174,11 +174,11 @@ export async function repoAccess(run: GhRunner, cwd: string): Promise<RepoAccess
   }
 }
 
-const FORK_REMOTE = "kecode-fork";
+const FORK_REMOTE = "seework-fork";
 const SAFE_SLUG = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._][A-Za-z0-9._-]{0,99}$/;
 
 /**
- * «fork وفتح PR»: gh repo fork (بدون نسخ) في حسابك، دفع فرع الجلسة للـ fork فقط (remote اسمه kecode-fork)،
+ * «fork وفتح PR»: gh repo fork (بدون نسخ) في حسابك، دفع فرع الجلسة للـ fork فقط (remote اسمه seework-fork)،
  * ثم gh pr create على الأصل بـ --head <حسابك>:<الفرع>. ما يلمس origin ولا يدفع له.
  */
 export async function openViaFork(o: { access: RepoAccess; branch: string; base: string; title: string; body: string; cwd: string }, run: GhRunner): Promise<{ ok: boolean; message: string; url?: string }> {

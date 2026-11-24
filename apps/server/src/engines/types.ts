@@ -1,4 +1,4 @@
-import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@seework/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */

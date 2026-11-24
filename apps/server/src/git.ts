@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
-import { SESSION_BRANCH } from "@kecode/shared";
+import { SESSION_BRANCH } from "@seework/shared";
 import { killTree } from "./engines/check.js";
 
 /**
@@ -134,7 +134,7 @@ export function assertSha(s: string): string {
   return s;
 }
 
-/** فرع جلسة: kecode/ ثم 8 حروف hex فقط؛ أي شي ثاني (مسافات، ..، ~، ^، :) يُرفض */
+/** فرع جلسة: seework/ ثم 8 حروف hex فقط؛ أي شي ثاني (مسافات، ..، ~، ^، :) يُرفض */
 export function assertSessionBranch(b: string): string {
   if (!SESSION_BRANCH.test(b)) throw new Error("اسم فرع غير صالح");
   return b;

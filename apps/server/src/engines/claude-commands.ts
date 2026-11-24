@@ -1,4 +1,4 @@
-import { KECODE_COMMANDS, type EngineCommand, type PlanLimit } from "@kecode/shared";
+import { SEEWORK_COMMANDS, type EngineCommand, type PlanLimit } from "@seework/shared";
 
 /** شكل أمر Claude كما يرجع من SDK (supportedCommands وcommands_changed) */
 export interface RawCommand {
@@ -9,16 +9,16 @@ export interface RawCommand {
 }
 
 /**
- * أوامر Claude Code اللي واجهتها تفاعلية في الطرفية (أو تعدّل إعدادات الجهاز): ما تنفع كنص من Kecode.
+ * أوامر Claude Code اللي واجهتها تفاعلية في الطرفية (أو تعدّل إعدادات الجهاز): ما تنفع كنص من SeeWork.
  * SDK يرجّعها ضمن supportedCommands() (تجربة فعلية: config وdoctor وmcp وغيرها موجودة في القائمة)، وما يميّز منها
  * شي قبل أول رسالة؛ بعد init يجي terminal_slash_commands ونضيفه لهذي القائمة.
  */
 export const TERMINAL_ONLY: readonly string[] = ["config", "doctor", "mcp", "agents", "color", "heapdump", "auto-mode-setup", "list-agents", "statusline", "exit", "vim", "theme", "login", "logout", "terminal-setup", "ide"];
 
-const OWNED = new Set(KECODE_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]));
+const OWNED = new Set(SEEWORK_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]));
 
 /**
- * قائمة الواجهة من أوامر Claude: بدون الداخلية (__…) وأوامر الطرفية، وبدون اللي ينفّذه Kecode بنفسه
+ * قائمة الواجهة من أوامر Claude: بدون الداخلية (__…) وأوامر الطرفية، وبدون اللي ينفّذه SeeWork بنفسه
  * (clear وmodel وusage وsettings وhelp): نسختنا هي اللي تشتغل، فنخفي نسخة المحرّك حتى ما يلتبس الأمر.
  */
 export function toEngineCommands(list: readonly RawCommand[], terminalOnly: Iterable<string> = []): EngineCommand[] {

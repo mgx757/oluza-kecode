@@ -34,8 +34,8 @@ export const GIT_TEST_FILES = [
 export default defineConfig({
   test: {
     env: {
-      KECODE_DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "kecode-test-")),
-      KECODE_LOG_CONSOLE: "0",
+      SEEWORK_DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "seework-test-")),
+      SEEWORK_LOG_CONSOLE: "0",
     },
     setupFiles: ["test/setup.ts"],
     projects: [

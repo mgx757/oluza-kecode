@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { parseGithubRepoInput, type ClientCommand, type ManagedCloneState, type ProjectEntry } from "@kecode/shared";
+import { parseGithubRepoInput, type ClientCommand, type ManagedCloneState, type ProjectEntry } from "@seework/shared";
 import { sizeLabel, type GithubState } from "./githubModel";
 
 type Send = (c: ClientCommand) => unknown;

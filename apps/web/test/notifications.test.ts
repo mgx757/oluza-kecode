@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
-import { emptyUsage } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
+import { emptyUsage } from "@seework/shared";
 import { NotificationList } from "../src/Notifications";
 import { AppShell } from "../src/shell/AppShell";
 import { DEFAULT_NOTIF_TYPES, badgeText, bellLabel, buildNotifications, loadRead, saveRead, tabItems, unreadCount, withRead, type BuildInput, type Notif } from "../src/notificationsModel";
@@ -16,7 +16,7 @@ const input = (over: Partial<BuildInput> = {}): BuildInput => ({ sessions: [], f
 const rec = (type: string, extra: Record<string, unknown> = {}, at = 5000) => ({ id: `${type}${at}`, rec: { at, type, ...extra } });
 
 const shell = (over: Partial<Parameters<typeof AppShell>[0]> = {}) =>
-  renderToStaticMarkup(createElement(AppShell, { theme: "light", onTheme: () => {}, claudeAuth: null, send: () => true, route: { page: "workspace", tab: "sessions" }, onNavigate: () => {}, crumbs: ["kecode", "مساحة العمل"], connected: true, waiting: 0, searchItems: [], onPickSearch: () => {}, children: createElement("p", null, "x"), ...over }));
+  renderToStaticMarkup(createElement(AppShell, { theme: "light", onTheme: () => {}, claudeAuth: null, send: () => true, route: { page: "workspace", tab: "sessions" }, onNavigate: () => {}, crumbs: ["seework", "مساحة العمل"], connected: true, waiting: 0, searchItems: [], onPickSearch: () => {}, children: createElement("p", null, "x"), ...over }));
 
 describe("الشريط العلوي: بدون مبدّل مشروع", () => {
   it("لا مبدّل ولا «اختر مشروعاً» ولا نقطة اتصال دائمة", () => {

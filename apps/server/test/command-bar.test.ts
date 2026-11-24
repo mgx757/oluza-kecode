@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type CommandAction, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type CommandAction, type ServerEvent } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { ClaudeAuth, type SecretStore } from "../src/claudeAuth.js";
 import { BUILTIN_TOOLS, CommandRun, buildTools, guardTools, sdkOptions, type ModelInput, type ModelRunner } from "../src/commandBar.js";
@@ -16,9 +16,9 @@ let root: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-cmdbar-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-cmdbar-root-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-cmdbar-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-cmdbar-root-"));
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();
@@ -87,7 +87,7 @@ async function boot(opts: { runModel: ModelRunner; timeoutMs?: number; claudeAut
 }
 
 describe("شريط الأوامر: الأدوات المسموحة", () => {
-  it("بدون أي أداة مدمجة: tools فاضية، والمسموح أدوات kecode فقط، وcanUseTool يرفض غيرها، وبدون إعدادات ولا حفظ محادثة", async () => {
+  it("بدون أي أداة مدمجة: tools فاضية، والمسموح أدوات seework فقط، وcanUseTool يرفض غيرها، وبدون إعدادات ولا حفظ محادثة", async () => {
     const run = new CommandRun();
     const deps = { projects: () => [], board: () => ({ lists: [], tasks: [] }), sessions: () => [], signedIn: () => null, launch: () => ({ mode: "claudeLogin" }) as const, endpointProblem: async () => null };
     const tools = guardTools(buildTools(deps, run), run);
@@ -95,14 +95,14 @@ describe("شريط الأوامر: الأدوات المسموحة", () => {
     expect(o.tools).toEqual([]);
     expect(o.model).toBe("haiku");
     expect(o.allowedTools?.length).toBe(tools.length);
-    expect(o.allowedTools?.every((t) => t.startsWith("mcp__kecode__"))).toBe(true);
-    expect(o.allowedTools).toEqual(expect.arrayContaining(["mcp__kecode__list_projects", "mcp__kecode__create_task", "mcp__kecode__open_page"]));
+    expect(o.allowedTools?.every((t) => t.startsWith("mcp__seework__"))).toBe(true);
+    expect(o.allowedTools).toEqual(expect.arrayContaining(["mcp__seework__list_projects", "mcp__seework__create_task", "mcp__seework__open_page"]));
     for (const b of ["Bash", "Read", "Write", "Edit", "WebFetch", "WebSearch", "Glob", "Grep"]) expect(o.disallowedTools).toContain(b);
     expect(BUILTIN_TOOLS).toContain("PowerShell");
     expect(o.settingSources).toEqual([]);
     expect(o.strictMcpConfig).toBe(true);
     expect(o.persistSession).toBe(false);
-    expect(Object.keys(o.mcpServers ?? {})).toEqual(["kecode"]);
+    expect(Object.keys(o.mcpServers ?? {})).toEqual(["seework"]);
     const opts = { signal: new AbortController().signal, toolUseID: "t" } as Parameters<NonNullable<typeof o.canUseTool>>[2];
     // القرار يجب أن يوجد (ليس null) ثم نقارن سلوكه
     const decide = async (name: string) => {
@@ -111,7 +111,7 @@ describe("شريط الأوامر: الأدوات المسموحة", () => {
       return r?.behavior;
     };
     for (const b of ["Bash", "Read", "Write", "WebFetch", "mcp__other__x"]) expect(await decide(b)).toBe("deny");
-    expect(await decide("mcp__kecode__list_tasks")).toBe("allow");
+    expect(await decide("mcp__seework__list_tasks")).toBe("allow");
   });
 
   it("حد 6 استدعاءات للطلب", async () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, activityGroupOf, activitySummary, activityTone, type ActivityRecord, type ClientCommand, type Overview, type OverviewAgent, type OverviewAttention, type OverviewProject, type ProjectEntry, type SessionStatus } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, activityGroupOf, activitySummary, activityTone, type ActivityRecord, type ClientCommand, type Overview, type OverviewAgent, type OverviewAttention, type OverviewProject, type ProjectEntry, type SessionStatus } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { NavIcon, type NavIconName } from "./icons";
 import { hashFor, type Route } from "./nav";
@@ -279,7 +279,7 @@ export function Onboarding({ o }: { o: Overview }) {
   return (
     <section className="ov-panel ov-onboarding" aria-labelledby="ov-onboarding" data-panel="onboarding">
       <header className="ov-panel-head">
-        <h2 id="ov-onboarding">ابدأ مع Kecode</h2>
+        <h2 id="ov-onboarding">ابدأ مع SeeWork</h2>
         <span className="ov-muted" dir="auto">
           {done} من {steps.length}
         </span>
@@ -349,7 +349,7 @@ export function OverviewPage(props: {
       {/* DEMO: remove before release */}
       {demo && (
         <div className="ov-demo-banner" role="status">
-          بيانات تجريبية — KECODE_DEMO
+          بيانات تجريبية — SEEWORK_DEMO
         </div>
       )}
       {toast && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerEvent, SessionInfo } from "@kecode/shared";
+import type { ServerEvent, SessionInfo } from "@seework/shared";
 import { DEFAULT_SIZES, LIMITS, changedDirs, detectEol, languageFor, loadSizes, parseRootKey, resizeBottom, resizeInline, rootKey, rootReadOnly, toDisk, treeChildren } from "../src/editorModel";
 import { FsStore } from "../src/fsStore";
 

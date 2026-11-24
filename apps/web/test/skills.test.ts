@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SKILLS_DOCS_URL, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry } from "@kecode/shared";
+import { SKILLS_DOCS_URL, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry } from "@seework/shared";
 import { Markdown, parseBlocks, safeHref } from "../src/markdown";
 import { hashFor, parseHash } from "../src/nav";
 import { SkillsPage } from "../src/Skills";

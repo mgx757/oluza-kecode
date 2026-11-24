@@ -7,8 +7,8 @@ const constantsUrl = new URL("../../../packages/shared/src/constants.ts", import
 
 // vite.config.ts يُحمَّل وقت الإعداد بلا bundler للحزم؛ أي import لـ barrel الـ shared (index.ts → "./x.js") ينكسر على Node
 describe("استيرادات وقت الإعداد", () => {
-  it("dev-token.ts لا يستورد @kecode/shared (الـ barrel)", () => {
-    expect(read("../dev-token.ts")).not.toMatch(/from\s+["']@kecode\/shared["']/);
+  it("dev-token.ts لا يستورد @seework/shared (الـ barrel)", () => {
+    expect(read("../dev-token.ts")).not.toMatch(/from\s+["']@seework\/shared["']/);
   });
 
   it("constants.ts بلا أي import", () => {
@@ -21,6 +21,6 @@ describe("استيرادات وقت الإعداد", () => {
       ["--input-type=module", "-e", `const m = await import(${JSON.stringify(constantsUrl.href)}); console.log(m.DEV_TOKEN_PATH);`],
       { encoding: "utf8" },
     );
-    expect(out.trim()).toBe("/__kecode/token");
+    expect(out.trim()).toBe("/__seework/token");
   });
 });

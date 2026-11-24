@@ -97,7 +97,7 @@ describe("realRunner", () => {
   });
 
   it("أمر غير موجود = not-found", async () => {
-    expect(await realRunner("kecode-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
+    expect(await realRunner("seework-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
   });
 });
 

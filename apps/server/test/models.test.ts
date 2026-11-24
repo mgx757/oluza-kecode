@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ModelChoice, ServerEvent } from "@kecode/shared";
+import type { ModelChoice, ServerEvent } from "@seework/shared";
 import type { EngineHost, TurnResult } from "../src/engines/types.js";
 import { scope } from "../src/log.js";
 import { normalizeModel, Session } from "../src/session.js";

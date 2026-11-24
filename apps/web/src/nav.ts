@@ -1,7 +1,7 @@
-import { SETTING_SECTIONS, type SettingSection, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@kecode/shared";
+import { SETTING_SECTIONS, type SettingSection, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS, ACTIVITY_QUERY_KEYS, TASK_STATUSES, type ActivityFilter } from "@seework/shared";
 import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallelQuery";
 
-/** أقسام Kecode وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
+/** أقسام SeeWork وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
 
 /** welcome = الإعداد الأول (#/welcome): ملء الشاشة، خارج القائمة */
 export type PageId = "welcome" | "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
@@ -42,7 +42,7 @@ export const DEFAULT_PAGE: PageId = "overview";
 /** صفحة البداية من الإعدادات (النسخة المحلية؛ تنطبق قبل وصول الخادم) */
 function startPage(): PageId {
   try {
-    const v = (JSON.parse(localStorage.getItem("kecode.settings.cache") ?? "{}") as Record<string, unknown>)["general.startPage"];
+    const v = (JSON.parse(localStorage.getItem("seework.settings.cache") ?? "{}") as Record<string, unknown>)["general.startPage"];
     return typeof v === "string" && (PAGES as string[]).includes(v) ? (v as PageId) : DEFAULT_PAGE;
   } catch {
     return DEFAULT_PAGE;

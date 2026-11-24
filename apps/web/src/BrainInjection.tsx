@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BRAIN_INJECT_MAX_BYTES, type BrainBudget } from "@kecode/shared";
+import { BRAIN_INJECT_MAX_BYTES, type BrainBudget } from "@seework/shared";
 import { kb, SOURCE_LABEL, tokensLabel } from "./brainModel";
 import { CopyButton } from "./EngineUi";
 import { Modal } from "./Modal";

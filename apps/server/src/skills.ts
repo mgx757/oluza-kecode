@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ACCOUNT_NAMESPACE, SKILL_MAX_BYTES, skillInvoke, type SkillDetail, type SkillEngine, type SkillEntry, type SkillRoot, type SkillSource } from "@kecode/shared";
+import { ACCOUNT_NAMESPACE, SKILL_MAX_BYTES, skillInvoke, type SkillDetail, type SkillEngine, type SkillEntry, type SkillRoot, type SkillSource } from "@seework/shared";
 
 /**
  * اكتشاف المهارات (قراءة فقط). الجذور المعروفة بس:

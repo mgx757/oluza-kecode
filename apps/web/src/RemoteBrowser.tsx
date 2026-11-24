@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { ClientCommand, GithubBrowseResult, GithubBrowseWhat, GithubRemoteRepo } from "@kecode/shared";
+import type { ClientCommand, GithubBrowseResult, GithubBrowseWhat, GithubRemoteRepo } from "@seework/shared";
 import { browseId, sizeLabel, type BrowseEntry } from "./githubModel";
 import { IconBranch, IconChevron, IconChevronStart, IconFile, IconFolder, IconPullRequest, IconRetry } from "./icons";
 import { agoLabel } from "./projectsModel";

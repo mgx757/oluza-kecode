@@ -34,7 +34,7 @@ import {
   type UsageTotals,
   type WorkspaceInfo,
   SESSION_TITLE_MAX,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
@@ -79,7 +79,7 @@ interface ShellRun {
 const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
 
 /** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
-export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا SeeWork، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
 const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.";
 /** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
 export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { PROJECT_TERMINAL_PREFIX, type Attachment, type ClientCommand, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { PROJECT_TERMINAL_PREFIX, type Attachment, type ClientCommand, type ProjectEntry, type SessionInfo } from "@seework/shared";
 import { AgentChatPanel, type AgentContext } from "./AgentChatPanel";
 import { isTerminalToggle } from "./keys";
 import { isBusy } from "./sessionUi";
@@ -299,7 +299,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
               onClose={() => set({ bottomOpen: false })}
               show={(t) => termOwners.has(t.sessionId)}
               openTarget={termTarget ?? undefined}
-              heightKey="kecode.editor.terminal.height"
+              heightKey="seework.editor.terminal.height"
               maximizable
               placeOf={placeOf}
               onOpenFile={openFromTerminal}

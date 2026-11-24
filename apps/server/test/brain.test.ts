@@ -3,13 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@kecode/shared";
+import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS } from "@seework/shared";
 import { BrainError, brainDir, brainPreview, setGitRunnerForTests, buildBrainPrompt, gitRootCommit, pathKey, onBrainChange, previewApplied, projectKey, readDocs, saveDocs, type BrainChange } from "../src/brain.js";
 
 const doc = (title: string, content = "x") => ({ id: title, title, content, updatedAt: 0 });
 let proj: string;
 beforeEach(() => {
-  process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-"));
+  process.env.SEEWORK_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "seework-brain-"));
   proj = path.join(os.tmpdir(), "some-project-" + Math.random());
 });
 
@@ -82,9 +82,9 @@ describe("حدث النشاط", () => {
 describe("هوية المشروع: أول commit في المستودع", () => {
   const sh = (cwd: string, ...a: string[]) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
   const mkRepo = () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-repo-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-brain-repo-"));
     sh(dir, "init", "-q", "-b", "main");
-    for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+    for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
     writeFileSync(path.join(dir, "a.txt"), "1\n");
     sh(dir, "add", "-A");
     sh(dir, "commit", "-q", "-m", "first");
@@ -102,9 +102,9 @@ describe("هوية المشروع: أول commit في المستودع", () => {
   it("نسخة worktree وclone ونقل المجلد = نفس المفتاح ونفس الوثائق", () => {
     const repo = mkRepo();
     saveDocs("project", [doc("P", "shared")], repo);
-    const wt = path.join(os.tmpdir(), "kecode-brain-wt-" + Math.random().toString(36).slice(2));
+    const wt = path.join(os.tmpdir(), "seework-brain-wt-" + Math.random().toString(36).slice(2));
     sh(repo, "worktree", "add", "-q", "-b", "wt", wt);
-    const clone = path.join(os.tmpdir(), "kecode-brain-clone-" + Math.random().toString(36).slice(2));
+    const clone = path.join(os.tmpdir(), "seework-brain-clone-" + Math.random().toString(36).slice(2));
     sh(os.tmpdir(), "clone", "-q", repo, clone);
     expect(projectKey(wt)).toBe(projectKey(repo));
     expect(projectKey(clone)).toBe(projectKey(repo));
@@ -113,10 +113,10 @@ describe("هوية المشروع: أول commit في المستودع", () => {
   });
 
   it("مجلد غير git (أو git بدون commit): بصمة المسار", () => {
-    const plain = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-plain-"));
+    const plain = mkdtempSync(path.join(os.tmpdir(), "seework-brain-plain-"));
     expect(gitRootCommit(plain)).toBeNull();
     expect(projectKey(plain)).toBe(pathKey(plain));
-    const empty = mkdtempSync(path.join(os.tmpdir(), "kecode-brain-empty-"));
+    const empty = mkdtempSync(path.join(os.tmpdir(), "seework-brain-empty-"));
     sh(empty, "init", "-q");
     expect(projectKey(empty)).toBe(pathKey(empty));
   });

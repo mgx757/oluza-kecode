@@ -25,7 +25,7 @@ const WIN_SCRIPT = [
   "$owner.Size = New-Object System.Drawing.Size(0, 0)",
   "$d = New-Object System.Windows.Forms.FolderBrowserDialog",
   "$d.ShowNewFolderButton = $true",
-  "if ($env:KECODE_PICK_INITIAL -and (Test-Path -LiteralPath $env:KECODE_PICK_INITIAL -PathType Container)) { $d.SelectedPath = $env:KECODE_PICK_INITIAL }",
+  "if ($env:SEEWORK_PICK_INITIAL -and (Test-Path -LiteralPath $env:SEEWORK_PICK_INITIAL -PathType Container)) { $d.SelectedPath = $env:SEEWORK_PICK_INITIAL }",
   "$r = $d.ShowDialog($owner)",
   "$owner.Dispose()",
   "if ($r -eq [System.Windows.Forms.DialogResult]::OK) { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; [Console]::Out.Write($d.SelectedPath) }",
@@ -41,7 +41,7 @@ interface Launch {
 
 function launchFor(platform: NodeJS.Platform, initial: string | undefined): Launch | null {
   if (platform === "win32") {
-    return { cmd: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-Command", WIN_SCRIPT], env: { ...process.env, ...(initial ? { KECODE_PICK_INITIAL: initial } : {}) }, cancelCode: -1 };
+    return { cmd: "powershell.exe", args: ["-NoProfile", "-NonInteractive", "-STA", "-ExecutionPolicy", "Bypass", "-Command", WIN_SCRIPT], env: { ...process.env, ...(initial ? { SEEWORK_PICK_INITIAL: initial } : {}) }, cancelCode: -1 };
   }
   if (platform === "darwin") {
     const prompt = "اختر مجلد المشروع";

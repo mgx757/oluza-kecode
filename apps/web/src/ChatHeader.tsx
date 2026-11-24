@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, modelLabel, type ModelChoice, type SessionInfo, type UsageTotals } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, ENGINES, modelLabel, type ModelChoice, type SessionInfo, type UsageTotals } from "@seework/shared";
 import { costLabel, usdFull } from "./cost";
 import { EngineLogo } from "./engineLogos";
 import { IconBranch, IconFolder, IconInfo, IconMerge, IconMore, IconPencil, IconTrash, IconUsage } from "./icons";

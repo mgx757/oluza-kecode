@@ -11,7 +11,7 @@ let tmp: string;
 let home: string;
 let proj: string;
 beforeEach(() => {
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-skills2-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-skills2-"));
   home = path.join(tmp, "home");
   proj = path.join(tmp, "proj");
   mkdirSync(home);

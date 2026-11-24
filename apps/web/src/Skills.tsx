@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SKILLS_DOCS_URL, type ClientCommand, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry, type SkillRoot } from "@kecode/shared";
+import { SKILLS_DOCS_URL, type ClientCommand, type ProjectEntry, type SessionInfo, type SkillDetail, type SkillEntry, type SkillRoot } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconClose, IconFolder, IconRetry, IconSearch, IconSliders } from "./icons";
 import { CopyButton } from "./EngineUi";
@@ -314,7 +314,7 @@ function EmptyState({ roots }: { roots: SkillRoot[] }) {
   return (
     <div className="empty" role="status" data-empty="skills">
       <h2>ما فيه مهارات بعد</h2>
-      <p>المهارة مجلد فيه ملف SKILL.md (اسم ووصف ثم تعليمات) يتعلّم منه المحرّك مهمة معيّنة. Kecode يقرأها من هذي الأماكن:</p>
+      <p>المهارة مجلد فيه ملف SKILL.md (اسم ووصف ثم تعليمات) يتعلّم منه المحرّك مهمة معيّنة. SeeWork يقرأها من هذي الأماكن:</p>
       <ul className="sk-roots">
         {roots.map((r) => (
           <li key={r.path}>
@@ -334,7 +334,7 @@ function EmptyState({ roots }: { roots: SkillRoot[] }) {
 }
 
 export type SkillsLayout = "cards" | "list";
-const LAYOUT_KEY = "kecode.skills.layout";
+const LAYOUT_KEY = "seework.skills.layout";
 
 /** رأس المهارات (48px): عنوان المرشّح والعدد، ثم بحث يتوسّع، وتخصيص (الأعلام والترتيب)، وبطاقات/قائمة، وتحديث */
 function SkillsHeader(props: {

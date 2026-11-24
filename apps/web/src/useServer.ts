@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type SettingValue, type Engine, type EngineUsage, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type SettingValue, type Engine, type EngineUsage, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@seework/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -48,15 +48,15 @@ export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 export type NativeFolder = Extract<ServerEvent, { type: "native-folder" }>;
 
-const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
+const WS_URL = (import.meta.env.VITE_SEEWORK_WS ?? import.meta.env.VITE_KECODE_WS) ?? "ws://127.0.0.1:4317";
 
 /**
- * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
+ * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.seework.token)،
  * وفي وضع التطوير نجيبه من middleware حق Vite. نجيبه من جديد مع كل محاولة اتصال
  * لأن إعادة تشغيل الخادم تغيّر الرمز.
  */
 async function fetchToken(): Promise<string> {
-  const injected = (window as { kecode?: { token?: string } }).kecode?.token;
+  const injected = (window as { seework?: { token?: string } }).seework?.token;
   if (injected) return injected;
   const res = await fetch(DEV_TOKEN_PATH, { cache: "no-store" });
   if (!res.ok) throw new Error(`تعذّر جلب رمز الاتصال (${res.status})`);

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@seework/shared";
 import { startServer } from "../src/server.js";
 import { removeDir } from "./tmp-helper.js";
 
@@ -28,8 +28,8 @@ const outcome = (ws: WebSocket, got: ServerEvent[] = []) =>
     ws.once("error", () => {});
   });
 
-/** مجلد مشروع مؤقت (مو مستودع git): ما نبدأ أي جلسة في مجلد Kecode نفسه */
-const tempProject = () => mkdtempSync(path.join(os.tmpdir(), "kecode-server-proj-"));
+/** مجلد مشروع مؤقت (مو مستودع git): ما نبدأ أي جلسة في مجلد SeeWork نفسه */
+const tempProject = () => mkdtempSync(path.join(os.tmpdir(), "seework-server-proj-"));
 
 async function waitFor(cond: () => boolean) {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 20));
@@ -158,7 +158,7 @@ describe("رمز الاتصال", () => {
   });
 
   it("stop() يحذف ملف الرمز، ولا يحذف رمز نسخة أحدث", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-test-"));
     const tokenFile = path.join(dir, "sub", "dev-token");
     try {
       const h = await start({ tokenFile });

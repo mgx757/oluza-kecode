@@ -1,6 +1,6 @@
-/** هوية المنتج. «Kecode» يبقى اسماً داخلياً للمحرّك والمعرّفات (حزم @kecode/*، مفاتيح التخزين)، لا يظهر للمستخدم. */
-export const PRODUCT_NAME = "Kecode";
-export const KECODE_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
+/** هوية المنتج. «SeeWork» يبقى اسماً داخلياً للمحرّك والمعرّفات (حزم @seework/*، مفاتيح التخزين)، لا يظهر للمستخدم. */
+export const PRODUCT_NAME = "SeeWork";
+export const SEEWORK_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "";
 
 /** الاعتمادات: «حول» في الإعدادات وشاشة الترحيب في الإعداد الأول. الموقع والتواصل placeholders لين يجهزون */
 export const CREDITS = {

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@seework/shared";
 import { parseRootKey, rootKey } from "../src/editorModel";
 import { hashFor, parseHash } from "../src/nav";
 import { mergeWs, resolveWorkspace } from "../src/workspaceModel";
 
 const P: ProjectEntry = { key: "C:/p/app", dir: "C:/p/app", name: "app", addedAt: 0, source: "local", git: { isRepo: true, branch: "main", checkedAt: 0 }, openTasks: 0, exists: true } as ProjectEntry;
-const s1 = { id: "s1", cwd: "/wt/s1", engine: "claude-code", status: "idle", usage: {}, createdAt: 0, lastActivity: 0, workspace: { mode: "worktree", originalDir: "C:/p/app", git: true, worktreePath: "/wt/s1", branch: "kecode/s1", state: "active" } } as unknown as SessionInfo;
+const s1 = { id: "s1", cwd: "/wt/s1", engine: "claude-code", status: "idle", usage: {}, createdAt: 0, lastActivity: 0, workspace: { mode: "worktree", originalDir: "C:/p/app", git: true, worktreePath: "/wt/s1", branch: "seework/s1", state: "active" } } as unknown as SessionInfo;
 
 describe("فتح ملف متعارض في المحرر", () => {
   it("مساحة merge:<جلسة> ترجع جذر الدمج المعلّق، والرابط يحمل الملف ويرجع بنفسه", () => {

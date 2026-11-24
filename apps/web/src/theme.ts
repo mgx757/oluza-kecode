@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 
 export type Theme = "dark" | "light";
-const KEY = "kecode.theme";
+const KEY = "seework.theme";
 
 function stored(): Theme {
   try {
@@ -38,7 +38,7 @@ export function useTheme(): [Theme, (t: Theme) => void] {
 
 /* ── المظهر الزجاجي: مفعّل افتراضياً، ويُحفظ مثل الوضع. data-glass="on|off" على الجذر يشغّل glass.css،
    وطلب النظام «تقليل الشفافية» يطفّيه ويضيف .glass-reduced (أسطح صلبة) مهما كان الاختيار ── */
-const GLASS_KEY = "kecode.glass";
+const GLASS_KEY = "seework.glass";
 type GlassStore = Pick<Storage, "getItem" | "setItem">;
 type MatchMedia = (q: string) => { matches: boolean };
 

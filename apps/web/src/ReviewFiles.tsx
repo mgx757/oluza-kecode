@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { ChangedFile } from "@kecode/shared";
+import type { ChangedFile } from "@seework/shared";
 import { DiffView } from "./DiffView";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconChevron, IconWarn } from "./icons";

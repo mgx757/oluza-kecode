@@ -1,7 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
+import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@seework/shared";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 import { refreshToolPaths, toolPath, type ToolName } from "../toolPath.js";
@@ -64,7 +64,7 @@ export const realRunner: Runner = (command, args) =>
     if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
       return resolve({ kind: "failed", message: "وسائط غير آمنة" });
     }
-    // المسار المحلول بـ PATH حديث (لو الأداة انثبّتت وKecode شغّال)، وإلا PATH العملية
+    // المسار المحلول بـ PATH حديث (لو الأداة انثبّتت وSeeWork شغّال)، وإلا PATH العملية
     const resolved = toolPath(command as ToolName) ?? resolveCommand(command);
     if (!resolved) return resolve({ kind: "not-found" });
 
@@ -273,7 +273,7 @@ export const gitProblem = (s: GitStatus | null | undefined): string | undefined 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
-  // المشغّل الحقيقي: نعيد حلّ المسارات بـ PATH حديث عند كل فحص (أداة انثبّتت وKecode شغّال)
+  // المشغّل الحقيقي: نعيد حلّ المسارات بـ PATH حديث عند كل فحص (أداة انثبّتت وSeeWork شغّال)
   const real = run === realRunner;
   if (real) await refreshToolPaths(SPECS.flatMap((s) => s.commands) as ToolName[]);
   const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform, real ? (c) => toolPath(c as ToolName) ?? resolveCommand(c) : undefined)));

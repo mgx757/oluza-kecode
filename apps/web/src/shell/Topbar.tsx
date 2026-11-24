@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { NotifTab } from "../notificationsModel";
 import { bellLabel, unreadCount } from "../notificationsModel";
 import { NotificationList, type NotificationsProps } from "../Notifications";
-import { KecodeMark } from "../icons";
+import { SeeWorkMark } from "../icons";
 import { NAV, hashFor, type PageId, type Route } from "../nav";
 import { CommandBar, type CommandBarProps } from "./CommandBar";
 import { useDismiss } from "./dismiss";
@@ -74,12 +74,12 @@ export function Topbar(props: {
 }) {
   return (
     <header className="vx-topbar">
-      <a className="vx-brand" href={hashFor({ page: "overview" })} aria-label="Kecode — نظرة عامة" onClick={(e) => (e.preventDefault(), props.onNavigate({ page: "overview" }))}>
+      <a className="vx-brand" href={hashFor({ page: "overview" })} aria-label="SeeWork — نظرة عامة" onClick={(e) => (e.preventDefault(), props.onNavigate({ page: "overview" }))}>
         <span className="vx-brand-mark" aria-hidden="true">
-          <KecodeMark size={28} />
+          <SeeWorkMark size={28} />
         </span>
         <span className="vx-brand-name" dir="ltr">
-          Kecode
+          SeeWork
         </span>
       </a>
       <i className="vx-spacer" aria-hidden="true" />

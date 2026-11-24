@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Engine, EngineUsage, EngineUsageDay, SessionInfo, UsageWindow } from "@kecode/shared";
+import type { Engine, EngineUsage, EngineUsageDay, SessionInfo, UsageWindow } from "@seework/shared";
 import type { TurnRecord } from "./store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

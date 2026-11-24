@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMMAND_OUTPUT_SESSION_CAP_BYTES, COMMAND_OUTPUT_TAIL_BYTES, tailBytes, type ServerEvent } from "@kecode/shared";
+import { COMMAND_OUTPUT_SESSION_CAP_BYTES, COMMAND_OUTPUT_TAIL_BYTES, tailBytes, type ServerEvent } from "@seework/shared";
 import { toolResult } from "../src/engines/claude.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";

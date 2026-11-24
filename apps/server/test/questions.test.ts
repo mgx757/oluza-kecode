@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import { checkAnswers, parseQuestions } from "../src/questions.js";
 import { Session } from "../src/session.js";

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@seework/shared";
 import type { CodeEditorHandle } from "./CodeEditor";
 import { baseName, detectEol, installCloseGuard, unsavedCount, languageFor, rootReadOnly, toDisk, type Eol, type LangId } from "./editorModel";
 import { fsStore } from "./fsStore";

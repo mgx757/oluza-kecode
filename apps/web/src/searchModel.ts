@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { NAV, type Route } from "./nav";
 import { groupProjects } from "./sidebarModel";
 

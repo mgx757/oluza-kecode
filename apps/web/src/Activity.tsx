@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ACTIVITY_ACTOR_LABEL, ACTIVITY_CATEGORIES, type ActivityFilter, type ActivityRecord, type ClientCommand } from "@kecode/shared";
+import { ACTIVITY_ACTOR_LABEL, ACTIVITY_CATEGORIES, type ActivityFilter, type ActivityRecord, type ClientCommand } from "@seework/shared";
 import { archiveLabel, bytesLabel, exportFileName, hasFilter, setPaused, startActivity, startMore, withRange } from "./activityModel";
 import { ActivityRail } from "./ActivityRail";
 import { ActivityTimeline } from "./ActivityTimeline";

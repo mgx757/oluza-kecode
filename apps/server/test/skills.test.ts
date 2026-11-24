@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { SKILL_MAX_BYTES } from "@kecode/shared";
+import { SKILL_MAX_BYTES } from "@seework/shared";
 import { SkillsService, discoverSkills, isInside, parseFrontmatter, skillRoots } from "../src/skills.js";
 import { removeDirs } from "./tmp-helper.js";
 
@@ -10,7 +10,7 @@ let tmp: string;
 let home: string;
 let proj: string;
 beforeEach(() => {
-  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-skills-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "seework-skills-"));
   home = path.join(tmp, "home");
   proj = path.join(tmp, "proj");
   mkdirSync(home);

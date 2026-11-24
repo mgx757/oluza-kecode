@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { validateProfile, type EngineStatus, type OnboardingEvent } from "@kecode/shared";
+import { validateProfile, type EngineStatus, type OnboardingEvent } from "@seework/shared";
 import { Onboarding, type OnboardingProps } from "../src/Onboarding";
 import { hashFor, parseHash } from "../src/nav";
 import { ONBOARDING_COMMANDS, engineCard, firstRunRedirect, githubCard, initialStep, needsOnboarding, readiness, readinessSummary, type ReadinessInput } from "../src/onboardingModel";
@@ -17,7 +17,7 @@ const ev = (over: Partial<OnboardingEvent> = {}, state: Partial<OnboardingEvent[
   type: "onboarding",
   state: { step: 1, ...state },
   profile: null,
-  dataDir: "C:\\Users\\me\\AppData\\Local\\Kecode",
+  dataDir: "C:\\Users\\me\\AppData\\Local\\SeeWork",
   dataDirWritable: true,
   forced: false,
   ...over,
@@ -64,7 +64,7 @@ describe("التوجيه عند أول تشغيل", () => {
     expect(firstRunRedirect(ev({}, { completedAt: 5 }), "overview", false)).toBeNull();
     expect(needsOnboarding(ev({}, { completedAt: 5 }))).toBe(false);
   });
-  it("KECODE_ONBOARDING=1 يجبر الإعداد حتى بعد الإكمال", () => {
+  it("SEEWORK_ONBOARDING=1 يجبر الإعداد حتى بعد الإكمال", () => {
     expect(firstRunRedirect(ev({ forced: true }, { completedAt: 5 }), "overview", false)).toBe("welcome");
   });
   it("القرار مرة وحدة: بعد ما تقرر، وقبل وصول الحالة، وعلى #/welcome نفسه ما فيه توجيه", () => {
@@ -128,7 +128,7 @@ describe("نموذج الملف الشخصي", () => {
   });
   it("الترحيب: الشعار والعنوان والجملة والمزايا الأربع والاعتمادات", () => {
     const { html } = render(ev());
-    for (const t of ["مرحباً بك في Kecode", "أدر مشاريعك البرمجية بالوكلاء، بأمان، وبالعربي", "التحكم والأمان", "وكلاء بالتوازي", "المهام والتخطيط", "واجهة عربية كاملة", "من تطوير Oluza", "صالح المالكي", "@swi323"]) expect(html).toContain(t);
+    for (const t of ["مرحباً بك في SeeWork", "أدر مشاريعك البرمجية بالوكلاء، بأمان، وبالعربي", "التحكم والأمان", "وكلاء بالتوازي", "المهام والتخطيط", "واجهة عربية كاملة", "من تطوير Oluza", "صالح المالكي", "@swi323"]) expect(html).toContain(t);
   });
 });
 
@@ -263,7 +263,7 @@ describe("إعادة الإعداد من الإعدادات", () => {
   it("بعد الإكمال تبدأ من الخطوة الأولى وكل الخطوات مفتوحة", () => {
     expect(initialStep(ev({}, { step: 3, completedAt: 9 }))).toEqual({ step: 1, furthest: 3 });
     const { html } = render(ev({ profile: { name: "صالح", email: "s@example.com" } }, { step: 3, completedAt: 9 }));
-    expect(html).toContain("مرحباً بك في Kecode");
+    expect(html).toContain("مرحباً بك في SeeWork");
   });
 });
 

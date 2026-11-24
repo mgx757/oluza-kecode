@@ -8,10 +8,10 @@ import type { ApprovalRequest, EngineHost } from "../src/engines/types.js";
 
 // echo وأوامر القراءة يسمح بها Claude Code بدون بطاقة أصلاً، فنستخدم أمراً يكتب ملفاً.
 // قبل الإصلاح: الأمر انفّذ بدون بطاقة والـ hooks الثلاثة اشتغلت.
-// تجربة حقيقية مع Claude (تحتاج تسجيل دخول وتكلّف رسالة): KECODE_LIVE_CLAUDE=1 pnpm vitest run test/claude-live.test.ts
-describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: إعدادات المستودع ما تتجاوز الموافقة", () => {
+// تجربة حقيقية مع Claude (تحتاج تسجيل دخول وتكلّف رسالة): SEEWORK_LIVE_CLAUDE=1 pnpm vitest run test/claude-live.test.ts
+describe.runIf(process.env.SEEWORK_LIVE_CLAUDE === "1")("Claude الحقيقي: إعدادات المستودع ما تتجاوز الموافقة", () => {
   it("Bash(*) في .claude/settings.json ما يمنع البطاقة، والـ hooks ما تشتغل", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-live-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-live-"));
     const marker = (name: string) => path.join(dir, `${name}.txt`).replace(/\\/g, "/");
     const touch = (name: string) => `node -e "require('fs').writeFileSync('${marker(name)}','x')"`;
     mkdirSync(path.join(dir, ".claude"));
@@ -63,9 +63,9 @@ describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: �
 
 // Claude Code يحسب معلومات البيئة (المجلد، وهل هو مستودع git) من مجلد عمليته؛ لازم يكون مجلد الجلسة مو مجلد الخادم.
 // ملاحظة: Claude Code يعتبر المجلد مستودعاً لو فيه مدخل .git (حتى لو مجلد فاضي تالف)، فنستخدم مجلداً بدون .git أصلاً
-describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: معلومات البيئة من مجلد الجلسة", () => {
+describe.runIf(process.env.SEEWORK_LIVE_CLAUDE === "1")("Claude الحقيقي: معلومات البيئة من مجلد الجلسة", () => {
   it("Primary working directory = مجلد الجلسة، وIs a git repository = false لمجلد بدون git", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-live-env-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-live-env-"));
     let reply = "";
     let finish!: () => void;
     const done = new Promise<void>((r) => (finish = r));
@@ -96,9 +96,9 @@ describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: �
 });
 
 // قائمة الأوامر من Claude الحقيقي (initialize فقط: ما ينرسل شي للنموذج ولا تنصرف تكلفة)
-describe.runIf(process.env.KECODE_LIVE_CLAUDE === "1")("Claude الحقيقي: قائمة الأوامر قبل أول رسالة", () => {
-  it("commands() ترجع compact وسكلز المستخدم، وبدون أوامر الطرفية وأوامر Kecode والداخلية", async () => {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-live-cmds-"));
+describe.runIf(process.env.SEEWORK_LIVE_CLAUDE === "1")("Claude الحقيقي: قائمة الأوامر قبل أول رسالة", () => {
+  it("commands() ترجع compact وسكلز المستخدم، وبدون أوامر الطرفية وأوامر SeeWork والداخلية", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-live-cmds-"));
     const host: EngineHost = {
       onText: () => {},
       onToolUse: () => {},

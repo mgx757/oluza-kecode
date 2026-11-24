@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { terminalOnlyMessage } from "@kecode/shared";
+import { terminalOnlyMessage } from "@seework/shared";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
@@ -44,7 +44,7 @@ const { Session } = await import("../src/session.js");
 const raw = (name: string, extra: Partial<RawCommand> = {}): RawCommand => ({ name, description: `وصف ${name}`, argumentHint: "", ...extra });
 
 describe("toEngineCommands", () => {
-  it("يخفي الداخلية (__…) وأوامر الطرفية (config وdoctor…) وأوامر Kecode (clear وmodel وusage وsettings وhelp)", () => {
+  it("يخفي الداخلية (__…) وأوامر الطرفية (config وdoctor…) وأوامر SeeWork (clear وmodel وusage وsettings وhelp)", () => {
     const list = toEngineCommands([
       raw("compact", { argumentHint: "<optional custom summarization instructions>" }),
       raw("oluza-remap"),
@@ -66,7 +66,7 @@ describe("toEngineCommands", () => {
     expect(remap).not.toHaveProperty("argumentHint");
   });
 
-  it("المرادفات اللي تتعارض مع أوامر Kecode تنشال، وغيرها تبقى", () => {
+  it("المرادفات اللي تتعارض مع أوامر SeeWork تنشال، وغيرها تبقى", () => {
     const [review] = toEngineCommands([raw("code-review", { aliases: ["review", "new"] })]);
     expect(review.aliases).toEqual(["review"]);
   });
@@ -137,7 +137,7 @@ const host = (extra: Partial<EngineHost> = {}): EngineHost => ({
 
 function adapter(h: EngineHost) {
   const a = new ClaudeAdapter();
-  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, h);
+  a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, h);
   return a;
 }
 

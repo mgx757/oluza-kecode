@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { activityFile, appendActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -13,8 +13,8 @@ const servers: ServerHandle[] = [];
 const DAY = 86_400_000;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-actws-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-actws-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
 });
 afterEach(async () => {
   for (const s of servers.splice(0)) await s.stop();

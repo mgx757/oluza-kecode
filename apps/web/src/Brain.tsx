@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
-import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope, type ClientCommand, type SessionInfo } from "@seework/shared";
 import { IconChevron } from "./icons";
 import { SOURCE_LABEL, addDoc, addFilled, docBytes, kb, budgetKb, tokensLabel, brainDirty, brainProblem, brainUsage, deleteDoc, duplicateDoc, editDoc, moveDocTo, pickSelected, renameDoc } from "./brainModel";
 import { BrainDocs, type MoveTarget } from "./BrainDocs";
@@ -8,7 +8,7 @@ import { Markdown } from "./markdown";
 import { lsGet, lsSet } from "./sessionUi";
 
 const BrainMd = lazy(() => import("./BrainMd"));
-const MODE_KEY = "kecode.brain.mode";
+const MODE_KEY = "seework.brain.mode";
 type EditMode = "write" | "preview" | "split";
 const EDIT_MODES: { id: EditMode; icon: string; label: string }[] = [
   { id: "write", icon: "✎", label: "كتابة" },

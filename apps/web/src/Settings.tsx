@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand } from "@kecode/shared";
-import { CREDITS, KECODE_VERSION } from "./brand";
-import { KecodeIcon } from "./icons";
+import { type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand } from "@seework/shared";
+import { CREDITS, SEEWORK_VERSION } from "./brand";
+import { SeeWorkIcon } from "./icons";
 import { checkForUpdate, type UpdateResult } from "./updates";
 
 
@@ -103,7 +103,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           </div>
         </>
       ) : (
-        <p className="muted small-text">يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
+        <p className="muted small-text">يستخدم SeeWork تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -120,24 +120,24 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** «حول Kecode»: الإصدار، وفحص التحديث (من GitHub مباشرة) */
+/** «حول SeeWork»: الإصدار، وفحص التحديث (من GitHub مباشرة) */
 export function AboutCard() {
   const [update, setUpdate] = useState<UpdateResult | "checking" | null>(null);
   const check = () => {
     if (update === "checking") return;
     setUpdate("checking");
-    void checkForUpdate(KECODE_VERSION || "0.0.0").then(setUpdate);
+    void checkForUpdate(SEEWORK_VERSION || "0.0.0").then(setUpdate);
   };
   return (
     <section aria-labelledby="set-about" className="card settings-card about-box">
       <div className="row">
-        <KecodeIcon size={48} />
+        <SeeWorkIcon size={48} />
         <div className="about-title">
           <h2 id="set-about" className="brand-name">
-            Kecode
+            SeeWork
           </h2>
           <span className="mono muted" dir="ltr">
-            {KECODE_VERSION ? `v${KECODE_VERSION}` : ""}
+            {SEEWORK_VERSION ? `v${SEEWORK_VERSION}` : ""}
           </span>
         </div>
         <button type="button" className="btn small push" disabled={update === "checking"} onClick={check}>

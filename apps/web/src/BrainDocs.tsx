@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { BrainDoc, BrainImport } from "@kecode/shared";
+import type { BrainDoc, BrainImport } from "@seework/shared";
 import { IconCopy, IconFile, IconPencil, IconPlus, IconTrash } from "./icons";
 import { BRAIN_TEMPLATES, docBytes, kb } from "./brainModel";
 import { agoLabel } from "./projectsModel";

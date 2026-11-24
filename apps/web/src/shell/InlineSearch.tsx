@@ -5,7 +5,7 @@ import { FOCUS_EVENT } from "./CommandBar";
 import { VxIcon } from "./shellIcons";
 
 /** حدث Ctrl+K من AppShell */
-export const SEARCH_EVENT = "kecode:quick-search";
+export const SEARCH_EVENT = "seework:quick-search";
 
 const KIND_LABEL: Record<SearchItem["kind"], string> = { page: "قسم", project: "مشروع", session: "جلسة" };
 

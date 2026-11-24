@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from "node:
 import { appendActivity } from "./activity.js";
 import { createHash, randomUUID } from "node:crypto";
 import path from "node:path";
-import { BRAIN_IMPORT_MAX_BYTES, BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope } from "@kecode/shared";
+import { BRAIN_IMPORT_MAX_BYTES, BRAIN_INJECT_MAX_BYTES, BRAIN_MAX_BYTES, BRAIN_MAX_DOCS, BRAIN_MAX_TITLE, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type BrainScope } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { setting } from "./settings.js";
 import { userDataDir } from "./datadir.js";
@@ -250,7 +250,7 @@ function selectInjected(projectDir: string) {
   return { all, included, dropped };
 }
 
-const wrap = (body: string) => `# Kecode project brain\n\nThe user keeps these rules and notes for you. Global rules come first, then project docs. Follow them.\n\n${body}`;
+const wrap = (body: string) => `# SeeWork project brain\n\nThe user keeps these rules and notes for you. Global rules come first, then project docs. Follow them.\n\n${body}`;
 
 /** النص المضاف لتعليمات النظام: كل وثيقة موسومة بمصدرها (لحد السقف)؛ null لو ما فيه شي */
 export function buildBrainPrompt(projectDir: string): string | null {

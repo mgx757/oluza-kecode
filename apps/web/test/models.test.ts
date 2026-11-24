@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@kecode/shared";
+import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@seework/shared";
 import { Composer, ModelMenu } from "../src/Composer";
 import { parseModelCommand, resolveModel } from "../src/models";
 import { emptyState, reducer } from "../src/useServer";
@@ -67,7 +67,7 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
       onPickFolder: () => {},
       onPickEngine: () => {},
       loadCommands: async () => [],
-      onKecodeCommand: () => {},
+      onSeeWorkCommand: () => {},
       engines: null,
       checking: false,
       onRecheck: () => {},

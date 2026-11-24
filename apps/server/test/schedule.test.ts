@@ -13,10 +13,10 @@ const SLOT = T("2026-11-19T06:00:00Z");
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(path.join(os.tmpdir(), "kecode-sched-proj-"));
+  dir = mkdtempSync(path.join(os.tmpdir(), "seework-sched-proj-"));
   rmSync(activityFile(), { force: true });
   rmSync(tasksDir(), { recursive: true, force: true });
-  rmSync(path.join(process.env.KECODE_DATA_DIR!, "schedules"), { recursive: true, force: true });
+  rmSync(path.join(process.env.SEEWORK_DATA_DIR!, "schedules"), { recursive: true, force: true });
 });
 
 const add = (title: string, extra: Record<string, unknown> = {}) => saveTask(dir, { listId: "default", title, description: title, engine: "claude-code", approvalMode: "protected", ...extra });

@@ -1,4 +1,4 @@
-import { CLIENT_LOG_LIMIT_PER_MIN, createRateLimiter, type ClientCommand } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, createRateLimiter, type ClientCommand } from "@seework/shared";
 
 type LogCommand = Extract<ClientCommand, { type: "client-log" }>;
 

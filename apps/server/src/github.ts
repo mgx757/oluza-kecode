@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { GithubRepo } from "@kecode/shared";
+import type { GithubRepo } from "@seework/shared";
 import { appendActivity } from "./activity.js";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
@@ -12,7 +12,7 @@ import { freshPathValue, refreshToolPaths, toolPath } from "./toolPath.js";
 
 /**
  * الاستيراد من GitHub عبر GitHub CLI (gh). القواعد:
- *  - Kecode ما يخزّن توكن GitHub ولا يقرأه: gh يدير تسجيل الدخول، وما نرسل للواجهة أي مخرجات خام من gh
+ *  - SeeWork ما يخزّن توكن GitHub ولا يقرأه: gh يدير تسجيل الدخول، وما نرسل للواجهة أي مخرجات خام من gh
  *    (نمرّر حقولاً محددة فقط، وكل نص خطأ يمرّ على scrub اللي يشيل أي شكل توكن).
  *  - spawn مباشر بوسائط ثابتة بدون shell، واسم المستودع والمالك يتحققان بنمط صارم قبل الاستخدام.
  *  - مهلة على كل أمر gh، والنسخ (clone) له مهلة كلية وزر إلغاء يقتل شجرة العملية.
@@ -42,7 +42,7 @@ export interface GhProc {
 }
 export type GhSpawn = (args: string[], opts: { timeoutMs: number; onStderr?: (chunk: string) => void }) => GhProc;
 
-/** بيئة أبناء gh: PATH الحديث (gh يشغّل git اللي ممكن انثبّت بعد تشغيل Kecode) */
+/** بيئة أبناء gh: PATH الحديث (gh يشغّل git اللي ممكن انثبّت بعد تشغيل SeeWork) */
 export function ghEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extra };
   const fresh = freshPathValue();
@@ -164,7 +164,7 @@ export function parseGhScopes(out: string): string[] | undefined {
 
 /** يكتشف gh وتسجيل الدخول. ما يرجّع أي مخرجات خام: الحالة والمعرّف والمنظمات فقط */
 export async function ghStatus(): Promise<GhStatus> {
-  // كل فحص يعيد حلّ مسار gh بـ PATH حديث (انثبّت وKecode شغّال)؛ مع مشغّل الاختبارات الوهمي ما نلمس الجهاز
+  // كل فحص يعيد حلّ مسار gh بـ PATH حديث (انثبّت وSeeWork شغّال)؛ مع مشغّل الاختبارات الوهمي ما نلمس الجهاز
   if (spawnGh === realSpawn) await refreshToolPaths(["gh"]);
   const at = spawnGh === realSpawn ? toolPath("gh") : null;
   const where = at ? { path: at } : {};

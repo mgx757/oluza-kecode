@@ -1,4 +1,4 @@
-import { ENGINES, type FsRoot, type ProjectEntry, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type FsRoot, type ProjectEntry, type SessionInfo } from "@seework/shared";
 import { activeWorktree, unusableReason } from "./sessionUi";
 import { projectDir, projectKey } from "./sidebarModel";
 

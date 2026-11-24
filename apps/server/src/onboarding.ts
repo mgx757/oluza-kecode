@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { isOnboardingStep, normalizeProfile, validateProfile, type OnboardingEvent, type OnboardingState, type UserProfile } from "@kecode/shared";
+import { isOnboardingStep, normalizeProfile, validateProfile, type OnboardingEvent, type OnboardingState, type UserProfile } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -56,7 +56,7 @@ export function dataDirWritable(): boolean {
   }
 }
 
-export const onboardingForced = () => process.env.KECODE_ONBOARDING === "1";
+export const onboardingForced = () => process.env.SEEWORK_ONBOARDING === "1";
 
 export function onboardingEvent(error?: string): OnboardingEvent {
   return {

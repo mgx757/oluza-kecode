@@ -1,4 +1,4 @@
-import { ENGINES, type SessionInfo, type SessionStatus } from "@kecode/shared";
+import { ENGINES, type SessionInfo, type SessionStatus } from "@seework/shared";
 
 export const num = (n: number) => n.toLocaleString("en-US");
 
@@ -8,7 +8,7 @@ export const activeWorktree = (s: SessionInfo) => s.workspace?.mode === "worktre
 /** سبب إن الجلسة ما تقبل رسائل (نسختها انتهت أو انحذفت) */
 export function unusableReason(s: SessionInfo): string | null {
   const ws = s.workspace;
-  if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
+  if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا SeeWork، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
   if (ws?.mode === "worktree" && ws.state === "merged") return "انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.";
   // أي حالة ثانية (مثل discarded من «حذف النسخة» القديم في جلسات محفوظة قبل توحيد الحذف)
   if (ws?.mode === "worktree" && ws.state && ws.state !== "active") return "انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";

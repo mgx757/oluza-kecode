@@ -178,19 +178,19 @@ export const IconWarn = icon(
 
 const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
 
-/** شعار Kecode (هندسة brand/kecode-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
- *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم Kecode ظاهر جنبه. */
-export function KecodeMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
+/** شعار SeeWork (هندسة brand/seework-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
+ *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم SeeWork ظاهر جنبه. */
+export function SeeWorkMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg viewBox="0 0 120 120" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
       <polygon points={ARROW_POINTS} style={{ fill: "var(--mark-arrow)" }} />
-      <circle className="kecode-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
+      <circle className="seework-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
     </svg>
   );
 }
 
-/** أيقونة التطبيق (هندسة brand/kecode-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
-export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: number; label?: string; className?: string }) {
+/** أيقونة التطبيق (هندسة brand/seework-icon.svg): مربع داكن وألوان ثابتة في الوضعين، فلا تعتمد على متغيّرات الوضع */
+export function SeeWorkIcon({ size = 56, label = "SeeWork", className }: { size?: number; label?: string; className?: string }) {
   return (
     <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={label}>
       <rect width="120" height="120" rx="26" fill="#0B0B0F" />
@@ -202,7 +202,7 @@ export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: 
   );
 }
 
-/** أيقونات أقسام Kecode (مسارات من نظام تصميم KeyCode MVP، 24×24 بخط 1.5) */
+/** أيقونات أقسام SeeWork (مسارات من نظام تصميم KeyCode MVP، 24×24 بخط 1.5) */
 const NAV_ICON_PATHS = {
   overview: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z",
   projects: "M3 6h6l2 2h10v11H3z",

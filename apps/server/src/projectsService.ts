@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { isOpenTask, type ProjectEntry, type ProjectGitInfo } from "@kecode/shared";
+import { isOpenTask, type ProjectEntry, type ProjectGitInfo } from "@seework/shared";
 import { projectKey } from "./brain.js";
 import { detectSource, readGitInfos, webUrl } from "./projectGit.js";
 import { addProject, autoRegister, listRegistry, removeProject } from "./projectRegistry.js";
@@ -31,7 +31,7 @@ export class ProjectsService {
   /** توقيع آخر قائمة بُثّت (لتجنّب البث المتكرر لنفس الحالة في الفحص الدوري) */
   private sig = "";
 
-  /** فحص دوري محلي (بدون fetch): يلتقط تغيّر السجل وحالة git من خارج Kecode ويبثها لو تغيّرت. يرجّع دالة إيقاف */
+  /** فحص دوري محلي (بدون fetch): يلتقط تغيّر السجل وحالة git من خارج SeeWork ويبثها لو تغيّرت. يرجّع دالة إيقاف */
   start(intervalMs = 30_000): () => void {
     const t = setInterval(() => void this.poll().catch(() => undefined), intervalMs);
     t.unref?.();

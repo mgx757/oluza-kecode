@@ -1,4 +1,4 @@
-import { matchActivity, type ActivityCounts, type ActivityFilter, type ActivityRecord } from "@kecode/shared";
+import { matchActivity, type ActivityCounts, type ActivityFilter, type ActivityRecord } from "@seework/shared";
 
 export interface ActivityRow {
   id: string;
@@ -99,7 +99,7 @@ export function msToDate(ms: number | undefined): string {
 export const hasFilter = (f: ActivityFilter) => Object.values(f).some((v) => v !== undefined && v !== "");
 
 export function exportFileName(format: "json" | "csv", now = Date.now()): string {
-  return `kecode-activity-${new Date(now).toISOString().slice(0, 10)}.${format}`;
+  return `seework-activity-${new Date(now).toISOString().slice(0, 10)}.${format}`;
 }
 
 export const archiveLabel = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("ar", { year: "numeric", month: "long", timeZone: "UTC" });
@@ -158,7 +158,7 @@ export function activitySentence(rec: ActivityRecord, fallback: (r: ActivityReco
     case "review-pr":
       return rec.result === "opened" ? `فتحتَ PR إلى ${s_(rec.base)}` : `تعذّر فتح PR إلى ${s_(rec.base)}`;
     case "merge-aborted":
-      return rec.by === "user" ? `ألغيتَ دمج ${s_(rec.target)}` : `انتهى دمج ${s_(rec.target)} من خارج Kecode`;
+      return rec.by === "user" ? `ألغيتَ دمج ${s_(rec.target)}` : `انتهى دمج ${s_(rec.target)} من خارج SeeWork`;
     case "manual-edit":
       return `حفظتَ ${baseName(rec.file)} يدوياً`;
     case "terminal-opened":

@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@seework/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { appendInvocation } from "./skillsModel";
-import { buildMenu, filterMenu, withSkills, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { buildMenu, filterMenu, withSkills, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type SeeWorkCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
@@ -94,8 +94,8 @@ export function Composer(props: {
   commands?: EngineCommand[];
   /** يجيب القائمة من المحرّك (يشغّله لو ما اشتغل)؛ يُرفض لو تعذّر */
   loadCommands: () => Promise<EngineCommand[]>;
-  /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
-  onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
+  /** أمر ينفّذه SeeWork بنفسه (غير /model اللي يتنفّذ هنا) */
+  onSeeWorkCommand: (name: Exclude<SeeWorkCommandName, "model">) => void;
   /** نص يُدرج في الخانة (من صفحة المهارات): ما يُرسل، ويُستهلك مرة وحدة */
   insert?: { text: string } | null;
   onInserted?: () => void;
@@ -161,9 +161,9 @@ export function Composer(props: {
   useEffect(() => setCmdActive(0), [slashQuery, cmdBtn]);
   useDismiss(cmdRef, cmdBtn, () => setCmdBtn(false));
 
-  /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
-  const runKecode = (name: KecodeCommandName) => {
-    if (name !== "model") return props.onKecodeCommand(name as Exclude<KecodeCommandName, "model">);
+  /** أمر SeeWork: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
+  const runSeeWork = (name: SeeWorkCommandName) => {
+    if (name !== "model") return props.onSeeWorkCommand(name as Exclude<SeeWorkCommandName, "model">);
     if (!modelSupported) return setNotice("قريباً: اختيار النموذج لـ " + engineLabel);
     setMenuOpen(true);
   };
@@ -177,10 +177,10 @@ export function Composer(props: {
       inputRef.current?.focus();
       return;
     }
-    if (c.group === "kecode") {
+    if (c.group === "seework") {
       setText("");
       setNotice(null);
-      return runKecode(c.name as KecodeCommandName);
+      return runSeeWork(c.name as SeeWorkCommandName);
     }
     // فيه argument-hint: نكتبه في المربع ونخلي المستخدم يكمّل، وغير كذا نرسله مباشرة
     if (takesArgs(c)) {
@@ -234,7 +234,7 @@ export function Composer(props: {
     }
     setSending(true);
     try {
-      // /أمر: Kecode ينفّذه، أو يروح للمحرّك لو هو في قائمته، وغير كذا (أوامر الطرفية مثل /config) ما ينرسل
+      // /أمر: SeeWork ينفّذه، أو يروح للمحرّك لو هو في قائمته، وغير كذا (أوامر الطرفية مثل /config) ما ينرسل
       let route = routeSlash(raw, props.commands);
       if (route.kind === "need-list") {
         try {
@@ -243,10 +243,10 @@ export function Composer(props: {
           return setNotice(`ما قدرنا نتأكد من الأمر (تعذّر جلب قائمة ${engineLabel}): ${(err as Error).message}`);
         }
       }
-      if (route.kind === "kecode") {
+      if (route.kind === "seework") {
         setText("");
         setNotice(null);
-        return runKecode(route.name);
+        return runSeeWork(route.name);
       }
       if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
       let attachments: Attachment[];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { agentRows, lastOutputLine, liveTail } from "../src/agentsModel";
 import type { FeedItem } from "../src/useServer";
 

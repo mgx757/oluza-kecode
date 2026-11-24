@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { activityActor, activitySummary, activityTone, type ActivityRecord } from "@kecode/shared";
+import { activityActor, activitySummary, activityTone, type ActivityRecord } from "@seework/shared";
 import { activitySentence, groupByDay, hhmm, type ActivityRow } from "./activityModel";
 import { EngineLogo } from "./engineLogos";
 
@@ -9,7 +9,7 @@ const OVERSCAN = 12;
 
 type Item = { kind: "day"; key: string; label: string } | { kind: "row"; row: ActivityRow; index: number };
 
-/** شارة الفاعل: 👤 أنت، ⚙ Kecode، أو أيقونة محرّك الوكيل */
+/** شارة الفاعل: 👤 أنت، ⚙ SeeWork، أو أيقونة محرّك الوكيل */
 export function ActorBadge({ rec }: { rec: ActivityRecord }) {
   const a = activityActor(rec);
   if (a === "agent")
@@ -22,7 +22,7 @@ export function ActorBadge({ rec }: { rec: ActivityRecord }) {
   return (
     <span className={`act-actor ${a}`}>
       <span aria-hidden="true">{a === "user" ? "👤" : "⚙"}</span>
-      {a === "user" ? "أنت" : "Kecode"}
+      {a === "user" ? "أنت" : "SeeWork"}
     </span>
   );
 }

@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
 

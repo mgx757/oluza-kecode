@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type BrainDoc, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type BrainDoc, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -17,11 +17,11 @@ const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, 
 const doc = (title: string, content: string): BrainDoc => ({ id: title, title, content, updatedAt: 0 });
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-brainws-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-brainws-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-brainws-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-brainws-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hi\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");

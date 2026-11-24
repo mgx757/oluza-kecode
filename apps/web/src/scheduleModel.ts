@@ -1,4 +1,4 @@
-import { SCHEDULE_DAILY, SCHEDULE_DEFAULT_TZ, SCHEDULE_RESULT_LABEL, checkRepeat, isValidTime, isValidTimeZone, nextRunsOf, type ProjectSchedule, type ScheduleRepeat, type ScheduleLastRun, type ScheduleResult } from "@kecode/shared";
+import { SCHEDULE_DAILY, SCHEDULE_DEFAULT_TZ, SCHEDULE_RESULT_LABEL, checkRepeat, isValidTime, isValidTimeZone, nextRunsOf, type ProjectSchedule, type ScheduleRepeat, type ScheduleLastRun, type ScheduleResult } from "@seework/shared";
 import { getSetting } from "./appSettings";
 import type { Tone } from "./tasksModel";
 

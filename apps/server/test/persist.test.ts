@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type HistoryEvent, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { INTERRUPTED_NOTICE, RESUME_FAILED_NOTICE, Session } from "../src/session.js";
@@ -11,17 +11,17 @@ import { MAX_STORED_EDIT_BYTES, SessionStore, compactForStorage, lineDelta, sess
 import { FakeAdapter } from "./fake-adapter.js";
 import { removeDirs } from "./tmp-helper.js";
 
-// كل اختبار: مجلد بيانات مؤقت (KECODE_DATA_DIR)، ومجلد مشروع مؤقت، وسجل في مجلد مؤقت
+// كل اختبار: مجلد بيانات مؤقت (SEEWORK_DATA_DIR)، ومجلد مشروع مؤقت، وسجل في مجلد مؤقت
 let dataDir: string;
 let projectDir: string;
 let logDir: string;
 const servers: ServerHandle[] = [];
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-data-"));
-  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-proj-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-persist-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-persist-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "seework-persist-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-persist-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
 });
 afterEach(async () => {
@@ -136,7 +136,7 @@ describe("حفظ الجلسات واستعادتها", () => {
       const text = readFileSync(path.join(dir, f), "utf8");
       expect(text).not.toContain(a.h.token);
       expect(text).not.toContain(b.h.token);
-      expect(text).not.toMatch(/kecode\.token/i);
+      expect(text).not.toMatch(/seework\.token/i);
     }
 
     // الحفظ والتحميل ظاهرين في السجل، والرقم ما يظهر في info
@@ -382,7 +382,7 @@ describe("المرفقات", () => {
   it("مرفق قديم ما عاد موجوداً (مثل %TEMP% بعد التنظيف): السجل يعلّمه missing وما ينقل شي", () => {
     const store = new SessionStore(path.join(dataDir, "sessions"));
     const id = "11111111-2222-4333-8444-666666666666";
-    const gone = path.join(os.tmpdir(), "kecode-uploads", id, "x-old.png");
+    const gone = path.join(os.tmpdir(), "seework-uploads", id, "x-old.png");
     store.writer(id).append({ type: "user-text", sessionId: id, text: "صورة", files: [{ name: "old.png", path: gone }] });
     const s = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), {
       store,

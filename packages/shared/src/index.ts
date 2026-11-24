@@ -133,10 +133,10 @@ export interface EngineCommand {
   aliases?: string[];
 }
 
-/** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
+/** أوامر ينفّذها SeeWork بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
+export type SeeWorkCommandName = "clear" | "model" | "usage" | "settings" | "help";
 
-export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; aliases?: string[] }[] = [
+export const SEEWORK_COMMANDS: readonly { name: SeeWorkCommandName; description: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", aliases: ["cost", "stats"] },
@@ -202,7 +202,7 @@ export function modelLabel(model: string | undefined, list: ModelChoice[] = FALL
 export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api-key" | "unsupported" | "unknown" | "error";
 
 /**
- * طريقة اتصال Kecode بـ Claude:
+ * طريقة اتصال SeeWork بـ Claude:
  * claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
  */
 export type ClaudeAuthMode = "apiKey" | "claudeLogin";
@@ -272,8 +272,8 @@ export const MAX_ATTACHMENTS = 4;
 export const MAX_MESSAGE_BYTES = Math.ceil((MAX_ATTACHMENTS * MAX_ATTACHMENT_BYTES * 4) / 3) + 1024 * 1024;
 
 /** بروتوكول فرعي ثابت يختاره الخادم؛ والرمز نفسه يُرسل كبروتوكول ثاني بهذه البادئة */
-export const WS_PROTOCOL = "kecode.v1";
-export const WS_TOKEN_PREFIX = "kecode.token.";
+export const WS_PROTOCOL = "seework.v1";
+export const WS_TOKEN_PREFIX = "seework.token.";
 
 export interface DirEntry {
   name: string;
@@ -297,7 +297,7 @@ export interface WorkspaceInfo {
   git: boolean;
   /** worktree فقط: مسار النسخة داخل مجلد البيانات */
   worktreePath?: string;
-  /** worktree فقط: فرع الجلسة kecode/<معرّف قصير> */
+  /** worktree فقط: فرع الجلسة seework/<معرّف قصير> */
   branch?: string;
   /** worktree فقط: الـ commit اللي بدأت منه الجلسة */
   baseCommit?: string;
@@ -448,7 +448,7 @@ export interface ProjectEntry {
   exists: boolean;
   /** المستودع المطابق على GitHub (لو gh مسجّل دخول وorigin يطابق) */
   github?: ProjectGithubMeta;
-  /** نسخة مُدارة (Kecode نسخها في مجلد بياناته لمشروع عن بعد) */
+  /** نسخة مُدارة (SeeWork نسخها في مجلد بياناته لمشروع عن بعد) */
   managed?: ManagedInfo;
 }
 
@@ -1583,8 +1583,8 @@ export interface Task {
   updatedAt: number;
 }
 
-/** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
-export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
+/** فرع جلسة SeeWork: seework/ ثم معرّف قصير (حروف hex صغيرة فقط) */
+export const SESSION_BRANCH = /^seework\/[0-9a-f]{8}$/;
 
 export const emptyUsage = (): UsageTotals => ({
   inputTokens: 0,
@@ -1627,7 +1627,7 @@ export interface CheckCommand {
   required: boolean;
 }
 
-/** نتيجة تشغيل فحص من Kecode (بضغطة المستخدم) في نسخة الجلسة */
+/** نتيجة تشغيل فحص من SeeWork (بضغطة المستخدم) في نسخة الجلسة */
 export interface CheckRun {
   checkId: string;
   command: string;
@@ -1791,7 +1791,7 @@ export type ReviewHistoryItem =
 
 // ---------------------------------------------------------------- الدمج من المراجعة
 
-/** فرع محلي يصلح هدفاً للدمج (فروع الجلسات kecode/ مستبعدة) */
+/** فرع محلي يصلح هدفاً للدمج (فروع الجلسات seework/ مستبعدة) */
 export interface MergeTarget {
   name: string;
   head: string;
@@ -1924,13 +1924,13 @@ export const PR_MAX_BODY = 20_000;
 
 /** عنوان ونص الـ PR من المهمة وملاحظة المراجعة */
 export function prText(input: { title?: string; description?: string; note?: string; branch: string }): { title: string; body: string } {
-  const title = (input.title?.replace(/[\r\n\0]+/g, " ").trim() || `Kecode: ${input.branch}`).slice(0, PR_MAX_TITLE);
+  const title = (input.title?.replace(/[\r\n\0]+/g, " ").trim() || `SeeWork: ${input.branch}`).slice(0, PR_MAX_TITLE);
   const parts: string[] = [];
   const d = input.description?.trim();
   if (d) parts.push(d);
   const n = input.note?.trim();
   if (n) parts.push(`## ملاحظة المراجعة\n\n${n}`);
-  parts.push(`أُنشئ من Kecode (الفرع \`${input.branch}\`).`);
+  parts.push(`أُنشئ من SeeWork (الفرع \`${input.branch}\`).`);
   return { title, body: parts.join("\n\n").replace(/\0/g, "").slice(0, PR_MAX_BODY) };
 }
 

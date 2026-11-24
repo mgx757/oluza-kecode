@@ -1,4 +1,4 @@
-import { canPushPermission, parseGithubRepoInput, type GithubLinkInfo, type RepoPermission } from "@kecode/shared";
+import { canPushPermission, parseGithubRepoInput, type GithubLinkInfo, type RepoPermission } from "@seework/shared";
 import { GithubError, NODE_ID, ghStatus } from "./github.js";
 import { ghApi, parseJson } from "./githubApi.js";
 

@@ -57,7 +57,7 @@ export const SETTINGS: SettingDef[] = [
     type: "enum",
     default: "overview",
     label: "صفحة البداية",
-    description: "الصفحة اللي تنفتح لما تفتح Kecode بدون رابط محدد.",
+    description: "الصفحة اللي تنفتح لما تفتح SeeWork بدون رابط محدد.",
     options: [
       { value: "overview", label: "نظرة عامة" },
       { value: "chats", label: "المحادثات" },
@@ -136,7 +136,7 @@ export const SETTINGS: SettingDef[] = [
       { value: "codex", label: "Codex" },
     ],
   },
-  { key: "tasks.concurrency", section: "agents", type: "int", default: 3, min: 1, max: 8, label: "أقصى مهام متزامنة", description: "على مستوى Kecode كله؛ الزائد ينتظر في الطابور.", keywords: ["concurrency", "queue", "طابور"], bridge: true },
+  { key: "tasks.concurrency", section: "agents", type: "int", default: 3, min: 1, max: 8, label: "أقصى مهام متزامنة", description: "على مستوى SeeWork كله؛ الزائد ينتظر في الطابور.", keywords: ["concurrency", "queue", "طابور"], bridge: true },
   { key: "commandBar.model", section: "agents", type: "string", default: COMMAND_BAR_DEFAULT_MODEL, max: 100, ltr: true, label: "نموذج شريط الأوامر", description: "النموذج اللي يفهم طلباتك في شريط الأوامر (Claude).", bridge: true },
 
   // ---------------------------------------------------------------- الأمان
@@ -256,7 +256,7 @@ export function checkSetting(key: string, value: unknown, extraOptions?: string[
 
 /** ملف تصدير الإعدادات */
 export interface SettingsExport {
-  kind: "kecode-settings";
+  kind: "seework-settings";
   v: 1;
   exportedAt: string;
   values: Record<string, SettingValue>;

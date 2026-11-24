@@ -102,7 +102,7 @@ export interface Overview {
   onboarding: OverviewOnboarding;
   totalTasks: number;
   // DEMO: remove before release
-  /** بيانات تجريبية (KECODE_DEMO=1): لا شي منها حقيقي ولا ينفَّذ */
+  /** بيانات تجريبية (SEEWORK_DEMO=1): لا شي منها حقيقي ولا ينفَّذ */
   demo?: true;
 }
 

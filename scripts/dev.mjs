@@ -16,7 +16,7 @@ const apps = [
 ];
 
 // DEMO: remove before release
-if (process.argv.includes("--demo")) process.env.KECODE_DEMO = "1";
+if (process.argv.includes("--demo")) process.env.SEEWORK_DEMO = "1";
 
 const children = [];
 let stopping = false;

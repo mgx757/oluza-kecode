@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { REVIEW_REJECT_REASON, WS_PROTOCOL, WS_TOKEN_PREFIX, sharedFiles, summarizeChecks, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { REVIEW_REJECT_REASON, WS_PROTOCOL, WS_TOKEN_PREFIX, sharedFiles, summarizeChecks, type ClientCommand, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -18,11 +18,11 @@ const servers: ServerHandle[] = [];
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-review-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-review-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-review-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-review-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hi\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -113,7 +113,7 @@ describe("المراجعة: بصمة الـ diff", () => {
     writeFileSync(path.join(s.cwd, "a.txt"), "hello\n");
     const p = await c.ask({ type: "review-patch", sessionId: s.id }, "review-patch");
     expect(p.error).toBeUndefined();
-    expect(p.fileName).toMatch(/^kecode-[0-9a-f]{8}\.patch$/);
+    expect(p.fileName).toMatch(/^seework-[0-9a-f]{8}\.patch$/);
     expect(p.patch).toContain("diff --git a/a.txt b/a.txt");
     expect(p.patch).toContain("+hello");
   });

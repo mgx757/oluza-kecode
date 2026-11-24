@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ClientCommand, Engine, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, Engine, SessionInfo } from "@seework/shared";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, cardStatus, pendingItems, type CardStatus } from "./parallelModel";
 import { DATE_GROUP_LABEL, LIST_DEFAULT, clampListWidth, groupByDate, matches } from "./chatsModel";
 import { Typewriter } from "./Typewriter";
@@ -11,8 +11,8 @@ import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem } from "./useServer";
 import "./chats.css";
 
-const OPEN_KEY = "kecode.chats.list";
-const WIDTH_KEY = "kecode.chats.listW";
+const OPEN_KEY = "seework.chats.list";
+const WIDTH_KEY = "seework.chats.listW";
 
 interface Row {
   session: SessionInfo;

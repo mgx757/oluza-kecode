@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectSchedule } from "@kecode/shared";
+import type { ProjectSchedule } from "@seework/shared";
 import { SCHEDULE_TIME_ZONES, attentionNotice, initialScheduleForm, lastRunText, lastRunTone, nextRunText, scheduleProblem, whenText } from "../src/scheduleModel";
 
 const sched: ProjectSchedule = { listId: "default", time: "09:00", timeZone: "Asia/Riyadh", enabled: true, nextRun: Date.parse("2026-11-19T06:00:00Z") };

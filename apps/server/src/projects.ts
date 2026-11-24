@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_COPY_PATTERNS, type CopyInfo } from "@kecode/shared";
+import { MAX_COPY_PATTERNS, type CopyInfo } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { git, splitZ } from "./git.js";
 import { scope } from "./log.js";
@@ -44,7 +44,7 @@ function configFile(top: string): string {
   const file = path.join(projectsDir(), `${repoKey(top)}.json`);
   const rel = path.relative(path.resolve(top), file);
   if (rel && !rel.startsWith("..") && !path.isAbsolute(rel)) {
-    throw new ProjectConfigError("مجلد بيانات Kecode داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر KECODE_DATA_DIR لمكان برا المشروع.");
+    throw new ProjectConfigError("مجلد بيانات SeeWork داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر SEEWORK_DATA_DIR لمكان برا المشروع.");
   }
   return file;
 }

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { ACTIVITY_ACTOR_LABEL, ACTIVITY_CATEGORIES, ENGINES, HOLD_LABEL, activityActor, activityCategory, activityDetails, activitySummary, type ActivityFilter } from "@kecode/shared";
+import { ACTIVITY_ACTOR_LABEL, ACTIVITY_CATEGORIES, ENGINES, HOLD_LABEL, activityActor, activityCategory, activityDetails, activitySummary, type ActivityFilter } from "@seework/shared";
 import { activitySentence, type ActivityRow } from "./activityModel";
 import { ActorBadge } from "./ActivityTimeline";
 import { CopyButton } from "./EngineUi";

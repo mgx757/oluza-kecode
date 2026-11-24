@@ -25,7 +25,7 @@ import {
   type TaskEngine,
   type TaskList,
   type TaskStatus,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, type ClaudeLaunch } from "./claudeAuth.js";
 import { userDataDir } from "./datadir.js";
@@ -33,14 +33,14 @@ import { clip, scope } from "./log.js";
 
 /**
  * شريط الأوامر: Claude عبر Agent SDK بنموذج خفيف (Haiku افتراضياً)، **بدون أي أداة مدمجة** (لا Read ولا Write ولا Bash ولا ويب):
- * فقط أدوات Kecode داخل العملية (خادم MCP في الذاكرة). القراءة تنفّذ فوراً، والتعديل **يُقترح فقط**: الأداة تسجّل بطاقة
+ * فقط أدوات SeeWork داخل العملية (خادم MCP في الذاكرة). القراءة تنفّذ فوراً، والتعديل **يُقترح فقط**: الأداة تسجّل بطاقة
  * وترجع للنموذج «اقتراح بانتظار المستخدم»، والتنفيذ الفعلي من الواجهة بأوامر التطبيق الموجودة بعد ضغطة «تنفيذ».
  * الطلب ما يروح لأي مكان غير نداء Claude هذا (ولا Codex)، وما تنحفظ محادثته (persistSession: false).
  */
 
 const log = scope("server");
 
-export const COMMAND_SERVER = "kecode";
+export const COMMAND_SERVER = "seework";
 const mcpName = (t: string) => `mcp__${COMMAND_SERVER}__${t}`;
 
 /** أدوات Claude Code المدمجة كلها ممنوعة صراحة (فوق tools: [] وcanUseTool)، احتياطاً لو تغيّر الافتراضي */
@@ -130,7 +130,7 @@ export function buildTools(deps: CommandBarDeps, run: CommandRun): CommandTool[]
   /** يحل المشروع أو يعرض اختيارات */
   const project = (q: unknown): CommandProjectRef | string => {
     const all = projects();
-    if (!all.length) return "ERROR: no projects are registered in Kecode.";
+    if (!all.length) return "ERROR: no projects are registered in SeeWork.";
     const m = matchByName(all, typeof q === "string" ? q : "", (p) => [p.key, p.name, baseName(p.dir)]);
     if (m.one) return m.one;
     const pool = m.many.length ? m.many : all;
@@ -153,7 +153,7 @@ export function buildTools(deps: CommandBarDeps, run: CommandRun): CommandTool[]
   return [
     {
       name: "list_projects",
-      description: "List registered Kecode projects with their task lists and open-task counts.",
+      description: "List registered SeeWork projects with their task lists and open-task counts.",
       shape: {},
       mutation: false,
       handler: () =>
@@ -203,7 +203,7 @@ export function buildTools(deps: CommandBarDeps, run: CommandRun): CommandTool[]
     },
     {
       name: "open_page",
-      description: `Open a Kecode page for the user (runs immediately). page is one of: ${COMMAND_PAGES.join(", ")}. Optional filters: project (name), group (activity group id), q (activity search), session (review session id).`,
+      description: `Open a SeeWork page for the user (runs immediately). page is one of: ${COMMAND_PAGES.join(", ")}. Optional filters: project (name), group (activity group id), q (activity search), session (review session id).`,
       shape: { page: z.enum(COMMAND_PAGES), project: z.string().optional(), group: z.string().optional(), q: z.string().optional(), session: z.string().optional() },
       mutation: false,
       handler: (a) => {
@@ -370,7 +370,7 @@ export function guardTools(tools: CommandTool[], run: CommandRun, max = COMMAND_
   }));
 }
 
-export const SYSTEM_PROMPT = `You are the command bar inside Kecode, a local app that runs coding agents on the user's projects.
+export const SYSTEM_PROMPT = `You are the command bar inside SeeWork, a local app that runs coding agents on the user's projects.
 Reply in Arabic, in one or two short sentences. Use only the provided tools.
 - Read-only tools (list_projects, list_tasks, get_status, search, open_page) run immediately.
 - create_task, run_task, run_list, start_session and add_brain_doc only PROPOSE an action card; the user executes it. Never claim something was done.
@@ -383,7 +383,7 @@ export function buildPrompt(text: string, page: string, projects: CommandContext
   return `Current page: ${page}\nProjects:\n${lines.join("\n") || "(none)"}\n\nRequest:\n${text}`;
 }
 
-/** خيارات SDK: بدون أدوات مدمجة، وأدوات Kecode فقط، وبدون إعدادات المستخدم والمشروع، وبدون حفظ المحادثة */
+/** خيارات SDK: بدون أدوات مدمجة، وأدوات SeeWork فقط، وبدون إعدادات المستخدم والمشروع، وبدون حفظ المحادثة */
 export function sdkOptions(input: ModelInput, abortController: AbortController): Options {
   const server = createSdkMcpServer({
     name: COMMAND_SERVER,
@@ -406,7 +406,7 @@ export function sdkOptions(input: ModelInput, abortController: AbortController):
     maxTurns: COMMAND_BAR_MAX_TOOL_CALLS + 2,
     permissionMode: "default",
     abortController,
-    canUseTool: async (name) => (allowed.has(name) ? { behavior: "allow" } : { behavior: "deny", message: "Only Kecode command-bar tools are available." }),
+    canUseTool: async (name) => (allowed.has(name) ? { behavior: "allow" } : { behavior: "deny", message: "Only SeeWork command-bar tools are available." }),
     ...(auth.mode === "apiKey" && auth.key ? { env: claudeKeyEnv(process.env, auth.key), settings: claudeKeySettings() } : auth.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
   };
 }

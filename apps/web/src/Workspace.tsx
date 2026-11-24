@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, modelLabel, type BrainApplied, type BrainBudget, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { ENGINES, modelLabel, type BrainApplied, type BrainBudget, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@seework/shared";
 import { AppliedRules } from "./Brain";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
@@ -37,7 +37,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
       </label>
       <textarea id="copy-patterns" className="textarea mono" dir="ltr" rows={4} value={draft} placeholder={".env\n.env.local\n**/.env"} onChange={(e) => setDraft(e.target.value)} />
       <small className="muted">
-        * أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات Kecode، مو داخل مشروعك.
+        * أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات SeeWork، مو داخل مشروعك.
       </small>
       {copy.error && <p className="form-error">{copy.error}</p>}
       <div className="modal-actions">
@@ -105,7 +105,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
               <li key={f}>{f}</li>
             ))}
           </ul>
-          <small className="muted">هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات Kecode، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.</small>
+          <small className="muted">هذا يكرر أسرارك (مفاتيح وكلمات مرور) في مجلد ثاني على جهازك، داخل مجلد بيانات SeeWork، وتبقى فيه حتى تنحذف النسخة. وإذا اخترت «نعم» ننسخها دائماً في هذا المشروع إلى أن تغيّر الإعداد.</small>
         </>
       ) : (
         <small className="muted">ما لقيت ملفات .env* غير محفوظة في git لنسخها.</small>
@@ -233,7 +233,7 @@ export function StartDialog(props: {
                     نسخة مستقلة {info.git && <span className="accent small-text">· الموصى به</span>}
                   </strong>
                   <small className="muted">
-                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">kecode/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تراجع التغييرات وتدمجها من صفحة المراجعة، أو تحذف النسخة.
+                    الوكيل يشتغل في مسودة بفرع <bdi dir="ltr" className="mono">seework/…</bdi> جديد من <bdi dir="ltr" className="mono">{info.branch ?? "HEAD"}</bdi>، فما تتصادم مع جلسات ثانية ولا مع شغلك. بالنهاية تراجع التغييرات وتدمجها من صفحة المراجعة، أو تحذف النسخة.
                   </small>
                 </span>
               </label>

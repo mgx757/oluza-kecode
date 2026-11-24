@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SKILLS_DOCS_URL, SKILL_SOURCE_LABEL, skillInvoke, type SkillEntry } from "@kecode/shared";
+import { SKILLS_DOCS_URL, SKILL_SOURCE_LABEL, skillInvoke, type SkillEntry } from "@seework/shared";
 import { SkillsPage } from "../src/Skills";
 import { duplicateHint, filterSkills, EMPTY_SKILL_FILTER, insertText, SKILL_SOURCE_FILTERS, SOURCE_TEXT } from "../src/skillsModel";
 

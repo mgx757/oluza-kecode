@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ProjectEntry, ProjectSource } from "@kecode/shared";
+import type { ProjectEntry, ProjectSource } from "@seework/shared";
 import { IconBranch, IconFolder, IconFolderPlus, IconPlus, IconSearch } from "./icons";
 import { norm } from "./searchModel";
 

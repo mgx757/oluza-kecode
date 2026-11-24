@@ -1,4 +1,4 @@
-import type { Engine } from "@kecode/shared";
+import type { Engine } from "@seework/shared";
 
 /**
  * سجل الوكلاء في صفحة «الوكلاء» (الواجهة فقط). المدعوم منه مربوط بمحرّك حقيقي (engine)،

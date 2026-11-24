@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { TargetPicker } from "./TargetPicker";
-import { MERGE_WHERE_LABEL, completeGate, mergeGate, summarizeChecks, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { MERGE_WHERE_LABEL, completeGate, mergeGate, summarizeChecks, type ClientCommand, type SessionInfo } from "@seework/shared";
 import { IconCheck, IconClose, IconMerge, IconPullRequest, IconTrash } from "./icons";
 import type { Route } from "./nav";
 import { OVERALL_LABEL } from "./reviewModel";

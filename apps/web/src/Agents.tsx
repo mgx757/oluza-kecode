@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type EngineUsageDay, type ModelChoice, PROTECTED_SAFE_COMMANDS, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, APPROVAL_MODES, ENGINES, type ClientCommand, type Engine, type EngineStatus, type EngineUsageDay, type ModelChoice, PROTECTED_SAFE_COMMANDS, type SessionInfo } from "@seework/shared";
 import { hashFor } from "./nav";
 import { folderName, projectDir } from "./sidebarModel";
 import { agentDefaults, setAgentDefaults, type AgentDefaults } from "./agentDefaults";
@@ -15,7 +15,7 @@ import { ToolBtn } from "./TasksList";
 import type { EngineUsageState, EnginesInfo } from "./useServer";
 import "./agents.css";
 
-const SEL_KEY = "kecode.agents.sel";
+const SEL_KEY = "seework.agents.sel";
 /** ترتيب الشريط (مسطّح، لـ ↑↓): المجموعات بالترتيب والمدعوم أولاً */
 const GROUPS = agentGroups();
 const ORDER = GROUPS.flatMap((g) => g.items);
@@ -523,7 +523,7 @@ function ProtectedPolicy() {
   return (
     <section className="agp-card" aria-labelledby="agp-policy-h">
       <h2 id="agp-policy-h">وش يوافق عليه «محمي» تلقائياً؟</h2>
-      <p className="muted small-text">في الوضع «محمي» Kecode يوافق بنفسه على الآمن داخل نسخة الجلسة بس؛ الباقي ينتظرك دائماً. للقراءة فقط.</p>
+      <p className="muted small-text">في الوضع «محمي» SeeWork يوافق بنفسه على الآمن داخل نسخة الجلسة بس؛ الباقي ينتظرك دائماً. للقراءة فقط.</p>
       <div className="agp-policy">
         <ul role="list" aria-label="يوافق تلقائياً">
           {yes.map((t, i) => (
@@ -621,7 +621,7 @@ export function AgentsPage(props: AgentsPageProps) {
               </dl>
               {agent.note && <p className="agp-note">{agent.note}</p>}
               <span className="agp-soon big">قريباً</span>
-              <p className="muted small-text">ما يشتغل في Kecode بعد. لين ذاك الوقت، استخدم Claude أو Codex.</p>
+              <p className="muted small-text">ما يشتغل في SeeWork بعد. لين ذاك الوقت، استخدم Claude أو Codex.</p>
             </div>
           ) : (
             <>

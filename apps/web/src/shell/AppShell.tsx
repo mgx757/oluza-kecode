@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { COMMAND_BAR_DEFAULT_MODEL } from "@kecode/shared";
+import { COMMAND_BAR_DEFAULT_MODEL } from "@seework/shared";
 import type { Theme } from "../theme";
 import type { Route } from "../nav";
 import type { NotificationsProps } from "../Notifications";
@@ -168,7 +168,7 @@ export function AppShell(props: ShellProps) {
         >
           <div className="vx-popover-head">
             <h3 className="vx-popover-title" id="vx-about-t">
-              {about === "help" ? "المساعدة وحول Kecode" : "حول Kecode"}
+              {about === "help" ? "المساعدة وحول SeeWork" : "حول SeeWork"}
             </h3>
             <button type="button" className="vx-icon-button vx-small" aria-label="إغلاق" onClick={() => closeAbout(true)}>
               <VxIcon name="close" />
@@ -177,7 +177,7 @@ export function AppShell(props: ShellProps) {
           {about === "help" && (
             <p>
               ابحث في الجلسات والصفحات بـ{" "}
-              <kbd dir="ltr">{modKey} K</kbd>، واطلب من Kecode بـ <kbd dir="ltr">{modKey} J</kbd>، وبدّل المظهر من أعلى الشريط الجانبي، وتابع ما ينتظر قرارك من الجرس.
+              <kbd dir="ltr">{modKey} K</kbd>، واطلب من SeeWork بـ <kbd dir="ltr">{modKey} J</kbd>، وبدّل المظهر من أعلى الشريط الجانبي، وتابع ما ينتظر قرارك من الجرس.
             </p>
           )}
           <AboutCard />

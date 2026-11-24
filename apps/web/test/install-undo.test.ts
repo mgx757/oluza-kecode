@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { emptyState, reducer } from "../src/useServer";
 
 const session = (id: string): SessionInfo => ({ id, cwd: "C:\tmp\p", workspace: { mode: "direct", originalDir: "C:\tmp\p", git: true }, engine: "claude-code", status: "idle", usage: emptyUsage(), createdAt: 1, lastActivity: 2 });

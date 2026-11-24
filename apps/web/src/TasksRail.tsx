@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { TASK_MAX_TITLE, type TaskList } from "@kecode/shared";
+import { TASK_MAX_TITLE, type TaskList } from "@seework/shared";
 import { IconPencil, IconPlus, IconSidebarCollapse, IconSidebarExpand, IconTrash } from "./icons";
 import { InlineRename, ItemMenu, KebabButton, useItemMenu } from "./SessionMenu";
 import { num } from "./sessionUi";

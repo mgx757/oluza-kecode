@@ -19,7 +19,7 @@ const run = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd,
 
 /** مستودع «origin» (bare) ونسخة مُدارة منه في repos/acme/api */
 function makeManaged(): { dir: string; origin: string; key: string } {
-  const origin = mkdtempSync(path.join(os.tmpdir(), "kecode-origin-"));
+  const origin = mkdtempSync(path.join(os.tmpdir(), "seework-origin-"));
   run(origin, "init", "-q", "--bare", "-b", "main");
   const dir = managedDir("acme/api");
   mkdirSync(path.dirname(dir), { recursive: true });
@@ -54,7 +54,7 @@ describe("نقل النسخة المُدارة يحافظ على الهوية", 
     mkdirSync(tasksDir(), { recursive: true });
     writeFileSync(path.join(tasksDir(), `${m.key}.json`), JSON.stringify({ v: 2, dir: m.dir, lists: [], tasks: [{ id: "t1" }] }));
 
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-move-"));
     tmp.push(parent);
     const r = await moveManaged(m.dir, parent, { activeSessions: () => 0 });
 
@@ -75,7 +75,7 @@ describe("نقل النسخة المُدارة يحافظ على الهوية", 
   it("ممنوع وفيه جلسة شغّالة", async () => {
     const m = makeManaged();
     tmp.push(m.origin);
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-move-"));
     tmp.push(parent);
     await expect(moveManaged(m.dir, parent, { activeSessions: () => 1 })).rejects.toThrow(GithubError);
     expect(existsSync(path.join(m.dir, ".git"))).toBe(true);
@@ -84,19 +84,19 @@ describe("نقل النسخة المُدارة يحافظ على الهوية", 
   it("ممنوع وفيه نسخة worktree منها (تنكسر بالنقل)", async () => {
     const m = makeManaged();
     tmp.push(m.origin);
-    const wt = mkdtempSync(path.join(os.tmpdir(), "kecode-wt-"));
+    const wt = mkdtempSync(path.join(os.tmpdir(), "seework-wt-"));
     tmp.push(wt);
-    run(m.dir, "worktree", "add", "-q", "-b", "kecode/abc12345", path.join(wt, "x"));
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
+    run(m.dir, "worktree", "add", "-q", "-b", "seework/abc12345", path.join(wt, "x"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-move-"));
     tmp.push(parent);
     await expect(moveManaged(m.dir, parent, { activeSessions: () => 0 })).rejects.toThrow(/worktree/);
     expect(existsSync(path.join(m.dir, ".git"))).toBe(true);
   });
 
-  it("ما ينقل لمجلد فيه ملفات، ولا داخل مجلد بيانات Kecode", async () => {
+  it("ما ينقل لمجلد فيه ملفات، ولا داخل مجلد بيانات SeeWork", async () => {
     const m = makeManaged();
     tmp.push(m.origin);
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-move-"));
     tmp.push(parent);
     mkdirSync(path.join(parent, "api"));
     writeFileSync(path.join(parent, "api", "x.txt"), "x");
@@ -105,7 +105,7 @@ describe("نقل النسخة المُدارة يحافظ على الهوية", 
   });
 
   it("مجلد مو نسخة مُدارة مرفوض", async () => {
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-move-"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-move-"));
     tmp.push(parent);
     await expect(moveManaged(parent, os.tmpdir(), { activeSessions: () => 0 })).rejects.toThrow("مو نسخة مُدارة");
   });
@@ -153,7 +153,7 @@ describe("حراسات حذف النسخة المُدارة", () => {
     const m = makeManaged();
     tmp.push(m.origin);
     expect((await deleteBlockers(m.dir, 1)).join(" ")).toContain("جلسة شغّالة");
-    const wt = mkdtempSync(path.join(os.tmpdir(), "kecode-wt-"));
+    const wt = mkdtempSync(path.join(os.tmpdir(), "seework-wt-"));
     tmp.push(wt);
     run(m.dir, "worktree", "add", "-q", "--detach", path.join(wt, "x"));
     expect((await deleteBlockers(m.dir, 0)).join(" ")).toContain("worktree");

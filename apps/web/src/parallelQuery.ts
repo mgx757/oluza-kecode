@@ -1,4 +1,4 @@
-import { ENGINES, type ApprovalMode, type Engine } from "@kecode/shared";
+import { ENGINES, type ApprovalMode, type Engine } from "@seework/shared";
 
 /** استعلام رابط «الجلسات» (#/workspace/sessions?project=…&s=…): المرشّحات والجلسة المختارة. view وa وb من الروابط القديمة تُتجاهل */
 

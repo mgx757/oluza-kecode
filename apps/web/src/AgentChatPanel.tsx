@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import type { Attachment, ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { Attachment, ProjectEntry, SessionInfo } from "@seework/shared";
 import { IconClose } from "./icons";
 import { SessionPicker } from "./SessionPicker";
 import { unusableReason } from "./sessionUi";
@@ -21,7 +21,7 @@ const QUICK: { id: string; label: string; prompt: string }[] = [
 const rangeLabel = (r: LineRange) => (r.from === r.to ? `السطر ${r.from}` : `الأسطر ${r.from}–${r.to}`);
 
 /**
- * «مهام الوكلاء»: محادثة Kecode مضغوطة لجلسة من المشروع. نفس مكوّنات المحادثات (الرسائل وبطاقات الموافقة ومربع الكتابة)
+ * «مهام الوكلاء»: محادثة SeeWork مضغوطة لجلسة من المشروع. نفس مكوّنات المحادثات (الرسائل وبطاقات الموافقة ومربع الكتابة)
  * بوضع مضغوط، وشرائح السياق (الملف والتحديد) تُرسل مع الرسالة بنفس آلية «عدّل بالوكيل» سابقاً.
  */
 export function AgentChatPanel(props: {

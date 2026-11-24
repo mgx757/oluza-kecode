@@ -1,5 +1,5 @@
 import { diffLines } from "diff";
-import { CHECK_STATE_LABEL, sharedFiles, type ChangedFile, type CheckSummary, type Engine, type ReviewPeer } from "@kecode/shared";
+import { CHECK_STATE_LABEL, sharedFiles, type ChangedFile, type CheckSummary, type Engine, type ReviewPeer } from "@seework/shared";
 
 /** علامة نوع التغيير في قائمة الملفات */
 export const CHANGE_MARK: Record<ChangedFile["status"], "A" | "M" | "D"> = { added: "A", modified: "M", deleted: "D" };
@@ -175,7 +175,7 @@ export function fileHash(f: { status: string; before: string; after: string; bin
 
 /** «شوهد» المحفوظ لجلسة: المسار ← بصمة الـ diff وقت التعليم */
 export type ViewedMap = Record<string, string>;
-export const viewedKey = (sessionId: string) => `kecode.review.viewed.${sessionId}`;
+export const viewedKey = (sessionId: string) => `seework.review.viewed.${sessionId}`;
 export function parseViewed(raw: string | null): ViewedMap {
   try {
     const v = raw ? (JSON.parse(raw) as unknown) : null;

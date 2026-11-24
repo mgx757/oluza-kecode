@@ -1,4 +1,4 @@
-import { APPROVAL_MODES, MODEL_ID, type ApprovalMode, type Engine } from "@kecode/shared";
+import { APPROVAL_MODES, MODEL_ID, type ApprovalMode, type Engine } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import { getSetting } from "./appSettings";
 
@@ -11,7 +11,7 @@ export interface AgentDefaults {
   mode?: ApprovalMode;
 }
 
-const key = (e: Engine) => `kecode.agent.defaults.${e}`;
+const key = (e: Engine) => `seework.agent.defaults.${e}`;
 
 export function agentDefaults(e: Engine): AgentDefaults {
   try {

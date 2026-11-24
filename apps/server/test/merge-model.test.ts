@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeGate, mergeGate, prText, type CheckCommand, type CheckRun, type MergePlan, type ReviewDecision } from "@kecode/shared";
+import { completeGate, mergeGate, prText, type CheckCommand, type CheckRun, type MergePlan, type ReviewDecision } from "@seework/shared";
 
 const H = "a".repeat(64);
 const H2 = "b".repeat(64);
@@ -59,12 +59,12 @@ describe("شروط «إكمال الدمج» بعد التعارض", () => {
 
 describe("نص الـ PR", () => {
   it("العنوان من المهمة (سطر واحد)، والنص فيه الوصف وملاحظة المراجعة", () => {
-    const t = prText({ title: "إضافة\nميزة", description: "الوصف", note: "تمام", branch: "kecode/abcd1234" });
+    const t = prText({ title: "إضافة\nميزة", description: "الوصف", note: "تمام", branch: "seework/abcd1234" });
     expect(t.title).toBe("إضافة ميزة");
     expect(t.body).toContain("الوصف");
     expect(t.body).toContain("## ملاحظة المراجعة\n\nتمام");
   });
   it("بدون مهمة: عنوان من الفرع", () => {
-    expect(prText({ branch: "kecode/abcd1234" }).title).toBe("Kecode: kecode/abcd1234");
+    expect(prText({ branch: "seework/abcd1234" }).title).toBe("SeeWork: seework/abcd1234");
   });
 });

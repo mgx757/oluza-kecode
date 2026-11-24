@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PLAN_MAX_TASKS, checkPlanDraft, findDraftCycle, parsePlanOutput, validatePlan, type PlanDraftTask } from "@kecode/shared";
+import { PLAN_MAX_TASKS, checkPlanDraft, findDraftCycle, parsePlanOutput, validatePlan, type PlanDraftTask } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { scope } from "../src/log.js";
 import { PlannerCancelled, plannerPrompt, runPlanner } from "../src/planner.js";
@@ -13,9 +13,9 @@ import { removeDirs } from "./tmp-helper.js";
 let dataDir: string;
 let project: string;
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-plan-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  project = mkdtempSync(path.join(os.tmpdir(), "kecode-plan-proj-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-plan-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  project = mkdtempSync(path.join(os.tmpdir(), "seework-plan-proj-"));
 });
 afterEach(async () => {
   await removeDirs([dataDir, project]);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@kecode/shared";
+import { APPROVAL_MODE_LABEL, TASK_ENGINES, TASK_MAX_TITLE, TASK_STATUSES, TASK_STATUS_LABEL, type ApprovalMode, type Task, type TaskEngine, type TaskList } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconChevron, IconChevronStart, IconClock, IconClose, IconCopy, IconLock, IconPencil, IconPlay, IconPlus, IconRetry, IconSearch, IconSliders, IconSparkle, IconTrash } from "./icons";
 import { Modal } from "./Modal";

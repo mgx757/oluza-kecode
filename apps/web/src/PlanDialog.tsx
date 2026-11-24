@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { PLAN_MAX_GOAL, PLAN_MAX_TASKS, TASK_ENGINES, TASK_MAX_TEXT, TASK_MAX_TITLE, type ClientCommand, type TaskEngine, type TaskList } from "@kecode/shared";
+import { PLAN_MAX_GOAL, PLAN_MAX_TASKS, TASK_ENGINES, TASK_MAX_TEXT, TASK_MAX_TITLE, type ClientCommand, type TaskEngine, type TaskList } from "@seework/shared";
 import { IconChevron, IconRetry, IconTrash } from "./icons";
 import { Modal } from "./Modal";
 import { criteriaFromText, criteriaToText, draftDepOptions, draftIndex, draftProblem, moveDraftTask, newPlanId, removeDraftTask, toggleDraftDep, updateDraftTask, type Draft } from "./planModel";

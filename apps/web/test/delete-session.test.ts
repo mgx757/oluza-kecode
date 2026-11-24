@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type ChangedFile, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type ChangedFile, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { unusableReason } from "../src/sessionUi";
 import { groupProjects } from "../src/sidebarModel";
 import { DELETE_UNCONFIRMED_MESSAGE, emptyState, reducer, settleDeletes } from "../src/useServer";
@@ -10,7 +10,7 @@ import { DeleteSessionDialog } from "../src/Workspace";
 const session = (id: string, originalDir: string, extra: Partial<SessionInfo> = {}): SessionInfo => ({
   id,
   cwd: `C:\data\wt\${id}`,
-  workspace: { mode: "worktree", originalDir, git: true, worktreePath: `C:\data\wt\${id}`, branch: `kecode/${id}`, baseBranch: "main", state: "active" },
+  workspace: { mode: "worktree", originalDir, git: true, worktreePath: `C:\data\wt\${id}`, branch: `seework/${id}`, baseBranch: "main", state: "active" },
   engine: "claude-code",
   status: "idle",
   usage: emptyUsage(),

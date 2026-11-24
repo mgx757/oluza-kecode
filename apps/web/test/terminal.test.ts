@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { TERMINAL_ATTR, inTerminal, isTerminalToggle } from "../src/keys";
 import { cardKeyAction } from "../src/risk";
 import { CLIENT_BUFFER_CHARS, TERMINAL_MIN_HEIGHT, TerminalStore, clampTerminalHeight, exitLabel, inputCommands } from "../src/terminals";

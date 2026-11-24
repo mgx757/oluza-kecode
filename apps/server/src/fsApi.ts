@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync, type Stats } from "node:fs";
 import path from "node:path";
-import { MAX_EDITOR_FILE_BYTES, MAX_EDITOR_WRITE_BYTES, type FsEntry, type FsReadProblem, type GitMark } from "@kecode/shared";
+import { MAX_EDITOR_FILE_BYTES, MAX_EDITOR_WRITE_BYTES, type FsEntry, type FsReadProblem, type GitMark } from "@seework/shared";
 import { git } from "./git.js";
 
 /**

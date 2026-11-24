@@ -1,4 +1,4 @@
-import { MULTI_ANSWER_SEPARATOR, type AskQuestion } from "@kecode/shared";
+import { MULTI_ANSWER_SEPARATOR, type AskQuestion } from "@seework/shared";
 
 /** اختيار المستخدم لسؤال واحد: الخيارات المختارة (labels) و«إجابة أخرى» */
 export interface Draft {

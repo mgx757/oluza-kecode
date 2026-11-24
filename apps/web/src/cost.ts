@@ -1,4 +1,4 @@
-import { ENGINES, type Engine, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type Engine, type SessionInfo } from "@seework/shared";
 
 export const COST_UNAVAILABLE = "غير متوفر";
 /** محرّك يعمل باشتراك المستخدم (مثل Codex بحساب ChatGPT): ما في تكلفة بالدولار تنعرض */

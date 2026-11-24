@@ -27,7 +27,7 @@ const render = (over: Partial<ShellProps> = {}) =>
     createElement(AppShell, {
       route: { page: "workspace", tab: "sessions" },
       onNavigate: () => {},
-      crumbs: ["kecode", "مساحة العمل"],
+      crumbs: ["seework", "مساحة العمل"],
       connected: true,
       waiting: 0,
       searchItems: [], onPickSearch: () => {},
@@ -51,9 +51,9 @@ describe("هيكل التطبيق (Shell)", () => {
     expect(html).toContain('href="#/workspace/sessions"');
   });
 
-  it("الشعار Kecode ولا يظهر Vertix", () => {
+  it("الشعار SeeWork ولا يظهر Vertix", () => {
     const html = render({ theme: "dark" });
-    expect(html).toContain("Kecode");
+    expect(html).toContain("SeeWork");
     expect(html).not.toMatch(/Vertix/i);
   });
 
@@ -91,7 +91,7 @@ describe("هيكل التطبيق (Shell)", () => {
     expect(themeToggle("light").next).toBe("dark");
   });
 
-  it("الاختيار يُحفظ بنفس طريقة التطبيق (kecode.theme وdata-theme)", () => {
+  it("الاختيار يُحفظ بنفس طريقة التطبيق (seework.theme وdata-theme)", () => {
     const store = new Map<string, string>();
     const attrs = new Map<string, string>();
     vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
@@ -105,11 +105,11 @@ describe("هيكل التطبيق (Shell)", () => {
       };
       expect(renderToStaticMarkup(createElement(Probe))).toBe("<i>dark</i>");
       set(themeToggle("dark").next);
-      expect(store.get("kecode.theme")).toBe("light");
+      expect(store.get("seework.theme")).toBe("light");
       expect(attrs.get("data-theme")).toBe("light");
       expect(renderToStaticMarkup(createElement(Probe))).toBe("<i>light</i>");
       set(themeToggle("light").next);
-      expect(store.get("kecode.theme")).toBe("dark");
+      expect(store.get("seework.theme")).toBe("dark");
       expect(attrs.has("data-theme")).toBe(false);
     } finally {
       vi.unstubAllGlobals();
@@ -152,7 +152,7 @@ describe("هيكل التطبيق (Shell)", () => {
     for (const id of ["review", "brain", "skills", "agents", "activity", "settings"]) expect(side).toMatch(new RegExp(`data-tip="[^"]+"[^>]*data-nav="${id}"|data-nav="${id}"[^>]*data-tip="[^"]+"`));
   });
 
-  it("لا بقايا من القائمة القديمة: لا مفتاح kecode.nav.pinned ولا ملف Shell.tsx القديم", () => {
+  it("لا بقايا من القائمة القديمة: لا مفتاح seework.nav.pinned ولا ملف Shell.tsx القديم", () => {
     expect(render()).not.toMatch(/menu-rail|menu-wrap|is-nav-pinned/);
     for (const f of ["../src/shell.css", "../src/shell/AppShell.tsx", "../src/App.tsx"]) expect(readFileSync(new URL(f, import.meta.url), "utf8")).not.toMatch(/nav\.pinned|\.menu-rail|layout="vertix"/);
   });

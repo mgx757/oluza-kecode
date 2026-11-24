@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
-import { SESSION_BRANCH, type MergeCommit, type MergePlan, type MergeTarget, type MergeWhere, type WorkspaceInfo } from "@kecode/shared";
+import { SESSION_BRANCH, type MergeCommit, type MergePlan, type MergeTarget, type MergeWhere, type WorkspaceInfo } from "@seework/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertRepoPath, assertSafePath, assertSessionBranch, assertSha, git, gitText, splitZ } from "./git.js";
 import { locateRepo, takeSnapshot } from "./snapshot.js";
@@ -68,7 +68,7 @@ export async function listTargets(top: string): Promise<MergeTarget[]> {
   for (const line of text.split(/\r?\n/)) {
     const [name, head] = line.split("\0");
     if (!name || !head) continue;
-    if (name.startsWith("kecode/") || SESSION_BRANCH.test(name)) continue;
+    if (name.startsWith("seework/") || SESSION_BRANCH.test(name)) continue;
     try {
       assertBranchName(name);
     } catch {
@@ -186,7 +186,7 @@ export async function commitSession(worktreePath: string, message: string): Prom
   return true;
 }
 
-const oneLine = (s: string) => s.replace(/[\r\n\0]+/g, " ").trim().slice(0, 250) || "Kecode";
+const oneLine = (s: string) => s.replace(/[\r\n\0]+/g, " ").trim().slice(0, 250) || "SeeWork";
 
 const safeName = (top: string) => path.basename(top).replace(/[^\w.-]/g, "_").replace(/^[.-]+/, "").slice(0, 60) || "repo";
 

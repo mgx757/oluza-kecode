@@ -1,4 +1,4 @@
-import type { EngineCommand, PlanLimit } from "@kecode/shared";
+import type { EngineCommand, PlanLimit } from "@seework/shared";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 
 /** محرّك وهمي للاختبارات: نحرّك host يدوياً بدون أي اتصال بنموذج */

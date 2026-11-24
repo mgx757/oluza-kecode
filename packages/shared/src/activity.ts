@@ -64,9 +64,9 @@ export function activityCategory(rec: ActivityRecord): ActivityCategoryId | unde
   return g === "approvals" ? undefined : g;
 }
 
-/** من سوّى الحدث: أنت، أو Kecode تلقائياً، أو الوكيل (تشغيل المهمة والمخطّط) */
+/** من سوّى الحدث: أنت، أو SeeWork تلقائياً، أو الوكيل (تشغيل المهمة والمخطّط) */
 export type ActivityActor = "user" | "auto" | "agent";
-export const ACTIVITY_ACTOR_LABEL: Record<ActivityActor, string> = { user: "أنت", auto: "Kecode تلقائي", agent: "الوكيل" };
+export const ACTIVITY_ACTOR_LABEL: Record<ActivityActor, string> = { user: "أنت", auto: "SeeWork تلقائي", agent: "الوكيل" };
 export function activityActor(rec: ActivityRecord): ActivityActor {
   switch (rec.type) {
     case "auto-approved":
@@ -266,7 +266,7 @@ export function activitySummary(rec: ActivityRecord): string {
     case "merge-conflicts":
       return `دمج إلى ${str(rec.target)} توقّف بتعارضات (${Array.isArray(rec.files) ? rec.files.length : 0} ملف)`;
     case "merge-aborted":
-      return `إلغاء دمج ${str(rec.target)}${rec.by === "external" ? " (انتهى من خارج Kecode)" : ""}`;
+      return `إلغاء دمج ${str(rec.target)}${rec.by === "external" ? " (انتهى من خارج SeeWork)" : ""}`;
     case "review-pr":
       return rec.result === "opened" ? `فتح PR إلى ${str(rec.base)}` : `فشل فتح PR إلى ${str(rec.base)}`;
     case "review-cleanup":
@@ -382,7 +382,7 @@ export function activityDetails(rec: ActivityRecord): ActivityDetail[] {
       break;
     case "merge-aborted":
       add("الهدف", rec.target, true);
-      add("بواسطة", rec.by === "user" ? "المستخدم" : "من خارج Kecode");
+      add("بواسطة", rec.by === "user" ? "المستخدم" : "من خارج SeeWork");
       add("مشكلة", rec.problem);
       break;
     case "review-pr":

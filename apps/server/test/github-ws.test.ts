@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -15,11 +15,11 @@ const servers: ServerHandle[] = [];
 const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 }).trim();
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ghws-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-ghws-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ghws-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-ghws-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "hi\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -78,7 +78,7 @@ describe("الاستيراد من GitHub عبر WebSocket", () => {
 
   it("القائمة تعلّم المستودع الموجود محلياً، والنسخ يسجّل مشروعاً جديداً ويبث التقدّم", async () => {
     sh(repo, "remote", "add", "origin", "https://github.com/me/here.git");
-    const parent = mkdtempSync(path.join(os.tmpdir(), "kecode-ghws-parent-"));
+    const parent = mkdtempSync(path.join(os.tmpdir(), "seework-ghws-parent-"));
     const clonedArgs: string[][] = [];
     setGhSpawnForTests((args, opts) => {
       if (args[0] === "repo" && args[1] === "list") {

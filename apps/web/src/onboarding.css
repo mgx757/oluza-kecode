@@ -132,7 +132,7 @@
 .ob-mark.warn { background: var(--warning-bg); color: var(--warning); }
 .ob-mark.err { background: var(--danger-bg); color: var(--danger); }
 .ob-mark.pending { background: var(--neutral-bg); color: var(--text-3); }
-.ob-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: kecode-pulse 1.6s ease-in-out infinite; }
+.ob-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; animation: seework-pulse 1.6s ease-in-out infinite; }
 .ob-git-fix { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
 .ob-git-fix .cmd-row { flex: 1 1 220px; }
 .ob-summary { margin: 0; font-weight: 600; font-size: var(--fs-14); }

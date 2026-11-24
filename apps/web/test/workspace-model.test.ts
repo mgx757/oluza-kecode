@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@seework/shared";
 import { hashFor, parseHash } from "../src/nav";
 import { LOCAL, LOCAL_LABEL, pickProject, resolveWorkspace, workspaceOptions } from "../src/workspaceModel";
 
@@ -13,7 +13,7 @@ const sess = (id: string, over: Partial<SessionInfo> & { dir?: string; branch?: 
     usage: {},
     createdAt: 0,
     lastActivity: over.lastActivity ?? 0,
-    workspace: { mode: over.mode ?? "worktree", originalDir: over.dir ?? "C:/p/app", git: true, worktreePath: `/wt/${id}`, branch: over.branch ?? `kecode/${id}`, state: "active" },
+    workspace: { mode: over.mode ?? "worktree", originalDir: over.dir ?? "C:/p/app", git: true, worktreePath: `/wt/${id}`, branch: over.branch ?? `seework/${id}`, state: "active" },
   }) as unknown as SessionInfo;
 const titleOf = (s: SessionInfo) => `مهمة ${s.id}`;
 const P = project("C:/p/app");
@@ -44,11 +44,11 @@ describe("مساحة العمل: حالة الرابط", () => {
 });
 
 describe("مساحة العمل: الاختيار", () => {
-  const sessions = [sess("a", { engine: "claude-code" }), sess("b", { engine: "codex", branch: "kecode/b" }), sess("other", { dir: "C:/other" }), sess("direct", { mode: "direct" })];
+  const sessions = [sess("a", { engine: "claude-code" }), sess("b", { engine: "codex", branch: "seework/b" }), sess("other", { dir: "C:/other" }), sess("direct", { mode: "direct" })];
   it("الخيارات: المحلي + جلسات المشروع اللي لها نسخة مجمّعة بالمحرّك", () => {
     const g = workspaceOptions(P, sessions, titleOf);
     expect(g.map((x) => x.engine)).toEqual(["claude-code", "codex"]);
-    expect(g[1].items).toEqual([{ value: "b", title: "مهمة b", branch: "kecode/b", label: "مهمة b · kecode/b" }]);
+    expect(g[1].items).toEqual([{ value: "b", title: "مهمة b", branch: "seework/b", label: "مهمة b · seework/b" }]);
     expect(g.flatMap((x) => x.items.map((i) => i.value))).not.toContain("other");
     expect(g.flatMap((x) => x.items.map((i) => i.value))).not.toContain("direct");
   });
@@ -57,7 +57,7 @@ describe("مساحة العمل: الاختيار", () => {
   });
   it("جلسة لها نسخة تفتح جذرها", () => {
     const r = resolveWorkspace(P, "a", sessions, titleOf);
-    expect(r).toMatchObject({ kind: "session", root: { kind: "session", sessionId: "a" }, label: "مهمة a", branch: "kecode/a" });
+    expect(r).toMatchObject({ kind: "session", root: { kind: "session", sessionId: "a" }, label: "مهمة a", branch: "seework/a" });
   });
   it("حالات فارغة: بدون اختيار، جلسة بدون نسخة، جلسة مجهولة أو من مشروع ثاني", () => {
     expect(resolveWorkspace(P, undefined, sessions, titleOf)).toEqual({ kind: "empty", reason: "no-selection" });
@@ -98,7 +98,7 @@ describe("تبويبات المحرر مربوطة بمساحتها", () => {
     expect(writeRequest({ ...tabSession, hash: null }, "C").baseHash).toBeNull();
   });
   it("وسم التبويب: المساحة · الفرع", () => {
-    expect(wsChip(inSession)).toBe("مهمة a · kecode/a");
+    expect(wsChip(inSession)).toBe("مهمة a · seework/a");
     expect(wsChip(local)).toBe("المجلد المحلي · main");
     expect(wsChip({ label: "x" })).toBe("x");
   });

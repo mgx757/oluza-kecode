@@ -1,4 +1,4 @@
-import { ENGINES, type Engine } from "@kecode/shared";
+import { ENGINES, type Engine } from "@seework/shared";
 import type { ClaudeLaunch } from "../claudeAuth.js";
 import { ClaudeAdapter } from "./claude.js";
 import { CodexAdapter } from "./codex.js";

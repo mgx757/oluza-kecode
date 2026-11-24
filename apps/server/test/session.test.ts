@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import type { ServerEvent } from "@seework/shared";
 import { saveDocs } from "../src/brain.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";

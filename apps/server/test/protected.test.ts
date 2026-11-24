@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isInstallCommand, protectedVerdict, type EditFile, type ServerEvent, type WorkspaceInfo } from "@kecode/shared";
+import { isInstallCommand, protectedVerdict, type EditFile, type ServerEvent, type WorkspaceInfo } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -66,9 +66,9 @@ describe("فلتر «محمي»: يوافق تلقائياً على", () => {
 
 describe("جلسة في وضع «محمي»", () => {
   function setup(mode: "manual" | "protected", worktree = true) {
-    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-prot-"));
+    const dir = mkdtempSync(path.join(os.tmpdir(), "seework-prot-"));
     writeFileSync(path.join(dir, "a.txt"), "old\n");
-    const workspace: WorkspaceInfo = worktree ? { mode: "worktree", originalDir: dir, git: true, worktreePath: dir, branch: "kecode/abcdef12", baseCommit: "0".repeat(40), baseBranch: "main", state: "active" } : { mode: "direct", originalDir: dir, git: false };
+    const workspace: WorkspaceInfo = worktree ? { mode: "worktree", originalDir: dir, git: true, worktreePath: dir, branch: "seework/abcdef12", baseCommit: "0".repeat(40), baseBranch: "main", state: "active" } : { mode: "direct", originalDir: dir, git: false };
     const events: ServerEvent[] = [];
     const adapter = new FakeAdapter();
     const session = new Session(dir, (e) => events.push(e), "claude-code", adapter, { workspace, approvalMode: mode, task: { id: "t1", title: "مهمة" } });

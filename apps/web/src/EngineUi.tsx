@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ENGINES, type EngineState, type EngineStatus } from "@kecode/shared";
+import { ENGINES, type EngineState, type EngineStatus } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconCopy } from "./icons";
 import type { EnginesInfo } from "./useServer";
@@ -15,7 +15,7 @@ export const STATE_LABEL: Record<EngineState, string> = {
 };
 
 /** طلب فتح الإعدادات من أي مكان (بطاقات المحرّكات وقائمة المحرّك)؛ App يستمع له */
-const OPEN_SETTINGS = "kecode:open-settings";
+const OPEN_SETTINGS = "seework:open-settings";
 export const openSettings = () => window.dispatchEvent(new Event(OPEN_SETTINGS));
 export function onOpenSettingsRequest(fn: () => void): () => void {
   window.addEventListener(OPEN_SETTINGS, fn);

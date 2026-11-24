@@ -1,4 +1,4 @@
-import { ENGINES, TASK_STATUSES, isOpenTask, TASK_STATUS_LABEL, blockedReason, canEditTask, canRetryTask, findDependencyCycle, planTaskRun, type Task, type TaskEngine, type TaskRun, type TaskStatus } from "@kecode/shared";
+import { ENGINES, TASK_STATUSES, isOpenTask, TASK_STATUS_LABEL, blockedReason, canEditTask, canRetryTask, findDependencyCycle, planTaskRun, type Task, type TaskEngine, type TaskRun, type TaskStatus } from "@seework/shared";
 
 /** open = المفتوحة (جديدة، طابور، انتظار، قيد التنفيذ، مراجعة) */
 export type StatusFilter = TaskStatus | "all" | "open";

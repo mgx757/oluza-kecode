@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GithubRepo, ServerEvent } from "@kecode/shared";
+import type { GithubRepo, ServerEvent } from "@seework/shared";
 import { applyGithubEvent, cloneBusy, effectiveParent, emptyGithub, filterRepos } from "../src/githubModel";
 
 const repo = (n: string, updatedAt: number, description?: string): GithubRepo => ({ nameWithOwner: n, isPrivate: false, updatedAt, ...(description ? { description } : {}) });

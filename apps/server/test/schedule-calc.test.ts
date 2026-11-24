@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkScheduleInput, isValidTime, isValidTimeZone, lastSlot, missedSlot, nextRun, zonedTimeToUtc } from "@kecode/shared";
+import { checkScheduleInput, isValidTime, isValidTimeZone, lastSlot, missedSlot, nextRun, zonedTimeToUtc } from "@seework/shared";
 
 const utc = (s: string) => Date.parse(s);
 const iso = (ms: number) => new Date(ms).toISOString();

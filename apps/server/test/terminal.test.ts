@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { MAX_TERMINALS_PER_SESSION, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINALS_PER_SESSION, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, terminalEnv, type PtyProcess, type PtySpawnOptions, type SpawnPty } from "../src/terminal.js";
@@ -13,7 +13,7 @@ import { gatedMerge } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
-// كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد Kecode نفسه
+// كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد SeeWork نفسه
 let dataDir: string;
 let repo: string;
 let plain: string;
@@ -27,9 +27,9 @@ function sh(cwd: string, ...args: string[]): string {
 }
 
 function makeRepo(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-term-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-term-repo-"));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
   writeFileSync(path.join(dir, "a.txt"), "hello\n");
   sh(dir, "add", "-A");
   sh(dir, "commit", "-q", "-m", "init");
@@ -37,10 +37,10 @@ function makeRepo(): string {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-term-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-term-log-"));
-  plain = mkdtempSync(path.join(os.tmpdir(), "kecode-term-plain-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-term-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-term-log-"));
+  plain = mkdtempSync(path.join(os.tmpdir(), "seework-term-plain-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   repo = makeRepo();
 });
@@ -278,7 +278,7 @@ describe("الطرفية المدمجة", () => {
     expect(Buffer.byteLength(outputOf(c3, id))).toBeLessThanOrEqual(TERMINAL_BUFFER_BYTES);
   });
 
-  it("ما يُكتب أي محتوى من الطرفية في السجل (ولا في debug)، والبيئة بدون رمز الاتصال ومتغيرات Kecode", async () => {
+  it("ما يُكتب أي محتوى من الطرفية في السجل (ولا في debug)، والبيئة بدون رمز الاتصال ومتغيرات SeeWork", async () => {
     const ptys: FakePty[] = [];
     const h = await boot((_f, _a, o) => {
       const p = new FakePty(o);
@@ -307,7 +307,7 @@ describe("الطرفية المدمجة", () => {
     expect(text).toMatch(/انتهت الطرفية.*"code":3/);
 
     const env = ptys[0].opts.env;
-    expect(Object.keys(env).some((k) => /^(VITE_)?KECODE_/i.test(k))).toBe(false);
+    expect(Object.keys(env).some((k) => /^(VITE_)?SEEWORK_/i.test(k))).toBe(false);
     expect(Object.values(env).some((v) => v.includes(h.token))).toBe(false);
   });
 
@@ -371,10 +371,10 @@ describe("إعداد الطرفية", () => {
     expect(defaultShell("darwin", {}).file).toBe("/bin/bash");
   });
 
-  it("البيئة: تحذف KECODE_ وأي قيمة فيها الرمز، وتبقي الباقي", () => {
-    const env = terminalEnv({ PATH: "/usr/bin", KECODE_PORT: "1", VITE_KECODE_WS: "ws://x", OTHER: "abc-TOKEN123-def", npm_config_x: "1", HOME: "/h" }, ["TOKEN123"]);
+  it("البيئة: تحذف SEEWORK_ وأي قيمة فيها الرمز، وتبقي الباقي", () => {
+    const env = terminalEnv({ PATH: "/usr/bin", SEEWORK_PORT: "1", VITE_SEEWORK_WS: "ws://x", OTHER: "abc-TOKEN123-def", npm_config_x: "1", HOME: "/h" }, ["TOKEN123"]);
     expect(env.PATH).toBe("/usr/bin");
     expect(env.HOME).toBe("/h");
-    for (const k of ["KECODE_PORT", "VITE_KECODE_WS", "OTHER", "npm_config_x"]) expect(env[k]).toBeUndefined();
+    for (const k of ["SEEWORK_PORT", "VITE_SEEWORK_WS", "OTHER", "npm_config_x"]) expect(env[k]).toBeUndefined();
   });
 });

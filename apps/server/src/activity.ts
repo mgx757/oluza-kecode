@@ -56,7 +56,7 @@ export type ActivityEvent =
   | { type: "merge-done"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; commit: string; diffHash: string; afterConflicts?: boolean }
   /** الدمج وقف بتعارضات (يبقى معلّقاً) */
   | { type: "merge-conflicts"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; files: string[] }
-  /** الدمج المعلّق انلغى: by = user («إلغاء الدمج») أو external (انتهى من برا Kecode)؛ problem لو ما رجع كل شي */
+  /** الدمج المعلّق انلغى: by = user («إلغاء الدمج») أو external (انتهى من برا SeeWork)؛ problem لو ما رجع كل شي */
   | { type: "merge-aborted"; project: string; sessionId: string; taskId?: string; target: string; where: "project" | "temp"; by: "user" | "external"; problem?: string }
   /** «رفع الفرع وفتح PR»: الرابط، أو السبب لو فشل */
   | { type: "review-pr"; project: string; sessionId: string; taskId?: string; base: string; result: "opened" | "failed"; url?: string; reason?: string }

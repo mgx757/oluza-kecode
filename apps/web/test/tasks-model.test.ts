@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ServerEvent, Task } from "@kecode/shared";
+import type { ServerEvent, Task } from "@seework/shared";
 import { EMPTY_FILTER, dependencyOptions, filterTasks, runPreview, runnable, statusCounts, taskActions, taskStatusLabel, waitingReason } from "../src/tasksModel";
 import { emptyState, reducer } from "../src/useServer";
 

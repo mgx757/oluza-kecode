@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@seework/shared";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { Session, WORKSPACE_GONE_MESSAGE } from "../src/session.js";
@@ -15,7 +15,7 @@ import { gatedMerge, slowCommitHook } from "./gated-merge.js";
 import { removeDirs } from "./tmp-helper.js";
 import { GIT_TEST_TIMEOUT } from "./timeouts.js";
 
-// كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (KECODE_DATA_DIR)؛ ما نلمس مجلد Kecode ولا أي محرّك حقيقي
+// كل اختبار: مستودع git مؤقت، ومجلد بيانات مؤقت (SEEWORK_DATA_DIR)؛ ما نلمس مجلد SeeWork ولا أي محرّك حقيقي
 let dataDir: string;
 let repo: string;
 let logDir: string;
@@ -32,9 +32,9 @@ function sh(cwd: string, ...args: string[]): string {
 
 /** مستودع مؤقت بملفين وcommit واحد، وإعدادات محلية ثابتة (ما نلمس إعدادات المستخدم العامة) */
 function makeRepo(): string {
-  const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-repo-"));
+  const dir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-repo-"));
   sh(dir, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
+  for (const [k, v] of [["user.name", "SeeWork Test"], ["user.email", "test@seework.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) sh(dir, "config", k, v);
   writeFileSync(path.join(dir, "a.txt"), "hello\nworld\n");
   writeFileSync(path.join(dir, "keep.txt"), "keep\n");
   writeFileSync(path.join(dir, ".gitignore"), "ignored/\n");
@@ -44,9 +44,9 @@ function makeRepo(): string {
 }
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-data-"));
-  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-ws-log-"));
-  process.env.KECODE_DATA_DIR = dataDir;
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-data-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "seework-ws-log-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
   repo = makeRepo();
 });
@@ -215,7 +215,7 @@ describe("/clear (clear-session)", () => {
     expect(fresh.cwd).toBe(old.cwd);
     // ما انعمل worktree ثاني
     expect(sh(repo, "worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(2);
-    expect(branches(repo).filter((b) => b.startsWith("kecode/"))).toHaveLength(1);
+    expect(branches(repo).filter((b) => b.startsWith("seework/"))).toHaveLength(1);
     await waitFor(() => c.session(old.id).workspace.sharedBy === 1 && c.session(fresh.id).workspace.sharedBy === 1, "علم المشاركة");
   });
 
@@ -297,7 +297,7 @@ describe("/clear (clear-session)", () => {
   }, GIT_TEST_TIMEOUT);
 
   it("جلسة قديمة بحالة discarded («حذف النسخة» القديم): رسالة صحيحة بدل «حُفظت ودُمجت»", async () => {
-    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "kecode/gone", state: "discarded" as unknown as "active" };
+    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "seework/gone", state: "discarded" as unknown as "active" };
     const s = new Session(repo, () => {}, "claude-code", new FakeAdapter(), { workspace });
     sessions.push(s);
     await expect(s.send("مرحبا")).rejects.toThrow(WORKSPACE_GONE_MESSAGE);
@@ -305,7 +305,7 @@ describe("/clear (clear-session)", () => {
   });
 
   it("نسخة انتهت (اندمجت): ما يمدي /clear عليها", async () => {
-    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "kecode/gone", state: "merged" as const };
+    const workspace = { mode: "worktree" as const, originalDir: repo, git: true, worktreePath: path.join(dataDir, "gone"), branch: "seework/gone", state: "merged" as const };
     const s = new Session(repo, () => {}, "claude-code", new FakeAdapter(), { workspace });
     sessions.push(s);
     expect(() => s.workspaceForClear()).toThrow(/انتهت/);

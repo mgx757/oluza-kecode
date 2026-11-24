@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commandRisks, emptyUsage, isReadOnlyCommand, normalizePath, type SessionInfo } from "@kecode/shared";
+import { commandRisks, emptyUsage, isReadOnlyCommand, normalizePath, type SessionInfo } from "@seework/shared";
 import { createSoundGate, DEFAULT_ALERTS, loadAlertSettings, saveAlertSettings, SOUND_GAP_MS, tonePlan } from "../src/alerts";
 import { FeedEntry, pendingNav, shellModes } from "../src/Chat";
 import { cardShortcut, requestRisks } from "../src/risk";
@@ -132,9 +132,9 @@ describe("الصوت", () => {
       vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
       saveAlertSettings({ sound: false, volume: 0.3, notify: true });
       expect(loadAlertSettings()).toEqual({ sound: false, volume: 0.3, notify: true });
-      store.set("kecode.alerts", JSON.stringify({ sound: "yes", volume: 7 }));
+      store.set("seework.alerts", JSON.stringify({ sound: "yes", volume: 7 }));
       expect(loadAlertSettings()).toEqual({ sound: true, volume: 1, notify: false });
-      store.set("kecode.alerts", "{bad json");
+      store.set("seework.alerts", "{bad json");
       expect(loadAlertSettings()).toEqual(DEFAULT_ALERTS);
     });
   });
@@ -148,8 +148,8 @@ describe("عنوان التبويب والطلبات المعلّقة", () => {
     const sessions = [session("a", "awaiting-approval"), session("b", "awaiting-answer"), session("c", "idle"), session("d", "awaiting-approval")];
     const feeds = { a: [req("r1", "ls"), req("r2", "dir"), req("r0", "ls", "approved")] };
     expect(pendingCount(sessions, feeds, { d: true })).toBe(3);
-    expect(tabTitle(3)).toBe("(3) Kecode");
-    expect(tabTitle(0)).toBe("Kecode");
+    expect(tabTitle(3)).toBe("(3) SeeWork");
+    expect(tabTitle(0)).toBe("SeeWork");
   });
 });
 

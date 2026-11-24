@@ -14,7 +14,7 @@ import {
   type ReviewHistoryItem,
   type SessionInfo,
   type Task,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { IconChatPlus, IconCheck, IconColumns, IconDownload, IconExternal, IconMerge, IconPlay, IconPullRequest, IconRetry, IconRows, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconSliders, IconTrash, IconUsage, NavIcon } from "./icons";
 import { Modal } from "./Modal";
 import type { Route } from "./nav";
@@ -47,12 +47,12 @@ import "./review.css";
 type Send = (cmd: ClientCommand) => boolean | void;
 
 const DECISION_STATUS_TONE = { pending: "tone-warning", approved: "tone-success", "changes-requested": "tone-accent", rejected: "tone-danger" } as const;
-const DIFF_MODE_KEY = "kecode.review.diffMode";
+const DIFF_MODE_KEY = "seework.review.diffMode";
 const NO_FILES: ReviewState["files"] = [];
 const loading0 = (askedAt: number, rv?: ReviewState) => askedAt > (rv?.at ?? 0);
 const NO_REVIEWS: Record<string, ReviewState> = {};
-const RAIL_KEY = "kecode.review.rail";
-const SIDE_KEY = "kecode.review.side";
+const RAIL_KEY = "seework.review.rail";
+const SIDE_KEY = "seework.review.side";
 
 const newId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 

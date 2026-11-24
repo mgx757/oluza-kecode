@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { activityCsvHeader, activityCsvRow, matchActivity, ACTIVITY_PAGE_SIZE, type ActivityFilter, type ActivityRecord, activityCategory, type ActivityCounts } from "@kecode/shared";
+import { activityCsvHeader, activityCsvRow, matchActivity, ACTIVITY_PAGE_SIZE, type ActivityFilter, type ActivityRecord, activityCategory, type ActivityCounts } from "@seework/shared";
 import { activityFile } from "./activity.js";
 import { userDataDir } from "./datadir.js";
 

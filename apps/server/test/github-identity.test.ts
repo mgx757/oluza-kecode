@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { GithubRemoteRepo } from "@kecode/shared";
+import type { GithubRemoteRepo } from "@seework/shared";
 import { userDataDir } from "../src/datadir.js";
 import { setGhSpawnForTests, type GhSpawn } from "../src/github.js";
 import { keyForRepo, keyedStores, linkIdentity, readIdentityMap, remoteKey } from "../src/githubIdentity.js";
@@ -78,7 +78,7 @@ describe("الربط عند النسخ: العقل والمهام تنتقل", (
   });
 });
 
-describe("الربط عند المطابقة بـ origin (نسخ برا Kecode)", () => {
+describe("الربط عند المطابقة بـ origin (نسخ برا SeeWork)", () => {
   it("decorate يربط المطابَق اللي ما له ربط، ويعلّم البطاقة", async () => {
     const r: GithubRemoteRepo = { id: NODE, key: remoteKey(NODE), nameWithOwner: "acme/api", owner: "acme", name: "api", isPrivate: true, pushedAt: 5, htmlUrl: "https://github.com/acme/api" };
     const links: [string, string, string][] = [];

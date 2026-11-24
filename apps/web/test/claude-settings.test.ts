@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { ClaudeAuthInfo } from "@kecode/shared";
+import type { ClaudeAuthInfo } from "@seework/shared";
 import { ClaudeSection, SCRUB_NOTE } from "../src/Settings";
 
 const render = (info: ClaudeAuthInfo, extra: Partial<Parameters<typeof ClaudeSection>[0]> = {}) =>
@@ -23,7 +23,7 @@ describe("قسم Claude في الإعدادات", () => {
     const login = render({ mode: "claudeLogin", keySaved: false });
     expect(login.indexOf("تسجيل دخول Claude Code")).toBeLessThan(login.indexOf("مفتاح API"));
     expect(tagWith(login, 'name="claude-auth"')).toContain("checked");
-    expect(login).toContain("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.");
+    expect(login).toContain("يستخدم SeeWork تسجيل دخول Claude Code الموجود على هذا الجهاز.");
     // طريقة الدخول ما فيها حقل مفتاح
     expect(login).not.toContain('id="set-claude-key"');
   });

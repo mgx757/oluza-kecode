@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { ProjectEntry, SessionInfo } from "@seework/shared";
 import { agoLabel, filterEntries, gitSummary, liveCounts, pendingOf } from "../src/projectsModel";
 import type { FeedItem } from "../src/useServer";
 

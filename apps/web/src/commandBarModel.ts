@@ -8,7 +8,7 @@ import {
   type CommandAction,
   type CommandContextProject,
   type CommandNavigate,
-} from "@kecode/shared";
+} from "@seework/shared";
 import type { Route } from "./nav";
 
 /**
@@ -16,7 +16,7 @@ import type { Route } from "./nav";
  * وموافقاته وسجل نشاطه. ما فيه أي مسار تنفيذ غير ضغطة «تنفيذ».
  */
 
-export const RECENT_KEY = "kecode.commandBar.recent";
+export const RECENT_KEY = "seework.commandBar.recent";
 
 export function loadRecent(storage: Pick<Storage, "getItem"> | undefined = globalThis.localStorage): string[] {
   try {

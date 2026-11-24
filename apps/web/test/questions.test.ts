@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { FeedEntry } from "../src/Chat";
 import { answerText, buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption } from "../src/questionModel";
 import { sessionStatus } from "../src/sessionUi";

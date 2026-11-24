@@ -1,4 +1,4 @@
-import { isReadRequest } from "@kecode/shared";
+import { isReadRequest } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 
 export type ToolItem = Extract<FeedItem, { kind: "tool" }>;

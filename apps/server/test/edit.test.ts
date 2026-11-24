@@ -9,8 +9,8 @@ let root: string;
 let outside: string;
 
 beforeAll(() => {
-  root = mkdtempSync(path.join(os.tmpdir(), "kecode-edit-"));
-  outside = mkdtempSync(path.join(os.tmpdir(), "kecode-outside-"));
+  root = mkdtempSync(path.join(os.tmpdir(), "seework-edit-"));
+  outside = mkdtempSync(path.join(os.tmpdir(), "seework-outside-"));
   mkdirSync(path.join(root, "src"));
   writeFileSync(path.join(root, "src", "a.txt"), "hello world\n");
 });
@@ -21,8 +21,8 @@ afterAll(async () => {
 
 describe("edit.ts", () => {
   it("تعديل ملف موجود", async () => {
-    const e = await buildEdit(root, "1", "Edit", { file_path: "src/a.txt", old_string: "world", new_string: "kecode" });
-    expect(e).toMatchObject({ tool: "Edit", before: "hello world\n", after: "hello kecode\n" });
+    const e = await buildEdit(root, "1", "Edit", { file_path: "src/a.txt", old_string: "world", new_string: "seework" });
+    expect(e).toMatchObject({ tool: "Edit", before: "hello world\n", after: "hello seework\n" });
     expect(e.filePath).toBe(path.join("src", "a.txt"));
     // البناء لا يكتب شيئاً على القرص
     expect(readFileSync(path.join(root, "src", "a.txt"), "utf8")).toBe("hello world\n");

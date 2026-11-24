@@ -59,7 +59,7 @@ describe("ClaudeAdapter: الاستئناف", () => {
     sdk.calls.length = 0;
     const { host, calls } = fakeHost();
     const a = new ClaudeAdapter();
-    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), resumeId: "old-engine-id" }, host);
+    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude"), resumeId: "old-engine-id" }, host);
     a.send("وش الرقم؟", []);
     await waitFor(() => calls.includes("turn:0.02"));
 
@@ -78,7 +78,7 @@ describe("ClaudeAdapter: الاستئناف", () => {
     sdk.calls.length = 0;
     const { host, calls } = fakeHost();
     const a = new ClaudeAdapter();
-    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+    a.start({ cwd: process.cwd(), uploadsDir: `${process.env.SEEWORK_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
     a.send("مرحبا", []);
     await waitFor(() => calls.includes("turn:0.02"));
     expect(sdk.calls).toHaveLength(1);

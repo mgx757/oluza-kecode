@@ -1,4 +1,4 @@
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type SessionInfo } from "@seework/shared";
 import { unusableReason } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import type { CardStatus } from "./parallelQuery";

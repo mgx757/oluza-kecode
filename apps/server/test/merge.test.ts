@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { WorkspaceInfo } from "@kecode/shared";
+import type { WorkspaceInfo } from "@seework/shared";
 import { abortMerge, completeMerge, conflictedFiles, mergesRoot, planMerge, resolveConflict, resultHashOf, startMerge } from "../src/merge.js";
 import { createWorktree } from "../src/workspace.js";
 import { removeDirs } from "./tmp-helper.js";
@@ -15,11 +15,11 @@ const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, 
 let n = 0;
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-merge-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-merge-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-merge-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-merge-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "one\ntwo\nthree\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");

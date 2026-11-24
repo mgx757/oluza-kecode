@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@seework/shared";
 import { readActivity } from "../src/activity.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -19,11 +19,11 @@ const sh = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, 
 const lf = (s: string) => s.replace(/\r\n/g, "\n");
 
 beforeEach(() => {
-  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-mergews-data-"));
-  process.env.KECODE_DATA_DIR = dataDir;
-  repo = mkdtempSync(path.join(os.tmpdir(), "kecode-mergews-repo-"));
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "seework-mergews-data-"));
+  process.env.SEEWORK_DATA_DIR = dataDir;
+  repo = mkdtempSync(path.join(os.tmpdir(), "seework-mergews-repo-"));
   sh(repo, "init", "-q", "-b", "main");
-  for (const [k, v] of [["user.name", "T"], ["user.email", "t@kecode.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
+  for (const [k, v] of [["user.name", "T"], ["user.email", "t@seework.local"], ["commit.gpgsign", "false"]]) sh(repo, "config", k, v);
   writeFileSync(path.join(repo, "a.txt"), "one\ntwo\nthree\n");
   sh(repo, "add", "-A");
   sh(repo, "commit", "-q", "-m", "init");
@@ -95,7 +95,7 @@ describe("ما فيه دمج ولا دفع بدون بوابة المراجعة"
     expect(c.of("merge-result")).toEqual([]);
     expect(c.of("pr-result")).toEqual([]);
     expect(sh(repo, "rev-parse", "HEAD")).toBe(before);
-    expect(sh(repo, "branch", "--list", "kecode/*").split("\n").length).toBe(1);
+    expect(sh(repo, "branch", "--list", "seework/*").split("\n").length).toBe(1);
     expect(existsSync(path.join(repo, "b.txt"))).toBe(false);
   });
 

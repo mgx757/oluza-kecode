@@ -12,9 +12,9 @@ import {
   type SettingSection,
   type SettingValue,
   type SettingsExport,
-} from "@kecode/shared";
+} from "@seework/shared";
 import { playTone } from "./alerts";
-import { KECODE_VERSION } from "./brand";
+import { SEEWORK_VERSION } from "./brand";
 import { IconDownload, IconFolder, IconRetry, IconSearch } from "./icons";
 import { Modal } from "./Modal";
 import { hashFor, type Route } from "./nav";
@@ -237,11 +237,11 @@ function ImportExport(props: { values: Record<string, SettingValue>; send: Send;
   const [preview, setPreview] = useState<{ changes: [string, SettingValue, SettingValue][]; errors: string[] } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const exportJson = () => {
-    const data: SettingsExport = { kind: "kecode-settings", v: 1, exportedAt: new Date().toISOString(), values: props.values };
+    const data: SettingsExport = { kind: "seework-settings", v: 1, exportedAt: new Date().toISOString(), values: props.values };
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `kecode-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `seework-settings-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -250,7 +250,7 @@ function ImportExport(props: { values: Record<string, SettingValue>; send: Send;
     const changes: [string, SettingValue, SettingValue][] = [];
     try {
       const raw = JSON.parse(await f.text()) as Partial<SettingsExport>;
-      if (raw.kind !== "kecode-settings" || !raw.values || typeof raw.values !== "object") throw new Error("الملف مو ملف إعدادات Kecode.");
+      if ((raw.kind !== "seework-settings" && raw.kind !== "kecode-settings") || !raw.values || typeof raw.values !== "object") throw new Error("الملف مو ملف إعدادات SeeWork.");
       for (const [k, v] of Object.entries(raw.values)) {
         if (!SETTING_BY_KEY[k]) continue;
         const c = checkSetting(k, v, k === "terminal.shell" ? [String(v)] : undefined);
@@ -627,7 +627,7 @@ export function SettingsPage(props: {
                   <code dir="ltr" className="set-path">
                     {props.settings?.dataDir ?? "—"}
                   </code>
-                  <p className="set-row-desc">الجلسات والمهام والعقل والسجل والإعدادات. لتغييره شغّل Kecode مع المتغيّر KECODE_DATA_DIR.</p>
+                  <p className="set-row-desc">الجلسات والمهام والعقل والسجل والإعدادات. لتغييره شغّل SeeWork مع المتغيّر SEEWORK_DATA_DIR.</p>
                 </div>
                 <div className="set-row-ctl">
                   <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "open-data-folder", which: "data" })}>
@@ -835,7 +835,7 @@ function Diagnostics(props: { send: Send; connected: boolean; diagnostics: { con
     const url = URL.createObjectURL(new Blob([d.content], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `kecode-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `seework-diagnostics-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }, [props.diagnostics?.at]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -852,7 +852,7 @@ function Diagnostics(props: { send: Send; connected: boolean; diagnostics: { con
           disabled={!props.connected}
           onClick={() => {
             asked.current = Date.now();
-            props.send({ type: "diagnostics-get", version: KECODE_VERSION });
+            props.send({ type: "diagnostics-get", version: SEEWORK_VERSION });
           }}
         >
           <IconDownload size={14} />

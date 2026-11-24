@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { SessionInfo } from "@seework/shared";
 import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconMerge, IconPencil, IconSidebarCollapse, IconSidebarExpand } from "./icons";
 import { RAIL_GROUPS, RAIL_GROUP_LABEL, railGroup, totals, type RailGroup } from "./reviewModel";

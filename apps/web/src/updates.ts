@@ -1,5 +1,5 @@
 /** فحص إصدار جديد من GitHub (من المتصفح مباشرة، بدون الخادم). المستودع الرسمي للتطبيق: */
-export const UPDATE_REPO = "saleh0x1/oluza-kecode";
+export const UPDATE_REPO = "saleh0x1/oluza-seework";
 
 export type UpdateResult =
   | { kind: "latest"; current: string }

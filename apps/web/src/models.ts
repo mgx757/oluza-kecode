@@ -1,7 +1,7 @@
-import { DEFAULT_MODEL, MODEL_ID, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, MODEL_ID, type ModelChoice } from "@seework/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
-const LAST_MODEL_KEY = "kecode.model";
+const LAST_MODEL_KEY = "seework.model";
 
 /** آخر نموذج اختاره المستخدم (الافتراضي لنافذة «جلسة جديدة») */
 export const lastModel = () => {

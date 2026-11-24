@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FsEntry, FsRoot, GitMark } from "@kecode/shared";
+import type { FsEntry, FsRoot, GitMark } from "@seework/shared";
 import { fsStore } from "./fsStore";
 import { IconChevron, IconChevronStart, IconFile, IconFolder, IconRetry } from "./icons";
 import { MARK_LABEL, MARK_LETTER, changedDirs, rootKey, treeChildren, type TreeEntry } from "./editorModel";

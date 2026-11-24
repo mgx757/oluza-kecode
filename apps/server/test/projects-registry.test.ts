@@ -5,7 +5,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { GIT_STATUS_TIMEOUT_MS, detectSource, parseStatus, readGitInfo, webUrl } from "../src/projectGit.js";
 import { addProject, autoRegister, clearRegistryForTests, listRegistry, removeProject } from "../src/projectRegistry.js";
-import { isOpenTask } from "@kecode/shared";
+import { isOpenTask } from "@seework/shared";
 
 describe("مصدر المشروع", () => {
   it("github.com بكل الصيغ = GitHub", () => {
@@ -41,7 +41,7 @@ describe("تحليل git status", () => {
 
 describe("قراءة حالة git من مجلدات فعلية", () => {
   let tmp: string;
-  beforeEach(() => void (tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-pg-"))));
+  beforeEach(() => void (tmp = mkdtempSync(path.join(os.tmpdir(), "seework-pg-"))));
   const g = (cwd: string, ...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, stdio: "pipe", timeout: 20_000 });
 
   it("مجلد غير git → ليس مستودعاً", async () => {
@@ -75,8 +75,8 @@ describe("سجل المشاريع", () => {
   let b: string;
   beforeEach(() => {
     clearRegistryForTests();
-    a = mkdtempSync(path.join(os.tmpdir(), "kecode-reg-a-"));
-    b = mkdtempSync(path.join(os.tmpdir(), "kecode-reg-b-"));
+    a = mkdtempSync(path.join(os.tmpdir(), "seework-reg-a-"));
+    b = mkdtempSync(path.join(os.tmpdir(), "seework-reg-b-"));
   });
   it("التسجيل التلقائي لمجلدات الجلسات بدون تكرار", () => {
     expect(autoRegister([a, a, b])).toBe(true);

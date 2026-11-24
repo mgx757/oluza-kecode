@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { SkillEntry } from "@kecode/shared";
+import type { SkillEntry } from "@seework/shared";
 import { Details } from "../src/Skills";
 import { duplicateHint, insertText } from "../src/skillsModel";
 

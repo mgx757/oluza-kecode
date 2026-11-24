@@ -1,4 +1,4 @@
-import { ACTIVITY_CATEGORIES, type ActivityCounts } from "@kecode/shared";
+import { ACTIVITY_CATEGORIES, type ActivityCounts } from "@seework/shared";
 import { num } from "./sessionUi";
 
 /** أيقونة كل فئة في الشريط */

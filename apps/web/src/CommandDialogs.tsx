@@ -1,4 +1,4 @@
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, type SessionInfo } from "@seework/shared";
 import { costLabel, totalCost, usd, usdFull } from "./cost";
 import { groupTitle } from "./CommandMenu";
 import type { MenuCommand } from "./commands";
@@ -9,11 +9,11 @@ import type { UsageReport } from "./useServer";
 
 /** /help: كل الأوامر مع وصفها، مقسومة حسب المصدر */
 export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; loading: boolean; onClose: () => void }) {
-  const groups = (["kecode", "engine"] as const).map((g) => ({ g, items: props.items.filter((c) => c.group === g) }));
+  const groups = (["seework", "engine"] as const).map((g) => ({ g, items: props.items.filter((c) => c.group === g) }));
   return (
     <Modal title="الأوامر" onClose={props.onClose} className="cmd-help">
       <div className="modal-body">
-        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. أوامر Kecode ينفّذها Kecode، وأوامر {props.engineLabel} وسكلزه تنرسل للوكيل كنص.</p>
+        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. أوامر SeeWork ينفّذها SeeWork، وأوامر {props.engineLabel} وسكلزه تنرسل للوكيل كنص.</p>
         {groups.map(({ g, items }) => (
           <section key={g} aria-label={groupTitle(g, props.engineLabel)}>
             <h3>{groupTitle(g, props.engineLabel)}</h3>

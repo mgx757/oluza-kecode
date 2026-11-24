@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PlanDraftTask } from "@kecode/shared";
+import type { PlanDraftTask } from "@seework/shared";
 import { criteriaFromText, draftDepOptions, draftProblem, moveDraftTask, removeDraftTask, toggleDraftDep, updateDraftTask } from "../src/planModel";
 import { emptyState, reducer } from "../src/useServer";
 

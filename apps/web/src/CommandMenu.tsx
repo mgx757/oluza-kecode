@@ -5,7 +5,7 @@ import type { MenuCommand } from "./commands";
 export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i}`;
 
 /** عنوان كل مجموعة في القائمة */
-export const groupTitle = (group: MenuCommand["group"], engineLabel: string) => (group === "kecode" ? "أوامر Kecode" : group === "skills" ? "المهارات" : `أوامر وسكلز ${engineLabel}`);
+export const groupTitle = (group: MenuCommand["group"], engineLabel: string) => (group === "seework" ? "أوامر SeeWork" : group === "skills" ? "المهارات" : `أوامر وسكلز ${engineLabel}`);
 
 /**
  * قائمة الأوامر فوق مربع الكتابة: الاسم (LTR) والوصف والـ argument-hint.

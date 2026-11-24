@@ -1,4 +1,4 @@
-import type { Engine, GithubRemoteRepo, ProjectEntry, SessionInfo } from "@kecode/shared";
+import type { Engine, GithubRemoteRepo, ProjectEntry, SessionInfo } from "@seework/shared";
 import type { FeedItem } from "./useServer";
 import { projectDir, projectKey } from "./sidebarModel";
 
