@@ -403,6 +403,13 @@ export interface SessionInfo {
   approvalMode?: ApprovalMode;
   /** الجلسة تشغّل مهمة (رابط من بطاقة الجلسة للمهمة) */
   task?: { id: string; title: string };
+  /** دردشة منفصلة انتقلت إلى مشروع: الجلسة اللي كمّلتها واسم مشروعها (الدردشة تبقى كما هي) */
+  movedTo?: MovedTo;
+}
+
+export interface MovedTo {
+  sessionId: string;
+  project: string;
 }
 
 export type WorkspaceOp = "merging" | "deleting" | "pr" | "cleaning";
@@ -829,6 +836,8 @@ export type ClientCommand =
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   /** يعيد تسمية الجلسة (1–SESSION_TITLE_MAX حرفاً)؛ يتحفظ ويُبث للجميع، ويُسجَّل في النشاط */
   | { type: "rename-session"; sessionId: string; title: string; /** العنوان المعروض قبل التسمية (للسجل) */ from?: string }
+  /** يعلّم دردشة منفصلة إنها انتقلت إلى جلسة في مشروع (to)؛ يتحفظ ويُبث للجميع */
+  | { type: "mark-session-moved"; sessionId: string; to: string }
   /** يفحص gh وتسجيل الدخول؛ الرد github-status */
   | { type: "github-status-get" }
   /** مستودعات مالك (بدون owner = المستخدم)؛ الرد github-repos */

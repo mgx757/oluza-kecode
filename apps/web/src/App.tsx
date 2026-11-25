@@ -8,6 +8,7 @@ import { HelpDialog, UsageDialog } from "./CommandDialogs";
 import { Composer } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
+import { chatContext, movePrompt } from "./moveChat";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import { EngineLogo } from "./engineLogos";
 import { IconChevron, IconClose } from "./icons";
@@ -164,11 +165,14 @@ export function App() {
   // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
   const startedAt = useRef(0);
+  /** الجلسة الجديدة من شريط Kecode: تُختار فيه بدل ما تنفتح في المحادثات */
+  const startedInRail = useRef(false);
   useEffect(() => {
     if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
       startedAt.current = 0;
-      setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
-      navigate({ page: "chats" });
+      const id = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
+      setActiveId(id);
+      navigate(startedInRail.current ? { page: "workspace", tab: "sessions", parallel: { s: id } } : { page: "chats" });
     }
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -190,9 +194,13 @@ export function App() {
     if (needsHistory && activeId) loadHistory(activeId);
   }, [needsHistory, activeId, loadHistory]);
 
-  const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code"), model?: string) => {
+  /** true = بدأت الجلسة أو انفتحت نافذة البدء */
+  const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code"), model?: string): boolean => {
     const d = dir.trim();
-    if (!d) return;
+    if (!d) return false;
+    startedInRail.current = false;
+    // بدء جديد (مو تغيير المحرّك داخل نافذة البدء) يلغي نقل دردشة ما اكتمل
+    if (!starting) pendingMove.current = null;
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
     const st = engines?.statuses.find((x) => x.engine === engine);
     const info = ENGINES.find((e) => e.id === engine);
@@ -200,17 +208,17 @@ export function App() {
     if (st?.state === "needs-api-key") {
       setLocalError(`${label} يحتاج مفتاح API. أدخل المفتاح في الإعدادات.`);
       navigate({ page: "settings" });
-      return;
+      return false;
     }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
       const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
       const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
       setLocalError(`${engineToolName(engine)} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
-      return;
+      return false;
     }
     if (info?.requiresReady && st?.state !== "ready") {
       setLocalError(`${label} غير جاهز بعد. افتح قائمة المحرّك واضغط «إعادة الفحص».`);
-      return;
+      return false;
     }
     setLocalError(null);
     // الدردشة المنفصلة (مجلد الدردشات): بدون نافذة بدء، نفتح الجلسة مباشرة والمحرّك والنموذج يتغيّرون من داخل الدردشة
@@ -218,7 +226,7 @@ export function App() {
       const withModel = !!info?.models;
       startedAt.current = Date.now();
       send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: model ?? defaultModel(engine) } : {}), ...sessionModeFor(engine) });
-      return;
+      return true;
     }
     setCwd(d);
     lsSet("seework.cwd", d);
@@ -228,6 +236,7 @@ export function App() {
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
     send({ type: "brain-get", path: d });
+    return true;
   };
 
   // الخادم يطلب تأكيداً: فيه ملفات ما اندمجت بتنحذف مع الجلسة (العدد عنده هو المرجع)
@@ -265,6 +274,11 @@ export function App() {
   const newChat = () => {
     if (server.chatsDir) startSession(server.chatsDir);
     else setPicker("new");
+  };
+  /** «+» في رأس شريط Kecode: نفس الدردشة المنفصلة، وتُختار في الشريط */
+  const newRailChat = () => {
+    newChat();
+    startedInRail.current = !!server.chatsDir;
   };
 
   const requestDelete = (s: SessionInfo) => {
@@ -430,6 +444,29 @@ export function App() {
     pendingSkill.current = { key: projectKey(target.newInDir), text, known: new Set(list.map((s) => s.id)) };
     startSession(target.newInDir, skill.engine);
   };
+  /** «نقل إلى مشروع»: دردشة تنتظر جلستها الجديدة؛ start ينحط لما تبدأ الجلسة من نافذة البدء */
+  const pendingMove = useRef<{ from: string; text: string; start?: { key: string; known: Set<string>; at: number } } | null>(null);
+  const moveChat = (s: SessionInfo, dir: string) => {
+    const context = chatContext(feeds[s.id]);
+    if (!context || !startSession(dir)) return;
+    pendingSkill.current = null;
+    pendingMove.current = { from: s.id, text: movePrompt(titleOf(s), context) };
+  };
+  // الجلسة الجديدة ظهرت: السياق في مربع كتابتها (ما يُرسل)، والدردشة تتعلّم، والجلسة تُختار في الشريط
+  useEffect(() => {
+    const p = pendingMove.current;
+    if (!p?.start) return;
+    const { key, known, at } = p.start;
+    const fresh = list.find((s) => !known.has(s.id) && !s.task && projectKey(projectDir(s)) === key && !unusableReason(s));
+    if (!fresh) return;
+    pendingMove.current = null;
+    // فشل البدء من زمان: جلسة ظهرت لاحقاً مو جلستنا
+    if (Date.now() - at > 180_000) return;
+    send({ type: "mark-session-moved", sessionId: p.from, to: fresh.id });
+    setComposerInsert({ sessionId: fresh.id, text: p.text });
+    setActiveId(fresh.id);
+    openParallel({ s: fresh.id });
+  }, [list]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const p = pendingSkill.current;
     if (!p) return;
@@ -554,6 +591,8 @@ export function App() {
                 q={route.parallel ?? {}}
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
+                onNewChat={newRailChat}
+                onMoveChat={moveChat}
                 onNewIn={(dir) => startSession(dir)}
                 onOpenProjects={() => navigate({ page: "projects" })}
                 chatsKey={chatsKey}
@@ -741,7 +780,10 @@ export function App() {
           info={folderInfo}
           git={engines?.git}
           engines={engines}
-          onClose={() => setStarting(null)}
+          onClose={() => {
+            pendingMove.current = null;
+            setStarting(null);
+          }}
           onPickFolder={() => setPicker("dialog")}
           onPickEngine={(engine) => startSession(starting.dir, engine)}
           model={startModel}
@@ -753,7 +795,9 @@ export function App() {
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel, starting.engine);
-            startedAt.current = Date.now();
+            const move = pendingMove.current;
+            if (move) move.start = { key: projectKey(starting.dir), known: new Set(Object.keys(sessions)), at: Date.now() };
+            startedAt.current = move ? 0 : Date.now();
             send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}), ...sessionModeFor(starting.engine) });
             setStarting(null);
           }}
@@ -1025,6 +1069,17 @@ export function SessionView(props: {
                   : undefined
               }
             >
+              {session.movedTo && (
+                <p className="msg notice">
+                  انتقلت إلى <bdi>{session.movedTo.project}</bdi>
+                  {props.sessions.some((s) => s.id === session.movedTo!.sessionId) && (
+                    <>
+                      {" · "}
+                      <a href={hashFor({ page: "workspace", tab: "sessions", parallel: { s: session.movedTo.sessionId } })}>فتح</a>
+                    </>
+                  )}
+                </p>
+              )}
               {feed.length === 0 &&
                 (mode === "chat" && !props.compact ? (
                   <ChatEmpty

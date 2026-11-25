@@ -1,4 +1,4 @@
-import { ensureChatsDir } from "./chats.js";
+import { ensureChatsDir, isChatsDir } from "./chats.js";
 import { existsSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -1502,6 +1502,13 @@ export async function startServer({
         return s.setModel(cmd.model);
       case "rename-session":
         return s.rename(cmd.title, cmd.from ?? "");
+      case "mark-session-moved": {
+        const target = typeof cmd.to === "string" ? sessions.get(cmd.to) : undefined;
+        if (!target || target === s) throw new Error("الجلسة الجديدة غير موجودة.");
+        if (!isChatsDir(s.projectDir)) throw new Error("النقل إلى مشروع للدردشات المنفصلة فقط.");
+        if (isChatsDir(target.projectDir)) throw new Error("الدردشة تنتقل إلى جلسة في مشروع فقط.");
+        return s.markMoved(target);
+      }
       case "set-approval-mode":
         return s.setApprovalMode(cmd.mode);
       case "get-commands":

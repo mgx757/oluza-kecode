@@ -5,11 +5,13 @@ import { COST_SUBSCRIPTION } from "./cost";
 import { IconClose, IconFolder, IconPencil, IconPlay, IconPlus, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery } from "./parallelModel";
-import { AddProjectPopover, NewSessionPopover } from "./NewSessionPopover";
+import { AddProjectPopover, MoveToProjectPopover } from "./NewSessionPopover";
+import { chatContext } from "./moveChat";
+import { OFFLINE_MESSAGE } from "./promptAck";
 import { addRailProject, expandRailProject, removeRailProject, toggleRailProject, useRail } from "./railProjects";
 import { norm } from "./searchModel";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
-import { lsGet, lsSet, num } from "./sessionUi";
+import { isBusy, lsGet, lsSet, num } from "./sessionUi";
 import { folderName, isChatsKey, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem, TasksState } from "./useServer";
 
@@ -103,6 +105,10 @@ export function ParallelRoom(props: {
   q: ParallelQuery;
   onQuery: (q: ParallelQuery) => void;
   onNew: () => void;
+  /** «+» في رأس الشريط: دردشة منفصلة جديدة مباشرة */
+  onNewChat: () => void;
+  /** نقل دردشة منفصلة إلى مشروع (جلسة جديدة فيه بسياقها) */
+  onMoveChat: (s: SessionInfo, dir: string) => void;
   /** جلسة جديدة داخل مجلد مشروع معيّن (لما يكون الرابط مقيّداً بمشروع) */
   onNewIn?: (dir: string) => void;
   /** «فتح في المشاريع» من قائمة المشروع */
@@ -235,7 +241,7 @@ export function ParallelRoom(props: {
         {announce}
       </div>
       <div className={`pr-focus ${open ? "" : "rail-closed"} ${codeOpen ? "code-on" : ""}`}>
-        <FocusRail all={all} rows={shown} groups={groups} chats={chats} expanded={rail.expanded} filtered={filtered} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+        <FocusRail all={all} rows={shown} groups={groups} chats={chats} expanded={rail.expanded} filtered={filtered} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} connected={props.connected} loaded={props.loaded} onNewChat={props.onNewChat} onMoveChat={props.onMoveChat} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
         <div className="pr-focus-main">
           {!all.length ? (
             <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
@@ -334,7 +340,10 @@ function FocusRail(props: {
   chats: Row[];
   send: (c: ClientCommand) => void;
   onClearFilter: () => void;
-  onNew: () => void;
+  connected: boolean;
+  loaded: Record<string, true>;
+  onNewChat: () => void;
+  onMoveChat: (s: SessionInfo, dir: string) => void;
   onNewIn: (dir: string) => void;
   onOpenProjects: () => void;
   allProjects: ProjectEntry[];
@@ -361,8 +370,14 @@ function FocusRail(props: {
   });
   const chats = n ? props.chats.filter((r) => norm(props.titleOf(r.session)).includes(n)) : props.chats;
   const inRail = new Set(props.groups.map((g) => g.key));
-  const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />;
-  const newSession = <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />;
+  /** سبب تعطيل «نقل إلى مشروع» */
+  const moveBlock = (r: Row) => (!props.connected ? OFFLINE_MESSAGE : isBusy(r.session.status) ? "الدردشة تعمل الحين" : !props.loaded[r.session.id] ? "سجل الدردشة ما وصل بعد" : !chatContext(r.feed) ? "الدردشة فاضية" : undefined);
+  const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} move={chats.includes(r) ? { projects: props.allProjects, blocked: moveBlock(r), onPick: (dir) => props.onMoveChat(r.session, dir) } : undefined} />;
+  const newChat = (
+    <button type="button" className={props.open ? "icon-btn pr-rail-btn" : "icon-btn small pr-rail-new-ico"} aria-label="دردشة جديدة" title="دردشة جديدة" disabled={!props.connected} onClick={props.onNewChat}>
+      <IconPlus size={15} />
+    </button>
+  );
   return (
     <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="جلسات Kecode">
       <div className="pr-rail-head">
@@ -378,14 +393,14 @@ function FocusRail(props: {
               <input ref={search} type="search" dir="auto" placeholder="بحث…" aria-label="ابحث في المشاريع والجلسات" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} />
             </label>
             <AddProjectPopover projects={props.allProjects.filter((p) => !inRail.has(projectKey(p.dir)))} onPick={(p) => addRailProject(projectKey(p.dir))} />
-            {newSession}
+            {newChat}
           </>
         )}
         <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
           {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
         </button>
       </div>
-      {!props.open && newSession}
+      {!props.open && newChat}
       {props.open && props.filtered && (
         <button type="button" className="link-btn pr-rail-clear" onClick={props.onClearFilter}>
           مسح التصفية
@@ -467,14 +482,17 @@ function ProjectItem(props: { group: RailGroup; expanded: boolean; searching: bo
   );
 }
 
-function RailItem(props: { row: Row; active: boolean; open: boolean; title: string; send: (c: ClientCommand) => void; onPick: (id: string) => void; onUsage: () => void; onDelete: () => void }) {
+function RailItem(props: { row: Row; active: boolean; open: boolean; title: string; send: (c: ClientCommand) => void; onPick: (id: string) => void; onUsage: () => void; onDelete: () => void; /** دردشة منفصلة: «نقل إلى مشروع» */ move?: { projects: ProjectEntry[]; blocked?: string; onPick: (dir: string) => void } }) {
   const r = props.row;
   const n = pendingItems(r.feed).length;
   const title = props.title;
   const menu = useItemMenu();
   const [renaming, setRenaming] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  const [moving, setMoving] = useState(false);
+  const move = props.move;
   return (
-    <li className={`pr-mini-row ${props.open ? "has-kebab" : ""}`} onContextMenu={menu.handlers.onContextMenu} onKeyDown={(e) => void menu.handlers.onKeyDown(e)}>
+    <li ref={row} className={`pr-mini-row ${props.open ? "has-kebab" : ""}`} onContextMenu={menu.handlers.onContextMenu} onKeyDown={(e) => void menu.handlers.onKeyDown(e)}>
       {renaming ? (
         <InlineRename
           value={title}
@@ -497,9 +515,24 @@ function RailItem(props: { row: Row; active: boolean; open: boolean; title: stri
         actions={[
           { id: "rename", label: "إعادة تسمية", icon: <IconPencil size={15} />, onSelect: () => setRenaming(true) },
           { id: "usage", label: "الاستهلاك", icon: <IconUsage size={15} />, onSelect: props.onUsage },
+          ...(move ? [{ id: "move", label: "نقل إلى مشروع", icon: <IconFolder size={15} />, disabled: move.blocked, onSelect: () => setMoving(true) }] : []),
           { id: "delete", label: "حذف", icon: <IconTrash size={15} />, danger: true, divider: true, onSelect: props.onDelete },
         ]}
       />
+      {move && moving && row.current && (
+        <MoveToProjectPopover
+          projects={move.projects}
+          anchor={row.current}
+          onPick={(p) => {
+            setMoving(false);
+            move.onPick(p.dir);
+          }}
+          onClose={(byEscape) => {
+            setMoving(false);
+            if (byEscape) row.current?.querySelector<HTMLElement>(".pr-mini")?.focus();
+          }}
+        />
+      )}
     </li>
   );
 }

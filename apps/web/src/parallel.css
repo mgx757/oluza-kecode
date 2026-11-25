@@ -99,9 +99,10 @@
 .sm-rename { width: 100%; min-width: 0; height: 30px; padding: 0 var(--space-2); border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--bg-0); color: inherit; font: inherit; font-size: var(--fs-13, 13px); outline: none; }
 .sm-rename[aria-invalid] { border-color: var(--danger); }
 
-/* «+ جلسة جديدة»: قائمة المشاريع */
+/* قائمة المشاريع (إضافة مشروع، نقل دردشة) */
 .pr-newwrap { position: relative; }
 .pr-newpop { inset-inline: 0 auto; width: 320px; max-width: calc(100vw - 24px); }
+.pr-movepop { position: fixed; inset: auto; z-index: 200; }
 .pr-newpop-search { display: flex; align-items: center; gap: var(--space-2); height: 36px; margin: var(--space-2); padding: 0 var(--space-2); border-radius: var(--radius-md); background: color-mix(in srgb, var(--text-1) 5%, transparent); color: var(--text-3); }
 .pr-newpop-search:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pr-newpop-search input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: transparent !important; color: var(--text-1); font: inherit; font-size: var(--fs-13); outline: none; }
@@ -112,5 +113,3 @@
 .pr-newpop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pr-newpop-branch { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); color: var(--text-3); }
 .pr-newpop-empty { padding: var(--space-3); font-size: var(--fs-12); }
-.pr-newpop-other { display: flex; align-items: center; gap: var(--space-2); width: calc(100% - var(--space-4)); margin: var(--space-2); padding: 8px var(--space-2); border: 0; border-top: 1px solid var(--border); border-radius: var(--radius-md); background: none; color: var(--accent); font: inherit; font-size: var(--fs-13); font-weight: 600; cursor: pointer; }
-.pr-newpop-other:hover { background: var(--accent-muted); }

@@ -25,6 +25,7 @@ import {
   type EngineCommand,
   type HistoryEvent,
   type InstallInfo,
+  type MovedTo,
   type PlanLimit,
   type ServerEvent,
   type SessionInfo,
@@ -193,6 +194,8 @@ export class Session {
   /** عنوان اختاره المستخدم */
   private title?: string;
   readonly task: { id: string; title: string } | undefined;
+  /** دردشة منفصلة انتقلت إلى جلسة في مشروع */
+  private movedTo?: MovedTo;
   /** المستخدم أوقف الدور الحالي (interrupt): نهايته «أُوقفت» مو «نجحت» */
   private stopRequested = false;
   private runEndListeners: ((end: RunEnd) => void)[] = [];
@@ -235,6 +238,7 @@ export class Session {
     this.approvalMode = (saved ? saved.approvalMode : options.approvalMode) === "protected" ? "protected" : "manual";
     this.task = saved?.task ?? options.task;
     this.title = saved?.title;
+    this.movedTo = saved?.movedTo;
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -289,7 +293,13 @@ export class Session {
       approvalMode: this.approvalMode,
       ...(this.title ? { title: this.title } : {}),
       ...(this.task ? { task: this.task } : {}),
+      ...(this.movedTo ? { movedTo: this.movedTo } : {}),
     };
+  }
+
+  /** المجلد اللي اختاره المستخدم (مو مسار النسخة) */
+  get projectDir(): string {
+    return this.workspace.originalDir ?? this.cwd;
   }
 
   /** نسخة الجلسة موجودة وشغّالة (مو مدموجة ولا محذوفة ولا مفقودة) */
@@ -392,6 +402,7 @@ export class Session {
       approvalMode: this.approvalMode,
       ...(this.title ? { title: this.title } : {}),
       ...(this.task ? { task: this.task } : {}),
+      ...(this.movedTo ? { movedTo: this.movedTo } : {}),
     };
   }
 
@@ -663,6 +674,14 @@ export class Session {
     this.title = title;
     this.saveMeta();
     appendActivity({ type: "session-renamed", sessionId: this.id, from, to: title });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** يعلّم إن الدردشة كمّلت في جلسة بمشروع؛ يتحفظ ويُبث، والدردشة نفسها ما تتغيّر */
+  markMoved(target: Session) {
+    this.movedTo = { sessionId: target.id, project: path.basename(target.projectDir) };
+    this.log.info("انتقلت الدردشة إلى جلسة في مشروع", { data: { to: target.id } });
+    this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
   }
 
