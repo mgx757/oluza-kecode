@@ -31,7 +31,9 @@ import { WorkspaceTabs } from "./Pages";
 import { AgentsPage } from "./Agents";
 import { CodeToggleButton, ManualEditHint, useCodePanel } from "./CodePanel";
 import { ParallelRoom } from "./Parallel";
-import { ChatEmpty, ChatsPage } from "./Chats";
+import { ChatEmpty } from "./Chats";
+import { TeamPage } from "./Team";
+import { teamUnread } from "./teamModel";
 import type { ParallelQuery } from "./parallelModel";
 import { ReviewPage } from "./Review";
 import { ChatHeader } from "./ChatHeader";
@@ -165,14 +167,12 @@ export function App() {
   // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
   const count = useRef(0);
   const startedAt = useRef(0);
-  /** الجلسة الجديدة من شريط Kecode: تُختار فيه بدل ما تنفتح في المحادثات */
-  const startedInRail = useRef(false);
   useEffect(() => {
     if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
       startedAt.current = 0;
       const id = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
       setActiveId(id);
-      navigate(startedInRail.current ? { page: "workspace", tab: "sessions", parallel: { s: id } } : { page: "chats" });
+      navigate({ page: "workspace", tab: "sessions", parallel: { s: id } });
     }
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -198,7 +198,6 @@ export function App() {
   const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code"), model?: string): boolean => {
     const d = dir.trim();
     if (!d) return false;
-    startedInRail.current = false;
     // بدء جديد (مو تغيير المحرّك داخل نافذة البدء) يلغي نقل دردشة ما اكتمل
     if (!starting) pendingMove.current = null;
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
@@ -275,11 +274,6 @@ export function App() {
     if (server.chatsDir) startSession(server.chatsDir);
     else setPicker("new");
   };
-  /** «+» في رأس شريط Kecode: نفس الدردشة المنفصلة، وتُختار في الشريط */
-  const newRailChat = () => {
-    newChat();
-    startedInRail.current = !!server.chatsDir;
-  };
 
   const requestDelete = (s: SessionInfo) => {
     setDeleteCount(undefined);
@@ -300,8 +294,6 @@ export function App() {
   const userName = server.onboarding?.ev.profile?.name ?? server.username;
   /** المشاريع المسجّلة لاختيار مشروع المحادثة الجديدة */
   const projectOptions = server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey)).map((p) => ({ dir: p.dir, label: folderName(p.dir) }));
-  /** مشروع المحادثة الجديدة (null = بدون مشروع) */
-  const [newChatDir, setNewChatDir] = useState<string | null>(null);
   const projectList = groupProjects(list).filter((p) => p.key !== chatsKey);
   const activeKey = active ? projectKey(projectDir(active)) : null;
   const waiting = list.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
@@ -326,6 +318,7 @@ export function App() {
     seenAt,
     types: notifTypes,
     projectOf: (s) => folderName(projectDir(s)),
+    team: server.team.state.snapshot,
   });
   const openNotif = (n: Notif) => {
     if (n.sessionId) openSession(n.sessionId);
@@ -363,7 +356,7 @@ export function App() {
     else openSession(item.sessionId);
   };
 
-  /** الجلسة المفتوحة لصفحتي المحادثات ومساحة العمل (نفس العرض، وضع مختلف) */
+  /** عرض الجلسة المفتوحة */
   const sessionViewFor = (active: SessionInfo, mode: "chat" | "workspace", extra: { compact?: boolean; composerTop?: React.ReactNode; wrapPrompt?: (t: string) => string; onSent?: () => void } = {}) => (
       <SessionView
         key={active.id}
@@ -427,18 +420,11 @@ export function App() {
   /** «استخدم في جلسة» من المهارات: النص يُدرج في خانة الكتابة (ما يُرسل). جلسة جديدة: ينتظر ظهورها في مشروعها */
   const [composerInsert, setComposerInsert] = useState<{ sessionId: string; text: string } | null>(null);
   const pendingSkill = useRef<{ key: string; text: string; known: Set<string> } | null>(null);
-  /** محادثة جديدة بنص جاهز في مربع الكتابة (اقتراحات الحالة الفاضية): يُدرج أول ما تظهر الجلسة */
-  const startWithText = (dir: string, text: string) => {
-    if (!dir) return;
-    pendingSkill.current = { key: projectKey(dir), text, known: new Set(list.map((s) => s.id)) };
-    startSession(dir);
-  };
   const useSkill = (skill: SkillEntry, target: SkillTarget) => {
     const text = insertText(skill);
     if ("sessionId" in target) {
       setComposerInsert({ sessionId: target.sessionId, text });
-      setActiveId(target.sessionId);
-      navigate({ page: "chats" });
+      openSession(target.sessionId);
       return;
     }
     pendingSkill.current = { key: projectKey(target.newInDir), text, known: new Set(list.map((s) => s.id)) };
@@ -592,7 +578,7 @@ export function App() {
                 q={route.parallel ?? {}}
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
-                onNewChat={newRailChat}
+                onNewChat={newChat}
                 onMoveChat={moveChat}
                 onNewIn={(dir) => startSession(dir)}
                 onOpenProjects={() => navigate({ page: "projects" })}
@@ -604,30 +590,8 @@ export function App() {
             )}
           </div>
         );
-      case "chats":
-        return (
-          <ChatsPage sessions={list} feeds={feeds} lost={lost} changes={changes} titleOf={titleOf} chatsKey={chatsKey} activeId={active?.id} onPick={setActiveId} onNew={newChat} onDelete={requestDelete} send={send}>
-            {active ? (
-              <div className="page-fill">{sessionView("chat")}</div>
-            ) : (
-              <div className="page-fill ch-fresh">
-                <ChatEmpty
-                  name={userName}
-                  dir={newChatDir}
-                  chatsDir={server.chatsDir ?? null}
-                  projects={projectOptions}
-                  onDir={setNewChatDir}
-                  onSuggest={(text) => startWithText(newChatDir ?? server.chatsDir ?? "", text)}
-                  disabled={connected ? null : OFFLINE_MESSAGE}
-                >
-                  <button type="button" className="btn primary" disabled={!connected || !(newChatDir ?? server.chatsDir)} onClick={() => (newChatDir ?? server.chatsDir) && startSession((newChatDir ?? server.chatsDir)!)}>
-                    محادثة جديدة
-                  </button>
-                </ChatEmpty>
-              </div>
-            )}
-          </ChatsPage>
-        );
+      case "team":
+        return <TeamPage team={server.team} connected={connected} activeId={route.team} onOpen={(id) => navigate({ page: "team", ...(id ? { team: id } : {}) })} />;
       case "review":
         return (
           <ReviewPage
@@ -644,10 +608,7 @@ export function App() {
             task={active?.task && activeKey ? server.tasks[activeKey]?.tasks.find((t) => t.id === active.task!.id) : undefined}
             send={send}
             onSelect={(id) => navigate({ page: "review", session: id })}
-            onOpenChat={(id) => {
-              setActiveId(id);
-              navigate({ page: "chats" });
-            }}
+            onOpenChat={(id) => openSession(id)}
             onUsage={() => {
               if (!active) return;
               send({ type: "get-usage", sessionId: active.id });
@@ -709,10 +670,7 @@ export function App() {
             send={send}
             onNewSession={() => setPicker("new")}
             onOpenSession={openSession}
-            onOpenChat={(id) => {
-              setActiveId(id);
-              navigate({ page: "chats" });
-            }}
+            onOpenChat={(id) => openSession(id)}
             onNavigate={navigate}
           />
         );
@@ -756,6 +714,7 @@ export function App() {
         onReconnect={server.reconnect}
         notifs={{ items: notifItems, read: readIds, onMarkRead: markRead, onOpen: openNotif, onHistory: () => navigate({ page: "activity" }) }}
         waiting={waiting}
+        teamUnread={teamUnread(server.team.state.snapshot)}
         searchItems={searchItems(list, titleOf, chatsKey)}
         onPickSearch={pickSearch}
         banner={

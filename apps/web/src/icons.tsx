@@ -161,6 +161,22 @@ export const IconCopy = icon(
   </>,
   2,
 );
+/** رد على رسالة */
+export const IconReply = icon(<path d="M9 7 4 12l5 5M4.5 12H14a6 6 0 0 1 6 6v1" />, 2);
+export const IconUserPlus = icon(
+  <>
+    <circle cx="10" cy="8" r="3.4" />
+    <path d="M3.5 20c0-4 2.8-6 6.5-6 1.6 0 3 .4 4.1 1.1M18 14v6M15 17h6" />
+  </>,
+  2,
+);
+export const IconUsersPlus = icon(
+  <>
+    <circle cx="8.5" cy="8.5" r="3" />
+    <path d="M2.5 19c0-3.6 2.4-5.4 6-5.4 1.5 0 2.8.3 3.8 1M15 5.8a3 3 0 0 1 0 5.4M18 14.5v6M15 17.5h6" />
+  </>,
+  2,
+);
 export const IconRetry = icon(
   <>
     <path d="M20 12a8 8 0 1 1-2.3-5.6" />
@@ -218,6 +234,7 @@ const NAV_ICON_PATHS = {
   projects: "M3 6h6l2 2h10v11H3z",
   workspace: "m8 7-5 5 5 5 M16 7l5 5-5 5 M13.5 5l-3 14",
   chats: "M4 5h16v11H9l-5 4z M8 9.5h8 M8 12.5h5",
+  team: "M9 11.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4 M2.8 20c0-4 2.6-6 6.2-6s6.2 2 6.2 6 M17 5.5a3.2 3.2 0 0 1 0 6.2m1 3c2.2.6 3.3 2.3 3.3 5.3",
   tasks: "M5 4h14v16H5z M8.5 12l2.5 2.5 4.5-5",
   review: "M6 7v10m0 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0-10a2 2 0 1 0 0-4 2 2 0 0 0 0 4m0 8c1-5 12-2 12-7m0 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4",
   brain: "M6 3h9l4 4v14H6z M9 7h3 M9 11h7 M9 15h7",

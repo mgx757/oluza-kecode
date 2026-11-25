@@ -6,6 +6,7 @@ import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, t
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
 import { fsStore } from "./fsStore";
+import { useTeam } from "./useTeam";
 import { projectKey } from "./sidebarModel";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -278,6 +279,12 @@ export function reducer(state: State, action: Action): State {
     case "fs-file":
     case "fs-saved":
     case "fs-status":
+    // الفريق خارج الـ reducer (useTeam)
+    case "team-state":
+    case "team-message":
+    case "team-request":
+    case "team-conversation":
+    case "team-error":
       return state;
   }
 }
@@ -361,6 +368,9 @@ export function useServer() {
   /** قائمة نماذج كل محرّك منه؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [modelsByEngine, setModelsByEngine] = useState<Record<Engine, ModelChoice[]>>(FALLBACK_MODELS_BY_ENGINE);
   const wsRef = useRef<WebSocket | null>(null);
+  const team = useTeam(useCallback((cmd: ClientCommand) => sendIfOpen(wsRef.current, cmd), []));
+  const teamRef = useRef(team);
+  teamRef.current = team;
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
   const deletingRef = useRef(deleting);
@@ -406,6 +416,7 @@ export function useServer() {
         setConnected(true);
         ws.send(JSON.stringify({ type: "activity-get", reqId: `bell-${Date.now()}` } satisfies ClientCommand));
         ws.send(JSON.stringify({ type: "settings-get" } satisfies ClientCommand));
+        ws.send(JSON.stringify({ type: "team-state" } satisfies ClientCommand));
         setClientLogSink((cmd) => ws.send(JSON.stringify(cmd)));
         fsStore.setSender((cmd) => sendIfOpen(ws, cmd));
       };
@@ -415,6 +426,7 @@ export function useServer() {
         fsStore.setSender(null);
         fsStore.disconnected();
         prompts.current.disconnected();
+        teamRef.current.disconnected();
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(deletingRef.current).length) {
           unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
@@ -429,6 +441,7 @@ export function useServer() {
         if (terminalStore.handle(event)) return;
         // ردود ملفات مساحة العمل: للطلب المعلّق بنفس reqId
         if (fsStore.handle(event)) return;
+        if (teamRef.current.handle(event)) return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event.message);
@@ -684,6 +697,7 @@ export function useServer() {
     fetchBrain,
     keyTest,
     clearKeyTest: () => setKeyTest(null),
+    team,
   };
 }
 

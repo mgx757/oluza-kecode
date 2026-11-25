@@ -22,7 +22,7 @@ export const COMMAND_BAR_MAX_TEXT = 2_000;
 export const COMMAND_BAR_RECENT = 10;
 
 /** الصفحات اللي يقدر open_page يفتحها (نفس PageId في الواجهة) */
-export const COMMAND_PAGES = ["overview", "projects", "workspace", "chats", "tasks", "review", "brain", "skills", "agents", "activity", "settings"] as const;
+export const COMMAND_PAGES = ["overview", "projects", "workspace", "team", "tasks", "review", "brain", "skills", "agents", "activity", "settings"] as const;
 export type CommandPage = (typeof COMMAND_PAGES)[number];
 
 /** صفحة يفتحها open_page: الصفحة ومرشّحاتها (project = مفتاح المشروع، group/q لمرشّحات النشاط) */

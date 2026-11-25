@@ -1,4 +1,4 @@
-import { activitySummary, type ActivityRecord, type EngineStatus, type SessionInfo } from "@seework/shared";
+import { activitySummary, type ActivityRecord, type EngineStatus, type SessionInfo, type TeamSnapshot } from "@seework/shared";
 import type { ActivityRow } from "./activityModel";
 import type { NavIconName } from "./icons";
 import type { Route } from "./nav";
@@ -6,7 +6,7 @@ import { lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 
 /** نوع الإشعار: الثلاثة الأولى «تحتاج إجراء» (تبقى حتى تُحسم)، والباقي سجل */
-export type NotifType = "approval" | "permission" | "question" | "task-done" | "task-failed" | "task-review" | "merge" | "pr" | "schedule" | "engine";
+export type NotifType = "approval" | "permission" | "question" | "task-done" | "task-failed" | "task-review" | "merge" | "pr" | "schedule" | "engine" | "team-message" | "team-request";
 export type NotifTone = "success" | "danger" | "warning" | "accent";
 export type NotifTab = "action" | "all";
 
@@ -28,7 +28,7 @@ export interface Notif {
 }
 
 /** مجموعات التبديل في الإعدادات «التنبيهات» */
-export type NotifGroup = "approvals" | "questions" | "tasks" | "merge" | "schedule" | "engine";
+export type NotifGroup = "approvals" | "questions" | "tasks" | "merge" | "schedule" | "engine" | "team";
 export const NOTIF_GROUPS: { id: NotifGroup; label: string }[] = [
   { id: "approvals", label: "طلبات الموافقة والأذونات" },
   { id: "questions", label: "أسئلة الوكيل" },
@@ -36,9 +36,10 @@ export const NOTIF_GROUPS: { id: NotifGroup; label: string }[] = [
   { id: "merge", label: "نتائج الدمج وطلبات الدمج (PR)" },
   { id: "schedule", label: "نتائج التشغيل المجدول" },
   { id: "engine", label: "مشاكل تسجيل دخول المحرّكات" },
+  { id: "team", label: "الفريق: الرسائل والطلبات" },
 ];
 export type NotifTypes = Record<NotifGroup, boolean>;
-export const DEFAULT_NOTIF_TYPES: NotifTypes = { approvals: true, questions: true, tasks: true, merge: true, schedule: true, engine: true };
+export const DEFAULT_NOTIF_TYPES: NotifTypes = { approvals: true, questions: true, tasks: true, merge: true, schedule: true, engine: true, team: true };
 const TYPES_KEY = "seework.notif.types";
 
 export function loadNotifTypes(): NotifTypes {
@@ -103,6 +104,8 @@ export interface BuildInput {
   types: NotifTypes;
   /** اسم عرض المشروع للجلسة */
   projectOf: (s: SessionInfo) => string;
+  /** الفريق: غير المقروء والطلبات الواردة */
+  team?: TeamSnapshot | null;
 }
 
 function decisionTitle(it: Extract<FeedItem, { kind: "edit" | "request" | "question" }>): string {
@@ -182,8 +185,20 @@ export function buildNotifications(i: BuildInput): Notif[] {
       route: { page: "settings" },
     });
   }
+  const team = i.team;
+  for (const r of team?.requests ?? []) {
+    if (r.status !== "pending" || r.to.publicId !== team!.me.publicId) continue;
+    out.push({ id: `team-req:${r.id}`, type: "team-request", group: "team", needsAction: true, tone: "accent", icon: "team", title: `طلب إضافة من ${r.from.name}`, at: r.createdAt, route: { page: "team" } });
+  }
+  // المحادثة المقروءة تختفي من الجرس، ورسالة جديدة فيها = إشعار جديد
+  for (const c of team?.conversations ?? []) {
+    if (!c.unread) continue;
+    out.push({ id: `team-msg:${c.id}:${c.last?.id ?? ""}`, type: "team-message", group: "team", needsAction: false, tone: "accent", icon: "team", title: `${unreadMessages(c.unread)} ${c.kind === "room" ? "في" : "من"} ${c.title}`, at: c.last?.createdAt ?? 0, route: { page: "team", team: c.id } });
+  }
   return out.filter((n) => i.types[n.group]).sort((a, b) => b.at - a.at);
 }
+
+export const unreadMessages = (n: number) => (n === 1 ? "رسالة جديدة" : n === 2 ? "رسالتان جديدتان" : n <= 10 ? `${n} رسائل جديدة` : `${n} رسالة جديدة`);
 
 export const tabItems = (items: Notif[], tab: NotifTab) => (tab === "action" ? items.filter((n) => n.needsAction) : items);
 export const unreadCount = (items: Notif[], read: string[]) => {

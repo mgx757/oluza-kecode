@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { NotifTab } from "../notificationsModel";
-import { bellLabel, unreadCount } from "../notificationsModel";
+import { badgeText, bellLabel, unreadCount } from "../notificationsModel";
 import { NotificationList, type NotificationsProps } from "../Notifications";
 import { SeeWorkMark } from "../icons";
 import { NAV, hashFor, type PageId, type Route } from "../nav";
@@ -66,6 +66,8 @@ export function Topbar(props: {
   route: Route;
   onNavigate: (r: Route) => void;
   waiting: number;
+  /** غير المقروء في الفريق (رسائل وطلبات) */
+  teamUnread?: number;
   notifs?: NotificationsProps;
   searchItems: SearchItem[];
   onPickSearch: (item: SearchItem) => void;
@@ -89,6 +91,7 @@ export function Topbar(props: {
           const r = routeFor(i.id);
           const cur = props.route.page === i.id;
           const wait = i.id === "workspace" && props.waiting > 0;
+          const unread = i.id === "team" ? (props.teamUnread ?? 0) : 0;
           return (
             <a
               key={i.id}
@@ -96,11 +99,16 @@ export function Topbar(props: {
               className={cur ? "active" : undefined}
               data-nav={i.id}
               {...(cur ? { "aria-current": "page" as const } : {})}
-              aria-label={wait ? `${i.label}، ${props.waiting} تنتظر قرارك` : undefined}
+              aria-label={wait ? `${i.label}، ${props.waiting} تنتظر قرارك` : unread ? `${i.label}، ${unread} غير مقروءة` : undefined}
               onClick={(e) => (e.preventDefault(), props.onNavigate(r))}
             >
               {i.label}
               {wait && <i className="vx-badge" aria-hidden="true" />}
+              {unread > 0 && (
+                <span className="vx-count" aria-hidden="true">
+                  {badgeText(unread)}
+                </span>
+              )}
             </a>
           );
         })}

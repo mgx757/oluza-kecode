@@ -44,7 +44,7 @@ describe("هيكل التطبيق (Shell)", () => {
   it("الشريط العلوي = «العمل» والجانبي = «الكود» و«النظام»، والحالي عليه aria-current", () => {
     const html = render();
     const top = html.slice(html.indexOf("vx-top-nav"), html.indexOf("vx-top-actions"));
-    expect([...top.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "projects", "workspace", "chats", "tasks"]);
+    expect([...top.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["overview", "projects", "workspace", "team", "tasks"]);
     const side = html.slice(html.indexOf("vx-sidebar-main"));
     expect([...side.matchAll(/data-nav="(\w+)"/g)].map((m) => m[1])).toEqual(["review", "brain", "skills", "agents", "activity", "settings"]);
     expect(html).toMatch(/aria-current="page"[^>]*data-nav="workspace"|data-nav="workspace"[^>]*aria-current="page"/);

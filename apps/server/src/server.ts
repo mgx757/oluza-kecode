@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@seework/shared";
+import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type TeamCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { CodexAdapter } from "./engines/codex.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
@@ -44,6 +44,8 @@ import { ReviewError, ReviewService, readReview, saveChecks } from "./review.js"
 import { FsError, gitStatusIn, listDirIn, readFileIn, realRoot, splitRel, writeFileIn } from "./fsApi.js";
 import { buildOverview } from "./overview.js";
 import { SkillsService } from "./skills.js";
+import { TeamService, createTeamBackend, isTeamCommand } from "./team/service.js";
+import type { TeamBackend } from "./team/backend.js";
 import { CommandBar, outcomeRecord, type ModelRunner } from "./commandBar.js";
 
 const log = scope("server");
@@ -82,6 +84,8 @@ export interface ServerOptions {
   schedule?: { now?: () => number; tickMs?: number };
   /** مشغّل نموذج شريط الأوامر ومهلته؛ يُستبدلان في الاختبارات بدل Claude الحقيقي */
   commandBar?: { runModel?: ModelRunner; timeoutMs?: number };
+  /** مصدر بيانات «الفريق»؛ الافتراضي من SEEWORK_TEAM */
+  teamBackend?: TeamBackend;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -151,6 +155,7 @@ export async function startServer({
   claudeAuth,
   schedule,
   commandBar: commandBarOpts,
+  teamBackend = createTeamBackend(),
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -189,6 +194,7 @@ export async function startServer({
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
     if (OVERVIEW_TRIGGERS.has(event.type)) scheduleOverview();
   };
+  const team = new TeamService(teamBackend, broadcast);
   /** النظرة العامة: المشتركون يستلمون نسخة جديدة بعد أي تغيّر، مؤجّلة 300ms لتجميع الأحداث المتتالية */
   const OVERVIEW_TRIGGERS = new Set<string>(["session", "session-deleted", "tasks", "projects", "schedule", "activity-event", "tool-request", "edit-request", "question-request", "approval-resolved", "turn-done"]);
   const overviewSubs = new Set<WebSocket>();
@@ -623,6 +629,10 @@ export async function startServer({
         reply({ type: "overview", overview: overviewNow() });
         return;
       }
+      if (isTeamCommand(cmd)) {
+        void team.handle(cmd, reply);
+        return;
+      }
       if (cmd.type.startsWith("fs-")) {
         // محتوى الملفات ما يُكتب في السجل: نوع الأمر والسبب فقط
         const f = cmd as FsCommand;
@@ -661,7 +671,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -818,7 +828,7 @@ export async function startServer({
 
   let nativePickBusy = false;
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -1634,6 +1644,7 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       taskRunner.stop();
       scheduler.stop();
+      team.close();
       offActivity();
       clearInterval(rotateTimer);
       review.stopAll();

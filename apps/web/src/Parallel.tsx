@@ -79,7 +79,7 @@ function railGroups(added: string[], all: Row[], shown: Row[], projects: Project
 
 /** العرض الضيق: الشريط مطوي دايماً */
 const NARROW = "(max-width: 899px)";
-function useNarrow() {
+export function useNarrow() {
   const [narrow, setNarrow] = useState(() => !!globalThis.matchMedia?.(NARROW).matches);
   useEffect(() => {
     const m = globalThis.matchMedia?.(NARROW);
@@ -211,6 +211,18 @@ export function ParallelRoom(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [focusId, shown, groups, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ctrl+Shift+N: دردشة جديدة
+  const onNewChat = useRef(props.onNewChat);
+  onNewChat.current = props.onNewChat;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.altKey || e.code !== "KeyN") return;
+      e.preventDefault();
+      onNewChat.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   // ── لوحة الكود ──
   const code = props.code;
   const focusSession = focusRow?.session;
@@ -416,7 +428,7 @@ function FocusRail(props: {
   const moveBlock = (r: Row) => (!props.connected ? OFFLINE_MESSAGE : isBusy(r.session.status) ? "الدردشة تعمل الحين" : !props.loaded[r.session.id] ? "سجل الدردشة ما وصل بعد" : !chatContext(r.feed) ? "الدردشة فاضية" : undefined);
   const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={pick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} move={chats.includes(r) ? { projects: props.allProjects, blocked: moveBlock(r), onPick: (dir) => props.onMoveChat(r.session, dir) } : undefined} />;
   const newChat = (
-    <button type="button" className={props.open ? "icon-btn pr-rail-btn" : "icon-btn small pr-rail-new-ico"} aria-label="دردشة جديدة" title="دردشة جديدة" disabled={!props.connected} onClick={props.onNewChat}>
+    <button type="button" className={props.open ? "icon-btn pr-rail-btn" : "icon-btn small pr-rail-new-ico"} aria-label="دردشة جديدة" title="دردشة جديدة (Ctrl+Shift+N)" aria-keyshortcuts="Control+Shift+N" disabled={!props.connected} onClick={props.onNewChat}>
       <IconPlus size={15} />
     </button>
   );

@@ -5,7 +5,7 @@ describe("التنقل: الأقسام", () => {
   it("ثلاث مجموعات بالترتيب المطلوب وإحدى عشرة صفحة", () => {
     expect(NAV.map((g) => g.group)).toEqual(["العمل", "الكود", "النظام"]);
     expect(NAV.map((g) => g.items.map((i) => i.id))).toEqual([
-      ["overview", "projects", "workspace", "chats", "tasks"],
+      ["overview", "projects", "workspace", "team", "tasks"],
       ["review", "brain", "skills"],
       ["agents", "activity", "settings"],
     ]);
@@ -37,7 +37,7 @@ describe("التنقل: الـ hash", () => {
   it("المسار: مشروع / قسم / تبويب أو جلسة", () => {
     expect(breadcrumbs({ page: "tasks" }, { project: "seework" })).toEqual(["seework", "المهام"]);
     expect(breadcrumbs({ page: "workspace", tab: "editor" }, { project: "p" })).toEqual(["p", "مساحة العمل", "المحرر"]);
-    expect(breadcrumbs({ page: "chats" }, { project: "p", session: "إصلاح الدخول" })).toEqual(["p", "المحادثات", "إصلاح الدخول"]);
+    expect(breadcrumbs({ page: "review" }, { project: "p", session: "إصلاح الدخول" })).toEqual(["p", "المراجعة وGit", "إصلاح الدخول"]);
     expect(breadcrumbs({ page: "overview" }, {})).toEqual(["بدون مشروع", "نظرة عامة"]);
   });
 });

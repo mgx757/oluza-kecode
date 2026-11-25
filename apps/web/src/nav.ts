@@ -4,7 +4,7 @@ import { parallelToQuery, queryToParallel, type ParallelQuery } from "./parallel
 /** أقسام SeeWork وتنقّلها. الرابط (hash) يتغيّر مع الصفحة: #/workspace/sessions */
 
 /** welcome = الإعداد الأول (#/welcome): ملء الشاشة، خارج القائمة */
-export type PageId = "welcome" | "overview" | "projects" | "workspace" | "chats" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
+export type PageId = "welcome" | "overview" | "projects" | "workspace" | "team" | "tasks" | "review" | "brain" | "skills" | "agents" | "activity" | "settings";
 
 export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = [
   {
@@ -13,7 +13,7 @@ export const NAV: { group: string; items: { id: PageId; label: string }[] }[] = 
       { id: "overview", label: "نظرة عامة" },
       { id: "projects", label: "المشاريع" },
       { id: "workspace", label: "مساحة العمل" },
-      { id: "chats", label: "المحادثات" },
+      { id: "team", label: "الفريق" },
       { id: "tasks", label: "المهام" },
     ],
   },
@@ -93,6 +93,8 @@ export interface Route {
   skills?: SkillsQuery;
   /** الإعدادات: القسم (#/settings/<section>) */
   settingsSection?: SettingSection;
+  /** الفريق: المحادثة المفتوحة (#/team/<id>) */
+  team?: string;
   /** عقل المشروع: «القواعد العامة» مفتوحة (#/brain/global) */
   brainScope?: "global";
 }
@@ -221,6 +223,11 @@ export function parseHash(hash: string): Route {
   const [path, query = ""] = hash.replace(/^#\/?/, "").split("?", 2);
   const parts = path.split("/").filter(Boolean);
   if (parts[0] === "welcome") return { page: "welcome" };
+  // روابط «المحادثات» القديمة (#/chats/<id>) = نفس الجلسة في Kecode
+  if (parts[0] === "chats") {
+    const s = dec(parts[1]);
+    return { page: "workspace", tab: "sessions", ...(s ? { parallel: { s } } : {}) };
+  }
   const page = (PAGES as string[]).includes(parts[0] ?? "") ? (parts[0] as PageId) : startPage();
   if (page === "workspace") {
     const second = parts[1];
@@ -249,6 +256,10 @@ export function parseHash(hash: string): Route {
   }
   if (page === "settings") return SETTING_SECTIONS.some((x) => x.id === parts[1]) ? { page, settingsSection: parts[1] as SettingSection } : { page };
   if (page === "brain") return parts[1] === "global" ? { page, brainScope: "global" } : { page };
+  if (page === "team") {
+    const team = dec(parts[1]);
+    return team ? { page, team } : { page };
+  }
   if (page === "review") {
     const session = dec(parts[1]);
     return session ? { page, session } : { page };
@@ -283,6 +294,7 @@ export function hashFor(route: Route): string {
   }
   if (route.page === "settings" && route.settingsSection) return `#/settings/${route.settingsSection}`;
   if (route.page === "brain" && route.brainScope === "global") return "#/brain/global";
+  if (route.page === "team" && route.team) return `#/team/${encodeURIComponent(route.team)}`;
   if (route.page === "review" && route.session) return `#/review/${encodeURIComponent(route.session)}`;
   if (route.page === "tasks" && route.tasks) {
     const q = tasksToQuery(route.tasks);
@@ -299,6 +311,6 @@ export function hashFor(route: Route): string {
 export function breadcrumbs(route: Route, opts: { project?: string; session?: string }): string[] {
   const trail = [opts.project ?? "بدون مشروع", PAGE_LABEL[route.page]];
   if (route.page === "workspace") trail.push(WORKSPACE_TABS.find((t) => t.id === route.tab)?.label ?? "");
-  else if ((route.page === "chats" || route.page === "review") && opts.session) trail.push(opts.session);
+  else if (route.page === "review" && opts.session) trail.push(opts.session);
   return trail.filter(Boolean);
 }

@@ -4,6 +4,8 @@
 import type { ActivityCounts, ActivityFilter, ActivityRecord } from "./activity.js";
 export * from "./activity.js";
 export * from "./settings.js";
+export * from "./team.js";
+import type { TeamCommand, TeamEvent } from "./team.js";
 import type { SettingValue } from "./settings.js";
 export * from "./overview.js";
 export * from "./skills.js";
@@ -784,7 +786,9 @@ export type ServerEvent =
   /** نتيجة skill-open-folder */
   | { type: "skill-folder"; id: string; ok: boolean; error?: string }
   /** ردود ملفات مساحة العمل (للطالب فقط، بنفس reqId) */
-  | FsEvent;
+  | FsEvent
+  /** «الفريق»: دردشة بين الناس */
+  | TeamEvent;
 
 /**
  * جذر ملفات مساحة العمل: مجلد مشروع مسجّل، أو نسخة (worktree) جلسة. الخادم يحدد المسار الفعلي،
@@ -1059,6 +1063,7 @@ export type ClientCommand =
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** ملفات مساحة العمل (المستكشف والمحرر) */
   | FsCommand
+  | TeamCommand
   /** الإعداد الأول (#/welcome) */
   | OnboardingCommand;
 

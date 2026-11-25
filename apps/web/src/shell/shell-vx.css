@@ -82,6 +82,7 @@
 .vx-top-nav a { position: relative; display: flex; align-items: center; height: 36px; background: transparent; border: 0; color: var(--vx-nav-text); padding: 0 14px; border-radius: 999px; font-size: 13px; font-weight: 620; line-height: normal; text-align: center; text-decoration: none; white-space: nowrap; transition: 0.18s ease; }
 .vx-top-nav a:hover { background: var(--vx-nav-hover); color: var(--vx-ink); }
 .vx-top-nav a.active { background: var(--vx-active-bg); color: var(--vx-active-ink); box-shadow: var(--vx-active-shadow); }
+.vx-count { min-width: 18px; height: 18px; margin-inline-start: 6px; padding-inline: 5px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; line-height: 18px; text-align: center; }
 .vx-badge { position: absolute; inset-block-start: 7px; inset-inline-end: 7px; width: 6px; height: 6px; border-radius: 50%; background: var(--vx-dot); box-shadow: 0 0 0 1px var(--vx-surface); }
 
 /* تبويبات الصفحة في الشريط العلوي: بلا خلفية ولا حدّ، فارغة = لا تُعرض */

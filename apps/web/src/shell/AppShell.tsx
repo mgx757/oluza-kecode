@@ -27,6 +27,8 @@ export interface ShellProps {
   notifs?: NotificationsProps;
   /** عدد الجلسات التي تنتظر قرارك */
   waiting: number;
+  /** غير المقروء في الفريق (رسائل وطلبات) */
+  teamUnread?: number;
   searchItems: SearchItem[];
   onPickSearch: (item: SearchItem) => void;
   banner?: ReactNode;
@@ -111,6 +113,7 @@ export function AppShell(props: ShellProps) {
           route={props.route}
           onNavigate={props.onNavigate}
           waiting={props.waiting}
+          teamUnread={props.teamUnread}
           notifs={props.notifs}
           searchItems={props.searchItems}
           onPickSearch={props.onPickSearch}

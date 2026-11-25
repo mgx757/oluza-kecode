@@ -45,7 +45,7 @@ export type SettingDef =
   | (Base & { type: "string"; default: string; max: number; pattern?: string; patternHint?: string; ltr?: boolean; placeholder?: string })
   | (Base & { type: "time"; default: string });
 
-export const NOTIFY_TYPE_KEYS = ["approvals", "questions", "tasks", "merge", "schedule", "engine"] as const;
+export const NOTIFY_TYPE_KEYS = ["approvals", "questions", "tasks", "merge", "schedule", "engine", "team"] as const;
 
 export const SETTINGS: SettingDef[] = [
   // ---------------------------------------------------------------- عام
@@ -60,7 +60,7 @@ export const SETTINGS: SettingDef[] = [
     description: "الصفحة اللي تنفتح لما تفتح SeeWork بدون رابط محدد.",
     options: [
       { value: "overview", label: "نظرة عامة" },
-      { value: "chats", label: "المحادثات" },
+      { value: "team", label: "الفريق" },
       { value: "workspace", label: "مساحة العمل" },
       { value: "tasks", label: "المهام" },
       { value: "review", label: "المراجعة وGit" },
@@ -190,6 +190,7 @@ export const SETTINGS: SettingDef[] = [
   { key: "notify.type.merge", section: "notifications", type: "bool", default: true, label: "نتائج الدمج وطلبات الدمج (PR)" },
   { key: "notify.type.schedule", section: "notifications", type: "bool", default: true, label: "نتائج التشغيل المجدول" },
   { key: "notify.type.engine", section: "notifications", type: "bool", default: true, label: "مشاكل تسجيل دخول المحرّكات" },
+  { key: "notify.type.team", section: "notifications", type: "bool", default: true, label: "الفريق: الرسائل والطلبات" },
   { key: "notify.quiet", section: "notifications", type: "bool", default: false, label: "ساعات الهدوء", description: "بدون صوت ولا إشعارات سطح المكتب في هذي الساعات؛ الجرس وعدد «تحتاج إجراء» يبقون." },
   { key: "notify.quietFrom", section: "notifications", type: "time", default: "22:00", label: "من" },
   { key: "notify.quietTo", section: "notifications", type: "time", default: "07:00", label: "إلى" },
