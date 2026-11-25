@@ -99,11 +99,13 @@ export interface State {
   lost: Record<string, true>;
   /** جلسات وصل سجلها من الخادم (history)؛ غيرها نطلب سجلها لما تنفتح */
   loaded: Record<string, true>;
+  /** وصلت قائمة الجلسات كاملة من الخادم (أول sync)؛ قبلها أي جلسة في الرابط ممكن تكون للحين ما وصلت */
+  synced: boolean;
 }
 
 export const LOST_MESSAGE = "انقطعت الجلسة بسبب إعادة تشغيل الخادم";
 
-export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loaded: {} });
+export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loaded: {}, synced: false });
 
 /** forget = إزالة جلسة منقطعة من الواجهة فقط (ما لها وجود في الخادم أصلاً) */
 export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; sessionId: string };
@@ -137,7 +139,7 @@ function without<T>(rec: Record<string, T>, id: string): Record<string, T> {
 }
 
 function remove(state: State, id: string): State {
-  return { sessions: without(state.sessions, id), feeds: without(state.feeds, id), lost: without(state.lost, id), loaded: without(state.loaded, id) };
+  return { ...state, sessions: without(state.sessions, id), feeds: without(state.feeds, id), lost: without(state.lost, id), loaded: without(state.loaded, id) };
 }
 
 export function reducer(state: State, action: Action): State {
@@ -209,8 +211,8 @@ export function reducer(state: State, action: Action): State {
       const alive = new Set(e.sessionIds);
       const gone = Object.keys(state.sessions).filter((id) => !alive.has(id) && !state.lost[id]);
       // اتصال جديد: ممكن فاتتنا أحداث وقت الانقطاع، فنعيد طلب سجل أي جلسة تنفتح
-      if (!gone.length) return { ...state, loaded: {} };
-      let next: State = { ...state, loaded: {}, lost: { ...state.lost }, sessions: { ...state.sessions }, feeds: { ...state.feeds } };
+      if (!gone.length) return { ...state, loaded: {}, synced: true };
+      let next: State = { ...state, loaded: {}, synced: true, lost: { ...state.lost }, sessions: { ...state.sessions }, feeds: { ...state.feeds } };
       for (const id of gone) {
         next.lost[id] = true;
         // نوقف مؤشر "يعمل…" ونقفل الموافقات المعلّقة (ما عاد في أحد ينتظر قرارها)

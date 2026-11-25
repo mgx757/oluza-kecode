@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ClientCommand, ProjectEntry, SessionInfo } from "@seework/shared";
+import { ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@seework/shared";
 import { CodePanel, CodeToggleContext, OpenFileContext, useCodeKeys, type CodePanelState } from "./CodePanel";
 import { COST_SUBSCRIPTION } from "./cost";
+import { EngineLogo } from "./engineLogos";
 import { IconClose, IconFolder, IconPencil, IconPlay, IconPlus, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
 import { CARD_STATUS_LABEL, CARD_STATUS_TONE, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery } from "./parallelModel";
@@ -92,6 +93,8 @@ function useNarrow() {
 
 /** «الجلسات»: شريط الجلسات (ملخص وتصفية وجلسة جديدة) والجلسة المختارة بعرض كامل */
 export function ParallelRoom(props: {
+  /** قائمة الجلسات وصلت كاملة من الخادم */
+  synced?: boolean;
   sessions: SessionInfo[];
   feeds: Record<string, FeedItem[]>;
   lost: Record<string, true>;
@@ -157,7 +160,11 @@ export function ParallelRoom(props: {
 
   const focus = (id: string) => props.onQuery({ ...q, project: undefined, s: id });
   // المختارة: من الرابط لو ظاهرة، وإلا اختيار تلقائي
-  const focusId = q.s && shown.some((r) => r.session.id === q.s) ? q.s : autoSelect(q.project ? shown.filter((r) => projectKey(projectDir(r.session)) === q.project) : shown, q.project);
+  // الجلسة اللي في الرابط تبقى المختارة: لو للحين ما وصلت (بعد التحديث تجي الجلسات وحدة وحدة) ننتظر،
+  // وما نختار غيرها تلقائياً ونكتبها في الرابط إلا لو القائمة وصلت كاملة وهي فعلاً مو موجودة (انحذفت)
+  const inList = !!q.s && shown.some((r) => r.session.id === q.s);
+  const waitForLink = !!q.s && !inList && !props.synced;
+  const focusId = inList ? q.s : waitForLink ? undefined : autoSelect(q.project ? shown.filter((r) => projectKey(projectDir(r.session)) === q.project) : shown, q.project);
   useEffect(() => {
     if (focusId && focusId !== q.s) props.onQuery({ ...q, s: focusId });
   }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -454,7 +461,13 @@ function FocusRail(props: {
                 {g.rows.map(item)}
               </ProjectItem>
             ))}
-        {props.open && chats.map(item)}
+        {props.open &&
+          chatGroups(chats).map((g) => [
+            <li key={`cg-${g.id}`} className="pr-chat-group" role="presentation">
+              {g.label}
+            </li>,
+            ...g.rows.map(item),
+          ])}
         {props.open && !groups.length && !chats.length && <li className="pr-rail-empty muted">ما فيه مشاريع في القائمة.</li>}
       </ul>
       {props.open && (
@@ -589,7 +602,7 @@ function SessionSearchPopover(props: { rows: Row[]; titleOf: (s: SessionInfo) =>
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => pick(r)}
                     >
-                      <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
+                      <EngineMark engine={r.session.engine} status={r.status} />
                       <span className="pr-newpop-name" dir="auto" title={title}>
                         {title}
                       </span>
@@ -605,6 +618,38 @@ function SessionSearchPopover(props: { rows: Row[]; titleOf: (s: SessionInfo) =>
         </div>
       )}
     </div>
+  );
+}
+
+/** الدردشات المنفصلة حسب آخر نشاط: اليوم، ثم آخر 7 أيام، ثم آخر 30 يوم، ثم الأقدم (الأحدث أول في كل قسم) */
+function chatGroups(rows: Row[], now = Date.now()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime();
+  const DAY = 86_400_000;
+  const defs = [
+    { id: "today", label: "محادثات اليوم", from: today },
+    { id: "week", label: "محادثات الأسبوع", from: today - 6 * DAY },
+    { id: "month", label: "محادثات الشهر", from: today - 29 * DAY },
+    { id: "older", label: "أقدم", from: -Infinity },
+  ];
+  const at = (r: Row) => r.session.lastActivity ?? r.session.createdAt ?? 0;
+  const sorted = [...rows].sort((a, b) => at(b) - at(a));
+  return defs.map((d) => ({ ...d, rows: [] as Row[] })).map((g, i, all) => {
+    g.rows = sorted.filter((r) => at(r) >= g.from && (i === 0 || at(r) < all[i - 1].from));
+    return g;
+  }).filter((g) => g.rows.length);
+}
+
+/** شعار المحرّك اللي اشتغل في الجلسة، وعليه نقطة الحالة بس لما تهم (تعمل، تنتظرك، فشلت) */
+function EngineMark(props: { engine: SessionInfo["engine"]; status: CardStatus }) {
+  const label = `${ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine} · ${CARD_STATUS_LABEL[props.status]}`;
+  const show = props.status === "run" || props.status === "wait" || props.status === "failed";
+  return (
+    <span className="pr-mini-eng" role="img" aria-label={label} title={label}>
+      <EngineLogo engine={props.engine} size={16} />
+      {show && <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[props.status]} st-${props.status}`} aria-hidden="true" />}
+    </span>
   );
 }
 
@@ -665,7 +710,7 @@ function RailItem(props: { row: Row; active: boolean; open: boolean; title: stri
         />
       ) : (
         <button type="button" className="pr-mini" data-sid={r.session.id} aria-current={props.active ? "true" : undefined} title={`${title} · ${CARD_STATUS_LABEL[r.status]}`} onClick={() => props.onPick(r.session.id)}>
-          <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
+          <EngineMark engine={r.session.engine} status={r.status} />
           {props.open ? <span className="pr-mini-title">{title}</span> : <span className="sr-only">{title}</span>}
           {n > 0 && <span className="badge tone-warning pr-mini-wait">{props.open ? `تنتظرك ${num(n)}` : num(n)}</span>}
         </button>

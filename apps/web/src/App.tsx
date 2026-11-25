@@ -69,7 +69,7 @@ const EMPTY_PHRASES = ["اسألني أي شي، أو ابدأ بفكرة.", "ا
 export function App() {
   const server = useServer();
   const [route, navigate] = useRoute();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, synced, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -577,6 +577,7 @@ export function App() {
               <EditorWorkspace projects={server.projects.filter((p) => p.exists && (!chatsKey || projectKey(p.dir) !== chatsKey))} sessions={list} titleOf={titleOf} activeSessionId={activeId} connected={connected} route={route} onNavigate={navigate} onStartNew={(dir) => startSession(dir)} feeds={feeds} lost={lost} send={send} loaded={loaded} loadHistory={loadHistory} sendPrompt={server.sendPrompt} onOpenSession={openSession} onNewAgentSession={newAgentSessionIn} newAgentSession={newAgentSession} renderChat={sessionViewFor} />
             ) : (
               <ParallelRoom
+                synced={synced}
                 sessions={list}
                 feeds={feeds}
                 lost={lost}

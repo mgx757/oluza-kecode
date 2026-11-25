@@ -787,3 +787,23 @@ button:disabled { opacity: 0.45; cursor: default; }
 .cmd-menu .cmd-name { flex: none; font-size: 12.5px; font-weight: 600; }
 .cmd-menu .cmd-desc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; font-size: 12px; text-align: start; }
 .cmd-menu .cmd-group { padding: 8px 10px 4px; font-size: 11.5px; }
+
+/* مجموعة الأدوات الحية: مفتوحة أثناء عمل الوكيل، وفروق الكود بارتفاع محدود تتمرّر */
+.fold.live .fold-toggle { color: var(--ink); }
+.fold-live { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--oluza); animation: fold-pulse 1.2s ease-in-out infinite; }
+@keyframes fold-pulse { 50% { opacity: .3; } }
+.fold.live .edit-file { max-height: 280px; overflow: auto; }
+@media (prefers-reduced-motion: reduce) { .fold-live { animation: none; } }
+
+/* الموافقة والرفض: زر ✓ وزر ✗ */
+.decide-btn { display: inline-grid; place-items: center; width: 38px; height: 38px; flex: none; padding: 0; border-radius: 50%; border: 1.5px solid transparent; cursor: pointer; transition: background .15s, transform .1s; }
+.decide-btn.small { width: 30px; height: 30px; }
+.decide-btn:active:not(:disabled) { transform: scale(.94); }
+.decide-btn:disabled { opacity: .45; cursor: not-allowed; }
+.decide-btn:focus-visible { outline: 2px solid var(--accent, var(--oluza)); outline-offset: 2px; }
+.decide-btn.yes { background: var(--success); color: #fff; }
+.decide-btn.yes:hover:not(:disabled) { filter: brightness(1.08); }
+.decide-btn.yes.risky { background: transparent; color: var(--success); border-color: var(--success); }
+.decide-btn.no { background: transparent; color: var(--danger); border-color: color-mix(in srgb, var(--danger) 55%, transparent); }
+.decide-btn.no:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.decide-btn.no.solid { background: var(--danger); color: #fff; border-color: transparent; }

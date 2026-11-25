@@ -6,7 +6,7 @@ import { OpenFileContext } from "./CodePanel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineLogo } from "./engineLogos";
-import { IconCheck, IconChevron, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconRetry, IconSearch, IconTerminal, IconWarn } from "./icons";
+import { IconCheck, IconChevron, IconClose, IconChevronStart, IconCopy, IconFile, IconInfo, IconPaperclip, IconRetry, IconSearch, IconTerminal, IconWarn } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -318,22 +318,22 @@ function ApprovalFrame(props: {
             />
           ) : danger ? (
             <>
-              <button type="button" className="btn danger-solid" disabled={!!lock} onClick={() => setAskReason(true)}>
-                رفض…
+              <button type="button" className="decide-btn no solid" disabled={!!lock} aria-label="رفض" title="رفض (N)" onClick={() => setAskReason(true)}>
+                <IconClose size={18} />
               </button>
-              <button type="button" className="btn" disabled={!!lock} onClick={props.onApprove}>
-                موافقة رغم الخطر
+              <button type="button" className="decide-btn yes risky" disabled={!!lock} aria-label="موافقة رغم الخطر" title="موافقة رغم الخطر (بالزر فقط)" onClick={props.onApprove}>
+                <IconCheck size={18} />
               </button>
               {lock ? <LockNote lock={lock} /> : <KeyHint approve={false} />}
               <NextPending nav={props.nav} />
             </>
           ) : (
             <>
-              <button type="button" className="btn primary" disabled={!!lock} onClick={props.onApprove}>
-                موافقة
+              <button type="button" className="decide-btn yes" disabled={!!lock} aria-label="موافقة" title="موافقة (Y)" onClick={props.onApprove}>
+                <IconCheck size={18} />
               </button>
-              <button type="button" className="btn" disabled={!!lock} onClick={() => setAskReason(true)}>
-                رفض مع سبب…
+              <button type="button" className="decide-btn no" disabled={!!lock} aria-label="رفض" title="رفض (N)" onClick={() => setAskReason(true)}>
+                <IconClose size={18} />
               </button>
               {lock ? <LockNote lock={lock} /> : <KeyHint />}
               {props.worktree && !props.nav && <span className="muted small-text push">في النسخة، مشروعك الأصلي ما يتغيّر</span>}
@@ -521,11 +521,11 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   </pre>
                   {it.state === "pending" && (
                     <div className="edit-foot">
-                      <button type="button" className="btn primary small" disabled={!!lock} onClick={() => approve([it])}>
-                        موافقة
+                      <button type="button" className="decide-btn yes small" disabled={!!lock} aria-label="موافقة" title="موافقة" onClick={() => approve([it])}>
+                        <IconCheck size={15} />
                       </button>
-                      <button type="button" className="btn small" disabled={!!lock} onClick={() => reject([it])}>
-                        رفض
+                      <button type="button" className="decide-btn no small" disabled={!!lock} aria-label="رفض" title="رفض" onClick={() => reject([it])}>
+                        <IconClose size={15} />
                       </button>
                     </div>
                   )}
@@ -824,9 +824,14 @@ function TurnActions(props: TurnInfo & { engine: Engine }) {
 const stepState = (e: { state: Decision; auto?: true }) => (e.auto && e.state === "approved" ? "تلقائي (محمي)" : STATE_TEXT[e.state]);
 
 /** خطوة واحدة داخل صف النشاط المفتوح: أيقونة حسب النوع، والملفات بـ +/− و«عرض الفرق» */
-function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sessionId: string; send: Send }) {
+function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sessionId: string; send: Send; /** الوكيل يشتغل الحين: الفرق مفتوح تلقائياً */ live?: boolean }) {
   const e = props.entry;
-  const [diff, setDiff] = useState(false);
+  const [diffManual, setDiffManual] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!props.live) setDiffManual(null);
+  }, [props.live]);
+  const diff = diffManual ?? !!props.live;
+  const setDiff = (f: (v: boolean) => boolean) => setDiffManual(f(diff));
   const onRow = useOpenEdit(e.kind === "edit" ? [e.edit, ...(e.edit.more ?? [])] : []);
   switch (e.kind) {
     case "tool":
@@ -915,14 +920,20 @@ function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sess
 }
 
 /** خطوات الأدوات المتتالية في صف واحد «▸ استخدم 3 أدوات · عدّل ملفين · شغّل أمراً» يتفتح للتفاصيل */
-function ActivityGroup(props: { entries: ActivityEntry[]; shells: Record<string, ShellMode>; sessionId: string; send: Send }) {
-  const [open, setOpen] = useState(false);
+function ActivityGroup(props: { entries: ActivityEntry[]; shells: Record<string, ShellMode>; sessionId: string; send: Send; /** آخر مجموعة والوكيل يشتغل: مفتوحة ببث مباشر، وتنطوي لما يخلص */ live?: boolean }) {
+  const [manual, setManual] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!props.live) setManual(null);
+  }, [props.live]);
+  const open = manual ?? !!props.live;
+  const setOpen = (f: (v: boolean) => boolean) => setManual(f(open));
   const total = useMemo(() => {
     if (!activityCounts(props.entries).files) return null;
     let added = 0;
     let removed = 0;
     for (const e of props.entries) {
-      if (e.kind !== "edit" || e.state !== "approved") continue;
+      // أثناء العمل نحسب اللي ينكتب الحين بعد (ينتظر موافقة)، وبعدها الموافَق عليه بس
+      if (e.kind !== "edit" || !(e.state === "approved" || (props.live && e.state === "pending"))) continue;
       for (const f of [e.edit, ...(e.edit.more ?? [])]) {
         const st = editStats(f);
         if (!st) continue;
@@ -931,11 +942,12 @@ function ActivityGroup(props: { entries: ActivityEntry[]; shells: Record<string,
       }
     }
     return { added, removed };
-  }, [props.entries]);
+  }, [props.entries, props.live]);
   const failed = props.entries.some((e) => e.kind === "command" && e.failed);
   return (
-    <div className="fold">
+    <div className={`fold${props.live ? " live" : ""}`}>
       <button type="button" className="fold-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {props.live && <span className="fold-live" aria-hidden="true" />}
         {open ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
         <span>{summarizeActivity(props.entries)}</span>
         {total && <DiffStats {...total} />}
@@ -944,7 +956,7 @@ function ActivityGroup(props: { entries: ActivityEntry[]; shells: Record<string,
       {open && (
         <ol className="fold-steps">
           {props.entries.map((e) => (
-            <ActivityStep key={e.key} entry={e} shellMode={props.shells[e.key]} sessionId={props.sessionId} send={props.send} />
+            <ActivityStep key={e.key} entry={e} shellMode={props.shells[e.key]} sessionId={props.sessionId} send={props.send} live={props.live} />
           ))}
         </ol>
       )}
@@ -1026,7 +1038,15 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   let lead = true;
   let lastDay: number | undefined;
   const out: React.ReactNode[] = [];
-  for (const b of blocks) {
+  // المجموعة الحية: آخر مجموعة أدوات بعد آخر رسالة منك، والجلسة شغّالة
+  let lastAct = -1;
+  let lastUser = -1;
+  blocks.forEach((b, i) => {
+    if (b.kind === "activity") lastAct = i;
+    else if (b.kind === "item" && b.item.kind === "user") lastUser = i;
+  });
+  const liveAt = props.running && lastAct > lastUser ? lastAct : -1;
+  for (const [bi, b] of blocks.entries()) {
     const at = blockAt(b);
     if (at && (lastDay === undefined || !sameDay(at, lastDay))) {
       out.push(
@@ -1037,7 +1057,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     }
     if (at) lastDay = at;
     if (b.kind === "activity") {
-      out.push(<ActivityGroup key={b.key} entries={b.entries} shells={shells} sessionId={props.sessionId} send={props.send} />);
+      out.push(<ActivityGroup key={b.key} entries={b.entries} shells={shells} sessionId={props.sessionId} send={props.send} live={bi === liveAt} />);
       continue;
     }
     if (b.kind === "tools") {
