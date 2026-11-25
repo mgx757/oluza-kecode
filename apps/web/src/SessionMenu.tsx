@@ -16,6 +16,8 @@ export interface MenuAction {
   danger?: boolean;
   /** فاصل قبل العنصر */
   divider?: boolean;
+  /** معطّل مع السبب (يظهر تلميحاً)؛ يبقى قابلاً للتركيز */
+  disabled?: string;
   onSelect: () => void;
 }
 
@@ -134,7 +136,10 @@ export function ItemMenu(props: { menu: ItemMenuState; actions: MenuAction[]; la
             type="button"
             role="menuitem"
             className={`sm-item ${a.danger ? "danger" : ""}`}
+            aria-disabled={a.disabled ? true : undefined}
+            title={a.disabled}
             onClick={() => {
+              if (a.disabled) return;
               menu.close(false);
               a.onSelect();
             }}

@@ -44,6 +44,7 @@ import { agentDefaults, sessionModeFor } from "./agentDefaults";
 const defaultModel = (e: Engine | undefined) => (e && agentDefaults(e).model) || lastModel();
 import { splitBulk } from "./risk";
 import { activeWorktree, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { addRailProject } from "./railProjects";
 import { folderName, groupProjects, projectDir, projectKey } from "./sidebarModel";
 import { applyTheme, type Theme } from "./theme";
 import { useSessionTitles } from "./titles";
@@ -315,12 +316,14 @@ export function App() {
     if (n.sessionId) openSession(n.sessionId);
     else navigate(n.route);
   };
-  /** «فتح في مساحة العمل»: آخر جلسة في المشروع، وإلا جلسة جديدة فيه */
+  /** «فتح في مساحة العمل»: يضاف المشروع لشريط الجلسات مفتوحاً، ثم آخر جلسة فيه، وإلا جلسة جديدة فيه */
   const openProjectWorkspace = (p: ProjectEntry) => {
     const key = projectKey(p.dir);
     const mine = list.filter((s) => projectKey(projectDir(s)) === key);
-    if (mine.length) openSession(mine[0].id, { project: key });
-    else startSession(p.dir);
+    addRailProject(key);
+    if (mine.length) return openSession(mine[0].id, { project: key });
+    openParallel({ project: key });
+    startSession(p.dir);
   };
   /** انتهى تنزيل نسخة مُدارة طلبها «تشغيل وكيل» أو «مساحة العمل»: نكمل الإجراء على المجلد الجديد */
   useEffect(() => {
@@ -329,10 +332,7 @@ export function App() {
       const use = takeUse(m.repo);
       if (!use || m.state !== "done" || !m.dir) continue;
       if (use === "agent") startSession(m.dir);
-      else {
-        openProjectWorkspace({ dir: m.dir } as ProjectEntry);
-        navigate({ page: "workspace", tab: "sessions" });
-      }
+      else openProjectWorkspace({ dir: m.dir } as ProjectEntry);
     }
   }, [server.github.managed]); // eslint-disable-line react-hooks/exhaustive-deps
   /** الطلبات المعلّقة: بطاقات مساحة العمل مصفّاة للمشروع، وأول جلسة فيها طلب تنفتح */
@@ -532,6 +532,8 @@ export function App() {
                 onQuery={openParallel}
                 onNew={() => setPicker("new")}
                 onNewIn={(dir) => startSession(dir)}
+                onOpenProjects={() => navigate({ page: "projects" })}
+                chatsKey={chatsKey}
                 onDelete={requestDelete}
                 focusView={active && sessionView("workspace")}
               />

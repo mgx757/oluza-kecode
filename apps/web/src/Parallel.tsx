@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODE_LABEL, ENGINES, type ClientCommand, type ProjectEntry, type SessionInfo } from "@seework/shared";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { ClientCommand, ProjectEntry, SessionInfo } from "@seework/shared";
 import { COST_SUBSCRIPTION } from "./cost";
-import { IconFilter, IconPencil, IconPlay, IconPlus, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
+import { IconClose, IconFolder, IconPencil, IconPlay, IconPlus, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
-import { CARD_STATUS_LABEL, CARD_STATUS_TONE, CARD_STATUSES, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery } from "./parallelModel";
-import { NewSessionPopover } from "./NewSessionPopover";
+import { CARD_STATUS_LABEL, CARD_STATUS_TONE, pendingItems, activeFilters, cardStatus, sortSessions, todayCost, type CardStatus, type ParallelQuery } from "./parallelModel";
+import { AddProjectPopover, NewSessionPopover } from "./NewSessionPopover";
+import { addRailProject, expandRailProject, removeRailProject, toggleRailProject, useRail } from "./railProjects";
+import { norm } from "./searchModel";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { lsGet, lsSet, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
@@ -40,81 +42,47 @@ export function autoSelect(shown: Row[], project?: string): string | undefined {
   return (shown.find((r) => r.status === "wait") ?? shown.find((r) => r.status === "run") ?? [...shown].sort((a, b) => b.session.lastActivity - a.session.lastActivity)[0])?.session.id;
 }
 
-function FilterPopover(props: { q: ParallelQuery; projects: { key: string; label: string }[]; onQuery: (q: ParallelQuery) => void }) {
-  const { q } = props;
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+/** مشروع في الشريط: اسمه وجلساته الظاهرة (بعد مرشّحات الرابط) وعدد كل جلساته */
+interface RailGroup {
+  key: string;
+  dir: string;
+  name: string;
+  entry?: ProjectEntry;
+  rows: Row[];
+  total: number;
+}
+
+/** مشاريع الشريط: اللي أضافها المستخدم بترتيبها، ثم بقية المشاريع اللي فيها جلسات بالاسم (ترتيب ثابت ما يتغيّر مع النشاط) */
+function railGroups(added: string[], all: Row[], shown: Row[], projects: ProjectEntry[], chatsKey?: string | null): RailGroup[] {
+  const entries = new Map(projects.map((p) => [projectKey(p.dir), p]));
+  const groups = new Map<string, RailGroup>();
+  const ensure = (key: string, dir: string) => {
+    let g = groups.get(key);
+    if (!g) groups.set(key, (g = { key, dir, name: key === chatsKey ? "دردشات منفصلة" : folderName(dir), entry: entries.get(key), rows: [], total: 0 }));
+    return g;
+  };
+  for (const r of all) ensure(projectKey(projectDir(r.session)), projectDir(r.session)).total++;
+  for (const r of shown) groups.get(projectKey(projectDir(r.session)))?.rows.push(r);
+  for (const k of added) {
+    const p = entries.get(k);
+    if (p) ensure(k, p.dir);
+  }
+  const at = (k: string) => (added.includes(k) ? added.indexOf(k) : added.length);
+  return [...groups.values()].sort((a, b) => at(a.key) - at(b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
+}
+
+/** العرض الضيق: الشريط مطوي دايماً */
+const NARROW = "(max-width: 899px)";
+function useNarrow() {
+  const [narrow, setNarrow] = useState(() => !!globalThis.matchMedia?.(NARROW).matches);
   useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  const n = activeFilters(q);
-  const set = (patch: Partial<ParallelQuery>) => props.onQuery({ ...q, ...patch });
-  return (
-    <div className="pr-filter" ref={ref}>
-      <button type="button" className={`icon-btn small pr-filter-btn ${n ? "on" : ""}`} aria-expanded={open} aria-haspopup="dialog" aria-label={n ? `تصفية الجلسات (${num(n)})` : "تصفية الجلسات"} title="تصفية" onClick={() => setOpen((v) => !v)}>
-        <IconFilter size={15} />
-        {n > 0 && <i className="pr-filter-dot" aria-hidden="true" />}
-      </button>
-      {open && (
-        <div className="pr-pop glass-strong" role="dialog" aria-label="تصفية الجلسات">
-          <label className="field">
-            <span className="field-label">المشروع</span>
-            <select className="input" value={q.project ?? ""} onChange={(e) => set({ project: e.target.value || undefined })}>
-              <option value="">الكل</option>
-              {props.projects.map((p) => (
-                <option key={p.key} value={p.key}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">المحرّك</span>
-            <select className="input" value={q.engine ?? ""} onChange={(e) => set({ engine: (e.target.value || undefined) as ParallelQuery["engine"] })}>
-              <option value="">الكل</option>
-              {ENGINES.filter((e) => e.available).map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">الحالة</span>
-            <select className="input" value={q.status ?? ""} onChange={(e) => set({ status: (e.target.value || undefined) as CardStatus | undefined })}>
-              <option value="">الكل</option>
-              {CARD_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {CARD_STATUS_LABEL[s]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span className="field-label">الوضع</span>
-            <select className="input" value={q.mode ?? ""} onChange={(e) => set({ mode: (e.target.value || undefined) as ParallelQuery["mode"] })}>
-              <option value="">الكل</option>
-              <option value="manual">{APPROVAL_MODE_LABEL.manual}</option>
-              <option value="protected">{APPROVAL_MODE_LABEL.protected}</option>
-            </select>
-          </label>
-          {n > 0 && (
-            <button type="button" className="link-btn" onClick={() => props.onQuery({ ...q, project: undefined, engine: undefined, status: undefined, mode: undefined })}>
-              مسح التصفية
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
+    const m = globalThis.matchMedia?.(NARROW);
+    if (!m) return;
+    const on = () => setNarrow(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return narrow;
 }
 
 /** «الجلسات»: شريط الجلسات (ملخص وتصفية وجلسة جديدة) والجلسة المختارة بعرض كامل */
@@ -134,6 +102,10 @@ export function ParallelRoom(props: {
   onNew: () => void;
   /** جلسة جديدة داخل مجلد مشروع معيّن (لما يكون الرابط مقيّداً بمشروع) */
   onNewIn?: (dir: string) => void;
+  /** «فتح في المشاريع» من قائمة المشروع */
+  onOpenProjects: () => void;
+  /** مفتاح مجلد الدردشات المنفصلة */
+  chatsKey?: string | null;
   /** حذف جلسة بمسار الحذف المحروس (تأكيد وعدّ الملفات) */
   onDelete: (s: SessionInfo) => void;
   /** مهام المشاريع (الحالة الفاضية تقترح «جديدة» منها) */
@@ -142,13 +114,22 @@ export function ParallelRoom(props: {
   focusView?: React.ReactNode;
 }) {
   const { q } = props;
-  const { all, shown } = useRows(props.sessions, props.feeds, props.lost, q);
+  // مشروع الرابط يحدّد الجلسة المختارة تلقائياً فقط؛ الشريط يعرض كل المشاريع
+  const { all, shown } = useRows(props.sessions, props.feeds, props.lost, { ...q, project: undefined });
+  const filtered = activeFilters({ ...q, project: undefined }) > 0;
+  const rail = useRail();
+  const groups = useMemo(() => railGroups(rail.projects, all, shown, props.projects, props.chatsKey), [rail.projects, all, shown, props.projects, props.chatsKey]);
+  const narrow = useNarrow();
+  const [railOpen, setRailOpen] = useState(() => lsGet("seework.pr.rail") !== "0");
+  const open = railOpen && !narrow;
+  // ترتيب الجلسات كما يظهر في الشريط
+  const ordered = open ? groups.flatMap((g) => g.rows) : shown;
   const [usageFor, setUsageFor] = useState<SessionInfo | null>(null);
   // بعد الحذف: التركيز يروح للجلسة التالية في الشريط (أو السابقة لو كانت الأخيرة)
   const afterDelete = useRef<{ id: string; next?: string } | null>(null);
   const requestDelete = (s: SessionInfo) => {
-    const i = shown.findIndex((r) => r.session.id === s.id);
-    afterDelete.current = { id: s.id, next: (shown[i + 1] ?? shown[i - 1])?.session.id };
+    const i = ordered.findIndex((r) => r.session.id === s.id);
+    afterDelete.current = { id: s.id, next: (ordered[i + 1] ?? ordered[i - 1])?.session.id };
     props.onDelete(s);
   };
   // سجل كل جلسة ظاهرة (يحدّد حالتها: تنتظرك، اكتملت…)؛ loadHistory يتجاهل المطلوب قبل
@@ -157,9 +138,9 @@ export function ParallelRoom(props: {
     for (const r of shown) if (!props.loaded[r.session.id]) props.loadHistory(r.session.id);
   }, [props.connected, shown, props.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const focus = (id: string) => props.onQuery({ ...q, s: id });
+  const focus = (id: string) => props.onQuery({ ...q, project: undefined, s: id });
   // المختارة: من الرابط لو ظاهرة، وإلا اختيار تلقائي
-  const focusId = q.s && shown.some((r) => r.session.id === q.s) ? q.s : autoSelect(shown, q.project);
+  const focusId = q.s && shown.some((r) => r.session.id === q.s) ? q.s : autoSelect(q.project ? shown.filter((r) => projectKey(projectDir(r.session)) === q.project) : shown, q.project);
   useEffect(() => {
     if (focusId && focusId !== q.s) props.onQuery({ ...q, s: focusId });
   }, [focusId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -168,6 +149,19 @@ export function ParallelRoom(props: {
   useEffect(() => {
     if (focusRow) lsSet(lastKey(projectKey(projectDir(focusRow.session))), focusRow.session.id);
   }, [focusRow?.session.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // مشروع الجلسة المختارة ينفتح (مرة عند اختيارها، وبعدها الطي بيد المستخدم)
+  useEffect(() => {
+    if (focusRow) expandRailProject(projectKey(projectDir(focusRow.session)));
+  }, [focusRow?.session.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // مشروع ظهر لأول مرة بجلسة جديدة ينفتح
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!all.length) return;
+    const keys = all.map((r) => projectKey(projectDir(r.session)));
+    const prev = known.current;
+    known.current = new Set([...(prev ?? []), ...rail.projects, ...keys]);
+    if (prev) for (const k of keys) if (!prev.has(k)) expandRailProject(k);
+  }, [all, rail.projects]);
   useEffect(() => {
     const d = afterDelete.current;
     if (!d || props.sessions.some((x) => x.id === d.id)) return;
@@ -184,16 +178,15 @@ export function ParallelRoom(props: {
       if (e.ctrlKey || e.altKey || e.metaKey || (e.code !== "BracketLeft" && e.code !== "BracketRight")) return;
       const t = e.target as HTMLElement | null;
       if (inTerminal(t) || t?.closest?.("input, textarea, select, [contenteditable='true']")) return;
-      const i = shown.findIndex((r) => r.session.id === focusId);
-      const next = shown[(i + (e.code === "BracketRight" ? 1 : -1) + shown.length) % shown.length];
+      const i = ordered.findIndex((r) => r.session.id === focusId);
+      const next = ordered[(i + (e.code === "BracketRight" ? 1 : -1) + ordered.length) % ordered.length];
       if (!next || next.session.id === focusId) return;
       e.preventDefault();
       focus(next.session.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [focusId, shown]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [railOpen, setRailOpen] = useState(() => lsGet("seework.pr.rail") !== "0");
+  }, [focusId, shown, groups, open]); // eslint-disable-line react-hooks/exhaustive-deps
   const toggleRail = () =>
     setRailOpen((v) => {
       lsSet("seework.pr.rail", v ? "0" : "1");
@@ -210,39 +203,40 @@ export function ParallelRoom(props: {
     if (started.length) setAnnounce(started.map((r) => `«${props.titleOf(r.session)}» تنتظرك`).join("، "));
   }, [all]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const projects = useMemo(() => {
-    const m = new Map<string, string>();
-    for (const r of all) m.set(projectKey(projectDir(r.session)), folderName(projectDir(r.session)));
-    return [...m].map(([key, label]) => ({ key, label }));
-  }, [all]);
-  // الرابط مقيّد بمشروع: «جلسة جديدة» داخله، ويظهر اسمه أعلى الشريط
-  const scopedDir = q.project ? props.projects.find((p) => projectKey(p.dir) === q.project)?.dir ?? props.sessions.map(projectDir).find((d) => projectKey(d) === q.project) : undefined;
-  const onNew = scopedDir && props.onNewIn ? () => props.onNewIn!(scopedDir) : props.onNew;
+  // الرابط يحدّد مشروعاً بدون جلسات: نعرض «جلسة جديدة» فيه
+  const scopedDir = q.project ? groups.find((g) => g.key === q.project)?.dir ?? props.projects.find((p) => projectKey(p.dir) === q.project)?.dir : undefined;
 
   return (
     <div className="page-fill pr-room" role="tabpanel" id="ws-panel-sessions" aria-labelledby="ws-tab-sessions">
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </div>
-      {!all.length ? (
-        <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
-      ) : (
-        <div className={`pr-focus ${railOpen ? "" : "rail-closed"}`}>
-          <FocusRail all={all} rows={shown} q={q} projects={projects} projectName={scopedDir ? folderName(scopedDir) : undefined} send={props.send} onQuery={props.onQuery} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={railOpen} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
-          <div className="pr-focus-main">
-            {focusId ? (
-              props.focusView
-            ) : (
-              <div className="pr-none">
-                <p className="muted">ما فيه جلسات تطابق التصفية.</p>
-                <button type="button" className="btn small" onClick={() => props.onQuery({})}>
-                  مسح التصفية
-                </button>
-              </div>
-            )}
-          </div>
+      <div className={`pr-focus ${open ? "" : "rail-closed"}`}>
+        <FocusRail all={all} rows={shown} groups={groups} expanded={rail.expanded} filtered={filtered} chatsKey={props.chatsKey} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+        <div className="pr-focus-main">
+          {!all.length ? (
+            <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
+          ) : focusId ? (
+            props.focusView
+          ) : scopedDir && !filtered ? (
+            <div className="pr-none">
+              <p className="muted">
+                ما فيه جلسات في <bdi>{folderName(scopedDir)}</bdi>.
+              </p>
+              <button type="button" className="btn small" onClick={() => (props.onNewIn ?? props.onNew)(scopedDir)}>
+                جلسة جديدة
+              </button>
+            </div>
+          ) : (
+            <div className="pr-none">
+              <p className="muted">ما فيه جلسات تطابق التصفية.</p>
+              <button type="button" className="btn small" onClick={() => props.onQuery({})}>
+                مسح التصفية
+              </button>
+            </div>
+          )}
         </div>
-      )}
+      </div>
       {usageFor && props.sessions.some((x) => x.id === usageFor.id) && (
         <SessionUsageDialog session={props.sessions.find((x) => x.id === usageFor.id) ?? usageFor} title={props.titleOf(usageFor)} feed={props.feeds[usageFor.id]} changedFiles={props.changes[usageFor.id] && !props.changes[usageFor.id].error ? props.changes[usageFor.id].files.length : undefined} onClose={() => setUsageFor(null)} />
       )}
@@ -294,17 +288,19 @@ function EmptyRoom(props: { projects: ProjectEntry[]; tasks: Record<string, Task
   );
 }
 
-/** شريط الجلسات (من جهة البداية، ينطوي): ملخص وتصفية وجلسة جديدة، ثم الجلسات بالترتيب: نقطة الحالة والعنوان وعدد ما ينتظرك وقائمة ⋮ */
+/** شريط الجلسات (من جهة البداية، ينطوي): بحث وإضافة مشروع وجلسة جديدة، ثم شجرة المشاريع وجلساتها، والملخص ثابت بالأسفل */
 function FocusRail(props: {
   all: Row[];
   rows: Row[];
-  q: ParallelQuery;
-  projects: { key: string; label: string }[];
-  projectName?: string;
+  groups: RailGroup[];
+  expanded: string[];
+  filtered: boolean;
+  chatsKey?: string | null;
   send: (c: ClientCommand) => void;
-  onQuery: (q: ParallelQuery) => void;
+  onClearFilter: () => void;
   onNew: () => void;
   onNewIn: (dir: string) => void;
+  onOpenProjects: () => void;
   allProjects: ProjectEntry[];
   onUsage: (s: SessionInfo) => void;
   onDelete: (s: SessionInfo) => void;
@@ -314,51 +310,118 @@ function FocusRail(props: {
   onToggle: () => void;
   onPick: (id: string) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const search = useRef<HTMLInputElement>(null);
   const running = props.all.filter((r) => r.status === "run").length;
   const waiting = props.all.filter((r) => r.status === "wait").length;
   const cost = todayCost(props.all.map((r) => r.session));
-  const toggle = (
-    <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
-      {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
-    </button>
-  );
+  const n = norm(query);
+  // اسم المشروع أو فرعه يطابق → كل جلساته، وإلا الجلسات المطابقة (العنوان أو الفرع) بس
+  const groups = props.groups.flatMap((g) => {
+    if (props.filtered && !g.rows.length) return [];
+    if (!n || norm(g.name).includes(n) || norm(g.entry?.git?.branch ?? "").includes(n)) return [g];
+    const rows = g.rows.filter((r) => norm(props.titleOf(r.session)).includes(n) || norm(r.session.workspace?.branch ?? "").includes(n));
+    return rows.length ? [{ ...g, rows }] : [];
+  });
+  const inRail = new Set(props.groups.map((g) => g.key));
+  const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />;
+  const newSession = <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />;
   return (
     <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="الجلسات">
       <div className="pr-rail-head">
         {props.open && (
-          <h2 className="pr-rail-project" dir="auto" title={props.projectName}>
-            {props.projectName ?? "الجلسات"}
-          </h2>
+          <>
+            <label className="pr-newpop-search pr-rail-search">
+              <IconSearch size={14} />
+              <input ref={search} type="search" dir="auto" placeholder="بحث…" aria-label="ابحث في المشاريع والجلسات" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} />
+            </label>
+            <AddProjectPopover projects={props.allProjects.filter((p) => !inRail.has(projectKey(p.dir)))} onPick={(p) => addRailProject(projectKey(p.dir))} />
+            {newSession}
+          </>
         )}
-        <div className="pr-rail-head-end">
-          {props.open && <FilterPopover q={props.q} projects={props.projects} onQuery={props.onQuery} />}
-          {toggle}
-        </div>
+        <button type="button" className="icon-btn small pr-rail-toggle" aria-expanded={props.open} aria-label={props.open ? "طي شريط الجلسات" : "فتح شريط الجلسات"} title="[ و ] للتنقّل بين الجلسات" onClick={props.onToggle}>
+          {props.open ? <IconSidebarCollapse size={15} /> : <IconSidebarExpand size={15} />}
+        </button>
       </div>
-      {props.open && (
-        <>
-          <div className="pr-chips" role="status">
-            <span className="badge tone-accent">
-              <span className="dot" aria-hidden="true" />
-              {num(running)} تعمل
-            </span>
-            <span className={`badge ${waiting ? "tone-warning" : "tone-neutral"}`}>
-              <span className="dot" aria-hidden="true" />
-              {num(waiting)} تنتظرك
-            </span>
-            <span className="badge tone-neutral" title={cost.subscription ? `تكلفة Claude اليوم · Codex ${COST_SUBSCRIPTION}` : "تكلفة Claude اليوم"}>
-              ${cost.usd.toFixed(2)} اليوم
-            </span>
-          </div>
-        </>
+      {!props.open && newSession}
+      {props.open && props.filtered && (
+        <button type="button" className="link-btn pr-rail-clear" onClick={props.onClearFilter}>
+          مسح التصفية
+        </button>
       )}
-      <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />
       <ul className="pr-rail-list">
-        {props.rows.map((r) => (
-          <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />
-        ))}
+        {!props.open
+          ? props.rows.map(item)
+          : groups.map((g) => (
+              <ProjectItem
+                key={g.key}
+                group={g}
+                chats={g.key === props.chatsKey}
+                expanded={!!n || props.expanded.includes(g.key)}
+                searching={!!n}
+                onNew={() => props.onNewIn(g.dir)}
+                onOpenProjects={props.onOpenProjects}
+                onRemove={() => {
+                  removeRailProject(g.key);
+                  requestAnimationFrame(() => search.current?.focus());
+                }}
+              >
+                {g.rows.map(item)}
+              </ProjectItem>
+            ))}
+        {props.open && !groups.length && <li className="pr-rail-empty muted">{n ? "ما فيه نتائج." : "ما فيه مشاريع في القائمة."}</li>}
       </ul>
+      {props.open && (
+        <div className="pr-chips" role="status">
+          <span className="badge tone-accent">
+            <span className="dot" aria-hidden="true" />
+            {num(running)} تعمل
+          </span>
+          <span className={`badge ${waiting ? "tone-warning" : "tone-neutral"}`}>
+            <span className="dot" aria-hidden="true" />
+            {num(waiting)} تنتظرك
+          </span>
+          <span className="badge tone-neutral" title={cost.subscription ? `تكلفة Claude اليوم · Codex ${COST_SUBSCRIPTION}` : "تكلفة Claude اليوم"}>
+            ${cost.usd.toFixed(2)} اليوم
+          </span>
+        </div>
+      )}
     </nav>
+  );
+}
+
+/** صف مشروع: الاسم يفتح ويطوي جلساته، و«+» جلسة جديدة فيه، وقائمة ⋮ */
+function ProjectItem(props: { group: RailGroup; chats: boolean; expanded: boolean; searching: boolean; onNew: () => void; onOpenProjects: () => void; onRemove: () => void; children: React.ReactNode[] }) {
+  const g = props.group;
+  const menu = useItemMenu();
+  const treeId = useId();
+  const gone = g.entry?.exists === false ? "المجلد غير موجود على القرص" : undefined;
+  return (
+    <li className="pr-proj">
+      <div className="pr-proj-row" onContextMenu={menu.handlers.onContextMenu} onKeyDown={(e) => void menu.handlers.onKeyDown(e)}>
+        <button type="button" className="pr-proj-name" title={g.dir} aria-expanded={props.expanded} aria-controls={props.expanded ? treeId : undefined} aria-disabled={props.searching || undefined} onClick={() => !props.searching && toggleRailProject(g.key)}>
+          <bdi>{g.name}</bdi>
+        </button>
+        <button type="button" className="sm-kebab" aria-label={`جلسة جديدة في ${g.name}`} title={gone ?? "جلسة جديدة"} disabled={!!gone} onClick={props.onNew}>
+          <IconPlus size={14} />
+        </button>
+        <KebabButton menu={menu} label={`خيارات ${g.name}`} />
+        <ItemMenu
+          menu={menu}
+          label="خيارات المشروع"
+          actions={[
+            { id: "new", label: "جلسة جديدة", icon: <IconPlus size={15} />, disabled: gone, onSelect: props.onNew },
+            ...(props.chats ? [] : [{ id: "projects", label: "فتح في المشاريع", icon: <IconFolder size={15} />, onSelect: props.onOpenProjects }]),
+            { id: "remove", label: "إزالة من القائمة", icon: <IconClose size={15} />, divider: true, disabled: g.total ? "فيه جلسات" : undefined, onSelect: props.onRemove },
+          ]}
+        />
+      </div>
+      {props.expanded && (
+        <ul className="pr-tree" id={treeId} aria-label={`جلسات ${g.name}`}>
+          {props.children.length ? props.children : <li className="pr-mini-row pr-rail-empty muted">ما فيه جلسات بعد.</li>}
+        </ul>
+      )}
+    </li>
   );
 }
 
