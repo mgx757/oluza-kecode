@@ -271,36 +271,32 @@ function Schedules(props: { o: Overview }) {
   );
 }
 
-/** خطوات البداية: تتعلّم تلقائياً من بيانات الخادم */
+/** خطوات البداية: تتعلّم تلقائياً من بيانات الخادم. سطر واحد: العنوان والعدّاد ثم الخطوات متصلة بخط يتلوّن مع التقدّم */
 export function Onboarding({ o }: { o: Overview }) {
   const steps = onboardingSteps(o);
   const done = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);
   return (
     <section className="ov-panel ov-onboarding" aria-labelledby="ov-onboarding" data-panel="onboarding">
-      <header className="ov-panel-head">
+      <header className="ov-onb-head">
         <h2 id="ov-onboarding">ابدأ مع SeeWork</h2>
-        <span className="ov-muted" dir="auto">
+        <span className="ov-onb-count" dir="auto">
           {done} من {steps.length}
         </span>
       </header>
-      <div className="ov-progress" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label="تقدّم الإعداد">
-        <span style={{ inlineSize: `${(done / steps.length) * 100}%` }} />
-      </div>
+      <div className="ov-progress sr-only" role="progressbar" aria-valuemin={0} aria-valuemax={steps.length} aria-valuenow={done} aria-label="تقدّم الإعداد" />
       <ol className="ov-steps">
-        {steps.map((s) => (
-          <li key={s.id} className={`ov-step ${s.done ? "is-done" : ""}`} data-step={s.id} data-done={s.done}>
+        {steps.map((s, i) => (
+          <li key={s.id} className={`ov-step${s.done ? " is-done" : ""}${s === next ? " is-next" : ""}`} data-step={s.id} data-done={s.done}>
             <span className="ov-step-mark" aria-hidden="true">
-              {s.done ? <NavIcon name="check" size={14} stroke={2.2} /> : null}
+              {s.done ? <NavIcon name="check" size={13} stroke={2.4} /> : i + 1}
             </span>
-            <div className="ov-row-main">
-              <a className="ov-row-title" href={link(s.to)}>
-                {s.label}
-              </a>
-              <span className="ov-row-meta">{s.hint}</span>
-            </div>
+            <a className="ov-row-title ov-step-label" href={link(s.to)} title={s.hint}>
+              {s.label}
+            </a>
+            <span className="sr-only">{s.hint}</span>
             {s === next && (
-              <a className="btn small primary" href={link(s.to)}>
+              <a className="btn small primary ov-step-go" href={link(s.to)}>
                 ابدأ
               </a>
             )}

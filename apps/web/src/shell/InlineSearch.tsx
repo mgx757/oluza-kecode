@@ -9,7 +9,7 @@ export const SEARCH_EVENT = "seework:quick-search";
 
 const KIND_LABEL: Record<SearchItem["kind"], string> = { page: "قسم", project: "مشروع", session: "جلسة" };
 
-/** البحث السريع: يفتح فوق مكان شريط الأوامر (نفس صندوقه 320px) وشريط الأوامر ينسحب، والنتائج في قائمة تحته. Esc أو فقدان التركيز بحقل فاضي يطويه */
+/** البحث السريع: الحقل يبدأ من زر البحث ويتمدد باتجاه بداية السطر (يمين في RTL) فوق المسافة الفاضية، بدون ما يغطي شريط الأوامر أو يحرّك التنقّل. Esc أو فقدان التركيز بحقل فاضي يطويه */
 export function InlineSearch(props: { items: SearchItem[]; onPick: (item: SearchItem) => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -20,6 +20,17 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
   const results = useMemo(() => filterSearch(props.items, query), [props.items, query]);
   const active = Math.min(index, Math.max(0, results.length - 1));
 
+  // عرض الحقل = المسافة الفاضية بين زر البحث والتنقّل (بحد أقصى 260px)، فالتنقّل ما يتغطى ولا يتحرك
+  const fitWidth = () => {
+    const el = root.current;
+    const nav = document.querySelector(".vx-topbar .vx-top-nav");
+    if (!el || !nav) return;
+    const me = el.getBoundingClientRect();
+    const n = nav.getBoundingClientRect();
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const room = (rtl ? n.left - me.left : me.right - n.right) - 12;
+    el.style.setProperty("--vx-search-w", `${Math.round(Math.max(180, Math.min(260, room)))}px`);
+  };
   const collapse = (back = false) => {
     setOpen(false);
     setQuery("");
@@ -27,6 +38,7 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
     if (back) (root.current?.querySelector(".vx-search-trigger") as HTMLElement | null)?.focus();
   };
   const expand = () => {
+    fitWidth();
     setOpen(true);
     requestAnimationFrame(() => input.current?.focus());
   };
@@ -83,7 +95,8 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
           className="vx-search-input"
           type="search"
           role="combobox"
-          dir="auto"
+          // فاضي: يرث اتجاه الصفحة فتطلع «ابحث…» في البداية (يمين في RTL) مو فوق الأيقونة؛ مع الكتابة يتبع النص
+          dir={query ? "auto" : undefined}
           aria-label="ابحث في الأقسام والمشاريع والجلسات"
           aria-expanded={open}
           aria-controls={listId}

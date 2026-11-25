@@ -206,7 +206,7 @@ body.ed-resizing { cursor: col-resize; user-select: none; }
 .ed-agents .composer { padding: 0 0 10px; background: none; }
 .ed-agents .composer > * { max-width: none; margin-inline: 0; }
 .ed-agents .composer-box { padding: 8px 10px 6px; border-radius: 12px; gap: 6px; font-size: 13px; box-shadow: none; }
-.ed-agents .composer-box textarea { min-height: 2.2em; max-height: 30vh; }
+.ed-agents .composer-box textarea { min-height: 2.2em; max-height: 9.6em; }
 .ed-agents .ag-ctx { gap: 6px; padding-block-end: 6px; }
 .ed-agents .ag-chip { block-size: 22px; }
 .ed-agents .ag-quick { gap: 4px; }

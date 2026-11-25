@@ -139,6 +139,18 @@ export function CommandBar(props: CommandBarProps) {
   const showPanel = open && (!!reqId || recent.length > 0);
   const rows = Math.min(4, text.split("\n").length);
 
+  // عرض القرص المفتوح = المسافة بين شريط الأوامر والتنقّل (بحد أقصى 480px)، فالتنقّل ما يتغطى ولا يتحرك
+  const fitWidth = () => {
+    const el = root.current;
+    const nav = document.querySelector(".vx-topbar .vx-top-nav");
+    if (!el || !nav) return;
+    const me = el.getBoundingClientRect();
+    const n = nav.getBoundingClientRect();
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const room = (rtl ? n.left - me.left : me.right - n.right) - 12;
+    el.style.setProperty("--vx-cmd-w", `${Math.round(Math.max(me.width, Math.min(480, room)))}px`);
+  };
+
   return (
     <div ref={root} className="vx-cmd" data-open={showPanel ? "true" : "false"} data-sheet={sheet ? "true" : "false"}>
       <button type="button" className="vx-icon-button vx-cmd-trigger" aria-label="اطلب من SeeWork" aria-keyshortcuts="Control+J" aria-expanded={sheet} onClick={() => (setSheet(true), setOpen(true), requestAnimationFrame(() => input.current?.focus()))}>
@@ -167,7 +179,7 @@ export function CommandBar(props: CommandBarProps) {
           aria-expanded={showPanel}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
-          onFocus={() => setOpen(true)}
+          onFocus={() => (fitWidth(), setOpen(true))}
         />
         <div ref={modelRef} className="vx-cmd-modelwrap">
           <button type="button" className="vx-cmd-model-pill" aria-haspopup="listbox" aria-expanded={modelOpen} aria-label={`النموذج: ${modelLabel}`} onClick={() => setModelOpen((v) => !v)}>

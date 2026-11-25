@@ -176,15 +176,21 @@ export const IconWarn = icon(
   2,
 );
 
-const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
+/** هندسة شعار SeeWork (brand/seework-mark.svg): شاشتان بزوايا دائرية، وبؤبؤ أزرق في كل وحدة (عيون "ee") */
+const EYE_RECTS = [14, 64] as const;
+const PUPIL_X = [42, 92] as const;
 
-/** شعار SeeWork (هندسة brand/seework-mark.svg): السهم من --mark-arrow والنقطة من --oluza، فيتبدّلان مع الوضع تلقائيًا.
+/** شعار SeeWork: الإطار من --mark-arrow والبؤبؤ من --oluza، فيتبدّلان مع الوضع تلقائيًا.
  *  بدون label يكون الرمز زخرفيًا (aria-hidden) لأن اسم SeeWork ظاهر جنبه. */
 export function SeeWorkMark({ size = 24, label, className }: { size?: number; label?: string; className?: string }) {
   return (
-    <svg viewBox="0 0 120 120" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      <polygon points={ARROW_POINTS} style={{ fill: "var(--mark-arrow)" }} />
-      <circle className="seework-dot" cx="24" cy="60" r="12" style={{ fill: "var(--oluza)" }} />
+    <svg viewBox="6 6 108 108" width={size} height={size} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
+      {EYE_RECTS.map((x) => (
+        <rect key={x} x={x} y="39" width="42" height="42" rx="13" fill="none" strokeWidth="9" style={{ stroke: "var(--mark-arrow)" }} />
+      ))}
+      {PUPIL_X.map((cx) => (
+        <circle key={cx} className="seework-dot" cx={cx} cy="60" r="7" style={{ fill: "var(--oluza)" }} />
+      ))}
     </svg>
   );
 }
@@ -194,9 +200,13 @@ export function SeeWorkIcon({ size = 56, label = "SeeWork", className }: { size?
   return (
     <svg viewBox="0 0 120 120" width={size} height={size} className={className} role="img" aria-label={label}>
       <rect width="120" height="120" rx="26" fill="#0B0B0F" />
-      <g transform="translate(60 60) scale(0.7) translate(-58 -60)">
-        <polygon points={ARROW_POINTS} fill="#FFFFFF" />
-        <circle cx="24" cy="60" r="12" fill="#2EE6C8" />
+      <g transform="translate(60 60) scale(0.78) translate(-60 -60)">
+        {EYE_RECTS.map((x) => (
+          <rect key={x} x={x} y="39" width="42" height="42" rx="13" fill="none" stroke="#FFFFFF" strokeWidth="9" />
+        ))}
+        {PUPIL_X.map((cx) => (
+          <circle key={cx} cx={cx} cy="60" r="7" fill="#168DCD" />
+        ))}
       </g>
     </svg>
   );
@@ -266,6 +276,9 @@ export const IconLock = icon(
   2,
 );
 /** الكود (لوحة الكود في Kecode) */
+/** وضع التركيز: زوايا للخارج (دخول)، وللداخل (خروج) */
+export const IconFocus = icon(<path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4" />);
+export const IconFocusExit = icon(<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />);
 export const IconCode = icon(<path d="m8 7-5 5 5 5M16 7l5 5-5 5" />, 2);
 /** ✦ إنشاء خطة */
 export const IconSparkle = icon(<path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9-1.9 5.6-1.9-5.6-5.6-1.9 5.6-1.9z" />, 1.8);

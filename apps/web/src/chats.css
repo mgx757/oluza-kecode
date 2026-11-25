@@ -79,8 +79,8 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 .msg.user:hover .msg-time { opacity: 1; }
 
 /* رد المساعد: رأس (أيقونة واسم ووقت)، نص 15/26، وإجراءات بالمرور */
-.msg.assistant .rich { font-size: 15px; line-height: 26px; }
-.msg.assistant .rich p { line-height: 26px; }
+.msg.assistant .rich { font-size: var(--chat-fs, 15px); line-height: 1.73; }
+.msg.assistant .rich p { line-height: 1.73; }
 .msg-who { display: inline-flex; align-items: baseline; gap: 8px; }
 .msg-who-time { font-weight: 400; font-size: 11px; color: var(--text-3); }
 .msg.assistant .turn-actions { margin-top: 2px; opacity: 0; transition: opacity .15s; }

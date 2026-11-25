@@ -9,6 +9,8 @@ export type CommandGroup = "seework" | "engine" | "skills";
 
 export interface MenuCommand {
   group: CommandGroup;
+  /** من الأوامر الأساسية: تطلع أول القائمة تحت «الأساسية» (التنفيذ يبقى حسب group) */
+  basic?: true;
   /** بدون / */
   name: string;
   description: string;
@@ -24,6 +26,27 @@ export function withSkills(menu: MenuCommand[], skills: readonly { name: string;
   const own = skills.map((s): MenuCommand => ({ group: "skills", name: s.invoke.replace(/^[/$]/, ""), description: s.description, invoke: s.invoke }));
   const names = new Set(own.map((s) => s.name.toLowerCase()));
   return [...own, ...menu.filter((c) => c.group !== "engine" || !names.has(c.name.toLowerCase()))];
+}
+
+/** الأوامر الأساسية بالترتيب (أوامر SeeWork أو المحرّك، أيهم موجود) */
+export const BASIC_COMMANDS = ["clear", "model", "compact", "review", "init", "context", "usage", "diff", "status", "memory", "settings", "help"] as const;
+
+/** الأساسية أولاً بترتيب BASIC_COMMANDS، ثم أوامر SeeWork، ثم المحرّك، ثم المهارات */
+export function prioritize(items: readonly MenuCommand[]): MenuCommand[] {
+  const order = new Map<string, number>(BASIC_COMMANDS.map((n, i) => [n, i]));
+  const seen = new Set<string>();
+  const basic: MenuCommand[] = [];
+  for (const c of items) {
+    const k = c.name.toLowerCase();
+    if (c.group !== "skills" && order.has(k) && !seen.has(k)) {
+      seen.add(k);
+      basic.push({ ...c, basic: true });
+    }
+  }
+  basic.sort((a, b) => order.get(a.name.toLowerCase())! - order.get(b.name.toLowerCase())!);
+  const rank = { seework: 0, engine: 1, skills: 2 } as const;
+  const rest = items.filter((c) => !(c.group !== "skills" && seen.has(c.name.toLowerCase()))).map((c, i) => ({ c, i })).sort((a, b) => rank[a.c.group] - rank[b.c.group] || a.i - b.i).map((x) => x.c);
+  return [...basic, ...rest];
 }
 
 /** قائمة القائمة المنسدلة: أوامر SeeWork أولاً ثم أوامر المحرّك وسكلزه */

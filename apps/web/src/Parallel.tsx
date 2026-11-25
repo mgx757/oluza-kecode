@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ClientCommand, ProjectEntry, SessionInfo } from "@seework/shared";
-import { CodePanel, KecodeHead, OpenFileContext, useCodeKeys, type CodePanelState } from "./CodePanel";
+import { CodePanel, CodeToggleContext, OpenFileContext, useCodeKeys, type CodePanelState } from "./CodePanel";
 import { COST_SUBSCRIPTION } from "./cost";
 import { IconClose, IconFolder, IconPencil, IconPlay, IconPlus, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
@@ -132,7 +132,11 @@ export function ParallelRoom(props: {
   const groups = useMemo(() => railGroups(rail.projects, all, shown, props.projects, props.chatsKey), [rail.projects, all, shown, props.projects, props.chatsKey]);
   const narrow = useNarrow();
   const [railOpen, setRailOpen] = useState(() => lsGet("seework.pr.rail") !== "0");
-  const open = railOpen && !narrow;
+  // لوحة الكود مفتوحة: الشريط ينطوي تلقائياً عشان المحادثة والكود ياخذون الصفحة كلها.
+  // تفضيلك المحفوظ ما يتغيّر؛ وزر الشريط وقتها يفتحه مؤقتاً بس (railPeek)
+  const [railPeek, setRailPeek] = useState(false);
+  const codeOn = !!props.code?.open && shown.length > 0;
+  const open = !narrow && (codeOn ? railPeek : railOpen);
   // الدردشات المنفصلة: صفوف عادية بعد المشاريع، بدون مجلد
   const chats = shown.filter((r) => isChat(r, props.chatsKey));
   // ترتيب الجلسات كما يظهر في الشريط
@@ -216,8 +220,45 @@ export function ParallelRoom(props: {
     else if (inside) codeToggle.current?.focus();
   };
   useCodeKeys(!!code && !!focusSession, codeOpen, setCode);
+  // وضع التركيز: يخفي شريط التطبيق العلوي والجانبي وقت ما أنت في Kecode (Ctrl+Shift+F، وEsc يطلع منه)
+  const [focusMode, setFocusMode] = useState(() => {
+    try {
+      return sessionStorage.getItem("seework.kc.focus") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    if (focusMode) root.setAttribute("data-kc-focus", "");
+    else root.removeAttribute("data-kc-focus");
+    try {
+      sessionStorage.setItem("seework.kc.focus", focusMode ? "1" : "0");
+    } catch {
+      /* التخزين ممنوع */
+    }
+    return () => root.removeAttribute("data-kc-focus");
+  }, [focusMode]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "KeyF") {
+        e.preventDefault();
+        setFocusMode((v) => !v);
+        return;
+      }
+      if (e.key !== "Escape" || !focusMode || codeOpen || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, [contenteditable], [role='dialog'], [role='menu'], [role='listbox']")) return;
+      setFocusMode(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focusMode, codeOpen]);
+  useEffect(() => setRailPeek(false), [codeOpen]);
   const toggleRail = () =>
-    setRailOpen((v) => {
+    codeOpen
+      ? setRailPeek((v) => !v)
+      : setRailOpen((v) => {
       lsSet("seework.pr.rail", v ? "0" : "1");
       return !v;
     });
@@ -248,10 +289,11 @@ export function ParallelRoom(props: {
           ) : focusId ? (
             code && focusSession ? (
               <>
-                <KecodeHead title={props.titleOf(focusSession)} branch={focusSession.workspace.branch} open={codeOpen} toggle={codeToggle} onToggle={() => setCode(!codeOpen)} />
                 <div className="kc-body" ref={codeBody}>
                   <div className="kc-chat">
-                    <OpenFileContext.Provider value={(p) => code.openFile(focusSession, p)}>{props.focusView}</OpenFileContext.Provider>
+                    <CodeToggleContext.Provider value={{ open: codeOpen, onToggle: () => setCode(!codeOpen), ref: codeToggle, focus: focusMode, onFocus: () => setFocusMode((v) => !v), title: props.titleOf(focusSession), branch: focusSession.workspace.branch }}>
+                      <OpenFileContext.Provider value={(p) => code.openFile(focusSession, p)}>{props.focusView}</OpenFileContext.Provider>
+                    </CodeToggleContext.Provider>
                   </div>
                   <CodePanel state={code} session={focusSession} sessions={props.sessions} feed={props.feeds[focusSession.id]} title={props.titleOf(focusSession)} body={codeBody} onClose={() => setCode(false)} />
                 </div>
@@ -355,24 +397,17 @@ function FocusRail(props: {
   onToggle: () => void;
   onPick: (id: string) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const search = useRef<HTMLInputElement>(null);
   const running = props.all.filter((r) => r.status === "run").length;
   const waiting = props.all.filter((r) => r.status === "wait").length;
   const cost = todayCost(props.all.map((r) => r.session));
-  const n = norm(query);
-  // اسم المشروع أو فرعه يطابق → كل جلساته، وإلا الجلسات المطابقة (العنوان أو الفرع) بس
-  const groups = props.groups.flatMap((g) => {
-    if (props.filtered && !g.rows.length) return [];
-    if (!n || norm(g.name).includes(n) || norm(g.entry?.git?.branch ?? "").includes(n)) return [g];
-    const rows = g.rows.filter((r) => norm(props.titleOf(r.session)).includes(n) || norm(r.session.workspace?.branch ?? "").includes(n));
-    return rows.length ? [{ ...g, rows }] : [];
-  });
-  const chats = n ? props.chats.filter((r) => norm(props.titleOf(r.session)).includes(n)) : props.chats;
+  const groups = props.groups.filter((g) => !props.filtered || g.rows.length);
+  const chats = props.chats;
+  // كل فتح جلسة من الشريط أو البحث ينسجّل في «آخر ما تم فتحه»
+  const pick = (id: string) => (pushRecent(id), props.onPick(id));
   const inRail = new Set(props.groups.map((g) => g.key));
   /** سبب تعطيل «نقل إلى مشروع» */
   const moveBlock = (r: Row) => (!props.connected ? OFFLINE_MESSAGE : isBusy(r.session.status) ? "الدردشة تعمل الحين" : !props.loaded[r.session.id] ? "سجل الدردشة ما وصل بعد" : !chatContext(r.feed) ? "الدردشة فاضية" : undefined);
-  const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} move={chats.includes(r) ? { projects: props.allProjects, blocked: moveBlock(r), onPick: (dir) => props.onMoveChat(r.session, dir) } : undefined} />;
+  const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={pick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} move={chats.includes(r) ? { projects: props.allProjects, blocked: moveBlock(r), onPick: (dir) => props.onMoveChat(r.session, dir) } : undefined} />;
   const newChat = (
     <button type="button" className={props.open ? "icon-btn pr-rail-btn" : "icon-btn small pr-rail-new-ico"} aria-label="دردشة جديدة" title="دردشة جديدة" disabled={!props.connected} onClick={props.onNewChat}>
       <IconPlus size={15} />
@@ -388,10 +423,7 @@ function FocusRail(props: {
         )}
         {props.open && (
           <>
-            <label className="pr-newpop-search pr-rail-search">
-              <IconSearch size={14} />
-              <input ref={search} type="search" dir="auto" placeholder="بحث…" aria-label="ابحث في المشاريع والجلسات" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.preventDefault(), setQuery(""))} />
-            </label>
+            <SessionSearchPopover rows={props.all} titleOf={props.titleOf} onPick={pick} />
             <AddProjectPopover projects={props.allProjects.filter((p) => !inRail.has(projectKey(p.dir)))} onPick={(p) => addRailProject(projectKey(p.dir))} />
             {newChat}
           </>
@@ -413,20 +445,17 @@ function FocusRail(props: {
               <ProjectItem
                 key={g.key}
                 group={g}
-                expanded={!!n || props.expanded.includes(g.key)}
-                searching={!!n}
+                expanded={props.expanded.includes(g.key)}
+                searching={false}
                 onNew={() => props.onNewIn(g.dir)}
                 onOpenProjects={props.onOpenProjects}
-                onRemove={() => {
-                  removeRailProject(g.key);
-                  requestAnimationFrame(() => search.current?.focus());
-                }}
+                onRemove={() => removeRailProject(g.key)}
               >
                 {g.rows.map(item)}
               </ProjectItem>
             ))}
         {props.open && chats.map(item)}
-        {props.open && !groups.length && !chats.length && <li className="pr-rail-empty muted">{n ? "ما فيه نتائج." : "ما فيه مشاريع في القائمة."}</li>}
+        {props.open && !groups.length && !chats.length && <li className="pr-rail-empty muted">ما فيه مشاريع في القائمة.</li>}
       </ul>
       {props.open && (
         <div className="pr-chips" role="status">
@@ -444,6 +473,138 @@ function FocusRail(props: {
         </div>
       )}
     </nav>
+  );
+}
+
+// ---------------------------------------------------------------- بحث الجلسات
+
+const RECENT_KEY = "seework.rail.recent";
+const RECENT_MAX = 6;
+function readRecent(): string[] {
+  try {
+    const v = JSON.parse(lsGet(RECENT_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function pushRecent(id: string) {
+  lsSet(RECENT_KEY, JSON.stringify([id, ...readRecent().filter((x) => x !== id)].slice(0, RECENT_MAX)));
+}
+
+/** زر بحث (أيقونة) يفتح نافذة: حقل «ابحث»، ثم «آخر ما تم فتحه»، ثم «الجلسات». مع الكتابة تصير قائمة نتائج وحدة */
+function SessionSearchPopover(props: { rows: Row[]; titleOf: (s: SessionInfo) => string; onPick: (id: string) => void }) {
+  const [show, setShow] = useState(false);
+  const [q, setQ] = useState("");
+  const [index, setIndex] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const listId = useId().replace(/:/g, "");
+  const n = norm(q);
+  const sections = useMemo(() => {
+    if (!show) return [];
+    const byId = new Map(props.rows.map((r) => [r.session.id, r]));
+    const match = (r: Row) => !n || norm(props.titleOf(r.session)).includes(n) || norm(folderName(projectDir(r.session))).includes(n) || norm(r.session.workspace?.branch ?? "").includes(n);
+    if (n) return [{ id: "results", label: "النتائج", rows: props.rows.filter(match) }];
+    const recent = readRecent().flatMap((id) => byId.get(id) ?? []);
+    const seen = new Set(recent.map((r) => r.session.id));
+    return [
+      { id: "recent", label: "آخر ما تم فتحه", rows: recent },
+      { id: "all", label: "الجلسات", rows: props.rows.filter((r) => !seen.has(r.session.id)) },
+    ].filter((g) => g.rows.length);
+  }, [show, n, props.rows, props.titleOf]);
+  const flat = sections.flatMap((g) => g.rows);
+  const active = Math.min(index, Math.max(0, flat.length - 1));
+  const close = (back = false) => {
+    setShow(false);
+    setQ("");
+    setIndex(0);
+    if (back) (root.current?.querySelector(".pr-search-btn") as HTMLElement | null)?.focus();
+  };
+  useEffect(() => {
+    if (!show) return;
+    requestAnimationFrame(() => input.current?.focus());
+    const onDown = (e: MouseEvent) => !root.current?.contains(e.target as Node) && close();
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [show]);
+  useEffect(() => {
+    root.current?.querySelector(`#${listId}-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, listId]);
+  const pick = (r: Row) => {
+    close();
+    props.onPick(r.session.id);
+  };
+  const key = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") (e.preventDefault(), close(true));
+    else if (e.key === "ArrowDown") (e.preventDefault(), setIndex((active + 1) % Math.max(1, flat.length)));
+    else if (e.key === "ArrowUp") (e.preventDefault(), setIndex((active - 1 + flat.length) % Math.max(1, flat.length)));
+    else if (e.key === "Enter" && flat[active] && !e.nativeEvent.isComposing) (e.preventDefault(), pick(flat[active]));
+  };
+  let i = -1;
+  return (
+    <div className="pr-newwrap" ref={root}>
+      <button type="button" className="icon-btn pr-rail-btn pr-search-btn" aria-label="بحث في الجلسات" title="بحث في الجلسات" aria-haspopup="dialog" aria-expanded={show} onClick={() => (show ? close() : setShow(true))}>
+        <IconSearch size={15} />
+      </button>
+      {show && (
+        <div className="pr-newpop pr-searchpop notif-pop" role="dialog" aria-label="بحث في الجلسات">
+          <label className="pr-newpop-search">
+            <IconSearch size={14} />
+            <input
+              ref={input}
+              type="search"
+              dir={q ? "auto" : undefined}
+              placeholder="ابحث…"
+              aria-label="ابحث في الجلسات"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-activedescendant={flat[active] ? `${listId}-${active}` : undefined}
+              value={q}
+              onChange={(e) => (setQ(e.target.value), setIndex(0))}
+              onKeyDown={key}
+            />
+          </label>
+          <div className="pr-searchpop-body" id={listId} role="listbox" aria-label="الجلسات">
+            {!flat.length && <p className="pr-newpop-empty muted">{n ? "ما فيه جلسة تطابق البحث." : "ما فيه جلسات بعد."}</p>}
+            {sections.map((g) => (
+              <div key={g.id} role="group" aria-label={g.label}>
+                <div className="pr-searchpop-group" aria-hidden="true">
+                  {g.label}
+                </div>
+                {g.rows.map((r) => {
+                  const k = ++i;
+                  const title = props.titleOf(r.session);
+                  return (
+                    <button
+                      key={r.session.id}
+                      type="button"
+                      id={`${listId}-${k}`}
+                      role="option"
+                      aria-selected={k === active}
+                      tabIndex={-1}
+                      className={`pr-newpop-item${k === active ? " is-active" : ""}`}
+                      onMouseMove={() => setIndex(k)}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => pick(r)}
+                    >
+                      <span className={`pr-mini-dot tone-${CARD_STATUS_TONE[r.status]} st-${r.status}`} role="img" aria-label={CARD_STATUS_LABEL[r.status]} />
+                      <span className="pr-newpop-name" dir="auto" title={title}>
+                        {title}
+                      </span>
+                      <span className="pr-searchpop-proj" dir="auto">
+                        {folderName(projectDir(r.session))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

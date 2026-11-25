@@ -11,14 +11,35 @@ for (const k of Object.keys(process.env)) {
 
 let migrated = false;
 
-/** ترحيل لمرة واحدة: ينقل مجلد البيانات القديم (Kecode/kecode) إلى الجديد إذا القديم موجود والجديد لا */
+/** علامة داخل المجلد الجديد: يعني إنه انرحّل من Kecode، فنحافظ على رابط المسار القديم */
+const MIGRATED_MARK = ".migrated-from-kecode";
+
+/**
+ * يربط المسار القديم بالجديد (junction في ويندوز، symlink في غيره).
+ * ليش: بيانات كثيرة فيها مسارات مطلقة للمجلد القديم (النسخ المُدارة repos/، وملفات git داخل worktrees/،
+ * ومفاتيح مشتقة من المسار مثل إعداد المشروع وعقله). الرابط يخليها كلها تشتغل بدون إعادة كتابة.
+ */
+function linkLegacy(next: string, legacy: string) {
+  try {
+    if (fs.existsSync(legacy)) return;
+    fs.symlinkSync(next, legacy, process.platform === "win32" ? "junction" : "dir");
+  } catch {
+    /* فشل الربط لا يمنع التشغيل */
+  }
+}
+
+/** ترحيل لمرة واحدة: ينقل مجلد البيانات القديم (Kecode/kecode) إلى الجديد إذا القديم موجود والجديد لا، ويترك رابط مكان القديم */
 function migrateLegacyDataDir(next: string, legacy: string) {
   if (migrated) return;
   migrated = true;
   try {
-    if (!fs.existsSync(legacy) || fs.existsSync(next)) return;
-    fs.mkdirSync(path.dirname(next), { recursive: true });
-    fs.renameSync(legacy, next);
+    if (fs.existsSync(legacy) && !fs.existsSync(next)) {
+      fs.mkdirSync(path.dirname(next), { recursive: true });
+      fs.renameSync(legacy, next);
+      fs.writeFileSync(path.join(next, MIGRATED_MARK), "");
+    }
+    // الرابط يرجع لو انحذف (أو لو الترحيل صار قبل إضافة هذي الخطوة وانحطت العلامة يدوياً)
+    if (fs.existsSync(path.join(next, MIGRATED_MARK))) linkLegacy(next, legacy);
   } catch {
     /* فشل الترحيل لا يمنع التشغيل */
   }

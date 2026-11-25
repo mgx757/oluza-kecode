@@ -64,7 +64,10 @@
 :root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .chat-scroll, :is(.pr-focus-main, .ed-agents) .chat-ws .chat-scroll { background: transparent; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 :is(.pr-focus-main, .ed-agents) .chat-ws .chat-col { contain: none; content-visibility: visible; }
 :root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .composer { background: transparent; }
-:is(.pr-focus-main, .ed-agents) .chat-ws .composer { flex: none; padding: 0 12px 12px; background: transparent; }
+:is(.pr-focus-main, .ed-agents) .chat-ws .composer { flex: none; padding: 0 12px 4px; background: transparent; }
+/* مساحة أقل حول مربع الكتابة (خصوصاً تحت) عشان العرض ياخذ أكثر */
+.pr-focus-main .chat-ws .chat-col { padding-block-end: 10px; }
+.pr-focus-main .chat-ws .composer-box { padding: 7px 10px 5px; gap: 5px; }
 :is(.pr-focus-main, .ed-agents) .chat-ws .composer > * { max-width: 760px; }
 :is(.pr-focus-main, .ed-agents) .chat-ws .composer-box { border-radius: 14px; }
 :root[data-glass="on"] :is(.pr-focus-main, .ed-agents) .chat-ws .composer-box { background: var(--glass-b-bg); border-color: var(--glass-border); -webkit-backdrop-filter: none; backdrop-filter: none; }
@@ -113,3 +116,16 @@
 .pr-newpop-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .pr-newpop-branch { flex: none; display: inline-flex; align-items: center; gap: 3px; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); color: var(--text-3); }
 .pr-newpop-empty { padding: var(--space-3); font-size: var(--fs-12); }
+
+/* بحث الجلسات: أيقونة تفتح نافذة (ابحث · آخر ما تم فتحه · الجلسات) */
+.pr-searchpop { display: flex; flex-direction: column; }
+.pr-searchpop-body { overflow-y: auto; max-height: min(60vh, 420px); padding: 0 var(--space-2) var(--space-2); }
+.pr-searchpop-group { padding: var(--space-2) var(--space-2) 4px; font-size: var(--fs-12); font-weight: 600; color: var(--text-3); }
+.pr-searchpop .pr-newpop-item { font-weight: 400; }
+.pr-searchpop .pr-newpop-name { font-weight: 500; }
+.pr-searchpop-proj { flex: none; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-12); color: var(--text-3); }
+
+/* لوحة الكود مفتوحة: الشريط منطوي، وكل المساحة للمحادثة والكود (بدون حد أقصى للعرض وبهوامش أقل) */
+.pr-focus.code-on { gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
+.pr-focus.code-on .chat-ws .chat-col, .pr-focus.code-on .chat-ws .composer > * { max-width: none; }
+.pr-focus.code-on .chat-ws .chat-col { padding-inline: 16px; }

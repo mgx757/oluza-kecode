@@ -29,7 +29,7 @@ import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
 import { WorkspaceTabs } from "./Pages";
 import { AgentsPage } from "./Agents";
-import { ManualEditHint, useCodePanel } from "./CodePanel";
+import { CodeToggleButton, ManualEditHint, useCodePanel } from "./CodePanel";
 import { ParallelRoom } from "./Parallel";
 import { ChatEmpty, ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
@@ -1000,10 +1000,26 @@ export function SessionView(props: {
     stick.current = near;
     setAtBottom(near);
   };
+  // رسالة جديدة منك ترجّعك لآخر المحادثة دايماً
   useEffect(() => {
-    // أقواس المعقوفة مهمة: كروم الحديث يرجّع Promise من scrollIntoView، وReact يعامل أي قيمة راجعة كدالة تنظيف
-    if (stick.current || feed[feed.length - 1]?.kind === "user") endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    if (feed[feed.length - 1]?.kind === "user") stick.current = true;
+    const el = scrollRef.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [feed.length]);
+  // أي تغيّر في طول المحتوى (نص يتدفّق، «يعمل…»، بطاقة موافقة، صورة تتحمّل) يلحقه التمرير لحظياً لو أنت تحت
+  useEffect(() => {
+    const el = scrollRef.current;
+    const col = el?.firstElementChild;
+    if (!el || !col || typeof ResizeObserver === "undefined") return;
+    const pin = () => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    };
+    const ro = new ResizeObserver(pin);
+    ro.observe(col);
+    ro.observe(el);
+    pin();
+    return () => ro.disconnect();
+  }, [session.id]);
 
   /** «إعادة المحاولة»: آخر رسالة لك تنرسل من جديد (نصها بس؛ المرفقات ما تنعاد) */
   const lastUserText = (() => {
@@ -1151,7 +1167,8 @@ export function SessionView(props: {
               loadCommands={() => props.fetchCommands(session.id)}
               onSeeWorkCommand={seeworkCommand}
               skills={props.skills}
-              tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : undefined}
+              tools={mode === "chat" && !props.compact ? <ApprovalModeSwitch session={session} disabled={!!lock || !!props.lost || !!unusable} send={send} /> : <CodeToggleButton />}
+              branch={mode === "workspace" ? session.workspace.branch : undefined}
               terminal={mode === "chat" ? { open: showTerminal, unavailable: terminalUnavailable, toggle: () => setShowTerminal((v) => !v) } : undefined}
               insert={props.composerInsert}
               onInserted={props.onInserted}

@@ -4,8 +4,27 @@ import type { MenuCommand } from "./commands";
 /** معرّف عنصر في القائمة (لـ aria-activedescendant في المربع) */
 export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i}`;
 
+/** وصف بسطر واحد: أول سطر بدون Markdown، ومقصوص عند نهاية أول جملة لو طويل (الكامل في التلميح) */
+export function oneLine(text: string | undefined, max = 80): string {
+  const first = (text ?? "")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => l && !/^(-{3,}|#{1,6}\s*$)/.test(l)) ?? "";
+  let t = first
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~>#]+/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length > max) {
+    const cut = t.slice(0, max).search(/[.!؟?:؛](\s|$)(?!.*[.!؟?:؛](\s|$))/);
+    t = cut > 24 ? t.slice(0, cut + 1) : t.slice(0, max - 1).trimEnd() + "…";
+  }
+  return t;
+}
+
 /** عنوان كل مجموعة في القائمة */
-export const groupTitle = (group: MenuCommand["group"], engineLabel: string) => (group === "seework" ? "أوامر SeeWork" : group === "skills" ? "المهارات" : `أوامر وسكلز ${engineLabel}`);
+export const groupTitle = (group: MenuCommand["group"] | "basic", engineLabel: string) => (group === "basic" ? "الأساسية" : group === "seework" ? "أوامر SeeWork" : group === "skills" ? "المهارات" : `أوامر وسكلز ${engineLabel}`);
 
 /**
  * قائمة الأوامر فوق مربع الكتابة: الاسم (LTR) والوصف والـ argument-hint.
@@ -17,17 +36,18 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
     activeRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [props.active]);
 
-  let lastGroup: MenuCommand["group"] | null = null;
+  let lastGroup: MenuCommand["group"] | "basic" | null = null;
   return (
     <div className="cmd-menu" id={props.id} role="listbox" aria-label="الأوامر">
       {props.items.length === 0 && !props.loading && <p className="cmd-empty muted">ما فيه أمر يطابق.</p>}
       {props.items.map((c, i) => {
-        const header = c.group !== lastGroup;
-        lastGroup = c.group;
+        const g = c.basic ? "basic" : c.group;
+        const header = g !== lastGroup;
+        lastGroup = g;
         const on = i === props.active;
         return (
           <div key={`${c.group}:${c.name}`} role="presentation">
-            {header && <div className="cmd-group">{groupTitle(c.group, props.engineLabel)}</div>}
+            {header && <div className="cmd-group">{groupTitle(g, props.engineLabel)}</div>}
             <button
               ref={on ? activeRef : undefined}
               id={commandOptionId(props.id, i)}
@@ -35,6 +55,7 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
               role="option"
               aria-selected={on}
               className={`cmd-item ${on ? "active" : ""}`}
+              title={[c.invoke ?? `/${c.name}`, c.argumentHint, c.description].filter(Boolean).join(" ")}
               tabIndex={-1}
               // mousedown بدل click: ما نخلي الفوكس يطلع من مربع الكتابة
               onMouseDown={(e) => {
@@ -46,13 +67,8 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
               <bdi dir="ltr" className="cmd-name mono">
                 {c.invoke ?? `/${c.name}`}
               </bdi>
-              {c.argumentHint && (
-                <bdi dir="ltr" className="cmd-hint mono muted">
-                  {c.argumentHint}
-                </bdi>
-              )}
               <span className="cmd-desc muted" dir="auto">
-                {c.description}
+                {oneLine(c.description)}
               </span>
             </button>
           </div>

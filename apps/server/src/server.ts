@@ -8,6 +8,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { PROJECT_TERMINAL_PREFIX, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, PLAN_MAX_GOAL, REVIEW_REJECT_REASON, TASK_ENGINES, type PlanDraftTask, type PlanState, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ApprovalMode, type ClientCommand, type ProjectEntry, type Engine, type EngineStatus, type GitStatus, type Isolation, type ServerEvent, type TerminalCommand, type WorkspaceInfo, type FsCommand, type FsEvent, type FsReadProblem, type FsRoot, type OnboardingCommand, type ActivityFilter, type ActivityRecord, ACTIVITY_CATEGORIES, ACTIVITY_GROUPS } from "@seework/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
+import { CodexAdapter } from "./engines/codex.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
@@ -392,6 +393,12 @@ export async function startServer({
     (inflight ??= Promise.all([checkEngines(), checkGit()])
       .then(([statuses, git]) => {
         rawStatuses = statuses;
+        // Codex جاهز وما عندنا نماذجه بعد: نجيبها الحين بدال ما ننتظر أول جلسة Codex
+        if (statuses.some((x) => x.engine === "codex" && x.state === "ready") && !modelsEvents.has("codex")) {
+          void CodexAdapter.probeModels(log).then((models) => {
+            if (models && !modelsEvents.has("codex")) sessionEmit({ type: "models", engine: "codex", models });
+          });
+        }
         return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
       })
       .finally(() => (inflight = null)));
@@ -752,6 +759,16 @@ export async function startServer({
       const s = typeof root.sessionId === "string" ? sessions.get(root.sessionId) : undefined;
       if (!s) throw new FsError("الجلسة غير موجودة.");
       const w = s.info().workspace;
+      if (w.mode === "direct") {
+        // جلسة مباشرة (دردشة بدون مشروع، أو مشروع مو git): مجلدها هو مجلد عملها، بشرط يكون
+        // مجلد الدردشات حق SeeWork أو مشروع مسجّل؛ أي مجلد ثاني مرفوض
+        const cwd = path.resolve(s.info().cwd);
+        const chats = ensureChatsDir();
+        const allowed = (!!chats && path.relative(path.resolve(chats), cwd) === "") || projectsSvc.entries().some((e) => path.relative(e.dir, cwd) === "");
+        if (!allowed || !existsSync(cwd)) throw new FsError("مجلد الجلسة مو مشروع مسجّل.");
+        const readOnly = [...sessions.values()].some((o) => o.info().workspace.mode === "direct" && path.resolve(o.info().cwd) === cwd && (o.busy || !!o.info().workspaceOp));
+        return { dir: realRoot(cwd), sessionId: s.id, readOnly };
+      }
       if (w.mode !== "worktree" || w.state !== "active" || w.missing || !w.worktreePath) throw new FsError("الجلسة ما لها نسخة نشطة.");
       const readOnly = [...sessions.values()].some((o) => o.info().workspace.worktreePath === w.worktreePath && (o.busy || !!o.info().workspaceOp));
       return { dir: realRoot(w.worktreePath), sessionId: s.id, readOnly };

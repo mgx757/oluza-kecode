@@ -49,6 +49,8 @@ function applyAppearance(v: Values) {
   // التوكنز بـ rem: خط أساسي 13 = 16px للجذر
   const fs = Number(v["appearance.fontSize"] ?? 13);
   root.style.fontSize = fs === 13 ? "" : `${(16 * fs) / 13}px`;
+  // نص الرسائل داخل المحادثات (مستقل عن الخط الأساسي)
+  root.style.setProperty("--chat-fs", `${Number(v["appearance.chatFontSize"] ?? 15)}px`);
 }
 
 /** من الخادم: نطبّق ونحفظ نسخة محلية */

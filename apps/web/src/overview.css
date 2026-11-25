@@ -65,16 +65,35 @@ a.ov-chip:hover { color: var(--text-1); background: var(--bg-2); }
 .ov-row.tone-accent { --tone: var(--accent-text); --tone-bg: var(--accent-muted); }
 
 /* خطوات البداية */
-.ov-progress { margin-inline: var(--space-5); block-size: 6px; border-radius: var(--radius-pill); background: var(--bg-3); overflow: hidden; }
-.ov-progress > span { display: block; block-size: 100%; background: var(--accent); border-radius: inherit; transition: inline-size .3s; }
-.ov-steps { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
-.ov-step { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-block-start: 1px solid var(--border-subtle); }
-.ov-step:first-child { border-block-start: 0; }
-.ov-step-mark { flex: none; display: grid; place-items: center; inline-size: 22px; block-size: 22px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: var(--on-accent); }
-.ov-step.is-done .ov-step-mark { background: var(--success); border-color: var(--success); }
-.ov-step.is-done .ov-row-title { color: var(--text-3); text-decoration: line-through; }
-.ov-step a.btn { text-decoration: none; }
 
+/* ابدأ مع SeeWork: سطر واحد، العنوان بالبداية ثم الخطوات متصلة بخط يتلوّن مع التقدّم */
+.ov-panel.ov-onboarding { flex-direction: row; align-items: center; gap: var(--space-5); padding: var(--space-3) var(--space-5); }
+.ov-onb-head { flex: none; display: flex; align-items: baseline; gap: var(--space-2); }
+.ov-onb-head h2 { margin: 0; font-size: var(--fs-14); font-weight: var(--fw-semibold); white-space: nowrap; }
+.ov-onb-count { font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.ov-steps { flex: 1; min-width: 0; display: flex; align-items: center; list-style: none; margin: 0; padding: 0; }
+.ov-step { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.ov-step + .ov-step { flex: 1; }
+.ov-step + .ov-step::before { content: ""; flex: 1; min-width: 16px; block-size: 2px; margin-inline-end: var(--space-2); border-radius: 2px; background: var(--border-strong); }
+.ov-step.is-done + .ov-step::before { background: var(--success); }
+.ov-step-mark { flex: none; display: grid; place-items: center; inline-size: 24px; block-size: 24px; border-radius: 50%; border: 1.5px solid var(--border-strong); color: var(--text-3); font-size: 12px; font-weight: var(--fw-semibold); }
+.ov-step.is-done .ov-step-mark { background: var(--success); border-color: var(--success); color: var(--on-accent); }
+.ov-step.is-next .ov-step-mark { border-color: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.ov-step-label { font-size: 13px; color: var(--text-2); text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-step-label:hover { color: var(--text-1); text-decoration: underline; }
+.ov-step.is-done .ov-step-label { color: var(--text-3); text-decoration: line-through; }
+.ov-step.is-next .ov-step-label { color: var(--text-1); font-weight: var(--fw-semibold); }
+.ov-step a.btn { flex: none; text-decoration: none; }
+@media (max-width: 1080px) {
+  .ov-panel.ov-onboarding { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+}
+@media (max-width: 700px) {
+  .ov-panel.ov-onboarding { padding-inline: var(--space-4); }
+  .ov-steps { flex-direction: column; align-items: stretch; gap: var(--space-2); }
+  .ov-step + .ov-step { flex: none; }
+  .ov-step + .ov-step::before { display: none; }
+  .ov-step-label { white-space: normal; }
+}
 @media (max-width: 1080px) {
   .ov-grid { grid-template-columns: minmax(0, 1fr); }
   .ov-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -84,7 +103,7 @@ a.ov-chip:hover { color: var(--text-1); background: var(--bg-2); }
   .ov-tile { padding: 12px 14px; }
   .ov-tile-value { font-size: 24px; }
   .ov-row { padding-inline: var(--space-4); flex-wrap: wrap; }
-  .ov-panel-head, .ov-step { padding-inline: var(--space-4); }
+  .ov-panel-head { padding-inline: var(--space-4); }
   .ov-row-title { white-space: normal; overflow-wrap: anywhere; }
   .overview .page-actions { inline-size: 100%; }
 }

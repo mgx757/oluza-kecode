@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@seework/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { appendInvocation } from "./skillsModel";
-import { buildMenu, filterMenu, withSkills, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type SeeWorkCommandName, type MenuCommand } from "./commands";
+import { buildMenu, filterMenu, prioritize, withSkills, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type SeeWorkCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
@@ -139,6 +139,10 @@ export function Composer(props: {
   compact?: boolean;
   /** أدوات إضافية في الشريط قبل زر الإرسال (مفتاح الوضع يدوي/محمي) */
   tools?: React.ReactNode;
+  /** معلومات صغيرة جنب زر الإرسال (اسم الجلسة وفرعها) */
+  meta?: React.ReactNode;
+  /** فرع الجلسة: يظهر في نص «اكتب طلبك» */
+  branch?: string;
   /** زر الطرفية بجانب الإرسال (يظهر لو مُرّر) */
   terminal?: { open: boolean; unavailable: boolean; toggle: () => void };
   /** مهارات المكتبة المناسبة لهذي الجلسة: تظهر أول قائمة / وتُدرج صيغة استدعائها */
@@ -181,7 +185,7 @@ export function Composer(props: {
 
   const slashQuery = menuQuery(text);
   const cmdOpen = !props.disabled && !cmdDismissed && (cmdBtn || slashQuery !== null);
-  const cmdItems = cmdOpen ? filterMenu(withSkills(buildMenu(props.commands ?? []), props.skills ?? []), slashQuery ?? "") : [];
+  const cmdItems = cmdOpen ? filterMenu(prioritize(withSkills(buildMenu(props.commands ?? []), props.skills ?? [])), slashQuery ?? "") : [];
   const wasOpen = useRef(false);
   // كل ما انفتحت القائمة نجيب أوامر المحرّك من جديد (سكل جديد يطلع تلقائياً)
   useEffect(() => {
@@ -364,7 +368,7 @@ export function Composer(props: {
         disabled={props.disabled}
         // ننتظر تأكيد الخادم: النص ينمسح بعده، فما نخلي يتعدّل في النص
         readOnly={sending}
-        placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : "اكتب طلبك…  ·  Enter للإرسال  ·  Shift+Enter لسطر جديد"}
+        placeholder={props.disabled ? (props.disabledHint ?? "انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.") : (props.branch ? `اكتب طلبك على فرع ${props.branch}…` : "اكتب طلبك…") + "  ·  Enter للإرسال  ·  Shift+Enter لسطر جديد"}
         // الحقل الفاضي ما فيه حرف يحدد اتجاهه، فنثبّته يمين حتى يطلع النص التوضيحي بمكانه
         dir={text.trim() ? "auto" : "rtl"}
         rows={2}
@@ -398,6 +402,7 @@ export function Composer(props: {
       {notice && <div className="composer-notice" role="alert">{notice}</div>}
 
       <div className="composer-bar">
+        <div className="cb-start">
         <button type="button" className="tool-btn icon-only" disabled={props.disabled} onClick={() => fileRef.current?.click()} title="إرفاق ملفات" aria-label="إرفاق ملفات">
           <IconPaperclip />
         </button>
@@ -475,6 +480,28 @@ export function Composer(props: {
           </>
         )}
 
+        {!props.compact && <span className="cb-sep" aria-hidden="true" />}
+
+        {props.tools}
+
+        {props.terminal && (
+          <button
+            type="button"
+            className={`tool-btn icon-only${props.terminal.open ? " on" : ""}`}
+            aria-pressed={props.terminal.open}
+            aria-label={props.terminal.open ? "إخفاء الطرفية" : "الطرفية"}
+            aria-keyshortcuts="Control+`"
+            title={props.terminal.open ? "إخفاء الطرفية (Ctrl+`)" : props.terminal.unavailable ? "الطرفية غير متاحة" : "الطرفية (Ctrl+`)"}
+            disabled={props.terminal.unavailable && !props.terminal.open}
+            onClick={props.terminal.toggle}
+          >
+            <IconTerminal size={16} />
+          </button>
+        )}
+
+        </div>
+        <div className="cb-end">
+        {props.meta}
         {/* الأوامر: / */}
         <div className="cmd-btn-wrap" ref={cmdRef}>
           <button
@@ -495,24 +522,6 @@ export function Composer(props: {
             <IconSlash />
           </button>
         </div>
-
-        {props.tools}
-
-        {props.terminal && (
-          <button
-            type="button"
-            className={`tool-btn icon-only${props.terminal.open ? " on" : ""}`}
-            aria-pressed={props.terminal.open}
-            aria-label={props.terminal.open ? "إخفاء الطرفية" : "الطرفية"}
-            aria-keyshortcuts="Control+`"
-            title={props.terminal.open ? "إخفاء الطرفية (Ctrl+`)" : props.terminal.unavailable ? "الطرفية غير متاحة" : "الطرفية (Ctrl+`)"}
-            disabled={props.terminal.unavailable && !props.terminal.open}
-            onClick={props.terminal.toggle}
-          >
-            <IconTerminal size={16} />
-          </button>
-        )}
-
         {/* زر واحد: إيقاف أثناء عمل المحرّك، وإرسال غير كذا */}
         {showStop ? (
           <button type="button" className="round-btn stop" title={props.offline ? "غير متصل" : "إيقاف"} aria-label="إيقاف" disabled={props.offline} onClick={props.onStop}>
@@ -523,6 +532,7 @@ export function Composer(props: {
             <IconSend size={18} />
           </button>
         )}
+        </div>
       </div>
     </div>
   );

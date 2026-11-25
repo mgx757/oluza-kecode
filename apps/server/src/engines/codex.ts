@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DEFAULT_MODEL, MODEL_ID, type EngineCommand, type ModelChoice } from "@seework/shared";
-import { clip, stderrLevel, stripAnsi } from "../log.js";
+import { clip, stderrLevel, stripAnsi, type ScopedLogger } from "../log.js";
 import { killTree } from "./check.js";
 import { trackProcess } from "../procs.js";
 import { codexLaunchSpec, RpcConnection, type LaunchSpec } from "./codex-rpc.js";
@@ -468,6 +468,53 @@ export class CodexAdapter implements EngineAdapter {
     } catch (err) {
       CodexAdapter.modelsFetched = false;
       this.log.warn("تعذّر جلب قائمة نماذج Codex", { err });
+    }
+  }
+
+  /**
+   * قائمة النماذج بدون جلسة: عملية app-server قصيرة (initialize ثم model/list) وتنقتل.
+   * ليش: بدونها قائمة Codex ما تبان إلا بعد أول جلسة Codex. الفشل يرجّع null وما يأثر على شي.
+   */
+  static async probeModels(log: ScopedLogger, launchSpec: () => LaunchSpec | null = codexLaunchSpec, timeoutMs = 20_000): Promise<ModelChoice[] | null> {
+    if (CodexAdapter.modelsFetched) return null;
+    let spec: LaunchSpec | null = null;
+    try {
+      spec = launchSpec();
+    } catch {
+      spec = null;
+    }
+    if (!spec) return null;
+    const child = spawn(spec.file, spec.args, { env: safeEnv(), stdio: ["pipe", "pipe", "pipe"], windowsHide: true, windowsVerbatimArguments: spec.verbatim, detached: process.platform !== "win32" });
+    trackProcess(child, spec.file);
+    child.stderr?.resume();
+    const rpc = new RpcConnection(child, { onNotification: () => {}, onRequest: (id) => rpc.respondError(id, -32601, "not supported") }, log);
+    child.on("error", () => rpc.close("تعذّر تشغيل Codex"));
+    child.on("exit", () => rpc.close("انتهت عملية Codex"));
+    const timer = setTimeout(() => rpc.close("انتهت مهلة جلب نماذج Codex"), timeoutMs);
+    try {
+      await rpc.request<InitializeResponse>("initialize", { clientInfo: { name: "seework", title: "SeeWork", version: "0.1.0" }, capabilities: { experimentalApi: false, requestAttestation: false } } satisfies InitializeParams);
+      rpc.notify("initialized", {});
+      const models: ModelChoice[] = [];
+      let cursor: string | null = null;
+      do {
+        const res: ModelListResponse = await rpc.request<ModelListResponse>("model/list", { cursor } satisfies ModelListParams);
+        for (const m of res.data) {
+          if (m.hidden || !MODEL_ID.test(m.model)) continue;
+          if (m.isDefault) CodexAdapter.catalogDefault = m.model;
+          models.push({ value: m.model, label: m.displayName || m.model });
+        }
+        cursor = res.nextCursor;
+      } while (cursor);
+      if (!models.length) return null;
+      CodexAdapter.modelsFetched = true;
+      return [{ value: DEFAULT_MODEL, label: "الافتراضي" }, ...models];
+    } catch (err) {
+      log.warn("تعذّر جلب قائمة نماذج Codex مسبقاً", { err });
+      return null;
+    } finally {
+      clearTimeout(timer);
+      rpc.close("انتهى الفحص");
+      if (child.pid) killTree(child.pid);
     }
   }
 

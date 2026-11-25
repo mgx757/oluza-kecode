@@ -1,10 +1,10 @@
-import { createContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import type { SessionInfo } from "@seework/shared";
 import { addManual, agentFiles, clampWidth, CODE_WIDTH, CODE_WIDTH_KEY, loadWidth, manualPrompt, toAgentPath, toRootPath, untold, type ManualEdits } from "./codePanelModel";
 import { EditorPane } from "./EditorPane";
 import { Explorer } from "./Explorer";
 import { baseName } from "./editorModel";
-import { IconClose, IconCode, IconPencil } from "./icons";
+import { IconClose, IconCode, IconColumns, IconFocus, IconFocusExit, IconPencil, IconSidebarCollapse, IconSidebarExpand } from "./icons";
 import { inTerminal } from "./keys";
 import { activeWorktree, isBusy, lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
@@ -16,6 +16,41 @@ const PANEL_ID = "kc-code";
 
 /** يفتح ملفاً من بطاقة تعديل في لوحة الكود (المسار كما في المحادثة)؛ null = ما فيه لوحة هنا */
 export const OpenFileContext = createContext<((path: string) => void) | null>(null);
+
+/** زر «الكود» داخل شريط مربع الكتابة؛ null = ما فيه لوحة هنا (فالزر ما يظهر) */
+export const CodeToggleContext = createContext<{ open: boolean; onToggle: () => void; ref: RefObject<HTMLButtonElement>; focus: boolean; onFocus: () => void; title: string; branch?: string } | null>(null);
+
+/** اسم الجلسة وفرعها جنب زر الإرسال (بدل رأس الجلسة) */
+export function SessionWhere() {
+  const c = useContext(CodeToggleContext);
+  if (!c) return null;
+  return (
+    <span className="kc-where" title={c.branch ? `${c.title} · ${c.branch}` : c.title}>
+      <span dir="auto">{c.title}</span>
+      {c.branch && (
+        <bdi dir="ltr" className="mono">
+          {c.branch}
+        </bdi>
+      )}
+    </span>
+  );
+}
+
+export function CodeToggleButton() {
+  const c = useContext(CodeToggleContext);
+  if (!c) return null;
+  return (
+    <>
+      <button ref={c.ref} type="button" className={`tool-btn kc-tool${c.open ? " on" : ""}`} aria-pressed={c.open} aria-controls={PANEL_ID} aria-keyshortcuts="Control+E" title="الكود · Ctrl+E" onClick={c.onToggle}>
+        <IconCode size={15} />
+        <span>الكود</span>
+      </button>
+      <button type="button" className={`tool-btn icon-only kc-tool${c.focus ? " on" : ""}`} aria-pressed={c.focus} aria-label="وضع التركيز" aria-keyshortcuts="Control+Shift+F" title="وضع التركيز: إخفاء شريط التطبيق · Ctrl+Shift+F" onClick={c.onFocus}>
+        {c.focus ? <IconFocusExit size={15} /> : <IconFocus size={15} />}
+      </button>
+    </>
+  );
+}
 
 /** حالة لوحة الكود: مفتوحة، وطلب فتح ملف من المحادثة، وتعديلات المستخدم لكل جلسة */
 export function useCodePanel() {
@@ -66,7 +101,7 @@ export function ManualEditHint(props: { session: SessionInfo; edits: ManualEdits
 }
 
 /** رأس الجلسة في Kecode: العنوان والفرع وزر «الكود» */
-export function KecodeHead(props: { title: string; branch?: string; open: boolean; toggle: RefObject<HTMLButtonElement>; onToggle: () => void }) {
+export function KecodeHead(props: { title: string; branch?: string }) {
   return (
     <header className="kc-head">
       <h1 className="kc-title" dir="auto" title={props.title}>
@@ -77,11 +112,6 @@ export function KecodeHead(props: { title: string; branch?: string; open: boolea
           {props.branch}
         </bdi>
       )}
-      <button ref={props.toggle} type="button" className="kc-toggle" aria-pressed={props.open} aria-controls={PANEL_ID} aria-keyshortcuts="Control+E" onClick={props.onToggle}>
-        <IconCode size={15} />
-        الكود
-        <kbd dir="ltr">Ctrl+E</kbd>
-      </button>
     </header>
   );
 }
@@ -178,12 +208,27 @@ export function CodePanel(props: { state: CodePanelState; session: SessionInfo |
   const open = state.open && !!session;
   const [width, setWidth] = useState(() => loadWidth(lsGet(CODE_WIDTH_KEY)));
   const [mounted, setMounted] = useState(open);
+  // شجرة الملفات تنطوي (المحرر ياخذ عرض اللوحة)، والتكبير يخلي الكود ياخذ أغلب العرض
+  const [files, setFiles] = useState(() => lsGet("seework.kc.files") !== "0");
+  const [max, setMax] = useState(false);
+  const toggleFiles = () =>
+    setFiles((v) => {
+      lsSet("seework.kc.files", v ? "0" : "1");
+      return !v;
+    });
+  useEffect(() => {
+    const body = props.body.current;
+    body?.classList.toggle("kc-max", max && open);
+    return () => body?.classList.remove("kc-max");
+  }, [max, open, props.body]);
   useEffect(() => {
     if (open) setMounted(true);
   }, [open]);
 
   const sid = session?.id;
-  const usable = !!session && activeWorktree(session);
+  // جلسة مباشرة (دردشة بدون مشروع أو مشروع مو git): اللوحة تعرض مجلد عملها نفسه، والخادم يتحقق إنه مسموح
+  const direct = !!session && session.workspace?.mode === "direct";
+  const usable = !!session && (activeWorktree(session) || direct);
   const feed = props.feed ?? NO_FEED;
   // نفس قاعدة الخادم: أي جلسة على نفس النسخة (بعد /clear) وكيلها شغّال
   const wt = session?.workspace.worktreePath;
@@ -228,31 +273,38 @@ export function CodePanel(props: { state: CodePanelState; session: SessionInfo |
       <section id={PANEL_ID} className="kc-panel" aria-label="لوحة الكود" hidden={!open} style={{ flexBasis: `${width}%` }}>
         {mounted && (
           <>
-            <div className="kc-panel-head">
-              <strong>الكود</strong>
-              <span className="kc-panel-ws">
-                نسخة الجلسة
-                {usable && branch && (
-                  <>
-                    {" · "}
-                    <bdi dir="ltr" className="mono">
-                      {branch}
-                    </bdi>
-                  </>
-                )}
-              </span>
-              <button type="button" className="icon-btn small push" aria-label="إغلاق لوحة الكود" onClick={props.onClose}>
-                <IconClose size={14} />
-              </button>
-            </div>
+            {!usable && (
+              <div className="kc-panel-head">
+                <strong>الكود</strong>
+                <button type="button" className="icon-btn small push" aria-label="إغلاق لوحة الكود" onClick={props.onClose}>
+                  <IconClose size={14} />
+                </button>
+              </div>
+            )}
             {session && !usable && <p className="kc-none muted">هذي الجلسة بدون نسخة مستقلة (worktree) شغّالة، فما فيه ملفات تنفتح هنا. المجلد الأصلي ما ينفتح من هذي اللوحة.</p>}
             <div className="kc-panel-body" hidden={!usable}>
               {ws && (
-                <aside className="kc-files" aria-label="ملفات نسخة الجلسة">
+                <aside className="kc-files" aria-label="ملفات نسخة الجلسة" hidden={!files}>
                   <Explorer root={ws.root} readOnly={busy} selected={selected} onOpen={(p) => pick(ws.ws, p)} locked={agent?.locked} refreshKey={landed.n + saves} reveal />
                 </aside>
               )}
               <EditorPane
+                toolbar={
+                  <span className="kc-bar" onDoubleClick={(e) => e.target === e.currentTarget && setMax((v) => !v)}>
+                    <span className="kc-panel-ws" title={direct ? "مجلد الجلسة (مباشر)" : branch ? `نسخة الجلسة · ${branch}` : "نسخة الجلسة"}>
+                      {direct ? "مباشر" : "نسخة الجلسة"}
+                    </span>
+                    <button type="button" className="icon-btn small" aria-pressed={files} aria-label={files ? "طي شجرة الملفات" : "إظهار شجرة الملفات"} title={files ? "طي الملفات" : "الملفات"} onClick={toggleFiles}>
+                      {files ? <IconSidebarCollapse size={14} /> : <IconSidebarExpand size={14} />}
+                    </button>
+                    <button type="button" className="icon-btn small" aria-pressed={max} aria-label={max ? "رجوع للعرض العادي" : "تكبير الكود"} title={max ? "عرض عادي" : "تكبير الكود (أو دبل كليك هنا)"} onClick={() => setMax((v) => !v)}>
+                      <IconColumns size={14} />
+                    </button>
+                    <button type="button" className="icon-btn small" aria-label="إغلاق لوحة الكود" title="إغلاق · Esc" onClick={props.onClose}>
+                      <IconClose size={14} />
+                    </button>
+                  </span>
+                }
                 workspace={ws}
                 sessions={props.sessions}
                 openPath={selected}

@@ -123,9 +123,15 @@
 .vx-user-text small { color: var(--vx-user-sub); font-size: 11px; line-height: normal; }
 .vx-chevron { color: var(--vx-chevron); width: 14px; height: 14px; margin-inline-start: auto; }
 
-/* ── شريط الأوامر (مكان قرص الحساب): ارتفاع قرص التنقّل (36 + 4×2)، ويتّسع 320 → 480 عند التركيز ── */
-.vx-cmd { position: relative; width: 320px; flex: none; transition: width 200ms var(--ease); }
-.vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 480px; }
+/* ── شريط الأوامر (مكان قرص الحساب): ارتفاع قرص التنقّل (36 + 4×2).
+   مكانه في الصف ثابت (320px)؛ عند التركيز القرص نفسه يطفو ويتّسع باتجاه بداية السطر (يمين في RTL) فوق البحث والتنبيهات،
+   فالتنقّل ما يتحرك. العرض = المسافة لين التنقّل بحد أقصى 480px (‎--vx-cmd-w‎ من CommandBar) ── */
+.vx-cmd { position: relative; width: 320px; min-height: 44px; flex: none; }
+.vx-cmd-pill { width: 100%; transition: width 200ms var(--ease); }
+@media (min-width: 701px) {
+  .vx-cmd:is(:focus-within, [data-open="true"]) .vx-cmd-pill { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 31; width: var(--vx-cmd-w, 480px); }
+  .vx-cmd:is(:focus-within, [data-open="true"]) .vx-cmd-pop { width: var(--vx-cmd-w, 480px); }
+}
 .vx-cmd-trigger { display: none; }
 .vx-cmd-pill { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding-block: 4px; padding-inline: 14px 4px; box-sizing: border-box; border: 0; border-radius: 22px; background: var(--vx-surface); box-shadow: var(--vx-nav-shadow); color: var(--vx-ink); }
 .vx-cmd-pill:focus-within { box-shadow: var(--vx-nav-shadow), 0 0 0 2px var(--accent); }
@@ -254,7 +260,6 @@
   .vx-top-nav a { padding: 0 12px; }
   .vx-main-inner { padding-inline-end: 10px; }
   .vx-cmd { width: 280px; }
-  .vx-cmd:focus-within, .vx-cmd[data-open="true"] { width: 420px; }
 }
 @media (max-width: 1080px) {
   .vx-topbar { min-height: auto; row-gap: 10px; }
@@ -313,15 +318,13 @@
 
 /* بحث سريع مضمّن: الأيقونة تتمدد لحقل (0→280px) والنتائج تحته */
 .vx-search { position: relative; display: flex; align-items: center; }
-/* الحقل يحتل صندوق شريط الأوامر (320px بنهاية السطر) ويتمدد من جهة الأيقونة؛ شريط الأوامر ينسحب (160ms)، فلا شي يتحرك في الشبكة */
-.vx-top-actions { position: relative; }
-.vx-search { position: static; }
-.vx-search-field { position: absolute; inset-block-start: 50%; inset-inline-end: 0; z-index: 30; width: min(320px, calc(100vw - 24px)); height: 44px; transform: translateY(-50%) scaleX(0.3); transform-origin: 100% 50%; opacity: 0; visibility: hidden; transition: transform 160ms var(--ease), opacity 160ms var(--ease), visibility 160ms; }
-:root[dir="ltr"] .vx-search-field { transform-origin: 0 50%; }
+/* الحقل يبدأ من حافة زر البحث ويتمدد باتجاه بداية السطر (يمين في RTL) فوق المسافة الفاضية قبل التنقّل.
+   خارج التدفق (absolute) فلا شي يتحرك في الشبكة، وشريط الأوامر يبقى ظاهر. العرض يحسبه InlineSearch (‎--vx-search-w‎)، والارتفاع 40px = ارتفاع مجموعة البحث والتنبيهات */
+.vx-search-field { position: absolute; inset-block-start: 50%; inset-inline-end: 0; z-index: 30; width: var(--vx-search-w, 260px); height: 40px; transform: translateY(-50%) scaleX(0.3); transform-origin: 0 50%; opacity: 0; visibility: hidden; transition: transform 160ms var(--ease), opacity 160ms var(--ease), visibility 160ms; }
+:root[dir="ltr"] .vx-search-field { transform-origin: 100% 50%; }
 .vx-search[data-open="true"] .vx-search-field { transform: translateY(-50%) scaleX(1); opacity: 1; visibility: visible; }
-.vx-top-actions:has(.vx-search[data-open="true"]) .vx-cmd { opacity: 0; visibility: hidden; pointer-events: none; }
 .vx-cmd { transition: width 200ms var(--ease), opacity 160ms var(--ease), visibility 160ms; }
-.vx-search-input { display: block; width: 100%; height: 44px; box-sizing: border-box; padding-inline: 18px; border: 0; outline: 0; border-radius: 22px; background: var(--vx-surface); box-shadow: var(--vx-nav-shadow); color: var(--vx-ink); font: 500 13px var(--vx-font); }
+.vx-search-input { display: block; width: 100%; height: 40px; box-sizing: border-box; padding-inline: 16px; border: 0; outline: 0; border-radius: 20px; text-align: start; background: var(--vx-surface); box-shadow: var(--vx-nav-shadow); color: var(--vx-ink); font: 500 13px var(--vx-font); }
 .vx-search[data-open="true"] .vx-search-input { box-shadow: var(--vx-nav-shadow), 0 0 0 2px var(--accent); }
 .vx-search[data-open="true"] .vx-search-trigger { pointer-events: none; }
 .vx-search .vx-search-pop { inset-inline: 0; width: auto; max-height: min(60vh, 420px); font-family: var(--vx-font); color: var(--vx-ink); }

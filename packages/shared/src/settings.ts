@@ -109,6 +109,7 @@ export const SETTINGS: SettingDef[] = [
     ],
   },
   { key: "appearance.fontSize", section: "appearance", type: "int", default: 13, min: 13, max: 16, unit: "px", label: "حجم الخط الأساسي", keywords: ["font", "خط"] },
+  { key: "appearance.chatFontSize", section: "appearance", type: "int", default: 15, min: 12, max: 20, unit: "px", label: "حجم خط المحادثات", keywords: ["font", "chat", "خط", "محادثة", "رسائل"] },
   {
     key: "appearance.motion",
     section: "appearance",

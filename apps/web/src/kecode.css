@@ -61,3 +61,27 @@
   .kc-files { flex: 0 1 30%; border-inline-end: 0; border-bottom: 1px solid var(--border-subtle); }
   .kc-branch, .kc-toggle kbd, .kc-save kbd { display: none; }
 }
+
+/* زر «الكود» في شريط مربع الكتابة */
+.kc-tool { display: inline-flex; align-items: center; gap: 5px; }
+.kc-tool.on { color: var(--accent-text); background: var(--accent-muted); }
+
+/* ── استغلال المساحة ── */
+/* وضع التركيز: بدون شريط التطبيق العلوي والجانبي */
+:root[data-kc-focus] :is(.vx-topbar, .vx-sidebar) { display: none; }
+:root[data-kc-focus] .vx-main-inner { padding-inline-end: 0; }
+:root[data-kc-focus] .pr-focus { padding-block-start: var(--space-2); }
+/* اسم الجلسة وفرعها في شريط مربع الكتابة */
+.kc-where { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; max-width: 220px; overflow: hidden; font-size: 12px; color: var(--text-3); white-space: nowrap; }
+.kc-where > span { overflow: hidden; text-overflow: ellipsis; }
+.kc-where .mono { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+/* سطر واحد في اللوحة: المسار والحالة والحفظ، ثم أزرار اللوحة */
+.kc-panel .ed-path { gap: 6px; }
+.kc-bar { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: auto; flex: none; }
+.kc-bar .kc-panel-ws { padding-inline-end: 6px; font-size: 11px; color: var(--text-3); }
+.kc-panel .kc-save { margin-inline-start: 0; }
+.kc-files[hidden] { display: none; }
+/* تكبير الكود: المحادثة شريط ضيق */
+.kc-body.kc-max .kc-panel { flex: 1 1 auto !important; }
+.kc-body.kc-max .kc-chat { flex: 0 0 300px; min-width: 300px; }
+@media (max-width: 759px) { .kc-where { display: none; } .kc-body.kc-max .kc-chat { flex: 1 1 0; min-width: 0; } }

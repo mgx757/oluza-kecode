@@ -62,7 +62,7 @@ export const RO_BANNER = "الوكيل يعمل هنا — للقراءة فقط
  * تبويبات الملفات والمحرر: فتح من المستكشف (openPath)، نقطة للملف غير المحفوظ، Ctrl+S للحفظ،
  * وتعارض الحفظ يعرض «استبدال / إعادة تحميل». للقراءة فقط: شريط تنبيه والمحرر ما يقبل كتابة.
  */
-export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; /** سطر وعمود يُنقل لهما بعد الفتح (من رابط في الطرفية) */ openLine?: { line: number; col?: number } | null; /** الملف الحالي وتحديده (يغذّي سياق لوحة «مهام الوكلاء») */ onContext?: (ctx: { path: string; selection: LineRange | null } | null) => void; /** لوحة الكود في Kecode */ session?: SessionPane }) {
+export function EditorPane(props: { /** المساحة المختارة (الفتح من المستكشف يروح لها)؛ null = ما فيه */ workspace: WsRef | null; sessions: SessionInfo[]; openPath: string | null; /** يزيد مع كل نقرة فتح (حتى لنفس الملف) */ openSeq: number; /** سطر وعمود يُنقل لهما بعد الفتح (من رابط في الطرفية) */ openLine?: { line: number; col?: number } | null; /** الملف الحالي وتحديده (يغذّي سياق لوحة «مهام الوكلاء») */ onContext?: (ctx: { path: string; selection: LineRange | null } | null) => void; /** لوحة الكود في Kecode */ session?: SessionPane; /** أزرار تنضاف لآخر سطر المسار (لوحة الكود) */ toolbar?: React.ReactNode }) {
   const [sel, setSel] = useState<LineRange | null>(null);
   const [tabs, setTabs] = useState<Tab[]>(() => (props.session ? [...drafts.values()] : []));
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -279,6 +279,7 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
           <span>{active.saveError}</span>
         </div>
       )}
+      {!active && props.toolbar && <div className="ed-path muted small-text">{props.toolbar}</div>}
       {active && (
         <div className="ed-path muted small-text">
           <bdi dir="ltr">{active.path}</bdi>
@@ -296,6 +297,7 @@ export function EditorPane(props: { /** المساحة المختارة (الف�
               </button>
             </>
           )}
+          {props.toolbar}
         </div>
       )}
       <div className="ed-body">
