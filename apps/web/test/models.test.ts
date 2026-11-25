@@ -72,17 +72,17 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
       checking: false,
       onRecheck: () => {},
       model,
-      models: LIST,
+      modelsByEngine: { "claude-code": LIST, codex: [{ value: "default", label: "الافتراضي" }, { value: "gpt-5.5", label: "GPT-5.5" }], cursor: [] },
       onPickModel: () => {},
     }),
   );
 
 describe("واجهة اختيار النموذج", () => {
-  it("زر النموذج في مربع الكتابة يعرض الحالي، ويختفي مع Codex", () => {
+  it("زر النموذج في مربع الكتابة يعرض الحالي من قائمة محرّك الجلسة", () => {
     expect(composer("claude-code", "opus")).toMatch(/<span>Opus<\/span>/);
     expect(composer("claude-code")).toContain("<span>Default (recommended)</span>");
-    expect(composer("codex", "opus")).not.toContain("<span>Opus</span>");
-    expect(composer("codex")).not.toContain("/model");
+    expect(composer("codex", "gpt-5.5")).toContain("<span>GPT-5.5</span>");
+    expect(composer("codex")).toContain("<span>الافتراضي</span>");
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {
@@ -94,8 +94,8 @@ describe("واجهة اختيار النموذج", () => {
     expect(custom.indexOf("Sonnet 4.5")).toBeLessThan(custom.indexOf("Opus"));
   });
 
-  it("نافذة جلسة جديدة: اختيار النموذج تحت المحرّك لـ Claude Code، وما يظهر لـ Codex", () => {
-    const dialog = (engine: "claude-code" | "codex") =>
+  it("نافذة جلسة جديدة: اختيار النموذج تحت المحرّك لـ Claude Code وCodex، وما يظهر لـ Cursor", () => {
+    const dialog = (engine: "claude-code" | "codex" | "cursor") =>
       renderToStaticMarkup(
         createElement(StartDialog, {
           dir: "C:\\p",
@@ -117,6 +117,7 @@ describe("واجهة اختيار النموذج", () => {
     expect(html).toContain('id="ns-model"');
     expect(html).toMatch(/<option value="haiku" selected="">Haiku<\/option>/);
     expect(html.indexOf("المحرّك")).toBeLessThan(html.indexOf('id="ns-model"'));
-    expect(dialog("codex")).not.toContain('id="ns-model"');
+    expect(dialog("codex")).toContain('id="ns-model"');
+    expect(dialog("cursor")).not.toContain('id="ns-model"');
   });
 });

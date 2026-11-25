@@ -41,7 +41,7 @@ import { useRoute } from "./useRoute";
 import { lastModel, rememberModel } from "./models";
 import { agentDefaults, sessionModeFor } from "./agentDefaults";
 /** نموذج الجلسة الجديدة: الافتراضي من صفحة الوكلاء، وإلا آخر نموذج اخترته */
-const defaultModel = (e: Engine | undefined) => (e && agentDefaults(e).model) || lastModel();
+const defaultModel = (e: Engine | undefined) => (e && agentDefaults(e).model) || lastModel(e);
 import { splitBulk } from "./risk";
 import { activeWorktree, isBusy, lsGet, lsSet, num, sessionStatus, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { addRailProject } from "./railProjects";
@@ -67,7 +67,7 @@ const EMPTY_PHRASES = ["اسألني أي شي، أو ابدأ بفكرة.", "ا
 export function App() {
   const server = useServer();
   const [route, navigate] = useRoute();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, changes, confirm, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -189,7 +189,7 @@ export function App() {
     if (needsHistory && activeId) loadHistory(activeId);
   }, [needsHistory, activeId, loadHistory]);
 
-  const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code")) => {
+  const startSession = (dir: string, engine: Engine = (getSetting<string>("agents.defaultEngine") === "codex" ? "codex" : "claude-code"), model?: string) => {
     const d = dir.trim();
     if (!d) return;
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
@@ -216,13 +216,13 @@ export function App() {
     if (server.chatsDir && projectKey(d) === projectKey(server.chatsDir)) {
       const withModel = !!info?.models;
       startedAt.current = Date.now();
-      send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: defaultModel(engine) } : {}), ...sessionModeFor(engine) });
+      send({ type: "start-session", cwd: d, engine, isolation: "direct", ...(withModel ? { model: model ?? defaultModel(engine) } : {}), ...sessionModeFor(engine) });
       return;
     }
     setCwd(d);
     lsSet("seework.cwd", d);
-    // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
-    if (!starting) setStartModel(defaultModel("claude-code"));
+    // نافذة جديدة (أو محرّك ثاني فيها) تبدأ بالنموذج المختار أو آخر نموذج استُخدم لهذا المحرّك؛ تغيير المجلد يحافظ على اختيارها
+    if (model || starting?.engine !== engine) setStartModel(model ?? defaultModel(engine));
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
@@ -367,14 +367,14 @@ export function App() {
         checking={checking}
         changes={changes[active.id]}
         onPickFolder={() => setPicker("session")}
-        onPickEngine={(engine) => startSession(projectDir(active), engine)}
+        onPickEngine={(engine, model) => startSession(projectDir(active), engine, model)}
         sessions={list}
         commands={server.commands[active.id]}
         fetchCommands={server.fetchCommands}
         usage={server.usage[active.id]}
         onOpenSettings={() => navigate({ page: "settings" })}
         onNavigate={navigate}
-        models={models}
+        modelsByEngine={modelsByEngine}
         isChat={!!chatsKey && projectKey(projectDir(active)) === chatsKey}
         onDelete={() => requestDelete(active)}
         userName={userName}
@@ -596,7 +596,7 @@ export function App() {
       case "welcome":
         return null;
       case "agents":
-        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} claudeAuth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} models={server.models} sessions={list} lost={lost} titleOf={titleOf} onOpenSession={(id) => openSession(id)} />;
+        return <AgentsPage engines={engines} checking={checking} connected={connected} onRecheck={() => send({ type: "check-engines" })} send={send} usage={server.engineUsage} claudeAuth={server.claudeAuth} keyTest={server.keyTest} onClearKeyTest={server.clearKeyTest} modelsByEngine={modelsByEngine} sessions={list} lost={lost} titleOf={titleOf} onOpenSession={(id) => openSession(id)} />;
       case "settings":
         return (
           <SettingsPage
@@ -721,14 +721,14 @@ export function App() {
           onPickFolder={() => setPicker("dialog")}
           onPickEngine={(engine) => startSession(starting.dir, engine)}
           model={startModel}
-          models={models}
+          models={modelsByEngine[starting.engine]}
           onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
           applied={server.brain?.path && projectKey(server.brain.path) === projectKey(starting.dir) ? server.brain.applied : null}
           budget={server.brain?.path && projectKey(server.brain.path) === projectKey(starting.dir) ? server.brain.budget : null}
           onStart={(isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
-            if (withModel) rememberModel(startModel);
+            if (withModel) rememberModel(startModel, starting.engine);
             startedAt.current = Date.now();
             send({ type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}), ...sessionModeFor(starting.engine) });
             setStarting(null);
@@ -839,7 +839,7 @@ export function SessionView(props: {
   checking: boolean;
   changes?: ChangesInfo;
   onPickFolder: () => void;
-  onPickEngine: (e: Engine) => void;
+  onPickEngine: (e: Engine, model?: string) => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
   sessions: SessionInfo[];
   /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
@@ -848,7 +848,7 @@ export function SessionView(props: {
   /** آخر تقرير /usage لهذي الجلسة */
   usage?: UsageReport;
   onOpenSettings: () => void;
-  models: ModelChoice[];
+  modelsByEngine: Record<Engine, ModelChoice[]>;
   /** دردشة منفصلة (بدون مشروع): اقتراحات البداية تختلف */
   isChat?: boolean;
   /** chat = المحادثات (مربع الكتابة)، workspace = مساحة العمل (المحادثة وبطاقات الموافقة بدون مربع كتابة). الافتراضي chat */
@@ -956,7 +956,7 @@ export function SessionView(props: {
           title={props.title}
           project={folderName(ws?.originalDir ?? session.cwd)}
           status={status}
-          models={props.models}
+          models={props.modelsByEngine[session.engine]}
           changed={worktree ? changedCount(feed, props.changes && !props.changes.error ? props.changes.files.length : undefined) : 0}
           reviewHref={hashFor({ page: "review", session: session.id })}
           onRename={(t) => send({ type: "rename-session", sessionId: session.id, title: t, from: props.title })}
@@ -1064,7 +1064,7 @@ export function SessionView(props: {
               checking={props.checking}
               onRecheck={() => send({ type: "check-engines" })}
               model={session.model}
-              models={props.models}
+              modelsByEngine={props.modelsByEngine}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}

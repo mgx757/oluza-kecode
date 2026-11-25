@@ -565,7 +565,7 @@ export interface AgentsPageProps {
   claudeAuth: ClaudeAuthState;
   keyTest: KeyTestState;
   onClearKeyTest: () => void;
-  models: ModelChoice[];
+  modelsByEngine: Record<Engine, ModelChoice[]>;
   sessions: SessionInfo[];
   lost: Record<string, true>;
   titleOf: (s: SessionInfo) => string;
@@ -628,7 +628,7 @@ export function AgentsPage(props: AgentsPageProps) {
               <AgentHead engine={sel} st={st} checking={props.checking} connected={connected} onRecheck={props.onRecheck} send={send} />
               <div className="agp-sections">
                 <ConnectionCard engine={sel} st={st} claudeAuth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={connected} checking={props.checking} onRecheck={props.onRecheck} send={send} />
-                <DefaultsCard engine={sel} models={props.models} />
+                <DefaultsCard engine={sel} models={props.modelsByEngine[sel]} />
                 <UsageCard engine={sel} usage={props.usage} connected={connected} send={send} />
                 <ActiveSessions engine={sel} sessions={props.sessions} lost={props.lost} titleOf={props.titleOf} onOpen={props.onOpenSession} />
                 <ProtectedPolicy />

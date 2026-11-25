@@ -6,7 +6,8 @@ import { buildMenu, filterMenu, withSkills, menuKeyAction, menuQuery, routeSlash
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
-import { CopyButton, OpenSettingsButton, STATE_LABEL, hintFor } from "./EngineUi";
+import { STATE_LABEL } from "./EngineUi";
+import { EngineLogo } from "./engineLogos";
 import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop, IconTerminal } from "./icons";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
@@ -67,6 +68,40 @@ export function ModelMenu(props: { models: ModelChoice[]; current: string; onPic
   );
 }
 
+/** لوحة المحرّك المختار في قائمة المحرّك: نماذجه (اختيار نموذج محرّك غير الحالي يبدأ فيه جلسة جديدة) */
+function EnginePanel(props: { focus: { id: Engine; label: string; models?: boolean }; isCurrent: boolean; ready: boolean; models: ModelChoice[]; current: string; onPickModel: (m: string) => void; onSwitch: () => void }) {
+  const f = props.focus;
+  // نموذج الجلسة المحفوظ لو ما هو في القائمة يظهر أولها؛ محرّك غير الحالي ما له نموذج مختار
+  const list = !props.isCurrent || props.models.some((m) => m.value === props.current) ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models];
+  return (
+    <div className="engine-panel" role="tabpanel" aria-label={f.label}>
+      <div className="engine-group">{f.models && props.isCurrent ? `نماذج ${f.label} · تطبّق من الرسالة الجاية` : f.models && props.ready ? `نماذج ${f.label} · جلسة جديدة` : f.label}</div>
+      {f.models && (props.isCurrent || props.ready) ? (
+        list.map((m) => {
+          const on = props.isCurrent && m.value === props.current;
+          return (
+            <button key={m.value} type="button" role="menuitemradio" aria-checked={on} className="menu-item" onClick={() => props.onPickModel(m.value)}>
+              <span className="menu-check">{on && <IconCheck />}</span>
+              <span className="menu-label">{m.label}</span>
+            </button>
+          );
+        })
+      ) : props.isCurrent ? (
+        <p className="engine-note muted">{f.label} ما يدعم اختيار النموذج من هنا بعد.</p>
+      ) : props.ready ? (
+        <div className="engine-switch">
+          <p className="engine-note muted">{f.label} يشتغل بنموذجه الافتراضي.</p>
+          <button type="button" className="btn small primary" onClick={props.onSwitch}>
+            جلسة جديدة بـ {f.label}
+          </button>
+        </div>
+      ) : (
+        <p className="engine-note muted">{f.label} غير جاهز على جهازك. تجهيزه من صفحة الوكلاء.</p>
+      )}
+    </div>
+  );
+}
+
 export function Composer(props: {
   busy: boolean;
   /** الجلسة انقطعت (إعادة تشغيل الخادم) أو انتهت نسختها: لا إرسال ولا إرفاق */
@@ -81,13 +116,14 @@ export function Composer(props: {
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
   onStop: () => void;
   onPickFolder: () => void;
-  onPickEngine: (engine: Engine) => void;
+  /** جلسة جديدة بمحرّك ثاني (وبنموذجه لو اختاره المستخدم) */
+  onPickEngine: (engine: Engine, model?: string) => void;
   engines: EnginesInfo | null;
   checking: boolean;
   onRecheck: () => void;
   /** نموذج الجلسة (بدون قيمة = الافتراضي) */
   model?: string;
-  models: ModelChoice[];
+  modelsByEngine: Record<Engine, ModelChoice[]>;
   /** يطبّق من الرسالة الجاية (default = الافتراضي) */
   onPickModel: (model: string) => void;
   /** أوامر المحرّك وسكلزه لهذي الجلسة؛ undefined = ما انجابت بعد */
@@ -112,6 +148,7 @@ export function Composer(props: {
   const [files, setFiles] = useState<Pending[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [engineFocus, setEngineFocus] = useState<Engine | null>(null);
   const [sending, setSending] = useState(false);
   /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdBtn, setCmdBtn] = useState(false);
@@ -138,8 +175,8 @@ export function Composer(props: {
   const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
   const engineLabel = engineInfo?.label ?? props.engine;
-  // Codex ما يدعم اختيار النموذج بعد: الزر ما يظهر
   const modelSupported = !!engineInfo?.models;
+  const models = props.modelsByEngine[props.engine];
   const current = props.model || DEFAULT_MODEL;
 
   const slashQuery = menuQuery(text);
@@ -165,6 +202,7 @@ export function Composer(props: {
   const runSeeWork = (name: SeeWorkCommandName) => {
     if (name !== "model") return props.onSeeWorkCommand(name as Exclude<SeeWorkCommandName, "model">);
     if (!modelSupported) return setNotice("قريباً: اختيار النموذج لـ " + engineLabel);
+    setEngineFocus(null);
     setMenuOpen(true);
   };
 
@@ -193,10 +231,11 @@ export function Composer(props: {
 
   useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
 
-  const pickModel = (m: string) => {
+  const pickModel = (m: string, engine: Engine = props.engine) => {
     setMenuOpen(false);
-    rememberModel(m);
-    if (m !== current) props.onPickModel(m);
+    rememberModel(m, engine);
+    if (engine !== props.engine) props.onPickEngine(engine, m);
+    else if (m !== current) props.onPickModel(m);
   };
 
   const addFiles = (list: FileList | null) => {
@@ -222,12 +261,12 @@ export function Composer(props: {
     const raw = override ?? text;
     if (sending || props.disabled || props.offline || (!raw.trim() && files.length === 0)) return;
     // /model ما يروح للوكيل: بدون اسم يفتح القائمة، وباسم يطبّقه مثل الاختيار منها
-    const cmd = parseModelCommand(raw, props.models);
+    const cmd = parseModelCommand(raw, models, props.engine);
     if (cmd) {
       if (!modelSupported) return setNotice(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`);
       setText("");
       setNotice(null);
-      if (cmd.kind === "open") setMenuOpen(true);
+      if (cmd.kind === "open") (setEngineFocus(props.engine), setMenuOpen(true));
       else if (cmd.kind === "set") pickModel(cmd.model);
       else setNotice(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`);
       return;
@@ -381,83 +420,58 @@ export function Composer(props: {
         </button>
 
         <div className="engine-menu" ref={menuRef}>
-          <button type="button" className="tool-btn engine-pill" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title={modelSupported ? "المحرّك والنموذج (النموذج يطبّق من الرسالة الجاية) · أو اكتب /model" : "المحرّك"}>
-            <span>
-              {engineLabel}
-              {modelSupported && <span className="engine-pill-model"> · {modelLabel(current, props.models)}</span>}
-            </span>
+          <button type="button" className="tool-btn engine-pill" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => (setEngineFocus(null), setMenuOpen((v) => !v))} title={modelSupported ? "المحرّك والنموذج (النموذج يطبّق من الرسالة الجاية) · أو اكتب /model" : "المحرّك"}>
+            <EngineLogo engine={props.engine} size={15} />
+            <span>{modelSupported ? modelLabel(current, models) : engineLabel}</span>
             <IconChevron />
           </button>
           {menuOpen && (
-            <div className="menu engine-list" role="menu" aria-label="المحرّك والنموذج">
-              <div className="engine-group">المحرّك</div>
-              {ENGINES.map((e) => {
-                const st = props.engines?.statuses.find((x) => x.engine === e.id);
-                const hint = st ? hintFor(st) : null;
-                // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
-                const selectable = e.available && (!e.requiresReady || st?.state === "ready");
-                return (
-                  <div key={e.id} className="engine-row">
+            <div className="menu engine-pop" role="dialog" aria-label="المحرّك والنموذج">
+              {/* أيقونات المحرّكات فقط؛ الضغط على وحدة يعرض نماذجها جنبها */}
+              <div className="engine-rail" role="tablist" aria-orientation="vertical" aria-label="المحرّك">
+                {ENGINES.map((e) => {
+                  const st = props.engines?.statuses.find((x) => x.engine === e.id);
+                  const note = !e.available ? "قريباً" : st && st.state !== "ready" ? STATE_LABEL[st.state] : e.id === props.engine ? "الحالي" : "";
+                  return (
                     <button
+                      key={e.id}
                       type="button"
-                      role="menuitemradio"
-                      aria-checked={e.id === props.engine}
-                      className="menu-item"
-                      disabled={!selectable}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        if (e.id !== props.engine) props.onPickEngine(e.id);
-                      }}
+                      role="tab"
+                      aria-selected={engineFocus === e.id}
+                      aria-label={note ? `${e.label} · ${note}` : e.label}
+                      title={note ? `${e.label} · ${note}` : e.label}
+                      className={`engine-ico${e.id === props.engine ? " is-current" : ""}`}
+                      disabled={!e.available}
+                      onClick={() => setEngineFocus(e.id)}
                     >
-                      <span className="menu-check">{e.id === props.engine && <IconCheck />}</span>
-                      <span className="menu-label">{e.label}</span>
-                      {st && <span className={`state-badge ${st.state}`}>{STATE_LABEL[st.state]}</span>}
-                      {!e.available && <span className="soon">قريباً</span>}
+                      <EngineLogo engine={e.id} size={20} />
                     </button>
-                    {st?.version && (
-                      <div className="engine-version" dir="ltr">
-                        v{st.version}
-                      </div>
-                    )}
-                    {hint && (
-                      <div className="engine-hint">
-                        <span>{hint.title}</span>
-                        {hint.command && (
-                          <div className="cmd-row">
-                            <code dir="ltr">{hint.command}</code>
-                            <CopyButton text={hint.command} />
-                          </div>
-                        )}
-                        {hint.settings && <OpenSettingsButton />}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              {modelSupported && (
-                <div className="engine-models" role="group" aria-label="النموذج">
-                  <div className="engine-group">النموذج · يطبّق من الرسالة الجاية</div>
-                  {(props.models.some((m) => m.value === current) ? props.models : [{ value: current, label: modelLabel(current, props.models) }, ...props.models]).map((m) => (
-                    <button key={m.value} type="button" role="menuitemradio" aria-checked={m.value === current} className="menu-item" onClick={() => pickModel(m.value)}>
-                      <span className="menu-check">{m.value === current && <IconCheck />}</span>
-                      <span className="menu-label">
-                        {m.label}
-                        {m.description && <small className="muted model-desc">{m.description}</small>}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="engine-foot">
-                <button type="button" className="btn small" disabled={props.checking} onClick={props.onRecheck}>
-                  {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
-                </button>
+                  );
+                })}
               </div>
+              {engineFocus ? (
+                <EnginePanel
+                  focus={ENGINES.find((e) => e.id === engineFocus) ?? engineInfo!}
+                  isCurrent={engineFocus === props.engine}
+                  ready={(() => {
+                    const f = ENGINES.find((e) => e.id === engineFocus);
+                    const st = props.engines?.statuses.find((x) => x.engine === engineFocus);
+                    return !!f?.available && (!f.requiresReady || st?.state === "ready");
+                  })()}
+                  models={props.modelsByEngine[engineFocus]}
+                  current={current}
+                  onPickModel={(m) => pickModel(m, engineFocus)}
+                  onSwitch={() => {
+                    setMenuOpen(false);
+                    props.onPickEngine(engineFocus);
+                  }}
+                />
+              ) : (
+                <p className="engine-empty muted">اختر محرّك لعرض نماذجه.</p>
+              )}
             </div>
           )}
         </div>
-
-
           </>
         )}
 

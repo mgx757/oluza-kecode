@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { SEEWORK_COMMANDS, type EngineCommand } from "@seework/shared";
+import { FALLBACK_MODELS_BY_ENGINE, SEEWORK_COMMANDS, type EngineCommand } from "@seework/shared";
 import { CommandMenu } from "../src/CommandMenu";
 import { Composer } from "../src/Composer";
 import { HelpDialog } from "../src/CommandDialogs";
@@ -181,7 +181,7 @@ describe("زر الأوامر في مربع الكتابة", () => {
         engines: null,
         checking: false,
         onRecheck: () => {},
-        models: [],
+        modelsByEngine: FALLBACK_MODELS_BY_ENGINE,
         onPickModel: () => {},
         loadCommands: async () => [],
         onSeeWorkCommand: () => {},

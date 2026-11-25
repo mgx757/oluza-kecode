@@ -174,3 +174,20 @@ body.ch-resizing { cursor: col-resize; user-select: none; }
 .ch-back { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 30px; padding: 4px var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: var(--accent); font: inherit; font-size: var(--fs-12); font-weight: 600; text-align: start; cursor: pointer; }
 .ch-back:hover { background: var(--accent-muted); }
 @media (prefers-reduced-motion: reduce) { .ch-projects-chev { transition: none; } }
+
+/* قائمة المحرّك: عمود أيقونات المحرّكات، وجنبه نماذج المختار. تنفتح من جهة البداية (يمين في RTL) */
+.engine-pill { display: inline-flex; align-items: center; gap: 6px; }
+/* مربعة: ثابتة المقاس، عمود الأيقونات على اليمين (بداية السطر) واللوحة جنبه */
+.menu.engine-pop { display: flex; align-items: stretch; gap: 0; padding: 0; min-width: 0; width: 300px; height: 300px; max-width: calc(100vw - 24px); max-height: 70vh; overflow: hidden; border-radius: 14px; }
+.engine-empty { flex: 1; display: grid; place-items: center; margin: 0; padding: 16px; text-align: center; font-size: 12px; }
+.engine-rail { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-inline-end: 1px solid var(--line); }
+.engine-ico { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 1px solid transparent; border-radius: 10px; background: transparent; cursor: pointer; }
+.engine-ico:hover:not(:disabled) { background: color-mix(in srgb, var(--text-1) 6%, transparent); }
+.engine-ico[aria-selected="true"] { background: color-mix(in srgb, var(--text-1) 9%, transparent); border-color: var(--line); }
+.engine-ico.is-current { box-shadow: inset 0 0 0 2px var(--accent); }
+.engine-ico:disabled { opacity: .4; cursor: not-allowed; }
+.engine-ico:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.engine-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 4px; overflow-y: auto; }
+.engine-note { margin: 0; padding: 6px 10px 8px; font-size: 12px; line-height: 1.6; }
+.engine-switch { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-block-end: 6px; }
+.engine-switch .btn { margin-inline: 10px; }

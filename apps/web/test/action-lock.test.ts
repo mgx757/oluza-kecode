@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { emptyUsage, type AskQuestion, type SessionInfo } from "@seework/shared";
+import { emptyUsage, FALLBACK_MODELS_BY_ENGINE, type AskQuestion, type SessionInfo } from "@seework/shared";
 import { SessionView } from "../src/App";
 import { ReviewPage } from "../src/Review";
 import { ACK_TIMEOUT_MESSAGE, LOST_BEFORE_ACK_MESSAGE, NOT_SENT_MESSAGE, OFFLINE_MESSAGE, PromptTracker, sendIfOpen } from "../src/promptAck";
@@ -28,7 +28,7 @@ const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 
 const render = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, models: [] }),
+    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, modelsByEngine: FALLBACK_MODELS_BY_ENGINE }),
   );
 
 const review = (s: SessionInfo, connected = true) =>

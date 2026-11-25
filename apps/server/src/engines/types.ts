@@ -131,7 +131,7 @@ export interface EngineHost {
    * وأعاد إرسال الرسالة المعلّقة. Session يكتب سطراً توضيحياً في السجل: ذاكرة المحرّك ضاعت لكن السجل باقٍ.
    */
   onResumeFailed(reason: string): void;
-  /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
+  /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels، وCodex: model/list، بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
   /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
   onCommands?(commands: EngineCommand[]): void;

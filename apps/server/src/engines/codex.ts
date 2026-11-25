@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { EngineCommand } from "@seework/shared";
+import { DEFAULT_MODEL, MODEL_ID, type EngineCommand, type ModelChoice } from "@seework/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { trackProcess } from "../procs.js";
@@ -12,6 +12,8 @@ import type { InitializeParams } from "./codex-protocol/InitializeParams.js";
 import type { InitializeResponse } from "./codex-protocol/InitializeResponse.js";
 import type { CommandExecutionApprovalDecision } from "./codex-protocol/v2/CommandExecutionApprovalDecision.js";
 import type { CommandExecutionRequestApprovalParams } from "./codex-protocol/v2/CommandExecutionRequestApprovalParams.js";
+import type { ConfigReadParams } from "./codex-protocol/v2/ConfigReadParams.js";
+import type { ConfigReadResponse } from "./codex-protocol/v2/ConfigReadResponse.js";
 import type { ErrorNotification } from "./codex-protocol/v2/ErrorNotification.js";
 import type { FileChangeApprovalDecision } from "./codex-protocol/v2/FileChangeApprovalDecision.js";
 import type { FileChangePatchUpdatedNotification } from "./codex-protocol/v2/FileChangePatchUpdatedNotification.js";
@@ -21,6 +23,8 @@ import type { GetAccountParams } from "./codex-protocol/v2/GetAccountParams.js";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.js";
 import type { ItemCompletedNotification } from "./codex-protocol/v2/ItemCompletedNotification.js";
 import type { ItemStartedNotification } from "./codex-protocol/v2/ItemStartedNotification.js";
+import type { ModelListParams } from "./codex-protocol/v2/ModelListParams.js";
+import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.js";
 import type { ServerRequestResolvedNotification } from "./codex-protocol/v2/ServerRequestResolvedNotification.js";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.js";
 import type { SkillsListParams } from "./codex-protocol/v2/SkillsListParams.js";
@@ -50,7 +54,7 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
  *    وما نمرر مفاتيح API (نشيلها من بيئة العملية)، ونرفض التشغيل لو Codex مسجّل بمفتاح API.
  *  - الصلاحيات: صندوق workspace-write وسياسة untrusted: كل أمر وكل تعديل ملف يطلب موافقة (جرّبناه:
  *    حتى قراءة ملف بـ Get-Content تطلب موافقة). ما نستخدم أي وضع "اسمح بالكل"، ونتحقق من رد codex إنه طبّقها.
- *  - النموذج وإعدادات config.toml ما نلمسها: نترك الافتراضي حق المستخدم.
+ *  - إعدادات config.toml ما نلمسها، والنموذج ما نحدده إلا لو اختاره المستخدم (للـ thread نفسه فقط).
  */
 
 /** رد codex لما thread/resume يشير لجلسة غير موجودة (جرّبناه على 0.162.1: code -32600) */
@@ -160,6 +164,14 @@ export class CodexAdapter implements EngineAdapter {
   private current = zeroUsage();
   /** ما تجمّع من تشغيلات سابقة (بعد موت العملية) حتى يبقى الاستخدام تراكمياً منذ start() */
   private carried = zeroUsage();
+  /** النموذج للأدوار الجاية (undefined = الافتراضي) */
+  private model: string | undefined;
+  /** تغيّر النموذج والـ thread ما درى بعد: يُمرَّر مع turn/start الجاي (ويثبت للأدوار اللي بعده) */
+  private modelPending = false;
+  /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
+  private static modelsFetched = false;
+  /** النموذج الافتراضي في قائمة codex */
+  private static catalogDefault: string | undefined;
 
   constructor(opts: CodexAdapterOptions = {}) {
     this.launchSpec = opts.launchSpec ?? (() => codexLaunchSpec());
@@ -174,6 +186,13 @@ export class CodexAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
     this.threadId = options.resumeId;
+    this.model = options.model;
+  }
+
+  /** يطبّق من الدور الجاي: thread/start أو thread/resume لو العملية ما اشتغلت، وإلا turn/start */
+  setModel(model: string | undefined) {
+    this.model = model;
+    this.modelPending = true;
   }
 
   send(text: string, attachments: SavedAttachment[]) {
@@ -346,10 +365,12 @@ export class CodexAdapter implements EngineAdapter {
       // المخطّط: صندوق read-only (ما يكتب ولا شي حتى لو انوافق على أمر)
       const readOnly = !!this.options.readOnly;
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: readOnly ? "read-only" : "workspace-write" } as const;
+      const model = this.model;
+      const override = model ? { model } : {};
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
         try {
-          res = await rpc.request<ThreadResumeResponse>("thread/resume", { threadId: this.threadId, ...policy } satisfies ThreadResumeParams);
+          res = await rpc.request<ThreadResumeResponse>("thread/resume", { threadId: this.threadId, ...policy, ...override } satisfies ThreadResumeParams);
         } catch (err) {
           const reason = (err as Error).message;
           if (!RESUME_NOT_FOUND.test(reason)) throw err;
@@ -359,7 +380,9 @@ export class CodexAdapter implements EngineAdapter {
           this.host.onResumeFailed(reason);
         }
       }
-      res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy, ...(this.options.brain ? { developerInstructions: this.options.brain } : {}) } satisfies ThreadStartParams);
+      // thread مستأنف بدون نموذج محدد يكمل بنموذجه السابق، فالرجوع للافتراضي يبقى معلّقاً لـ turn/start
+      const modelApplied = !!model || !res;
+      res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy, ...override, ...(this.options.brain ? { developerInstructions: this.options.brain } : {}) } satisfies ThreadStartParams);
       if (gen !== this.generation) return;
       const sandbox = res.sandbox.type;
       if (res.approvalPolicy !== "untrusted" || (readOnly ? sandbox !== "readOnly" : sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
@@ -367,7 +390,9 @@ export class CodexAdapter implements EngineAdapter {
         throw new UserFacingError(POLICY_MESSAGE);
       }
       this.reportThreadId(res.thread.id);
+      if (modelApplied && this.model === model) this.modelPending = false;
       this.ready = true;
+      void this.fetchModels();
       const pending = this.queued.splice(0);
       if (pending.length) await this.startTurn(pending.flat());
     } catch (err) {
@@ -422,6 +447,41 @@ export class CodexAdapter implements EngineAdapter {
     }
   }
 
+  /** قائمة النماذج من model/list؛ مرة وحدة لكل تشغيل خادم، والفشل ما يأثر على الجلسة */
+  private async fetchModels() {
+    const { rpc } = this;
+    if (CodexAdapter.modelsFetched || !rpc || !this.host.onModels) return;
+    CodexAdapter.modelsFetched = true;
+    try {
+      const models: ModelChoice[] = [];
+      let cursor: string | null = null;
+      do {
+        const res: ModelListResponse = await rpc.request<ModelListResponse>("model/list", { cursor } satisfies ModelListParams);
+        for (const m of res.data) {
+          if (m.hidden || !MODEL_ID.test(m.model)) continue;
+          if (m.isDefault) CodexAdapter.catalogDefault = m.model;
+          models.push({ value: m.model, label: m.displayName || m.model });
+        }
+        cursor = res.nextCursor;
+      } while (cursor);
+      if (models.length) this.host.onModels([{ value: DEFAULT_MODEL, label: "الافتراضي" }, ...models]);
+    } catch (err) {
+      CodexAdapter.modelsFetched = false;
+      this.log.warn("تعذّر جلب قائمة نماذج Codex", { err });
+    }
+  }
+
+  /** الرجوع للافتراضي: البروتوكول ما فيه "بدون نموذج" بعد تحديده، فنرسل نموذج إعدادات المستخدم أو افتراضي القائمة */
+  private async defaultModel(rpc: RpcConnection): Promise<string | undefined> {
+    try {
+      const { config } = await rpc.request<ConfigReadResponse>("config/read", { cwd: this.options.cwd } satisfies ConfigReadParams);
+      if (config.model) return config.model;
+    } catch (err) {
+      this.log.warn("تعذّر معرفة نموذج Codex الافتراضي من إعداداته", { err });
+    }
+    return CodexAdapter.catalogDefault;
+  }
+
   private reportThreadId(id: string) {
     this.threadId = id;
     if (id === this.lastReportedId) return;
@@ -439,8 +499,12 @@ export class CodexAdapter implements EngineAdapter {
     this.stopping = false;
     this.lastError = null;
     try {
-      const res = await rpc.request<TurnStartResponse>("turn/start", { threadId, input } satisfies TurnStartParams);
+      const { model, modelPending } = this;
+      const override = modelPending ? (model ?? (await this.defaultModel(rpc))) : undefined;
       if (gen !== this.generation) return;
+      const res = await rpc.request<TurnStartResponse>("turn/start", { threadId, input, ...(override ? { model: override } : {}) } satisfies TurnStartParams);
+      if (gen !== this.generation) return;
+      if (modelPending && this.model === model) this.modelPending = false;
       this.ourTurns.add(res.turn.id);
       if (res.turn.status === "inProgress") this.turnId ??= res.turn.id;
     } catch (err) {

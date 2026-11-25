@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { applyGithubEvent, emptyGithub, type GithubState } from "./githubModel";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type SettingValue, type Engine, type EngineUsage, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@seework/shared";
+import { COMMAND_BAR_DEFAULT_MODEL, type CommandBarEvent, ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS_BY_ENGINE, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type ProjectSchedule, type BrainApplied, type BrainBudget, type BrainDoc, type BrainImport, type SettingValue, type Engine, type EngineUsage, type Attachment, type ChangedFile, type CheckCommand, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type ActivityFilter, type Overview, type SkillDetail, type SkillEntry, type SkillRoot, EngineStatus, type FolderInfo, type GitStatus, type OnboardingEvent, type ProjectEntry, type Task, type TaskList, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@seework/shared";
 import { applyLive, applyPage, applySettings, emptyActivity, type ActivityRow, type ActivityState } from "./activityModel";
 import { applyBellLive, applyBellPage, BELL_MAX } from "./notificationsModel";
 import { terminalStore } from "./terminals";
@@ -351,8 +351,8 @@ export function useServer() {
   const brainWaiters = useRef<{ path?: string; fn: (b: { global: BrainDoc[]; project: BrainDoc[] }) => void }[]>([]);
   /** طلبات get-commands اللي تنتظر ردها */
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
-  /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
-  const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
+  /** قائمة نماذج كل محرّك منه؛ قبل ما تنعرف: القائمة الاحتياطية */
+  const [modelsByEngine, setModelsByEngine] = useState<Record<Engine, ModelChoice[]>>(FALLBACK_MODELS_BY_ENGINE);
   const wsRef = useRef<WebSocket | null>(null);
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
@@ -502,7 +502,7 @@ export function useServer() {
           return;
         }
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
-        if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
+        if (event.type === "models") return event.models.length ? setModelsByEngine((m) => ({ ...m, [event.engine]: event.models })) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
           if (event.username) setUsername(event.username);
@@ -654,7 +654,7 @@ export function useServer() {
     undoConfirm,
     username,
     chatsDir,
-    models,
+    modelsByEngine,
     engineUsage,
     settings,
     diagnostics,
