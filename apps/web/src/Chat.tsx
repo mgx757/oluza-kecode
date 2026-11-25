@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit } from "@seework/shared";
 import { activityCounts, buildBlocks, foldActivity, isReadTool, isSearchTool, readGroups, summarizeActivity, summarizeTools, type ActivityEntry, type RequestItem, type ToolItem } from "./chatModel";
 import { dayLabel, sameDay, timeLabel } from "./chatsModel";
+import { OpenFileContext } from "./CodePanel";
 import { costLabel, usdFull } from "./cost";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineLogo } from "./engineLogos";
@@ -85,6 +86,33 @@ function editTitle(f: EditFile | PendingEdit): string {
 }
 
 const filePathLabel = (f: EditFile) => (f.movePath ? `${f.filePath} → ${f.movePath}` : f.filePath);
+
+/** مسار ملف التعديل؛ في Kecode زر يفتحه في لوحة الكود */
+function EditPath({ file, className = "" }: { file: EditFile; className?: string }) {
+  const open = useContext(OpenFileContext);
+  if (!open || file.tool === "Delete")
+    return (
+      <bdi dir="ltr" className={`mono ${className}`}>
+        {filePathLabel(file)}
+      </bdi>
+    );
+  return (
+    <button type="button" className={`mono kc-open ${className}`} title="فتح في لوحة الكود" onClick={() => open(file.movePath ?? file.filePath)}>
+      <bdi dir="ltr">{filePathLabel(file)}</bdi>
+    </button>
+  );
+}
+
+/** نقرة على رأس بطاقة تعديل (برا أزرارها، وبدون تحديد نص) تفتح ملفها في لوحة الكود؛ undefined = ما فيه لوحة */
+function useOpenEdit(files: EditFile[]): ((e: React.MouseEvent) => void) | undefined {
+  const open = useContext(OpenFileContext);
+  const f = files.find((x) => x.tool !== "Delete");
+  if (!open || !f) return undefined;
+  return (e) => {
+    if ((e.target as HTMLElement).closest("button, a, input") || !window.getSelection()?.isCollapsed) return;
+    open(f.movePath ?? f.filePath);
+  };
+}
 
 function editStats(f: EditFile): { added: number; removed: number } | null {
   if (f.truncated) return { added: f.truncated.added, removed: f.truncated.removed };
@@ -232,6 +260,8 @@ function ApprovalFrame(props: {
   worktree: boolean;
   risks?: CommandRisk[];
   nav?: PendingNav;
+  /** نقرة على رأس البطاقة (بطاقات التعديل: فتح الملف) */
+  onHead?: (e: React.MouseEvent) => void;
   onApprove: () => void;
   onReject: (reason?: string) => void;
   children: React.ReactNode;
@@ -253,7 +283,7 @@ function ApprovalFrame(props: {
       aria-keyshortcuts={pending ? (danger ? "N" : "Y N") : undefined}
       onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, props.onApprove, () => setAskReason(true), danger)}
     >
-      <header className="edit-head">
+      <header className={`edit-head ${props.onHead ? "kc-openable" : ""}`} onClick={props.onHead}>
         <span className="muted">{props.icon ?? <IconFile size={14} />}</span>
         {props.head}
         {danger && (
@@ -334,6 +364,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
   const { item } = props;
   const files: EditFile[] = [item.edit, ...(item.edit.more ?? [])];
   const single = files.length === 1;
+  const onHead = useOpenEdit(files);
   const stats = useMemo(() => files.map(editStats), [item.edit]); // eslint-disable-line react-hooks/exhaustive-deps
   const total = useMemo(() => {
     const s = stats.filter((x): x is { added: number; removed: number } => !!x);
@@ -348,12 +379,11 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
       worktree={props.worktree}
       nav={props.nav}
       copyText={copyText}
+      onHead={onHead}
       head={
         single ? (
           <>
-            <bdi dir="ltr" className="mono edit-path">
-              {filePathLabel(files[0])}
-            </bdi>
+            <EditPath file={files[0]} className="edit-path" />
             <span className="muted small-text">{editTitle(files[0])}</span>
             {total && <DiffStats {...total} />}
           </>
@@ -375,9 +405,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
           {files.map((f, i) => (
             <section key={i} className="edit-file">
               <div className="edit-file-head">
-                <bdi dir="ltr" className="mono">
-                  {filePathLabel(f)}
-                </bdi>
+                <EditPath file={f} />
                 <span className="muted small-text">{editTitle(f)}</span>
                 {stats[i] && <DiffStats {...stats[i]!} />}
               </div>
@@ -799,6 +827,7 @@ const stepState = (e: { state: Decision; auto?: true }) => (e.auto && e.state ==
 function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sessionId: string; send: Send }) {
   const e = props.entry;
   const [diff, setDiff] = useState(false);
+  const onRow = useOpenEdit(e.kind === "edit" ? [e.edit, ...(e.edit.more ?? [])] : []);
   switch (e.kind) {
     case "tool":
       return (
@@ -849,11 +878,15 @@ function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sess
       const single = files.length === 1 ? editStats(files[0]) : null;
       return (
         <li className={`fold-step fold-edit ${e.state}`}>
-          <div className="fold-edit-row">
+          <div className={`fold-edit-row ${onRow ? "kc-openable" : ""}`} onClick={onRow}>
             <IconFile size={13} />
-            <bdi dir="ltr" className="mono fold-sum">
-              {files.length === 1 ? filePathLabel(files[0]) : files.map((f) => f.filePath).join(", ")}
-            </bdi>
+            {files.length === 1 ? (
+              <EditPath file={files[0]} className="fold-sum" />
+            ) : (
+              <bdi dir="ltr" className="mono fold-sum">
+                {files.map((f) => f.filePath).join(", ")}
+              </bdi>
+            )}
             {single && <DiffStats {...single} />}
             <span className={`edit-state ${e.state}`}>{stepState(e)}</span>
             <button type="button" className="link-btn fold-diff-btn" aria-expanded={diff} onClick={() => setDiff((v) => !v)}>
@@ -867,9 +900,7 @@ function ActivityStep(props: { entry: ActivityEntry; shellMode?: ShellMode; sess
                 <section key={i} className="edit-file">
                   {files.length > 1 && (
                     <div className="edit-file-head">
-                      <bdi dir="ltr" className="mono">
-                        {filePathLabel(f)}
-                      </bdi>
+                      <EditPath file={f} />
                       {st && <DiffStats {...st} />}
                     </div>
                   )}

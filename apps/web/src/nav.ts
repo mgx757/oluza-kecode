@@ -52,7 +52,7 @@ function startPage(): PageId {
 /** تبويبات مساحة العمل */
 export type WorkspaceTab = "sessions" | "editor";
 export const WORKSPACE_TABS: { id: WorkspaceTab; label: string }[] = [
-  { id: "sessions", label: "الجلسات" },
+  { id: "sessions", label: "Kecode" },
   { id: "editor", label: "المحرر" },
 ];
 

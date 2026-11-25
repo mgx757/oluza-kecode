@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FsEntry, FsRoot, GitMark } from "@seework/shared";
 import { fsStore } from "./fsStore";
-import { IconChevron, IconChevronStart, IconFile, IconFolder, IconRetry } from "./icons";
+import { IconChevron, IconChevronStart, IconFile, IconFolder, IconLock, IconRetry } from "./icons";
 import { MARK_LABEL, MARK_LETTER, changedDirs, rootKey, treeChildren, type TreeEntry } from "./editorModel";
 
 type DirState = { entries: FsEntry[] } | { error: string } | "loading";
@@ -10,7 +10,7 @@ type DirState = { entries: FsEntry[] } | { error: string } | "loading";
  * مستكشف الملفات: شجرة تُحمّل كل مجلد لما ينفتح، مع علامات git (A/M/D/U) والمحذوف مشطوب.
  * «تحديث» يعيد قراءة المجلدات المفتوحة وحالة git. لما يخلص الوكيل (للقراءة فقط → قابل للتعديل) نحدّث تلقائياً.
  */
-export function Explorer(props: { root: FsRoot; readOnly: boolean; selected: string | null; onOpen: (path: string) => void }) {
+export function Explorer(props: { root: FsRoot; readOnly: boolean; selected: string | null; onOpen: (path: string) => void; /** ملفات الوكيل يعدّلها الحين (علامة قفل) */ locked?: ReadonlySet<string>; /** يزيد = نحدّث العلامات والمجلدات المفتوحة */ refreshKey?: number; /** يفتح مجلدات الملف المختار */ reveal?: boolean }) {
   const key = rootKey(props.root);
   const [dirs, setDirs] = useState<Record<string, DirState>>({});
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set([""]));
@@ -74,6 +74,23 @@ export function Explorer(props: { root: FsRoot; readOnly: boolean; selected: str
     wasReadOnly.current = props.readOnly;
   }, [props.readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // تعديل نزل أو ملف انحفظ: العلامات والمجلدات المفتوحة تتحدّث بهدوء
+  const lastRefresh = useRef(props.refreshKey);
+  useEffect(() => {
+    if (lastRefresh.current === props.refreshKey) return;
+    lastRefresh.current = props.refreshKey;
+    void refresh(expanded);
+  }, [props.refreshKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // الملف المختار من برا الشجرة (بطاقة تعديل): نفتح مجلداته
+  useEffect(() => {
+    if (!props.reveal || !props.selected) return;
+    const parts = props.selected.split("/").slice(0, -1);
+    const parents = parts.map((_, i) => parts.slice(0, i + 1).join("/"));
+    setExpanded((s) => new Set([...s, ...parents]));
+    for (const p of parents) void loadDir(p);
+  }, [props.selected, key]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const dirtyDirs = useMemo(() => changedDirs(marks), [marks]);
 
   /** deleted = مجلد موجود في git بس (محتواه من العلامات، ما نطلبه من الخادم) */
@@ -135,7 +152,11 @@ export function Explorer(props: { root: FsRoot; readOnly: boolean; selected: str
           <bdi dir="ltr" className="ed-node-name">
             {e.name}
           </bdi>
-          {e.mark ? (
+          {!e.dir && props.locked?.has(e.path) ? (
+            <span className="ed-mark ed-lock" role="img" aria-label="الوكيل يعدّله الحين" title="الوكيل يعدّله الحين">
+              <IconLock size={11} />
+            </span>
+          ) : e.mark ? (
             <span className={`ed-mark mark-${e.mark}`} aria-label={MARK_LABEL[e.mark]}>
               {MARK_LETTER[e.mark]}
             </span>

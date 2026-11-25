@@ -628,6 +628,8 @@ export type ServerEvent =
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
   | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; /** وافق عليه وضع «محمي» تلقائياً */ auto?: true }
+  /** انتهى تنفيذ تعديل وافق عليه المستخدم (id = معرّف طلب التعديل): الملف نزل على القرص (أو فشلت الأداة). حي فقط، ما ينحفظ في السجل */
+  | { type: "edit-done"; sessionId: string; id: string }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */

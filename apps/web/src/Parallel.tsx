@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ClientCommand, ProjectEntry, SessionInfo } from "@seework/shared";
+import { CodePanel, KecodeHead, OpenFileContext, useCodeKeys, type CodePanelState } from "./CodePanel";
 import { COST_SUBSCRIPTION } from "./cost";
 import { IconClose, IconFolder, IconPencil, IconPlay, IconPlus, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { inTerminal } from "./keys";
@@ -114,6 +115,8 @@ export function ParallelRoom(props: {
   tasks: Record<string, TasksState>;
   /** المحادثة والموافقات والتغييرات للجلسة المختارة */
   focusView?: React.ReactNode;
+  /** لوحة الكود جنب المحادثة */
+  code?: CodePanelState;
 }) {
   const { q } = props;
   // مشروع الرابط يحدّد الجلسة المختارة تلقائياً فقط؛ الشريط يعرض كل المشاريع
@@ -191,6 +194,22 @@ export function ParallelRoom(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [focusId, shown, groups, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ── لوحة الكود ──
+  const code = props.code;
+  const focusSession = focusRow?.session;
+  const codeOpen = !!code?.open && !!focusSession;
+  const codeBody = useRef<HTMLDivElement>(null);
+  const codeToggle = useRef<HTMLButtonElement>(null);
+  const setCode = (v: boolean) => {
+    if (!code) return;
+    const panel = document.getElementById("kc-code");
+    const inside = !!panel?.contains(document.activeElement);
+    code.setOpen(v);
+    // الفتح يودّي التركيز للمحرر، والقفل يرجّعه للزر لو كان داخل اللوحة
+    if (v) setTimeout(() => panel?.querySelector<HTMLElement>(".ed-cm-wrap:not([hidden]) .cm-content")?.focus({ preventScroll: true }), 50);
+    else if (inside) codeToggle.current?.focus();
+  };
+  useCodeKeys(!!code && !!focusSession, codeOpen, setCode);
   const toggleRail = () =>
     setRailOpen((v) => {
       lsSet("seework.pr.rail", v ? "0" : "1");
@@ -215,13 +234,25 @@ export function ParallelRoom(props: {
       <div className="sr-only" aria-live="polite" aria-atomic="true">
         {announce}
       </div>
-      <div className={`pr-focus ${open ? "" : "rail-closed"}`}>
+      <div className={`pr-focus ${open ? "" : "rail-closed"} ${codeOpen ? "code-on" : ""}`}>
         <FocusRail all={all} rows={shown} groups={groups} chats={chats} expanded={rail.expanded} filtered={filtered} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
         <div className="pr-focus-main">
           {!all.length ? (
             <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
           ) : focusId ? (
-            props.focusView
+            code && focusSession ? (
+              <>
+                <KecodeHead title={props.titleOf(focusSession)} branch={focusSession.workspace.branch} open={codeOpen} toggle={codeToggle} onToggle={() => setCode(!codeOpen)} />
+                <div className="kc-body" ref={codeBody}>
+                  <div className="kc-chat">
+                    <OpenFileContext.Provider value={(p) => code.openFile(focusSession, p)}>{props.focusView}</OpenFileContext.Provider>
+                  </div>
+                  <CodePanel state={code} session={focusSession} sessions={props.sessions} feed={props.feeds[focusSession.id]} title={props.titleOf(focusSession)} body={codeBody} onClose={() => setCode(false)} />
+                </div>
+              </>
+            ) : (
+              props.focusView
+            )
           ) : scopedDir && !filtered ? (
             <div className="pr-none">
               <p className="muted">
@@ -333,8 +364,13 @@ function FocusRail(props: {
   const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />;
   const newSession = <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />;
   return (
-    <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="الجلسات">
+    <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="جلسات Kecode">
       <div className="pr-rail-head">
+        {props.open && (
+          <strong className="pr-rail-title">
+            <bdi dir="ltr">Kecode</bdi>
+          </strong>
+        )}
         {props.open && (
           <>
             <label className="pr-newpop-search pr-rail-search">

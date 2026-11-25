@@ -69,7 +69,8 @@ export type FeedItem = (
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
   /** auto = وافق عليه وضع «محمي» تلقائياً */
-  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true }
+  /** done = انتهى تنفيذ التعديل الموافق عليه (حي فقط؛ السجل المحفوظ ما فيه) */
+  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; done?: true }
   | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
@@ -190,6 +191,10 @@ export function reducer(state: State, action: Action): State {
           ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}), ...(e.auto && it.kind !== "question" ? { auto: true as const } : {}) }
           : it,
       );
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
+    }
+    case "edit-done": {
+      const feed = (state.feeds[e.sessionId] ?? []).map((it) => (it.kind === "edit" && it.key === e.id ? { ...it, done: true as const } : it));
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
     }
     case "turn-done": {

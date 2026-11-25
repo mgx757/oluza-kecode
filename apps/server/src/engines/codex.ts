@@ -694,7 +694,7 @@ export class CodexAdapter implements EngineAdapter {
       if (c.kind.type === "delete") return { ...base, change: "delete" };
       return { ...base, change: "patch", diff: c.diff };
     });
-    await this.ask<FileChangeApprovalDecision>(id, p.turnId, "تعديل الملفات", (signal) => ({ kind: "edit", files, signal }));
+    await this.ask<FileChangeApprovalDecision>(id, p.turnId, "تعديل الملفات", (signal) => ({ kind: "edit", files, callId: p.itemId, signal }));
   }
 
   /**

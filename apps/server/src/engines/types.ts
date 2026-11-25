@@ -55,6 +55,8 @@ export type ApprovalRequest =
        */
       kind: "edit";
       files: EditProposal[];
+      /** نفس معنى callId في طلب الأداة (itemId في Codex): يربط التعديل بنهاية تنفيذه في onToolDone */
+      callId?: string;
       signal: AbortSignal;
     };
 

@@ -170,6 +170,8 @@ export class Session {
   private shellRuns = new Map<string, ShellRun>();
   /** أوامر shell المسموح بها وننتظر نتيجتها (رمز الخروج والمخرجات) */
   private commandRuns = new Map<string, { id: string; tool: string; command: string; started: number }>();
+  /** تعديلات وافقنا عليها وننتظر نهاية تنفيذها: معرّف استدعاء الأداة ← معرّف الطلب */
+  private editRuns = new Map<string, string>();
   /** مجموع بايتات مخرجات الأوامر المحفوظة في هذا التشغيل (سقف الجلسة) */
   private commandOutputBytes = 0;
   /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
@@ -607,6 +609,7 @@ export class Session {
     if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
     // نبدأ عدّ المدة من لحظة السماح للمحرّك بالتنفيذ؛ نهايتها في onToolDone
     if (w.callId && isShell(w.tool)) this.commandRuns.set(w.callId, { id, tool: w.tool, command: String(w.input.command ?? ""), started: Date.now() });
+    if (w.callId && (w.tool === "edit" || (EDIT_TOOLS as readonly string[]).includes(w.tool))) this.editRuns.set(w.callId, id);
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, auto ? "auto-approved" : "approved");
     if (!auto) this.logHumanDecision(id, w, "approved");
@@ -1047,7 +1050,7 @@ export class Session {
       // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
       const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
       const files = req.kind === "edit" ? req.files.length : undefined;
-      const callId = req.kind === "tool" ? req.callId : undefined;
+      const callId = req.callId;
       // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
       const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
@@ -1110,6 +1113,8 @@ export class Session {
     onToolDone: (callId, result) => {
       if (this.closed) return;
       this.recordCommand(callId, result);
+      const edit = this.editRuns.get(callId);
+      if (edit && this.editRuns.delete(callId)) this.emitLive({ type: "edit-done", sessionId: this.id, id: edit });
       if (this.shellRuns.has(callId)) void this.snapshotAfter(callId);
     },
 

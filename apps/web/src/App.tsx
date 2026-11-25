@@ -28,6 +28,7 @@ import { SkillsPage, type SkillTarget } from "./Skills";
 import { insertText } from "./skillsModel";
 import { WorkspaceTabs } from "./Pages";
 import { AgentsPage } from "./Agents";
+import { ManualEditHint, useCodePanel } from "./CodePanel";
 import { ParallelRoom } from "./Parallel";
 import { ChatEmpty, ChatsPage } from "./Chats";
 import type { ParallelQuery } from "./parallelModel";
@@ -349,7 +350,7 @@ export function App() {
   };
 
   /** الجلسة المفتوحة لصفحتي المحادثات ومساحة العمل (نفس العرض، وضع مختلف) */
-  const sessionViewFor = (active: SessionInfo, mode: "chat" | "workspace", extra: { compact?: boolean; composerTop?: React.ReactNode; wrapPrompt?: (t: string) => string } = {}) => (
+  const sessionViewFor = (active: SessionInfo, mode: "chat" | "workspace", extra: { compact?: boolean; composerTop?: React.ReactNode; wrapPrompt?: (t: string) => string; onSent?: () => void } = {}) => (
       <SessionView
         key={active.id}
         mode={mode}
@@ -384,7 +385,29 @@ export function App() {
         skills={(server.skills?.skills ?? []).filter((k) => k.engine === active.engine && (!k.project || k.project.key === projectKey(projectDir(active))))}
       />
   );
-  const sessionView = (mode: "chat" | "workspace") => active && sessionViewFor(active, mode);
+  /** Kecode: لوحة الكود، وشريط «عدّلت … بنفسك» فوق مربع الكتابة */
+  const code = useCodePanel();
+  const sessionView = (mode: "chat" | "workspace") =>
+    active &&
+    sessionViewFor(
+      active,
+      mode,
+      mode === "workspace"
+        ? {
+            onSent: () => code.sent(active.id),
+            composerTop: (
+              <ManualEditHint
+                session={active}
+                edits={code.manual[active.id]}
+                onTell={(text) => {
+                  setComposerInsert({ sessionId: active.id, text });
+                  code.told(active.id);
+                }}
+              />
+            ),
+          }
+        : {},
+    );
 
   /** «عدّل بالوكيل» من المحرر: جلسة موجودة، أو جلسة جديدة نرسل لها الطلب أول ما تظهر في المشروع */
   /** «استخدم في جلسة» من المهارات: النص يُدرج في خانة الكتابة (ما يُرسل). جلسة جديدة: ينتظر ظهورها في مشروعها */
@@ -536,6 +559,7 @@ export function App() {
                 chatsKey={chatsKey}
                 onDelete={requestDelete}
                 focusView={active && sessionView("workspace")}
+                code={code}
               />
             )}
           </div>
@@ -859,6 +883,8 @@ export function SessionView(props: {
   composerTop?: React.ReactNode;
   /** يغلّف نص الرسالة قبل إرسالها (سياق الملف) */
   wrapPrompt?: (text: string) => string;
+  /** بعد ما يستلم الخادم رسالة من مربع الكتابة */
+  onSent?: () => void;
   /** الانتقال لصفحة (مثلاً «التغييرات» في المراجعة وGit) */
   onNavigate?: (r: Route) => void;
   /** «حذف» من قائمة ⋮ في رأس المحادثة */
@@ -1056,7 +1082,7 @@ export function SessionView(props: {
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
               engine={session.engine}
-              onSend={(text, attachments) => props.sendPrompt(session.id, props.wrapPrompt ? props.wrapPrompt(text) : text, attachments)}
+              onSend={(text, attachments) => props.sendPrompt(session.id, props.wrapPrompt ? props.wrapPrompt(text) : text, attachments).then(() => props.onSent?.())}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               onPickEngine={props.onPickEngine}

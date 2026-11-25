@@ -265,6 +265,8 @@ export const IconLock = icon(
   </>,
   2,
 );
+/** الكود (لوحة الكود في Kecode) */
+export const IconCode = icon(<path d="m8 7-5 5 5 5M16 7l5 5-5 5" />, 2);
 /** ✦ إنشاء خطة */
 export const IconSparkle = icon(<path d="M12 3.5l1.9 5.6 5.6 1.9-5.6 1.9-1.9 5.6-1.9-5.6-5.6-1.9 5.6-1.9z" />, 1.8);
 /** ⏱ الجدولة */

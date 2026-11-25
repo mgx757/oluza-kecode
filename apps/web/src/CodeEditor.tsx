@@ -9,8 +9,8 @@ import { python } from "@codemirror/lang-python";
 import { HighlightStyle, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit, syntaxHighlighting } from "@codemirror/language";
 import { useSetting } from "./appSettings";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Text, type Extension } from "@codemirror/state";
-import { EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from "@codemirror/view";
+import { Compartment, EditorState, StateEffect, StateField, Text, type Extension } from "@codemirror/state";
+import { Decoration, EditorView, drawSelection, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers, type DecorationSet } from "@codemirror/view";
 import { tags as t } from "@lezer/highlight";
 import type { LangId } from "./editorModel";
 
@@ -36,11 +36,14 @@ export interface CodeEditorHandle {
 }
 
 export interface CodeEditorProps {
-  active: { key: string; content: string; lang: LangId | null } | null;
+  /** base = المحفوظ على القرص لو content مسودة ما انحفظت (غير كذا content نفسه هو المحفوظ) */
+  active: { key: string; content: string; lang: LangId | null; base?: string } | null;
   readOnly: boolean;
   onDirty: (key: string, dirty: boolean) => void;
   /** تغيّر تحديد التبويب الحالي (أسطر 1-based) أو انمسح */
   onSelection?: (key: string, range: { from: number; to: number } | null) => void;
+  /** أسطر تتلوّن بالأخضر في التبويب الحالي (1-based)؛ undefined = اترك الموجود (يتحرّك مع الكتابة) */
+  marks?: readonly number[];
 }
 
 const LANG: Record<LangId, () => Extension> = {
@@ -82,6 +85,19 @@ export const theme = EditorView.theme({
   ".cm-searchMatch": { backgroundColor: "var(--warning-bg)" },
   ".cm-panels": { backgroundColor: "var(--bg-2)", color: "var(--text-1)" },
   ".cm-panels input, .cm-panels button": { fontFamily: "var(--font-ui)" },
+});
+
+/** أسطر الوكيل: خلفية خضراء للسطر كله، تتحرّك مع التعديل */
+const markLine = Decoration.line({ class: "cm-agent-line" });
+const setMarks = StateEffect.define<readonly number[]>();
+const buildMarks = (doc: Text, lines: readonly number[]): DecorationSet => Decoration.set(lines.filter((n) => n >= 1 && n <= doc.lines).map((n) => markLine.range(doc.line(n).from)));
+const marksField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(set, tr) {
+    for (const e of tr.effects) if (e.is(setMarks)) return buildMarks(tr.state.doc, e.value);
+    return set.map(tr.changes);
+  },
+  provide: (f) => EditorView.decorations.from(f),
 });
 
 /** أسطر التحديد (1-based)؛ null = بدون تحديد. تحديد ينتهي عند بداية سطر ما يحسب ذلك السطر */
@@ -138,6 +154,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
         prefsComp.current.of(prefsExt()),
         readOnlyComp.current.of(roExt(readOnly.current)),
         lang ? LANG[lang]() : [],
+        marksField,
         EditorView.updateListener.of((u) => {
           if (u.selectionSet || u.docChanged) onSelection.current?.(key, linesOf(u.state));
           if (!u.docChanged) return;
@@ -171,7 +188,7 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
     if (!st) {
       st = makeState(active.key, active.content, active.lang);
       states.current.set(active.key, st);
-      saved.current.set(active.key, st.doc);
+      saved.current.set(active.key, active.base === undefined ? st.doc : Text.of(active.base.split(/\r?\n/)));
     }
     currentKey.current = active.key;
     v.setState(st);
@@ -181,6 +198,11 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
   useEffect(() => {
     view.current?.dispatch({ effects: readOnlyComp.current.reconfigure(roExt(props.readOnly)) });
   }, [props.readOnly]);
+
+  const marks = props.marks;
+  useEffect(() => {
+    if (marks && currentKey.current) view.current?.dispatch({ effects: setMarks.of(marks) });
+  }, [marks, active?.key]);
 
   useImperativeHandle(ref, () => ({
     text(key) {
@@ -193,7 +215,10 @@ const CodeEditor = forwardRef<CodeEditorHandle, CodeEditorProps>(function CodeEd
       states.current.set(key, st);
       saved.current.set(key, st.doc);
       if (currentKey.current === key) {
+        // المحتوى الجديد ما يرجّعك لأول الملف
+        const top = view.current?.scrollDOM.scrollTop ?? 0;
         view.current?.setState(st);
+        requestAnimationFrame(() => currentKey.current === key && view.current?.scrollDOM.scrollTo({ top }));
         view.current?.dispatch({ effects: readOnlyComp.current.reconfigure(roExt(readOnly.current)) });
       }
       onDirty.current(key, false);
