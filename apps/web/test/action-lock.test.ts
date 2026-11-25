@@ -50,8 +50,8 @@ describe("«حفظ ودمج» في صفحة المراجعة فقط", () => {
   });
 });
 
-/** أزرار بنص معيّن، وهل كل واحد منها معطّل */
-const buttons = (html: string, text: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].filter((m) => m[2] === text).map((m) => /\sdisabled=""/.test(m[1]));
+/** أزرار (أيقونة) باسم معيّن، وهل كل واحد منها معطّل */
+const buttons = (html: string, text: string) => [...html.matchAll(/<button([^>]*)>/g)].filter((m) => m[1].includes(`aria-label="${text}"`)).map((m) => /\sdisabled=""/.test(m[1]));
 
 describe("قفل الإرسال والموافقات أثناء الدمج أو الحذف", () => {
   it("جاري الدمج: مربع الكتابة وأزرار الموافقة والرفض والإجابة معطّلة، مع نص «جاري الدمج…»", () => {
@@ -59,7 +59,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري الدمج…"/);
     expect(html).toContain('<p class="notice-bar" role="status">جاري الدمج…</p>');
     expect(buttons(html, "موافقة")).toEqual([true]);
-    expect(buttons(html, "رفض مع سبب…")).toEqual([true]);
+    expect(buttons(html, "رفض")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
     expect(html).not.toContain("btn primary merge");
     expect(html).toContain('href="#/review/s1"');

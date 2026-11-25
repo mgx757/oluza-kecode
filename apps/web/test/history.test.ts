@@ -74,6 +74,6 @@ describe("سجل الجلسة المحفوظ", () => {
     s = reducer(s, ev({ type: "sync", sessionIds: [] }));
     expect(s.lost).toEqual({ b: true });
     s = reducer(s, { type: "forget", sessionId: "b" });
-    expect(s).toEqual(emptyState());
+    expect(s).toEqual({ ...emptyState(), synced: true });
   });
 });

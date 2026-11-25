@@ -128,8 +128,8 @@ describe("بطاقة خارج المشروع", () => {
     expect(html).toContain('class="risk-badge outside"');
     expect(html).toContain("خارج المشروع");
     expect(html).toContain(`${OUT}\\a.ts`);
-    expect(html).toContain('class="btn primary"');
-    expect(html).not.toContain("btn danger-solid");
+    expect(html).toContain('class="decide-btn yes"');
+    expect(html).not.toContain("decide-btn no solid");
     expect(html).not.toContain('class="risk-badge"');
     expect(html).toContain('aria-keyshortcuts="Y N"');
   });
@@ -137,7 +137,7 @@ describe("بطاقة خارج المشروع", () => {
   it("الخطر يبقى أحمر والرفض هو الأساسي", () => {
     const html = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
     expect(html).toContain('class="risk-badge"');
-    expect(html).toContain("btn danger-solid");
+    expect(html).toContain("decide-btn no solid");
     expect(html).not.toContain("risk-badge outside");
   });
 });

@@ -168,14 +168,15 @@ describe("بطاقة الموافقة", () => {
     expect(html).toContain("خطر");
     expect(html).toContain("يحذف ملفات");
     expect(html).toContain("مسار برا مجلد الجلسة: C:\\Users\\x");
-    expect(html).toContain('class="btn danger-solid"');
+    expect(html).toContain('class="decide-btn no solid"');
     expect(html).toContain("موافقة رغم الخطر");
-    expect(html).not.toContain('class="btn primary"');
+    expect(html).toContain('class="decide-btn yes risky"');
+    expect(html).not.toContain('class="decide-btn yes"');
   });
 
   it("أمر عادي: الموافقة هي الأساسي، وما فيه شارة", () => {
     const html = renderToStaticMarkup(createElement(FeedEntry, { item: req("r1", "pnpm test"), sessionId: "s", cwd: CWD, send: () => {} }));
-    expect(html).toContain('class="btn primary"');
+    expect(html).toContain('class="decide-btn yes"');
     expect(html).not.toContain("risk-badge");
     expect(html).toContain('id="card-r1"');
     expect(html).toContain('tabindex="0"');

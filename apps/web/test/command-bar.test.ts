@@ -57,8 +57,9 @@ describe("شريط الأوامر: الهيكل", () => {
 
   it("العرض 320 → 480 عند التركيز (200ms --ease)، والجوال (<700px) أيقونة تفتح لوحاً بعرض الشاشة", () => {
     const css = readFileSync(new URL("../src/shell/shell-vx.css", import.meta.url), "utf8");
-    expect(css).toMatch(/\.vx-cmd \{[^}]*width: 320px;[^}]*transition: width 200ms var\(--ease\)/);
-    expect(css).toMatch(/\.vx-cmd:focus-within, \.vx-cmd\[data-open="true"\] \{ width: 480px; \}/);
+    expect(css).toMatch(/\.vx-cmd \{[^}]*width: 320px;/);
+    expect(css).toMatch(/\.vx-cmd-pill \{[^}]*transition: width 200ms var\(--ease\)/);
+    expect(css).toMatch(/\.vx-cmd:is\(:focus-within, \[data-open="true"\]\) \.vx-cmd-pill \{[^}]*width: var\(--vx-cmd-w, 480px\)/);
     const mobile = css.slice(css.indexOf("@media (max-width: 700px)"), css.indexOf("@media (max-width: 375px)"));
     expect(mobile).toMatch(/\.vx-cmd-trigger \{ display: grid/);
     expect(mobile).toMatch(/\.vx-cmd\[data-sheet="true"\] \{ position: fixed; inset-block-start: 0; inset-inline: 0/);
