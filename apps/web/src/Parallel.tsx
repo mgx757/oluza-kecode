@@ -9,7 +9,7 @@ import { addRailProject, expandRailProject, removeRailProject, toggleRailProject
 import { norm } from "./searchModel";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { lsGet, lsSet, num } from "./sessionUi";
-import { folderName, projectDir, projectKey } from "./sidebarModel";
+import { folderName, isChatsKey, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem, TasksState } from "./useServer";
 
 export interface Row {
@@ -52,20 +52,22 @@ interface RailGroup {
   total: number;
 }
 
-/** مشاريع الشريط: اللي أضافها المستخدم بترتيبها، ثم بقية المشاريع اللي فيها جلسات بالاسم (ترتيب ثابت ما يتغيّر مع النشاط) */
+const isChat = (r: Row, chatsKey?: string | null) => isChatsKey(projectKey(projectDir(r.session)), chatsKey);
+
+/** مشاريع الشريط (بدون الدردشات المنفصلة): اللي أضافها المستخدم بترتيبها، ثم بقية المشاريع اللي فيها جلسات بالاسم (ترتيب ثابت ما يتغيّر مع النشاط) */
 function railGroups(added: string[], all: Row[], shown: Row[], projects: ProjectEntry[], chatsKey?: string | null): RailGroup[] {
   const entries = new Map(projects.map((p) => [projectKey(p.dir), p]));
   const groups = new Map<string, RailGroup>();
   const ensure = (key: string, dir: string) => {
     let g = groups.get(key);
-    if (!g) groups.set(key, (g = { key, dir, name: key === chatsKey ? "دردشات منفصلة" : folderName(dir), entry: entries.get(key), rows: [], total: 0 }));
+    if (!g) groups.set(key, (g = { key, dir, name: folderName(dir), entry: entries.get(key), rows: [], total: 0 }));
     return g;
   };
-  for (const r of all) ensure(projectKey(projectDir(r.session)), projectDir(r.session)).total++;
+  for (const r of all) if (!isChat(r, chatsKey)) ensure(projectKey(projectDir(r.session)), projectDir(r.session)).total++;
   for (const r of shown) groups.get(projectKey(projectDir(r.session)))?.rows.push(r);
   for (const k of added) {
     const p = entries.get(k);
-    if (p) ensure(k, p.dir);
+    if (p && !isChatsKey(k, chatsKey)) ensure(k, p.dir);
   }
   const at = (k: string) => (added.includes(k) ? added.indexOf(k) : added.length);
   return [...groups.values()].sort((a, b) => at(a.key) - at(b.key) || a.name.localeCompare(b.name) || a.key.localeCompare(b.key));
@@ -122,8 +124,10 @@ export function ParallelRoom(props: {
   const narrow = useNarrow();
   const [railOpen, setRailOpen] = useState(() => lsGet("seework.pr.rail") !== "0");
   const open = railOpen && !narrow;
+  // الدردشات المنفصلة: صفوف عادية بعد المشاريع، بدون مجلد
+  const chats = shown.filter((r) => isChat(r, props.chatsKey));
   // ترتيب الجلسات كما يظهر في الشريط
-  const ordered = open ? groups.flatMap((g) => g.rows) : shown;
+  const ordered = open ? [...groups.flatMap((g) => g.rows), ...chats] : shown;
   const [usageFor, setUsageFor] = useState<SessionInfo | null>(null);
   // بعد الحذف: التركيز يروح للجلسة التالية في الشريط (أو السابقة لو كانت الأخيرة)
   const afterDelete = useRef<{ id: string; next?: string } | null>(null);
@@ -151,17 +155,17 @@ export function ParallelRoom(props: {
   }, [focusRow?.session.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // مشروع الجلسة المختارة ينفتح (مرة عند اختيارها، وبعدها الطي بيد المستخدم)
   useEffect(() => {
-    if (focusRow) expandRailProject(projectKey(projectDir(focusRow.session)));
+    if (focusRow && !isChat(focusRow, props.chatsKey)) expandRailProject(projectKey(projectDir(focusRow.session)));
   }, [focusRow?.session.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // مشروع ظهر لأول مرة بجلسة جديدة ينفتح
   const known = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!all.length) return;
-    const keys = all.map((r) => projectKey(projectDir(r.session)));
+    const keys = all.filter((r) => !isChat(r, props.chatsKey)).map((r) => projectKey(projectDir(r.session)));
     const prev = known.current;
     known.current = new Set([...(prev ?? []), ...rail.projects, ...keys]);
     if (prev) for (const k of keys) if (!prev.has(k)) expandRailProject(k);
-  }, [all, rail.projects]);
+  }, [all, rail.projects, props.chatsKey]);
   useEffect(() => {
     const d = afterDelete.current;
     if (!d || props.sessions.some((x) => x.id === d.id)) return;
@@ -212,7 +216,7 @@ export function ParallelRoom(props: {
         {announce}
       </div>
       <div className={`pr-focus ${open ? "" : "rail-closed"}`}>
-        <FocusRail all={all} rows={shown} groups={groups} expanded={rail.expanded} filtered={filtered} chatsKey={props.chatsKey} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
+        <FocusRail all={all} rows={shown} groups={groups} chats={chats} expanded={rail.expanded} filtered={filtered} send={props.send} onClearFilter={() => props.onQuery({ s: q.s })} onNew={props.onNew} onNewIn={(d) => (props.onNewIn ?? props.onNew)(d)} onOpenProjects={props.onOpenProjects} allProjects={props.projects} onUsage={setUsageFor} onDelete={requestDelete} activeId={focusId} open={open} titleOf={props.titleOf} onToggle={toggleRail} onPick={focus} />
         <div className="pr-focus-main">
           {!all.length ? (
             <EmptyRoom projects={props.projects} tasks={props.tasks} connected={props.connected} send={props.send} onNew={props.onNew} />
@@ -295,7 +299,8 @@ function FocusRail(props: {
   groups: RailGroup[];
   expanded: string[];
   filtered: boolean;
-  chatsKey?: string | null;
+  /** الدردشات المنفصلة (بدون مشروع) */
+  chats: Row[];
   send: (c: ClientCommand) => void;
   onClearFilter: () => void;
   onNew: () => void;
@@ -323,6 +328,7 @@ function FocusRail(props: {
     const rows = g.rows.filter((r) => norm(props.titleOf(r.session)).includes(n) || norm(r.session.workspace?.branch ?? "").includes(n));
     return rows.length ? [{ ...g, rows }] : [];
   });
+  const chats = n ? props.chats.filter((r) => norm(props.titleOf(r.session)).includes(n)) : props.chats;
   const inRail = new Set(props.groups.map((g) => g.key));
   const item = (r: Row) => <RailItem key={r.session.id} row={r} active={r.session.id === props.activeId} open={props.open} title={props.titleOf(r.session)} send={props.send} onPick={props.onPick} onUsage={() => props.onUsage(r.session)} onDelete={() => props.onDelete(r.session)} />;
   const newSession = <NewSessionPopover projects={props.allProjects} open={props.open} onPick={props.onNewIn} onOther={props.onNew} />;
@@ -356,7 +362,6 @@ function FocusRail(props: {
               <ProjectItem
                 key={g.key}
                 group={g}
-                chats={g.key === props.chatsKey}
                 expanded={!!n || props.expanded.includes(g.key)}
                 searching={!!n}
                 onNew={() => props.onNewIn(g.dir)}
@@ -369,7 +374,8 @@ function FocusRail(props: {
                 {g.rows.map(item)}
               </ProjectItem>
             ))}
-        {props.open && !groups.length && <li className="pr-rail-empty muted">{n ? "ما فيه نتائج." : "ما فيه مشاريع في القائمة."}</li>}
+        {props.open && chats.map(item)}
+        {props.open && !groups.length && !chats.length && <li className="pr-rail-empty muted">{n ? "ما فيه نتائج." : "ما فيه مشاريع في القائمة."}</li>}
       </ul>
       {props.open && (
         <div className="pr-chips" role="status">
@@ -391,7 +397,7 @@ function FocusRail(props: {
 }
 
 /** صف مشروع: الاسم يفتح ويطوي جلساته، و«+» جلسة جديدة فيه، وقائمة ⋮ */
-function ProjectItem(props: { group: RailGroup; chats: boolean; expanded: boolean; searching: boolean; onNew: () => void; onOpenProjects: () => void; onRemove: () => void; children: React.ReactNode[] }) {
+function ProjectItem(props: { group: RailGroup; expanded: boolean; searching: boolean; onNew: () => void; onOpenProjects: () => void; onRemove: () => void; children: React.ReactNode[] }) {
   const g = props.group;
   const menu = useItemMenu();
   const treeId = useId();
@@ -411,7 +417,7 @@ function ProjectItem(props: { group: RailGroup; chats: boolean; expanded: boolea
           label="خيارات المشروع"
           actions={[
             { id: "new", label: "جلسة جديدة", icon: <IconPlus size={15} />, disabled: gone, onSelect: props.onNew },
-            ...(props.chats ? [] : [{ id: "projects", label: "فتح في المشاريع", icon: <IconFolder size={15} />, onSelect: props.onOpenProjects }]),
+            { id: "projects", label: "فتح في المشاريع", icon: <IconFolder size={15} />, onSelect: props.onOpenProjects },
             { id: "remove", label: "إزالة من القائمة", icon: <IconClose size={15} />, divider: true, disabled: g.total ? "فيه جلسات" : undefined, onSelect: props.onRemove },
           ]}
         />

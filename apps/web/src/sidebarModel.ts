@@ -5,6 +5,8 @@ export const projectDir = (s: SessionInfo) => s.workspace?.originalDir ?? s.cwd;
 export const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 /** مفتاح المشروع: المسار موحّد الفواصل وحالة الأحرف، فنفس المجلد بكتابتين يكون مشروعاً واحداً */
 export const projectKey = (dir: string) => dir.replace(/[\\/]+/g, "/").replace(/\/$/, "").toLowerCase();
+/** مجلد الدردشات المنفصلة (أو مساره القديم قبل تغيير الاسم من Kecode): جلساته بدون مشروع */
+export const isChatsKey = (key: string, chatsKey?: string | null) => !!chatsKey && (key === chatsKey || key === chatsKey.replace(/\/seework\/chats$/, "/kecode/chats"));
 export const engineLabel = (s: SessionInfo) => ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
 
 export interface Project {

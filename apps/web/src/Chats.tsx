@@ -7,7 +7,7 @@ import { EngineLogo } from "./engineLogos";
 import { IconChatPlus, IconChevron, IconChevronStart, IconFolder, IconPencil, IconSearch, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUsage } from "./icons";
 import { InlineRename, ItemMenu, KebabButton, SessionUsageDialog, useItemMenu } from "./SessionMenu";
 import { engineName, lsGet, lsSet, num } from "./sessionUi";
-import { folderName, projectDir, projectKey } from "./sidebarModel";
+import { folderName, isChatsKey, projectDir, projectKey } from "./sidebarModel";
 import type { ChangesInfo, FeedItem } from "./useServer";
 import "./chats.css";
 
@@ -76,7 +76,7 @@ export function ChatsPage(props: {
           status: cardStatus(s, feed, !!props.lost[s.id]),
           waiting: pendingItems(feed).length || (s.status === "awaiting-approval" || s.status === "awaiting-answer" ? 1 : 0),
           title: props.titleOf(s),
-          project: props.chatsKey && projectKey(dir) === props.chatsKey ? undefined : folderName(dir),
+          project: isChatsKey(projectKey(dir), props.chatsKey) ? undefined : folderName(dir),
         };
       }),
     [props.sessions, props.feeds, props.lost, props.titleOf, props.chatsKey],
