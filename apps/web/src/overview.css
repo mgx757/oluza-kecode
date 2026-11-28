@@ -236,3 +236,15 @@
 /* DEMO: remove before release */
 .ov-demo-banner { padding: var(--space-2) var(--space-4); background: var(--warning-bg); color: var(--warning); border: 1px solid color-mix(in srgb, var(--warning) 40%, var(--border)); border-radius: var(--radius-pill); font-size: var(--fs-12); font-weight: var(--fw-medium); text-align: center; }
 .ov-toast { position: fixed; inset-block-end: var(--space-6); inset-inline-start: var(--space-6); z-index: 50; padding: var(--space-2) var(--space-5); border-radius: var(--radius-pill); background: var(--text-1); color: var(--bg-0); font-size: var(--fs-13); box-shadow: var(--shadow-2); }
+
+/* ── أقسام مسترجعة: انتباه/موافقات، الوكلاء النشطون، آخر النشاط ── */
+.ov-row-ico { inline-size: 30px; block-size: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; background: var(--bg-3); color: var(--text-2); }
+.ov-row-ico.tone-warning { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
+.ov-row-ico.tone-danger { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+.ov-row-ico.tone-accent { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text, var(--accent)); }
+.ov-btn.sm { block-size: 30px; padding-inline: 11px; font-size: 12.5px; border-radius: 9px; flex: none; }
+.ov-row-tags { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-block-start: 3px; }
+.ov-lastline { display: block; margin-block-start: 4px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ov-rows-tight .ov-row { padding-block: 8px; gap: 10px; }
+.ov-dot.w { background: var(--warning); } .ov-dot.r { background: var(--danger); } .ov-dot.a { background: var(--accent); } .ov-dot.g { background: var(--success); }
+.ov-more-btn { background: none; border: 0; padding: 8px 2px 0; cursor: pointer; font: inherit; font-size: 12.5px; }

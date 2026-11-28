@@ -231,7 +231,27 @@ export interface TipView {
 const ENGINE_LABEL: Partial<Record<Engine, string>> = { "claude-code": "Claude", codex: "Codex", cursor: "Cursor" };
 
 /** نصائح من الحالة الحقيقية: جلسات ما انراجعت، مشاريع بدون قواعد، ونماذج جديدة عند المحرّكات */
-export function tipsFor(tips: OverviewTip[], models: Partial<Record<Engine, ModelChoice[]>>, dismissed: string[]): TipView[] {
+/** النماذج اللي شفناها (مفتاح engine:value → وقت أول ظهور). أول تشغيل يسجّل الموجود بوقت 0 عشان ما يطلع كـ«جديد» */
+export function trackSeenModels(models: Partial<Record<Engine, ModelChoice[]>>, seen: Record<string, number> | null, now: number): { seen: Record<string, number>; changed: boolean } {
+  const first = seen === null;
+  const out: Record<string, number> = { ...(seen ?? {}) };
+  let changed = first;
+  for (const engine of Object.keys(models) as Engine[]) {
+    for (const m of models[engine] ?? []) {
+      const k = `${engine}:${m.value}`;
+      if (out[k] === undefined) {
+        out[k] = first ? 0 : now;
+        changed = true;
+      }
+    }
+  }
+  return { seen: out, changed };
+}
+
+/** نماذج ظهرت أول مرة خلال آخر 7 أيام */
+export const freshModelKeys = (seen: Record<string, number>, now: number, days = 7) => new Set(Object.keys(seen).filter((k) => seen[k] > 0 && now - seen[k] < days * 86_400_000));
+
+export function tipsFor(tips: OverviewTip[], models: Partial<Record<Engine, ModelChoice[]>>, dismissed: string[], fresh?: Set<string>): TipView[] {
   const out: TipView[] = [];
   for (const t of tips) {
     if (dismissed.includes(t.id)) continue;
@@ -250,14 +270,16 @@ export function tipsFor(tips: OverviewTip[], models: Partial<Record<Engine, Mode
   }
   for (const engine of Object.keys(models) as Engine[]) {
     const known = new Set((FALLBACK_MODELS_BY_ENGINE[engine] ?? []).map((m) => m.value));
-    const fresh = (models[engine] ?? []).filter((m) => !known.has(m.value) && !dismissed.includes(`model:${engine}:${m.value}`));
-    if (!fresh.length) continue;
+    // مع سجل المشاهدة: «جديد» = ظهر أول مرة قريب؛ بدونه نرجع للمقارنة بالقائمة الاحتياطية
+    const isNew = (v: string) => (fresh ? fresh.has(`${engine}:${v}`) : !known.has(v));
+    const freshList = (models[engine] ?? []).filter((m) => isNew(m.value) && !dismissed.includes(`model:${engine}:${m.value}`));
+    if (!freshList.length) continue;
     const name = ENGINE_LABEL[engine] ?? engine;
     out.push({
       id: `model:${engine}`,
-      ids: fresh.map((m) => `model:${engine}:${m.value}`),
+      ids: freshList.map((m) => `model:${engine}:${m.value}`),
       title: `${name} عنده نماذج جديدة`,
-      sub: `${fresh.slice(0, 2).map((m) => m.label).join("، ")} متاح الحين`,
+      sub: `${freshList.slice(0, 2).map((m) => m.label).join("، ")} متاح الحين`,
       action: "جرّبه",
       run: { newSession: true },
     });

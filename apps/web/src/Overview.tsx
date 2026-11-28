@@ -1,12 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { type ClientCommand, type Engine, type ModelChoice, type Overview, type OverviewAgent, type OverviewDecision, type OverviewPeriod, type OverviewProject, type ProjectEntry } from "@seework/shared";
+import { APPROVAL_MODE_LABEL, activitySummary, activityTone, type ActivityRecord, type ClientCommand, type Engine, type ModelChoice, type Overview, type OverviewAgent, type OverviewAttention, type OverviewDecision, type OverviewPeriod, type OverviewProject, type ProjectEntry } from "@seework/shared";
 import { useSetting } from "./appSettings";
 import { EngineLogo } from "./engineLogos";
 import { NavIcon } from "./icons";
 import { hashFor, type Route } from "./nav";
 import { agoLabel } from "./projectsModel";
 import {
+  ATTENTION_VIEW,
+  freshModelKeys,
+  trackSeenModels,
   DECISION_KIND,
+  attentionSlice,
+  attentionTarget,
   PERIOD_LABEL,
   addDismissed,
   avatarColor,
@@ -726,6 +731,115 @@ function Tips(props: { tips: TipView[]; onRun: (t: TipView) => void; onDismiss: 
 
 // ───────────────────────────── الصفحة ─────────────────────────────
 
+
+// ───────────────────────────── أقسام مسترجعة من الصفحة السابقة ─────────────────────────────
+
+const PILL_TONE: Record<string, string> = { warning: "w", danger: "r", accent: "a", success: "g" };
+const AGENT_STATUS: Partial<Record<OverviewAgent["status"], { text: string; tone: string }>> = {
+  running: { text: "يعمل", tone: "a" },
+  "awaiting-approval": { text: "ينتظر موافقتك", tone: "w" },
+  "awaiting-answer": { text: "ينتظر جوابك", tone: "w" },
+};
+
+function Attention(props: { o: Overview; projects: ProjectEntry[]; connected: boolean; send: (c: ClientCommand) => void; onOpenSession: (id: string) => void; onNavigate: (r: Route) => void }) {
+  const [all, setAll] = useState(false);
+  const list = props.o.attention ?? [];
+  const { shown, hidden } = attentionSlice(list, all);
+  const run = (a: OverviewAttention) => {
+    const target = attentionTarget(a);
+    if (target.command === "task-retry" && a.taskId) {
+      const dir = props.projects.find((p) => p.key === a.project.key)?.dir;
+      if (dir) return props.send({ type: "task-retry", path: dir, taskId: a.taskId });
+    }
+    if (target.openSession) return props.onOpenSession(target.openSession);
+    if (target.route) props.onNavigate(target.route);
+  };
+  return (
+    <Card id="attention" title="طلبات الموافقة والتنبيهات" badge={list.length > 0 ? <span className="ov-pill w">{list.length}</span> : undefined}>
+      {shown.length === 0 ? (
+        <p className="ov-empty" role="status">ما فيه شي ينتظرك ✓</p>
+      ) : (
+        <ul className="ov-rows">
+          {shown.map((a) => {
+            const v = ATTENTION_VIEW[a.kind];
+            const target = attentionTarget(a);
+            return (
+              <li key={a.id} className="ov-row" data-kind={a.kind}>
+                <span className={`ov-row-ico tone-${v.tone}`} aria-hidden="true"><NavIcon name={v.icon} size={15} /></span>
+                <span className="ov-grow">
+                  <b dir="auto">{a.title}</b>
+                  <small>{v.verb} · {a.project.name} · {agoLabel(a.at, props.o.at)}</small>
+                </span>
+                <button type="button" className={`ov-btn sm${v.action !== "open" ? " pri" : ""}`} disabled={!props.connected && !!target.command} onClick={() => run(a)}>{v.actionLabel}</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(hidden > 0 || (all && list.length > 8)) && (
+        <button type="button" className="ov-more ov-more-btn" onClick={() => setAll(!all)}>{all ? "عرض أقل" : `عرض الكل (${list.length})`}</button>
+      )}
+    </Card>
+  );
+}
+
+function ActiveAgents(props: { agents: OverviewAgent[]; onOpenChat: (id: string) => void }) {
+  return (
+    <Card id="agents" title="الوكلاء النشطون" badge={props.agents.length > 0 ? <span className="ov-pill a">{props.agents.length}</span> : undefined}>
+      {props.agents.length === 0 ? (
+        <p className="ov-empty">ما فيه وكيل شغّال الحين.</p>
+      ) : (
+        <ul className="ov-rows">
+          {props.agents.map((a) => {
+            const st = AGENT_STATUS[a.status];
+            return (
+              <li key={a.sessionId} className="ov-row" data-agent={a.sessionId}>
+                <Eng engine={a.engine} size={15} />
+                <span className="ov-grow">
+                  <b dir="auto">{a.title}</b>
+                  <small className="ov-row-tags">
+                    {st && <span className={`ov-pill ${st.tone}`}>{st.text}</span>}
+                    <span className={`ov-pill${a.mode === "protected" ? " g" : ""}`}>{APPROVAL_MODE_LABEL[a.mode]}</span>
+                    <span>{a.project.name}</span>
+                  </small>
+                  {a.lastLine && <bdi className="ov-lastline" dir="ltr" title={a.lastLine}>{a.lastLine}</bdi>}
+                </span>
+                <button type="button" className="ov-btn sm" onClick={() => props.onOpenChat(a.sessionId)}>المحادثة</button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function Recent(props: { o: Overview }) {
+  const list = props.o.recent ?? [];
+  return (
+    <Card id="recent" title="آخر النشاط" actions={<a className="ov-more" href={link({ page: "activity" })}>عرض السجل</a>}>
+      {list.length === 0 ? (
+        <p className="ov-empty">ما فيه نشاط بعد.</p>
+      ) : (
+        <ul className="ov-rows ov-rows-tight">
+          {list.slice(0, 8).map((r: ActivityRecord, i) => {
+            const proj = typeof r.project === "string" ? props.o.names?.[r.project] : undefined;
+            return (
+              <li key={`${r.at}-${i}`} className="ov-row">
+                <i className={`ov-dot ${PILL_TONE[activityTone(r)] ?? ""}`} aria-hidden="true" />
+                <span className="ov-grow">
+                  <b dir="auto">{activitySummary(r)}</b>
+                  <small>{agoLabel(r.at, props.o.at)}{proj ? ` · ${proj}` : ""}</small>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export function OverviewPage(props: {
   overview: Overview | null;
   connected: boolean;
@@ -800,7 +914,28 @@ export function OverviewPage(props: {
     el.focus({ preventScroll: true });
   };
 
-  const tips = o ? tipsFor(o.tips ?? [], props.models ?? {}, dismissed) : [];
+  // سجل النماذج اللي شفناها (محلي): نصيحة «نموذج جديد» تطلع بس لنموذج ظهر أول مرة خلال أسبوع
+  const fresh = useMemo(() => {
+    const models = props.models ?? {};
+    if (!Object.keys(models).length) return new Set<string>();
+    let seen: Record<string, number> | null = null;
+    try {
+      const raw = localStorage.getItem("seework.models.seen");
+      seen = raw ? (JSON.parse(raw) as Record<string, number>) : null;
+    } catch {
+      seen = null;
+    }
+    const r = trackSeenModels(models, seen, Date.now());
+    if (r.changed) {
+      try {
+        localStorage.setItem("seework.models.seen", JSON.stringify(r.seen));
+      } catch {
+        /* التخزين ممنوع */
+      }
+    }
+    return freshModelKeys(r.seen, Date.now());
+  }, [props.models]);
+  const tips = o ? tipsFor(o.tips ?? [], props.models ?? {}, dismissed, fresh) : [];
   const dismissTip = (t: TipView) => {
     const v = addDismissed(dismissed, t.ids);
     setLocal((l) => ({ ...l, dismissed: v }));
@@ -862,15 +997,16 @@ export function OverviewPage(props: {
               />
             </>
           )}
-          <div className={`ov-grid${isNew ? " solo" : ""}`}>
-            {!isNew && (
-              <div className="ov-col">
-                <Decisions o={o} decisions={decisions} connected={connected} decide={decide} gone={gone} onNavigate={props.onNavigate} onOpenSession={onOpenSession} sectionRef={decisionsRef} />
-                <WeekBars o={o} />
-              </div>
-            )}
+          <div className="ov-grid">
+            <div className="ov-col">
+              {!isNew && <Decisions o={o} decisions={decisions} connected={connected} decide={decide} gone={gone} onNavigate={props.onNavigate} onOpenSession={onOpenSession} sectionRef={decisionsRef} />}
+              <Attention o={o} projects={props.projects} connected={connected} send={demo ? () => demoToast() : realSend} onOpenSession={onOpenSession} onNavigate={props.onNavigate} />
+              <ActiveAgents agents={o.agents} onOpenChat={onOpenChat} />
+              {!isNew && <WeekBars o={o} />}
+            </div>
             <div className="ov-col">
               <Projects o={o} now={now} onNavigate={props.onNavigate} />
+              <Recent o={o} />
               <TeamCard team={props.team} now={now} connected={connected} />
               <Tips tips={tips} onRun={runTip} onDismiss={dismissTip} />
             </div>
