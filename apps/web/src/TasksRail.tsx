@@ -31,7 +31,7 @@ export function TasksRail(props: {
   const [adding, setAdding] = useState(false);
   const isSel = (s: TasksSel) => props.sel.kind === s.kind && props.sel.id === s.id;
   return (
-    <nav className={`tk-rail ${props.open ? "" : "closed"}`} aria-label="قوائم المهام">
+    <nav className={`tk-rail ui-panel ${props.open ? "" : "closed"}`} aria-label="قوائم المهام">
       <div className="tk-rail-head">
         {props.open && (
           <label className="tk-project">

@@ -329,19 +329,30 @@ export function ParallelRoom(props: {
             )
           ) : scopedDir && !filtered ? (
             <div className="pr-none">
-              <p className="muted">
-                ما فيه جلسات في <bdi>{folderName(scopedDir)}</bdi>.
-              </p>
-              <button type="button" className="btn small" onClick={() => (props.onNewIn ?? props.onNew)(scopedDir)}>
-                جلسة جديدة
-              </button>
+              <div className="empty-state" role="status">
+                <span className="empty-state-ico" aria-hidden="true">
+                  <IconFolder size={22} />
+                </span>
+                <p className="empty-state-line">
+                  ما فيه جلسات في <bdi>{folderName(scopedDir)}</bdi>
+                </p>
+                <button type="button" className="ov-btn pri" onClick={() => (props.onNewIn ?? props.onNew)(scopedDir)}>
+                  <IconPlus size={14} />
+                  جلسة جديدة
+                </button>
+              </div>
             </div>
           ) : (
             <div className="pr-none">
-              <p className="muted">ما فيه جلسات تطابق التصفية.</p>
-              <button type="button" className="btn small" onClick={() => props.onQuery({})}>
-                مسح التصفية
-              </button>
+              <div className="empty-state" role="status">
+                <span className="empty-state-ico" aria-hidden="true">
+                  <IconSearch size={22} />
+                </span>
+                <p className="empty-state-line">ما فيه جلسات تطابق التصفية</p>
+                <button type="button" className="ov-btn pri" onClick={() => props.onQuery({})}>
+                  مسح التصفية
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -366,25 +377,30 @@ function EmptyRoom(props: { projects: ProjectEntry[]; tasks: Record<string, Task
     .slice(0, 5);
   return (
     <div className="pr-empty">
-      <div className="empty">
-        <h2>ما فيه جلسات تشتغل</h2>
-        <p>شغّل أكثر من وكيل بالتوازي، كل واحد في نسخة مستقلة من مشروعه. تتابعهم هنا وتوافق على طلباتهم من نفس الشاشة.</p>
-        <button type="button" className="btn primary small" onClick={props.onNew}>
+      <div className="empty-state">
+        <span className="empty-state-ico" aria-hidden="true">
+          <IconPlay size={20} />
+        </span>
+        <h2 className="empty-state-line">ما فيه جلسات تشتغل</h2>
+        <button type="button" className="ov-btn pri" onClick={props.onNew}>
           <IconPlus size={14} />
           جلسة جديدة
         </button>
       </div>
       {fresh.length > 0 && (
-        <section className="pr-empty-tasks" aria-labelledby="pr-empty-tasks-h">
-          <h3 id="pr-empty-tasks-h">مهام جديدة جاهزة للتشغيل</h3>
-          <ul>
+        <section className="pr-empty-tasks ov-card" aria-labelledby="pr-empty-tasks-h">
+          <div className="ov-head">
+            <h2 id="pr-empty-tasks-h">مهام جديدة جاهزة للتشغيل</h2>
+            <span className="ov-pill ov-num">{num(fresh.length)}</span>
+          </div>
+          <ul className="ov-rows ov-rows-tight">
             {fresh.map(({ task, project }) => (
-              <li key={task.id} className="pr-task">
+              <li key={task.id} className="ov-row pr-task">
                 <span className="pr-task-title" dir="auto" title={task.title}>
                   {task.title}
                 </span>
-                <span className="pr-chip">{folderName(project.dir)}</span>
-                <button type="button" className="btn small" disabled={!props.connected} onClick={() => props.send({ type: "task-run", path: project.dir, taskId: task.id })}>
+                <span className="ov-pill">{folderName(project.dir)}</span>
+                <button type="button" className="ov-btn sm" disabled={!props.connected} onClick={() => props.send({ type: "task-run", path: project.dir, taskId: task.id })}>
                   <IconPlay size={13} />
                   تشغيل
                 </button>
@@ -440,11 +456,14 @@ function FocusRail(props: {
     </button>
   );
   return (
-    <nav className={`pr-rail ${props.open ? "" : "closed"}`} aria-label="جلسات Kecode">
+    <nav className={`pr-rail ui-panel ${props.open ? "" : "closed"}`} aria-label="جلسات Kecode">
       <div className="pr-rail-head">
         {props.open && (
           <strong className="pr-rail-title">
             <bdi dir="ltr">Kecode</bdi>
+            <span className="ui-count" title="كل الجلسات">
+              {num(props.all.length)}
+            </span>
           </strong>
         )}
         {props.open && (

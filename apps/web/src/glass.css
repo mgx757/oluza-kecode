@@ -318,7 +318,5 @@
 }
 
 /* ── الجلسات: شريط الجلسات وأدواته ── */
-:root[data-glass="on"] .pr-chip { background: var(--glass-ctl-bg); }
 :root[data-glass="on"] .pr-rail { background: var(--glass-b-bg); border-color: var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight); }
-:root[data-glass="on"] .pr-mini:hover { background: var(--glass-row-hover); }
-:root[data-glass="on"] .pr-task { background: var(--glass-b-bg); border-color: var(--glass-border); }
+:root[data-glass="on"] .pr-mini:hover:not([aria-current="true"]) { background: var(--rail-row-hover); }

@@ -1,5 +1,6 @@
 /* Kecode: رأس الجلسة ولوحة الكود جنب المحادثة (عند نهاية السطر: يسار في RTL) */
-.pr-rail-title { flex: 1; min-width: 0; padding-inline-start: var(--space-2); font-size: var(--fs-14, 14px); font-weight: 650; text-align: start; }
+/* رأس الشريط بنمط .ov-head: العنوان + عدد كحبّة، والأدوات على نهاية السطر */
+.pr-rail-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding-inline-start: 6px; font-size: 15px; font-weight: var(--fw-semibold); text-align: start; }
 
 .pr-focus-main { position: relative; }
 .kc-head { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 44px; padding: var(--space-1) var(--space-2); }
@@ -17,7 +18,7 @@
 .pr-focus.code-on .kc-chat { min-width: 300px; }
 
 .kc-split { inline-size: 5px; background: transparent; border-inline-start: 1px solid var(--border-subtle); }
-.kc-panel { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-1); border-radius: var(--radius-md); }
+.kc-panel { flex: 0 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-1); border-radius: 16px; }
 .kc-panel[hidden], .kc-panel-body[hidden] { display: none; }
 .kc-panel-head { flex: none; display: flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: 0 var(--space-3); border-bottom: 1px solid var(--border-subtle); font-size: var(--fs-12); color: var(--text-2); }
 .kc-panel-head strong { font-size: var(--fs-13); color: var(--text-1); }
@@ -43,7 +44,7 @@
 .kc-openable { cursor: pointer; }
 
 /* «عدّلت … بنفسك» فوق مربع الكتابة */
-.kc-hint { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 6px; margin-inline: auto; width: 100%; padding: 6px 10px; border-radius: 10px; background: var(--warning-bg); color: var(--warning); font-size: var(--fs-13); }
+.kc-hint { display: flex; align-items: center; gap: var(--space-2); margin-bottom: 6px; margin-inline: auto; width: 100%; padding: 6px 10px; border-radius: 12px; background: var(--warning-bg); color: var(--warning); font-size: var(--fs-13); }
 .kc-hint > svg { flex: none; }
 .kc-hint-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kc-hint-tell { flex: none; margin-inline-start: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

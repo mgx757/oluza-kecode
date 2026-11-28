@@ -656,7 +656,7 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
         onDeleteList={removeList}
       />
 
-      <section className="tk-center" aria-label="المهام">
+      <section className="tk-center ui-panel" aria-label="المهام">
         <TasksHeader
           title={sel.kind === "smart" ? SMART_VIEW_LABEL[sel.id] : (curList?.name ?? "كل القوائم")}
           count={shown.length}
@@ -735,7 +735,7 @@ export function TasksPage(props: { initialDir?: string | null; initialStatus?: S
       </section>
 
       {selRow && (
-        <aside className="tk-drawer" aria-label={`تفاصيل ${selRow.task.title}`}>
+        <aside className="tk-drawer ui-panel" aria-label={`تفاصيل ${selRow.task.title}`}>
           <div className="tk-resize" role="separator" aria-orientation="vertical" aria-label="عرض لوحة التفاصيل" aria-valuenow={drawerW} tabIndex={0} onPointerDown={startResize} onKeyDown={resizeByKey} />
           <TaskDrawer
             key={`${selRow.key}:${selRow.task.id}`}

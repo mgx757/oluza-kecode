@@ -75,7 +75,7 @@ export function TasksHeader(props: {
     <header className="tk-head">
       <h2 className="tk-head-title" dir="auto">
         {props.title}
-        <span className="tk-head-count">{num(props.count)}</span>
+        <span className="tk-head-count ui-count">{num(props.count)}</span>
       </h2>
       <div className="tk-head-tools" role="toolbar" aria-label="أدوات المهام">
         {searching ? (
@@ -172,7 +172,7 @@ export function TasksHeader(props: {
         <ToolBtn label={`تشغيل القائمة${props.runCount ? ` (${num(props.runCount)})` : ""}`} title={props.runTitle} disabled={!props.connected || !props.runCount} onClick={props.onRun}>
           <IconPlay size={14} />
         </ToolBtn>
-        <button type="button" className="btn primary small tk-new" disabled={!props.connected || !props.canProject} onClick={props.onNew}>
+        <button type="button" className="ov-btn pri sm tk-new" disabled={!props.connected || !props.canProject} onClick={props.onNew}>
           <IconPlus size={14} />
           مهمة
         </button>
@@ -378,19 +378,22 @@ export function MoveDialog(props: { task: Task; lists: TaskList[]; onMove: (list
 }
 
 
-const SMART_EMPTY: Record<string, { title: string; text: string }> = {
-  mine: { title: "ما فيه شي ينتظرك", text: "المهام اللي بانتظار مراجعتك أو جلستها تنتظر موافقة أو إجابة تظهر هنا من كل المشاريع." },
-  running: { title: "ما فيه مهام شغّالة الحين", text: "شغّل مهمة أو قائمة، وتتابعها هنا من كل المشاريع." },
-  failed: { title: "ما فيه مهام فشلت", text: "المهام الفاشلة من كل المشاريع تظهر هنا مع سبب الفشل وإعادة المحاولة." },
+const SMART_EMPTY: Record<string, { title: string; text: string; icon: React.ReactNode }> = {
+  mine: { title: "ما فيه شي ينتظرك", text: "المهام اللي بانتظار مراجعتك أو جلستها تنتظر موافقة أو إجابة تظهر هنا من كل المشاريع.", icon: <IconCheck size={20} /> },
+  running: { title: "ما فيه مهام شغّالة الحين", text: "شغّل مهمة أو قائمة، وتتابعها هنا من كل المشاريع.", icon: <IconPlay size={18} /> },
+  failed: { title: "ما فيه مهام فشلت", text: "المهام الفاشلة من كل المشاريع تظهر هنا مع سبب الفشل وإعادة المحاولة.", icon: <IconCheck size={20} /> },
 };
 
-/** حالة فاضية لكل عرض ذكي وقائمة، أو «ما فيه تطابق» لما فيه بحث أو تخصيص */
+/** حالة فاضية لكل عرض ذكي وقائمة، أو «ما فيه تطابق» لما فيه بحث أو تخصيص: أيقونة + سطر + زر أساسي واحد */
 export function EmptyView(props: { sel: { kind: "smart" | "list"; id: string }; listName?: string; filtered: boolean; hasAny: boolean; connected: boolean; onClear: () => void; onQuick: () => void; onPlan: () => void }) {
   if (props.filtered && props.hasAny)
     return (
-      <div className="tk-empty" role="status">
-        <strong>ما فيه مهام تطابق البحث أو التخصيص</strong>
-        <button type="button" className="btn small" onClick={props.onClear}>
+      <div className="tk-empty empty-state" role="status">
+        <span className="empty-state-ico" aria-hidden="true">
+          <IconSearch size={20} />
+        </span>
+        <strong className="empty-state-line">ما فيه مهام تطابق البحث أو التخصيص</strong>
+        <button type="button" className="ov-btn pri" onClick={props.onClear}>
           مسح البحث والتخصيص
         </button>
       </div>
@@ -398,28 +401,31 @@ export function EmptyView(props: { sel: { kind: "smart" | "list"; id: string }; 
   if (props.sel.kind === "smart") {
     const e = SMART_EMPTY[props.sel.id];
     return (
-      <div className="tk-empty" role="status">
-        <strong>{e.title}</strong>
-        <p className="muted">{e.text}</p>
+      <div className="tk-empty empty-state" role="status">
+        <span className="empty-state-ico" aria-hidden="true">
+          {e.icon}
+        </span>
+        <strong className="empty-state-line" title={e.text}>
+          {e.title}
+        </strong>
+        <span className="sr-only">{e.text}</span>
       </div>
     );
   }
   return (
-    <div className="tk-empty" role="status">
-      <strong>{props.listName ? `«${props.listName}» فاضية` : "ما فيه مهام بعد"}</strong>
-      <p className="muted">
-        اكتب عنوان مهمة في السطر فوق (أو اضغط <kbd>N</kbd>)، أو خلّ المخطّط يقترح خطة من المشروع.
-      </p>
-      <div className="tk-empty-actions">
-        <button type="button" className="btn small" disabled={!props.connected} onClick={props.onQuick}>
-          <IconPlus size={13} />
-          أضف مهمة
-        </button>
-        <button type="button" className="btn small" disabled={!props.connected} onClick={props.onPlan}>
-          <IconSparkle size={13} />
-          إنشاء خطة
-        </button>
-      </div>
+    <div className="tk-empty empty-state" role="status">
+      <span className="empty-state-ico" aria-hidden="true">
+        <IconPlus size={20} />
+      </span>
+      <strong className="empty-state-line">{props.listName ? `«${props.listName}» فاضية` : "ما فيه مهام بعد"}</strong>
+      <button type="button" className="ov-btn pri" disabled={!props.connected} onClick={props.onQuick} aria-keyshortcuts="N" title="أو اضغط N">
+        <IconPlus size={14} />
+        أضف مهمة
+      </button>
+      <button type="button" className="empty-state-alt" disabled={!props.connected} onClick={props.onPlan}>
+        <IconSparkle size={13} />
+        أو خلّ المخطّط يقترح خطة
+      </button>
     </div>
   );
 }
