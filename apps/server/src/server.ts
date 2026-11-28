@@ -36,6 +36,8 @@ import { Scheduler, readSchedule, saveSchedule, scheduleView } from "./schedule.
 import { TaskError, TaskRunner, approvePlan, deleteList, deleteTask, readBoard, readConcurrency, resetTask, saveList, saveTask, taskPrompt, writeConcurrency } from "./tasks.js";
 import { TerminalManager, defaultShell, type SpawnPty } from "./terminal.js";
 import { aggregateTurns, engineUsage } from "./usage.js";
+import { PlanUsageCache } from "./planUsage.js";
+import type { EngineHost } from "./engines/types.js";
 import { WorkspaceError, createWorktree, inspectFolder } from "./workspace.js";
 import { appendActivity, onActivity } from "./activity.js";
 import { archiveFile, countActivity, exportActivity, isArchiveMonth, listArchives, readActivityPage, readKeepDays, rotateActivity, writeKeepDays } from "./activity-log.js";
@@ -163,6 +165,38 @@ export async function startServer({
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
   const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
+  /**
+   * حدود خطة الاشتراك بدون جلسة: عملية Claude قصيرة (مثل CodexAdapter.probeModels) تسأل SDK وتنقفل.
+   * مفتاح API ما له خطة، فيرجع null بدون أي عملية
+   */
+  const planUsage = new PlanUsageCache({
+    apiKey: () => auth.launch().mode === "apiKey",
+    log,
+    probe: async (signal) => {
+      const adapter = createAdapter("claude-code");
+      if (!adapter.planUsage) return null;
+      const host: EngineHost = {
+        onText: () => {},
+        onToolUse: () => {},
+        requestApproval: async () => ({ approved: false, reason: "فحص حدود الخطة ما يشغّل أدوات." }),
+        onToolDone: () => {},
+        onTurnDone: () => {},
+        onError: (m) => log.warn("خطأ من عملية فحص حدود الخطة", { data: { message: clip(m, 200) } }),
+        onEnded: () => {},
+        onEngineSessionId: () => {},
+        onResumeFailed: () => {},
+      };
+      adapter.start({ cwd: os.homedir(), uploadsDir: path.join(userDataDir(), "plan-probe"), log: scope(engineSource("claude-code"), { engine: "claude-code" }) }, host);
+      const stop = () => void adapter.close();
+      signal.addEventListener("abort", stop, { once: true });
+      try {
+        return await adapter.planUsage();
+      } finally {
+        signal.removeEventListener("abort", stop);
+        await adapter.close();
+      }
+    },
+  });
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
@@ -410,6 +444,7 @@ export async function startServer({
       .finally(() => (inflight = null)));
   /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
   const refreshClaudeStatus = () => {
+    planUsage.invalidate();
     broadcast({ type: "claude-auth", info: auth.info() });
     if (!enginesEvent) return;
     enginesEvent = { ...enginesEvent, statuses: applyClaudeAuth(rawStatuses, auth) };
@@ -619,6 +654,10 @@ export async function startServer({
         }
         return;
       }
+      if (cmd.type === "plan-usage-get") {
+        void planUsage.get().then((r) => reply({ type: "plan-usage", ...r }));
+        return;
+      }
       if (cmd.type === "engine-usage-get") {
         const days = cmd.days === 30 ? 30 : 7;
         reply({ type: "engine-usage", days, engines: engineUsage([...sessions.values()].map((x) => ({ info: x.info(), turns: x.turnLog() })), days) });
@@ -671,7 +710,7 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "plan-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -828,7 +867,7 @@ export async function startServer({
 
   let nativePickBusy = false;
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "overview-get" | "engine-usage-get" | "plan-usage-get" | "skills-get" | "skill-get" | "skill-open-folder" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand | FsCommand | TeamCommand | OnboardingCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -1378,7 +1417,7 @@ export async function startServer({
    * «إنشاء خطة»: المخطّط قراءة فقط (planner.ts) والرد للطالب فقط. المسودة تعيش في الواجهة؛
    * الخادم يحفظ المهام فقط عند plan-approve. السجل: plan-created وplan-approved وplan-discarded.
    */
-  async function handlePlan(cmd: Extract<ClientCommand, { type: `plan-${string}` }>, reply: (e: ServerEvent) => void) {
+  async function handlePlan(cmd: Exclude<Extract<ClientCommand, { type: `plan-${string}` }>, { type: "plan-usage-get" }>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "plan-cancel") {
       plans.get(String(cmd.planId))?.run?.cancel();
       return;

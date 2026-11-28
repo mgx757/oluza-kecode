@@ -148,6 +148,14 @@ export function App() {
     .filter((s) => !deleting[s.id])
     .sort((a, b) => b.lastActivity - a.lastActivity);
   const total = Object.keys(sessions).length;
+  // خط استهلاك الاشتراك في الشريط العلوي: نسأل الخادم عن حدود الخطة (بدون جلسة) عند الاتصال وكل 5 دقائق
+  useEffect(() => {
+    if (!connected) return;
+    send({ type: "plan-usage-get" });
+    const t = setInterval(() => send({ type: "plan-usage-get" }), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [connected, send]);
+  const planUsage = server.planUsage?.plan ?? null;
   // الجلسة المفتوحة انحذفت: شاشة الترحيب
   const active = activeId ? list.find((s) => s.id === activeId) : undefined;
   useAlerts({
@@ -707,6 +715,7 @@ export function App() {
         theme={theme}
         onTheme={setTheme}
         claudeAuth={server.claudeAuth}
+        planUsage={planUsage}
         send={send}
         commandBar={{ results: server.commandBar, model: server.commandBarModel, fetchBrain: server.fetchBrain }}
         route={route}

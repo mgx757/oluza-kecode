@@ -777,6 +777,8 @@ export type ServerEvent =
   | { type: "command-bar-settings"; model: string }
   /** رد engine-usage-get: لكل محرّك أيامه (الأقدم أولاً، واليوم آخر عنصر) ومجاميعه وأعلى المشاريع */
   | { type: "engine-usage"; days: number; engines: Partial<Record<Engine, EngineUsage>> }
+  /** رد plan-usage-get: حدود خطة اشتراك Claude بدون جلسة. plan = null لما ما تنطبق (مفتاح API) أو تعذّرت (error) */
+  | { type: "plan-usage"; plan: { subscription: string | null; limits: PlanLimit[] } | null; error?: string; at: number }
   /** نظرة عامة (رد overview-get ثم بث حي للمشتركين) */
   | { type: "overview"; overview: Overview }
   /** المهارات المكتشفة (رد skills-get) */
@@ -1053,6 +1055,8 @@ export type ClientCommand =
   | { type: "overview-get" }
   /** استخدام كل محرّك لآخر days يوم (صفحة الوكلاء)؛ الرد engine-usage */
   | { type: "engine-usage-get"; days: 7 | 30 }
+  /** حدود خطة اشتراك Claude بدون جلسة (كاش 60 ثانية في الخادم)؛ الرد plan-usage */
+  | { type: "plan-usage-get" }
   /** المهارات (قراءة فقط): refresh = إعادة الفحص بدل الكاش؛ الرد skills */
   | { type: "skills-get"; refresh?: boolean }
   /** تفاصيل مهارة بمعرّفها؛ الرد skill-detail */

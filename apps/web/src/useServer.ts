@@ -264,6 +264,7 @@ export function reducer(state: State, action: Action): State {
     case "command-bar-settings":
     case "overview":
     case "engine-usage":
+    case "plan-usage":
     case "settings":
     case "diagnostics":
     case "skills":
@@ -355,6 +356,7 @@ export function useServer() {
   /** النظرة العامة: آخر تجميع من الخادم (يتجدّد حياً بعد اشتراك الصفحة) */
   const [overview, setOverview] = useState<Overview | null>(null);
   const [engineUsage, setEngineUsage] = useState<EngineUsageState | null>(null);
+  const [planUsage, setPlanUsage] = useState<PlanUsageState | null>(null);
   const [settings, setSettings] = useState<SettingsState | null>(null);
   const [diagnostics, setDiagnostics] = useState<{ content: string; at: number } | null>(null);
   /** المهارات (قراءة فقط): القائمة، والتفاصيل المطلوبة، ونتيجة آخر «فتح المجلد» */
@@ -478,6 +480,7 @@ export function useServer() {
         if (event.type === "settings") return setSettings((prev) => ({ values: event.values, shells: event.shells, dataDir: event.dataDir, logsDir: event.logsDir, ...(event.fresh ? { fresh: true } : {}), ...(event.error ? { error: event.error, key: event.key } : {}), at: Date.now(), savedKeys: prev ? changedKeys(prev.values, event.values) : [] }));
         if (event.type === "diagnostics") return setDiagnostics({ content: event.content, at: Date.now() });
         if (event.type === "engine-usage") return setEngineUsage({ days: event.days, engines: event.engines, at: Date.now() });
+        if (event.type === "plan-usage") return setPlanUsage({ plan: event.plan, ...(event.error ? { error: event.error } : {}), at: event.at });
         if (event.type === "skills") return setSkills({ skills: event.skills, roots: event.roots, at: event.at });
         if (event.type === "skill-detail") {
           const d = event.detail ?? { id: event.id, body: "", frontmatter: [], files: [], path: "", file: "", error: event.error ?? "تعذّر قراءة المهارة." };
@@ -676,6 +679,7 @@ export function useServer() {
     chatsDir,
     modelsByEngine,
     engineUsage,
+    planUsage,
     settings,
     diagnostics,
     clearUndoConfirm: () => setUndoConfirm(null),
@@ -714,6 +718,9 @@ export interface SettingsState {
   savedKeys: string[];
 }
 const changedKeys = (a: Record<string, SettingValue>, b: Record<string, SettingValue>) => Object.keys(b).filter((k) => a[k] !== b[k]);
+
+/** آخر رد plan-usage (خط استهلاك الاشتراك في الشريط العلوي)؛ plan = null لما ما تنطبق أو تعذّرت */
+export type PlanUsageState = Omit<Extract<ServerEvent, { type: "plan-usage" }>, "type">;
 
 /** آخر رد engine-usage (صفحة الوكلاء) */
 export interface EngineUsageState {
