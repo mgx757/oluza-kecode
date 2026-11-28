@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { Overview, OverviewAttention, ProjectEntry } from "@seework/shared";
 import { hashFor, parseHash } from "../src/nav";
-import { Onboarding, OverviewPage } from "../src/Overview";
-import { ATTENTION_VIEW, attentionSlice, attentionTarget, greeting, kpiTiles, money, onboardingSteps, showOnboarding, sparkline } from "../src/overviewModel";
+import { OverviewPage } from "../src/Overview";
+import { ATTENTION_VIEW, addDismissed, attentionSlice, attentionTarget, bulkSafe, elapsed, greeting, kpiTiles, money, nowHeadline, onboardingSteps, parseDismissed, showOnboarding, sparkline, statDelta, statValue, tipsFor } from "../src/overviewModel";
 import { EMPTY_FILTER, filterTasks } from "../src/tasksModel";
 
 const NOW = 1_800_000_000_000;
@@ -24,6 +24,11 @@ const empty = (): Overview => ({
   names: {},
   totalTasks: 0,
   onboarding: { project: false, brain: false, task: false, reviewed: false },
+  steps: [],
+  decisions: [],
+  summary: { day: [], week: [], month: [] },
+  week: Array.from({ length: 7 }, (_, i) => ({ at: NOW - (6 - i) * 86_400_000, claude: 0, codex: 0 })),
+  tips: [],
 });
 const att = (i: number, over: Partial<OverviewAttention> = {}): OverviewAttention => ({ id: `a${i}`, kind: "review", title: `مهمة ${i}`, project: { key: "k1", name: "alpha" }, at: NOW - i * 1000, taskId: `t${i}`, sessionId: `s${i}`, ...over });
 const proj: ProjectEntry = { key: "k1", dir: "/w/alpha", name: "alpha", addedAt: 1, source: "local", git: null, openTasks: 0, exists: true };
@@ -37,8 +42,23 @@ const filled = (): Overview => ({
   review: 2,
   cost: { claudeDays: [0, 1, 0, 0, 2, 0, 1.5], claudeWeek: 4.5, codex: true },
   attention: [att(1), att(2, { kind: "failed" })],
-  agents: [{ sessionId: "s1", engine: "claude-code", title: "إصلاح الدخول", project: { key: "k1", name: "alpha" }, status: "running", mode: "protected", lastLine: "editing src/app.ts", isTask: true }],
-  projects: [{ key: "k1", name: "alpha", source: "github", branch: "main", changed: 3, openTasks: 4, pending: 2, lastAt: NOW }],
+  agents: [{ sessionId: "s1", engine: "claude-code", title: "إصلاح الدخول", project: { key: "k1", name: "alpha" }, status: "running", mode: "protected", lastLine: "editing src/app.ts", isTask: true, since: NOW - 125_000, step: "يعدّل src/app.ts" }],
+  projects: [{ key: "k1", name: "alpha", source: "github", branch: "main", changed: 3, openTasks: 4, pending: 2, lastAt: NOW, activity: [0, 1, 2, 0, 1, 3, 2], engines: ["claude-code"], live: true }],
+  steps: [{ at: NOW - 3000, sessionId: "s1", engine: "claude-code", text: "يعدّل src/app.ts" }],
+  decisions: [
+    { id: "d1", sessionId: "s1", engine: "claude-code", target: "تعديل src/app.ts", title: "إصلاح الدخول", project: { key: "k1", name: "alpha" }, kind: "edit", add: 3, del: 1, preview: [{ k: "+", t: "ok()" }], at: NOW - 60_000 },
+    { id: "d2", sessionId: "s1", engine: "claude-code", target: "تشغيل rm -rf dist", title: "إصلاح الدخول", project: { key: "k1", name: "alpha" }, kind: "danger", preview: [{ k: "$", t: "rm -rf dist" }], at: NOW - 30_000 },
+  ],
+  summary: {
+    day: [{ id: "sessions", value: 2, prev: 1, series: [0, 0, 1, 1, 0, 0, 0, 0] }],
+    week: [
+      { id: "sessions", value: 10, prev: 8, series: [1, 2, 1, 2, 1, 2, 1] },
+      { id: "cost", value: 4.5, prev: 5, series: [0, 1, 0, 0, 2, 0, 1.5] },
+    ],
+    month: [],
+  },
+  week: Array.from({ length: 7 }, (_, i) => ({ at: NOW - (6 - i) * 86_400_000, claude: i, codex: 1 })),
+  tips: [{ id: "brain:k1", kind: "brain", project: { key: "k1", name: "alpha" } }],
   recent: [{ at: NOW - 5000, type: "task-status", project: "k1", taskId: "t1", title: "إصلاح الدخول", from: "running", to: "review" }],
   names: { k1: "alpha" },
   onboarding: { project: true, brain: true, task: true, reviewed: true },
@@ -110,84 +130,68 @@ describe("الروابط تحمل المرشّحات", () => {
     expect(filterTasks(tasks, { ...EMPTY_FILTER, status: "open" }).map((t: { id: string }) => t.id)).toEqual(["new", "queued", "blocked", "running", "review"]);
   });
 
-  it("بلاطات القياس روابط لصفحاتها المرشّحة", () => {
-    const html = render(filled());
-    const href = (id: string) => new RegExp(`data-kpi="${id}" href="([^"]+)"`).exec(html)?.[1];
-    expect(href("waiting")).toBe("#/workspace/sessions");
-    expect(href("agents")).toBe("#/workspace/sessions");
-    expect(href("open")).toBe("#/tasks?status=open");
-    expect(href("review")).toBe("#/tasks?status=review");
-    expect(href("cost")).toBe("#/settings");
+});
+
+describe("نموذج v4", () => {
+  it("عنوان «الحين» من البيانات، ونسخة هادئة بدون انتظار", () => {
+    expect(nowHeadline(0, 0)).toMatchObject({ calm: true, parts: ["كل شي هادي الحين"] });
+    expect(nowHeadline(3, 0).calm).toBe(true);
+    expect(nowHeadline(3, 4).parts).toEqual([{ n: 3 }, " وكلاء يشتغلون", "، و", { n: 4 }, " قرارات تنتظرك"]);
   });
 
-  it("روابط اللوحات: المشروع، المشاريع، سجل النشاط، مهمة جديدة", () => {
-    const html = render(filled());
-    expect(html).toContain('href="#/tasks?project=k1"');
-    expect(html).toContain('href="#/projects"');
-    expect(html).toContain('href="#/activity"');
-    expect(html).toContain('href="#/tasks?new=1"');
+  it("الفرق والقيم والوقت المنقضي", () => {
+    expect(statDelta(12, 10)).toEqual({ text: "+20%", dir: "up" });
+    expect(statDelta(5, 10)).toEqual({ text: "−50%", dir: "dn" });
+    expect(statDelta(3, 0)).toEqual({ text: "جديد", dir: "up" });
+    expect(statValue("time", 5_400_000)).toBe("1.5 س");
+    expect(statValue("cost", 6.4)).toBe("$6.40");
+    expect(elapsed(45_000)).toBe("45 ث");
+    expect(elapsed(125 * 60_000)).toBe("2 س 5 د");
+  });
+
+  it("«موافقة على غير الخطرة» ما تشمل الخطر أبداً", () => {
+    expect(bulkSafe(filled().decisions).map((d) => d.id)).toEqual(["d1"]);
+  });
+
+  it("النصائح: المخفية ما ترجع، والنماذج الجديدة فقط", () => {
+    expect(tipsFor(filled().tips, {}, [])).toHaveLength(1);
+    expect(tipsFor(filled().tips, {}, ["brain:k1"])).toHaveLength(0);
+    const tips = tipsFor([], { codex: [{ value: "brand-new-model", label: "Brand New" }] }, []);
+    expect(tips[0]).toMatchObject({ id: "model:codex", ids: ["model:codex:brand-new-model"] });
+    expect(parseDismissed(addDismissed(["a"], ["b", "a"]))).toEqual(["b", "a"]);
   });
 });
 
 describe("صفحة النظرة العامة", () => {
-  it("لوحات كاملة: انتباه ووكلاء ومشاريع ونشاط وجدولة، مع آخر سطر LTR", () => {
+  it("الأقسام بالترتيب: الحين، الملخص، القرارات، النشاط، المشاريع، الفريق، النصائح", () => {
     const html = render(filled());
-    for (const p of ["attention", "agents", "projects", "recent", "schedules"]) expect(html).toContain(`data-panel="${p}"`);
-    expect(html).toContain('data-kind="failed"');
-    expect(html).toContain("إعادة المحاولة");
-    expect(html).toContain("المحادثة");
-    expect(html).toMatch(/<bdi[^>]*dir="ltr"[^>]*>editing src\/app\.ts/);
-    expect(html).toContain("محمي");
-    expect(html).toContain("GitHub");
-    expect(html).toContain("3 ملف متغيّر");
+    const order = ["now", "summary", "decisions", "week", "projects", "team", "tips"].map((p) => html.indexOf(`data-panel="${p}"`));
+    expect(order.every((x) => x >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(html).toContain("يعدّل src/app.ts");
+    expect(html).toContain("فتح في Kecode");
+    expect(html).toContain("موافقة على غير الخطرة");
+    expect(html).toContain("موافقة رغم الخطر");
   });
 
   it("لا شي ينتظرك: رسالة الفراغ", () => {
-    expect(render({ ...filled(), attention: [] })).toContain("ما فيه شي ينتظرك ✓");
+    expect(render({ ...filled(), decisions: [], attention: [] })).toContain("ما فيه شي ينتظرك");
   });
 
-  it("أكثر من 8: يعرض 8 وزر «عرض الكل»", () => {
-    const html = render({ ...filled(), attention: Array.from({ length: 10 }, (_, i) => att(i)) });
-    expect(html.match(/data-kind="review"/g)).toHaveLength(8);
-    expect(html).toContain("عرض الكل (10)");
+  it("مستخدم جديد: الجولة بدل «الحين» والأرقام والقرارات", () => {
+    const html = render(empty());
+    expect(showOnboarding(empty())).toBe(true);
+    expect(html).toContain('data-panel="tour"');
+    expect(html).toContain("تخطّي الجولة");
+    expect(html).toContain('aria-valuenow="0"');
+    for (const p of ["now", "summary", "decisions", "week"]) expect(html).not.toContain(`data-panel="${p}"`);
+    expect(onboardingSteps(empty()).map((s) => s.label)).toEqual(["إضافة مشروع", "كتابة قواعد في عقل المشروع", "إنشاء أول مهمة", "تشغيلها ومراجعتها"]);
+    expect(onboardingSteps(empty()).map((s) => hashFor(s.to))).toEqual(["#/projects", "#/brain", "#/tasks?new=1", "#/tasks"]);
   });
 
   it("التحميل والانقطاع", () => {
     expect(render(null)).toContain("جارٍ تحميل");
     expect(render(null, false)).toContain("بانتظار الاتصال");
     expect(render(filled(), false)).toContain("الخادم غير متصل");
-  });
-});
-
-describe("الحالة الفاضية والتهيئة", () => {
-  it("بدون مشاريع: قائمة الخطوات الأربع بدون قياسات، والتقدّم 0 من 4", () => {
-    const html = render(empty());
-    expect(showOnboarding(empty())).toBe(true);
-    expect(html).toContain('data-panel="onboarding"');
-    expect(html).toContain("0 من 4");
-    expect(html).not.toContain("data-kpi=");
-    expect(onboardingSteps(empty()).map((s) => s.label)).toEqual(["إضافة مشروع", "كتابة قواعد في عقل المشروع", "إنشاء أول مهمة", "تشغيلها ومراجعتها"]);
-  });
-
-  it("كل خطوة تفتح صفحتها", () => {
-    const hrefs = onboardingSteps(empty()).map((s) => hashFor(s.to));
-    expect(hrefs).toEqual(["#/projects", "#/brain", "#/tasks?new=1", "#/tasks"]);
-  });
-
-  it("تتعلّم الخطوات تلقائياً من بيانات الخادم، والتالية فقط عليها زر «ابدأ»", () => {
-    const o = { ...empty(), projectCount: 1, onboarding: { project: true, brain: false, task: false, reviewed: false } };
-    const html = renderToStaticMarkup(createElement(Onboarding, { o }));
-    expect(html).toContain("1 من 4");
-    expect(html.match(/data-done="true"/g)).toHaveLength(1);
-    expect(html.match(/>ابدأ</g)).toHaveLength(1);
-    expect(html).toContain('aria-valuenow="1"');
-  });
-
-  it("مشروع بدون مهام: التهيئة تظهر مع القياسات؛ بعد أول مهمة تختفي", () => {
-    const o = { ...empty(), projectCount: 1, projects: filled().projects, onboarding: { project: true, brain: false, task: false, reviewed: false } };
-    const html = render(o);
-    expect(html).toContain('data-panel="onboarding"');
-    expect(html).toContain("data-kpi=");
-    expect(showOnboarding({ ...o, totalTasks: 1 })).toBe(false);
   });
 });

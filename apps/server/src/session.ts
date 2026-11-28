@@ -17,6 +17,7 @@ import {
   protectedVerdict,
   type ApprovalMode,
   type EditFile,
+  type PendingEdit,
   type ProtectedVerdict,
   type AskQuestion,
   type Attachment,
@@ -63,6 +64,12 @@ interface Waiter {
   questions?: AskQuestion[];
   /** حكم فلتر «محمي» على الطلب (بعد ما تنعرض بطاقته)؛ بدونه = ينتظر المستخدم دائماً */
   verdict?: () => ProtectedVerdict;
+  /** ms: وقت الطلب (للنظرة العامة) */
+  at?: number;
+  /** التعديل كما انعرض في البطاقة (للنظرة العامة) */
+  edit?: PendingEdit;
+  /** البطاقة انعرضت في الواجهة */
+  shown?: boolean;
 }
 
 /** نهاية تشغيل الجلسة (للمهام): ok = انتهى الدور بنجاح، failed = خطأ، stopped = أوقفها المستخدم */
@@ -378,6 +385,19 @@ export class Session {
   /** آخر سطر من ناتج المحرّك في هذي العملية (بدون تخزين؛ للنظرة العامة فقط) */
   lastLine = "";
 
+  /** آخر خطوات الوكيل (أدوات) في هذي العملية، الأحدث أولاً (بدون تخزين؛ للنظرة العامة فقط) */
+  recentSteps: { at: number; tool: string; summary: string }[] = [];
+
+  /** ms: بداية الدور الشغّال الحالي */
+  busySince = 0;
+
+  /** طلبات الموافقة المعلّقة المعروضة (بدون الأسئلة) للنظرة العامة */
+  pendingDecisions(): { id: string; at: number; tool: string; input: Record<string, unknown>; edit?: PendingEdit }[] {
+    const out: { id: string; at: number; tool: string; input: Record<string, unknown>; edit?: PendingEdit }[] = [];
+    for (const [id, w] of this.waiters) if (w.shown && !w.questions) out.push({ id, at: w.at ?? this.lastActivity, tool: w.tool, input: w.input, ...(w.edit ? { edit: w.edit } : {}) });
+    return out;
+  }
+
   /** الحالة وقت الدور الشغّال حسب المعلّق: سؤال يتقدّم على الموافقة لأنه يحتاج كتابة من المستخدم */
   private waitingStatus(): SessionStatus {
     const all = [...this.waiters.values()];
@@ -449,7 +469,9 @@ export class Session {
 
   private setStatus(status: SessionStatus) {
     if (status !== this.status) {
+      const wasBusy = this.busy;
       this.log.info("تغيّرت حالة الجلسة", { data: { from: this.status, to: status } });
+      if (!wasBusy && (status === "running" || status === "awaiting-approval" || status === "awaiting-answer")) this.busySince = Date.now();
       this.status = status;
       this.saveMeta();
     }
@@ -1057,6 +1079,8 @@ export class Session {
     // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
     onToolUse: (tool, summary) => {
       this.log.debug("استخدام أداة", { data: { tool } });
+      this.recentSteps.unshift({ at: Date.now(), tool, summary });
+      this.recentSteps.length = Math.min(this.recentSteps.length, 6);
       this.publish({ type: "tool-use", sessionId: this.id, tool, summary });
     },
 
@@ -1078,7 +1102,7 @@ export class Session {
       let verdictFiles: EditFile[] | undefined;
       const verdict = () => (verdictFiles ? protectedVerdict({ kind: "edit", files: verdictFiles }, this.cwd) : req.kind === "tool" ? protectedVerdict({ kind: "tool", tool, input }, this.cwd) : ({ auto: false, hold: "unknown" } as const));
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId, questions, verdict });
+        this.waiters.set(id, { resolve, input, tool, file, callId, questions, verdict, at: Date.now() });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -1102,6 +1126,9 @@ export class Session {
           if (!this.waiters.has(id)) return decision;
           announced = true;
           verdictFiles = [edit, ...(edit.more ?? [])];
+          const w = this.waiters.get(id)!;
+          w.edit = edit;
+          w.shown = true;
           this.publish({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
           this.waiters.delete(id);
@@ -1113,6 +1140,7 @@ export class Session {
         this.publish({ type: "question-request", sessionId: this.id, id, questions });
       } else if (req.kind === "tool") {
         announced = true;
+        this.waiters.get(id)!.shown = true;
         this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
       }
       this.setStatus(this.waitingStatus());

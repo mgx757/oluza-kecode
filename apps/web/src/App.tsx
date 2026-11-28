@@ -672,6 +672,8 @@ export function App() {
             onOpenSession={openSession}
             onOpenChat={(id) => openSession(id)}
             onNavigate={navigate}
+            team={server.team}
+            models={server.modelsByEngine}
           />
         );
     }

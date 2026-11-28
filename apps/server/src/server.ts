@@ -196,7 +196,7 @@ export async function startServer({
   };
   const team = new TeamService(teamBackend, broadcast);
   /** النظرة العامة: المشتركون يستلمون نسخة جديدة بعد أي تغيّر، مؤجّلة 300ms لتجميع الأحداث المتتالية */
-  const OVERVIEW_TRIGGERS = new Set<string>(["session", "session-deleted", "tasks", "projects", "schedule", "activity-event", "tool-request", "edit-request", "question-request", "approval-resolved", "turn-done"]);
+  const OVERVIEW_TRIGGERS = new Set<string>(["session", "session-deleted", "tasks", "projects", "schedule", "activity-event", "tool-request", "edit-request", "question-request", "approval-resolved", "turn-done", "tool-use"]);
   const overviewSubs = new Set<WebSocket>();
   /** المهارات: اكتشاف قراءة فقط مع كاش (المشاريع المسجّلة + مجلدات المستخدم) */
   const skills = new SkillsService({ projects: () => projectsSvc.entries().filter((p) => p.exists).map((p) => ({ key: p.key, name: p.name, dir: p.dir })) });
@@ -212,7 +212,7 @@ export async function startServer({
     overviewTimer.unref?.();
   };
   /** أدوار الجلسة المحسوبة (تتجدّد لما يتغيّر آخر نشاط): قراءة سجل القرص مرة لكل تغيّر لا لكل تحديث */
-  const turnCache = new Map<string, { at: number; turns: { ts: number; costUsd?: number }[] }>();
+  const turnCache = new Map<string, { at: number; turns: { ts: number; startTs?: number; costUsd?: number }[] }>();
   // DEMO: remove before release
   // الوضع التجريبي: تُحمَّل الوحدة فقط لما SEEWORK_DEMO=1 (وليس production)، فلا تُستورد في التشغيل العادي
   const demoOverview = process.env.SEEWORK_DEMO === "1" && process.env.NODE_ENV !== "production" ? (await import("./demo/overviewFixture.js")).buildDemoOverview : null;
@@ -228,10 +228,10 @@ export async function startServer({
           const info = x.info();
           let c = turnCache.get(info.id);
           if (!c || c.at !== info.lastActivity) {
-            c = { at: info.lastActivity, turns: x.turnLog().map((t) => ({ ts: t.ts, ...(t.costUsd !== undefined ? { costUsd: t.costUsd } : {}) })) };
+            c = { at: info.lastActivity, turns: x.turnLog().map((t) => ({ ts: t.ts, ...(t.startTs !== undefined ? { startTs: t.startTs } : {}), ...(t.costUsd !== undefined ? { costUsd: t.costUsd } : {}) })) };
             turnCache.set(info.id, c);
           }
-          return { info, pending: x.pendingCounts(), lastLine: x.lastLine, turns: c.turns };
+          return { info, pending: x.pendingCounts(), lastLine: x.lastLine, turns: c.turns, steps: x.recentSteps, since: x.busySince, decisions: x.pendingDecisions() };
         }),
       schedule: (dir) => scheduleView(readSchedule(dir), scheduleClock()),
       recent: (limit) => readActivityPage({ limit }).events.map((r) => r.rec),

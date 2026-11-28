@@ -14,6 +14,10 @@ export const OVERVIEW_PROJECTS = 5;
 export const OVERVIEW_SCHEDULES = 5;
 /** أقصى طول لآخر سطر ناتج */
 export const OVERVIEW_LINE_MAX = 200;
+/** سجل «الحين»: آخر خطوات الوكلاء */
+export const OVERVIEW_STEPS = 6;
+/** أقصى أسطر معاينة القرار */
+export const OVERVIEW_PREVIEW_LINES = 8;
 
 export type OverviewAttentionKind = "approval" | "question" | "review" | "failed" | "stopped" | "blocked" | "missed";
 
@@ -45,6 +49,79 @@ export interface OverviewAgent {
   /** آخر سطر من ناتج المحرّك */
   lastLine?: string;
   isTask: boolean;
+  /** الخطوة الحالية من آخر أداة استخدمها (مثل «يعدّل src/x.ts») */
+  step?: string;
+  /** ms: بداية الدور الشغّال (للوقت المنقضي) */
+  since: number;
+}
+
+/** سطر في سجل «الحين» الحي: آخر خطوات الوكلاء */
+export interface OverviewStep {
+  at: number;
+  sessionId: string;
+  engine: Engine;
+  text: string;
+}
+
+export type OverviewDecisionKind = "edit" | "outside" | "danger" | "tool";
+
+/** سطر معاينة: + مضاف، - محذوف، $ أمر، " " سياق */
+export interface OverviewPreviewLine {
+  k: "+" | "-" | "$" | " ";
+  t: string;
+}
+
+/** طلب موافقة معلّق (تعديل أو أداة) يقدر المستخدم يقرّره من النظرة العامة */
+export interface OverviewDecision {
+  /** معرّف الطلب (يرجع في approve/reject) */
+  id: string;
+  sessionId: string;
+  engine: Engine;
+  /** الهدف: «تعديل src/x.ts» أو «تشغيل pnpm build» */
+  target: string;
+  /** عنوان الجلسة */
+  title: string;
+  project: OverviewProjectRef;
+  kind: OverviewDecisionKind;
+  add?: number;
+  del?: number;
+  preview: OverviewPreviewLine[];
+  at: number;
+}
+
+export type OverviewPeriod = "day" | "week" | "month";
+export const OVERVIEW_PERIODS: readonly OverviewPeriod[] = ["day", "week", "month"];
+
+export type OverviewStatId = "sessions" | "time" | "cost" | "tasks";
+
+/** رقم في «الملخص»: القيمة للفترة الحالية والسابقة ومنحنى داخل الفترة */
+export interface OverviewStat {
+  id: OverviewStatId;
+  value: number;
+  prev: number;
+  series: number[];
+}
+
+/** يوم في «نشاط الأسبوع»: عدد الجلسات النشطة لكل محرّك */
+export interface OverviewDay {
+  /** ms: بداية اليوم المحلي */
+  at: number;
+  claude: number;
+  codex: number;
+}
+
+export type OverviewTipKind = "unreviewed" | "brain";
+
+/** نصيحة مبنية على الحالة؛ id يتغيّر لما يتغيّر سببها (الإخفاء يبقى لنفس السبب فقط) */
+export interface OverviewTip {
+  id: string;
+  kind: OverviewTipKind;
+  /** unreviewed: عدد الجلسات وعناوينها؛ brain: المشروع */
+  count?: number;
+  titles?: string[];
+  project?: OverviewProjectRef;
+  /** unreviewed: أول جلسة (للفتح) */
+  sessionId?: string;
 }
 
 export interface OverviewProject {
@@ -59,6 +136,12 @@ export interface OverviewProject {
   pending: number;
   /** آخر نشاط (ms) للترتيب */
   lastAt: number;
+  /** نشاط آخر 7 أيام (أدوار الوكلاء وتحديثات المهام؛ الأقدم أولاً) */
+  activity: number[];
+  /** المحرّكات المستخدمة في المشروع */
+  engines: Engine[];
+  /** فيه وكيل شغّال الحين */
+  live: boolean;
 }
 
 export interface OverviewSchedule {
@@ -101,6 +184,14 @@ export interface Overview {
   names: Record<string, string>;
   onboarding: OverviewOnboarding;
   totalTasks: number;
+  /** سجل الخطوات الحي (الأحدث أولاً، حد أقصى OVERVIEW_STEPS) */
+  steps: OverviewStep[];
+  decisions: OverviewDecision[];
+  /** الملخص لكل فترة؛ رقم بدون بيانات (مثل التكلفة بدون Claude) ما يظهر */
+  summary: Record<OverviewPeriod, OverviewStat[]>;
+  /** آخر 7 أيام (الأقدم أولاً) */
+  week: OverviewDay[];
+  tips: OverviewTip[];
   // DEMO: remove before release
   /** بيانات تجريبية (SEEWORK_DEMO=1): لا شي منها حقيقي ولا ينفَّذ */
   demo?: true;

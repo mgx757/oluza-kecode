@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SETTINGS, SETTING_BY_KEY, checkSetting, settingDefaults, type SettingValue } from "@seework/shared";
+import { ALL_SETTINGS, SETTING_BY_KEY, checkSetting, settingDefaults, type SettingValue } from "@seework/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { logsDir, userDataDir } from "./datadir.js";
 import { resolveCommand } from "./engines/check.js";
@@ -87,7 +87,7 @@ export class SettingsStore {
   values(): Record<string, SettingValue> {
     const stored = readStored();
     const out = settingDefaults();
-    for (const d of SETTINGS) {
+    for (const d of ALL_SETTINGS) {
       if (d.bridge) {
         const b = this.bridges[d.key];
         if (b) {

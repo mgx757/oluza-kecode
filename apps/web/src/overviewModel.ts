@@ -1,4 +1,4 @@
-import { OVERVIEW_ATTENTION_MAX, type Overview, type OverviewAttention, type OverviewAttentionKind } from "@seework/shared";
+import { FALLBACK_MODELS_BY_ENGINE, OVERVIEW_ATTENTION_MAX, type Engine, type ModelChoice, type Overview, type OverviewAttention, type OverviewAttentionKind, type OverviewDecision, type OverviewDecisionKind, type OverviewPeriod, type OverviewStatId, type OverviewTip } from "@seework/shared";
 import type { NavIconName } from "./icons";
 import type { Route } from "./nav";
 import type { Tone } from "./tasksModel";
@@ -122,3 +122,153 @@ export const showOnboarding = (o: Overview) => o.projectCount === 0 || o.totalTa
 
 /** رابط أي صف يخص مشروعاً (الاسم أو الشريحة) */
 export const projectRoute = (key: string): Route => ({ page: "tasks", tasks: { project: key } });
+
+// ───────────────────────────── v4: «الحين» والملخص والنصائح ─────────────────────────────
+
+/** وكلاء: «وكيل يشتغل» / «N وكلاء يشتغلون» */
+const agentsPhrase = (n: number) => (n === 1 ? "وكيل يشتغل" : n === 2 ? "وكيلان يشتغلان" : `${n} وكلاء يشتغلون`);
+const decisionsPhrase = (n: number) => (n === 1 ? "قرار ينتظرك" : n === 2 ? "قراران ينتظرانك" : `${n} قرارات تنتظرك`);
+
+/** عنوان شريط «الحين» من البيانات الحقيقية: أجزاء نصية والأرقام بارزة */
+export function nowHeadline(agents: number, waiting: number): { parts: (string | { n: number })[]; calm: boolean } {
+  const num = (n: number, phrase: string) => (n <= 2 ? [phrase] : [{ n }, phrase.replace(/^\d+ /, " ")]);
+  if (!agents && !waiting) return { parts: ["كل شي هادي الحين"], calm: true };
+  if (agents && !waiting) return { parts: [...num(agents, agentsPhrase(agents)), "، وما فيه شي ينتظرك"], calm: true };
+  if (!agents) return { parts: [...num(waiting, decisionsPhrase(waiting))], calm: false };
+  return { parts: [...num(agents, agentsPhrase(agents)), "، و", ...num(waiting, decisionsPhrase(waiting))], calm: false };
+}
+
+/** الوقت المنقضي: «45 ث» / «12 د» / «2 س 5 د» */
+export function elapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return `${s} ث`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m} د`;
+  const h = Math.floor(m / 60);
+  return m % 60 ? `${h} س ${m % 60} د` : `${h} س`;
+}
+
+/** الساعة HH:MM بأرقام لاتينية */
+export const clock = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+export const PERIOD_LABEL: Record<OverviewPeriod, string> = { day: "اليوم", week: "الأسبوع", month: "الشهر" };
+const PERIOD_NOUN: Record<OverviewPeriod, string> = { day: "اليوم", week: "الأسبوع", month: "الشهر" };
+export const isPeriod = (v: unknown): v is OverviewPeriod => v === "day" || v === "week" || v === "month";
+
+export function statLabel(id: OverviewStatId, p: OverviewPeriod): string {
+  switch (id) {
+    case "sessions":
+      return `جلسات ${PERIOD_NOUN[p]}`;
+    case "time":
+      return "وقت عمل الوكلاء";
+    case "cost":
+      return `تكلفة ${PERIOD_NOUN[p]}`;
+    case "tasks":
+      return "مهام مكتملة";
+  }
+}
+
+/** قيمة الرقم: الوقت بالساعات، التكلفة بالدولار، الباقي عدد */
+export function statValue(id: OverviewStatId, v: number): string {
+  if (id === "cost") return money(v);
+  if (id === "time") {
+    const h = v / 3_600_000;
+    if (h >= 1) return `${h >= 10 ? Math.round(h) : h.toFixed(1)} س`;
+    return `${Math.round(v / 60_000)} د`;
+  }
+  return String(Math.round(v));
+}
+
+/** الفرق عن الفترة السابقة */
+export function statDelta(value: number, prev: number): { text: string; dir: "up" | "dn" | "eq" } {
+  if (!prev) return value > 0 ? { text: "جديد", dir: "up" } : { text: "0%", dir: "eq" };
+  const pct = Math.round(((value - prev) / prev) * 100);
+  if (!pct) return { text: "0%", dir: "eq" };
+  return pct > 0 ? { text: `+${pct}%`, dir: "up" } : { text: `−${Math.abs(pct)}%`, dir: "dn" };
+}
+
+/** اسم اليوم (أو «اليوم») لعمود نشاط الأسبوع */
+export function dayLabel(at: number, isToday: boolean): string {
+  if (isToday) return "اليوم";
+  try {
+    return new Date(at).toLocaleDateString("ar", { weekday: "long" });
+  } catch {
+    return "";
+  }
+}
+
+export const DECISION_KIND: Record<OverviewDecisionKind, { label: string; pill?: { text: string; tone: "r" | "w" | "n" } }> = {
+  edit: { label: "تعديل" },
+  outside: { label: "خارج المشروع", pill: { text: "خارج المشروع", tone: "w" } },
+  danger: { label: "خطر", pill: { text: "خطر", tone: "r" } },
+  tool: { label: "أمر", pill: { text: "أمر", tone: "n" } },
+};
+
+/** «موافقة على غير الخطرة»: كل المعلّق إلا الخطر */
+export const bulkSafe = (ds: OverviewDecision[]) => ds.filter((d) => d.kind !== "danger");
+
+/** المعرّفات المخفية (نصائح ونماذج) من الإعداد */
+export const parseDismissed = (v: unknown): string[] => (typeof v === "string" ? v.split("\n").map((x) => x.trim()).filter(Boolean) : []);
+/** نضيف ونقص الأقدم حتى ما يكبر الإعداد عن حدّه */
+export function addDismissed(list: string[], ids: string[], max = 60): string {
+  const next = [...list.filter((x) => !ids.includes(x)), ...ids];
+  return next.slice(-max).join("\n");
+}
+
+export interface TipView {
+  id: string;
+  /** كل المعرّفات اللي تنحفظ مع الإخفاء */
+  ids: string[];
+  title: string;
+  sub: string;
+  action: string;
+  run: { route?: Route; newSession?: true };
+}
+
+const ENGINE_LABEL: Partial<Record<Engine, string>> = { "claude-code": "Claude", codex: "Codex", cursor: "Cursor" };
+
+/** نصائح من الحالة الحقيقية: جلسات ما انراجعت، مشاريع بدون قواعد، ونماذج جديدة عند المحرّكات */
+export function tipsFor(tips: OverviewTip[], models: Partial<Record<Engine, ModelChoice[]>>, dismissed: string[]): TipView[] {
+  const out: TipView[] = [];
+  for (const t of tips) {
+    if (dismissed.includes(t.id)) continue;
+    if (t.kind === "unreviewed" && t.count) {
+      out.push({
+        id: t.id,
+        ids: [t.id],
+        title: t.count === 1 ? "جلسة خلصت وما راجعتها" : `${t.count} جلسات خلصت وما راجعتها`,
+        sub: (t.titles ?? []).join("، "),
+        action: "راجعها",
+        run: { route: t.sessionId ? { page: "review", session: t.sessionId } : { page: "review" } },
+      });
+    } else if (t.kind === "brain" && t.project) {
+      out.push({ id: t.id, ids: [t.id], title: `مشروع ${t.project.name} بدون قواعد في عقل المشروع`, sub: "القواعد تخلي الوكيل يمشي على أسلوبك", action: "أضف قواعد", run: { route: { page: "brain" } } });
+    }
+  }
+  for (const engine of Object.keys(models) as Engine[]) {
+    const known = new Set((FALLBACK_MODELS_BY_ENGINE[engine] ?? []).map((m) => m.value));
+    const fresh = (models[engine] ?? []).filter((m) => !known.has(m.value) && !dismissed.includes(`model:${engine}:${m.value}`));
+    if (!fresh.length) continue;
+    const name = ENGINE_LABEL[engine] ?? engine;
+    out.push({
+      id: `model:${engine}`,
+      ids: fresh.map((m) => `model:${engine}:${m.value}`),
+      title: `${name} عنده نماذج جديدة`,
+      sub: `${fresh.slice(0, 2).map((m) => m.label).join("، ")} متاح الحين`,
+      action: "جرّبه",
+      run: { newSession: true },
+    });
+  }
+  return out;
+}
+
+/** لون صورة العضو من معرّفه (ثابت) */
+export function avatarColor(id: string): string {
+  const colors = ["#7C5CFF", "#FF7A1A", "#22C55E", "#E5484D", "#0EA5E9", "#D946EF"];
+  let h = 0;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return colors[h % colors.length];
+}

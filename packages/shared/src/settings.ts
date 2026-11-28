@@ -226,8 +226,32 @@ export const SETTINGS: SettingDef[] = [
   { key: "activity.keepDays", section: "data", type: "int", default: 90, min: 1, max: 3650, unit: "يوم", label: "الاحتفاظ بسجل النشاط", description: "الأقدم يُنقل لأرشيف شهري (ما ينحذف).", bridge: true },
 ];
 
-export const SETTING_BY_KEY: Record<string, SettingDef> = Object.fromEntries(SETTINGS.map((s) => [s.key, s]));
-export const settingDefaults = (): Record<string, SettingValue> => Object.fromEntries(SETTINGS.map((s) => [s.key, s.default]));
+/**
+ * حالة واجهة محفوظة مع الإعدادات (نفس المخزن والتحقق) لكنها ما تظهر في صفحة الإعدادات:
+ * جولة البداية، فترة الملخص، والنصائح المخفية في «نظرة عامة».
+ */
+export const UI_STATE_SETTINGS: SettingDef[] = [
+  { key: "overview.tourDismissed", section: "general", type: "bool", default: false, label: "إخفاء جولة البداية" },
+  {
+    key: "overview.period",
+    section: "general",
+    type: "enum",
+    default: "week",
+    label: "فترة الملخص",
+    options: [
+      { value: "day", label: "اليوم" },
+      { value: "week", label: "الأسبوع" },
+      { value: "month", label: "الشهر" },
+    ],
+  },
+  /** معرّفات مفصولة بسطر جديد (نصائح مخفية ونماذج شافها المستخدم) */
+  { key: "overview.dismissed", section: "general", type: "string", default: "", max: 4000, label: "النصائح المخفية" },
+];
+
+/** كل المفاتيح المحفوظة: الإعدادات الظاهرة + حالة الواجهة */
+export const ALL_SETTINGS: SettingDef[] = [...SETTINGS, ...UI_STATE_SETTINGS];
+export const SETTING_BY_KEY: Record<string, SettingDef> = Object.fromEntries(ALL_SETTINGS.map((s) => [s.key, s]));
+export const settingDefaults = (): Record<string, SettingValue> => Object.fromEntries(ALL_SETTINGS.map((s) => [s.key, s.default]));
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 

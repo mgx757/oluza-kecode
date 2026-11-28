@@ -133,7 +133,7 @@ export function buildDemoOverview(now: number = Date.now(), seed = 7): Overview 
   const dirToKey = new Map(entries.map((e) => [e.dir, e.key]));
 
   const usage = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheCreationTokens: 0 };
-  const sess = (id: string, project: string, engine: SessionInfo["engine"], status: SessionInfo["status"], mode: "manual" | "protected", task: Task | undefined, ago: number): SessionInfo =>
+  const sess = (id: string, project: string, engine: SessionInfo["engine"], status: SessionInfo["status"], mode: "manual" | "protected", task: Task | undefined, ago: number, title?: string): SessionInfo =>
     ({
       id,
       cwd: `/demo/${project}`,
@@ -141,7 +141,8 @@ export function buildDemoOverview(now: number = Date.now(), seed = 7): Overview 
       engine,
       status,
       usage,
-      createdAt: now - DAY,
+      createdAt: now - ago * MIN - 40 * MIN,
+      ...(title ? { title } : {}),
       lastActivity: now - ago * MIN,
       approvalMode: mode,
       ...(task ? { task: { id: task.id, title: task.title } } : {}),
@@ -151,15 +152,54 @@ export function buildDemoOverview(now: number = Date.now(), seed = 7): Overview 
   const t2 = find("demo-oluza-cms", 0);
   const t3 = find("demo-oluza-shell", 0);
   // 3 موافقات + سؤال واحد موزّعة على الجلسات الشغّالة
-  const turns = (engine: "claude-code" | "codex") => {
-    const out: { ts: number; costUsd?: number }[] = [];
-    for (let d = 0; d < 7; d++) out.push(engine === "claude-code" ? { ts: now - d * DAY - 2 * HOUR, costUsd: Math.round(between(0.2, 1.8) * 100) / 100 } : { ts: now - d * DAY - 3 * HOUR });
+  const turns = (engine: "claude-code" | "codex", days = 7) => {
+    const out: { ts: number; startTs: number; costUsd?: number }[] = [];
+    for (let d = 0; d < days; d++) {
+      const ts = now - d * DAY - Math.round(between(1, 5) * HOUR);
+      const startTs = ts - Math.round(between(6, 45)) * MIN;
+      out.push(engine === "claude-code" ? { ts, startTs, costUsd: Math.round(between(0.2, 1.8) * 100) / 100 } : { ts, startTs });
+    }
     return out;
   };
+  const steps = (cwd: string, list: [number, string, string][]) => list.map(([ago, tool, summary]) => ({ at: now - ago * 1000, tool, summary: summary.startsWith("src") ? `${cwd}/${summary}` : summary }));
+  const stripeBefore = ["export async function charge(amount: number) {", "  return null;", "}"].join("\n");
+  const stripeAfter = ["import Stripe from \"stripe\";", "", "const stripe = new Stripe(process.env.STRIPE_KEY!);", "", "export async function charge(amount: number) {", "  const intent = await stripe.paymentIntents.create({ amount, currency: \"sar\" });", "  return intent.id;", "}"].join("\n");
+  const s1 = sessionOfTask.get(t1.id)!;
+  const s2 = sessionOfTask.get(t2.id)!;
   const sessions: ReturnType<OverviewDeps["sessions"]> = [
-    { info: sess(sessionOfTask.get(t1.id)!, "zarx", "claude-code", "awaiting-approval", "manual", t1, 3), pending: { approvals: 2, questions: 0 }, lastLine: "pnpm add stripe @stripe/stripe-js", turns: turns("claude-code") },
-    { info: sess(sessionOfTask.get(t2.id)!, "oluza-cms", "codex", "awaiting-answer", "protected", t2, 9), pending: { approvals: 1, questions: 1 }, lastLine: "هل نبقي دعم Markdown القديم أم نحذفه؟", turns: turns("codex") },
-    { info: sess(sessionOfTask.get(t3.id)!, "oluza-shell", "claude-code", "running", "protected", t3, 1), pending: { approvals: 0, questions: 0 }, lastLine: "Editing src/shell/CommandBar.tsx", turns: [] },
+    {
+      info: sess(s1, "zarx", "claude-code", "awaiting-approval", "manual", t1, 3),
+      pending: { approvals: 3, questions: 0 },
+      lastLine: "pnpm add stripe @stripe/stripe-js",
+      turns: turns("claude-code"),
+      since: now - 14 * MIN,
+      steps: steps("/demo/zarx", [[20, "Edit", "src/payments/stripe.ts"], [95, "Read", "src/payments/invoice.ts"], [260, "Bash", "pnpm test"]]),
+      decisions: [
+        { id: "demo-d1", at: now - 6 * MIN, tool: "edit", input: {}, edit: { id: "demo-d1", tool: "Edit", filePath: "/demo/zarx/src/payments/stripe.ts", before: stripeBefore, after: stripeAfter } },
+        { id: "demo-d2", at: now - 4 * MIN, tool: "Bash", input: { command: "pnpm add stripe @stripe/stripe-js" } },
+        { id: "demo-d3", at: now - 2 * MIN, tool: "Bash", input: { command: "rm -rf dist && pnpm build" } },
+      ],
+    },
+    {
+      info: sess(s2, "oluza-cms", "codex", "awaiting-answer", "protected", t2, 9),
+      pending: { approvals: 1, questions: 1 },
+      lastLine: "هل نبقي دعم Markdown القديم أم نحذفه؟",
+      turns: turns("codex"),
+      since: now - 31 * MIN,
+      steps: steps("/demo/oluza-cms", [[45, "Read", "/demo/.env.local"], [180, "Edit", "src/editor/Markdown.tsx"], [400, "Shell", "pnpm test"]]),
+      decisions: [{ id: "demo-d4", at: now - 5 * MIN, tool: "Read", input: { file_path: "/demo/.env.local" } }],
+    },
+    {
+      info: sess(sessionOfTask.get(t3.id)!, "oluza-shell", "claude-code", "running", "protected", t3, 1),
+      pending: { approvals: 0, questions: 0 },
+      lastLine: "Editing src/shell/CommandBar.tsx",
+      turns: turns("claude-code", 3),
+      since: now - 8 * MIN,
+      steps: steps("/demo/oluza-shell", [[8, "Edit", "src/shell/CommandBar.tsx"], [70, "Grep", "useCommandBar"], [140, "Read", "src/shell/CommandBar.tsx"]]),
+    },
+    // جلسات خلصت في نسخ مستقلة وما انراجعت (نصيحة «راجعها»)
+    { info: sess("demo-s-done-1", "zarx", "claude-code", "idle", "protected", undefined, 90, "اختبارات الويب"), pending: { approvals: 0, questions: 0 }, lastLine: "", turns: turns("claude-code", 2) },
+    { info: sess("demo-s-done-2", "oluza-cms", "codex", "idle", "protected", undefined, 300, "ترحيل البيانات"), pending: { approvals: 0, questions: 0 }, lastLine: "", turns: turns("codex", 5) },
   ];
 
   const schedules: Record<string, ProjectSchedule> = {
@@ -188,7 +228,8 @@ export function buildDemoOverview(now: number = Date.now(), seed = 7): Overview 
     sessions: () => sessions,
     schedule: (dir) => schedules[dir] ?? null,
     recent: (limit) => events.slice(0, limit),
-    brainDocs: (dir) => (dir ? 1 : 0),
+    // atlas-commerce بدون قواعد (نصيحة «أضف قواعد»)
+    brainDocs: (dir) => (dir && dir !== "/demo/atlas-commerce" ? 1 : 0),
   });
   return { ...o, demo: true };
 }
