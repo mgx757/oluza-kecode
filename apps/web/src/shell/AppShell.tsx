@@ -5,9 +5,11 @@ import type { Theme } from "../theme";
 import type { Route } from "../nav";
 import type { NotificationsProps } from "../Notifications";
 import type { useServer } from "../useServer";
+import type { PlanLimit } from "@seework/shared";
 import { inTerminal } from "../keys";
 import { AboutCard } from "../Settings";
 import { Sidebar } from "./Sidebar";
+import { AccountButton } from "./Account";
 import { Topbar, useDismiss } from "./Topbar";
 import { FOCUS_EVENT, type CommandBarProps } from "./CommandBar";
 import { SEARCH_EVENT } from "./InlineSearch";
@@ -36,6 +38,8 @@ export interface ShellProps {
   theme: Theme;
   onTheme: (t: Theme) => void;
   claudeAuth: Server["claudeAuth"];
+  /** حدود خطة الاشتراك (خط الاستهلاك في الشريط العلوي) */
+  planUsage?: { subscription: string | null; limits: PlanLimit[] } | null;
   send: Server["send"];
   /** شريط الأوامر (✦): النتائج والنموذج وجلب وثائق العقل */
   commandBar?: Pick<CommandBarProps, "results" | "model" | "fetchBrain">;
@@ -110,6 +114,14 @@ export function AppShell(props: ShellProps) {
       </a>
       <div className="vx-top-wrap">
         <Topbar
+          account={<AccountButton auth={props.claudeAuth ?? null} connected={props.connected ?? false} send={props.send ?? (() => false)} onNavigate={props.onNavigate} />}
+          planUsage={props.planUsage ?? null}
+          theme={props.theme}
+          themeAnimate={themeSwapped}
+          onTheme={(t) => {
+            setThemeSwapped(true);
+            props.onTheme(t);
+          }}
           route={props.route}
           onNavigate={props.onNavigate}
           waiting={props.waiting}
@@ -139,6 +151,8 @@ export function AppShell(props: ShellProps) {
       </div>
       <div className="vx-layout">
         <Sidebar
+          waiting={props.waiting}
+          teamUnread={props.teamUnread}
           route={props.route}
           onNavigate={props.onNavigate}
           theme={props.theme}

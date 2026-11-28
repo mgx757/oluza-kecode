@@ -84,6 +84,16 @@ const PATHS = {
   pulse: <path d="M3 12h4l2.5-6 5 12 2.5-6h4" {...S} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
   // شريط الأوامر: نجمة ✦ وسهم الإرسال (للأعلى حتى ما ينعكس مع RTL)
   spark: <path d="M12 3.5c.6 4.3 2.2 5.9 6.5 6.5-4.3.6-5.9 2.2-6.5 6.5-.6-4.3-2.2-5.9-6.5-6.5 4.3-.6 5.9-2.2 6.5-6.5Z" {...S} strokeWidth="1.7" strokeLinejoin="round" />,
+  folder: <path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" {...S} strokeWidth="1.7" strokeLinejoin="round" />,
+  code: <path d="m8 7-5 5 5 5M16 7l5 5-5 5" {...S} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />,
+  chat: <path d="M4 5.5h16v10.5H9.5L4 20z M8 9.5h8M8 12.5h5" {...S} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />,
+  tasks: <path d="M5 4.5h14v15H5z M8.5 12l2.5 2.5 4.5-5" {...S} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />,
+  sidePanel: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="2.5" {...S} strokeWidth="1.7" />
+      <path d="M14.5 4.5v15" {...S} strokeWidth="1.7" />
+    </>
+  ),
   arrowUp: <path d="M12 19V5M6 11l6-6 6 6" {...S} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />,
 } satisfies Record<string, ReactNode>;
 

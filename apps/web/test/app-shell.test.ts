@@ -6,10 +6,10 @@ import { describe, expect, it, vi } from "vitest";
 import { PAGES, hashFor } from "../src/nav";
 import { useTheme } from "../src/theme";
 import { AppShell } from "../src/shell/AppShell";
-import { Sidebar, ThemeToggle, themeToggle } from "../src/shell/Sidebar";
+import { ThemeToggle, themeToggle } from "../src/shell/Sidebar";
 
 type El = ReactElement<{ className?: string; onClick?: () => void; children?: ReactNode }>;
-/** يمشي على شجرة العناصر (Sidebar بلا hooks فيُستدعى مباشرة) */
+/** يمشي على شجرة العناصر (ThemeToggle بلا hooks فيُستدعى مباشرة) */
 function findAll(node: ReactNode, pred: (e: El) => boolean, out: El[] = []): El[] {
   if (Array.isArray(node)) node.forEach((n) => findAll(n, pred, out));
   else if (isValidElement(node)) {
@@ -57,15 +57,17 @@ describe("هيكل التطبيق (Shell)", () => {
     expect(html).not.toMatch(/Vertix/i);
   });
 
-  it("زر مظهر واحد: الأيقونة = الوضع الحالي، والتلميح وaria-label = الوجهة، وaria-pressed = الداكن", () => {
+  it("زر مظهر واحد في الشريط العلوي: الأيقونة = الوضع الحالي، والتلميح وaria-label = الوجهة، وaria-pressed = الداكن", () => {
     for (const [theme, label, on] of [
       ["light", "التبديل إلى الداكن", "sun"],
       ["dark", "التبديل إلى الفاتح", "moon"],
     ] as const) {
       const html = render({ theme });
-      const box = html.slice(html.indexOf("vx-theme-buttons"), html.indexOf("vx-sidebar-main"));
-      expect(box.match(/<button/g)).toHaveLength(1);
-      expect(box).toContain(`data-tip="${label}"`);
+      expect(html.match(/vx-theme-toggle/g)).toHaveLength(1);
+      expect(html.slice(html.indexOf("vx-sidebar"))).not.toContain("vx-theme-toggle");
+      const start = html.lastIndexOf("<button", html.indexOf("vx-theme-toggle"));
+      const box = html.slice(start, html.indexOf("</button>", start));
+      expect(box).toContain(`title="${label}"`);
       expect(box).toContain(`aria-label="${label}"`);
       expect(box).toContain(`aria-pressed="${theme === "dark"}"`);
       expect(box.match(/vx-theme-icon on/g)).toHaveLength(1);
@@ -75,12 +77,10 @@ describe("هيكل التطبيق (Shell)", () => {
   });
 
   it("النقر يبدّل الوضع (فاتح ↔ داكن)", () => {
+    // زر الإعداد الأول (ThemeToggle) وزر الشريط العلوي يستخدمان نفس themeToggle
     const click = (theme: "light" | "dark") => {
       let got: string | undefined;
-      const side = Sidebar({ route: { page: "review" }, onNavigate: () => {}, theme, onTheme: (t) => (got = t), onHelp: () => {}, helpOpen: false });
-      const toggle = findAll(side, (e) => e.type === ThemeToggle);
-      expect(toggle).toHaveLength(1);
-      const tree = ThemeToggle(toggle[0].props as Parameters<typeof ThemeToggle>[0]);
+      const tree = ThemeToggle({ theme, onTheme: (t) => (got = t) });
       const btn = findAll(tree, (e) => typeof e.props?.className === "string" && e.props.className.includes("vx-theme-toggle"));
       expect(btn).toHaveLength(1);
       btn[0].props.onClick!();
@@ -137,12 +137,16 @@ describe("هيكل التطبيق (Shell)", () => {
     for (const s of selectors) for (const part of s.split(/,(?![^(]*\))/)) expect(part.trim(), part).toMatch(/^(\.vx-|:where\(\.vx-|:root\[data-theme="light"\] \.vx-(shell|vars)|\[dir="rtl"\] \.vx-)/);
   });
 
-  it("الصفحات الإحدى عشرة كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط", () => {
+  it("الصفحات الإحدى عشرة كلها قابلة للوصول برابط، وكل صفحة تفعّل عنصراً واحداً فقط في الشريط الجانبي", () => {
+    // أقسام «العمل» في الشريطين: العلوي يختفي فوق 700px والجانبي تحتها، فالظاهر واحد بس
     for (const page of PAGES) {
       const html = render({ route: { page } });
       expect(html, page).toContain(`href="${hashFor({ page })}"`);
-      expect(html.match(/aria-current="page"/g) ?? [], page).toHaveLength(1);
-      expect(html, page).toMatch(new RegExp(`data-nav="${page}"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="${page}"`));
+      const side = html.slice(html.indexOf('class="vx-sidebar"'));
+      expect(side.match(/aria-current="page"/g) ?? [], page).toHaveLength(1);
+      expect(side, page).toMatch(new RegExp(`data-nav="${page}"[^>]*aria-current="page"|aria-current="page"[^>]*data-nav="${page}"`));
+      const top = html.slice(html.indexOf("vx-top-nav"), html.indexOf("vx-top-actions"));
+      expect((top.match(/aria-current="page"/g) ?? []).length, page).toBeLessThanOrEqual(1);
     }
     expect(PAGES).toHaveLength(11);
   });

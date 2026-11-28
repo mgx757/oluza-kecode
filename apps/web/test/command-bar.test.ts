@@ -40,13 +40,12 @@ describe("شريط الأوامر: الهيكل", () => {
     expect(html).not.toContain("vx-user-pill");
   });
 
-  it("الحساب انتقل لأسفل الشريط الجانبي (صورة رمزية بوصف الحساب)", () => {
+  it("الحساب في الشريط العلوي لحاله (صورة رمزية بوصف الحساب)، وما يتكرر في الجانبي", () => {
     const html = render();
-    const top = html.slice(html.indexOf("vx-topbar"), html.indexOf("vx-layout"));
-    expect(top).not.toContain("الحساب:");
-    const bottom = html.slice(html.indexOf("vx-sidebar-bottom"));
-    expect(bottom).toContain('aria-label="الحساب: Claude، مفتاح API ••••abcd"');
-    expect(bottom).toContain('aria-haspopup="menu"');
+    const solo = html.slice(html.indexOf("vx-account-solo"), html.indexOf("vx-layout"));
+    expect(solo).toContain('aria-label="الحساب: Claude، مفتاح API ••••abcd"');
+    expect(solo).toContain('aria-haspopup="menu"');
+    expect(html.slice(html.indexOf('class="vx-sidebar"'))).not.toContain("الحساب:");
   });
 
   it("Ctrl+J يركّز الشريط وCtrl+K يبقى للبحث", () => {

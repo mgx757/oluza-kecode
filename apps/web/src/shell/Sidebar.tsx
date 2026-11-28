@@ -1,10 +1,16 @@
+import { useEffect, useState } from "react";
 import { NAV, hashFor, type PageId, type Route } from "../nav";
 import type { Theme } from "../theme";
 import { VxIcon, type VxIconName } from "./shellIcons";
-import { AccountButton } from "./Account";
+import { SeeWorkMark } from "../icons";
 import type { ShellProps } from "./AppShell";
 
 /** أيقونات الشريط الجانبي = مجموعتا «الكود» و«النظام» */
+/** الأقسام الرئيسية (كانت في الشريط العلوي) أعلى الشريط الجانبي */
+export const PRIMARY_ITEMS = NAV.find((g) => g.group === "العمل")!.items;
+const PRIMARY_ICON: Partial<Record<PageId, VxIconName>> = { overview: "grid", projects: "folder", workspace: "code", team: "chat", tasks: "tasks" };
+const WIDE_KEY = "seework.side.wide";
+
 export const SIDE_ITEMS = NAV.filter((g) => g.group === "الكود" || g.group === "النظام").flatMap((g) => g.items);
 
 const ICON: Partial<Record<PageId, VxIconName>> = { review: "branch", brain: "brain", skills: "skills", agents: "users", activity: "pulse", settings: "settings" };
@@ -36,37 +42,63 @@ export function ThemeToggle(props: { theme: Theme; onTheme: (t: Theme) => void; 
   );
 }
 
-export function Sidebar(props: { route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean; auth?: ShellProps["claudeAuth"]; connected?: boolean; send?: ShellProps["send"] }) {
+export function Sidebar(props: { waiting?: number; teamUnread?: number; route: Route; onNavigate: (r: Route) => void; theme: Theme; onTheme: (t: Theme) => void; onHelp: () => void; helpOpen: boolean; pending?: Partial<Record<PageId, string>>; animate?: boolean; auth?: ShellProps["claudeAuth"]; connected?: boolean; send?: ShellProps["send"] }) {
+  // الشريط يتّسع ويعرض الأسماء جنب الأيقونات (اختيارك ينحفظ)
+  const [wide, setWide] = useState(() => {
+    try {
+      return localStorage.getItem(WIDE_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    const root = document.documentElement;
+    if (wide) root.setAttribute("data-side-wide", "");
+    else root.removeAttribute("data-side-wide");
+    try {
+      localStorage.setItem(WIDE_KEY, wide ? "1" : "0");
+    } catch {
+      /* التخزين ممنوع */
+    }
+  }, [wide]);
+  const count: Partial<Record<PageId, number>> = { workspace: props.waiting ?? 0, team: props.teamUnread ?? 0 };
+  const link = (id: PageId, label: string, icon: VxIconName, sub?: string, n = 0) => {
+    const cur = props.route.page === id;
+    return (
+      <a
+        key={id}
+        href={hashFor({ page: id })}
+        className={`vx-side-button vx-tip${cur ? " active" : ""}`}
+        data-nav={id}
+        data-tip={label}
+        aria-label={sub ? `${label}، ${sub}` : n ? `${label}، ${n}` : label}
+        {...(cur ? { "aria-current": "page" as const } : {})}
+        onClick={(e) => (e.preventDefault(), props.onNavigate({ page: id }))}
+      >
+        <VxIcon name={icon} />
+        <span className="vx-side-label">{label}</span>
+        {n > 0 && <span className="vx-side-count" aria-hidden="true">{n > 99 ? "99+" : n}</span>}
+        {(sub || n > 0) && <i className="vx-badge" aria-hidden="true" />}
+      </a>
+    );
+  };
   return (
-    <aside className="vx-sidebar" aria-label="تنقّل سريع">
-      <ThemeToggle theme={props.theme} onTheme={props.onTheme} animate={props.animate} tip />
-      <nav className="vx-sidebar-main" aria-label="الكود والنظام">
-        {SIDE_ITEMS.map((i) => {
-          const cur = props.route.page === i.id;
-          const sub = props.pending?.[i.id];
-          return (
-            <a
-              key={i.id}
-              href={hashFor({ page: i.id })}
-              className={`vx-side-button vx-tip${cur ? " active" : ""}`}
-              data-nav={i.id}
-              data-tip={i.label}
-              aria-label={sub ? `${i.label}، ${sub}` : i.label}
-              {...(cur ? { "aria-current": "page" as const } : {})}
-              onClick={(e) => (e.preventDefault(), props.onNavigate({ page: i.id }))}
-            >
-              <VxIcon name={ICON[i.id] ?? "grid"} />
-              {sub && <i className="vx-badge" aria-hidden="true" />}
-            </a>
-          );
-        })}
+    <aside className="vx-sidebar" aria-label="التنقّل">
+      {/* شعار SeeWork أعلى الشريط (الكلمة تبقى في الشريط العلوي) */}
+      <a className="vx-side-logo" href={hashFor({ page: "overview" })} aria-label="SeeWork — نظرة عامة" title="نظرة عامة" onClick={(e) => (e.preventDefault(), props.onNavigate({ page: "overview" }))}>
+        <SeeWorkMark size={30} />
+      </a>
+      <nav className="vx-sidebar-primary" aria-label="العمل">
+        {PRIMARY_ITEMS.map((i) => link(i.id, i.label, PRIMARY_ICON[i.id] ?? "grid", undefined, count[i.id] ?? 0))}
       </nav>
-      <div className="vx-sidebar-bottom">
-        <button type="button" className="vx-side-button vx-tip" data-about-trigger="" data-tip="المساعدة وحول SeeWork" aria-label="المساعدة وحول SeeWork" aria-haspopup="dialog" aria-expanded={props.helpOpen} onClick={props.onHelp}>
-          <VxIcon name="info" />
-        </button>
-        <AccountButton auth={props.auth ?? null} connected={props.connected ?? false} send={props.send ?? (() => false)} onNavigate={props.onNavigate} />
-      </div>
+      <span className="vx-side-spacer" aria-hidden="true" />
+      <nav className="vx-sidebar-main" aria-label="الكود والنظام">
+        {SIDE_ITEMS.map((i) => link(i.id, i.label, ICON[i.id] ?? "grid", props.pending?.[i.id]))}
+      </nav>
+      <button type="button" className="vx-side-button vx-tip vx-side-wide-btn" data-tip={wide ? "إخفاء الأسماء" : "إظهار الأسماء"} aria-label={wide ? "إخفاء أسماء الأقسام" : "إظهار أسماء الأقسام"} aria-expanded={wide} onClick={() => setWide((v) => !v)}>
+        <VxIcon name="sidePanel" />
+        <span className="vx-side-label">{wide ? "إخفاء الأسماء" : "إظهار الأسماء"}</span>
+      </button>
     </aside>
   );
 }

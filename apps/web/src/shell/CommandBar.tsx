@@ -69,7 +69,8 @@ export function CommandBar(props: CommandBarProps) {
   // Ctrl+J: يركّز الحقل (في الجوال يفتح اللوح)
   useEffect(() => {
     const onFocus = () => {
-      if (typeof window.matchMedia === "function" && window.matchMedia("(max-width: 700px)").matches) setSheet(true);
+      // الزر عائم أسفل اليسار (وفي الجوال لوح): Ctrl+J يفتحه
+      setSheet(true);
       setOpen(true);
       requestAnimationFrame(() => input.current?.focus());
     };
@@ -142,13 +143,9 @@ export function CommandBar(props: CommandBarProps) {
   // عرض القرص المفتوح = المسافة بين شريط الأوامر والتنقّل (بحد أقصى 480px)، فالتنقّل ما يتغطى ولا يتحرك
   const fitWidth = () => {
     const el = root.current;
-    const nav = document.querySelector(".vx-topbar .vx-top-nav");
-    if (!el || !nav) return;
-    const me = el.getBoundingClientRect();
-    const n = nav.getBoundingClientRect();
-    const rtl = getComputedStyle(el).direction === "rtl";
-    const room = (rtl ? n.left - me.left : me.right - n.right) - 12;
-    el.style.setProperty("--vx-cmd-w", `${Math.round(Math.max(me.width, Math.min(480, room)))}px`);
+    if (!el) return;
+    // الزر عائم أسفل اليسار: القرص يتمدد لين 480px بدون ما يطلع برا الشاشة
+    el.style.setProperty("--vx-cmd-w", `${Math.round(Math.min(480, window.innerWidth - 140))}px`);
   };
 
   return (

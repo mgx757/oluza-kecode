@@ -28,6 +28,7 @@ type Send = (c: ClientCommand) => boolean;
 
 /** أقسام بمحتوى مخصّص (بدون إعدادات في المخطط أو فوقها) */
 const CUSTOM_SECTIONS = new Set<SettingSection>(["shortcuts", "about"]);
+const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
 const SECTION_DESC: Record<SettingSection, string> = {
   general: "ملفك الشخصي وصفحة البداية.",
   appearance: "الوضع والزجاج والكثافة والخط والحركة.",
@@ -41,7 +42,7 @@ const SECTION_DESC: Record<SettingSection, string> = {
   editor: "المحرر والطرفية.",
   data: "مجلد البيانات والسجل والإعدادات.",
   shortcuts: "كل اختصارات لوحة المفاتيح.",
-  about: "الإصدار والتحديث والسجلات والتشخيص.",
+  about: "اختصارات سريعة، والإصدار والتحديث والسجلات والتشخيص.",
 };
 
 /** الاختصارات الحقيقية في التطبيق (للقراءة) */
@@ -687,6 +688,12 @@ export function SettingsPage(props: {
       case "about":
         return (
           <>
+            {card(
+              "المساعدة",
+              <p className="set-row-desc">
+                ابحث في الجلسات والصفحات بـ <kbd dir="ltr">{MOD} K</kbd>، واطلب من SeeWork بـ <kbd dir="ltr">{MOD} J</kbd>، وافتح لوحة الكود في Kecode بـ <kbd dir="ltr">{MOD} E</kbd>، ووضع التركيز بـ <kbd dir="ltr">{MOD} Shift F</kbd>. بدّل المظهر من الشريط العلوي، وتابع ما ينتظر قرارك من الجرس. كل الاختصارات في قسم «الاختصارات».
+              </p>,
+            )}
             <AboutCard />
             {card(
               "السجلات والتشخيص",

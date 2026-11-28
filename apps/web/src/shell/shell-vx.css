@@ -364,3 +364,147 @@
 /* قرص النموذج مخفي افتراضياً: يظهر (تلاشٍ + عرض 160ms) والحقل عليه تركيز أو فيه نص */
 .vx-cmd-pill:focus-within .vx-cmd-model-pill, .vx-cmd-pill[data-text="true"] .vx-cmd-model-pill, .vx-cmd-pill[data-menu="true"] .vx-cmd-model-pill { max-width: 140px; padding-inline: 8px 6px; opacity: 1; pointer-events: auto; border-color: var(--vx-line); }
 @media (prefers-reduced-motion: reduce) { .vx-cmd-model-pill { transition: none; } }
+
+/* ── الشريط الجانبي المعتمد: عمود زجاجي ثابت على اليمين تماماً، من أعلى الشاشة لأسفلها، بدون حواف دائرية ولا إطار.
+   الإحداثيات فيزيائية عمداً (يمين) فما ينعكس مع RTL. القسم الحالي بلون الهوية. للشاشات الواسعة فقط ── */
+@media (min-width: 701px) {
+  .vx-shell { padding-right: 64px; }
+  .vx-sidebar { position: fixed; top: 0; bottom: 0; right: 0; z-index: 40; width: 64px; flex: none; margin: 0; padding: 14px 0; gap: 6px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--bg-1) 78%, transparent); }
+  :root[data-glass="on"] .vx-sidebar { background: color-mix(in srgb, var(--bg-1) 55%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+  .vx-side-button { width: 40px; height: 40px; border-radius: 12px; }
+  .vx-side-button svg { width: 20px; height: 20px; }
+  .vx-side-button.active { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-text, var(--accent)); box-shadow: none; }
+  .vx-side-button.active::before { content: ""; position: absolute; inset-block: 10px; right: -12px; width: 3px; border-radius: 3px 0 0 3px; background: var(--accent); }
+  .vx-theme-buttons { background: transparent; padding: 0; }
+  .vx-sidebar-main { gap: 6px; margin-block-start: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--vx-line, var(--border)); }
+  .vx-sidebar-bottom { padding-block-start: 10px; border-block-start: 1px solid var(--vx-line, var(--border)); }
+  /* التلميح يطلع يسار الزر (داخل الصفحة) لأن الشريط على اليمين */
+  .vx-sidebar .vx-tip::after { inset-inline-start: auto; left: auto; right: calc(100% + 12px); transform: translate(5px, -50%); }
+  .vx-sidebar .vx-tip:is(:hover, :focus-visible)::after { transform: translate(0, -50%); }
+  /* وضع التركيز في Kecode يخفي الشريط: نرجّع المساحة */
+  :root[data-kc-focus] .vx-shell { padding-right: 0; }
+  /* الشعار أعلى الشريط الجانبي، والشريط العلوي فيه كلمة SeeWork بس */
+  .vx-side-logo { display: grid; place-items: center; width: 44px; height: 40px; margin-block-end: 6px; border-radius: 12px; color: var(--vx-ink, var(--text-1)); text-decoration: none; }
+  .vx-side-logo:hover { background: var(--vx-side-hover-bg); }
+  .vx-brand .vx-brand-mark { display: none; }
+  /* الأيقونات من الأسفل: فراغ مرن بعد الشعار، والفواصل بين المجموعات تبقى */
+  .vx-side-spacer { flex: 1; }
+  .vx-sidebar-main { margin-block-start: 0; }
+  .vx-sidebar-bottom { margin-block-start: 0; }
+  .vx-theme-buttons { padding-block-end: 4px; }
+  .vx-brand { width: auto; padding-inline-start: 18px; }
+  .vx-brand .vx-brand-name { position: static; font-size: 17px; }
+}
+
+/* الجوال: الشريط أفقي، فالشعار يبقى في الشريط العلوي */
+@media (max-width: 700px) { .vx-side-logo, .vx-side-spacer { display: none; } }
+
+/* ── التنقّل كله في الشريط الجانبي: الأقسام الرئيسية فوق، والكود والنظام تحت، وزر يعرض الأسماء (208px) ── */
+@media (min-width: 701px) {
+  .vx-top-nav { display: none; }
+  .vx-sidebar-primary { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-block-start: 10px; border-block-start: 1px solid var(--vx-line, var(--border)); }
+  .vx-side-label, .vx-side-count { display: none; }
+  .vx-side-wide-btn { margin-block-start: 8px; }
+  :root[data-side-wide] .vx-shell { padding-right: 208px; }
+  :root[data-side-wide] .vx-sidebar { width: 208px; align-items: stretch; padding-inline: 12px; }
+  :root[data-side-wide] :is(.vx-sidebar-primary, .vx-sidebar-main) { align-items: stretch; }
+  :root[data-side-wide] .vx-side-button { width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding-inline: 10px; }
+  :root[data-side-wide] .vx-side-label { display: inline; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 500; text-align: start; }
+  :root[data-side-wide] .vx-side-button.active .vx-side-label { font-weight: 600; }
+  :root[data-side-wide] .vx-side-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding-inline: 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; }
+  :root[data-side-wide] .vx-side-button .vx-badge { display: none; }
+  :root[data-side-wide] .vx-sidebar .vx-tip::after { display: none; }
+  :root[data-side-wide] .vx-side-logo { margin-inline-start: 8px; }
+  :root[data-side-wide] .vx-theme-buttons { align-items: stretch; }
+  :root[data-side-wide] .vx-side-wide-btn svg { transform: scaleX(-1); }
+  :root[data-kc-focus][data-side-wide] .vx-shell { padding-right: 0; }
+}
+@media (max-width: 700px) { .vx-sidebar-primary, .vx-side-wide-btn, .vx-side-label, .vx-side-count { display: none; } }
+
+/* زر المظهر في مجموعة البحث والجرس: الأيقونتان فوق بعض (نفس حركة التبديل) */
+.vx-action-group .vx-theme-toggle { display: grid; place-items: center; }
+.vx-action-group .vx-theme-toggle > svg { grid-area: 1 / 1; }
+
+/* ── حقل البحث لما ينفتح: زجاجي بأيقونة بحث بلون الهوية، وتلميح Esc، وعرض أكبر (حتى 420px لين اسم SeeWork) ── */
+@media (min-width: 701px) {
+  .vx-search-field { height: 42px; }
+  .vx-search-input { height: 42px; padding-inline: 42px 56px; border-radius: 14px; border: 1px solid var(--vx-line, var(--border)); background: color-mix(in srgb, var(--vx-surface) 78%, transparent); font-size: 13.5px; box-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.45); }
+  :root[data-glass="on"] .vx-search-input { -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); }
+  .vx-search[data-open="true"] .vx-search-input { border-color: color-mix(in srgb, var(--accent) 60%, transparent); box-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.45), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .vx-search-input::placeholder { color: var(--vx-muted); }
+  .vx-search-ico { position: absolute; inset-inline-start: 14px; top: 50%; width: 17px; height: 17px; transform: translateY(-50%); color: var(--accent); pointer-events: none; }
+  .vx-search-esc { position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%); padding: 2px 7px; border-radius: 6px; background: var(--vx-surface-soft2, var(--bg-3)); color: var(--vx-muted); font: 600 10.5px/1.4 var(--font-mono, monospace); pointer-events: none; }
+  .vx-search .vx-search-pop { margin-block-start: 8px; border-radius: 14px; }
+  .vx-search-item { min-height: 40px; }
+  .vx-search-item.is-active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .vx-search-item.is-active svg { color: var(--accent); }
+}
+@media (max-width: 700px) { .vx-search-ico, .vx-search-esc { display: none; } }
+
+/* ── زر «اطلب من SeeWork» عائم أسفل اليسار: أيقونة دائرية، ويتفتح للقرص فوقها (Ctrl+J) ── */
+@media (min-width: 701px) {
+  .vx-top-actions .vx-cmd { position: fixed; left: 20px; bottom: 20px; z-index: 45; width: 48px; min-height: 48px; }
+  .vx-cmd .vx-cmd-trigger { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; background: var(--accent); box-shadow: 0 10px 28px -8px color-mix(in srgb, var(--accent) 70%, transparent); }
+  .vx-cmd .vx-cmd-trigger svg { width: 20px; height: 20px; }
+  .vx-cmd .vx-cmd-trigger:hover { filter: brightness(1.08); }
+  .vx-cmd:not([data-sheet="true"]):not(:focus-within) :is(.vx-cmd-pill, .vx-cmd-pop) { display: none; }
+  .vx-cmd:is([data-sheet="true"], :focus-within) .vx-cmd-trigger { visibility: hidden; }
+  .vx-cmd:is([data-sheet="true"], :focus-within) .vx-cmd-pill { position: absolute; inset: auto; left: 0; bottom: 0; z-index: 2; width: var(--vx-cmd-w, 480px); }
+  .vx-cmd .vx-cmd-pop { inset-block-start: auto; top: auto; bottom: calc(100% + 10px); left: 0; right: auto; width: var(--vx-cmd-w, 480px); }
+  /* زر الحساب لحاله على يسار مجموعة (البحث، التنبيهات، المظهر) */
+  .vx-account-solo { display: flex; align-items: center; }
+  .vx-account-solo .vx-account-button { width: 42px; height: 42px; border-radius: 50%; background: var(--vx-surface); }
+  .vx-account-solo .vx-account-button .vx-avatar { width: 32px; height: 32px; }
+  .vx-account-solo .vx-user-menu.vx-account-menu { inset-block: calc(100% + 10px) auto; inset-inline: auto 0; }
+}
+
+/* ── مؤشر الصفحة الحالية (الخيار 4): زجاج رمادي + خط أزرق رفيع تحت ── */
+@media (min-width: 701px) {
+  .vx-sidebar .vx-side-button { transition: background-color .18s ease, color .18s ease, border-color .18s ease; border: 1px solid transparent; }
+  .vx-sidebar .vx-side-button.active {
+    background: rgba(255, 255, 255, .07);
+    border-color: rgba(255, 255, 255, .10);
+    color: #fff;
+    box-shadow: none;
+  }
+  .vx-sidebar .vx-side-button.active .vx-side-label { color: #fff; }
+  :root[data-theme="light"] .vx-sidebar .vx-side-button.active { background: rgba(255, 255, 255, .6); border-color: rgba(0, 0, 0, .08); color: var(--text-1); }
+  :root[data-theme="light"] .vx-sidebar .vx-side-button.active .vx-side-label { color: var(--text-1); }
+  .vx-sidebar .vx-side-button.active::before {
+    content: ""; position: absolute; top: auto; bottom: -1px; right: 12px; left: 12px; inset-block-start: auto;
+    width: auto; height: 2px; border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 75%, #fff);
+    box-shadow: none; transform: none;
+    animation: vx-side-line .22s ease-out;
+  }
+  :root[data-side-wide] .vx-sidebar .vx-side-button.active::before { right: 14px; left: auto; width: 18px; }
+  @keyframes vx-side-line { from { transform: scaleX(0); opacity: 0; } to { transform: scaleX(1); opacity: 1; } }
+  .vx-sidebar .vx-side-button:not(.active):hover { background: rgba(255, 255, 255, .05); color: var(--text-1); }
+  :root[data-theme="light"] .vx-sidebar .vx-side-button:not(.active):hover { background: rgba(0, 0, 0, .04); }
+}
+@media (prefers-reduced-motion: reduce) { .vx-sidebar .vx-side-button.active::before { animation: none; } }
+
+/* ── خط استهلاك الاشتراك (قبل زر المظهر) ── */
+.vx-plan { position: relative; display: flex; align-items: center; }
+.vx-plan-btn { display: flex; align-items: center; gap: 8px; block-size: 32px; padding-inline: 10px; border-radius: 10px; border: 1px solid transparent; background: transparent; color: var(--text-2); font: inherit; cursor: pointer; }
+.vx-plan-btn:hover, .vx-plan-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .08); color: var(--text-1); }
+:root[data-theme="light"] .vx-plan-btn:hover, :root[data-theme="light"] .vx-plan-btn[aria-expanded="true"] { background: rgba(0, 0, 0, .04); border-color: rgba(0, 0, 0, .06); }
+.vx-plan-track { position: relative; display: block; inline-size: 56px; block-size: 5px; border-radius: 5px; background: color-mix(in srgb, var(--text-3) 22%, transparent); overflow: hidden; }
+.vx-plan-track.wide { inline-size: 100%; margin-block: 6px 4px; }
+.vx-plan-track i { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--accent); transition: inline-size .4s ease; }
+.lv-warning .vx-plan-track i { background: var(--warning); }
+.lv-danger .vx-plan-track i { background: var(--danger); }
+.vx-plan-num { font-size: 12px; font-variant-numeric: tabular-nums; font-family: Inter, var(--font-sans, inherit); min-inline-size: 28px; text-align: start; }
+.lv-warning > .vx-plan-num { color: var(--warning); } .lv-danger > .vx-plan-num { color: var(--danger); }
+.vx-plan-pop { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 60; inline-size: 260px; padding: 12px 14px; border-radius: 14px; background: var(--bg-1); border: 1px solid var(--border); box-shadow: 0 16px 40px -12px rgba(0, 0, 0, .45); }
+:root[data-glass="on"] .vx-plan-pop { background: color-mix(in srgb, var(--bg-1) 78%, transparent); -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%); }
+.vx-plan-pop header { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; margin-block-end: 8px; }
+.vx-plan-sub { font-size: 11px; font-weight: 500; padding: 1px 8px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent-text, var(--accent)); }
+.vx-plan-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vx-plan-row { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--text-2); }
+.vx-plan-row b { font-family: Inter, var(--font-sans, inherit); font-variant-numeric: tabular-nums; color: var(--text-1); }
+.vx-plan-pop small { font-size: 11.5px; color: var(--text-3); }
+@media (max-width: 700px) { .vx-plan-track { inline-size: 36px; } }
+
+/* لوحة الكود في Kecode مفتوحة: زر الـ AI العائم يختفي عشان ما يغطي المحرر */
+:root[data-kc-code] .vx-top-actions .vx-cmd { display: none; }

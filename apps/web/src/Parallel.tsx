@@ -239,6 +239,13 @@ export function ParallelRoom(props: {
     else if (inside) codeToggle.current?.focus();
   };
   useCodeKeys(!!code && !!focusSession, codeOpen, setCode);
+  // لوحة الكود مفتوحة: نخفي زر الـ AI العائم عشان ما يغطي المحرر
+  useEffect(() => {
+    const root = document.documentElement;
+    if (codeOpen) root.setAttribute("data-kc-code", "");
+    else root.removeAttribute("data-kc-code");
+    return () => root.removeAttribute("data-kc-code");
+  }, [codeOpen]);
   // وضع التركيز: يخفي شريط التطبيق العلوي والجانبي وقت ما أنت في Kecode (Ctrl+Shift+F، وEsc يطلع منه)
   const [focusMode, setFocusMode] = useState(() => {
     try {

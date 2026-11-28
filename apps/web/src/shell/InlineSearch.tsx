@@ -23,13 +23,15 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
   // عرض الحقل = المسافة الفاضية بين زر البحث والتنقّل (بحد أقصى 260px)، فالتنقّل ما يتغطى ولا يتحرك
   const fitWidth = () => {
     const el = root.current;
-    const nav = document.querySelector(".vx-topbar .vx-top-nav");
-    if (!el || !nav) return;
+    // المرجع: التنقّل لو ظاهر، وإلا اسم SeeWork (التنقّل انتقل للشريط الجانبي)
+    const navEl = document.querySelector<HTMLElement>(".vx-topbar .vx-top-nav");
+    const ref = navEl && navEl.offsetParent ? navEl : document.querySelector<HTMLElement>(".vx-topbar .vx-brand");
+    if (!el || !ref) return;
     const me = el.getBoundingClientRect();
-    const n = nav.getBoundingClientRect();
+    const n = ref.getBoundingClientRect();
     const rtl = getComputedStyle(el).direction === "rtl";
-    const room = (rtl ? n.left - me.left : me.right - n.right) - 12;
-    el.style.setProperty("--vx-search-w", `${Math.round(Math.max(180, Math.min(260, room)))}px`);
+    const room = (rtl ? n.left - me.left : me.right - n.right) - 16;
+    el.style.setProperty("--vx-search-w", `${Math.round(Math.max(220, Math.min(420, room)))}px`);
   };
   const collapse = (back = false) => {
     setOpen(false);
@@ -90,6 +92,7 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
         <VxIcon name="search" />
       </button>
       <div className="vx-search-field">
+        <VxIcon name="search" className="vx-search-ico" />
         <input
           ref={input}
           className="vx-search-input"
@@ -101,7 +104,7 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
           aria-expanded={open}
           aria-controls={listId}
           aria-activedescendant={open && results[active] ? `${listId}-${active}` : undefined}
-          placeholder="ابحث…"
+          placeholder="ابحث في الأقسام والمشاريع والجلسات…"
           tabIndex={open ? 0 : -1}
           value={query}
           onChange={(e) => (setQuery(e.target.value), setIndex(0))}
@@ -110,6 +113,7 @@ export function InlineSearch(props: { items: SearchItem[]; onPick: (item: Search
             if (!query.trim() && !root.current?.contains(e.relatedTarget as Node)) collapse();
           }}
         />
+        <kbd className="vx-search-esc" aria-hidden="true">Esc</kbd>
         {open && (
           <div className="notif-pop vx-search-pop">
             <ul id={listId} role="listbox" aria-label="النتائج" className="vx-search-list">

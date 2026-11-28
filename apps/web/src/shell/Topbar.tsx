@@ -10,6 +10,10 @@ import { InlineSearch } from "./InlineSearch";
 import type { SearchItem } from "../searchModel";
 import { VxIcon } from "./shellIcons";
 import { TopbarSlot } from "./TopbarTabs";
+import type { Theme } from "../theme";
+import { themeToggle } from "./Sidebar";
+import { PlanMeter } from "./PlanMeter";
+import type { PlanLimit } from "@seework/shared";
 
 /** أقسام الشريط العلوي = مجموعة «العمل» */
 export const TOP_ITEMS = NAV.find((g) => g.group === "العمل")!.items;
@@ -63,6 +67,14 @@ function Bell(props: NotificationsProps) {
 }
 
 export function Topbar(props: {
+  /** زر الحساب قبل زر المظهر */
+  account?: React.ReactNode;
+  /** حدود خطة الاشتراك؛ يظهر خط الاستهلاك قبل زر المظهر */
+  planUsage?: { subscription: string | null; limits: PlanLimit[] } | null;
+  /** زر المظهر (فاتح/داكن) جنب البحث والجرس */
+  theme?: Theme;
+  onTheme?: (t: Theme) => void;
+  themeAnimate?: boolean;
   route: Route;
   onNavigate: (r: Route) => void;
   waiting: number;
@@ -120,7 +132,19 @@ export function Topbar(props: {
         <div className="vx-action-group">
           <InlineSearch items={props.searchItems} onPick={props.onPickSearch} />
           <Bell items={props.notifs?.items ?? []} read={props.notifs?.read ?? []} onMarkRead={props.notifs?.onMarkRead ?? (() => {})} onOpen={props.notifs?.onOpen ?? (() => {})} onHistory={props.notifs?.onHistory ?? (() => props.onNavigate({ page: "activity" }))} />
+          {props.planUsage && props.planUsage.limits.length > 0 && <PlanMeter plan={props.planUsage} />}
+          {props.theme && props.onTheme && (() => {
+            const t = themeToggle(props.theme);
+            return (
+              <button type="button" className="vx-icon-button vx-theme-toggle" data-anim={props.themeAnimate ? "true" : "false"} aria-label={t.label} title={t.label} aria-pressed={props.theme === "dark"} onClick={() => props.onTheme!(t.next)}>
+                <VxIcon name="sun" className={`vx-theme-icon${props.theme === "light" ? " on" : ""}`} />
+                <VxIcon name="moon" className={`vx-theme-icon${props.theme === "dark" ? " on" : ""}`} />
+              </button>
+            );
+          })()}
         </div>
+        {/* الملف الشخصي لحاله، على يسار المجموعة */}
+        {props.account && <div className="vx-account-solo">{props.account}</div>}
         <CommandBar {...props.commandBar} />
       </div>
     </header>

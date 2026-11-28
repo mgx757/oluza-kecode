@@ -47,6 +47,13 @@
   pointer-events: none;
   background: var(--bg-noise), var(--bg-mesh);
 }
+/* الزجاج المعتمد: توهّج خفيف بلون الهوية فوق الخلفية (يمين-فوق، ويسار-تحت) */
+:root[data-glass="on"] :is(.vx-shell, .ob-root)::before {
+  background:
+    radial-gradient(40% 50% at 85% 8%, color-mix(in srgb, var(--accent) 24%, transparent) 0%, transparent 70%),
+    radial-gradient(35% 45% at 8% 92%, color-mix(in srgb, var(--accent) 14%, transparent) 0%, transparent 70%),
+    var(--bg-noise), var(--bg-mesh);
+}
 
 /* ── ضبابية حقيقية: الشريط العلوي، الشريط الجانبي، شريط الأوامر، النوافذ المنبثقة، الحوارات، الإشعارات العائمة، التلميحات ── */
 :root[data-glass="on"] :is(

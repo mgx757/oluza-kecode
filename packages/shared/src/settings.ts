@@ -21,7 +21,7 @@ export const SETTING_SECTIONS: { id: SettingSection; label: string; icon: string
   { id: "editor", label: "المحرر والطرفية", icon: "›_" },
   { id: "data", label: "البيانات", icon: "🗄" },
   { id: "shortcuts", label: "الاختصارات", icon: "⌨" },
-  { id: "about", label: "حول", icon: "ⓘ" },
+  { id: "about", label: "المساعدة وحول", icon: "ⓘ" },
 ];
 
 export type SettingValue = string | number | boolean;
