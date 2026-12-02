@@ -15,11 +15,14 @@ import { App } from "./App";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
+import { initSkin } from "./skin";
 import "./styles.css";
+import "./skin-v2.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
 initTheme();
+initSkin();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

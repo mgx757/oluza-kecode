@@ -1,0 +1,61 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { activeSkin, initSkin, selectSkin } from "../src/skin";
+
+function browser(search = "", saved?: string) {
+  const values = new Map(saved ? [["kecode.skin", saved]] : []);
+  const location = new URL(`http://localhost/${search}`);
+  const history = { state: { entry: 1 }, replaceState: vi.fn() };
+  vi.stubGlobal("window", { location, history });
+  vi.stubGlobal("document", { documentElement: { dataset: { theme: "light" } } });
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  });
+  return { values, history };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("experimental appearance", () => {
+  it.each([undefined, "classic", "unknown"])("uses classic for the stored preference %s", (saved) => {
+    browser("?skin=unknown", saved);
+    initSkin();
+    expect(document.documentElement.dataset).toEqual({ theme: "light" });
+  });
+
+  it("restores an explicit choice independently of the color theme", () => {
+    const { values } = browser();
+    selectSkin("v2");
+    expect(values.get("kecode.skin")).toBe("v2");
+    delete document.documentElement.dataset.skin;
+    initSkin();
+    expect(activeSkin()).toBe("v2");
+    expect(document.documentElement.dataset.theme).toBe("light");
+  });
+
+  it("opens the preview without changing the saved preference or URL", () => {
+    const { values, history } = browser("?skin=v2", "classic");
+    initSkin();
+    expect(activeSkin()).toBe("v2");
+    expect(values.get("kecode.skin")).toBe("classic");
+    expect(history.replaceState).not.toHaveBeenCalled();
+  });
+
+  it.each(["classic", "v2"] as const)("saves %s and removes only the preview parameter", (skin) => {
+    const { values, history } = browser("?skin=v2&project=demo#chat");
+    initSkin();
+    selectSkin(skin);
+    expect(activeSkin()).toBe(skin);
+    expect(values.get("kecode.skin")).toBe(skin);
+    expect(history.replaceState).toHaveBeenCalledWith(history.state, "", "/?project=demo#chat");
+  });
+
+  it("keeps the switch usable when browser storage is unavailable", () => {
+    browser();
+    vi.stubGlobal("localStorage", undefined);
+    initSkin();
+    expect(activeSkin()).toBe("classic");
+    selectSkin("v2");
+    expect(activeSkin()).toBe("v2");
+  });
+});

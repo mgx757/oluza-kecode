@@ -5,6 +5,7 @@ import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
 import { Modal } from "./Modal";
+import { activeSkin, selectSkin } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -271,6 +272,7 @@ export function SettingsDialog(props: {
   trustList: { entries: TrustEntry[]; error?: string } | null;
   onClose: () => void;
 }) {
+  const [skin, setSkin] = useState(activeSkin);
   return (
     <Modal title="الإعدادات" onClose={props.onClose} className="settings">
       <div className="modal-body">
@@ -281,6 +283,26 @@ export function SettingsDialog(props: {
               <label key={t} className={props.theme === t ? "on" : ""}>
                 <input type="radio" name="theme" checked={props.theme === t} onChange={() => props.onTheme(t)} />
                 {t === "dark" ? "داكن" : "فاتح"}
+              </label>
+            ))}
+          </div>
+          <div className="seg skin-choice" role="group" aria-label="شكل الواجهة">
+            {(["classic", "v2"] as const).map((value) => (
+              <label key={value} className={skin === value ? "on" : ""}>
+                <input
+                  type="radio"
+                  name="skin"
+                  checked={skin === value}
+                  onClick={() => {
+                    // A URL preview can already be selected when the user chooses to keep it.
+                    if (skin === value) selectSkin(value);
+                  }}
+                  onChange={() => {
+                    selectSkin(value);
+                    setSkin(value);
+                  }}
+                />
+                {value === "classic" ? "الشكل الكلاسيكي" : "الشكل الجديد (تجريبي)"}
               </label>
             ))}
           </div>

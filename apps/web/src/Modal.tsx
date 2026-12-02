@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 import { IconClose } from "./icons";
 import { inTerminal } from "./keys";
+import { activeSkin } from "./skin";
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -12,6 +13,17 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   const { onClose } = props;
+  const dismiss = useCallback(() => {
+    const layer = box.current?.parentElement;
+    if (activeSkin() !== "v2" || !layer?.getAnimations) return onClose();
+    if (layer.hasAttribute("data-closing")) return;
+    layer.dataset.closing = "";
+    const fades = layer.getAnimations();
+    if (!fades.length) return onClose();
+    void Promise.allSettled(fades.map((fade) => fade.finished)).then(() => {
+      if (layer.isConnected) onClose();
+    });
+  }, [onClose]);
 
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -29,17 +41,17 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   }, [id]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !inTerminal(e.target) && stack[stack.length - 1] === id && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !inTerminal(e.target) && stack[stack.length - 1] === id && dismiss();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [id, onClose]);
+  }, [id, dismiss]);
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop" onMouseDown={dismiss}>
       <div ref={box} tabIndex={-1} className={`modal ${props.className ?? ""}`} role="dialog" aria-modal="true" aria-labelledby={id} onMouseDown={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <h2 id={id}>{props.title}</h2>
-          <button type="button" className="icon-btn" aria-label="إغلاق" onClick={onClose}>
+          <button type="button" className="icon-btn" aria-label="إغلاق" onClick={dismiss}>
             <IconClose size={18} />
           </button>
         </header>
