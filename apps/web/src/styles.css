@@ -646,3 +646,23 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .emp-foot { padding: 4px 8px 2px; font-size: 11.5px; border-top: 1px solid var(--line); margin-top: 2px; }
 .emp-none { padding: 10px; }
 .emp-eng:focus-visible, .emp-model:focus-visible { outline-offset: -2px; }
+
+/* وضع الموافقات */
+.mode-menu { position: relative; }
+.mode-pill { gap: 6px; }
+.mode-pill svg { flex: none; width: 16px; height: 16px; }
+.mode-pill.mode-full { color: var(--signal); }
+.mode-pop { width: 300px; inset-inline-start: auto; inset-inline-end: 0; }
+.mode-row { align-items: flex-start; min-height: 44px; padding-block: 6px; width: 100%; }
+.mode-row > svg { flex: none; margin-top: 3px; width: 16px; height: 16px; color: var(--muted); }
+.mode-row.mode-full > svg { color: var(--signal); }
+.mode-row[aria-checked="true"] > svg { color: var(--oluza); }
+.mode-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 18px; }
+.mode-row-text small { font-size: 11.5px; white-space: normal; }
+.menu-group { display: flex; flex-direction: column; border-bottom: 1px solid var(--line); margin-bottom: 2px; padding-bottom: 2px; }
+.session-popover:has(.menu-group) { width: 300px; }
+.edit-state.auto { color: var(--oluza); }
+.edit-card.auto { border-color: var(--line); }
+.edit-card.auto.collapsed .edit-head { border-bottom: 0; }
+.settings .seg label svg { flex: none; }
+@media (max-width: 760px) { .mode-pill-label { display: none; } }

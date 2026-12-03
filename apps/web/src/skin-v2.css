@@ -1576,3 +1576,25 @@
 :root[data-skin="v2"] .sb-empty-card .btn {
   gap: 4px;
 }
+
+/* ==========================================================================
+   Approval modes: composer pill, menu rows, auto-approved cards.
+   ========================================================================== */
+:root[data-skin="v2"] .composer .mode-pill {
+  gap: 6px;
+  padding-inline: 8px;
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+:root[data-skin="v2"] .composer .mode-pill.mode-partial {
+  color: var(--ink);
+}
+
+:root[data-skin="v2"] .composer .mode-pill.mode-full {
+  border-color: color-mix(in srgb, var(--signal) 55%, var(--line));
+  color: var(--signal);
+}

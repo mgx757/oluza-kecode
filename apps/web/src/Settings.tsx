@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
-import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, type ApprovalMode, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
+import { defaultApprovalMode, setDefaultApprovalMode } from "./approvalMode";
+import { ModeIcon } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
@@ -81,6 +83,35 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
           {note}
         </p>
       )}
+    </section>
+  );
+}
+
+/** الوضع الافتراضي للموافقات في الجلسات الجديدة (كل جلسة تقدر تغيّره من مربع الكتابة) */
+function ApprovalDefaultSection() {
+  const [mode, setMode] = useState<ApprovalMode>(defaultApprovalMode);
+  return (
+    <section aria-labelledby="set-approval" className="field">
+      <h3 id="set-approval">الموافقات</h3>
+      <div className="seg" role="radiogroup" aria-label="الوضع الافتراضي للجلسات الجديدة">
+        {APPROVAL_MODES.map((m) => (
+          <label key={m.id} className={mode === m.id ? "on" : ""} title={m.hint}>
+            <input
+              type="radio"
+              name="approval-mode"
+              checked={mode === m.id}
+              onChange={() => {
+                setDefaultApprovalMode(m.id);
+                setMode(m.id);
+              }}
+            />
+            <ModeIcon mode={m.id} size={14} />
+            {m.label}
+          </label>
+        ))}
+      </div>
+      <p className="muted small-text">{APPROVAL_MODES.find((m) => m.id === mode)?.hint}. ينطبق على الجلسات الجديدة، وتقدر تغيّره لكل جلسة من مربع الكتابة.</p>
+      {mode === "full" && <p className="note">الجلسات الجديدة بتبدأ بالوصول الكامل بدون نافذة تأكيد. الخطر (برا المجلد، الحذف، git push، .git) يسأل دائماً.</p>}
     </section>
   );
 }
@@ -320,6 +351,8 @@ export function SettingsDialog(props: {
             <small className="muted"> · أسطح صلبة بدل الزجاج في الشكل الجديد</small>
           </label>
         </fieldset>
+
+        <ApprovalDefaultSection />
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
 

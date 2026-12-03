@@ -434,9 +434,28 @@ export interface SessionInfo {
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
+  /** وضع الموافقات؛ بدون قيمة = ask */
+  approvalMode?: ApprovalMode;
 }
 
 export type WorkspaceOp = "merging" | "deleting";
+
+/**
+ * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
+ * ask = كل تعديل وأمر يحتاج موافقتك؛ partial = القراءة والبحث وتعديل الملفات داخل مجلد الجلسة تلقائياً؛
+ * full = كل شي تلقائياً إلا الخطر (برا المجلد، حذف، git push، تعديل .git…)
+ */
+export type ApprovalMode = "ask" | "partial" | "full";
+
+export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
+  { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
+  { id: "partial", label: "وصول جزئي", hint: "القراءة والبحث وتعديل الملفات داخل مجلد الجلسة بدون سؤال؛ الأوامر وما برا المجلد يسأل" },
+  { id: "full", label: "وصول كامل", hint: "كل شي بدون سؤال، إلا الخطر: برا المجلد، الحذف، git push، تعديل .git" },
+];
+
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
+
+export const isApprovalMode = (v: unknown): v is ApprovalMode => v === "ask" || v === "partial" || v === "full";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -485,7 +504,8 @@ export type ServerEvent =
    * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
+  /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات (partial أو full) */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
@@ -570,6 +590,8 @@ export type ClientCommand =
       model?: string;
       /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
       trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
+      /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
+      approvalMode?: ApprovalMode;
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
@@ -579,6 +601,8 @@ export type ClientCommand =
   | { type: "forget-trust"; root: string }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
   | { type: "restart-engine"; sessionId: string }
+  /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
+  | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
@@ -864,6 +888,91 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
     }
   }
   return risks;
+}
+
+/** نص الأمر في طلب أداة (Bash/PowerShell/Shell)، أو null لو الأداة مو أمر */
+export const requestCommand = (r: { id?: string; input: Record<string, unknown> }): string | null => (typeof r.input.command === "string" ? r.input.command : null);
+
+/** المسار المستهدف في مدخلات أداة ملفات (Read/Grep/Glob/LS/NotebookEdit…) */
+export function requestPath(r: { id?: string; input: Record<string, unknown> }): string | null {
+  for (const k of ["file_path", "notebook_path", "path"] as const) {
+    const p = r.input[k];
+    if (typeof p === "string" && p) return p;
+  }
+  return null;
+}
+
+/**
+ * مخاطر طلب أداة: مخاطر الأمر، ومسار ملف برا مجلد الجلسة.
+ * أداة قراءة (Read/Grep/Glob/LS) على مسار برا = «خارج المشروع» (تنبيه)، وأي أداة ثانية تكتب برا = خطر.
+ */
+export function requestRisks(r: { id?: string; tool: string; input: Record<string, unknown> }, cwd: string): CommandRisk[] {
+  const command = requestCommand(r);
+  const risks = command ? commandRisks(command, cwd) : [];
+  const p = requestPath(r);
+  if (p && cwd && !isInside(p, cwd) && !risks.some((x) => x.kind === "outside")) {
+    const read = (READ_REQUEST_TOOLS as readonly string[]).includes(r.tool);
+    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار برا مجلد الجلسة: ${p}`, path: p });
+  }
+  return risks;
+}
+
+// ---------------------------------------------------------------- الموافقة التلقائية (وضع الموافقات)
+
+/** أدوات الشبكة (Claude)؛ في الوصول الجزئي تسأل دائماً */
+export const NETWORK_TOOLS = ["WebFetch", "WebSearch"] as const;
+
+/** مسار داخل .git (مو .gitignore ولا .github) */
+const touchesGitDir = (p: string) => /(^|\/)\.git(\/|$)/.test(normalizePath(p));
+/** الأمر يذكر مجلد .git كمسار */
+const GIT_DIR_IN_COMMAND = /(^|[\s"'=\\/])\.git([\\/\s"']|$)/;
+/** git push بأي شكل (مع أو بدون force، ومع خيارات قبله مثل git -C dir push)؛ واسع عن قصد: يسأل أكثر ولا أقل */
+const GIT_PUSH = /\bgit\b[^;&|\n]*\spush\b/i;
+
+/** ما يحتاجه قرار الموافقة التلقائية من الطلب */
+export type AutoApprovalRequest =
+  | { kind: "tool"; tool: string; input: Record<string, unknown> }
+  /** تعديل ملفات (Claude: Edit/Write/MultiEdit، Codex: تغيير ملفات)؛ raw = تعذّر حساب التغيير، delete = يحذف ملفاً */
+  | { kind: "edit"; files: { filePath: string; movePath?: string; raw?: boolean; delete?: boolean }[] };
+
+/**
+ * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
+ * - ask: لا شي.
+ * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
+ * - full: كل شي إلا الخطر: أي مسار برا المجلد، الحذف والكتابة فوق ملفات وgit الهدّام (commandRisks)، git push، و.git.
+ * أسئلة الوكيل (AskUserQuestion) والتغيير اللي ما قدرنا نحسبه (raw) يسألان دائماً.
+ */
+export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
+  if (!mode || mode === "ask" || !cwd) return false;
+  if (req.kind === "edit") {
+    if (!req.files.length) return false;
+    return req.files.every((f) => {
+      const paths = [f.filePath, ...(f.movePath ? [f.movePath] : [])];
+      if (f.raw || paths.some((p) => !isInside(p, cwd) || touchesGitDir(p))) return false;
+      // حذف ملف = تغيير هدّام: في الوصول الكامل يسأل، وفي الجزئي كذلك
+      return !f.delete;
+    });
+  }
+  const { tool, input } = req;
+  if (tool === ASK_TOOL) return false;
+  if ((EDIT_TOOLS as readonly string[]).includes(tool) || tool === "NotebookEdit") {
+    const p = requestPath(req);
+    return !!p && isInside(p, cwd) && !touchesGitDir(p);
+  }
+  const path = requestPath(req);
+  const command = requestCommand(req);
+  // Codex يرسل مجلد التنفيذ مع الأمر
+  const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
+  if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
+  if (execDir && !isInside(execDir, cwd)) return false;
+  const isRead = (READ_REQUEST_TOOLS as readonly string[]).includes(tool);
+  if (mode === "partial") return isRead;
+  // full
+  if (command !== null) {
+    if (commandRisks(command, cwd).length) return false;
+    if (GIT_PUSH.test(command) || GIT_DIR_IN_COMMAND.test(command)) return false;
+  }
+  return true;
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */

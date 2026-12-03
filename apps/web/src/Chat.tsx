@@ -139,6 +139,9 @@ function EditBody({ file }: { file: EditFile }) {
 }
 
 const STATE_TEXT: Record<Decision, string> = { pending: "ينتظر موافقتك", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
+/** وافق عليه الخادم حسب وضع الموافقات (جزئي أو كامل) */
+export const AUTO_TEXT = "وافق تلقائياً";
+const stateText = (state: Decision, auto?: boolean) => (auto && state === "approved" ? AUTO_TEXT : STATE_TEXT[state]);
 
 /** أسباب رفض جاهزة تحت حقل السبب: ضغطة وحدة ترفض بها */
 export const QUICK_REJECT_REASONS = ["مو هذا المطلوب", "اسألني قبل", "لا تحذف شي"];
@@ -248,14 +251,18 @@ function ApprovalFrame(props: {
   worktree: boolean;
   risks?: CommandRisk[];
   nav?: PendingNav;
+  /** وافق عليه الخادم تلقائياً: البطاقة مطوية وتنفتح لعرض الـ diff أو الأمر */
+  auto?: boolean;
   onApprove: () => void;
   onReject: (reason?: string) => void;
   children: React.ReactNode;
 }) {
   const [askReason, setAskReason] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const lock = useContext(ActionLock);
   const pending = props.state === "pending";
+  const auto = !!props.auto && props.state === "approved";
   const level = riskLevel(props.risks ?? []);
   const danger = level === "danger";
   const outsidePaths = level === "outside" ? props.risks!.flatMap((r) => (r.path ? [r.path] : [])) : [];
@@ -264,7 +271,7 @@ function ApprovalFrame(props: {
     <article
       ref={ref}
       id={`card-${props.cardKey}`}
-      className={`edit-card ${props.state} ${danger ? "danger" : ""}`}
+      className={`edit-card ${props.state} ${danger ? "danger" : ""} ${auto ? "auto" : ""} ${auto && !expanded ? "collapsed" : ""}`}
       tabIndex={pending ? 0 : undefined}
       aria-keyshortcuts={pending ? (danger ? "N" : "Y N") : undefined}
       onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, props.onApprove, () => setAskReason(true), danger)}
@@ -279,8 +286,13 @@ function ApprovalFrame(props: {
           </span>
         )}
         {level === "outside" && <OutsideBadge paths={outsidePaths} />}
-        <span className={`edit-state ${props.state}`}>{STATE_TEXT[props.state]}</span>
+        <span className={`edit-state ${props.state} ${auto ? "auto" : ""}`}>{stateText(props.state, auto)}</span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
+        {auto && (
+          <button type="button" className="icon-btn small" aria-expanded={expanded} aria-label={expanded ? "إخفاء التفاصيل" : "عرض التفاصيل"} title={expanded ? "إخفاء التفاصيل" : "عرض التفاصيل"} onClick={() => setExpanded((v) => !v)}>
+            {expanded ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
+          </button>
+        )}
       </header>
       {danger && pending && (
         <ul className="risk-list" aria-label="ليش هذا الأمر خطر">
@@ -291,7 +303,7 @@ function ApprovalFrame(props: {
           ))}
         </ul>
       )}
-      {props.children}
+      {(!auto || expanded) && props.children}
       {pending && (
         <footer className="edit-foot">
           {askReason ? (
@@ -360,6 +372,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
     <ApprovalFrame
       cardKey={item.key}
       state={item.state}
+      auto={item.auto}
       worktree={props.worktree}
       nav={props.nav}
       copyText={copyText}
@@ -414,6 +427,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
     <ApprovalFrame
       cardKey={item.key}
       state={item.state}
+      auto={item.auto}
       worktree={props.worktree}
       risks={risks}
       nav={props.nav}
@@ -467,7 +481,8 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const approveAll = () => approve(pendingItems);
 
   const agg: Decision = pending ? "pending" : items.every((i) => i.state === "approved") ? "approved" : items.every((i) => i.state === "rejected") ? "rejected" : "cancelled";
-  const label = pending ? `${num(pendingItems.length)} من ${num(items.length)} تنتظر` : agg === "approved" ? "تمت الموافقة" : agg === "rejected" ? "مرفوض" : "انحسمت";
+  const allAuto = agg === "approved" && items.every((i) => i.auto);
+  const label = pending ? `${num(pendingItems.length)} من ${num(items.length)} تنتظر` : allAuto ? AUTO_TEXT : agg === "approved" ? "تمت الموافقة" : agg === "rejected" ? "مرفوض" : "انحسمت";
 
   return (
     <article ref={ref} id={`card-${firstKey}`} className={`edit-card reads ${agg}`} tabIndex={pending ? 0 : undefined} aria-keyshortcuts={pending ? "Y N" : undefined} onKeyDown={(e) => onCardKey(e, pending && !askReason && !lock, approveAll, () => setAskReason(true))}>
@@ -482,7 +497,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
             <span>خارج المشروع{outside < items.length ? ` (${num(outside)})` : ""}</span>
           </span>
         )}
-        <span className={`edit-state ${agg}`}>{label}</span>
+        <span className={`edit-state ${agg} ${allAuto ? "auto" : ""}`}>{label}</span>
       </header>
       <ul className="reads-list">
         {items.map((it, i) => {
@@ -498,7 +513,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   {target}
                 </bdi>
                 {paths.length > 0 && riskLevel(risks[i]) === "outside" && <span className="reads-out">خارج المشروع</span>}
-                {it.state !== "pending" && <span className={`edit-state ${it.state}`}>{STATE_TEXT[it.state]}</span>}
+                {it.state !== "pending" && <span className={`edit-state ${it.state} ${it.auto ? "auto" : ""}`}>{stateText(it.state, it.auto)}</span>}
               </button>
               {isOpen && (
                 <div className="reads-detail">

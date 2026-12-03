@@ -203,3 +203,24 @@ export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: 
     </svg>
   );
 }
+
+/** وضع الموافقات: درع فارغ (يسأل دائماً)، نصف ممتلئ (جزئي)، ممتلئ مع برق (كامل) */
+const SHIELD = "M12 3.5 5 6.2v5.3c0 4.2 2.9 7.7 7 9 4.1-1.3 7-4.8 7-9V6.2Z";
+export const IconModeAsk = icon(
+  <>
+    <path d={SHIELD} />
+    <path d="M10.2 10.2a1.9 1.9 0 1 1 2.6 1.7c-.5.2-.8.6-.8 1.1v.4M12 15.6v.1" />
+  </>,
+);
+export const IconModePartial = icon(
+  <>
+    <path d={SHIELD} />
+    <path d="M12 4.2v15.6c-3.4-1.3-6.2-4.4-6.2-8.3V6.7Z" fill="currentColor" stroke="none" />
+  </>,
+);
+export const IconModeFull = icon(
+  <>
+    <path d={SHIELD} />
+    <path d="m12.8 7.5-3 5h3l-1 4 3.4-5.4h-3Z" fill="currentColor" strokeWidth={1.2} />
+  </>,
+);

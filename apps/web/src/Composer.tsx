@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { EngineModelPicker } from "./EngineModelPicker";
+import { ApprovalModePill } from "./ApprovalModeUi";
 import { modelAction } from "./enginePicker";
 import { IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop, IconChat } from "./icons";
 import { lsGet } from "./sessionUi";
@@ -89,6 +90,9 @@ export function Composer(props: {
   loadCommands: () => Promise<EngineCommand[]>;
   /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
   onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
+  /** وضع الموافقات للجلسة (بدونه ما تظهر الحبة) */
+  approvalMode?: ApprovalMode;
+  onPickApprovalMode?: (mode: ApprovalMode) => void;
 }) {
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -404,6 +408,8 @@ export function Composer(props: {
           onPickEngine={props.onPickEngine}
           onPickModel={pickModel}
         />
+
+        {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
 
         {/* الأوامر: / */}
         <div className="cmd-btn-wrap" ref={cmdRef}>

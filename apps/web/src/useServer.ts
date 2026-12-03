@@ -45,8 +45,9 @@ export type FeedItem =
   | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
-  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
-  | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
+  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true }
+  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
@@ -154,7 +155,7 @@ export function reducer(state: State, action: Action): State {
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         isDecisionItem(it) && it.key === e.id
-          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}) }
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}), ...(e.auto && it.kind !== "question" ? { auto: true as const } : {}) }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };

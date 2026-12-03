@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -454,6 +454,7 @@ export async function startServer({
         if (endpoint) throw new Error(endpoint);
       }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
       const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
@@ -494,7 +495,7 @@ export async function startServer({
           ? { mode: "direct", originalDir: dir, git: false, scratch: true }
           : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings, ...projectOpts(engine) });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, siblings, ...projectOpts(engine) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -516,6 +517,8 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "set-approval-mode":
+        return s.setApprovalMode(cmd.mode);
       case "get-commands":
         try {
           return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
@@ -540,7 +543,7 @@ export async function startServer({
         // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
         const workspace = s.workspaceForClear();
         const adapter = createAdapter(s.engine);
-        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, approvalMode: s.currentApprovalMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
         addSession(fresh);
         broadcast({ type: "session", session: fresh.info() });
         refreshSharers(workspace.worktreePath);

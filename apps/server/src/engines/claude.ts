@@ -288,7 +288,7 @@ export class ClaudeAdapter implements EngineAdapter {
     return child;
   };
 
-  /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل، والقرار دائماً من المستخدم عبر Session */
+  /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل (permissionMode يبقى default): القرار من Session، يدوياً أو حسب وضع الموافقات */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
     const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
     return decision.approved

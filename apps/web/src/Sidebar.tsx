@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import type { ApprovalMode, SessionInfo } from "@kecode/shared";
+import { ModeOptions } from "./ApprovalModeUi";
+import { sessionMode } from "./approvalMode";
 import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconFolderPlus, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { activeWorktree, engineName, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
@@ -24,7 +26,7 @@ function loadOpen(key = OPEN_KEY): Record<string, boolean> {
 }
 
 /** قائمة الثلاث نقاط لجلسة في القائمة الجانبية: «حفظ ودمج» ولوحة التغييرات والفرع (لنسخة مستقلة نشطة فقط)، و«حذف» (التأكيد عند المستدعي). تنقفل بـ Escape أو بالضغط برا */
-function SessionMenu(props: { s: SessionInfo; title: string; lost: boolean; connected: boolean; changesShown: boolean; onDelete: () => void; onMerge: () => void; onToggleChanges: () => void }) {
+function SessionMenu(props: { s: SessionInfo; title: string; lost: boolean; connected: boolean; changesShown: boolean; onDelete: () => void; onMerge: () => void; onToggleChanges: () => void; onSetMode?: (mode: ApprovalMode) => void }) {
   const { s } = props;
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
@@ -38,7 +40,8 @@ function SessionMenu(props: { s: SessionInfo; title: string; lost: boolean; conn
   const worktree = activeWorktree(s) && !props.lost;
   const ws = s.workspace;
   const mergeBlock = mergeBlockReason(s, props.connected);
-  const rows = worktree ? 4 : 1;
+  const modes = !!props.onSetMode && !props.lost;
+  const rows = (worktree ? 4 : 1) + (modes ? 4 : 0);
   // Escape يرجّع التركيز لزر القائمة
   useEffect(() => {
     if (!open) return;
@@ -110,6 +113,19 @@ function SessionMenu(props: { s: SessionInfo; title: string; lost: boolean; conn
               </button>
             </>
           )}
+          {modes && (
+            <div role="group" aria-label="وضع الموافقات" className="menu-group">
+              <span className="popover-title">وضع الموافقات</span>
+              <ModeOptions
+                current={sessionMode(s)}
+                disabled={!props.connected}
+                onPick={(m) => {
+                  close();
+                  props.onSetMode?.(m);
+                }}
+              />
+            </div>
+          )}
           <button
             ref={worktree ? undefined : itemRef}
             type="button"
@@ -141,6 +157,7 @@ type RowActions = {
   onDelete: (s: SessionInfo) => void;
   onMerge: (s: SessionInfo) => void;
   onToggleChanges: (s: SessionInfo) => void;
+  onSetMode?: (s: SessionInfo, mode: ApprovalMode) => void;
 };
 
 /** صف جلسة: سطر واحد: أيقونة المحرّك (لونها = الحالة) ثم العنوان. نص الحالة في title وaria-label فقط */
@@ -165,6 +182,7 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
         onDelete={() => acts.onDelete(s)}
         onMerge={() => acts.onMerge(s)}
         onToggleChanges={() => acts.onToggleChanges(s)}
+        {...(acts.onSetMode ? { onSetMode: (m: ApprovalMode) => acts.onSetMode!(s, m) } : {})}
       />
     </li>
   );
@@ -204,6 +222,8 @@ export function Sidebar(props: {
   onMergeSession: (s: SessionInfo) => void;
   /** إظهار/إخفاء لوحة التغييرات لجلسة */
   onToggleChanges: (s: SessionInfo) => void;
+  /** وضع الموافقات من قائمة ⋯ للجلسة */
+  onSetApprovalMode?: (s: SessionInfo, mode: ApprovalMode) => void;
   /** لوحة التغييرات ظاهرة للجلسة المفتوحة */
   showChanges: boolean;
   onOpenSettings: () => void;
@@ -356,7 +376,7 @@ export function Sidebar(props: {
     });
   }, [props.activeId, collapsed]);
 
-  const acts: RowActions = { showChanges: props.showChanges, connected: props.connected, onSelect: props.onSelect, onDelete: props.onDeleteSession, onMerge: props.onMergeSession, onToggleChanges: props.onToggleChanges };
+  const acts: RowActions = { showChanges: props.showChanges, connected: props.connected, onSelect: props.onSelect, onDelete: props.onDeleteSession, onMerge: props.onMergeSession, onToggleChanges: props.onToggleChanges, onSetMode: props.onSetApprovalMode };
 
   const name = props.username?.trim() || "المستخدم";
   const initial = ([...name][0] ?? "؟").toUpperCase();

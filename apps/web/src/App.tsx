@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ENGINES, engineToolName, needsTrustPrompt, type Attachment, type ClientCommand, type Engine, type EngineCommand, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { ENGINES, engineToolName, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsageDialog } from "./CommandDialogs";
+import { FullAccessDialog } from "./ApprovalModeUi";
+import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { FolderPicker } from "./FolderPicker";
@@ -161,7 +163,7 @@ export function App() {
     if (!engineReady(engine)) return;
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
     startedAt.current = Date.now();
-    send({ type: "start-session", cwd: "", scratch: true, engine, ...(withModel ? { model: lastModel() } : {}) });
+    send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel() } : {}) });
   };
 
   const startSession = (dir: string, engine: Engine = "claude-code") => {
@@ -190,7 +192,7 @@ export function App() {
   };
   useEffect(() => {
     if (!directStart || !folderInfo) return;
-    const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine: "claude-code", model: lastModel() };
+    const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine: "claude-code", model: lastModel(), approvalMode: defaultApprovalMode() };
     setDirectStart(null);
     if (needsTrustPrompt(folderInfo.trust)) return setTrustPending(cmd);
     startedAt.current = Date.now();
@@ -248,6 +250,14 @@ export function App() {
   const deleteChanges = deleteFor ? changes[deleteFor.id] : undefined;
   const deleteLoading = deleteAskedAt > (deleteChanges?.at ?? 0);
 
+  /** «وصول كامل» ينتظر التأكيد (مرة لكل جلسة) */
+  const [fullFor, setFullFor] = useState<SessionInfo | null>(null);
+  /** تغيير وضع الموافقات: من حبة مربع الكتابة أو قائمة ⋯ للجلسة */
+  const setApprovalMode = (s: SessionInfo, mode: ApprovalMode) => {
+    if (needsFullAccessConfirm(s.id, mode)) return setFullFor(s);
+    send({ type: "set-approval-mode", sessionId: s.id, mode });
+  };
+
   const error = localError ?? lastError;
 
   return (
@@ -266,6 +276,7 @@ export function App() {
         onDeleteSession={requestDelete}
         onMergeSession={requestMerge}
         onToggleChanges={toggleChangesFor}
+        onSetApprovalMode={setApprovalMode}
         showChanges={showChanges}
         onOpenSettings={() => setSettingsOpen(true)}
       />
@@ -312,6 +323,7 @@ export function App() {
             usage={server.usage[active.id]}
             onOpenSettings={() => setSettingsOpen(true)}
             models={models}
+            onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
           />
         ) : (
           <Welcome
@@ -345,7 +357,7 @@ export function App() {
           onStart={(isolation: Isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel);
-            const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
+            const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
             // إعدادات المشروع لـ Claude بس: أول مرة على المجلد (أو خادم MCP جديد) نسأل قبل البدء
             if (starting.engine === "claude-code" && needsTrustPrompt(folderInfo?.trust)) return setTrustPending(cmd);
@@ -363,6 +375,19 @@ export function App() {
             startedAt.current = Date.now();
             send({ ...trustPending, trust: { decision, ...(decision === "trusted" ? { mcp } : {}) } });
             setTrustPending(null);
+          }}
+        />
+      )}
+
+      {fullFor && sessions[fullFor.id] && (
+        <FullAccessDialog
+          direct={sessions[fullFor.id].workspace?.mode !== "worktree"}
+          folder={sessions[fullFor.id].workspace?.originalDir ?? sessions[fullFor.id].cwd}
+          onClose={() => setFullFor(null)}
+          onConfirm={() => {
+            ackFullAccess(fullFor.id);
+            send({ type: "set-approval-mode", sessionId: fullFor.id, mode: "full" });
+            setFullFor(null);
           }}
         />
       )}
@@ -490,6 +515,7 @@ export function SessionView(props: {
   usage?: UsageReport;
   onOpenSettings: () => void;
   models: ModelChoice[];
+  onSetApprovalMode?: (mode: ApprovalMode) => void;
 }) {
   const { session, feed, send } = props;
   const ws = session.workspace;
@@ -662,6 +688,8 @@ export function SessionView(props: {
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
+              approvalMode={sessionMode(session)}
+              onPickApprovalMode={props.onSetApprovalMode}
             />
           </footer>
           {showTerminal && (

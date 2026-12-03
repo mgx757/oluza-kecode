@@ -1,0 +1,47 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode, setDefaultApprovalMode } from "../src/approvalMode";
+import type { ServerEvent } from "@kecode/shared";
+import { emptyState, reducer, type State } from "../src/useServer";
+
+afterEach(() => vi.unstubAllGlobals());
+
+const stubStorage = () => {
+  const data: Record<string, string> = {};
+  vi.stubGlobal("localStorage", { getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => void (data[k] = v), removeItem: () => {} });
+  return data;
+};
+
+describe("وضع الموافقات في الواجهة", () => {
+  it("الافتراضي «يسأل دائماً»، والإعداد ينحفظ، والقيمة التالفة ترجع للافتراضي", () => {
+    const data = stubStorage();
+    expect(defaultApprovalMode()).toBe("ask");
+    setDefaultApprovalMode("partial");
+    expect(defaultApprovalMode()).toBe("partial");
+    data["kecode.approvalMode"] = "yolo";
+    expect(defaultApprovalMode()).toBe("ask");
+    expect(sessionMode({})).toBe("ask");
+    expect(sessionMode({ approvalMode: "full" })).toBe("full");
+  });
+
+  it("الوصول الكامل يطلب تأكيداً مرة وحدة لكل جلسة", () => {
+    stubStorage();
+    expect(needsFullAccessConfirm("s1", "partial")).toBe(false);
+    expect(needsFullAccessConfirm("s1", "full")).toBe(true);
+    ackFullAccess("s1");
+    expect(needsFullAccessConfirm("s1", "full")).toBe(false);
+    expect(needsFullAccessConfirm("s2", "full")).toBe(true);
+  });
+
+  it("approval-resolved مع auto يعلّم البطاقة «وافق تلقائياً»", () => {
+    let s: State = emptyState();
+    const ev = (event: ServerEvent) => (s = reducer(s, { type: "event", event }));
+    ev({ type: "tool-request", sessionId: "x", request: { id: "r1", tool: "Bash", input: { command: "npm test" } } });
+    ev({ type: "tool-request", sessionId: "x", request: { id: "r2", tool: "Bash", input: { command: "rm -rf a" } } });
+    ev({ type: "approval-resolved", sessionId: "x", id: "r1", approved: true, auto: true });
+    ev({ type: "approval-resolved", sessionId: "x", id: "r2", approved: true });
+    const [a, b] = s.feeds.x;
+    expect(a).toMatchObject({ kind: "request", state: "approved", auto: true });
+    expect(b).toMatchObject({ kind: "request", state: "approved" });
+    expect("auto" in b).toBe(false);
+  });
+});

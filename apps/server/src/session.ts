@@ -9,8 +9,12 @@ import {
   MODEL_ID,
   MAX_ATTACHMENT_BYTES,
   SHELL_TOOLS,
+  autoApprove,
   emptyUsage,
+  isApprovalMode,
   isReadOnlyCommand,
+  type ApprovalMode,
+  type AutoApprovalRequest,
   type AskQuestion,
   type Attachment,
   type ChangedFile,
@@ -50,6 +54,8 @@ interface Waiter {
   callId?: string;
   /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
   questions?: AskQuestion[];
+  /** وصف الطلب لقرار الموافقة التلقائية (لو تغيّر الوضع والطلب معلّق نعيد تقييمه) */
+  auto?: AutoApprovalRequest;
 }
 
 /** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
@@ -101,6 +107,8 @@ export interface SessionOptions {
   notice?: string;
   /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
   model?: string;
+  /** وضع الموافقات للجلسة الجديدة (بدونه = ask) */
+  approvalMode?: ApprovalMode;
   /** الجلسات الثانية الموجودة (الخادم يعطينا قائمتها): نعرف منها مين يشاركنا نفس النسخة بعد /clear */
   siblings?: (self: Session) => Session[];
   /**
@@ -146,6 +154,8 @@ export class Session {
   private engineSessionId: string | undefined;
   /** النموذج للرسائل الجاية (undefined = الافتراضي) */
   private model: string | undefined;
+  /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
+  private approvalMode: ApprovalMode;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
   private readonly log: ScopedLogger;
@@ -215,6 +225,8 @@ export class Session {
     this.engineSessionId = saved?.engineSessionId;
     this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
+    const mode = saved ? saved.approvalMode : options.approvalMode;
+    this.approvalMode = isApprovalMode(mode) ? mode : "ask";
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
     const zero = adapter.reportsCost ? { ...emptyUsage(), costUsd: 0 } : emptyUsage();
     this.usageBase = saved ? { ...zero, ...saved.usage } : zero;
@@ -314,6 +326,7 @@ export class Session {
       ...(this.unsaved ? { unsaved: true } : {}),
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
       ...(this.restored ? { restored: true } : {}),
+      approvalMode: this.approvalMode,
     };
   }
 
@@ -401,6 +414,7 @@ export class Session {
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
       ...(this.restored ? { restored: true } : {}),
+      ...(this.approvalMode !== "ask" ? { approvalMode: this.approvalMode } : {}),
     };
   }
 
@@ -486,6 +500,27 @@ export class Session {
     this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
     this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** وضع الموافقات الحالي */
+  get currentApprovalMode(): ApprovalMode {
+    return this.approvalMode;
+  }
+
+  /**
+   * يغيّر وضع الموافقات وينحفظ مع الجلسة. الطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً
+   * (مع لقطة الملفات قبل الأوامر كالعادة)، والباقي يبقى ينتظر المستخدم.
+   */
+  async setApprovalMode(mode: unknown) {
+    if (!isApprovalMode(mode)) throw new Error("وضع الموافقات غير معروف.");
+    if (mode === this.approvalMode) return;
+    this.approvalMode = mode;
+    this.log.info("تغيّر وضع الموافقات", { data: { mode } });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+    for (const [id, w] of [...this.waiters]) {
+      if (w.auto && !w.questions && autoApprove(mode, w.auto, this.cwd)) await this.approve(id, true);
+    }
   }
 
   /** آخر قائمة أوامر عرفناها (بدون سؤال المحرّك) */
@@ -608,8 +643,11 @@ export class Session {
     return { ok: true };
   }
 
-  /** الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه */
-  async approve(id: string) {
+  /**
+   * الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه.
+   * auto = وافق الخادم حسب وضع الموافقات (نفس المسار: اللقطة والتراجع يشتغلان، والبطاقة تتعلّم «وافق تلقائياً»)
+   */
+  async approve(id: string, auto = false) {
     const w = this.waiters.get(id);
     // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
     if (!w || w.questions) return;
@@ -617,8 +655,8 @@ export class Session {
     // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
     if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
     w.resolve({ approved: true, input: w.input });
-    this.logDecision(w, "approved");
-    this.afterDecision(id, true);
+    this.logDecision(w, auto ? "auto-approved" : "approved");
+    this.afterDecision(id, true, undefined, auto);
   }
 
   reject(id: string, reason?: string) {
@@ -648,7 +686,7 @@ export class Session {
     this.afterDecision(id, true, clean);
   }
 
-  private logDecision(w: Waiter, decision: "approved" | "rejected" | "cancelled" | "answered") {
+  private logDecision(w: Waiter, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {
     this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
@@ -685,8 +723,8 @@ export class Session {
     return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
-  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>) {
-    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}) });
+  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false) {
+    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}) });
     this.setStatus(this.waitingStatus());
   }
 
@@ -925,7 +963,7 @@ export class Session {
       // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
       let announced = false;
       const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId, questions });
+        this.waiters.set(id, { resolve, input, tool, file, callId, questions, ...(req.kind === "tool" ? { auto: { kind: "tool", tool: req.tool, input } } : {}) });
         this.log.info("طلب موافقة", { data: { tool, file, files } });
         // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
         req.signal.addEventListener("abort", () => {
@@ -946,7 +984,12 @@ export class Session {
               ? await buildEditFromProposals(this.cwd, id, req.files)
               : await buildEdit(this.cwd, id, req.tool as (typeof EDIT_TOOLS)[number], req.input);
           // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
-          if (!this.waiters.has(id)) return decision;
+          const w = this.waiters.get(id);
+          if (!w) return decision;
+          // قرار الموافقة التلقائية على الملفات كما انبنت (المسار المحسوب، وهل التغيير خام أو حذف)
+          if (req.kind === "edit") {
+            w.auto = { kind: "edit", files: [edit, ...(edit.more ?? [])].map((f) => ({ filePath: f.filePath, ...(f.movePath ? { movePath: f.movePath } : {}), ...(f.raw !== undefined ? { raw: true } : {}), ...(f.tool === "Delete" ? { delete: true } : {}) })) };
+          }
           announced = true;
           this.publish({ type: "edit-request", sessionId: this.id, edit });
         } catch (err) {
@@ -960,6 +1003,12 @@ export class Session {
       } else if (req.kind === "tool") {
         announced = true;
         this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
+      }
+      // وضع الموافقات: البطاقة تنعرض كالعادة (للسجل والتراجع) وتنحل فوراً بدون انتظار المستخدم
+      const pending = this.waiters.get(id);
+      if (pending?.auto && !pending.questions && autoApprove(this.approvalMode, pending.auto, this.cwd)) {
+        await this.approve(id, true);
+        return decision;
       }
       this.setStatus(this.waitingStatus());
       return decision;
