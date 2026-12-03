@@ -146,6 +146,10 @@ they are the user's own setup, like Claude's user-level settings.
   `enabled`, `status`, and `variants[] = {id, settings}`. Kecode shows them as **provider / model** and keeps
   `value = "<providerID>/<id>"`.
 - **Default**: `GET /api/model/default`.
+- **Late catalog** (seen on the real 2.4.4 with only the auto-activated free OpenCode provider): right after the
+  server is ready, `/api/model` returns `[]` and `/api/model/default` returns `null`; a few seconds later the full
+  list arrives (83 models here). Kecode retries in the background for up to 10 s without delaying the first prompt,
+  adds the default model if the list omits it, and treats `variants` as optional.
 - **Effort**: OpenCode calls it a model **variant** (`minimal`, `none`, `low`, `medium`, `high`, `xhigh`, `max`
   depending on the model). We expose the variants that are also Kecode efforts (`low…max`) and pass the choice as
   `model.variant`.
@@ -175,8 +179,13 @@ they are the user's own setup, like Claude's user-level settings.
 
 ## 8. Not supported / limits
 
-- Attachments other than images and text paths are sent as file paths in the prompt (like Codex).
+- All attachments are sent as `files` (`file:` URLs) on the prompt, so OpenCode never needs an
+  `external_directory` permission for Kecode's uploads folder.
 - Subagents are denied (section 5).
+- Agent forms: boolean, single-choice and multi-choice fields map to the question card; other field types
+  (free text without options, numbers) cancel the form, and the agent is told it was cancelled.
+- The TrustDialog is not shown for OpenCode: untrusted folders run with project config, plugins and MCP disabled
+  instead (section 5); a folder already marked "trusted" for Claude is trusted for OpenCode too.
 - Global OpenCode plugins/MCP are not filtered.
 - The SSE stream is lossy by design; after a reconnect we re-sync from the REST endpoints, so a streamed text
   delta can be skipped but the final text is not.
