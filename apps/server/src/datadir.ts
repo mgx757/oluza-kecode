@@ -12,3 +12,12 @@ export function userDataDir(): string {
 
 /** مجلد السجلات داخل مجلد البيانات */
 export const logsDir = () => path.join(userDataDir(), "logs");
+
+/** مجلدات المحادثات السريعة (جلسات بلا مشروع): مجلد فاضي لكل محادثة داخل مجلد البيانات */
+export const scratchDir = () => path.join(userDataDir(), "chats");
+
+/** المسار مجلد محادثة سريعة مباشرة داخل scratchDir (حماية قبل الحذف) */
+export function isScratchPath(p: string): boolean {
+  const rel = path.relative(scratchDir(), path.resolve(p));
+  return !!rel && !rel.startsWith("..") && !path.isAbsolute(rel) && !rel.includes(path.sep) && !rel.includes("/");
+}

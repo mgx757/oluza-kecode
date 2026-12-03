@@ -265,7 +265,7 @@ export class ClaudeAdapter implements EngineAdapter {
   private spawnClaude = (o: SpawnOptions): SpawnedProcess => {
     const child = spawn(o.command, o.args, {
       cwd: o.cwd,
-      env: o.env,
+      env: { ...o.env, ...(process.versions.electron && o.command === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       signal: o.signal,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,

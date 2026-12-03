@@ -22,6 +22,13 @@ export function workspaceOpLabel(s: SessionInfo): string | null {
   return null;
 }
 
+/** سبب تعطّل «حفظ ودمج» في قائمة الجلسة (null = متاح) */
+export function mergeBlockReason(s: SessionInfo, connected: boolean): string | null {
+  if (isBusy(s.status)) return "أوقف الجلسة أولاً";
+  if (s.install?.running) return "تثبيت الحزم شغّال";
+  return workspaceOpLabel(s) ?? (connected ? null : "غير متصل بالخادم");
+}
+
 /** الدور شغّال: يعمل أو ينتظر موافقة أو جواب */
 export const isBusy = (status: SessionStatus) => status === "running" || status === "awaiting-approval" || status === "awaiting-answer";
 

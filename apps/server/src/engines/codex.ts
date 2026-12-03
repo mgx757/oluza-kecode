@@ -10,6 +10,7 @@ import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 import type { RequestId } from "./codex-protocol/RequestId.js";
 import type { InitializeParams } from "./codex-protocol/InitializeParams.js";
 import type { InitializeResponse } from "./codex-protocol/InitializeResponse.js";
+import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.js";
 import type { CommandExecutionApprovalDecision } from "./codex-protocol/v2/CommandExecutionApprovalDecision.js";
 import type { CommandExecutionRequestApprovalParams } from "./codex-protocol/v2/CommandExecutionRequestApprovalParams.js";
 import type { ErrorNotification } from "./codex-protocol/v2/ErrorNotification.js";
@@ -297,7 +298,7 @@ export class CodexAdapter implements EngineAdapter {
     // stdio كله pipe ومحدد صراحةً: ما نورث stdin (stdin الغريب في ويندوز يجمّد العمليات)، وبدون shell
     const child = spawn(spec.file, spec.args, {
       cwd: this.options.cwd,
-      env: safeEnv(),
+      env: { ...safeEnv(), ...(process.versions.electron && spec.file === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       windowsVerbatimArguments: spec.verbatim,
@@ -343,7 +344,16 @@ export class CodexAdapter implements EngineAdapter {
       if (acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
       this.log.info("Codex جاهز", { data: { version, auth: "chatgpt", plan: acc.account.planType } });
 
-      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: "workspace-write" } as const;
+      // Use the account's advertised default instead of a machine-wide model that may
+      // belong to a different Codex client or be unavailable to this account.
+      let model: string | undefined;
+      try {
+        const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false });
+        model = catalog.data.find((entry) => entry.isDefault && !entry.hidden)?.model;
+      } catch (err) {
+        this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
+      }
+      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: "workspace-write", ...(model ? { model } : {}) } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
         try {

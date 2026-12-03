@@ -9,6 +9,9 @@
     "typecheck": "pnpm -r typecheck",
     "dev:server": "pnpm --filter @kecode/server dev",
     "dev:web": "pnpm --filter @kecode/web dev",
+    "desktop:prepare": "node apps/desktop/prepare.cjs",
+    "desktop:dev": "node apps/desktop/prepare.cjs && electron .desktop-build",
+    "desktop:build": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis",
     "test": "pnpm -r --if-present test",
     "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts"
   },
@@ -17,7 +20,12 @@
   },
   "pnpm": {
     "onlyBuiltDependencies": [
-      "esbuild"
+      "esbuild",
+      "electron"
     ]
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
   }
 }

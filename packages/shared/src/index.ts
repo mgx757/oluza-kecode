@@ -288,6 +288,8 @@ export interface WorkspaceInfo {
   state?: "active" | "merged";
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
+  /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
+  scratch?: boolean;
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
@@ -523,6 +525,8 @@ export type ServerEvent =
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
+  /** رد على pick-folder-native: path = المجلد المختار، null بدون error = ألغى المستخدم، وerror = ما اشتغلت النافذة (الواجهة ترجع لمتصفح المجلدات الداخلي) */
+  | { type: "native-folder"; path: string | null; error?: string }
   /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
   | { type: "trust-list"; entries: TrustEntry[]; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
@@ -555,7 +559,10 @@ export type ClientCommand =
    */
   | {
       type: "start-session";
+      /** يُتجاهل مع scratch */
       cwd: string;
+      /** محادثة سريعة بلا مشروع: الخادم ينشئ لها مجلداً فاضياً داخل مجلد البيانات ويتجاهل cwd والعزل والثقة */
+      scratch?: boolean;
       engine?: Engine;
       isolation?: Isolation;
       copyFiles?: string[];
@@ -602,6 +609,8 @@ export type ClientCommand =
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
+  /** نافذة اختيار مجلد أصلية من النظام (ويندوز فقط)؛ initial = مجلد تبدأ منه لو لسا موجود. الرد native-folder */
+  | { type: "pick-folder-native"; initial?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   /**

@@ -1,4 +1,4 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -10,7 +10,9 @@ import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, w
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
+import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
 import { listDir } from "./dirs.js";
+import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { forgetTrust, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
@@ -41,6 +43,8 @@ export interface ServerOptions {
   token?: string;
   /** إذا انمرر يُكتب الرمز في هذا الملف (لوضع التطوير) ويُحذف عند stop() */
   tokenFile?: string;
+  /** أصل واجهة سطح المكتب الموثوق، إن وُجد. */
+  desktopOrigin?: string;
   /** حد الرسالة الواحدة بالبايت؛ الافتراضي يناسب حد المرفقات، ويُغيَّر في الاختبارات فقط */
   maxPayload?: number;
   /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
@@ -51,6 +55,8 @@ export interface ServerOptions {
   spawnPty?: SpawnPty;
   /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
   claudeAuth?: ClaudeAuth;
+  /** نافذة اختيار المجلد الأصلية؛ تُستبدل في الاختبارات حتى ما تنفتح نافذة حقيقية */
+  nativePicker?: NativePicker;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -105,11 +111,13 @@ export async function startServer({
   checkGit = realCheckGit,
   token = generateToken(),
   tokenFile,
+  desktopOrigin,
   maxPayload = MAX_MESSAGE_BYTES,
   sessionsDir,
   createAdapter: buildAdapter = realCreateAdapter,
   spawnPty,
   claudeAuth,
+  nativePicker = createNativePicker(),
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -227,7 +235,7 @@ export async function startServer({
         wsLog.warn("رُفض اتصال", { data: { reason, origin: extra?.origin, remote: req.socket.remoteAddress } });
         return false;
       };
-      if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
+      if (origin && origin !== desktopOrigin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
       if (given === null) return reject("رمز ناقص");
       if (!tokensEqual(given, token)) return reject("رمز غلط");
@@ -369,6 +377,15 @@ export async function startServer({
       return reply(listing);
     }
 
+    if (cmd.type === "pick-folder-native") {
+      const problem = checkPickFolder(cmd as Record<string, unknown>);
+      if (problem) throw new Error(problem);
+      // نرد على الطالب فقط. الفشل (غير ويندوز، أو تعذّر النافذة) يرجع كـ error والواجهة تفتح متصفح المجلدات الداخلي
+      const r = await nativePicker(cmd.initial).catch((e: unknown) => ({ path: null, error: (e as Error).message }) as NativePick);
+      if (r.error) log.warn("تعذّرت نافذة اختيار المجلد الأصلية", { data: { reason: clip(r.error, 200) } });
+      return reply({ type: "native-folder", path: r.path, ...(r.error ? { error: r.error } : {}) });
+    }
+
     if (cmd.type === "check-engines") {
       return broadcast(await runEngineCheck());
     }
@@ -425,7 +442,11 @@ export async function startServer({
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);
       if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
-      const dir = path.resolve(cmd.cwd);
+      const scratch = cmd.scratch === true;
+      // المحادثة السريعة: مجلد فاضي خاص بها داخل مجلد البيانات (ما نلمس أي مشروع)
+      const scratchId = scratch ? randomUUID() : null;
+      const dir = scratchId ? path.join(scratchDir(), scratchId.slice(0, 8)) : path.resolve(cmd.cwd);
+      if (scratchId) mkdirSync(dir, { recursive: true });
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
       // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
       if (engine === "claude-code") {
@@ -438,7 +459,7 @@ export async function startServer({
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
       // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
-      if (cmd.trust !== undefined && engine === "claude-code") {
+      if (!scratch && cmd.trust !== undefined && engine === "claude-code") {
         const decision = cmd.trust?.decision;
         if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
         const root = trustRoot(dir);
@@ -449,9 +470,9 @@ export async function startServer({
       const problem = await currentGitProblem();
       const folder = await inspectFolder(dir, problem);
       // الافتراضي: نسخة مستقلة لو المجلد مستودع git
-      const isolation = cmd.isolation ?? (folder.git ? "worktree" : "direct");
+      const isolation = scratch ? "direct" : (cmd.isolation ?? (folder.git ? "worktree" : "direct"));
       if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
-      const id = randomUUID();
+      const id = scratchId ?? randomUUID();
       let cwd = dir;
       let workspace: WorkspaceInfo;
       let notice: string | undefined;
@@ -469,7 +490,9 @@ export async function startServer({
         log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
       } else {
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
-        workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
+        workspace = scratch
+          ? { mode: "direct", originalDir: dir, git: false, scratch: true }
+          : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
       const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings, ...projectOpts(engine) });
       addSession(s);

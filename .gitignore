@@ -4,3 +4,5 @@ dist
 *.log
 SUMMARY.md
 design/
+.desktop-build/
+.desktop-release/

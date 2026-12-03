@@ -25,7 +25,7 @@ export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
-const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
+const WS_URL = (typeof window !== "undefined" ? (window as { kecode?: { wsUrl?: string } }).kecode?.wsUrl : undefined) ?? import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
 
 /**
  * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
@@ -185,6 +185,7 @@ export function reducer(state: State, action: Action): State {
     case "dir-listing":
     case "engines-status":
     case "folder-info":
+    case "native-folder":
     case "trust-list":
     case "workspace-changes":
     case "workspace-confirm":
@@ -213,6 +214,8 @@ export function useServer() {
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  /** آخر رد على نافذة اختيار المجلد الأصلية (at يميّز الردود المتتالية) */
+  const [nativeFolder, setNativeFolder] = useState<{ path: string | null; error?: string; at: number } | null>(null);
   /** قرارات الثقة المحفوظة (قسم «المجلدات الموثوقة» في الإعدادات)؛ null = ما وصلت بعد */
   const [trustList, setTrustList] = useState<{ entries: TrustEntry[]; error?: string } | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
@@ -306,6 +309,7 @@ export function useServer() {
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "native-folder") return setNativeFolder({ path: event.path, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
@@ -417,6 +421,7 @@ export function useServer() {
     engines,
     checking,
     folderInfo,
+    nativeFolder,
     trustList,
     changes,
     confirm,

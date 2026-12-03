@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { ENGINES, type EngineState, type EngineStatus } from "@kecode/shared";
+import { EngineIcon } from "./icons";
 import type { EnginesInfo } from "./useServer";
 
 export const STATE_LABEL: Record<EngineState, string> = {
-  ready: "جاهز",
+  ready: "متصل",
   "not-installed": "غير مثبّت",
   "needs-login": "يحتاج تسجيل دخول",
   "needs-api-key": "يحتاج مفتاح API",
@@ -72,7 +73,7 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
         const ready = st?.state === "ready";
         return (
           <div key={e.id} className={`engine-card ${soon ? "soon" : ""}`}>
-            <strong>{e.label}</strong>
+            <div className="engine-card-title"><EngineIcon engine={e.id} size={22} /><strong>{e.label}</strong></div>
             <span className={`engine-state ${ready ? "ready" : ""}`}>
               <i aria-hidden="true" />
               {soon ? "قريباً" : st ? STATE_LABEL[st.state] : "جاري الفحص…"}

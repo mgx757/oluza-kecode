@@ -1,20 +1,29 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
-import { CopyButton, OpenSettingsButton, STATE_LABEL, hintFor } from "./EngineUi";
-import { IconCheck, IconChevron, IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop } from "./icons";
+import { EngineModelPicker } from "./EngineModelPicker";
+import { modelAction } from "./enginePicker";
+import { IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop, IconChat } from "./icons";
+import { lsGet } from "./sessionUi";
+import { visibleProjects, type Project } from "./sidebarModel";
 
 const folderName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 
 const formatSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-interface Pending {
+export interface Pending {
   id: string;
   file: File;
+}
+
+export interface ComposerDraft {
+  text: string;
+  files: Pending[];
+  sending: boolean;
 }
 
 function readBase64(file: File): Promise<string> {
@@ -45,27 +54,6 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** قائمة النماذج: الاسم ووصفه، وعلامة على الحالي */
-export function ModelMenu(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void }) {
-  const known = props.models.some((m) => m.value === props.current);
-  // نموذج محفوظ ما هو في القائمة (معرّف كامل مثلاً): يظهر أول القائمة حتى يبان إنه المختار
-  const list = known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models];
-  return (
-    <div className="menu engine-list model-list" role="menu" aria-label="النموذج">
-      {list.map((m) => (
-        <button key={m.value} type="button" role="menuitemradio" aria-checked={m.value === props.current} className="menu-item" onClick={() => props.onPick(m.value)}>
-          <span className="menu-check">{m.value === props.current && <IconCheck />}</span>
-          <span className="menu-label">
-            {m.label}
-            {m.description && <small className="muted model-desc">{m.description}</small>}
-          </span>
-        </button>
-      ))}
-      <div className="engine-foot muted small-text">يطبّق من الرسالة الجاية</div>
-    </div>
-  );
-}
-
 export function Composer(props: {
   busy: boolean;
   /** الجلسة انقطعت (إعادة تشغيل الخادم) أو انتهت نسختها: لا إرسال ولا إرفاق */
@@ -75,11 +63,17 @@ export function Composer(props: {
   /** الاتصال بالخادم مقطوع: الكتابة مسموحة والإرسال معطّل حتى يرجع */
   offline?: boolean;
   cwd: string;
+  /** محادثة سريعة بلا مشروع: زر المجلد يعرض «محادثة سريعة» ويفتح اختيار مشروع */
+  scratch?: boolean;
   engine: Engine;
   /** ينحل بعد ما يأكّد الخادم استلام الرسالة؛ النص ما ينمسح قبلها، والرفض يبقيه مع رسالة الخطأ */
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
   onStop: () => void;
   onPickFolder: () => void;
+  sessions?: SessionInfo[];
+  onSelectSession?: (id: string) => void;
+  draft?: ComposerDraft;
+  onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
   onPickEngine: (engine: Engine) => void;
   engines: EnginesInfo | null;
   checking: boolean;
@@ -96,12 +90,36 @@ export function Composer(props: {
   /** أمر ينفّذه Kecode بنفسه (غير /model اللي يتنفّذ هنا) */
   onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
 }) {
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<Pending[]>([]);
+  const [projectsOpen, setProjectsOpen] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const projectRef = useRef<HTMLDivElement>(null);
+  const projectButton = useRef<HTMLButtonElement>(null);
+  const projectMenuId = useId();
+  useDismiss(projectRef, projectsOpen, () => setProjectsOpen(false));
+  const toggleProjects = () => {
+    if (!projectsOpen) {
+      let hidden: Record<string, string[]> = {};
+      try {
+        const value: unknown = JSON.parse(lsGet("kecode.hiddenProjects") ?? "{}");
+        if (value && typeof value === "object" && !Array.isArray(value)) hidden = value as Record<string, string[]>;
+      } catch {
+        // Ignore a damaged preference.
+      }
+      setProjects(visibleProjects(props.sessions ?? [], hidden));
+    }
+    setProjectsOpen((open) => !open);
+  };
+  const [localDraft, setLocalDraft] = useState<ComposerDraft>({ text: "", files: [], sending: false });
+  const draft = props.draft ?? localDraft;
+  const updateDraft = props.onDraftChange ?? setLocalDraft;
+  const { text, files, sending } = draft;
+  const setText: React.Dispatch<React.SetStateAction<string>> = (value) =>
+    updateDraft((current) => ({ ...current, text: typeof value === "function" ? value(current.text) : value }));
+  const setFiles: React.Dispatch<React.SetStateAction<Pending[]>> = (value) =>
+    updateDraft((current) => ({ ...current, files: typeof value === "function" ? value(current.files) : value }));
+  const setSending = (sending: boolean) => updateDraft((current) => ({ ...current, sending }));
   const [notice, setNotice] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [modelOpen, setModelOpen] = useState(false);
-  const [sending, setSending] = useState(false);
   /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdBtn, setCmdBtn] = useState(false);
   const [cmdDismissed, setCmdDismissed] = useState(false);
@@ -112,8 +130,6 @@ export function Composer(props: {
   const cmdRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const modelRef = useRef<HTMLDivElement>(null);
 
   const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline;
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
@@ -164,13 +180,11 @@ export function Composer(props: {
     void submit(`/${c.name}`);
   };
 
-  useDismiss(menuRef, menuOpen, () => setMenuOpen(false));
-  useDismiss(modelRef, modelOpen, () => setModelOpen(false));
 
   const pickModel = (m: string) => {
     setModelOpen(false);
     rememberModel(m);
-    if (m !== current) props.onPickModel(m);
+    if (modelAction(current, m)) props.onPickModel(m);
   };
 
   const addFiles = (list: FileList | null) => {
@@ -347,79 +361,49 @@ export function Composer(props: {
           }}
         />
 
-        <button type="button" className="tool-btn" onClick={props.onPickFolder} title={`مجلد المشروع: ${props.cwd}`}>
-          <IconFolder />
-          <bdi dir="ltr" className="folder-name mono">{folderName(props.cwd)}</bdi>
-        </button>
-
-        <div className="engine-menu" ref={menuRef}>
-          <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)} title="المحرّك">
-            <span>{engineLabel}</span>
-            <IconChevron />
-          </button>
-          {menuOpen && (
-            <div className="menu engine-list" role="menu">
-              {ENGINES.map((e) => {
-                const st = props.engines?.statuses.find((x) => x.engine === e.id);
-                const hint = st ? hintFor(st) : null;
-                // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
-                const selectable = e.available && (!e.requiresReady || st?.state === "ready");
-                return (
-                  <div key={e.id} className="engine-row">
-                    <button
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={e.id === props.engine}
-                      className="menu-item"
-                      disabled={!selectable}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        if (e.id !== props.engine) props.onPickEngine(e.id);
-                      }}
-                    >
-                      <span className="menu-check">{e.id === props.engine && <IconCheck />}</span>
-                      <span className="menu-label">{e.label}</span>
-                      {st && <span className={`state-badge ${st.state}`}>{STATE_LABEL[st.state]}</span>}
-                      {!e.available && <span className="soon">قريباً</span>}
-                    </button>
-                    {st?.version && (
-                      <div className="engine-version" dir="ltr">
-                        v{st.version}
-                      </div>
-                    )}
-                    {hint && (
-                      <div className="engine-hint">
-                        <span>{hint.title}</span>
-                        {hint.command && (
-                          <div className="cmd-row">
-                            <code dir="ltr">{hint.command}</code>
-                            <CopyButton text={hint.command} />
-                          </div>
-                        )}
-                        {hint.settings && <OpenSettingsButton />}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-              <div className="engine-foot">
-                <button type="button" className="btn small" disabled={props.checking} onClick={props.onRecheck}>
-                  {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {modelSupported && (
-          <div className="engine-menu" ref={modelRef}>
-            <button type="button" className="tool-btn" aria-haspopup="menu" aria-expanded={modelOpen} onClick={() => setModelOpen((v) => !v)} title="النموذج (يطبّق من الرسالة الجاية) · أو اكتب /model">
-              <span>{modelLabel(current, props.models)}</span>
-              <IconChevron />
+        {props.scratch ? (
+          <div className="engine-menu" ref={projectRef} onKeyDown={(event) => {
+            if (event.key === "Escape" && projectsOpen) {
+              setProjectsOpen(false);
+              projectButton.current?.focus();
+            }
+          }}>
+            <button ref={projectButton} type="button" className="tool-btn" onClick={toggleProjects} aria-expanded={projectsOpen} aria-controls={projectsOpen ? projectMenuId : undefined} title="عرض المشاريع">
+              <IconChat />
+              <span>بلا مشروع</span>
             </button>
-            {modelOpen && <ModelMenu models={props.models} current={current} onPick={pickModel} />}
+            {projectsOpen && (
+              <div id={projectMenuId} className="menu" aria-label="المشاريع">
+                {projects.length ? projects.map((project) => (
+                  <button key={project.key} type="button" className="menu-item" title={project.dir} onClick={() => {
+                    setProjectsOpen(false);
+                    if (project.sessions[0]) props.onSelectSession?.(project.sessions[0].id);
+                  }}>
+                    <IconFolder size={16} />
+                    <bdi dir="ltr" className="folder-name mono">{project.name}</bdi>
+                  </button>
+                )) : <span className="menu-item muted">لا توجد مشاريع في القائمة</span>}
+              </div>
+            )}
           </div>
+        ) : (
+          <button type="button" className="tool-btn" onClick={props.onPickFolder} title={`مجلد المشروع: ${props.cwd}`}>
+            <IconFolder />
+            <bdi dir="ltr" className="folder-name mono">{folderName(props.cwd)}</bdi>
+          </button>
         )}
+
+        <EngineModelPicker
+          engine={props.engine}
+          engines={props.engines}
+          model={current}
+          models={props.models}
+          modelSupported={modelSupported}
+          open={modelOpen}
+          onOpenChange={setModelOpen}
+          onPickEngine={props.onPickEngine}
+          onPickModel={pickModel}
+        />
 
         {/* الأوامر: / */}
         <div className="cmd-btn-wrap" ref={cmdRef}>

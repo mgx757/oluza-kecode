@@ -26,7 +26,7 @@ import {
   type UsageTotals,
   type WorkspaceInfo,
 } from "@kecode/shared";
-import { userDataDir } from "./datadir.js";
+import { isScratchPath, userDataDir } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { createAdapter } from "./engines/index.js";
@@ -599,6 +599,11 @@ export class Session {
     this.store?.remove(this.id);
     rmSync(this.uploadsDir, { recursive: true, force: true });
     rmSync(cleanConfigDir(this.id), { recursive: true, force: true });
+    // المحادثة السريعة: مجلدها المؤقت ينحذف معها، إلا لو جلسة ثانية (بعد /clear) لسا تستخدمه
+    if (ws.scratch && isScratchPath(ws.originalDir)) {
+      const same = (o: Session) => o !== this && !o.closed && path.resolve(o.workspace.originalDir) === path.resolve(ws.originalDir);
+      if (!this.siblings(this).some(same)) rmSync(ws.originalDir, { recursive: true, force: true });
+    }
     this.log.info("حُذفت الجلسة وملفاتها", { data: { worktree: hasWorktree, files: pending, ...(hasWorktree ? { branch: ws.branch } : {}) } });
     return { ok: true };
   }

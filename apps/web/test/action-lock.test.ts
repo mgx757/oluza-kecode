@@ -1,3 +1,4 @@
+import { mergeBlockReason } from "../src/sessionUi";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -27,7 +28,7 @@ const session = (extra: Partial<SessionInfo> = {}): SessionInfo => ({
 
 const render = (s: SessionInfo, connected = true) =>
   renderToStaticMarkup(
-    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, engines: null, checking: false, onPickFolder: () => {}, onPickEngine: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, models: [] }),
+    createElement(SessionView, { session: s, title: "ج", feed, send: () => true, sendPrompt: async () => {}, connected, showChanges: true, onShowChanges: () => {}, engines: null, checking: false, onPickFolder: () => {}, onSelectSession: () => {}, onPickEngine: () => {}, sessions: [], fetchCommands: async () => [], onOpenSettings: () => {}, models: [] }),
   );
 
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
@@ -41,7 +42,6 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(buttons(html, "موافقة")).toEqual([true]);
     expect(buttons(html, "رفض مع سبب…")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
-    expect(html).toMatch(/<button[^>]*class="btn primary merge"[^>]*disabled=""/);
   });
 
   it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
@@ -57,11 +57,10 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(buttons(html, "موافقة")).toEqual([true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
-    expect(html).toMatch(/<button[^>]*class="btn primary merge"[^>]*disabled=""/);
   });
 
-  it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في الشريط العلوي، وغيرها بدونها", () => {
-    expect(render(session({ restored: true }))).toMatch(/<span class="pill restored"[^>]*>\s*مستعادة\s*<\/span>/);
+  it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في زر الاستهلاك، وغيرها بدونها", () => {
+    expect(render(session({ restored: true }))).toMatch(/class="icon-btn usage-btn[^"]*"[^>]*title="[^"]*مستعادة/);
     expect(render(session())).not.toContain("مستعادة");
   });
 
@@ -153,5 +152,14 @@ describe("الإرسال وقت الانقطاع (promptAck)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("«حفظ ودمج» في قائمة الجلسة", () => {
+  it("يتعطّل أثناء الدمج والحذف والدور الشغّال وانقطاع الاتصال", () => {
+    expect(mergeBlockReason(session({ status: "idle" }), true)).toBeNull();
+    expect(mergeBlockReason(session({ status: "idle", workspaceOp: "merging" }), true)).toBe("جاري الدمج…");
+    expect(mergeBlockReason(session({ status: "running" }), true)).toBeTruthy();
+    expect(mergeBlockReason(session({ status: "idle" }), false)).toBeTruthy();
   });
 });

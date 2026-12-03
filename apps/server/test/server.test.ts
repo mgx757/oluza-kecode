@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ServerEvent } from "@kecode/shared";
 import { startServer } from "../src/server.js";
+import { scratchDir } from "../src/datadir.js";
 
 const canListen = (port: number) =>
   new Promise<boolean>((resolve) => {
@@ -139,11 +140,41 @@ describe("رمز الاتصال", () => {
     await h.stop();
   });
 
+  it("المحادثة السريعة: مجلد فاضي داخل مجلد البيانات، وينحذف مع الجلسة", async () => {
+    const h = await start();
+    const got: ServerEvent[] = [];
+    const ws = open(h.port, h.token);
+    expect(await outcome(ws, got)).toBe("open");
+    await waitFor(() => got.some((e) => e.type === "engines-status"));
+    ws.send(JSON.stringify({ type: "start-session", cwd: "", scratch: true, isolation: "worktree" }));
+    const isScratch = (e: ServerEvent): e is Extract<ServerEvent, { type: "session" }> => e.type === "session" && !!e.session.workspace.scratch;
+    await waitFor(() => got.some(isScratch));
+    const s = got.find(isScratch)!.session;
+    expect(s.workspace.mode).toBe("direct");
+    expect(path.relative(scratchDir(), s.cwd).startsWith("..")).toBe(false);
+    expect(existsSync(s.cwd)).toBe(true);
+    ws.send(JSON.stringify({ type: "delete-session", sessionId: s.id }));
+    await waitFor(() => got.some((e) => e.type === "session-deleted"));
+    expect(existsSync(s.cwd)).toBe(false);
+    await h.stop();
+  });
+
   it("رمز صحيح مع Origin غريب يُرفض (طبقة Origin باقية)", async () => {
     const h = await start();
     expect(await outcome(open(h.port, h.token, "https://evil.example"))).toBe(401);
     expect(await outcome(open(h.port, h.token, "http://localhost:5317"))).toBe("open");
     await h.stop();
+  });
+
+  it("يقبل أصل واجهة سطح المكتب مع الرمز الصحيح فقط", async () => {
+    const ordinary = await start();
+    expect(await outcome(open(ordinary.port, ordinary.token, "kecode://app"))).toBe(401);
+    await ordinary.stop();
+    const desktop = await start({ desktopOrigin: "kecode://app" });
+    expect(await outcome(open(desktop.port, "wrong", "kecode://app"))).toBe(401);
+    expect(await outcome(open(desktop.port, desktop.token, "kecode://other"))).toBe(401);
+    expect(await outcome(open(desktop.port, desktop.token, "kecode://app"))).toBe("open");
+    await desktop.stop();
   });
 
   it("رسالة أكبر من الحد تُرفض ويُقطع الاتصال", async () => {

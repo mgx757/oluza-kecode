@@ -1,3 +1,8 @@
+import claudeLogo from "./assets/engines/claude-spark-clay.svg";
+import openaiBlack from "./assets/engines/openai-blossom-black.svg";
+import openaiWhite from "./assets/engines/openai-blossom-white.svg";
+import cursorLogo from "./assets/engines/cursor.svg";
+
 // أيقونات خطية بسيطة بنفس السماكة، تاخذ لونها من النص. الحجم من size أو من CSS
 type IconProps = { size?: number };
 
@@ -122,6 +127,8 @@ export const IconMore = icon(
   </>,
   2,
 );
+export const IconChat = icon(<path d="M5 18.5V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5z" />);
+export const IconFolderPlus = icon(<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 11v5M9.5 13.5h5" />);
 export const IconTrash = icon(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 2);
 export const IconCopy = icon(
   <>
@@ -144,6 +151,32 @@ export const IconWarn = icon(
   </>,
   2,
 );
+
+/**
+ * شعارات المحرّكات الرسمية كما هي (src/assets/engines/README.md فيه المصدر). لا نعيد تلوينها:
+ * الحالة بنقطة صغيرة على الزاوية. شعار OpenAI له نسختان (أبيض للداكن وأسود للفاتح) تتبدّلان بـ CSS حسب data-theme.
+ */
+export type EngineDot = "run" | "wait" | "err" | null;
+export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; size?: number; dot?: EngineDot }) {
+  const dim = { width: size, height: size };
+  let logo: React.ReactNode;
+  if (engine === "claude-code") logo = <img src={claudeLogo} alt="" aria-hidden="true" draggable={false} {...dim} />;
+  else if (engine === "codex")
+    logo = (
+      <>
+        <img className="eng-on-dark" src={openaiWhite} alt="" aria-hidden="true" draggable={false} {...dim} />
+        <img className="eng-on-light" src={openaiBlack} alt="" aria-hidden="true" draggable={false} {...dim} />
+      </>
+    );
+  else if (engine === "cursor") logo = <span style={{ ...dim, display: "block", backgroundColor: "currentColor", mask: `url("${cursorLogo}") center / contain no-repeat` }} />;
+  else logo = <IconTerminal size={size} />;
+  return (
+    <span className="eng-ico" style={dim} aria-hidden="true">
+      {logo}
+      {dot && <i className={`eng-dot ${dot}`} />}
+    </span>
+  );
+}
 
 const ARROW_POINTS = "46,60 80,20 104,20 70,60 104,100 80,100";
 

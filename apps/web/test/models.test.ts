@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@kecode/shared";
-import { Composer, ModelMenu } from "../src/Composer";
+import { Composer } from "../src/Composer";
+import { ModelColumn } from "../src/EngineModelPicker";
 import { parseModelCommand, resolveModel } from "../src/models";
 import { emptyState, reducer } from "../src/useServer";
 import { StartDialog } from "../src/Workspace";
@@ -78,19 +79,22 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
   );
 
 describe("واجهة اختيار النموذج", () => {
-  it("زر النموذج في مربع الكتابة يعرض الحالي، ويختفي مع Codex", () => {
+  it("زر واحد للمحرّك والنموذج: يعرض الحالي مع أيقونة المحرّك، واسم المحرّك مع Codex", () => {
     expect(composer("claude-code", "opus")).toMatch(/<span>Opus<\/span>/);
     expect(composer("claude-code")).toContain("<span>Default (recommended)</span>");
     expect(composer("codex", "opus")).not.toContain("<span>Opus</span>");
+    expect(composer("codex")).toContain("<span>Codex</span>");
     expect(composer("codex")).not.toContain("/model");
+    // زر واحد فقط للمحرّك والنموذج (aria-haspopup=dialog)
+    expect(composer("claude-code", "opus").match(/aria-haspopup="dialog"/g)).toHaveLength(1);
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {
-    const html = renderToStaticMarkup(createElement(ModelMenu, { models: LIST, current: "opus", onPick: () => {} }));
+    const html = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "opus", onPick: () => {} }));
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-checked="true"[^>]*>.*?Opus/);
     expect(html).toContain("الأقوى");
-    const custom = renderToStaticMarkup(createElement(ModelMenu, { models: LIST, current: "claude-sonnet-4-5", onPick: () => {} }));
+    const custom = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "claude-sonnet-4-5", onPick: () => {} }));
     expect(custom.indexOf("Sonnet 4.5")).toBeLessThan(custom.indexOf("Opus"));
   });
 

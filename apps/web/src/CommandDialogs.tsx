@@ -5,7 +5,7 @@ import type { MenuCommand } from "./commands";
 import { Modal } from "./Modal";
 import { engineName, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
-import type { UsageReport } from "./useServer";
+import type { FeedItem, UsageReport } from "./useServer";
 
 /** /help: كل الأوامر مع وصفها، مقسومة حسب المصدر */
 export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; loading: boolean; onClose: () => void }) {
@@ -72,7 +72,7 @@ function resetLabel(iso: string | null): string {
  * /usage: التكلفة للجلسة والمشروع (من الجلسات الموجودة عندنا) واليوم والأسبوع (من سجلات الخادم، كل المشاريع)،
  * وحدود خطة الاشتراك لو المحرّك يعطيها. الجلسات المحذوفة ما تدخل في الأرقام.
  */
-export function UsageDialog(props: { session: SessionInfo; sessions: SessionInfo[]; report?: UsageReport; onClose: () => void }) {
+export function UsageDialog(props: { session: SessionInfo; sessions: SessionInfo[]; report?: UsageReport; lastTurn?: Extract<FeedItem, { kind: "turn" }>; onClose: () => void }) {
   const { session } = props;
   const engine = session.engine;
   const reportsCost = ENGINES.find((e) => e.id === engine)?.reportsCost !== false;
@@ -123,6 +123,9 @@ export function UsageDialog(props: { session: SessionInfo; sessions: SessionInfo
             ))}
           </tbody>
         </table>
+        {props.lastTurn && (
+          <p>تكلفة آخر رد: <bdi className="mono" dir="ltr" title={usdFull(props.lastTurn.costUsd)}>{costLabel(props.lastTurn.costUsd, engine)}</bdi></p>
+        )}
         <p className="muted small-text">الأرقام من الجلسات الموجودة حالياً؛ الجلسات المحذوفة ما تُحسب. {reportsCost ? "" : `${engineName(engine)} ما يبلّغ عن التكلفة بالدولار (اشتراك).`}</p>
 
         {r?.plan && (

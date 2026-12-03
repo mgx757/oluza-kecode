@@ -807,7 +807,39 @@
 
 /* Welcome. The app icon sits on a layered socket above an etched routing grid. */
 :root[data-skin="v2"] .welcome {
+  position: relative;
+  isolation: isolate;
   padding: clamp(24px, 5vh, 58px) clamp(16px, 3.4vw, 60px) 48px;
+}
+
+:root[data-skin="v2"] .welcome::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--oluza) 32%, var(--clear)) 1px, var(--clear) 2px),
+    linear-gradient(color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px);
+  background-size: 72px 72px, 24px 24px, 24px 24px;
+  mask-image: radial-gradient(ellipse at 35% 45%, var(--ink), var(--clear) 80%);
+}
+
+:root[data-skin="v2"] .engine-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-skin="v2"] .eng-ico img.eng-on-dark,
+:root[data-skin="v2"] .eng-ico img.eng-on-light {
+  transform: scale(1.85);
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card-title strong {
+  font: 600 21px/1.4 var(--font-brand);
+  letter-spacing: -.035em;
 }
 
 :root[data-skin="v2"] .welcome-in {
@@ -836,8 +868,8 @@
   padding-inline-end: 42%;
   gap: 14px;
   text-align: start;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: var(--clear);
+  border: 1px solid var(--clear);
   border-radius: 16px;
 }
 

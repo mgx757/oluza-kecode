@@ -1,14 +1,8 @@
 import type { SessionInfo } from "@kecode/shared";
 import { EngineCards } from "./EngineUi";
-import { IconFolder, IconPlus, KecodeIcon } from "./icons";
-import { groupProjects, type Project } from "./sidebarModel";
+import { IconChat, IconFolderPlus, KecodeIcon } from "./icons";
+import type { Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
-
-const RECENT = 6;
-
-function sessionsWord(n: number) {
-  return n === 1 ? "جلسة وحدة" : n === 2 ? "جلستين" : `${n} جلسات`;
-}
 
 /** شاشة الترحيب: تظهر لما ما فيه جلسة مفتوحة */
 export function Welcome(props: {
@@ -16,11 +10,12 @@ export function Welcome(props: {
   engines: EnginesInfo | null;
   checking: boolean;
   connected: boolean;
-  onNewSession: () => void;
+  /** «فتح مجلد آخر…» */
+  onPickFolder: () => void;
+  onQuickChat: () => void;
   onRecheck: () => void;
   onOpenProject: (p: Project) => void;
 }) {
-  const projects = groupProjects(props.sessions).slice(0, RECENT);
   return (
     <div className="welcome">
       <div className="welcome-in">
@@ -29,11 +24,17 @@ export function Welcome(props: {
           <h1>
             أهلاً بك في <bdi className="brand-name">Kecode</bdi>
           </h1>
-          <p>شغّل Claude وCodex على مشاريعك. كل تعديل يظهر لك كـ diff، وما يتطبّق إلا بموافقتك.</p>
-          <button type="button" className="btn primary large" disabled={!props.connected} onClick={props.onNewSession}>
-            <IconPlus size={18} />
-            جلسة جديدة
-          </button>
+          <p>مساحة واحدة لأفكارك ومشاريعك، يعمل فيها وكلاء الذكاء الاصطناعي معك خطوة بخطوة.</p>
+          <div className="welcome-actions">
+            <button type="button" className="btn primary large" disabled={!props.connected} onClick={props.onQuickChat} title="تبدأ فوراً بلا مجلد مشروع">
+              <IconChat size={18} />
+              محادثة سريعة
+            </button>
+            <button type="button" className="btn large" disabled={!props.connected} onClick={props.onPickFolder}>
+              <IconFolderPlus size={18} />
+              فتح مجلد آخر…
+            </button>
+          </div>
           {!props.connected && (
             <p className="hint">
               الخادم غير متصل. شغّله بالأمر <code dir="ltr">pnpm dev</code> من مجلد المشروع.
@@ -51,30 +52,6 @@ export function Welcome(props: {
           <EngineCards engines={props.engines} />
         </section>
 
-        {projects.length > 0 && (
-          <section aria-labelledby="rec-h" className="welcome-sec">
-            <h2 id="rec-h">مشاريع حديثة</h2>
-            <ul className="recent">
-              {projects.map((p) => (
-                <li key={p.key}>
-                  <IconFolder size={18} />
-                  <span className="recent-name">
-                    <bdi dir="ltr" className="mono">
-                      {p.name}
-                    </bdi>
-                    <bdi dir="ltr" className="mono muted small-text">
-                      {p.dir}
-                    </bdi>
-                  </span>
-                  <span className="muted">{sessionsWord(p.sessions.length)}</span>
-                  <button type="button" className="btn small" aria-label={`فتح ${p.name}`} onClick={() => props.onOpenProject(p)}>
-                    فتح
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
       </div>
     </div>
   );
