@@ -548,6 +548,11 @@
   background: var(--panel);
 }
 
+:root[data-skin="v2"] .approval-card .edit-head {
+  min-height: 38px;
+  padding: 5px 10px;
+}
+
 :root[data-skin="v2"] .edit-path {
   max-width: 100%;
   font-weight: 600;

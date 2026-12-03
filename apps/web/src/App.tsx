@@ -6,7 +6,7 @@ import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
-import { ActionLock, Feed } from "./Chat";
+import { ActionLock, ApprovalActionButton, Feed } from "./Chat";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
@@ -634,8 +634,9 @@ export function SessionView(props: {
     if (showChanges && worktree) requestChanges();
   }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pending = feed.filter((f) => (f.kind === "edit" || f.kind === "request") && f.state === "pending");
+  const pending = feed.filter((f) => f.kind === "edit" || f.kind === "request").filter((f) => f.state === "pending");
   const { bulk, risky } = splitBulk(pending, session.cwd);
+  const availableBulk = bulk.filter((item) => !item.submitted);
 
   return (
     <>
@@ -705,9 +706,7 @@ export function SessionView(props: {
                   {risky.length > 0 && <small className="muted"> · {num(risky.length)} خطرة تحتاج موافقة لحالها</small>}
                 </span>
                 {bulk.length > 1 && (
-                  <button type="button" className="btn primary small" disabled={!!lock} title={lock ?? undefined} onClick={() => bulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))}>
-                    {risky.length ? `موافقة على ${num(bulk.length)} غير الخطرة` : "موافقة على الكل"}
-                  </button>
+                  <ApprovalActionButton action="approve" label={risky.length ? `موافقة على ${num(availableBulk.length)} من الطلبات غير الخطرة` : "موافقة على كل الطلبات المتاحة"} disabled={!!lock || !availableBulk.length} lock={lock} onClick={() => availableBulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))} />
                 )}
               </div>
             )}

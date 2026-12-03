@@ -13,7 +13,7 @@ export function splitBulk<T extends { kind: string; request?: PendingTool }>(pen
   return { risky, bulk: pending.filter((p) => !risky.includes(p)) };
 }
 
-/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض مع سبب. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
+/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
 export function cardShortcut(e: {
   code: string;
   ctrlKey: boolean;

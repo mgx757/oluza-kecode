@@ -4,8 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { emptyUsage, type AskQuestion, type SessionInfo } from "@kecode/shared";
 import { SessionView } from "../src/App";
+import { FeedEntry } from "../src/Chat";
 import { ACK_TIMEOUT_MESSAGE, LOST_BEFORE_ACK_MESSAGE, NOT_SENT_MESSAGE, OFFLINE_MESSAGE, PromptTracker, sendIfOpen } from "../src/promptAck";
-import type { FeedItem } from "../src/useServer";
+import type { Decision, FeedItem } from "../src/useServer";
 
 const question: AskQuestion = { question: "أي مكتبة؟", header: "المكتبة", multiSelect: false, options: [{ label: "dayjs", description: "" }] };
 
@@ -33,6 +34,56 @@ const render = (s: SessionInfo, connected = true) =>
 
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
 const buttons = (html: string, text: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].filter((m) => m[2] === text).map((m) => /\sdisabled=""/.test(m[1]));
+const decisionDisabled = (html: string) => [...html.matchAll(/<button([^>]*class="[^"]*approval-action[^"]*"[^>]*)>/g)].map((m) => /\sdisabled=""/.test(m[1]));
+
+describe("approval card controls and details", () => {
+  const card = (item: FeedItem) => renderToStaticMarkup(createElement(FeedEntry, { item, sessionId: "s1", cwd: "C:\\project", engine: "codex", worktree: true, send: () => {} }));
+  const edit = (state: Decision, auto?: true): FeedItem => ({
+    kind: "edit", key: "e1", state, auto,
+    edit: { id: "e1", tool: "Edit", filePath: "src/old.ts", movePath: "src/new.ts", before: "old line", after: "new line",
+      more: [{ tool: "Delete", filePath: "src/unused.ts", before: "removed line", after: "" }] },
+  });
+
+  it("shows the operation, command, target metadata, actual command cwd, and icon-only actions", () => {
+    const html = card({ kind: "request", key: "r", state: "pending", request: { id: "r", tool: "Shell", input: { command: 'git status --short', cwd: "C:\\project\\src", path: "src/check.ts", description: "راجع حالة النسخة" } } });
+    for (const detail of ["Shell", "git status --short", "src/check.ts", "C:\\project\\src", "Codex", "راجع حالة النسخة", "نسخة الجلسة"]) {
+      expect(html).toContain(detail);
+    }
+    const actions = [...html.matchAll(/<button([^>]*approval-action[^>]*)>(.*?)<\/button>/g)];
+    expect(actions).toHaveLength(2);
+    for (const [i, label] of ["موافقة", "رفض"].entries()) {
+      expect(actions[i][1]).toContain(`aria-label="${label}"`);
+      expect(actions[i][1]).toContain(`title="${label}"`);
+      expect(actions[i][2]).toMatch(/^<svg[^>]*aria-hidden="true"/);
+    }
+    expect(html).not.toContain("سبب الرفض");
+  });
+
+  it("keeps file paths visible on an automatically approved card with its diff folded", () => {
+    const html = card(edit("approved", true));
+    for (const detail of ["src/old.ts → src/new.ts", "src/unused.ts", "نقل ملف", "حذف ملف", "C:\\project", "Codex", "وافق تلقائياً"]) expect(html).toContain(detail);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("old line");
+    expect(decisionDisabled(html)).toEqual([]);
+  });
+
+  it.each([["approved", "تمت الموافقة"], ["rejected", "مرفوض"], ["cancelled", "أُلغي"], ["restart", "أُلغي بسبب إعادة التشغيل"]] as const)(
+    "keeps the %s state visible without controls",
+    (state, text) => {
+      const html = card(edit(state));
+      expect(html).toContain(text);
+      expect(decisionDisabled(html)).toEqual([]);
+    },
+  );
+
+  it("disables both decisions and shortcuts while a submitted request awaits the server", () => {
+    const item = edit("pending");
+    const html = card({ ...item, submitted: true } as FeedItem);
+    expect(decisionDisabled(html)).toEqual([true, true]);
+    expect(html).toContain("أُرسل القرار…");
+    expect(html).not.toContain("aria-keyshortcuts");
+  });
+});
 
 it("Plan Mode shows the server proposal, locks offline actions and disables the terminal", () => {
   const s = session({ status: "idle", planMode: true, pendingPlan: { id: "rev", text: "Review the files" } });
@@ -50,15 +101,14 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     const html = render(session({ workspaceOp: "merging" }));
     expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري الدمج…"/);
     expect(html).toContain('<p class="notice-bar" role="status">جاري الدمج…</p>');
-    expect(buttons(html, "موافقة")).toEqual([true]);
-    expect(buttons(html, "رفض مع سبب…")).toEqual([true]);
+    expect(decisionDisabled(html)).toEqual([true, true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
   it("جاري حذف الجلسة: نفس القفل بنصّه", () => {
     const html = render(session({ workspaceOp: "deleting" }));
     expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري حذف الجلسة…"/);
-    expect(buttons(html, "موافقة")).toEqual([true]);
+    expect(decisionDisabled(html)).toEqual([true, true]);
   });
 
   it("الاتصال مقطوع: شريط «غير متصل»، والإرسال والموافقات والإجابة معطّلة، والكتابة مسموحة", () => {
@@ -66,7 +116,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toContain(`<p class="notice-bar" role="status">${OFFLINE_MESSAGE}</p>`);
     expect(html).toMatch(/<button[^>]*class="round-btn send"[^>]*disabled=""/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
-    expect(buttons(html, "موافقة")).toEqual([true]);
+    expect(decisionDisabled(html)).toEqual([true, true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
@@ -79,7 +129,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     const html = render(session());
     expect(html).not.toContain("جاري الدمج");
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
-    expect(buttons(html, "موافقة")).toEqual([false]);
+    expect(decisionDisabled(html)).toEqual([false, false]);
     expect(html).not.toMatch(/<fieldset class="q-block" disabled="">/);
     expect(html).not.toContain(OFFLINE_MESSAGE);
   });

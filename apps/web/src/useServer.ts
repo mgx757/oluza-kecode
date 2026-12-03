@@ -53,8 +53,8 @@ export type FeedItem =
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
-  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true }
-  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true }
+  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
+  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
@@ -84,7 +84,10 @@ export const LOST_MESSAGE = "انقطعت الجلسة بسبب إعادة تش�
 export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loaded: {} });
 
 /** forget = إزالة جلسة منقطعة من الواجهة فقط (ما لها وجود في الخادم أصلاً) */
-export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; sessionId: string };
+export type Action =
+  | { type: "event"; event: ServerEvent }
+  | { type: "forget"; sessionId: string }
+  | { type: "approval-submitted"; sessionId: string; id: string };
 
 let seq = 0;
 const key = () => `k${++seq}`;
@@ -120,6 +123,14 @@ function remove(state: State, id: string): State {
 
 export function reducer(state: State, action: Action): State {
   if (action.type === "forget") return remove(state, action.sessionId);
+  if (action.type === "approval-submitted") {
+    const feed = state.feeds[action.sessionId];
+    if (!feed) return state;
+    return { ...state, feeds: { ...state.feeds, [action.sessionId]: feed.map((it) =>
+      (it.kind === "edit" || it.kind === "request") && it.key === action.id && it.state === "pending"
+        ? { ...it, submitted: true } : it,
+    ) } };
+  }
 
   const e = action.event;
   switch (e.type) {
@@ -162,7 +173,7 @@ export function reducer(state: State, action: Action): State {
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         isDecisionItem(it) && it.key === e.id
-          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}), ...(e.auto && it.kind !== "question" ? { auto: true as const } : {}) }
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}), ...(it.kind !== "question" ? { submitted: undefined, ...(e.auto ? { auto: true as const } : {}) } : {}) }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -257,6 +268,8 @@ export function useServer() {
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
+  // The ref rejects repeats even before React paints the disabled state.
+  const submittedApprovals = useRef(new Set<string>());
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
   const deletingRef = useRef(deleting);
@@ -353,6 +366,7 @@ export function useServer() {
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
+          submittedApprovals.current.clear();
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
           dispatch({ type: "event", event });
@@ -375,7 +389,14 @@ export function useServer() {
   const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
     if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
+    const decision = cmd.type === "approve" || cmd.type === "reject" ? cmd : null;
+    const approvalKey = decision && JSON.stringify([decision.sessionId, decision.id]);
+    if (approvalKey && submittedApprovals.current.has(approvalKey)) return false;
     if (!sendIfOpen(wsRef.current, cmd)) return false;
+    if (decision && approvalKey) {
+      submittedApprovals.current.add(approvalKey);
+      dispatch({ type: "approval-submitted", sessionId: decision.sessionId, id: decision.id });
+    }
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
