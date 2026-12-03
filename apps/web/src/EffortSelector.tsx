@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import type { ReasoningEffort } from "@kecode/shared";
 import { IconCheck, IconChevron } from "./icons";
 import { useDismiss } from "./useDismiss";
+import { composerText as tx } from "./composerLocale";
 
 const LABELS: Record<ReasoningEffort, string> = {
   low: "منخفض",
@@ -11,7 +12,7 @@ const LABELS: Record<ReasoningEffort, string> = {
   max: "أقصى",
   ultra: "فائق",
 };
-const DEFAULT_LABEL = "افتراضي";
+const effortLabel = (value: ReasoningEffort | null) => value ? tx(LABELS[value], value[0].toUpperCase() + value.slice(1)) : tx("افتراضي", "Default");
 
 export function EffortOptions({ levels, value, disabled, onPick }: {
   levels: readonly ReasoningEffort[];
@@ -20,10 +21,11 @@ export function EffortOptions({ levels, value, disabled, onPick }: {
   onPick: (effort: ReasoningEffort | null) => void;
 }) {
   const current = value && levels.includes(value) ? value : null;
-  return <div className="menu mode-pop effort-pop" role="menu" aria-label="مستوى الاستدلال">
+  return <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("مستوى الاستدلال", "Reasoning effort")}>
+    <div className="composer-menu-title">{tx("مستوى الاستدلال", "Reasoning effort")}</div>
     {[null, ...levels].map((level) => (
       <button key={level ?? "default"} type="button" role="menuitemradio" aria-checked={level === current} className="menu-row" disabled={disabled} onClick={() => onPick(level)}>
-        <span>{level === null ? DEFAULT_LABEL : LABELS[level]}</span>
+        <span>{effortLabel(level)}</span>
         <span className="menu-check">{level === current ? <IconCheck size={14} /> : null}</span>
       </button>
     ))}
@@ -43,14 +45,14 @@ export function EffortSelector({ levels, value, disabled, onLoad, onPick }: {
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
   if (levels?.length === 0) return null;
-  const selected = value && levels?.includes(value) ? LABELS[value] : DEFAULT_LABEL;
-  return <div className="engine-menu mode-menu" ref={ref}>
-    <button ref={trigger} type="button" className="tool-btn mode-pill effort-pill" aria-haspopup="menu" aria-expanded={open} aria-label={`مستوى الاستدلال · ${selected}`} title="مستوى الاستدلال للرسالة القادمة" disabled={disabled} onClick={() => {
+  const selected = effortLabel(value && levels?.includes(value) ? value : null);
+  return <div className="composer-anchor" ref={ref}>
+    <button ref={trigger} type="button" className="composer-selector" aria-haspopup="menu" aria-expanded={open} aria-label={tx(`مستوى الاستدلال · ${selected}`, `Reasoning effort: ${selected}`)} title={tx("مستوى الاستدلال للرسالة القادمة", "Reasoning effort for the next message")} disabled={disabled} onClick={() => {
       if (!open && !levels) onLoad();
       setOpen(!open);
     }}>
-      <span>{levels ? selected : "الاستدلال"}</span>
-      <IconChevron />
+      <span className="composer-selector-label">{levels ? selected : tx("الاستدلال", "Effort")}</span>
+      <IconChevron size={14} />
     </button>
     {open ? levels
       ? <EffortOptions levels={levels} value={value} disabled={disabled} onPick={(effort) => {
@@ -58,7 +60,7 @@ export function EffortSelector({ levels, value, disabled, onLoad, onPick }: {
           close();
           trigger.current?.focus();
         }} />
-      : <div className="menu mode-pop effort-pop effort-wait muted" role="status">بانتظار مستويات النموذج</div>
+      : <div className="composer-popover composer-popover-end" role="status"><p className="composer-menu-title">{tx("بانتظار مستويات النموذج", "Loading model effort levels…")}</p></div>
       : null}
   </div>;
 }

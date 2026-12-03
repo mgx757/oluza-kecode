@@ -22,8 +22,8 @@ import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
 import { activeWorktree, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
-import { isScratch, projectDir } from "./sidebarModel";
-import { useTheme } from "./theme";
+import { isScratch, projectDir, projectKey } from "./sidebarModel";
+import { useTheme, type Theme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
@@ -329,6 +329,9 @@ export function App() {
             showChanges={showChanges}
             onShowChanges={setShowChanges}
             onPickFolder={() => setPicker("session")}
+            branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
+            theme={theme}
+            onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
             onSelectSession={setActiveId}
             draft={drafts[active.id]}
             onDraftChange={(change) => setDrafts((current) => ({
@@ -553,6 +556,9 @@ export function SessionView(props: {
   showChanges: boolean;
   onShowChanges: (v: boolean) => void;
   onPickFolder: () => void;
+  branch?: string;
+  theme?: Theme;
+  onToggleTheme?: () => void;
   onSelectSession: (id: string) => void;
   draft?: ComposerDraft;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
@@ -702,6 +708,9 @@ export function SessionView(props: {
               disabledHint={unusable ?? workspaceOp ?? undefined}
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
+              branch={props.branch ?? ws?.branch}
+              theme={props.theme}
+              onToggleTheme={props.onToggleTheme}
               scratch={!!ws?.scratch}
               engine={session.engine}
               onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
@@ -713,8 +722,6 @@ export function SessionView(props: {
               onDraftChange={props.onDraftChange}
               onPickEngine={props.onPickEngine}
               engines={props.engines}
-              checking={props.checking}
-              onRecheck={() => send({ type: "check-engines" })}
               model={session.model}
               models={props.models}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}

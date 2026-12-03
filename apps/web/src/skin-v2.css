@@ -157,13 +157,11 @@
   box-shadow: 0 0 0 2px var(--soft);
 }
 
-:root[data-skin="v2"] .sb-search input:focus-visible,
-:root[data-skin="v2"] .composer-box textarea:focus-visible {
+:root[data-skin="v2"] .sb-search input:focus-visible {
   outline: none;
 }
 
-:root[data-skin="v2"] .sb-search:has(input:focus-visible),
-:root[data-skin="v2"] .composer-box:has(textarea:focus-visible) {
+:root[data-skin="v2"] .sb-search:has(input:focus-visible) {
   outline: 2px solid var(--oluza);
   outline-offset: -1px;
 }
@@ -295,7 +293,7 @@
   background: var(--surface);
 }
 
-:root[data-skin="v2"] :is(.popover, .menu, .about-card, .cmd-menu) {
+:root[data-skin="v2"] :is(.popover, .menu, .about-card) {
   border-color: var(--line-strong);
   background: var(--glass);
   border-radius: 10px;
@@ -309,7 +307,7 @@
 }
 
 @starting-style {
-  :root[data-skin="v2"] :is(.popover, .menu, .about-card, .cmd-menu) {
+  :root[data-skin="v2"] :is(.popover, .menu, .about-card) {
     opacity: 0;
     translate: 0 3px;
   }
@@ -675,78 +673,6 @@
   color: var(--muted);
 }
 
-/* Composer */
-:root[data-skin="v2"] .composer {
-  padding: 8px var(--chat-gutter) clamp(12px, 2.4vh, 24px);
-}
-
-:root[data-skin="v2"] .composer > * {
-  max-width: var(--chat-width);
-}
-
-:root[data-skin="v2"] .composer-box {
-  gap: 6px;
-  padding: 12px 12px 8px;
-  border-radius: 16px;
-  border-color: var(--control-line);
-  background: var(--glass);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(12px);
-  transition: box-shadow var(--speed) ease, border-color var(--speed) ease;
-}
-
-:root[data-skin="v2"] .composer-box:focus-within {
-  border-color: var(--oluza);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 12%, var(--clear)), var(--shadow);
-}
-
-:root[data-skin="v2"] .composer-box textarea {
-  padding-inline: 4px;
-  font-size: 16px;
-  line-height: 1.65;
-  caret-color: var(--oluza);
-}
-
-:root[data-skin="v2"] .composer-box textarea::placeholder {
-  color: var(--muted);
-  opacity: 1;
-}
-
-:root[data-skin="v2"] .composer-bar {
-  gap: 4px;
-  padding-block-start: 6px;
-  border-block-start: 1px solid var(--line);
-}
-
-:root[data-skin="v2"] .composer .tool-btn {
-  min-width: 0;
-  height: 32px;
-  border-radius: 6px;
-}
-
-:root[data-skin="v2"] .composer .engine-menu > .tool-btn {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  color: var(--ink);
-}
-
-:root[data-skin="v2"] .composer .tool-btn:is(:hover:not(:disabled), [aria-expanded="true"]) {
-  background: var(--hover);
-}
-
-:root[data-skin="v2"] .composer .round-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
-}
-
-:root[data-skin="v2"] .round-btn.send:disabled {
-  opacity: 1;
-  background: var(--panel);
-  color: var(--muted);
-  border: 1px solid var(--line);
-}
-
 :root[data-skin="v2"] .attach-chip {
   background: var(--panel);
   border-radius: 6px;
@@ -762,14 +688,6 @@
 }
 
 :root[data-skin="v2"] .pending-approval-bar { padding-block: 3px; }
-
-:root[data-skin="v2"] .composer .engine-menu {
-  position: static;
-}
-
-:root[data-skin="v2"] .composer .engine-menu .menu {
-  max-inline-size: 100%;
-}
 
 @media (max-width: 760px) {
   :root[data-skin="v2"] .chat-col {
@@ -796,14 +714,6 @@
     padding-inline-start: 30px;
   }
 
-  :root[data-skin="v2"] .composer-box {
-    padding: 9px 8px 6px;
-  }
-
-  :root[data-skin="v2"] .composer-box textarea {
-    min-height: 2.6em;
-    max-height: 22vh;
-  }
 }
 
 /* Welcome. The app icon sits on a layered socket above an etched routing grid. */
@@ -1319,7 +1229,7 @@
   backdrop-filter: var(--glass-blur);
 }
 
-:root[data-skin="v2"] :is(.popover, .menu, .about-card, .cmd-menu) {
+:root[data-skin="v2"] :is(.popover, .menu, .about-card) {
   border-color: var(--glass-border);
   background: var(--glass-tint), var(--glass-bg-strong);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -1341,19 +1251,6 @@
 
 :root[data-skin="v2"] .modal-head {
   border-block-end-color: var(--glass-border);
-}
-
-:root[data-skin="v2"] .composer-box {
-  border-color: var(--glass-border);
-  background: var(--glass-tint), var(--glass-bg-strong);
-  box-shadow: var(--glass-shadow), var(--glass-highlight);
-  -webkit-backdrop-filter: var(--glass-blur);
-  backdrop-filter: var(--glass-blur);
-}
-
-:root[data-skin="v2"] .composer-box:focus-within {
-  border-color: var(--oluza);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 14%, var(--clear)), var(--glass-shadow), var(--glass-highlight);
 }
 
 :root[data-skin="v2"] .chat-tools {
@@ -1572,28 +1469,6 @@
 
 :root[data-skin="v2"] .sb-empty-card .btn {
   gap: 4px;
-}
-
-/* ==========================================================================
-   Approval modes: composer pill, menu rows, auto-approved cards.
-   ========================================================================== */
-:root[data-skin="v2"] .composer .mode-pill {
-  gap: 6px;
-  padding-inline: 8px;
-  border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-:root[data-skin="v2"] .composer .mode-pill.mode-partial {
-  color: var(--ink);
-}
-
-:root[data-skin="v2"] .composer .mode-pill.mode-full {
-  border-color: color-mix(in srgb, var(--signal) 55%, var(--line));
-  color: var(--signal);
 }
 
 /* Usage page cards sit on the glass modal: a soft inset surface, never transparent text backgrounds. */

@@ -1,9 +1,16 @@
 import { useRef, useState } from "react";
 import { APPROVAL_MODES, type ApprovalMode } from "@kecode/shared";
 import { modeInfo } from "./approvalMode";
-import { IconCheck, IconModeAsk, IconModeFull, IconModePartial } from "./icons";
+import { IconCheck, IconChevron, IconModeAsk, IconModeFull, IconModePartial } from "./icons";
 import { Modal } from "./Modal";
 import { useDismiss } from "./useDismiss";
+import { composerText as tx } from "./composerLocale";
+
+const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
+  ask: { label: "Always ask", hint: "Every edit and command requires approval." },
+  partial: { label: "Partial access", hint: "Read, search, and edit inside the workspace. Commands and actions outside the workspace require approval." },
+  full: { label: "Full access", hint: "Risky actions still require approval, including deletion, changes outside the workspace, git push, and edits to .git." },
+};
 
 export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: number }) {
   if (mode === "full") return <IconModeFull size={size} />;
@@ -12,7 +19,7 @@ export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: numbe
 }
 
 /** خيارات الوضع كعناصر قائمة (في حبة مربع الكتابة وفي قائمة ⋯ للجلسة) */
-export function ModeOptions(props: { current: ApprovalMode; onPick: (mode: ApprovalMode) => void; disabled?: boolean }) {
+export function ModeOptions(props: { current: ApprovalMode; onPick: (mode: ApprovalMode) => void; disabled?: boolean; composer?: boolean }) {
   return (
     <>
       {APPROVAL_MODES.map((m) => (
@@ -23,13 +30,13 @@ export function ModeOptions(props: { current: ApprovalMode; onPick: (mode: Appro
           aria-checked={m.id === props.current}
           className={`menu-row mode-row mode-${m.id}`}
           disabled={props.disabled}
-          title={m.hint}
+          title={props.composer ? tx(m.hint, englishModes[m.id].hint) : m.hint}
           onClick={() => props.onPick(m.id)}
         >
           <ModeIcon mode={m.id} />
           <span className="mode-row-text">
-            <span>{m.label}</span>
-            <small className="muted">{m.hint}</small>
+            <span>{props.composer ? tx(m.label, englishModes[m.id].label) : m.label}</span>
+            <small className="muted">{props.composer ? tx(m.hint, englishModes[m.id].hint) : m.hint}</small>
           </span>
           <span className="menu-check">{m.id === props.current && <IconCheck size={14} />}</span>
         </button>
@@ -44,24 +51,29 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
   const info = modeInfo(props.mode);
+  const label = tx(info.label, englishModes[props.mode].label);
   return (
-    <div className="engine-menu mode-menu" ref={ref}>
+    <div className="composer-anchor" ref={ref}>
       <button
         type="button"
-        className={`tool-btn mode-pill mode-${props.mode}`}
+        className="composer-selector"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`وضع الموافقات: ${info.label}`}
-        title={`${info.label}: ${info.hint}`}
+        aria-label={tx(`وضع الموافقات: ${label}`, `Permission mode: ${label}`)}
+        title={`${label}: ${tx(info.hint, englishModes[props.mode].hint)}`}
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        <ModeIcon mode={props.mode} />
-        <span className="mode-pill-label">{info.label}</span>
+        <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />
+        <span className="composer-selector-label">{label}</span>
+        <IconChevron size={14} />
       </button>
       {open && (
-        <div className="menu mode-pop" role="menu" aria-label="وضع الموافقات">
+        <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("وضع الموافقات", "Permission modes")}>
+          <div className="composer-menu-title">{tx("وضع الموافقات", "Execution permission")}</div>
           <ModeOptions
+            composer
+            disabled={props.disabled}
             current={props.mode}
             onPick={(m) => {
               setOpen(false);

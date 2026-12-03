@@ -92,7 +92,7 @@ it("Plan Mode shows the server proposal, locks offline actions and disables the 
     expect(html).toContain("Review the files");
     for (const label of ["تنفيذ الخطة", "تعديل", "إلغاء الخطة"]) expect(buttons(html, label)).toEqual([!connected]);
     expect(html).toMatch(/aria-label="الطرفية"[^>]*disabled/);
-    expect(html).toMatch(/aria-pressed="true"[^>]*>التخطيط/);
+    expect(html).toMatch(/aria-label="وضع التخطيط" aria-pressed="true"[^>]*><svg[^>]*aria-hidden="true"/);
   }
 });
 
@@ -100,7 +100,7 @@ it("places the pending approval bar directly above the composer even for one req
   const html = render(session());
   const footer = html.indexOf('<footer class="composer">');
   const bar = html.indexOf("pending-approval-bar");
-  const input = html.indexOf("composer-box", footer);
+  const input = html.indexOf("command-composer", footer);
   expect(footer).toBeGreaterThanOrEqual(0);
   expect(bar).toBeGreaterThan(footer);
   expect(input).toBeGreaterThan(bar);
@@ -124,7 +124,7 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
   it("الاتصال مقطوع: شريط «غير متصل»، والإرسال والموافقات والإجابة معطّلة، والكتابة مسموحة", () => {
     const html = render(session({ status: "idle" }), false);
     expect(html).toContain(`<p class="notice-bar" role="status">${OFFLINE_MESSAGE}</p>`);
-    expect(html).toMatch(/<button[^>]*class="round-btn send"[^>]*disabled=""/);
+    expect(html).toMatch(/<button[^>]*class="composer-submit send"[^>]*disabled=""/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
     expect(decisionDisabled(html)).toEqual([true, true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);

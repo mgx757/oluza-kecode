@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { COMMAND_GROUPS, skillLabels, type MenuCommand } from "./commands";
+import { composerText as tx } from "./composerLocale";
 
 /** معرّف عنصر في القائمة (لـ aria-activedescendant في المربع) */
 export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i}`;
@@ -21,7 +22,7 @@ export function SkillOrigin({ skill }: { skill: NonNullable<MenuCommand["skill"]
  * قائمة الأوامر فوق مربع الكتابة: الاسم (LTR) والوصف والـ argument-hint.
  * التنقل بالأسهم وEnter/Tab والإغلاق بـ Esc يديره المربع (الفوكس يبقى في الـ textarea)؛ القائمة listbox والعنصر الحالي بـ aria-activedescendant.
  */
-export function CommandMenu(props: { id: string; items: MenuCommand[]; active: number; engineLabel: string; loading: boolean; error?: string | null; onPick: (c: MenuCommand) => void; onHover: (i: number) => void }) {
+export function CommandMenu(props: { id: string; items: MenuCommand[]; active: number; engineLabel: string; loading: boolean; error?: string | null; filter?: React.ReactNode; onPick: (c: MenuCommand) => void; onHover: (i: number) => void }) {
   const activeRef = useRef<HTMLButtonElement>(null);
   const activeName = props.items[props.active]?.name;
   useEffect(() => {
@@ -30,15 +31,17 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
 
   const indexed = props.items.map((command, index) => ({ command, index }));
   return (
-    <div className="cmd-menu" id={props.id} role="listbox" aria-label="الأوامر" aria-busy={props.loading}>
-      {props.items.length === 0 && !props.loading && !props.error && <p className="cmd-empty muted" role="status">ما فيه أمر يطابق.</p>}
+    <div className="composer-popover composer-slash" data-command-ui>
+      {props.filter}
+      <div className="composer-menu-list" id={props.id} role="listbox" aria-label={tx("الأوامر", "Slash commands")} aria-busy={props.loading}>
+      {props.items.length === 0 && !props.loading && !props.error && <p className="cmd-empty muted" role="status">{tx("ما فيه أمر يطابق.", "No matching commands.")}</p>}
       {COMMAND_GROUPS.map((group) => {
         const rows = indexed.filter(({ command }) => command.group === group);
         if (!rows.length) return null;
         const heading = `${props.id}-${group}`;
         return (
           <div className="cmd-section" key={group} role="group" aria-labelledby={heading}>
-            <div className="cmd-group" id={heading}>{groupTitle(group, props.engineLabel)}</div>
+            <div className="composer-menu-title" id={heading}>{tx(groupTitle(group, props.engineLabel), group === "kecode" ? "Kecode commands" : group === "engine" ? `${props.engineLabel} commands` : "Skills")}</div>
             {rows.map(({ command: c, index }) => {
               const on = index === props.active;
               return (
@@ -67,8 +70,9 @@ export function CommandMenu(props: { id: string; items: MenuCommand[]; active: n
           </div>
         );
       })}
-      {props.loading && <p className="cmd-foot muted" role="status">جاري جلب أوامر {props.engineLabel}…</p>}
+      {props.loading && <p className="cmd-foot muted" role="status">{tx(`جاري جلب أوامر ${props.engineLabel}…`, `Loading ${props.engineLabel} commands…`)}</p>}
       {props.error && <p className="cmd-foot muted" role="status">{props.error}</p>}
+      </div>
     </div>
   );
 }

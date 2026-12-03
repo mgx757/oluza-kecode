@@ -30,6 +30,12 @@ export function IconStop({ size }: IconProps) {
 
 export const IconPaperclip = icon(<path d="m20.5 11.2-8.3 8.3a5 5 0 0 1-7.1-7.1l8.3-8.3a3.3 3.3 0 0 1 4.7 4.7l-8.3 8.3a1.7 1.7 0 0 1-2.4-2.4l7.6-7.6" />);
 export const IconFolder = icon(<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />);
+export const IconFolderOpen = icon(<path d="M3 17V6a2 2 0 0 1 2-2h4l3 3h6a2 2 0 0 1 2 2v1m-15 9h13.5a2 2 0 0 0 1.9-1.4l1.3-4.5a2 2 0 0 0-1.9-2.6H9l-2.5 4" />);
+export const IconAgent = icon(<path d="M12 8V4H8m-2 4h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2ZM2 14h2m16 0h2m-13-1v2m6-2v2" />);
+export const IconChip = icon(<><rect x="5" y="5" width="14" height="14" rx="2" /><rect x="9" y="9" width="6" height="6" rx="1" /><path d="M9 2v3m6-3v3m-6 14v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3" /></>);
+export const IconMic = icon(<><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3" /></>);
+export const IconSun = icon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19" /></>);
+export const IconMoon = icon(<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />);
 /** سهم لأسفل (قائمة منسدلة، أو عنصر مفتوح) */
 export const IconChevron = icon(<path d="m7 10 5 5 5-5" />, 2.2);
 /** سهم لليسار: عنصر مطوي في واجهة RTL (يفتح باتجاه الداخل) */
@@ -128,6 +134,13 @@ export const IconMore = icon(
   2,
 );
 export const IconChat = icon(<path d="M5 18.5V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8.5z" />);
+export const IconBrain = icon(
+  <>
+    <path d="M12 6a3 3 0 0 0-5.8-1.1A3.6 3.6 0 0 0 3.5 11a3.8 3.8 0 0 0 2 6.8A3.3 3.3 0 0 0 12 18V6a3 3 0 0 1 5.8-1.1 3.6 3.6 0 0 1 2.7 6.1 3.8 3.8 0 0 1-2 6.8A3.3 3.3 0 0 1 12 18" />
+    <path d="M6.2 4.9A3.4 3.4 0 0 0 7 8m10.8-3.1A3.4 3.4 0 0 1 17 8M5.5 17.8a3.3 3.3 0 0 1 2-3.4m11 3.4a3.3 3.3 0 0 0-2-3.4" />
+  </>,
+  1.75,
+);
 export const IconFolderPlus = icon(<path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7.8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 11v5M9.5 13.5h5" />);
 export const IconTrash = icon(<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />, 2);
 export const IconCopy = icon(

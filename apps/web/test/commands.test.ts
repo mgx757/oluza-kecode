@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { KECODE_COMMANDS, type EngineCommand } from "@kecode/shared";
 import { CommandMenu } from "../src/CommandMenu";
 import { Composer } from "../src/Composer";
@@ -212,8 +212,6 @@ describe("زر الأوامر في مربع الكتابة", () => {
         onPickFolder: () => {},
         onPickEngine: () => {},
         engines: null,
-        checking: false,
-        onRecheck: () => {},
         models: [],
         onPickModel: () => {},
         loadCommands: async () => [],
@@ -222,11 +220,12 @@ describe("زر الأوامر في مربع الكتابة", () => {
       }),
     );
 
-  it("زر «الأوامر» جنب زر الإرسال (قبله)، والقائمة مقفلة افتراضياً", () => {
+  it("يضع زر الأوامر مع الإرفاق قبالة أدوات الإرسال، والقائمة مقفلة افتراضياً", () => {
     const html = composer();
     expect(html).toContain('aria-label="الأوامر"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="listbox"');
+    expect(html.indexOf('aria-label="إرفاق ملفات"')).toBeLessThan(html.indexOf('aria-label="الأوامر"'));
     expect(html.indexOf('aria-label="الأوامر"')).toBeLessThan(html.indexOf('aria-label="إرسال"'));
   });
 
@@ -236,6 +235,28 @@ describe("زر الأوامر في مربع الكتابة", () => {
 
   it("المربع combobox مرتبط بالقائمة", () => {
     expect(composer()).toMatch(/<textarea[^>]*role="combobox"[^>]*aria-haspopup="listbox"/);
+  });
+
+  it("يعرض سياق الجلسة والمسودة الفعلية في أجزاء المربع", () => {
+    const html = composer({ branch: "kecode/actual-branch", commands: engine, draft: { text: "/compact keep this", files: [{ id: "1", file: new File(["x"], "notes.txt") }], sending: false } });
+    expect(html).toMatch(/<header class="composer-context">.*kecode\/actual-branch.*<\/header>/);
+    expect(html).toContain("notes.txt");
+    expect(html).toMatch(/class="composer-command-badge">.*?\/compact/);
+    expect(html).toMatch(/<textarea[^>]*>keep this<\/textarea>/);
+    expect(html).toContain('aria-label="الإملاء الصوتي"');
+  });
+
+  it("يتبع اتجاه المستند ويعرض تسميات إنجليزية في مستند إنجليزي", () => {
+    vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr" } });
+    try {
+      const html = composer({ onToggleTheme: () => {}, theme: "light" });
+      expect(html).toContain('aria-label="Switch theme"');
+      expect(html).toContain('aria-label="Slash commands"');
+      expect(html).toMatch(/<textarea[^>]*placeholder="What would you like to build\?"/);
+      expect(html).not.toMatch(/<textarea[^>]*dir="rtl"/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("Plan Mode keeps cached external commands out of the menu", () => {
