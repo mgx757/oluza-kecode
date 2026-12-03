@@ -74,7 +74,7 @@ export interface UsageTotals {
 }
 
 /** المحرّك اللي يشغّل الجلسة */
-export type Engine = "claude-code" | "codex" | "cursor";
+export type Engine = "claude-code" | "codex" | "opencode" | "cursor";
 
 export interface EngineInfo {
   id: Engine;
