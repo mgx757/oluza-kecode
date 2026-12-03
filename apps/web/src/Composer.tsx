@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
-import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
+import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
 import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
@@ -45,7 +45,7 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
       if (!ref.current?.contains(e.target as Node)) close();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !inTerminal(e.target)) close();
+      if (e.key === "Escape" && !e.isComposing && !e.defaultPrevented && !inTerminal(e.target)) close();
     };
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -134,11 +134,11 @@ export function Composer(props: {
   /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdBtn, setCmdBtn] = useState(false);
   const [cmdDismissed, setCmdDismissed] = useState(false);
-  const [cmdActive, setCmdActive] = useState(0);
+  const [cmdActiveName, setCmdActiveName] = useState<string | null>(null);
   const [cmdLoading, setCmdLoading] = useState(false);
   const [cmdError, setCmdError] = useState<string | null>(null);
   const cmdId = useId();
-  const cmdRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -150,23 +150,28 @@ export function Composer(props: {
   const current = props.model || DEFAULT_MODEL;
 
   const slashQuery = menuQuery(text);
-  const cmdOpen = !props.disabled && !cmdDismissed && (cmdBtn || slashQuery !== null);
-  const cmdItems = cmdOpen ? filterMenu(buildMenu(props.commands ?? []), slashQuery ?? "") : [];
-  const wasOpen = useRef(false);
+  const cmdOpen = !props.disabled && !sending && !cmdDismissed && (cmdBtn || slashQuery !== null);
+  const providerCommands = props.planMode ? [] : props.commands;
+  const { items: cmdItems, best } = cmdOpen ? searchMenu(buildMenu(providerCommands ?? []), slashQuery ?? "") : { items: [], best: 0 };
+  const savedIndex = cmdItems.findIndex((command) => command.name === cmdActiveName);
+  const cmdActive = savedIndex < 0 ? best : savedIndex;
+  const closeCommands = () => {
+    setCmdBtn(false);
+    setCmdDismissed(true);
+    setCmdActiveName(null);
+  };
   // كل ما انفتحت القائمة نجيب أوامر المحرّك من جديد (سكل جديد يطلع تلقائياً)
   useEffect(() => {
-    if (cmdOpen && !wasOpen.current) {
-      setCmdLoading(true);
-      setCmdError(null);
-      props
-        .loadCommands()
-        .catch((err: Error) => setCmdError(`تعذّر جلب أوامر ${engineLabel}: ${err.message}`))
-        .finally(() => setCmdLoading(false));
-    }
-    wasOpen.current = cmdOpen;
+    if (!cmdOpen) return;
+    let currentRequest = true;
+    setCmdLoading(true);
+    setCmdError(null);
+    props.loadCommands()
+      .catch((err: Error) => { if (currentRequest) setCmdError(`تعذّر جلب أوامر ${engineLabel}: ${err.message}`); })
+      .finally(() => { if (currentRequest) setCmdLoading(false); });
+    return () => { currentRequest = false; };
   }, [cmdOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => setCmdActive(0), [slashQuery, cmdBtn]);
-  useDismiss(cmdRef, cmdBtn, () => setCmdBtn(false));
+  useDismiss(composerRef, cmdOpen, closeCommands);
 
   /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
   const runKecode = (name: KecodeCommandName) => {
@@ -176,7 +181,7 @@ export function Composer(props: {
   };
 
   const choose = (c: MenuCommand) => {
-    setCmdBtn(false);
+    closeCommands();
     if (c.group === "kecode") {
       setText("");
       setNotice(null);
@@ -276,6 +281,7 @@ export function Composer(props: {
 
   return (
     <div
+      ref={composerRef}
       className="composer-box"
       onClick={(e) => {
         if (e.target === e.currentTarget) inputRef.current?.focus();
@@ -305,15 +311,19 @@ export function Composer(props: {
         </div>
       )}
 
-      {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engineLabel={engineLabel} loading={cmdLoading} error={cmdError} onPick={choose} onHover={setCmdActive} />}
+      {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engineLabel={engineLabel} loading={cmdLoading} error={cmdError} onPick={choose} onHover={(index) => setCmdActiveName(cmdItems[index].name)} />}
 
       <textarea
         ref={inputRef}
         aria-label="رسالتك"
         value={text}
         onChange={(e) => {
+          if (menuQuery(e.target.value) !== slashQuery) setCmdActiveName(null);
           setText(e.target.value);
           setCmdDismissed(false);
+        }}
+        onBlur={(e) => {
+          if (cmdOpen && !composerRef.current?.contains(e.relatedTarget)) closeCommands();
         }}
         onPaste={(e) => {
           if (e.clipboardData.files.length) {
@@ -337,15 +347,17 @@ export function Composer(props: {
         onKeyDown={(e) => {
           if (cmdOpen) {
             const n = cmdItems.length;
-            const action = menuKeyAction({ key: e.key, shiftKey: e.shiftKey, composing: e.nativeEvent.isComposing }, n);
+            const action = menuKeyAction({
+              key: e.key,
+              shiftKey: e.shiftKey,
+              composing: e.nativeEvent.isComposing,
+              modified: e.altKey || e.ctrlKey || e.metaKey,
+            }, n);
             if (action) {
               e.preventDefault();
-              if (action === "close") {
-                setCmdBtn(false);
-                return setCmdDismissed(true);
-              }
-              if (action === "choose") return choose(cmdItems[Math.min(cmdActive, n - 1)]);
-              return setCmdActive((i) => stepActive(i, n, action));
+              if (action === "close") return closeCommands();
+              if (action === "choose") return choose(cmdItems[cmdActive]);
+              return setCmdActiveName(cmdItems[stepActive(cmdActive, n, action)].name);
             }
           }
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -421,7 +433,7 @@ export function Composer(props: {
         {props.planMode !== undefined && <button type="button" className={`tool-btn plan-toggle ${props.planMode ? "on" : ""}`} aria-pressed={props.planMode} title="وضع التخطيط للقراءة فقط" disabled={props.disabled || props.offline || props.busy || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>التخطيط</button>}
 
         {/* الأوامر: / */}
-        <div className="cmd-btn-wrap" ref={cmdRef}>
+        <div className="cmd-btn-wrap">
           <button
             type="button"
             className={`tool-btn icon-only ${cmdBtn ? "on" : ""}`}
@@ -432,8 +444,11 @@ export function Composer(props: {
             title="الأوامر · أو اكتب /"
             disabled={props.disabled}
             onClick={() => {
-              setCmdDismissed(false);
-              setCmdBtn((v) => !v);
+              if (cmdOpen) closeCommands();
+              else {
+                setCmdDismissed(false);
+                setCmdBtn(true);
+              }
               inputRef.current?.focus();
             }}
           >

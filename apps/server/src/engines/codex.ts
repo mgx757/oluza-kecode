@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { ASK_TOOL, isReasoningEffort, type EngineCommand, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, isReasoningEffort, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
@@ -31,6 +31,7 @@ import type { ServerRequestResolvedNotification } from "./codex-protocol/v2/Serv
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.js";
 import type { SkillsListParams } from "./codex-protocol/v2/SkillsListParams.js";
 import type { SkillsListResponse } from "./codex-protocol/v2/SkillsListResponse.js";
+import type { SkillMetadata } from "./codex-protocol/v2/SkillMetadata.js";
 import type { ThreadCompactStartParams } from "./codex-protocol/v2/ThreadCompactStartParams.js";
 import type { ThreadResumeParams } from "./codex-protocol/v2/ThreadResumeParams.js";
 import type { ThreadResumeResponse } from "./codex-protocol/v2/ThreadResumeResponse.js";
@@ -51,6 +52,7 @@ import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccoun
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.js";
 import type { RateLimitWindow } from "./codex-protocol/v2/RateLimitWindow.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { commandName, commandText } from "./command-metadata.js";
 
 /**
  * محوّل Codex عبر `codex app-server`: نفس البروتوكول اللي تستخدمه إضافة Codex الرسمية في VS Code
@@ -281,9 +283,15 @@ export class CodexAdapter implements EngineAdapter {
       this.skills.clear();
       for (const entry of res.data) {
         for (const s of entry.skills) {
-          if (!s.enabled || this.skills.has(s.name) || s.name === CodexAdapter.COMPACT.name) continue;
+          const name = commandName(s?.name);
+          if (!name || s.enabled !== true || name !== s.name
+            || typeof s.path !== "string" || !s.path || this.skills.has(s.name) || s.name === CodexAdapter.COMPACT.name) continue;
           this.skills.set(s.name, s.path);
-          out.push({ name: s.name, description: s.interface?.shortDescription ?? s.shortDescription ?? s.description });
+          out.push({
+            name: s.name,
+            description: commandText(s.interface?.shortDescription ?? s.shortDescription ?? s.description),
+            skill: { provider: "codex", source: codexSkillSource(s) },
+          });
         }
       }
     } catch (err) {
@@ -821,6 +829,17 @@ export class CodexAdapter implements EngineAdapter {
   private relative(p: string) {
     const rel = path.relative(this.options.cwd, p);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : p;
+  }
+}
+
+function codexSkillSource(skill: SkillMetadata): SkillSource {
+  if (typeof skill.pluginId === "string" && skill.pluginId) return "plugin";
+  switch (skill.scope) {
+    case "repo": return "project";
+    case "user": return "user";
+    case "admin": return "managed";
+    case "system": return "system";
+    default: return "unknown";
   }
 }
 

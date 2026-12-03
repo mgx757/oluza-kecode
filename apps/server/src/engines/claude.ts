@@ -13,11 +13,11 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
+import { DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
-import { planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
+import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
@@ -142,6 +142,7 @@ export class ClaudeAdapter implements EngineAdapter {
   private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
   /** آخر قائمة أوامر خام من SDK، وأوامر الطرفية اللي بلّغ عنها init: نعيد بناء القائمة لما يتغير أحدهما */
   private rawCommands: RawCommand[] = [];
+  private skillSources = new Map<string, SkillSource>();
   private terminalOnly: string[] = [];
   private models?: ModelChoice[];
   private modelsRequest?: Promise<ModelChoice[]>;
@@ -314,8 +315,29 @@ export class ClaudeAdapter implements EngineAdapter {
     if (problem) throw new Error(problem);
     const q = this.warm();
     if (!q || typeof q.supportedCommands !== "function") return [];
-    this.rawCommands = await q.supportedCommands();
-    return toEngineCommands(this.rawCommands, this.terminalOnly);
+    const commands = await q.supportedCommands();
+    if (q !== this.q) return [];
+    await this.updateCommandMetadata(q, commands);
+    return this.commandList();
+  }
+
+  private commandList() {
+    return toEngineCommands(this.rawCommands, this.terminalOnly, this.skillSources);
+  }
+
+  private async updateCommandMetadata(q: Query, commands: RawCommand[]) {
+    this.rawCommands = commands;
+    this.skillSources.clear();
+    if (typeof q.getContextUsage !== "function") return;
+    try {
+      // Summary uses local estimates. It supplies provenance without listing files
+      // ourselves, reloading skills, or calling the token-count API.
+      const context = await q.getContextUsage({ detail: "summary" });
+      if (q === this.q && commands === this.rawCommands)
+        this.skillSources = claudeSkillSources(context.skills?.skillFrontmatter ?? []);
+    } catch (err) {
+      this.log.debug("تعذّر جلب مصادر مهارات Claude", { err });
+    }
   }
 
   /** حدود خطة الاشتراك (API تجريبي في SDK؛ فشله ما يكسر شي). null = ما تنطبق (مفتاح API مثلاً) */
@@ -494,6 +516,8 @@ export class ClaudeAdapter implements EngineAdapter {
       this.gate = null;
       this.models = undefined;
       this.modelsRequest = undefined;
+      this.rawCommands = [];
+      this.skillSources.clear();
       if (resumeFailed) {
         q.close();
         this.restartFresh(resumeFailed);
@@ -519,8 +543,10 @@ export class ClaudeAdapter implements EngineAdapter {
   private handle(msg: SDKMessage): string | null {
     // سكل جديد انكتشف أثناء الجلسة: القائمة الجديدة تحل محل القديمة
     if (msg.type === "system" && msg.subtype === "commands_changed") {
-      this.rawCommands = msg.commands;
-      this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+      const q = this.q;
+      if (q) void this.updateCommandMetadata(q, msg.commands).then(() => {
+        if (q === this.q && this.rawCommands === msg.commands) this.host.onCommands?.(this.commandList());
+      });
       return null;
     }
 
@@ -546,7 +572,7 @@ export class ClaudeAdapter implements EngineAdapter {
       const terminal = msg.terminal_slash_commands ?? [];
       if (terminal.length && terminal.join() !== this.terminalOnly.join()) {
         this.terminalOnly = terminal;
-        if (this.rawCommands.length) this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+        if (this.rawCommands.length) this.host.onCommands?.(this.commandList());
       }
       this.reportSessionId(msg.session_id);
       if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err }));

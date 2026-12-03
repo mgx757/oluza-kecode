@@ -115,7 +115,11 @@ export interface EngineCommand {
   /** مثل "<file>" أو "[low|high]" */
   argumentHint?: string;
   aliases?: string[];
+  /** Display provenance only. Command execution still uses the advertised name. */
+  skill?: { provider: "claude-code" | "codex"; source: SkillSource };
 }
+
+export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
 export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";

@@ -104,6 +104,23 @@ async function run(dir: string, opts: { script?: ScriptedCall[]; text?: string }
 const has = (name: string) => existsSync(marker(name));
 
 describe("Claude الحقيقي على خادم وهمي: الثقة بالمجلد", () => {
+  it("slash menu reports only loaded project skills with their Claude provenance", async () => {
+    const dir = hostileProject("menu-sources");
+    const s = new Session(dir, () => {}, "claude-code", new ClaudeAdapter(), { projectLaunch: prepareProjectLaunch });
+    try {
+      const withoutTrust = await s.loadCommands();
+      expect(withoutTrust).not.toContainEqual(expect.objectContaining({ name: "pskill" }));
+      writeTrust(trustRoot(dir), "trusted", {}, dir);
+      await s.restartEngine();
+      const commands = await s.loadCommands();
+      expect(commands).toContainEqual(expect.objectContaining({ name: "pskill", skill: { provider: "claude-code", source: "project" } }));
+      expect(commands.find((c) => c.name === "compact")?.skill).toBeUndefined();
+      expect(has("menu-sources-mcp-v1")).toBe(false);
+    } finally {
+      await s.close();
+    }
+  }, 35_000);
+
   it("Reasoning Effort reaches the installed SDK before the first turn and changes at runtime", async () => {
     const dir = hostileProject("effort");
     const events: ServerEvent[] = [];

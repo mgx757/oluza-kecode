@@ -663,7 +663,7 @@ export function SessionView(props: {
         </div>
       )}
 
-      {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
+      {showHelp && <HelpDialog items={buildMenu(session.planMode ? [] : props.commands ?? [])} engineLabel={engineLabel} loading={!session.planMode && !props.commands} onClose={() => setShowHelp(false)} />}
 
       <div className="work">
         <section aria-label="المحادثة" className="chat">

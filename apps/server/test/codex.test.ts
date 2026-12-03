@@ -436,6 +436,7 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
     const t = setup();
     const list = await t.session.loadCommands();
     expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(list[1]).toEqual({ name: "oluza-remap", description: "خريطة مختصرة", skill: { provider: "codex", source: "user" } });
     expect(list[1].description).toBe("خريطة مختصرة");
     expect(t.requests("skills/list")[0].params).toEqual({ cwds: [project] });
     // ما انرسلت أي رسالة للنموذج

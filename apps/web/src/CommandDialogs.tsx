@@ -3,8 +3,8 @@ import { costLabel, totalCost, usd, usdFull } from "./cost";
 import { EngineIcon, IconRetry } from "./icons";
 import { useNow } from "./ticker";
 import { limitLevel, limitPercents, remainingLabel, resetCountdown, resetTitle, updatedLabel } from "./usageModel";
-import { groupTitle } from "./CommandMenu";
-import type { MenuCommand } from "./commands";
+import { groupTitle, SkillOrigin } from "./CommandMenu";
+import { COMMAND_GROUPS, type MenuCommand } from "./commands";
 import { Modal } from "./Modal";
 import { engineName, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
@@ -12,12 +12,12 @@ import type { FeedItem, UsagePageData } from "./useServer";
 
 /** /help: كل الأوامر مع وصفها، مقسومة حسب المصدر */
 export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; loading: boolean; onClose: () => void }) {
-  const groups = (["kecode", "engine"] as const).map((g) => ({ g, items: props.items.filter((c) => c.group === g) }));
+  const groups = COMMAND_GROUPS.map((g) => ({ g, items: props.items.filter((c) => c.group === g) }));
   return (
     <Modal title="الأوامر" onClose={props.onClose} className="cmd-help">
       <div className="modal-body">
-        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. أوامر Kecode ينفّذها Kecode، وأوامر {props.engineLabel} وسكلزه تنرسل للوكيل كنص.</p>
-        {groups.map(({ g, items }) => (
+        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. تنقّل بالأسهم، واختر بـ Enter أو Tab.</p>
+        {groups.filter(({ g, items }) => items.length || (g === "engine" && props.loading)).map(({ g, items }) => (
           <section key={g} aria-label={groupTitle(g, props.engineLabel)}>
             <h3>{groupTitle(g, props.engineLabel)}</h3>
             {g === "engine" && props.loading && items.length === 0 && <p className="muted">جاري جلب القائمة…</p>}
@@ -38,6 +38,7 @@ export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; l
                     </dt>
                     <dd dir="auto">
                       {c.description}
+                      {c.skill && <> <SkillOrigin skill={c.skill} /></>}
                       {c.aliases?.length ? (
                         <span className="muted">
                           {" "}
