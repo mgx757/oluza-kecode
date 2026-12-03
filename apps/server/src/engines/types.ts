@@ -1,4 +1,4 @@
-import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
@@ -126,6 +126,7 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
+  onEffortOptionsChanged?(): void;
   /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
   onCommands?(commands: EngineCommand[]): void;
 }
@@ -145,6 +146,7 @@ export interface EngineStartOptions {
   resumeId?: string;
   /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
   model?: string;
+  effort?: ReasoningEffort | null;
   /**
    * إعدادات المشروع (مجلد موثوق): تُستدعى عند كل تشغيل لعملية المحرّك، فتغيّر الثقة يطبّق من التشغيل الجاي.
    * null = بدون إعدادات المشروع. المحرّكات اللي ما تدعمها تتجاهلها
@@ -201,6 +203,10 @@ export interface EngineAdapter {
    * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
    */
   setModel?(model: string | undefined): void;
+  /** Changes apply before the next new turn. */
+  setEffort?(effort: ReasoningEffort | null): void;
+  effortOptions?(): readonly ReasoningEffort[] | undefined;
+  loadEffortOptions?(): Promise<void>;
   /**
    * أوامر المحرّك وسكلزه الصالحة للإرسال كنص من الواجهة (بدون أوامر الطرفية). قد تشغّل عملية المحرّك الخاملة
    * إن ما اشتغلت (بدون ما ترسل شي للنموذج). غير موجودة = المحرّك ما يعطي قائمة.

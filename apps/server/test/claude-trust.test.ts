@@ -104,6 +104,29 @@ async function run(dir: string, opts: { script?: ScriptedCall[]; text?: string }
 const has = (name: string) => existsSync(marker(name));
 
 describe("Claude الحقيقي على خادم وهمي: الثقة بالمجلد", () => {
+  it("Reasoning Effort reaches the installed SDK before the first turn and changes at runtime", async () => {
+    const dir = hostileProject("effort");
+    const events: ServerEvent[] = [];
+    const s = new Session(dir, (e) => events.push(e), "claude-code", new ClaudeAdapter(), { planMode: true });
+    fake.reset([], "<proposed_plan>Review</proposed_plan>");
+    try {
+      await s.loadEffortOptions();
+      expect(s.info().effortOptions).toEqual(expect.arrayContaining(["low", "high"]));
+      expect(() => s.setEffort("ultra")).toThrow();
+      for (const [i, level] of (["high", "low"] as const).entries()) {
+        s.setEffort(level);
+        await s.send(`Plan ${i}`);
+        await vi.waitFor(() => expect(s.busy).toBe(false), { timeout: 15_000 });
+        expect(JSON.parse(fake.bodies.at(-1)!).output_config.effort).toBe(level);
+      }
+      expect(events.filter((e) => e.type === "error")).toEqual([]);
+      expect(s.info().planMode).toBe(true);
+      expect(s.info().pendingPlan?.text).toBe("Review");
+    } finally {
+      await s.close();
+    }
+  }, 40_000);
+
   it("Plan Mode restricts native tools, hooks and approved MCP at process startup", async () => {
     const dir = hostileProject("planning");
     writeTrust(trustRoot(dir), "trusted", { probe: true }, dir);

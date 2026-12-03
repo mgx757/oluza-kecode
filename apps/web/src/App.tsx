@@ -576,6 +576,7 @@ export function SessionView(props: {
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
   const offline = !props.connected;
+  const supportsEffort = session.engine === "claude-code" || session.engine === "codex";
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;
@@ -732,6 +733,10 @@ export function SessionView(props: {
               model={session.model}
               models={props.models}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
+              effort={session.effort}
+              effortOptions={session.effortOptions}
+              onLoadEffort={supportsEffort ? () => send({ type: "get-effort-options", sessionId: session.id }) : undefined}
+              onPickEffort={supportsEffort ? (effort) => send({ type: "set-effort", sessionId: session.id, effort }) : undefined}
               commands={props.commands}
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}

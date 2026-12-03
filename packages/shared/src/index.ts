@@ -180,6 +180,14 @@ export interface ModelChoice {
   description?: string;
   /** المعرّف الكامل اللي تشير له القيمة (مثل claude-sonnet-5)، لربط اسم النموذج في التكلفة بالاسم المعروض */
   resolved?: string;
+  supportedEfforts?: ReasoningEffort[];
+}
+
+export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+export function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return (REASONING_EFFORTS as readonly unknown[]).includes(value);
 }
 
 /** «الافتراضي» = ما نحدد نموذجاً ويستخدم المحرّك افتراضيه */
@@ -459,6 +467,10 @@ export interface SessionInfo {
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
+  /** null requests the model's default effort. Older sessions omit the preference. */
+  effort?: ReasoningEffort | null;
+  /** Undefined until the provider resolves capabilities for the session's model. */
+  effortOptions?: readonly ReasoningEffort[];
   status: SessionStatus;
   usage: UsageTotals;
   /** بالملي ثانية */
@@ -659,6 +671,8 @@ export type ClientCommand =
   | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  | { type: "get-effort-options"; sessionId: string }
+  | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
   | { type: "get-commands"; sessionId: string }
   /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, modelLabel, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, filterMenu, menuKeyAction, menuQuery, routeSlash, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
@@ -7,6 +7,7 @@ import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { EngineModelPicker } from "./EngineModelPicker";
 import { ApprovalModePill } from "./ApprovalModeUi";
+import { EffortSelector } from "./EffortSelector";
 import { modelAction } from "./enginePicker";
 import { IconClose, IconFolder, IconPaperclip, IconSend, IconSlash, IconStop, IconChat } from "./icons";
 import { lsGet } from "./sessionUi";
@@ -84,6 +85,10 @@ export function Composer(props: {
   models: ModelChoice[];
   /** يطبّق من الرسالة الجاية (default = الافتراضي) */
   onPickModel: (model: string) => void;
+  effort?: ReasoningEffort | null;
+  effortOptions?: readonly ReasoningEffort[];
+  onLoadEffort?: () => void;
+  onPickEffort?: (effort: ReasoningEffort | null) => void;
   /** أوامر المحرّك وسكلزه لهذي الجلسة؛ undefined = ما انجابت بعد */
   commands?: EngineCommand[];
   /** يجيب القائمة من المحرّك (يشغّله لو ما اشتغل)؛ يُرفض لو تعذّر */
@@ -411,6 +416,7 @@ export function Composer(props: {
           onPickModel={pickModel}
         />
 
+        {props.onLoadEffort && props.onPickEffort ? <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} /> : null}
         {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         {props.planMode !== undefined && <button type="button" className={`tool-btn plan-toggle ${props.planMode ? "on" : ""}`} aria-pressed={props.planMode} title="وضع التخطيط للقراءة فقط" disabled={props.disabled || props.offline || props.busy || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>التخطيط</button>}
 

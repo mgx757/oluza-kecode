@@ -654,6 +654,8 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .mode-pill svg { flex: none; width: 16px; height: 16px; }
 .mode-pill.mode-full { color: var(--signal); }
 .mode-pop { width: 300px; inset-inline-start: auto; inset-inline-end: 0; }
+.effort-pop { width: 176px; }
+.effort-wait { padding: 10px; }
 .mode-row { align-items: flex-start; min-height: 44px; padding-block: 6px; width: 100%; }
 .mode-row > svg { flex: none; margin-top: 3px; width: 16px; height: 16px; color: var(--muted); }
 .mode-row.mode-full > svg { color: var(--signal); }

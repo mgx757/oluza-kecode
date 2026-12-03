@@ -13,7 +13,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { engineToolName, terminalOnlyMessage, type EngineCommand } from "@kecode/shared";
+import { DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
@@ -134,15 +134,17 @@ export class ClaudeAdapter implements EngineAdapter {
   private model: string | undefined;
   /** تغيّر النموذج والعملية شغّالة: يُطبَّق بـ setModel قبل الرسالة الجاية */
   private modelPending = false;
-  /** setModel جارٍ: الرسائل تنتظره حتى ما تروح بالنموذج القديم */
+  private effortPending = false;
+  /** Prompts wait for the session settings queued ahead of them. */
   private gate: Promise<void> | null = null;
+  private promptGeneration = 0;
   /** آخر modelUsage (تراكمي داخل العملية) لكل نموذج: نعرف منه أي نموذج اشتغل في كل دور */
   private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
   /** آخر قائمة أوامر خام من SDK، وأوامر الطرفية اللي بلّغ عنها init: نعيد بناء القائمة لما يتغير أحدهما */
   private rawCommands: RawCommand[] = [];
   private terminalOnly: string[] = [];
-  /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
-  private static modelsFetched = false;
+  private models?: ModelChoice[];
+  private modelsRequest?: Promise<ModelChoice[]>;
   /** تدفّق رسائل العملية الحالية (ينتهي لما تنتهي) */
   private consuming: Promise<void> | undefined;
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
@@ -172,6 +174,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const m = text.trim().match(/^\/([A-Za-z0-9_:.-]+)(?:\s|$)/);
     if (!m) return null;
     const name = m[1].toLowerCase();
+    if (name === "effort") return "غيّر مستوى الاستدلال من القائمة بجانب النموذج.";
     return TERMINAL_ONLY.includes(name) || this.terminalOnly.some((t) => t.replace(/^\//, "").toLowerCase() === name) ? terminalOnlyMessage(engineToolName(this.id)) : null;
   }
 
@@ -202,6 +205,31 @@ export class ClaudeAdapter implements EngineAdapter {
   setModel(model: string | undefined) {
     this.model = model;
     this.modelPending = !!this.q;
+    this.effortPending = this.options.effort !== undefined && !!this.q;
+  }
+
+  setEffort(effort: ReasoningEffort | null) {
+    this.options.effort = effort;
+    this.effortPending = !!this.q;
+  }
+
+  effortOptions() {
+    return this.levelsFor(this.model);
+  }
+
+  private levelsFor(model: string | undefined) {
+    if (!this.models) return undefined;
+    const id = (model ?? DEFAULT_MODEL).toLowerCase();
+    const found = this.models.find((m) => m.value.toLowerCase() === id)
+      ?? this.models.find((m) => m.value !== DEFAULT_MODEL && m.resolved?.toLowerCase() === id);
+    return found?.supportedEfforts ?? [];
+  }
+
+  async loadEffortOptions() {
+    const problem = this.blocked() ?? await this.preflight();
+    if (problem) throw new Error(problem);
+    const q = this.warm();
+    if (q) await this.fetchModels(q);
   }
 
   async setPlanMode(enabled: boolean) {
@@ -216,22 +244,58 @@ export class ClaudeAdapter implements EngineAdapter {
       body = `${text}\n\nأرفق المستخدم هذه الملفات (اقرأها بأداة Read):\n${list}`;
     }
     if (!this.q) this.launch();
-    else if (this.modelPending) {
-      this.modelPending = false;
-      const model = this.model;
-      this.gate = this.q.setModel(model).then(
-        () => this.log.info("تغيّر النموذج", { data: { model: model ?? "default" } }),
-        (err) => this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } }),
-      );
-    }
-    this.unanswered.push(body);
-    if (this.gate) {
-      const queue = this.prompts;
-      this.gate = this.gate.then(() => queue.push(body));
-    } else this.prompts.push(body);
+    const q = this.q;
+    if (!q) return;
+    const enqueue = () => {
+      this.unanswered.push(body);
+      this.prompts.push(body);
+    };
+    const updateModel = this.modelPending;
+    const updateEffort = this.effortPending;
+    if (!this.gate && !updateModel && !updateEffort) return enqueue();
+
+    const model = this.model;
+    const effort = this.options.effort;
+    const promptGeneration = this.promptGeneration;
+    this.modelPending = false;
+    this.effortPending = false;
+    const work = (this.gate ?? Promise.resolve()).then(async () => {
+      if (q !== this.q) return;
+      let modelApplied = true;
+      if (updateModel) {
+        try {
+          await q.setModel(model);
+          this.log.info("تغيّر النموذج", { data: { model: model ?? DEFAULT_MODEL } });
+        } catch (err) {
+          modelApplied = false;
+          this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } });
+        }
+      }
+      if (updateEffort) {
+        if (effort && modelApplied) await this.fetchModels(q);
+        if (q !== this.q) return;
+        const supported = effort && effort !== "ultra" && modelApplied && this.levelsFor(model)?.includes(effort);
+        await q.applyFlagSettings({ effortLevel: supported ? effort : null });
+      }
+      if (q === this.q && promptGeneration === this.promptGeneration) enqueue();
+    }).catch((err) => {
+      if (q !== this.q) return;
+      this.effortPending = true;
+      this.log.warn("تعذّر تطبيق مستوى الاستدلال", { err });
+      if (promptGeneration === this.promptGeneration) this.host.onError("تعذّر تطبيق مستوى الاستدلال في Claude.");
+    });
+    this.gate = work;
+    void work.then(() => {
+      if (this.gate === work) this.gate = null;
+    });
   }
 
   async interrupt() {
+    this.promptGeneration++;
+    if (this.gate && !this.unanswered.length) {
+      this.host.onTurnDone({ isError: false });
+      return;
+    }
     await this.q?.interrupt();
   }
 
@@ -336,6 +400,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const resume = this.resumeId;
     this.resuming = !!resume;
     this.modelPending = false;
+    this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
     const instructions = loadProjectInstructions(this.options.cwd);
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
@@ -427,6 +492,8 @@ export class ClaudeAdapter implements EngineAdapter {
       // الطابور القديم انتهى مع الاستعلام؛ نجهّز طابوراً جديداً حتى تعمل الرسالة التالية
       this.prompts = new PromptQueue();
       this.gate = null;
+      this.models = undefined;
+      this.modelsRequest = undefined;
       if (resumeFailed) {
         q.close();
         this.restartFresh(resumeFailed);
@@ -445,11 +512,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const pending = this.unanswered;
     this.unanswered = [];
     if (!pending.length) return;
-    this.launch();
-    for (const body of pending) {
-      this.unanswered.push(body);
-      this.prompts.push(body);
-    }
+    for (const body of pending) this.send(body, []);
   }
 
   /** يرجع سبب فشل الاستئناف إذا كانت هذه الرسالة رد "ما لقيت الجلسة"، وإلا null */
@@ -486,7 +549,7 @@ export class ClaudeAdapter implements EngineAdapter {
         if (this.rawCommands.length) this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
       }
       this.reportSessionId(msg.session_id);
-      this.fetchModels();
+      if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err }));
       return null;
     }
 
@@ -548,21 +611,30 @@ export class ClaudeAdapter implements EngineAdapter {
     return null;
   }
 
-  /** قائمة النماذج من SDK (تحتاج عملية شغّالة)؛ مرة وحدة لكل تشغيل خادم، والفشل ما يأثر على الجلسة */
-  private fetchModels() {
-    const q = this.q;
-    if (ClaudeAdapter.modelsFetched || !q || typeof q.supportedModels !== "function") return;
-    ClaudeAdapter.modelsFetched = true;
-    q.supportedModels().then(
-      (list) => {
-        const models = list.filter((m) => m.value).map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}), ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}) }));
+  /** Capabilities are scoped to the running process and its account/configuration. */
+  private fetchModels(q: Query): Promise<ModelChoice[]> {
+    if (this.models) return Promise.resolve(this.models);
+    if (this.modelsRequest) return this.modelsRequest;
+    if (typeof q.supportedModels !== "function") return Promise.resolve([]);
+    this.modelsRequest = q.supportedModels().then((list) => {
+      const models: ModelChoice[] = list.filter((m) => m.value).map((m) => ({
+        value: m.value,
+        label: m.displayName || m.value,
+        ...(m.description ? { description: m.description } : {}),
+        ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}),
+        ...(m.supportedEffortLevels && m.supportsEffort !== false
+          ? { supportedEfforts: m.supportedEffortLevels.filter(isReasoningEffort) } : {}),
+      }));
+      if (q === this.q) {
+        this.models = models;
         if (models.length) this.host.onModels?.(models);
-      },
-      (err) => {
-        ClaudeAdapter.modelsFetched = false;
-        this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err });
-      },
-    );
+        this.host.onEffortOptionsChanged?.();
+      }
+      return models;
+    }).finally(() => {
+      if (q === this.q) this.modelsRequest = undefined;
+    });
+    return this.modelsRequest;
   }
 
   private reportSessionId(id: string | undefined) {

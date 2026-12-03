@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { ASK_TOOL, type EngineCommand, type PlanLimit } from "@kecode/shared";
+import { ASK_TOOL, isReasoningEffort, type EngineCommand, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
@@ -15,6 +15,7 @@ import type { RequestId } from "./codex-protocol/RequestId.js";
 import type { InitializeParams } from "./codex-protocol/InitializeParams.js";
 import type { InitializeResponse } from "./codex-protocol/InitializeResponse.js";
 import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.js";
+import type { Model } from "./codex-protocol/v2/Model.js";
 import type { CommandExecutionApprovalDecision } from "./codex-protocol/v2/CommandExecutionApprovalDecision.js";
 import type { CommandExecutionRequestApprovalParams } from "./codex-protocol/v2/CommandExecutionRequestApprovalParams.js";
 import type { ErrorNotification } from "./codex-protocol/v2/ErrorNotification.js";
@@ -147,6 +148,8 @@ export class CodexAdapter implements EngineAdapter {
   /** الدور الشغّال الحين (من رد turn/start أو حدث turn/started) */
   private turnId: string | null = null;
   private collaboration?: CollaborationMode;
+  private modelId?: string;
+  private modelCatalog?: Model[];
   private proposedPlan?: string;
   /** أرسلنا turn/start وما وصل الرد */
   private turnStarting = false;
@@ -187,6 +190,43 @@ export class CodexAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
     this.threadId = options.resumeId;
+  }
+
+  setEffort(effort: ReasoningEffort | null) {
+    this.options.effort = effort;
+  }
+
+  private get effectiveModel() {
+    return this.modelCatalog?.find((model) => model.model === this.modelId || model.id === this.modelId);
+  }
+
+  effortOptions() {
+    if (!this.modelCatalog || !this.modelId) return undefined;
+    return this.effectiveModel?.supportedReasoningEfforts?.map((level) => level.reasoningEffort).filter(isReasoningEffort) ?? [];
+  }
+
+  async loadEffortOptions() {
+    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex مو جاهز.");
+    if (this.modelCatalog) return;
+    const rpc = this.rpc;
+    const models = await this.listModels(rpc);
+    if (rpc !== this.rpc) return;
+    this.modelCatalog = models;
+    this.host.onEffortOptionsChanged?.();
+  }
+
+  private async listModels(rpc: RpcConnection) {
+    const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false });
+    return catalog.data.filter((model) => !model.hidden);
+  }
+
+  private turnEffort() {
+    const selected = this.options.effort;
+    const levels = this.effortOptions();
+    if (selected === undefined || !levels?.length) return undefined;
+    if (selected && levels.includes(selected)) return selected;
+    const defaultEffort = this.effectiveModel?.defaultReasoningEffort;
+    return isReasoningEffort(defaultEffort) && levels.includes(defaultEffort) ? defaultEffort : undefined;
   }
 
   async setPlanMode(enabled: boolean) {
@@ -403,8 +443,10 @@ export class CodexAdapter implements EngineAdapter {
       // belong to a different Codex client or be unavailable to this account.
       let model: string | undefined;
       try {
-        const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false });
-        model = catalog.data.find((entry) => entry.isDefault && !entry.hidden)?.model;
+        const models = await this.listModels(rpc);
+        if (gen !== this.generation) return;
+        this.modelCatalog = models;
+        model = models.find((entry) => entry.isDefault)?.model;
       } catch (err) {
         this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
       }
@@ -441,8 +483,10 @@ export class CodexAdapter implements EngineAdapter {
       } else if ("collaborationMode" in res && res.collaborationMode?.mode === "plan") {
         this.collaboration = { mode: "default", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
       }
+      this.modelId = res.model;
       this.reportThreadId(res.thread.id);
       this.ready = true;
+      this.host.onEffortOptionsChanged?.();
       const pending = this.queued.splice(0);
       if (pending.length) await this.startTurn(pending.flat());
     } catch (err) {
@@ -483,6 +527,8 @@ export class CodexAdapter implements EngineAdapter {
     this.stopping = false;
     this.proposedPlan = undefined;
     this.collaboration = undefined;
+    this.modelId = undefined;
+    this.modelCatalog = undefined;
     this.ourTurns.clear();
     this.compacting = false;
     this.fileChanges.clear();
@@ -517,7 +563,11 @@ export class CodexAdapter implements EngineAdapter {
     this.lastError = null;
     try {
       this.proposedPlan = undefined;
-      const params = { threadId, input, ...(this.collaboration ? { collaborationMode: this.collaboration } : {}),
+      const effort = this.turnEffort();
+      const reasoning = this.collaboration
+        ? { collaborationMode: { ...this.collaboration, settings: { ...this.collaboration.settings, reasoning_effort: effort ?? this.collaboration.settings.reasoning_effort } } }
+        : effort === undefined ? {} : { effort };
+      const params = { threadId, input, ...reasoning,
         ...(this.options.planMode ? { environments: [], sandboxPolicy: { type: "readOnly" as const, networkAccess: false }, approvalPolicy: "untrusted" as const } : {}),
       } satisfies TurnStartParams;
       const res = await rpc.request<TurnStartResponse>("turn/start", params);

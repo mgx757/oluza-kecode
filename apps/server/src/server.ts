@@ -579,6 +579,12 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "get-effort-options":
+        await s.loadEffortOptions();
+        if (sessions.get(s.id) === s) reply({ type: "session", session: s.info() });
+        return;
+      case "set-effort":
+        return s.setEffort(cmd.effort);
       case "set-approval-mode":
         return s.setApprovalMode(cmd.mode);
       case "set-plan-mode":
@@ -613,7 +619,7 @@ export async function startServer({
         // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
         const workspace = s.workspaceForClear();
         const adapter = createAdapter(s.engine);
-        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, effort: s.currentEffort, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
         addSession(fresh);
         broadcast({ type: "session", session: fresh.info() });
         refreshSharers(workspace.worktreePath);

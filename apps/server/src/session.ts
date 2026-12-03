@@ -14,6 +14,7 @@ import {
   autoApprove,
   emptyUsage,
   isApprovalMode,
+  isReasoningEffort,
   isReadOnlyCommand,
   type ApprovalMode,
   type AutoApprovalRequest,
@@ -25,6 +26,7 @@ import {
   type HistoryEvent,
   type InstallInfo,
   type PlanLimit,
+  type ReasoningEffort,
   type PendingPlan,
   type ServerEvent,
   type SessionInfo,
@@ -111,6 +113,7 @@ export interface SessionOptions {
   notice?: string;
   /** نموذج الجلسة الجديدة (بدونه أو default = الافتراضي) */
   model?: string;
+  effort?: ReasoningEffort | null;
   /** وضع الموافقات للجلسة الجديدة (بدونه = ask) */
   approvalMode?: ApprovalMode;
   planMode?: boolean;
@@ -159,6 +162,7 @@ export class Session {
   private engineSessionId: string | undefined;
   /** النموذج للرسائل الجاية (undefined = الافتراضي) */
   private model: string | undefined;
+  private effort: ReasoningEffort | null | undefined;
   /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
   private approvalMode: ApprovalMode;
   private planning: boolean;
@@ -237,6 +241,8 @@ export class Session {
     this.engineSessionId = saved?.engineSessionId;
     this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
+    const effort = saved ? saved.effort : options.effort;
+    if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
     const mode = saved ? saved.approvalMode : options.approvalMode;
     this.approvalMode = isApprovalMode(mode) ? mode : "ask";
     this.planning = (saved ? saved.planMode : options.planMode) === true;
@@ -265,7 +271,7 @@ export class Session {
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
     this.adapter.start(
-      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, planMode: this.planning, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}) },
+      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, planMode: this.planning, effort: this.effort, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}) },
       this.host,
     );
   }
@@ -335,6 +341,8 @@ export class Session {
       ...(install ? { install } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
+      effort: this.effort,
+      effortOptions: this.adapter.effortOptions?.(),
       status: this.status,
       usage: this.usage,
       createdAt: this.createdAt,
@@ -410,6 +418,10 @@ export class Session {
     return this.model;
   }
 
+  get currentEffort() {
+    return this.effort;
+  }
+
   /** الجلسة تعمل أو تنتظر موافقة أو جواباً: ما تنحذف حتى تتوقف */
   get busy() {
     return this.status === "running" || this.status === "awaiting-approval" || this.status === "awaiting-answer";
@@ -433,6 +445,7 @@ export class Session {
       usage: this.usage,
       engineSessionId: this.engineSessionId,
       ...(this.model ? { model: this.model } : {}),
+      ...(this.effort !== undefined ? { effort: this.effort } : {}),
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
       ...(this.restored ? { restored: true } : {}),
@@ -550,7 +563,35 @@ export class Session {
     if (next === this.model) return;
     this.model = next;
     this.adapter.setModel(next);
+    const levels = this.adapter.effortOptions?.();
+    if (levels) this.resetUnsupportedEffort(levels);
     this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  private resetUnsupportedEffort(levels: readonly ReasoningEffort[]) {
+    if (!this.effort || levels.includes(this.effort)) return false;
+    this.effort = null;
+    this.adapter.setEffort?.(null);
+    return true;
+  }
+
+  async loadEffortOptions() {
+    if (!this.adapter.loadEffortOptions || this.closed || this.unusable || this.workspaceOpBlock || this.restarting) return;
+    if (this.adapter.effortOptions?.() !== undefined) return;
+    await withTimeout(this.track(() => this.adapter.loadEffortOptions!()), 30_000, "المحرّك ما رد بمستويات الاستدلال.");
+  }
+
+  setEffort(value: unknown) {
+    if (!this.adapter.setEffort) throw new Error("تغيير مستوى الاستدلال غير مدعوم.");
+    if (value !== null && !isReasoningEffort(value)) throw new Error("مستوى الاستدلال غير معروف.");
+    if (this.closed || this.unusable || this.workspaceOpBlock || this.restarting || this.busy || this.inFlight)
+      throw new Error("انتظر انتهاء العملية الحالية قبل تغيير مستوى الاستدلال.");
+    if (value !== null && !this.adapter.effortOptions?.()?.includes(value)) throw new Error("مستوى الاستدلال غير متاح للنموذج الحالي.");
+    if (value === this.effort) return;
+    this.adapter.setEffort(value);
+    this.effort = value;
     this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
   }
@@ -1222,6 +1263,13 @@ export class Session {
 
     onModels: (models) => {
       if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
+    },
+
+    onEffortOptionsChanged: () => {
+      if (this.closed) return;
+      const levels = this.adapter.effortOptions?.();
+      if (levels && this.resetUnsupportedEffort(levels)) this.saveMeta();
+      this.emitLive({ type: "session", session: this.info() });
     },
 
     onCommands: (commands) => {

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@kecode/shared";
 import { Composer } from "../src/Composer";
+import { EffortOptions, EffortSelector } from "../src/EffortSelector";
 import { ModelColumn } from "../src/EngineModelPicker";
 import { parseModelCommand, resolveModel } from "../src/models";
 import { emptyState, reducer } from "../src/useServer";
@@ -121,5 +122,23 @@ describe("واجهة اختيار النموذج", () => {
     expect(html).toMatch(/<option value="haiku" selected="">Haiku<\/option>/);
     expect(html.indexOf("المحرّك")).toBeLessThan(html.indexOf('id="ns-model"'));
     expect(dialog("codex")).not.toContain('id="ns-model"');
+  });
+});
+
+describe("Reasoning Effort selector", () => {
+  it("renders only the current model's levels and the default option", () => {
+    const html = renderToStaticMarkup(createElement(EffortOptions, { levels: ["low", "ultra"], value: "ultra", onPick: () => {}, disabled: false }));
+    expect(html.match(/role="menuitemradio"/g)).toHaveLength(3);
+    expect(html).toContain("افتراضي");
+    expect(html).toContain("منخفض");
+    expect(html).toMatch(/aria-checked="true"[^>]*><span>فائق/);
+    expect(html).not.toContain("مرتفع");
+  });
+
+  it("hides unsupported selectors, keeps discovery available, and locks while disconnected", () => {
+    const props = { onLoad: () => {}, onPick: () => {}, disabled: false };
+    expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, levels: [] }))).toBe("");
+    expect(renderToStaticMarkup(createElement(EffortSelector, props))).toContain("الاستدلال");
+    expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, disabled: true, levels: ["high"], value: "high" }))).toMatch(/disabled=""[^>]*><span>مرتفع/);
   });
 });

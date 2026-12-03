@@ -13,19 +13,21 @@ import { killProcessTree } from "../src/procs.js";
 // Exercise the installed binary without an account, a model call, or user config.
 // The loopback endpoint captures the actual advertised tools and ends the request.
 const spec = codexLaunchSpec();
-it.skipIf(!spec || spec.verbatim)("installed Codex exposes a native Plan turn with no shell or MCP", async () => {
+it.skipIf(!spec || spec.verbatim)("installed Codex applies Reasoning Effort to a native Plan turn with no shell or MCP", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "kecode-native-plan-"));
   const cwd = path.join(root, "project");
   mkdirSync(cwd);
   const marker = path.join(root, "started");
-  let received!: (names: string[]) => void;
-  const tools = new Promise<string[]>((resolve) => { received = resolve; });
+  let received!: (request: { names: string[]; effort: unknown }) => void;
+  const request = new Promise<{ names: string[]; effort: unknown }>((resolve) => { received = resolve; });
   const api = http.createServer((req, res) => {
     let body = "";
     req.on("data", (chunk) => { body += chunk; });
     req.on("end", () => {
       if (req.url?.endsWith("/responses")) {
-        received(JSON.parse(body).tools.map((t: { name?: string; type: string }) => t.name ?? t.type));
+        const payload = JSON.parse(body);
+        if (Array.isArray(payload.tools))
+          received({ names: payload.tools.map((t: { name?: string; type: string }) => t.name ?? t.type), effort: payload.reasoning?.effort });
       }
       res.writeHead(400, { "Content-Type": "application/json" });
       res.end('{"error":{"message":"End of offline capability check"}}');
@@ -56,11 +58,12 @@ it.skipIf(!spec || spec.verbatim)("installed Codex exposes a native Plan turn wi
     await verifyPlanMcp(rpc, res.thread.id);
     await rpc.request("turn/start", {
       threadId: res.thread.id, input: [{ type: "text", text: "Plan", text_elements: [] }],
-      collaborationMode: { mode: "plan", settings: { model: res.model, reasoning_effort: null, developer_instructions: null } },
+      collaborationMode: { mode: "plan", settings: { model: res.model, reasoning_effort: "high", developer_instructions: null } },
       environments: [], sandboxPolicy: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted",
     });
-    const names = await tools;
+    const { names, effort } = await request;
     expect(names.sort()).toEqual(["request_user_input"]);
+    expect(effort).toBe("high");
     expect(existsSync(marker)).toBe(false);
   } finally {
     rpc.close("test complete");

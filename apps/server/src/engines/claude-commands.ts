@@ -13,7 +13,7 @@ export interface RawCommand {
  * SDK يرجّعها ضمن supportedCommands() (تجربة فعلية: config وdoctor وmcp وغيرها موجودة في القائمة)، وما يميّز منها
  * شي قبل أول رسالة؛ بعد init يجي terminal_slash_commands ونضيفه لهذي القائمة.
  */
-export const TERMINAL_ONLY: readonly string[] = ["config", "doctor", "mcp", "agents", "color", "heapdump", "auto-mode-setup", "list-agents", "statusline", "exit", "vim", "theme", "login", "logout", "terminal-setup", "ide"];
+export const TERMINAL_ONLY: readonly string[] = ["config", "doctor", "mcp", "agents", "color", "effort", "heapdump", "auto-mode-setup", "list-agents", "statusline", "exit", "vim", "theme", "login", "logout", "terminal-setup", "ide"];
 
 const OWNED = new Set(KECODE_COMMANDS.flatMap((c) => [c.name, ...(c.aliases ?? [])]));
 

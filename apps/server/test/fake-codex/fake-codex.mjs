@@ -199,6 +199,13 @@ async function onRequest(msg) {
       if (has("--api-key")) return respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
       return respond(id, tpl("accountRead"));
     }
+    case "model/list": {
+      if (!has("--effort-models")) return send({ id, error: { code: -32601, message: "no catalog fixture" } });
+      const model = (name, efforts, isDefault) => ({ id: name, model: name, isDefault, hidden: false, defaultReasoningEffort: "low",
+        supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort })),
+      });
+      return respond(id, { data: [model("gpt-6.1-sol", ["low", "high", "ultra"], true), model("other-model", ["low", "medium"], false)], nextCursor: null });
+    }
     case "collaborationMode/list":
       return respond(id, { data: has("--no-plan") ? [] : [{ mode: "plan" }] });
     case "configRequirements/read":

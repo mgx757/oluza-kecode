@@ -91,6 +91,42 @@ const alive = (pid: number) => {
   }
 };
 
+describe("Codex Reasoning Effort", () => {
+  it("uses the effective model catalog and changes effort on new turns in the same process", async () => {
+    const t = setup({ flags: ["--effort-models"] });
+    await t.session.loadEffortOptions();
+    expect(t.session.info().effortOptions).toEqual(["low", "high", "ultra"]);
+    expect(() => t.session.setEffort("medium")).toThrow();
+    expect(() => t.session.setEffort("not-a-level")).toThrow();
+    for (const [index, effort] of (["ultra", "high", null] as const).entries()) {
+      t.session.setEffort(effort);
+      await t.session.send("scenario:text");
+      await t.idleAfterTurn(index + 1);
+    }
+    expect(t.pids()).toHaveLength(1);
+    expect(t.requests("turn/start").map((m) => m.params.effort)).toEqual(["ultra", "high", "low"]);
+    expect(t.requests("thread/start")[0].params).toMatchObject({ model: "gpt-6.1-sol", sandbox: "workspace-write", approvalPolicy: "untrusted" });
+  });
+
+  it("preserves Plan Mode and its approval policy with an explicit effort", async () => {
+    const t = setup({ flags: ["--effort-models"], resumeId: "resume-plan" });
+    await t.session.setApprovalMode("full");
+    await t.session.setPlanMode(true);
+    await t.session.loadEffortOptions();
+    t.session.setEffort("high");
+    await t.session.send("scenario:command:write");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")[0].params).toMatchObject({
+      collaborationMode: { mode: "plan", settings: { reasoning_effort: "high" } },
+      environments: [], sandboxPolicy: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted",
+    });
+    expect(t.requests("turn/start")[0].params.effort).toBeUndefined();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
+    expect(t.session.info().approvalMode).toBe("full");
+  });
+});
+
 describe("Codex Plan Mode", () => {
   it("starts a native planning turn with command execution and each configured MCP disabled", async () => {
     const t = setup();
