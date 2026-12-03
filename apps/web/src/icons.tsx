@@ -233,3 +233,14 @@ export const IconGauge = icon(
     <path d="M12 14.2v.1" />
   </>,
 );
+
+/** استنساخ من Git: فرع ينسحب لمجلد */
+export const IconClone = icon(
+  <>
+    <circle cx="6" cy="6" r="2" />
+    <circle cx="6" cy="18" r="2" />
+    <path d="M6 8v8" />
+    <path d="M6 12h4a3 3 0 0 0 3-3V6" />
+    <path d="M15 15l3 3 3-3M18 9v9" />
+  </>,
+);

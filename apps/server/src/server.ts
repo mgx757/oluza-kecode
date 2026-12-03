@@ -11,6 +11,7 @@ import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem 
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
+import { CloneManager, GIT_MISSING } from "./clone.js";
 import { listDir } from "./dirs.js";
 import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
@@ -183,6 +184,8 @@ export async function startServer({
   };
   let connSeq = 0;
   const clients = new Set<WebSocket>();
+  /** الاستنساخات الشغّالة (كل واحد يخص الاتصال اللي طلبه) */
+  const clones = new CloneManager();
 
   const broadcast = (event: ServerEvent) => {
     const data = JSON.stringify(event);
@@ -273,6 +276,8 @@ export async function startServer({
     wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
     // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
     const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
+    /** استنساخات هذا الاتصال: تنلغى لو انقطع (ما فيه أحد يستلم نتيجتها) */
+    const myClones = new Set<string>();
     let uiDropped = 0;
     // أخطاء البروتوكول (مثل تجاوز maxPayload) تقطع الاتصال داخل ws؛ بدون مستمع تتحول لاستثناء غير معالج
     ws.on("error", (err) => {
@@ -327,7 +332,27 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>;
+      if (cmd.type === "clone-repo" || cmd.type === "cancel-clone") {
+        const id = String(cmd.cloneId ?? "");
+        if (cmd.type === "cancel-clone") {
+          if (myClones.has(id)) clones.cancel(id);
+          return;
+        }
+        const fail = (error: string) => reply({ type: "clone-failed", cloneId: id, error });
+        void (async () => {
+          const problem = await currentGitProblem();
+          if (problem) return fail(enginesEvent?.git && !enginesEvent.git.installed ? GIT_MISSING : problem);
+          clones.start(id, { url: String(cmd.url ?? ""), parent: String(cmd.parent ?? ""), name: String(cmd.name ?? ""), ...(typeof cmd.branch === "string" ? { branch: cmd.branch } : {}) }, (e) => {
+            if (e.type === "progress") return reply({ type: "clone-progress", cloneId: id, percent: e.percent, phase: e.phase, line: e.line });
+            myClones.delete(id);
+            if (e.type === "done") return reply({ type: "clone-done", cloneId: id, path: e.path });
+            reply({ type: "clone-failed", cloneId: id, error: e.error, ...(e.cancelled ? { cancelled: true as const } : {}) });
+          });
+          myClones.add(id);
+        })().catch((err: unknown) => fail((err as Error).message));
+        return;
+      }
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -337,6 +362,7 @@ export async function startServer({
     });
     ws.on("close", (code) => {
       clients.delete(ws);
+      clones.cancelAll(myClones);
       wsLog.info("انقطع اتصال", { data: { conn, code, clients: clients.size } });
     });
   });
@@ -391,7 +417,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
@@ -654,6 +680,7 @@ export async function startServer({
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
       const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
       sessions.clear();
+      clones.cancelAll();
       for (const ws of clients) ws.terminate();
       clients.clear();
       wss.close();

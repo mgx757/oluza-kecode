@@ -38,7 +38,7 @@ const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} $
  * نافذة «الثقة بالمجلد»: تطلع قبل أول جلسة على مجلد فيه سكلز أو وكلاء أو أوامر أو خوادم MCP لـ Claude،
  * أو لما يكون موثوقاً وفيه خادم MCP جديد أو تغيّر أمره. كل خادم يحتاج موافقة لحاله (افتراضياً ما يشتغل).
  */
-export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>) => void; onClose: () => void }) {
+export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
   const { info } = props;
   const [mcp, setMcp] = useState<Record<string, boolean>>(() => Object.fromEntries(info.mcp.map((m) => [m.name, m.state === "approved"])));
   const parts = [
@@ -49,13 +49,24 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
   return (
     <Modal title="الثقة بالمجلد" onClose={props.onClose} className="trust">
       <div className="modal-body">
-        <p>
-          المجلد <bdi dir="ltr" className="mono">{info.root}</bdi> فيه إعدادات لـ Claude. لو وثقت فيه، تنحمّل في جلساته:
-        </p>
-        <ul className="trust-list">
-          {parts.length > 0 && <li>{parts.join("، ")}</li>}
-          {info.mcp.length > 0 && <li>خوادم MCP اللي توافق عليها تحت (كل خادم يشغّل أمراً على جهازك)</li>}
-        </ul>
+        {props.cloned && (
+          <p>
+            استنسخت المستودع للتو في <bdi dir="ltr" className="mono">{info.root}</bdi>. محتواه من مصدر خارجي، فهو غير موثوق لين تقرر.
+          </p>
+        )}
+        {parts.length > 0 || info.mcp.length > 0 ? (
+          <>
+            <p>
+              {props.cloned ? "فيه إعدادات لـ Claude." : <>المجلد <bdi dir="ltr" className="mono">{info.root}</bdi> فيه إعدادات لـ Claude.</>} لو وثقت فيه، تنحمّل في جلساته:
+            </p>
+            <ul className="trust-list">
+              {parts.length > 0 && <li>{parts.join("، ")}</li>}
+              {info.mcp.length > 0 && <li>خوادم MCP اللي توافق عليها تحت (كل خادم يشغّل أمراً على جهازك)</li>}
+            </ul>
+          </>
+        ) : (
+          <p className="muted">ما فيه الحين سكلز ولا وكلاء ولا أوامر ولا خوادم MCP لـ Claude. لو أضافها المستودع لاحقاً، ما تنحمّل إلا لو وثقت فيه.</p>
+        )}
 
         {info.mcp.length > 0 && (
           <fieldset className="field">

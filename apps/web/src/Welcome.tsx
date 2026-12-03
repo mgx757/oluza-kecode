@@ -1,6 +1,6 @@
 import type { SessionInfo } from "@kecode/shared";
 import { EngineCards } from "./EngineUi";
-import { IconChat, IconFolderPlus, KecodeIcon } from "./icons";
+import { IconChat, IconClone, IconFolderPlus, KecodeIcon } from "./icons";
 import type { Project } from "./sidebarModel";
 import type { EnginesInfo } from "./useServer";
 
@@ -12,6 +12,8 @@ export function Welcome(props: {
   connected: boolean;
   /** «فتح مجلد آخر…» */
   onPickFolder: () => void;
+  /** «استنساخ من Git…» */
+  onClone?: () => void;
   onQuickChat: () => void;
   onRecheck: () => void;
   onOpenProject: (p: Project) => void;
@@ -34,6 +36,12 @@ export function Welcome(props: {
               <IconFolderPlus size={18} />
               فتح مجلد آخر…
             </button>
+            {props.onClone && (
+              <button type="button" className="btn large" disabled={!props.connected} onClick={props.onClone}>
+                <IconClone size={18} />
+                استنساخ من Git…
+              </button>
+            )}
           </div>
           {!props.connected && (
             <p className="hint">

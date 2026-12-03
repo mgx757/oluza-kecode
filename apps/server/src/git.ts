@@ -50,7 +50,7 @@ export interface GitOptions {
 const DEFAULT_TIMEOUT_MS = 120_000;
 
 /** بيئة git بدون GIT_* الموروثة، وبدون أسئلة تفاعلية */
-function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
+export function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(process.env)) if (!/^GIT_/i.test(k)) env[k] = v;
   return { ...env, GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...extra };

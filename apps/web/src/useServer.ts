@@ -24,6 +24,11 @@ export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 /** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
 export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
+/** حالة استنساخ واحد (بمعرّف النافذة) */
+export type CloneState =
+  | { state: "running"; percent: number | null; phase: string; line: string }
+  | { state: "done"; path: string }
+  | { state: "failed"; error: string; cancelled?: boolean };
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -199,6 +204,9 @@ export function reducer(state: State, action: Action): State {
     case "commands":
     case "usage-report":
     case "usage-page":
+    case "clone-progress":
+    case "clone-done":
+    case "clone-failed":
     case "claude-auth":
     case "claude-key-test":
     // الطرفيات خارج الـ reducer (terminalStore)
@@ -238,6 +246,8 @@ export function useServer() {
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
   /** آخر رد لصفحة الاستهلاك؛ pending = طلبنا تحديثاً ولسا ما وصل الرد الكامل */
   const [usagePage, setUsagePage] = useState<UsagePageData | null>(null);
+  /** الاستنساخات اللي طلبناها (بمعرّف كل نافذة) */
+  const [clones, setClones] = useState<Record<string, CloneState>>({});
   /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
@@ -326,6 +336,15 @@ export function useServer() {
         }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
         if (event.type === "usage-page") return setUsagePage(event);
+        if (event.type === "clone-progress")
+          return setClones((c) => {
+            const prev = c[event.cloneId];
+            // سطر بلا نسبة (تحذير مثلاً) يحدّث السطر ويخلي آخر نسبة ومرحلة
+            const keep = prev?.state === "running" ? prev : { percent: null, phase: "" };
+            return { ...c, [event.cloneId]: { state: "running", percent: event.percent ?? keep.percent, phase: event.phase || keep.phase, line: event.line } };
+          });
+        if (event.type === "clone-done") return setClones((c) => ({ ...c, [event.cloneId]: { state: "done", path: event.path } }));
+        if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
@@ -360,6 +379,7 @@ export function useServer() {
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
+    if (cmd.type === "clone-repo") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "running", percent: null, phase: "يبدأ الاستنساخ", line: "" } }));
     if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;
   }, []);
@@ -446,6 +466,7 @@ export function useServer() {
     fetchCommands,
     usage,
     usagePage,
+    clones,
     claudeAuth,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

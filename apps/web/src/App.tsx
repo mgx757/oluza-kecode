@@ -16,6 +16,7 @@ import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
 import { TrustDialog } from "./TrustDialog";
+import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
 import { splitBulk } from "./risk";
@@ -60,7 +61,11 @@ export function App() {
   /** «حفظ ودمج أولاً» من نافذة الحذف */
   const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
-  const [directStart, setDirectStart] = useState<{ dir: string } | null>(null);
+  const [directStart, setDirectStart] = useState<{ dir: string; cloned?: boolean } | null>(null);
+  /** نافذة «استنساخ من Git…» */
+  const [cloneOpen, setCloneOpen] = useState(false);
+  /** نافذة الثقة لمستودع استنسخناه للتو (تطلع دائماً قبل أول جلسة) */
+  const [trustCloned, setTrustCloned] = useState(false);
   /** «فتح مجلد آخر…» أرسلناها لنافذة النظام وننتظر ردها */
   const [nativePending, setNativePending] = useState(false);
   /** لوحة التغييرات (حالتها تنحفظ، مفتوحة افتراضياً) */
@@ -189,21 +194,24 @@ export function App() {
   };
 
   /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: Claude والنموذج الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
-  const startProject = (dir: string) => {
+  const startProject = (dir: string, opts: { cloned?: boolean } = {}) => {
     const d = dir.trim();
     if (!d) return;
     const engine: Engine = "claude-code";
     if (!engineReady(engine)) return;
     setCwd(d);
     lsSet("kecode.cwd", d);
-    setDirectStart({ dir: d });
+    setDirectStart({ dir: d, ...(opts.cloned ? { cloned: true } : {}) });
     send({ type: "inspect-folder", path: d });
   };
   useEffect(() => {
     if (!directStart || !folderInfo) return;
     const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine: "claude-code", model: lastModel(), approvalMode: defaultApprovalMode() };
     setDirectStart(null);
-    if (needsTrustPrompt(folderInfo.trust)) return setTrustPending(cmd);
+    // مستودع مستنسخ للتو غير موثوق: نافذة الثقة قبل أول جلسة حتى لو ما فيه إعدادات Claude، وما نوثقه تلقائياً أبداً
+    const fresh = !!directStart.cloned && !!folderInfo.trust && folderInfo.trust.decision === null;
+    setTrustCloned(fresh);
+    if (fresh || needsTrustPrompt(folderInfo.trust)) return setTrustPending(cmd);
     startedAt.current = Date.now();
     send(cmd);
   }, [folderInfo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -281,6 +289,7 @@ export function App() {
         onNewSession={startProject}
         onQuickChat={() => startQuickChat()}
         onPickFolder={openFolder}
+        onClone={() => setCloneOpen(true)}
         onDeleteSession={requestDelete}
         onMergeSession={requestMerge}
         onToggleChanges={toggleChangesFor}
@@ -341,6 +350,7 @@ export function App() {
             checking={checking}
             connected={connected}
             onPickFolder={openFolder}
+            onClone={() => setCloneOpen(true)}
             onQuickChat={() => startQuickChat()}
             onRecheck={() => send({ type: "check-engines" })}
             onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
@@ -376,14 +386,33 @@ export function App() {
         />
       )}
 
+      {cloneOpen && (
+        <CloneDialog
+          connected={connected}
+          send={send}
+          clones={server.clones}
+          nativeFolder={nativeFolder}
+          onClose={() => setCloneOpen(false)}
+          onDone={(path) => {
+            setCloneOpen(false);
+            startProject(path, { cloned: true });
+          }}
+        />
+      )}
+
       {trustPending && folderInfo?.trust && (
         <TrustDialog
           info={folderInfo.trust}
-          onClose={() => setTrustPending(null)}
+          cloned={trustCloned}
+          onClose={() => {
+            setTrustPending(null);
+            setTrustCloned(false);
+          }}
           onDecide={(decision, mcp) => {
             startedAt.current = Date.now();
             send({ ...trustPending, trust: { decision, ...(decision === "trusted" ? { mcp } : {}) } });
             setTrustPending(null);
+            setTrustCloned(false);
           }}
         />
       )}

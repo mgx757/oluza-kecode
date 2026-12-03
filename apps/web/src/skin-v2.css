@@ -1600,3 +1600,44 @@
   border-color: var(--glass-border);
   background: var(--canvas-inset);
 }
+
+/* ==========================================================================
+   Round 3 components. Bare layout is unscoped so the classic skin still
+   lays them out; the look is scoped to v2.
+   ========================================================================== */
+
+/* Clone dialog */
+.modal.clone-dialog { width: min(600px, 100%); }
+.clone-dialog .modal-body { display: flex; flex-direction: column; gap: 16px; }
+.clone-row { display: flex; gap: 8px; align-items: center; }
+.clone-row .input { flex: 1; min-width: 0; }
+.clone-row .btn { flex: none; gap: 6px; }
+.clone-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.clone-progress { display: flex; flex-direction: column; gap: 6px; }
+.clone-progress-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.clone-progress .plan-bar { display: block; height: 8px; }
+.clone-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.plan-bar.indeterminate > i { animation: clone-indeterminate 1.4s ease-in-out infinite; }
+@keyframes clone-indeterminate {
+  0% { margin-inline-start: 0; }
+  50% { margin-inline-start: 70%; }
+  100% { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-bar.indeterminate > i { animation: none; }
+}
+@media (max-width: 560px) {
+  .clone-two { grid-template-columns: 1fr; }
+}
+
+:root[data-skin="v2"] .clone-progress {
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+/* New-project menu (open folder / clone) */
+.new-project-menu { position: relative; display: inline-flex; }
+.new-project-pop { position: fixed; z-index: 40; min-width: 220px; padding: 4px; }
+.new-project-pop .menu-row { gap: 8px; }

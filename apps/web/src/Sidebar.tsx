@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApprovalMode, SessionInfo } from "@kecode/shared";
 import { ModeOptions } from "./ApprovalModeUi";
 import { sessionMode } from "./approvalMode";
-import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconFolderPlus, IconGauge, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
+import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { activeWorktree, engineName, isBusy, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
 import { useNow } from "./ticker";
@@ -25,6 +25,65 @@ function loadOpen(key = OPEN_KEY): Record<string, boolean> {
   } catch {
     return {};
   }
+}
+
+
+/** زر «مشروع جديد»: قائمة صغيرة فيها «فتح مجلد آخر…» و«استنساخ من Git…» */
+function NewProjectMenu(props: { connected: boolean; size: 16 | 20; small?: boolean; onPickFolder: () => void; onClone?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const firstRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  useDismiss(wrapRef, open, () => setOpen(false));
+  useEffect(() => {
+    if (!open) return;
+    firstRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") btnRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+  // بدون استنساخ: الزر يفتح المجلد مباشرة مثل قبل
+  if (!props.onClone) {
+    return (
+      <button type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label="مشروع جديد: فتح مجلد آخر" title="مشروع جديد (فتح مجلد آخر…)" disabled={!props.connected} onClick={props.onPickFolder}>
+        <IconFolderPlus size={props.size} />
+      </button>
+    );
+  }
+  const toggle = () => {
+    if (!open && btnRef.current) {
+      const r = btnRef.current.getBoundingClientRect();
+      setPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 236)) });
+    }
+    setOpen((v) => !v);
+  };
+  const pick = (fn: () => void) => {
+    setOpen(false);
+    fn();
+  };
+  return (
+    <div className="new-project-menu" ref={wrapRef}>
+      <button ref={btnRef} type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label="مشروع جديد" title="مشروع جديد" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} disabled={!props.connected} onClick={toggle}>
+        <IconFolderPlus size={props.size} />
+      </button>
+      {open && (
+        <div id={menuId} role="menu" aria-label="مشروع جديد" className="popover menu new-project-pop" style={pos}>
+          <button ref={firstRef} type="button" role="menuitem" className="menu-row" onClick={() => pick(props.onPickFolder)}>
+            <IconFolderPlus size={16} />
+            فتح مجلد آخر…
+          </button>
+          <button type="button" role="menuitem" className="menu-row" onClick={() => pick(props.onClone!)}>
+            <IconClone size={16} />
+            استنساخ من Git…
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** قائمة الثلاث نقاط لجلسة في القائمة الجانبية: «حفظ ودمج» ولوحة التغييرات والفرع (لنسخة مستقلة نشطة فقط)، و«حذف» (التأكيد عند المستدعي). تنقفل بـ Escape أو بالضغط برا */
@@ -223,6 +282,8 @@ export function Sidebar(props: {
   onNewSession: (dir: string) => void;
   /** محادثة سريعة بلا مشروع (تبدأ فوراً) */
   onQuickChat: () => void;
+  /** «استنساخ من Git…» */
+  onClone?: () => void;
   /** «فتح مجلد آخر…» */
   onPickFolder: () => void;
   onDeleteSession: (s: SessionInfo) => void;
@@ -432,9 +493,7 @@ export function Sidebar(props: {
           <IconSearch size={20} />
         </button>
         <span className="rail-sep" aria-hidden="true" />
-        <button type="button" className="icon-btn" aria-label="مشروع جديد" title="مشروع جديد (فتح مجلد آخر…)" disabled={!props.connected} onClick={props.onPickFolder}>
-          <IconFolderPlus size={20} />
-        </button>
+        <NewProjectMenu connected={props.connected} size={20} onPickFolder={props.onPickFolder} onClone={props.onClone} />
         <button type="button" className="icon-btn" aria-label="محادثة سريعة" title="محادثة سريعة (بلا مشروع)" disabled={!props.connected} onClick={props.onQuickChat}>
           <IconChat size={20} />
         </button>
@@ -510,9 +569,7 @@ export function Sidebar(props: {
             )}
           </label>
           <div className="sb-top-btns">
-            <button type="button" className="icon-btn small" aria-label="مشروع جديد: فتح مجلد آخر" title="مشروع جديد (فتح مجلد آخر…)" disabled={!props.connected} onClick={props.onPickFolder}>
-              <IconFolderPlus size={16} />
-            </button>
+            <NewProjectMenu connected={props.connected} size={16} small onPickFolder={props.onPickFolder} onClone={props.onClone} />
             <button type="button" className="icon-btn small" aria-label="محادثة سريعة جديدة" title="محادثة سريعة (بلا مشروع)" disabled={!props.connected} onClick={props.onQuickChat}>
               <IconChat size={16} />
             </button>
