@@ -677,11 +677,11 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .plan-line { margin: 0; font-size: 13px; line-height: 20px; }
 .plan-error { color: var(--danger); }
 .usage-page .plan-limits { gap: 14px; }
-.usage-page .plan-limits li.limit-row { display: flex; flex-direction: column; gap: 6px; }
+.usage-page .plan-limits li.limit-row { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
 .limit-top, .limit-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .limit-label { font-size: 13px; font-weight: 500; }
 .limit-pct { font-size: 13px; font-weight: 600; }
-.limit-row .plan-bar { height: 8px; }
+.limit-row .plan-bar { display: block; height: 8px; }
 .limit-row.lvl-signal .plan-bar > i { background: var(--signal); }
 .limit-row.lvl-signal .limit-pct { color: var(--signal); }
 .limit-row.lvl-danger .plan-bar > i { background: var(--danger); }
