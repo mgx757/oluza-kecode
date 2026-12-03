@@ -7,5 +7,8 @@
 | `claude-spark-clay.svg` | Claude Code | حزمة الصحافة الرسمية لـ Anthropic: https://www.anthropic.com/press-kit ← `Claude logos/3 Claude Spark/SVG/Claude Spark - Clay.svg` |
 | `openai-blossom-white.svg` | Codex (الوضع الداكن) | حزمة شعارات OpenAI الرسمية: https://openai.com/brand ← https://cdn.openai.com/brand/openai-logos.zip ← `SVGs/OAI_OpenAI-Blossom_White.svg` |
 | `openai-blossom-black.svg` | Codex (الوضع الفاتح) | الحزمة نفسها ← `SVGs/OAI_OpenAI-Blossom_Black.svg` |
+| `opencode-logo-dark-square.svg` | OpenCode (الوضع الداكن) | صفحة العلامة الرسمية لـ OpenCode: https://opencode.ai/brand ← https://opencode.ai/brand/files/opencode-logo-dark-square.svg |
+| `opencode-logo-light-square.svg` | OpenCode (الوضع الفاتح) | الصفحة نفسها ← https://opencode.ai/brand/files/opencode-logo-light-square.svg |
 
-نُزّلت الملفات بتاريخ 2026-12-02. استخدامها خاضع لإرشادات العلامة التجارية لكل شركة.
+نُزّلت ملفات Anthropic وOpenAI بتاريخ 2026-12-02، وملفات OpenCode بتاريخ 2026-12-04. استخدامها خاضع لإرشادات العلامة التجارية لكل شركة.
+ملاحظة OpenCode: النسخة المربعة (نفس الشعار في مساحة 300×300) لأن الأيقونة مربعة وإرشاداتهم تمنع مط الشعار؛ و«dark» للخلفيات الداكنة و«light» للفاتحة. OpenCode وشعاره علامتان تجاريتان لـ Anomaly.

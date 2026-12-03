@@ -1,14 +1,27 @@
-import { DEFAULT_MODEL, MODEL_ID, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
 const LAST_MODEL_KEY = "kecode.model";
 
-/** آخر نموذج اختاره المستخدم (الافتراضي لنافذة «جلسة جديدة») */
-export const lastModel = () => {
-  const m = lsGet(LAST_MODEL_KEY);
+/** مفتاح آخر نموذج لكل محرّك: Claude على المفتاح القديم، والباقي kecode.model.<محرّك> (اسم Claude ما ينرسل لـ OpenCode) */
+const keyFor = (engine?: Engine) => (!engine || engine === "claude-code" ? LAST_MODEL_KEY : `${LAST_MODEL_KEY}.${engine}`);
+
+/** آخر نموذج اختاره المستخدم لهذا المحرّك (الافتراضي لنافذة «جلسة جديدة») */
+export const lastModel = (engine?: Engine) => {
+  const m = lsGet(keyFor(engine));
   return m && MODEL_ID.test(m) ? m : DEFAULT_MODEL;
 };
-export const rememberModel = (m: string) => lsSet(LAST_MODEL_KEY, m);
+export const rememberModel = (m: string, engine?: Engine) => lsSet(keyFor(engine), m);
+
+/** محرّك نماذجه تنعرف من تشغيله (OpenCode: من مزوّديه) وقبل كذا: الافتراضي بس */
+export const DEFAULT_ONLY_MODELS: ModelChoice[] = [{ value: DEFAULT_MODEL, label: "الافتراضي", description: "النموذج الافتراضي في إعدادات المحرّك" }];
+
+/** قائمة نماذج المحرّك: آخر قائمة وصلت من الخادم، أو الاحتياطية */
+export function modelsFor(engine: Engine, byEngine: Partial<Record<Engine, ModelChoice[]>>): ModelChoice[] {
+  const got = byEngine[engine];
+  if (got?.length) return got;
+  return engine === "claude-code" ? FALLBACK_MODELS : DEFAULT_ONLY_MODELS;
+}
 
 /** القيمة من القائمة لاسم كتبه المستخدم (بالقيمة أو الاسم المعروض أو المعرّف الكامل، بدون حساسية للحروف) */
 export function resolveModel(name: string, list: ModelChoice[]): string | null {

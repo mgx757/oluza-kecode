@@ -94,6 +94,8 @@ export interface EngineInfo {
 export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
+  // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
 
@@ -206,8 +208,11 @@ export const FALLBACK_MODELS: ModelChoice[] = [
   { value: "fable", label: "Fable" },
 ];
 
-/** شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]) */
-export const MODEL_ID = /^[A-Za-z0-9][\w.:\-[\]]{0,99}$/;
+/**
+ * شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]،
+ * أو مزوّد/نموذج في OpenCode، والنموذج نفسه ممكن فيه / أو @ مثل openrouter/anthropic/claude-x)
+ */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:@/\-[\]]{0,149}$/;
 
 /** اسم مقروء لمعرّف نموذج: من القائمة، أو من شكل المعرّف (claude-opus-4-7 ← Opus 4.7) */
 export function modelLabel(model: string | undefined, list: ModelChoice[] = FALLBACK_MODELS): string {

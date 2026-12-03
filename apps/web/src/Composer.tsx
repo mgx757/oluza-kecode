@@ -218,7 +218,7 @@ export function Composer(props: {
 
   const pickModel = (m: string) => {
     setModelOpen(false);
-    rememberModel(m);
+    rememberModel(m, props.engine);
     if (modelAction(current, m)) props.onPickModel(m);
   };
 

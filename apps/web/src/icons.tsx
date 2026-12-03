@@ -46,6 +46,8 @@ import claudeLogo from "./assets/engines/claude-spark-clay.svg";
 import openaiBlack from "./assets/engines/openai-blossom-black.svg";
 import openaiWhite from "./assets/engines/openai-blossom-white.svg";
 import cursorLogo from "./assets/engines/cursor.svg";
+import opencodeDark from "./assets/engines/opencode-logo-dark-square.svg";
+import opencodeLight from "./assets/engines/opencode-logo-light-square.svg";
 import "./icons.css";
 
 // Microsoft Fluent UI System Icons (MIT). Regular variants only; color comes from currentColor.
@@ -114,6 +116,14 @@ export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; 
       <>
         <img className="eng-on-dark" src={openaiWhite} alt="" aria-hidden="true" draggable={false} {...dim} />
         <img className="eng-on-light" src={openaiBlack} alt="" aria-hidden="true" draggable={false} {...dim} />
+      </>
+    );
+  else if (engine === "opencode")
+    // شعار OpenCode: dark للخلفية الداكنة وlight للفاتحة (إرشاداتهم)، نفس تبديل شعار OpenAI
+    logo = (
+      <>
+        <img className="eng-on-dark" src={opencodeDark} alt="" aria-hidden="true" draggable={false} {...dim} />
+        <img className="eng-on-light" src={opencodeLight} alt="" aria-hidden="true" draggable={false} {...dim} />
       </>
     );
   else if (engine === "cursor") logo = <span style={{ ...dim, display: "block", backgroundColor: "currentColor", mask: `url("${cursorLogo}") center / contain no-repeat` }} />;

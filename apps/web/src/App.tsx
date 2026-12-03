@@ -20,7 +20,7 @@ import { SettingsDialog } from "./Settings";
 import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
-import { lastModel, rememberModel } from "./models";
+import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme, type Theme } from "./theme";
@@ -40,7 +40,7 @@ type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
@@ -52,7 +52,7 @@ export function App() {
   /** أمر بدء الجلسة ينتظر قرار نافذة «الثقة بالمجلد» */
   const [trustPending, setTrustPending] = useState<Extract<ClientCommand, { type: "start-session" }> | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
-  const [startModel, setStartModel] = useState(lastModel);
+  const [startModel, setStartModel] = useState(() => lastModel());
   /** جلسة نسأل المستخدم يؤكد حذفها */
   const [deleteFor, setDeleteFor] = useState<SessionInfo | null>(null);
   /** عدد الملفات غير المدموجة اللي أكّدها الخادم (هو المرجع لو اختلف عن قائمتنا) */
@@ -178,7 +178,7 @@ export function App() {
     if (!engineReady(engine)) return;
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
     startedAt.current = Date.now();
-    send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel() } : {}) });
+    send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel(engine) } : {}) });
   };
 
   const startSession = (dir: string, engine: Engine = "claude-code") => {
@@ -188,7 +188,8 @@ export function App() {
     setCwd(d);
     lsSet("kecode.cwd", d);
     // نافذة جديدة تبدأ بآخر نموذج استُخدم (تغيير المحرّك داخلها يحافظ على اختيارها)
-    if (!starting) setStartModel(lastModel());
+    // ونفس النافذة بمحرّك ثاني تبدأ بآخر نموذج لذاك المحرّك (اسم نموذج Claude ما يصلح لـ OpenCode)
+    if (!starting || starting.engine !== engine) setStartModel(lastModel(engine));
     // نفحص المجلد أولاً (git؟ تعديلات غير محفوظة؟) ونعرض نافذة البدء
     setStarting({ dir: d, engine });
     send({ type: "inspect-folder", path: d });
@@ -344,7 +345,7 @@ export function App() {
             fetchCommands={server.fetchCommands}
             onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
             onOpenSettings={() => setSettingsOpen(true)}
-            models={models}
+            models={modelsFor(active.engine, modelsByEngine)}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
           />
         ) : (
@@ -374,12 +375,12 @@ export function App() {
           onPickFolder={() => setPicker("dialog")}
           onPickEngine={(engine) => startSession(starting.dir, engine)}
           model={startModel}
-          models={models}
+          models={modelsFor(starting.engine, modelsByEngine)}
           onPickModel={setStartModel}
           onSaveCopy={(copyFiles) => send({ type: "set-project-config", path: starting.dir, copyFiles })}
           onStart={(isolation: Isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
-            if (withModel) rememberModel(startModel);
+            if (withModel) rememberModel(startModel, starting.engine);
             const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
             // إعدادات المشروع لـ Claude بس: أول مرة على المجلد (أو خادم MCP جديد) نسأل قبل البدء
@@ -582,7 +583,7 @@ export function SessionView(props: {
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
   const offline = !props.connected;
-  const supportsEffort = session.engine === "claude-code" || session.engine === "codex";
+  const supportsEffort = session.engine === "claude-code" || session.engine === "codex" || session.engine === "opencode";
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;

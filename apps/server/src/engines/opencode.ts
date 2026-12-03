@@ -1,12 +1,12 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ASK_TOOL, MULTI_ANSWER_SEPARATOR, type AskQuestion } from "@kecode/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
 import { applyUnifiedDiff } from "../edit.js";
 import { clip } from "../log.js";
-import { OpenCodeHttpError, type OpenCodeClient } from "./opencode-client.js";
+import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
 import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
-import type { FormField, FormInfo, OpenCodeEvent, PermissionRequest, PermissionRule, SessionInfo } from "./opencode-protocol.js";
+import type { FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo } from "./opencode-protocol.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
 import { compareVersions, MIN_OPENCODE_VERSION } from "./versions.js";
 
@@ -236,8 +236,131 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
   }
 
-  /** نقطة توسعة بعد الجاهزية (النماذج والأوامر) */
-  protected async afterReady(_gen: number): Promise<void> {}
+  /** بعد الجاهزية: قائمة النماذج (مزوّد / نموذج) ومستويات الجهد للنموذج الحالي */
+  protected async afterReady(gen: number): Promise<void> {
+    // النموذج والجهد المحفوظين ينطبقون على الجلسة المستأنفة قبل أول رسالة
+    this.modelDirty = this.options.model !== undefined || this.options.effort != null;
+    try {
+      await this.loadCatalog();
+    } catch (err) {
+      this.log.warn("تعذّر تحميل قائمة نماذج OpenCode", { err });
+    }
+    if (gen !== this.generation) return;
+    if (this.catalog) this.host.onModels?.(this.modelChoices());
+    this.host.onEffortOptionsChanged?.();
+  }
+
+  // ------------------------------------------------------------------ النماذج والجهد
+
+  /** نماذج المحادثة المفعّلة من مزوّدي OpenCode (GET /api/model) */
+  private catalog: ModelInfo[] | null = null;
+  private providerNames = new Map<string, string>();
+  private defaultModel: ModelRef | null = null;
+  /** النموذج أو الجهد تغيّر: يُطبّق على الجلسة قبل الرسالة الجاية */
+  private modelDirty = false;
+
+  private async loadCatalog() {
+    const client = this.client;
+    if (!client) return;
+    const loc = OpenCodeClient.location(this.options.cwd);
+    const [models, providers, def] = await Promise.all([
+      client.request<{ data: ModelInfo[] }>("GET", "/api/model", { query: loc }),
+      client.request<{ data: ProviderInfo[] }>("GET", "/api/provider", { query: loc }).catch(() => ({ data: [] as ProviderInfo[] })),
+      client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc }).catch(() => ({ data: null })),
+    ]);
+    this.providerNames = new Map(providers.data.map((p) => [p.id, p.name]));
+    this.catalog = models.data.filter((m) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat"));
+    this.defaultModel = def.data ? { providerID: def.data.providerID, id: def.data.id } : null;
+  }
+
+  private modelLabel(m: { providerID: string; id: string; name?: string }) {
+    return `${this.providerNames.get(m.providerID) ?? m.providerID} / ${m.name ?? m.id}`;
+  }
+
+  /** القائمة كما تعرضها الواجهة: الافتراضي أولاً، والقيمة مزوّد/نموذج */
+  private modelChoices(): ModelChoice[] {
+    const def = this.defaultModel && this.catalog?.find((m) => m.providerID === this.defaultModel!.providerID && m.id === this.defaultModel!.id);
+    const out: ModelChoice[] = [{ value: DEFAULT_MODEL, label: "الافتراضي", description: def ? `الافتراضي في OpenCode: ${this.modelLabel(def)}` : "النموذج الافتراضي في إعدادات OpenCode" }];
+    for (const m of this.catalog ?? []) {
+      const value = `${m.providerID}/${m.id}`;
+      if (!MODEL_ID.test(value)) continue;
+      const efforts = m.variants.map((v) => v.id).filter(isReasoningEffort);
+      out.push({ value, label: this.modelLabel(m), ...(efforts.length ? { supportedEfforts: efforts } : {}) });
+    }
+    return out;
+  }
+
+  /** النموذج المختار (مزوّد/نموذج) أو الافتراضي */
+  private currentModel(): ModelRef | null {
+    const v = this.options.model;
+    const slash = v ? v.indexOf("/") : -1;
+    if (v && slash > 0) return { providerID: v.slice(0, slash), id: v.slice(slash + 1) };
+    if (v) this.log.warn("اسم نموذج مو بصيغة مزوّد/نموذج؛ نستخدم الافتراضي", { data: { model: v } });
+    return this.defaultModel;
+  }
+
+  private currentInfo(): ModelInfo | undefined {
+    const ref = this.currentModel();
+    return ref ? this.catalog?.find((m) => m.providerID === ref.providerID && m.id === ref.id) : undefined;
+  }
+
+  /** مرجع النموذج مع الجهد كـ variant (لو النموذج يدعمه) */
+  private modelRef(): ModelRef | null {
+    const ref = this.currentModel();
+    if (!ref) return null;
+    const effort = this.options.effort;
+    const variants = this.currentInfo()?.variants.map((v) => v.id) ?? [];
+    return effort && variants.includes(effort) ? { ...ref, variant: effort } : ref;
+  }
+
+  protected createExtras(): Record<string, unknown> {
+    const ref = this.options.model ? this.currentModel() : null;
+    return ref ? { model: ref } : {};
+  }
+
+  setModel(model: string | undefined) {
+    this.options.model = model;
+    this.modelDirty = true;
+    this.host.onEffortOptionsChanged?.();
+  }
+
+  setEffort(effort: ReasoningEffort | null) {
+    this.options.effort = effort;
+    this.modelDirty = true;
+  }
+
+  /** مستويات الجهد = variants النموذج الحالي اللي هي مستويات Kecode؛ undefined قبل ما تنعرف القائمة */
+  effortOptions(): readonly ReasoningEffort[] | undefined {
+    if (!this.catalog) return undefined;
+    return this.currentInfo()?.variants.map((v) => v.id).filter(isReasoningEffort) ?? [];
+  }
+
+  async loadEffortOptions() {
+    if (!(await this.awaitReady())) throw new Error("OpenCode مو جاهز.");
+    if (this.catalog) return;
+    await this.loadCatalog();
+    this.host.onEffortOptionsChanged?.();
+  }
+
+  protected async beforePrompt(client: OpenCodeClient, sessionId: string): Promise<void> {
+    if (!this.modelDirty) return;
+    this.modelDirty = false;
+    const model = this.modelRef();
+    if (!model) return;
+    try {
+      await client.request("POST", `/api/session/${sessionId}/model`, { body: { model } });
+    } catch (err) {
+      this.log.warn("تعذّر تغيير نموذج OpenCode؛ الدور يكمل بالنموذج الحالي", { err });
+    }
+  }
+
+  /** ينتظر جاهزية العملية والجلسة؛ false لو فشل التشغيل أو انتهت المهلة */
+  protected async awaitReady(ms = 20_000): Promise<boolean> {
+    if (!this.server && !this.launching) void this.launch();
+    const until = Date.now() + ms;
+    while (!this.ready && (this.server || this.launching) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
+    return this.ready;
+  }
 
   /** يستأنف جلسة OpenCode السابقة (ويعيد فرض القواعد عليها)، أو ينشئ جديدة بالقواعد */
   protected async ensureSession(client: OpenCodeClient): Promise<SessionInfo> {
@@ -255,11 +378,6 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
     const body: Record<string, unknown> = { location: { directory }, permissions: this.rules, ...this.createExtras() };
     return (await client.request<{ data: SessionInfo }>("POST", "/api/session", { body })).data;
-  }
-
-  /** حقول إضافية لإنشاء الجلسة (النموذج) */
-  protected createExtras(): Record<string, unknown> {
-    return {};
   }
 
   /** جلسة OpenCode السابقة ما عادت موجودة */
@@ -325,9 +443,6 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   // ------------------------------------------------------------------ الأدوار
-
-  /** قبل كل prompt (مثلاً تبديل النموذج) */
-  protected async beforePrompt(_client: OpenCodeClient, _sessionId: string): Promise<void> {}
 
   private async prompt(text: string, files: { uri: string; name: string }[]) {
     const { client, sessionId } = this;

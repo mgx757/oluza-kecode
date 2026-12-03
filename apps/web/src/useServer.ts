@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -266,7 +266,9 @@ export function useServer() {
   /** طلبات get-commands اللي تنتظر ردها */
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
-  const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
+  const [modelsByEngine, setModelsByEngine] = useState<Partial<Record<Engine, ModelChoice[]>>>({});
+  /** قائمة Claude (الاستخدام القديم)؛ المحرّكات الثانية من modelsByEngine عبر modelsFor */
+  const models = modelsByEngine["claude-code"] ?? FALLBACK_MODELS;
   const wsRef = useRef<WebSocket | null>(null);
   // The ref rejects repeats even before React paints the disabled state.
   const submittedApprovals = useRef(new Set<string>());
@@ -363,7 +365,7 @@ export function useServer() {
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
-        if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
+        if (event.type === "models") return event.models.length ? setModelsByEngine((m) => ({ ...m, [event.engine]: event.models })) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
           submittedApprovals.current.clear();
@@ -477,6 +479,7 @@ export function useServer() {
     clearResult: () => setResult(null),
     undoConfirm,
     models,
+    modelsByEngine,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
     sendPrompt,

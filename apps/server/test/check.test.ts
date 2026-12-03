@@ -15,11 +15,14 @@ const find = (list: Awaited<ReturnType<typeof checkEngines>>, engine: string) =>
 describe("checkEngines", () => {
   it("غير مثبّت: كل المحرّكات not-installed مع أوامر التثبيت", async () => {
     const r = await checkEngines(fake({}), "win32");
-    expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed"]);
+    expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed", "not-installed"]);
     expect(find(r, "claude-code").installCommand).toContain("install.ps1");
     expect(find(r, "cursor").installCommand).toContain("win32=true");
+    expect(find(r, "opencode").installCommand).toBe("npm install -g @opencode/cli");
+    expect(find(r, "opencode").loginCommand).toBe("opencode auth login");
     const unix = await checkEngines(fake({}), "linux");
     expect(find(unix, "claude-code").installCommand).toContain("install.sh");
+    expect(find(unix, "opencode").installCommand).toBe("curl -fsSL https://opencode.ai/v2/install | bash");
   });
 
   it("مثبّت ومسجّل دخول", async () => {

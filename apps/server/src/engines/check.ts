@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
 import { scope } from "../log.js";
-import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
+import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 
 const log = scope("check");
 
@@ -153,6 +153,33 @@ const SPECS: EngineSpec[] = [
     loginCommand: "codex login",
     minVersion: MIN_CODEX_VERSION,
     updateCommand: "npm install -g @openai/codex@latest",
+  },
+  {
+    engine: "opencode",
+    commands: ["opencode"],
+    // «opencode auth list» من opencode 2.4.4 (opencode auth --help): بـ --format json يرجع التكاملات وكل واحد فيه connections
+    // (نوع وتسمية فقط، بدون أسرار). --standalone: خادم خاص يقفل بعد الأمر بدل ما يشغّل خدمة OpenCode الخلفية أو يتصل بها.
+    // ما نحتفظ بشي من المخرجات: الحالة بس (فيه مزوّد متصل أو لا)
+    async login(run) {
+      const r = await run(["auth", "list", "--format", "json", "--standalone"]);
+      if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
+      if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
+      if (r.code !== 0) return { state: "unknown", message: `أمر قائمة المزوّدين رجع الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
+      try {
+        const list = JSON.parse(r.stdout) as unknown;
+        if (!Array.isArray(list)) throw new Error("not a list");
+        const connected = list.some((i) => !!i && typeof i === "object" && Array.isArray((i as { connections?: unknown }).connections) && (i as { connections: unknown[] }).connections.length > 0);
+        return connected ? { state: "ready" } : { state: "needs-login", message: "ما فيه أي مزوّد نماذج متصل في OpenCode." };
+      } catch {
+        return { state: "unknown", message: "تعذّر فهم قائمة مزوّدي OpenCode؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً." };
+      }
+    },
+    // المصدر: https://opencode.ai/docs (npm للويندوز: التوثيق يقول مدراء الحزم في ويندوز غير مدعومة)
+    installCommand: (p) => (WIN_INSTALL(p) ? "npm install -g @opencode/cli" : "curl -fsSL https://opencode.ai/v2/install | bash"),
+    loginCommand: "opencode auth login",
+    minVersion: MIN_OPENCODE_VERSION,
+    // opencode upgrade --help: «Upgrade OpenCode to the latest or a specific version»
+    updateCommand: "opencode upgrade",
   },
   {
     engine: "cursor",
