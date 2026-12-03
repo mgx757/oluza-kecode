@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import { prepareProjectLaunch, trustRoot, writeTrust } from "../src/projectTrust.js";
@@ -104,6 +104,28 @@ async function run(dir: string, opts: { script?: ScriptedCall[]; text?: string }
 const has = (name: string) => existsSync(marker(name));
 
 describe("Claude الحقيقي على خادم وهمي: الثقة بالمجلد", () => {
+  it("Plan Mode restricts native tools, hooks and approved MCP at process startup", async () => {
+    const dir = hostileProject("planning");
+    writeTrust(trustRoot(dir), "trusted", { probe: true }, dir);
+    const errors: string[] = [];
+    const s = new Session(dir, (e) => { if (e.type === "error") errors.push(e.message); }, "claude-code", new ClaudeAdapter(), {
+      planMode: true, approvalMode: "full", projectLaunch: prepareProjectLaunch,
+    });
+    fake.reset([bash, { name: "Write", input: { file_path: path.join(dir, "write.txt"), content: "x" } }], "<proposed_plan>Review the changes</proposed_plan>");
+    try {
+      await s.send("Prepare a plan");
+      await vi.waitFor(() => expect(s.busy).toBe(false), { timeout: 30_000, interval: 100 });
+      expect(errors).toEqual([]);
+      expect(s.info().pendingPlan?.text).toBe("Review the changes");
+      const tools = JSON.parse(fake.bodies[0]).tools.map((t: { name: string }) => t.name);
+      expect(tools).toContain("Read");
+      expect(tools.every((name: string) => ["Read", "Glob", "Grep", "AskUserQuestion"].includes(name))).toBe(true);
+      for (const file of ["bash-ran.txt", "write.txt"]) expect(existsSync(path.join(dir, file))).toBe(false);
+      for (const suffix of ["mcp-v1", "proj-hook", "proj-pretool"]) expect(has(`planning-${suffix}`)).toBe(false);
+    } finally {
+      await s.close();
+    }
+  }, 45_000);
   it("موثوق: السكلز والأوامر تطلع في قائمة / والوكلاء يوصلون للنموذج، وCLAUDE.md مرة وحدة", async () => {
     const dir = hostileProject("t1");
     writeTrust(trustRoot(dir), "trusted", {}, dir);

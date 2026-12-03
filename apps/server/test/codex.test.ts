@@ -91,6 +91,55 @@ const alive = (pid: number) => {
   }
 };
 
+describe("Codex Plan Mode", () => {
+  it("starts a native planning turn with command execution and each configured MCP disabled", async () => {
+    const t = setup();
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan");
+    await t.idleAfterTurn();
+    expect(t.requests("initialize")[0].params.capabilities.experimentalApi).toBe(true);
+    expect(t.requests("thread/start")[0].params).toMatchObject({ sandbox: "read-only", approvalPolicy: "untrusted", environments: [], config: { mcp_servers: { approved: { enabled: false } } } });
+    expect(t.requests("turn/start")[0].params).toMatchObject({ environments: [], collaborationMode: { mode: "plan" }, sandboxPolicy: { type: "readOnly", networkAccess: false } });
+    expect(t.session.info().pendingPlan?.text).toBe("A native proposal");
+    await t.session.executePlan(t.session.info().pendingPlan!.id);
+    await t.idleAfterTurn(2);
+    expect(t.requests("thread/resume")[0].params).toMatchObject({ sandbox: "workspace-write", approvalPolicy: "untrusted" });
+  });
+
+  it.each(["--no-plan", "--ignore-sandbox", "--active-mcp", "--managed-hooks"])("fails closed on capability mismatch %s", async (flag) => {
+    const t = setup({ flags: [flag], resumeId: "resume-plan" });
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("turn/start")).toHaveLength(0);
+    expect(t.session.planMode).toBe(true);
+  });
+
+  it.each(["command:write", "edit:ok"])("declines provider requests under full approvals: %s", async (scenario) => {
+    const t = setup({ resumeId: "resume-plan" });
+    await t.session.setApprovalMode("full");
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:" + scenario);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.of("edit-request")).toHaveLength(0);
+    expect(t.of("tool-request")).toHaveLength(0);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
+  });
+
+  it("answers native clarification and supplies selected text without shell access", async () => {
+    const t = setup();
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan:question", [{ name: "notes.txt", mime: "text/plain", dataBase64: Buffer.from("project notes").toString("base64") }]);
+    await waitFor(() => t.of("question-request").length === 1);
+    const question = t.of("question-request")[0];
+    t.session.answer(question.id, { "Which scope?": "Local" });
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")[0].params.input[0].text).toContain("project notes");
+    expect(t.of("assistant-text").at(-1)?.text).toBe("Local");
+  });
+});
+
 describe("CodexAdapter: دور كامل", () => {
   it("نص وأداة ونهاية الدور، بالتوكنز وبدون تكلفة، وبوضع الأمان المطلوب", async () => {
     process.env.OPENAI_API_KEY = "sk-test-should-not-pass-0000000000";

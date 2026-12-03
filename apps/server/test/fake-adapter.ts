@@ -47,6 +47,10 @@ export class FakeAdapter implements EngineAdapter {
     this.restarts++;
     this.running = false;
   }
+  async setPlanMode(enabled: boolean) {
+    await this.restart();
+    this.options.planMode = enabled;
+  }
   /** خيارات كل استدعاء close()، ومدة انتظاره (تحاكي محرّك يأخذ وقتاً يخرج لحاله) */
   closeOpts: (CloseOptions | undefined)[] = [];
   closeDelayMs = 0;

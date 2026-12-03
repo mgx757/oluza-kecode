@@ -15,16 +15,17 @@ export interface ScriptedCall {
 export async function startFakeAnthropic() {
   let script: ScriptedCall[] = [];
   let step = 0;
+  let finalText = "تم";
   /** نص كل طلب رئيسي (نفحص فيه وش وصل للنموذج: الوكلاء، CLAUDE.md…) */
   const bodies: string[] = [];
 
   function reply(body: { tools?: { name: string }[]; stream?: boolean; model?: string }, raw: string, res: http.ServerResponse) {
-    const main = (body.tools ?? []).some((t) => t.name === "Bash");
+    const main = (body.tools ?? []).some((t) => t.name === "Bash" || t.name === "Read");
     if (main) bodies.push(raw);
     const call = main ? script[step] : undefined;
     if (call) step++;
     const base = { id: `msg_${Math.random().toString(36).slice(2)}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } };
-    const block = call ? { type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name: call.name, input: call.input } : { type: "text", text: "تم" };
+    const block = call ? { type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name: call.name, input: call.input } : { type: "text", text: finalText };
     const stop = call ? "tool_use" : "end_turn";
     if (!body.stream) {
       res.writeHead(200, { "content-type": "application/json" });
@@ -37,7 +38,7 @@ export async function startFakeAnthropic() {
       events.push(["content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(call.input) } }]);
     } else {
       events.push(["content_block_start", { index: 0, content_block: { type: "text", text: "" } }]);
-      events.push(["content_block_delta", { index: 0, delta: { type: "text_delta", text: "تم" } }]);
+      events.push(["content_block_delta", { index: 0, delta: { type: "text_delta", text: finalText } }]);
     }
     events.push(["content_block_stop", { index: 0 }]);
     events.push(["message_delta", { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 1 } }]);
@@ -72,8 +73,9 @@ export async function startFakeAnthropic() {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     /** سلسلة الأدوات للدور الجاي، ويصفّر سجل الطلبات */
-    reset(next: ScriptedCall[] = []) {
+    reset(next: ScriptedCall[] = [], result = "تم") {
       script = next;
+      finalText = result;
       step = 0;
       bodies.length = 0;
     },

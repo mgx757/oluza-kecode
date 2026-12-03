@@ -1,7 +1,9 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
+import path from "node:path";
 import {
   query,
+  resolveSettings,
   type CanUseTool,
   type McpServerConfig,
   type Query,
@@ -17,9 +19,20 @@ import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
+import { PLAN_TOOLS } from "./planning.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
+
+const PLAN_POLICY_ERROR = "تعذّر تقييد أدوات Claude لوضع التخطيط.";
+const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
+
+function hasManagedMcp(): boolean {
+  const dir = process.platform === "win32" ? path.join(process.env.ProgramFiles ?? "C:\\Program Files", "ClaudeCode")
+    : process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code";
+  // A machine-wide MCP file takes precedence over strictMcpConfig.
+  return !!statSync(path.join(dir, "managed-mcp.json"), { throwIfNoEntry: false });
+}
 
 /** طابور رسائل المستخدم: نغذّي به query() كمدخل متدفق، فتبقى جلسة واحدة حيّة عبر عدة رسائل */
 class PromptQueue implements AsyncIterable<SDKUserMessage> {
@@ -164,6 +177,16 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** طريقة المفتاح: سبب يمنع تشغيل عملية جديدة لأن المفتاح ممكن يروح لغير Anthropic؛ العملية الشغّالة انفحصت قبل تشغيلها */
   async preflight(): Promise<string | null> {
+    if (this.options.planMode && !this.q) {
+      try {
+        const { sources } = await resolveSettings({ cwd: this.options.cwd, settingSources: ["user"] });
+        const managed = sources.find((source) => source.source === "managed")?.settings;
+        if (hasManagedMcp() || managed?.policyHelper || Object.keys(managed?.hooks ?? {}).length || Object.keys(managed?.managedMcpServers ?? {}).length) return PLAN_POLICY_ERROR;
+      } catch (err) {
+        this.log.warn("تعذّر فحص إعدادات Claude للتخطيط", { err });
+        return PLAN_POLICY_ERROR;
+      }
+    }
     if (this.q || this.auth?.().mode !== "apiKey" || !this.endpoint) return null;
     return this.endpoint(this.options.cwd);
   }
@@ -179,6 +202,11 @@ export class ClaudeAdapter implements EngineAdapter {
   setModel(model: string | undefined) {
     this.model = model;
     this.modelPending = !!this.q;
+  }
+
+  async setPlanMode(enabled: boolean) {
+    await this.restart();
+    this.options.planMode = enabled;
   }
 
   send(text: string, attachments: SavedAttachment[]) {
@@ -288,7 +316,7 @@ export class ClaudeAdapter implements EngineAdapter {
     return child;
   };
 
-  /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل (permissionMode يبقى default): القرار من Session، يدوياً أو حسب وضع الموافقات */
+  /** Session owns interactive and automatic approval decisions. */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
     const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
     return decision.approved
@@ -311,10 +339,18 @@ export class ClaudeAdapter implements EngineAdapter {
     this.lastModelUsage = {};
     const instructions = loadProjectInstructions(this.options.cwd);
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
-    const project = this.options.project?.() ?? null;
+    const planning = this.options.planMode;
+    const project = planning ? null : this.options.project?.() ?? null;
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
     const settings: Settings = {
       ...(keyMode ? claudeKeySettings() : {}),
+      ...(planning ? {
+        disableAllHooks: true,
+        disableSkillShellExecution: true,
+        disableBundledSkills: true,
+        disableClaudeAiConnectors: true,
+        syncClaudeAiPlugins: false,
+      } : {}),
       // الأوامر المضمّنة (!) في السكلز والأوامر تشتغل بدون بطاقة (تجربة فعلية)، وCLAUDE.md نقرأه بأنفسنا
       ...(project ? { disableSkillShellExecution: true, claudeMdExcludes: project.claudeMdExcludes } : {}),
     };
@@ -324,7 +360,16 @@ export class ClaudeAdapter implements EngineAdapter {
         cwd: this.options.cwd,
         ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
-        permissionMode: "default",
+        permissionMode: planning ? "plan" : "default",
+        ...(planning ? {
+          tools: [...PLAN_TOOLS],
+          verbatimPrompts: true,
+          strictMcpConfig: true,
+          mcpServers: {},
+          plugins: [],
+          extraArgs: { "safe-mode": null, "disable-slash-commands": null },
+          planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. Kecode stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
+        } : {}),
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
         ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
@@ -418,6 +463,11 @@ export class ClaudeAdapter implements EngineAdapter {
 
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
+      if (this.options.planMode && (msg.permissionMode !== "plan" || msg.tools.some((name) => !PLAN_TOOLS.includes(name)) || msg.mcp_servers.length)) {
+        this.host.onError(PLAN_POLICY_ERROR);
+        this.q?.close();
+        return null;
+      }
       // مصدر المصادقة فقط (اسم المصدر، بدون أي قيمة سرية)
       const source = (msg as { apiKeySource?: string }).apiKeySource ?? "unknown";
       if (this.authMode) this.log.info("مصدر مصادقة Claude", { data: { mode: this.authMode, apiKeySource: source } });
@@ -444,7 +494,8 @@ export class ClaudeAdapter implements EngineAdapter {
       this.reportSessionId(msg.session_id);
       for (const block of msg.message.content) {
         if (block.type === "text" && block.text.trim()) {
-          this.host.onText(block.text);
+          const text = this.options.planMode ? block.text.replace(PROPOSED_PLAN, "").trimEnd() : block.text;
+          if (text) this.host.onText(text);
         } else if (block.type === "tool_use") {
           this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
         }
@@ -489,7 +540,10 @@ export class ClaudeAdapter implements EngineAdapter {
       if (!perModel.length) usage.costUsd = msg.total_cost_usd;
       // القيم تراكمية داخل العملية الواحدة؛ نضيف عليها ما قبلها من عمليات
       this.current = usage;
-      this.host.onTurnDone({ usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
+      const plan = this.options.planMode && msg.subtype === "success" && !msg.is_error
+        ? msg.result.match(PROPOSED_PLAN)?.[1]?.trim()
+        : undefined;
+      this.host.onTurnDone({ plan, usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
     }
     return null;
   }

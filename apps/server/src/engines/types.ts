@@ -5,6 +5,8 @@ import type { ScopedLogger } from "../log.js";
 export interface SavedAttachment {
   name: string;
   mime: string;
+  /** User-selected text supplied inline to a planning turn without filesystem tools. */
+  text?: string;
   /** المسار الكامل للملف المحفوظ */
   path: string;
 }
@@ -78,6 +80,8 @@ export interface EngineUsage {
 
 /** نتيجة دور واحد؛ Session يحسب منها تكلفة الدور ويحدّث مجاميع الجلسة */
 export interface TurnResult {
+  /** Completed proposal only, never a progress checklist or interrupted response. */
+  plan?: string;
   /** غير موجود = المحرّك ما بلّغ عن استخدام لهذا الدور، فتبقى المجاميع كما هي */
   usage?: EngineUsage;
   /** الدور انتهى بخطأ من المحرّك (لا تنهار الجلسة، فقط يُبلَّغ المستخدم) */
@@ -127,6 +131,7 @@ export interface EngineHost {
 }
 
 export interface EngineStartOptions {
+  planMode?: boolean;
   /** مجلد المشروع الذي يعمل المحرّك داخله */
   cwd: string;
   /** مجلد المرفقات (خارج المشروع)؛ يلزم السماح للمحرّك بقراءته */
@@ -163,6 +168,8 @@ export interface ProjectLaunch {
  * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
  */
 export interface EngineAdapter {
+  /** Discard the previous process and its tool configuration before changing modes. */
+  setPlanMode?(enabled: boolean): Promise<void>;
   readonly id: Engine;
   /** المحرّك يبلّغ عن التكلفة؛ إذا false تبقى التكلفة غير متوفرة في الواجهة بدل ما تظهر 0 */
   readonly reportsCost: boolean;

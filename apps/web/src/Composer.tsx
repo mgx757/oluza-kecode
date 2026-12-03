@@ -92,6 +92,8 @@ export function Composer(props: {
   onKecodeCommand: (name: Exclude<KecodeCommandName, "model">) => void;
   /** وضع الموافقات للجلسة (بدونه ما تظهر الحبة) */
   approvalMode?: ApprovalMode;
+  planMode?: boolean;
+  onTogglePlan?: () => void;
   onPickApprovalMode?: (mode: ApprovalMode) => void;
 }) {
   const [projectsOpen, setProjectsOpen] = useState(false);
@@ -135,7 +137,7 @@ export function Composer(props: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline;
+  const canSend = (text.trim().length > 0 || files.length > 0) && !sending && !props.disabled && !props.offline && !(props.planMode && props.busy);
   const engineInfo = ENGINES.find((e) => e.id === props.engine);
   const engineLabel = engineInfo?.label ?? props.engine;
   // Codex ما يدعم اختيار النموذج بعد: الزر ما يظهر
@@ -410,6 +412,7 @@ export function Composer(props: {
         />
 
         {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
+        {props.planMode !== undefined && <button type="button" className={`tool-btn plan-toggle ${props.planMode ? "on" : ""}`} aria-pressed={props.planMode} title="وضع التخطيط للقراءة فقط" disabled={props.disabled || props.offline || props.busy || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>التخطيط</button>}
 
         {/* الأوامر: / */}
         <div className="cmd-btn-wrap" ref={cmdRef}>

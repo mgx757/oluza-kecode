@@ -34,6 +34,17 @@ const render = (s: SessionInfo, connected = true) =>
 /** أزرار بنص معيّن، وهل كل واحد منها معطّل */
 const buttons = (html: string, text: string) => [...html.matchAll(/<button([^>]*)>([^<]*)<\/button>/g)].filter((m) => m[2] === text).map((m) => /\sdisabled=""/.test(m[1]));
 
+it("Plan Mode shows the server proposal, locks offline actions and disables the terminal", () => {
+  const s = session({ status: "idle", planMode: true, pendingPlan: { id: "rev", text: "Review the files" } });
+  for (const connected of [true, false]) {
+    const html = render(s, connected);
+    expect(html).toContain("Review the files");
+    for (const label of ["تنفيذ الخطة", "تعديل", "إلغاء الخطة"]) expect(buttons(html, label)).toEqual([!connected]);
+    expect(html).toMatch(/aria-label="الطرفية"[^>]*disabled/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*>التخطيط/);
+  }
+});
+
 describe("قفل الإرسال والموافقات أثناء الدمج أو الحذف", () => {
   it("جاري الدمج: مربع الكتابة وأزرار الموافقة والرفض والإجابة معطّلة، مع نص «جاري الدمج…»", () => {
     const html = render(session({ workspaceOp: "merging" }));

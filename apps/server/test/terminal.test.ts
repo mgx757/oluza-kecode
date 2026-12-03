@@ -156,6 +156,28 @@ const printCwd = win ? "Write-Output ('CWD=' + (Get-Location).Path + '=END')\r" 
 const norm = (p: string) => realpathSync.native(p).toLowerCase();
 
 describe("الطرفية المدمجة", () => {
+  it("Plan Mode closes existing terminals and rejects stale input and new terminals over WebSocket", async () => {
+    const ptys: FakePty[] = [];
+    const h = await boot((_file, _args, options) => {
+      const pty = new FakePty(options);
+      ptys.push(pty);
+      return pty;
+    });
+    const c = await connect(h);
+    const { id: sessionId } = await startIn(c, plain, "direct");
+    const terminalId = await openTerminal(c, sessionId);
+    c.send({ type: "set-plan-mode", sessionId, enabled: true });
+    c.send({ type: "terminal-input", terminalId, data: "echo test\r" });
+    c.send({ type: "terminal-open", sessionId, cols: 80, rows: 24 });
+    await waitFor(() => c.of("terminal-error").length === 2 && !!c.of("session").at(-1)?.session.planMode);
+    expect(ptys).toHaveLength(1);
+    expect(ptys[0].killed).toBe(true);
+    expect(ptys[0].written).toEqual([]);
+    const other = await connect(h);
+    expect(other.of("session").find((e) => e.session.id === sessionId)?.session.planMode).toBe(true);
+    other.send({ type: "execute-plan", sessionId, planId: "unknown" });
+    await waitFor(() => other.of("error").some((e) => e.sessionId === sessionId));
+  });
   it("تنفتح في مجلد النسخة (worktree) للجلسة", async () => {
     const h = await boot();
     const c = await connect(h);

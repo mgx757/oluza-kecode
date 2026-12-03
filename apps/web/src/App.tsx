@@ -7,6 +7,7 @@ import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
+import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
 import { IconClose, IconTerminal, IconWarn } from "./icons";
@@ -588,8 +589,8 @@ export function SessionView(props: {
   }, [props.title]);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
   const [showTerminal, setShowTerminal] = useState(false);
-  const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
-  const terminalUnavailable = !!props.lost || !!unusable;
+  const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (session.planMode ? "الطرفية معطّلة أثناء التخطيط." : offline ? OFFLINE_MESSAGE : null);
+  const terminalUnavailable = !!props.lost || !!unusable || !!session.planMode;
   useEffect(() => {
     // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
     const onKey = (e: KeyboardEvent) => {
@@ -690,6 +691,7 @@ export function SessionView(props: {
               <ActionLock.Provider value={lock}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} />
               </ActionLock.Provider>
+              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send} />}
               <div ref={endRef} />
             </div>
           </div>
@@ -734,6 +736,8 @@ export function SessionView(props: {
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
               approvalMode={sessionMode(session)}
+              planMode={!!session.planMode}
+              onTogglePlan={session.pendingPlan ? undefined : () => send({ type: "set-plan-mode", sessionId: session.id, enabled: !session.planMode })}
               onPickApprovalMode={props.onSetApprovalMode}
             />
           </footer>
@@ -742,7 +746,7 @@ export function SessionView(props: {
           )}
         </section>
 
-        {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
+        {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
     </>
   );

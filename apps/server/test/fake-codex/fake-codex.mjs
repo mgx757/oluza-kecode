@@ -95,6 +95,19 @@ async function runScenario(text) {
   send(started);
   notify("userMessageStarted");
 
+  if (scenario === "plan") {
+    send({ method: "item/completed", params: { threadId, turnId: currentTurn, item: { id: "p1", type: "plan", text: "A native proposal" } } });
+    return complete();
+  }
+  if (scenario === "plan:question") {
+    const id = reqSeq++;
+    send({ id, method: "item/tool/requestUserInput", params: { threadId, turnId: currentTurn, isBlocking: true,
+      questions: [{ id: "scope", header: "Scope", question: "Which scope?", options: [{ label: "Local", description: "Just this project" }] }],
+    } });
+    const { result } = await new Promise((resolve) => waiting.set(id, resolve));
+    agentText(result.answers.scope.answers[0]);
+    return complete();
+  }
   if (scenario === "text") {
     agentText("سأشغّل أمراً.", "commentary");
     notify("commandStarted");
@@ -186,8 +199,20 @@ async function onRequest(msg) {
       if (has("--api-key")) return respond(id, { account: { type: "apiKey" }, requiresOpenaiAuth: true });
       return respond(id, tpl("accountRead"));
     }
+    case "collaborationMode/list":
+      return respond(id, { data: has("--no-plan") ? [] : [{ mode: "plan" }] });
+    case "configRequirements/read":
+      return respond(id, { requirements: has("--managed-hooks") ? { hooks: {} } : null });
+    case "config/read":
+      return respond(id, { config: { notify: [], web_search: "disabled",
+        features: Object.fromEntries(flags.flatMap((arg, i) => arg === "--disable" ? [[flags[i + 1], false]] : [])),
+        mcp_servers: { approved: { enabled: true } },
+      } });
+    case "mcpServerStatus/list":
+      return respond(id, { data: [{ name: "approved", runtimeStatus: has("--active-mcp") ? "connected" : "disabled" }], nextCursor: null });
     case "thread/start": {
       const r = tpl("threadStart");
+      if (params.sandbox === "read-only" && !has("--ignore-sandbox")) r.sandbox = { type: "readOnly", networkAccess: false };
       if (has("--bad-policy")) r.approvalPolicy = "never";
       threadId = r.thread.id;
       return respond(id, r);
@@ -195,6 +220,7 @@ async function onRequest(msg) {
     case "thread/resume": {
       if (params.threadId.includes("missing")) return send({ id, error: { ...tpl("resumeNotFound"), message: `no rollout found for thread id ${params.threadId}` } });
       const r = tpl("threadResume");
+      if (params.sandbox === "read-only" && !has("--ignore-sandbox")) r.sandbox = { type: "readOnly", networkAccess: false };
       threadId = params.threadId;
       r.thread.id = threadId;
       respond(id, r);

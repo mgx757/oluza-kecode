@@ -441,6 +441,14 @@ export interface InstallInfo {
   running?: boolean;
 }
 
+export interface PendingPlan {
+  id: string;
+  text: string;
+}
+
+export const MAX_PLAN_CHARS = 64_000;
+export const PLAN_READ_ONLY = "وضع التخطيط للقراءة فقط.";
+
 export interface SessionInfo {
   id: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
@@ -465,6 +473,8 @@ export interface SessionInfo {
   restored?: boolean;
   /** وضع الموافقات؛ بدون قيمة = ask */
   approvalMode?: ApprovalMode;
+  planMode?: boolean;
+  pendingPlan?: PendingPlan;
   /** بداية الدور الشغّال (ملي ثانية، من الخادم)؛ يُمسح لما ينتهي. مؤقّت الدور يحسب منه فيبقى صحيحاً بعد إعادة تحميل الصفحة */
   turnStartedAt?: number;
 }
@@ -632,6 +642,7 @@ export type ClientCommand =
       trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
+      planMode?: boolean;
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
@@ -643,6 +654,9 @@ export type ClientCommand =
   | { type: "restart-engine"; sessionId: string }
   /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
+  | { type: "execute-plan" | "cancel-plan"; sessionId: string; planId: string }
+  | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
