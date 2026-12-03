@@ -255,6 +255,24 @@ export class OpenCodeAdapter implements EngineAdapter {
     if (gen !== this.generation) return;
     if (this.catalog) this.host.onModels?.(this.modelChoices());
     this.host.onEffortOptionsChanged?.();
+    // 2.4.4 يحمّل كتالوج النماذج بالخلفية: أول ما يجهز ممكن يرجع [] والافتراضي null (جرّبناه)، فنعيد بالخلفية بدون ما نأخر أول رسالة
+    if (!this.catalog?.length) void this.retryCatalog(gen);
+  }
+
+  private async retryCatalog(gen: number) {
+    for (let i = 0; i < 10 && gen === this.generation && !this.catalog?.length; i++) {
+      await new Promise((r) => setTimeout(r, 1000));
+      if (gen !== this.generation) return;
+      try {
+        await this.loadCatalog();
+      } catch {
+        continue;
+      }
+      if (gen === this.generation && this.catalog?.length) {
+        this.host.onModels?.(this.modelChoices());
+        this.host.onEffortOptionsChanged?.();
+      }
+    }
   }
 
   // ------------------------------------------------------------------ النماذج والجهد
@@ -276,8 +294,11 @@ export class OpenCodeAdapter implements EngineAdapter {
       client.request<{ data: ModelInfo | null }>("GET", "/api/model/default", { query: loc }).catch(() => ({ data: null })),
     ]);
     this.providerNames = new Map(providers.data.map((p) => [p.id, p.name]));
-    this.catalog = models.data.filter((m) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat"));
+    const usable = (m: ModelInfo) => m.enabled !== false && m.status !== "deprecated" && (!m.type || m.type === "chat");
+    this.catalog = (models.data ?? []).filter(usable);
     this.defaultModel = def.data ? { providerID: def.data.providerID, id: def.data.id } : null;
+    // في 2.4.4 مع المزوّد المجاني المفعّل تلقائياً بس: /api/model يرجع [] والافتراضي موجود (جرّبناه)، فنضيفه للقائمة
+    if (def.data && usable(def.data) && !this.catalog.some((m) => m.providerID === def.data!.providerID && m.id === def.data!.id)) this.catalog.unshift(def.data);
   }
 
   private modelLabel(m: { providerID: string; id: string; name?: string }) {
@@ -291,7 +312,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     for (const m of this.catalog ?? []) {
       const value = `${m.providerID}/${m.id}`;
       if (!MODEL_ID.test(value)) continue;
-      const efforts = m.variants.map((v) => v.id).filter(isReasoningEffort);
+      const efforts = variantIds(m).filter(isReasoningEffort);
       out.push({ value, label: this.modelLabel(m), ...(efforts.length ? { supportedEfforts: efforts } : {}) });
     }
     return out;
@@ -316,7 +337,8 @@ export class OpenCodeAdapter implements EngineAdapter {
     const ref = this.currentModel();
     if (!ref) return null;
     const effort = this.options.effort;
-    const variants = this.currentInfo()?.variants.map((v) => v.id) ?? [];
+    const info = this.currentInfo();
+    const variants = info ? variantIds(info) : [];
     return effort && variants.includes(effort) ? { ...ref, variant: effort } : ref;
   }
 
@@ -339,7 +361,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** مستويات الجهد = variants النموذج الحالي اللي هي مستويات Kecode؛ undefined قبل ما تنعرف القائمة */
   effortOptions(): readonly ReasoningEffort[] | undefined {
     if (!this.catalog) return undefined;
-    return this.currentInfo()?.variants.map((v) => v.id).filter(isReasoningEffort) ?? [];
+    const info = this.currentInfo();
+    return info ? variantIds(info).filter(isReasoningEffort) : [];
   }
 
   async loadEffortOptions() {
@@ -759,6 +782,9 @@ export class OpenCodeAdapter implements EngineAdapter {
 }
 
 // ------------------------------------------------------------------ مساعدات
+
+/** variants اختياري في الرد الحقيقي (النموذج الافتراضي ممكن يجي بدونه) */
+const variantIds = (m: ModelInfo) => (Array.isArray(m.variants) ? m.variants.map((v) => v.id).filter((v): v is string => typeof v === "string") : []);
 
 const iso = (ms: number) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
 

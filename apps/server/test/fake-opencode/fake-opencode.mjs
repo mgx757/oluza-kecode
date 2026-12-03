@@ -56,6 +56,7 @@ function effect(session, action) {
 }
 
 // ------------------------------------------------------------------ SSE
+let defaultAsked = 0;
 const clients = new Set();
 let evt = 0;
 function emit(type, data) {
@@ -262,6 +263,11 @@ const server = http.createServer(async (req, res) => {
     }
     return json(res, 204);
   }
+  // --empty-catalog: كما رجع 2.4.4 الحقيقي مع المزوّد المجاني بس: قائمة فاضية والافتراضي بدون variants
+  if (p === "/api/model" && flags.has("--empty-catalog")) return json(res, 200, { location: { directory: cwd }, data: [] });
+  // والكتالوج يتحمّل بالخلفية: أول طلب للافتراضي يرجع null
+  if (p === "/api/model/default" && flags.has("--empty-catalog") && !defaultAsked++) return json(res, 200, { data: null });
+  if (p === "/api/model/default" && flags.has("--empty-catalog")) return json(res, 200, { data: { id: "seaglass-alpha-free", modelID: "seaglass-alpha-free", providerID: "opencode", type: "chat", name: "Seaglass Alpha Free" } });
   if (p === "/api/model") return json(res, 200, { location: { directory: cwd }, data: [
     { id: "m1", providerID: "prov", name: "Model One", type: "chat", enabled: true, status: "active", variants: [{ id: "low" }, { id: "high" }, { id: "minimal" }] },
     { id: "vendor/m2", providerID: "router", name: "Model Two", type: "chat", enabled: true, status: "active", variants: [] },

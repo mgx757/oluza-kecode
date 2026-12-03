@@ -52,7 +52,8 @@ export interface ModelInfo {
   type?: string;
   enabled: boolean;
   status?: "alpha" | "beta" | "deprecated" | "active";
-  variants: { id: string }[];
+  /** اختياري: النموذج الافتراضي في 2.4.4 ممكن يجي بدونه */
+  variants?: { id: string }[];
 }
 
 export interface ProviderInfo {

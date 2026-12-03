@@ -408,6 +408,19 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     expect(models.models[1].supportedEfforts).toEqual(["low", "high"]); // minimal مو من مستويات Kecode فما يظهر
   });
 
+  it("قائمة النماذج فاضية والكتالوج يتحمّل بالخلفية (مزوّد OpenCode المجاني بس): الافتراضي يظهر لما يجهز، بدون جهد", async () => {
+    const t = setup({ flags: ["--empty-catalog"] });
+    await t.session.send("say:x");
+    await t.idleAfterTurn();
+    await waitFor(() => (t.of("models").at(-1)?.models.length ?? 0) > 1, "وصول النموذج الافتراضي");
+    const models = t.of("models").at(-1)!.models;
+    expect(models.map((m) => [m.value, m.label])).toEqual([
+      ["default", "الافتراضي"],
+      ["opencode/seaglass-alpha-free", "opencode / Seaglass Alpha Free"],
+    ]);
+    expect(models[1].supportedEfforts).toBeUndefined();
+  });
+
   it("تغيير النموذج والجهد: ينطبق قبل الرسالة الجاية بـ POST model", async () => {
     const t = setup();
     await t.session.send("say:x");
