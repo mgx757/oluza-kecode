@@ -761,6 +761,8 @@
   background: var(--signal-wash);
 }
 
+:root[data-skin="v2"] .pending-approval-bar { padding-block: 3px; }
+
 :root[data-skin="v2"] .composer .engine-menu {
   position: static;
 }

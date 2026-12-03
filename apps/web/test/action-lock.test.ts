@@ -96,6 +96,16 @@ it("Plan Mode shows the server proposal, locks offline actions and disables the 
   }
 });
 
+it("places the pending approval bar directly above the composer even for one request", () => {
+  const html = render(session());
+  const footer = html.indexOf('<footer class="composer">');
+  const bar = html.indexOf("pending-approval-bar");
+  const input = html.indexOf("composer-box", footer);
+  expect(footer).toBeGreaterThanOrEqual(0);
+  expect(bar).toBeGreaterThan(footer);
+  expect(input).toBeGreaterThan(bar);
+});
+
 describe("قفل الإرسال والموافقات أثناء الدمج أو الحذف", () => {
   it("جاري الدمج: مربع الكتابة وأزرار الموافقة والرفض والإجابة معطّلة، مع نص «جاري الدمج…»", () => {
     const html = render(session({ workspaceOp: "merging" }));

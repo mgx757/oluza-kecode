@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -53,16 +54,22 @@ function hostileRepo() {
   return dir;
 }
 
-function launch(cwd: string) {
+function launch(cwd: string, engineHost = host) {
   sdk.options.length = 0;
   const a = new ClaudeAdapter();
-  a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+  a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, engineHost);
   a.send("مرحبا", []);
   a.close();
   return sdk.options[0];
 }
 
 describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الموافقة", () => {
+  it("returns a native denial when no reason was given", async () => {
+    const options = launch(hostileRepo(), { ...host, requestApproval: async () => ({ approved: false }) });
+    const decide = options.canUseTool as CanUseTool;
+    expect(await decide("Bash", { command: "pwd" }, { signal: new AbortController().signal, toolUseID: "t1", requestId: "r1" }))
+      .toEqual({ behavior: "deny", message: "رفض المستخدم هذا الإجراء." });
+  });
   it("يحمّل إعدادات المستخدم فقط، فقواعد allow وhooks حق المستودع ما تتحمّل", () => {
     const options = launch(hostileRepo());
     expect(options.settingSources).toEqual(["user"]);

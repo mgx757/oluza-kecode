@@ -841,14 +841,12 @@ export class Session {
     this.afterDecision(id, true, undefined, auto);
   }
 
-  reject(id: string, reason?: string) {
+  reject(id: string, reason?: unknown) {
     const w = this.waiters.get(id);
     if (!w) return;
+    const note = typeof reason === "string" ? reason.trim() : "";
     this.waiters.delete(id);
-    w.resolve({
-      approved: false,
-      reason: reason?.trim() || "رفض المستخدم هذا الإجراء. اسأله كيف يفضّل المتابعة.",
-    });
+    w.resolve(note ? { approved: false, reason: note } : { approved: false });
     this.logDecision(w, "rejected");
     this.afterDecision(id, false);
   }

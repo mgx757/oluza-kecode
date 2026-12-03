@@ -802,7 +802,7 @@ export class CodexAdapter implements EngineAdapter {
   /**
    * يعرض الطلب على المستخدم عبر Session وينتظر قراره، ثم يرد على codex.
    * الموافقة accept فقط (مو acceptForSession: كل طلب يرجع للمستخدم).
-   * الرفض: بروتوكول codex ما فيه رسالة مع decline، فنرسل السبب كرسالة مستخدم داخل نفس الدور (turn/steer)
+   * الرفض: بروتوكول codex ما فيه رسالة مع decline، فنرسل السبب إن وُجد كرسالة مستخدم داخل نفس الدور (turn/steer)
    * قبل الرفض مباشرة، فيقرأه النموذج مع نتيجة الرفض. وبعد زر الإيقاف نرد cancel بدون سبب.
    */
   private async ask<D extends string | object>(id: RequestId, turnId: string, what: string, build: (signal: AbortSignal) => ApprovalRequest) {
@@ -817,10 +817,12 @@ export class CodexAdapter implements EngineAdapter {
     const rpc = this.rpc!;
     if (decision.approved) return rpc.respond(id, { decision: "accept" as D });
     if (this.stopping) return rpc.respond(id, { decision: "cancel" as D });
-    const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
-    const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
-    if (this.turnId === turnId) await this.steer(input);
-    else this.queued.push(input);
+    if (decision.reason) {
+      const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
+      const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
+      if (this.turnId === turnId) await this.steer(input);
+      else this.queued.push(input);
+    }
     if (gen !== this.generation) return;
     rpc.respond(id, { decision: "decline" as D });
   }

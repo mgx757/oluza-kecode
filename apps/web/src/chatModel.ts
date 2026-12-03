@@ -5,6 +5,10 @@ export type ToolItem = Extract<FeedItem, { kind: "tool" }>;
 type TurnItem = Extract<FeedItem, { kind: "turn" }>;
 export type RequestItem = Extract<FeedItem, { kind: "request" }>;
 
+export function isPendingApproval(item: FeedItem): item is Extract<FeedItem, { kind: "edit" | "request" }> & { state: "pending"; submitted?: undefined } {
+  return (item.kind === "edit" || item.kind === "request") && item.state === "pending" && !item.submitted;
+}
+
 /** عنصر عرض في المحادثة: عنصر عادي، أو خطوات أدوات متتالية مجمّعة، أو طلبات قراءة متتالية في بطاقة وحدة، أو نهاية دور مع نص الرد (للنسخ) */
 export type Block =
   | { kind: "item"; item: FeedItem }
@@ -30,6 +34,13 @@ export function readGroups(feed: FeedItem[]): Map<string, string[]> {
   }
   flush();
   return groups;
+}
+
+/** Grouped reads share a card even when only a later row is still pending. */
+export function pendingCardKeys(feed: FeedItem[], matches: (item: FeedItem) => boolean): string[] {
+  const groupOf = new Map<string, string>();
+  for (const [first, members] of readGroups(feed)) for (const key of members) groupOf.set(key, first);
+  return [...new Set(feed.filter(matches).map((item) => groupOf.get(item.key) ?? item.key))];
 }
 
 /** يجمّع خطوات الأدوات المتتالية في كتلة وحدة، وطلبات القراءة المتتالية (بنفس الدور) في بطاقة وحدة، ويربط كل نهاية دور بنص ردود المساعد فيه */

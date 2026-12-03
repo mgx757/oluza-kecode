@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
-import { buildBlocks, isReadTool, isSearchTool, readGroups, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
+import { buildBlocks, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
@@ -693,15 +693,8 @@ export function shellModes(feed: FeedItem[]): Record<string, ShellMode> {
 
 /** الطلبات المعلّقة بترتيبها في المحادثة: مكان كل وحدة والتالية بعدها (تلف للأولى) */
 export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
-  // طلبات القراءة المجمّعة بطاقة وحدة: تنحسب مرة، ومفتاحها مفتاح أول طلب فيها
-  const groupOf = new Map<string, string>();
-  for (const [first, members] of readGroups(feed)) for (const k of members) groupOf.set(k, first);
-  const keys: string[] = [];
-  for (const it of feed) {
-    if (!((it.kind === "edit" || it.kind === "request" || it.kind === "question") && it.state === "pending")) continue;
-    const k = groupOf.get(it.key) ?? it.key;
-    if (!keys.includes(k)) keys.push(k);
-  }
+  const keys = pendingCardKeys(feed, (it) => (it.kind === "question" && it.state === "pending")
+    || isPendingApproval(it));
   const out: Record<string, PendingNav> = {};
   keys.forEach((k, i) => (out[k] = { index: i, total: keys.length, nextKey: keys[(i + 1) % keys.length] }));
   return out;

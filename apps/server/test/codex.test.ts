@@ -259,6 +259,19 @@ describe("CodexAdapter: موافقة الأوامر", () => {
     expect(t.of("assistant-text").at(-1)?.text).toContain("استخدم git log بدلاً منه");
     expect(t.of("approval-resolved")[0]).toMatchObject({ approved: false });
   });
+
+  it("declines a rejected command without steering when no reason was provided", async () => {
+    const t = setup();
+    const file = path.join(project, "a.txt");
+    const before = readFileSync(file, "utf8");
+    await t.session.send("scenario:command:write");
+    await waitFor(() => t.of("tool-request").length === 1);
+    t.session.reject(t.of("tool-request")[0].request.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.requests("turn/steer")).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(before);
+  });
 });
 
 describe("CodexAdapter: تعديل الملفات", () => {

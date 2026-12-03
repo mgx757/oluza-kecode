@@ -60,10 +60,10 @@ export type ApprovalRequest =
       signal: AbortSignal;
     };
 
-/** قرار المستخدم. الرفض يحمل سبباً يعود للوكيل ليعدّل مساره */
+/** قرار المستخدم. لو أعطى سبباً للرفض يرجع للوكيل. */
 export type ApprovalDecision =
   | { approved: true; /** المدخلات النهائية للأداة (يقدر المستخدم يعدّلها مستقبلاً) */ input: Record<string, unknown> }
-  | { approved: false; reason: string };
+  | { approved: false; reason?: string };
 
 /**
  * استخدام الجلسة كما يبلّغ عنه المحرّك، تراكمياً منذ start() على هذا المحوّل

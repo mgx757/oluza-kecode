@@ -6,7 +6,8 @@ import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
-import { ActionLock, ApprovalActionButton, Feed } from "./Chat";
+import { ActionLock, Feed } from "./Chat";
+import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
@@ -20,7 +21,6 @@ import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
 import { lastModel, rememberModel } from "./models";
-import { splitBulk } from "./risk";
 import { activeWorktree, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { isScratch, projectDir } from "./sidebarModel";
 import { useTheme } from "./theme";
@@ -634,10 +634,6 @@ export function SessionView(props: {
     if (showChanges && worktree) requestChanges();
   }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const pending = feed.filter((f) => f.kind === "edit" || f.kind === "request").filter((f) => f.state === "pending");
-  const { bulk, risky } = splitBulk(pending, session.cwd);
-  const availableBulk = bulk.filter((item) => !item.submitted);
-
   return (
     <>
       {session.unsaved && (
@@ -699,17 +695,7 @@ export function SessionView(props: {
           </div>
 
           <footer className="composer">
-            {pending.length > 1 && (
-              <div className="bulk">
-                <span>
-                  {num(pending.length)} طلبات بانتظارك
-                  {risky.length > 0 && <small className="muted"> · {num(risky.length)} خطرة تحتاج موافقة لحالها</small>}
-                </span>
-                {bulk.length > 1 && (
-                  <ApprovalActionButton action="approve" label={risky.length ? `موافقة على ${num(availableBulk.length)} من الطلبات غير الخطرة` : "موافقة على كل الطلبات المتاحة"} disabled={!!lock || !availableBulk.length} lock={lock} onClick={() => availableBulk.forEach((p) => send({ type: "approve", sessionId: session.id, id: p.key }))} />
-                )}
-              </div>
-            )}
+            <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />
             <Composer
               busy={busy}
               disabled={props.lost || !!unusable || !!workspaceOp}

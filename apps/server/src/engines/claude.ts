@@ -407,7 +407,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
     return decision.approved
       ? { behavior: "allow", updatedInput: decision.input }
-      : { behavior: "deny", message: decision.reason };
+      : { behavior: "deny", message: decision.reason ?? "رفض المستخدم هذا الإجراء." };
   };
 
   private launch() {
