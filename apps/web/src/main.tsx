@@ -15,7 +15,7 @@ import { App } from "./App";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
-import { initSkin } from "./skin";
+import { initGlass, initSkin } from "./skin";
 import "./styles.css";
 import "./skin-v2.css";
 
@@ -23,6 +23,7 @@ import "./skin-v2.css";
 installGlobalErrorHandlers();
 initTheme();
 initSkin();
+initGlass();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

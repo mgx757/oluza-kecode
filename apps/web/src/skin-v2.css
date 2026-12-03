@@ -1224,3 +1224,157 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ==========================================================================
+   Glass system (v2 only). Containers get the frosted look; repeated rows
+   (sessions, diff rows, messages) never get backdrop-filter. Code and diff
+   blocks stay solid. Three ways back to solid surfaces: no backdrop-filter
+   support, prefers-reduced-transparency, or Settings › «تقليل الشفافية»
+   (data-glass="off" on the root).
+   ========================================================================== */
+:root[data-skin="v2"] {
+  --glass-bg: rgb(23 29 37 / 64%);
+  --glass-bg-strong: rgb(27 34 43 / 84%);
+  --glass-bg-head: rgb(16 21 27 / 72%);
+  --glass-border: rgb(237 242 246 / 11%);
+  --glass-blur: blur(20px) saturate(150%);
+  --glass-highlight: inset 0 1px rgb(255 255 255 / 7%);
+  --glass-shadow: 0 18px 48px -16px rgb(0 4 9 / 55%), 0 2px 8px rgb(0 4 9 / 22%);
+  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 4%), rgb(255 255 255 / 0%) 60%);
+  --glass-backdrop:
+    radial-gradient(38rem 28rem at 12% 8%, rgb(46 230 200 / 15%), transparent 70%),
+    radial-gradient(44rem 34rem at 88% 92%, rgb(46 108 230 / 17%), transparent 70%),
+    radial-gradient(30rem 22rem at 70% 18%, rgb(30 80 160 / 12%), transparent 72%);
+}
+
+:root[data-skin="v2"][data-theme="light"] {
+  --glass-bg: rgb(255 255 255 / 62%);
+  --glass-bg-strong: rgb(255 255 255 / 86%);
+  --glass-bg-head: rgb(251 252 253 / 78%);
+  --glass-border: rgb(25 38 48 / 12%);
+  --glass-highlight: inset 0 1px rgb(255 255 255 / 85%);
+  --glass-shadow: 0 18px 44px -18px rgb(33 54 72 / 26%), 0 2px 8px rgb(33 54 72 / 8%);
+  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%) 60%);
+  --glass-backdrop:
+    radial-gradient(38rem 28rem at 12% 8%, rgb(0 160 138 / 13%), transparent 70%),
+    radial-gradient(44rem 34rem at 88% 92%, rgb(40 96 210 / 12%), transparent 70%),
+    radial-gradient(30rem 22rem at 70% 18%, rgb(60 120 220 / 8%), transparent 72%);
+}
+
+/* Solid fallbacks: same tokens, opaque values, no blur. */
+:root[data-skin="v2"][data-glass="off"] {
+  --glass-bg: var(--panel);
+  --glass-bg-strong: var(--raised);
+  --glass-bg-head: var(--panel);
+  --glass-border: var(--line);
+  --glass-blur: none;
+  --glass-highlight: inset 0 1px var(--edge);
+  --glass-tint: none;
+  --glass-backdrop: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-skin="v2"] {
+    --glass-bg: var(--panel);
+    --glass-bg-strong: var(--raised);
+    --glass-bg-head: var(--panel);
+    --glass-border: var(--line);
+    --glass-blur: none;
+    --glass-tint: none;
+    --glass-backdrop: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="v2"] {
+    --glass-bg: var(--panel);
+    --glass-bg-strong: var(--raised);
+    --glass-bg-head: var(--panel);
+    --glass-border: var(--line);
+    --glass-blur: none;
+    --glass-tint: none;
+    --glass-backdrop: none;
+  }
+}
+
+/* The static layered backdrop the glass shows through. */
+:root[data-skin="v2"] body {
+  background: var(--glass-backdrop), var(--surface);
+  background-attachment: fixed;
+}
+
+/* Containers. */
+:root[data-skin="v2"] .sidebar {
+  background: var(--glass-tint), var(--glass-bg);
+  border-inline-end-color: var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.sb-user, .sb-sec-head, .sb-kbd, .sb-count) {
+  background: transparent;
+}
+
+:root[data-skin="v2"] .sb-sec-head {
+  background: var(--glass-bg-head);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.popover, .menu, .about-card, .cmd-menu) {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] .modal {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.modal-head, .modal-foot) {
+  background: transparent;
+}
+
+:root[data-skin="v2"] .modal-head {
+  border-block-end-color: var(--glass-border);
+}
+
+:root[data-skin="v2"] .composer-box {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] .composer-box:focus-within {
+  border-color: var(--oluza);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 14%, var(--clear)), var(--glass-shadow), var(--glass-highlight);
+}
+
+:root[data-skin="v2"] .chat-tools {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Approval card headers: a frosted strip without backdrop-filter (cards repeat). */
+:root[data-skin="v2"] .edit-head {
+  background: var(--glass-tint), color-mix(in srgb, var(--panel) 82%, var(--oluza) 3%);
+  box-shadow: var(--glass-highlight);
+}
+
+/* Readability: diff and code blocks stay solid. */
+:root[data-skin="v2"] :is(.diff-body, .tool-input, .code-block, .shell-cmd) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

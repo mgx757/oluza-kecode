@@ -27,3 +27,24 @@ export function selectSkin(skin: Skin) {
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }
 }
+
+const GLASS_KEY = "kecode.glass";
+
+/** «تقليل الشفافية»: kecode.glass = "off" يرجّع أسطح الشكل الجديد صلبة (الافتراضي: زجاج) */
+export function glassOff(): boolean {
+  return lsGet(GLASS_KEY) === "off";
+}
+
+function applyGlass(off: boolean) {
+  if (off) document.documentElement.dataset.glass = "off";
+  else delete document.documentElement.dataset.glass;
+}
+
+export function initGlass() {
+  applyGlass(glassOff());
+}
+
+export function setGlassOff(off: boolean) {
+  applyGlass(off);
+  lsSet(GLASS_KEY, off ? "off" : "on");
+}

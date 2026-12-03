@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { activeSkin, initSkin, selectSkin } from "../src/skin";
+import { activeSkin, glassOff, initGlass, initSkin, selectSkin, setGlassOff } from "../src/skin";
 
 function browser(search = "", saved?: string) {
   const values = new Map(saved ? [["kecode.skin", saved]] : []);
@@ -57,5 +57,31 @@ describe("experimental appearance", () => {
     expect(activeSkin()).toBe("classic");
     selectSkin("v2");
     expect(activeSkin()).toBe("v2");
+  });
+});
+
+describe("reduce transparency", () => {
+  it("is off by default and leaves the root untouched", () => {
+    browser();
+    initGlass();
+    expect(glassOff()).toBe(false);
+    expect(document.documentElement.dataset.glass).toBeUndefined();
+  });
+
+  it("saves kecode.glass = off and marks the root for solid surfaces", () => {
+    const { values } = browser();
+    setGlassOff(true);
+    expect(values.get("kecode.glass")).toBe("off");
+    expect(document.documentElement.dataset.glass).toBe("off");
+    setGlassOff(false);
+    expect(values.get("kecode.glass")).toBe("on");
+    expect(document.documentElement.dataset.glass).toBeUndefined();
+  });
+
+  it("restores a saved off choice on start", () => {
+    browser("", undefined);
+    localStorage.setItem("kecode.glass", "off");
+    initGlass();
+    expect(document.documentElement.dataset.glass).toBe("off");
   });
 });

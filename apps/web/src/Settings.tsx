@@ -5,7 +5,7 @@ import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
 import { Modal } from "./Modal";
-import { activeSkin, selectSkin } from "./skin";
+import { activeSkin, glassOff, selectSkin, setGlassOff } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -273,6 +273,7 @@ export function SettingsDialog(props: {
   onClose: () => void;
 }) {
   const [skin, setSkin] = useState(activeSkin);
+  const [solid, setSolid] = useState(glassOff);
   return (
     <Modal title="الإعدادات" onClose={props.onClose} className="settings">
       <div className="modal-body">
@@ -306,6 +307,18 @@ export function SettingsDialog(props: {
               </label>
             ))}
           </div>
+          <label className="check-row" title={skin === "v2" ? undefined : "الشفافية للشكل الجديد فقط"}>
+            <input
+              type="checkbox"
+              checked={solid}
+              onChange={(e) => {
+                setGlassOff(e.target.checked);
+                setSolid(e.target.checked);
+              }}
+            />
+            تقليل الشفافية
+            <small className="muted"> · أسطح صلبة بدل الزجاج في الشكل الجديد</small>
+          </label>
         </fieldset>
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
