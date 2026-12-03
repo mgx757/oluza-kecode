@@ -1,13 +1,14 @@
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
+import { commandName, commandText } from "./command-metadata.js";
 import { applyUnifiedDiff } from "../edit.js";
 import { clip } from "../log.js";
 import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
 import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
-import type { FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo } from "./opencode-protocol.js";
-import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
+import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo, UsageLimits } from "./opencode-protocol.js";
+import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 import { compareVersions, MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
@@ -124,6 +125,12 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   send(text: string, attachments: SavedAttachment[]) {
+    // /أمر-من-OpenCode [نص]: ينرسل لـ POST …/command (المرفقات معه كملفات)
+    const cmd = text.trim().match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
+    if (cmd && this.ready && this.commandNames.has(cmd[1])) {
+      const { files } = buildPrompt("", attachments, false);
+      return void this.prompt(cmd[2]?.trim() ?? "", files, cmd[1]);
+    }
     const { body, files } = buildPrompt(text, attachments, this.options.planMode === true);
     if (!this.ready || !this.server) {
       this.queued.push(body);
@@ -444,7 +451,7 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   // ------------------------------------------------------------------ الأدوار
 
-  private async prompt(text: string, files: { uri: string; name: string }[]) {
+  private async prompt(text: string, files: { uri: string; name: string }[], command?: string) {
     const { client, sessionId } = this;
     if (!client || !sessionId) return;
     const gen = this.generation;
@@ -459,7 +466,8 @@ export class OpenCodeAdapter implements EngineAdapter {
     try {
       if (starting) await this.beforePrompt(client, sessionId);
       // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
-      await client.request("POST", `/api/session/${sessionId}/prompt`, { body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
+      if (command) await client.request("POST", `/api/session/${sessionId}/command`, { body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });
+      else await client.request("POST", `/api/session/${sessionId}/prompt`, { body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
     } catch (err) {
       if (gen !== this.generation) return;
       this.log.error("تعذّر إرسال الرسالة لـ OpenCode", { err });
@@ -492,8 +500,62 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.host.onTurnDone({ plan, isError: failed, errorMessage, ...this.turnResultExtras() });
   }
 
-  protected turnResultExtras(): { usage?: import("./types.js").EngineUsage; models?: string[] } {
-    return {};
+  /** الاستخدام تراكمياً منذ start() (يبقى بعد موت العملية) ونموذج الدور */
+  protected turnResultExtras(): { usage?: EngineUsage; models?: string[] } {
+    const ref = this.currentModel();
+    return { usage: { ...this.usage }, ...(ref ? { models: [`${ref.providerID}/${ref.id}`] } : {}) };
+  }
+
+  // ------------------------------------------------------------------ الاستخدام والأوامر وحدود الخطة
+
+  private usage: Required<EngineUsage> = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0 };
+  /** معرّفات أحداث شفناها (إعادة الاتصال ممكن تكرر حدثاً): ما نحسب الاستخدام مرتين */
+  private seenEvents = new Set<string>();
+
+  /**
+   * session.step.ended لكل نداء للنموذج: input بدون المقروء من الكاش (جرّبناه: input 49 مع cache.read 21504)،
+   * والتفكير (reasoning) ينحسب مع المخرجات. cost بالدولار كما يحسبه OpenCode (0 للنماذج المجانية)
+   */
+  protected onStepEnded(d: Record<string, unknown>) {
+    const t = d.tokens as Partial<{ input: number; output: number; reasoning: number; cache: { read?: number; write?: number } }> | undefined;
+    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+    this.usage.inputTokens += n(t?.input);
+    this.usage.outputTokens += n(t?.output) + n(t?.reasoning);
+    this.usage.cacheReadTokens += n(t?.cache?.read);
+    this.usage.cacheCreationTokens += n(t?.cache?.write);
+    this.usage.costUsd += n(d.cost);
+  }
+
+  /** أسماء أوامر OpenCode (من GET /api/command)؛ /اسم في الرسالة ينرسل كأمر بدل نص */
+  private commandNames = new Set<string>();
+
+  async commands(): Promise<EngineCommand[]> {
+    if (!(await this.awaitReady()) || !this.client) return [];
+    try {
+      const res = await this.client.request<{ data: CommandInfo[] }>("GET", "/api/command", { query: OpenCodeClient.location(this.options.cwd) });
+      const out: EngineCommand[] = [];
+      this.commandNames.clear();
+      for (const c of res.data ?? []) {
+        const name = commandName(c?.name);
+        if (!name || name !== c.name || this.commandNames.has(name)) continue;
+        this.commandNames.add(name);
+        out.push({ name, description: commandText(c.description) });
+      }
+      return out;
+    } catch (err) {
+      this.log.warn("تعذّر جلب أوامر OpenCode", { err });
+      return [];
+    }
+  }
+
+  /**
+   * حدود OpenCode Console (GET /api/experimental/usage/limits): نوافذ OpenCode Go والميزانيات.
+   * null = OpenCode ما يبلّغ عن حدود (مو مسجّل في Console)، والخادم يكتب سطراً يقول كذا
+   */
+  async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
+    if (!(await this.awaitReady()) || !this.client) throw new Error("OpenCode مو جاهز.");
+    const res = await this.client.request<{ data: UsageLimits | null }>("GET", "/api/experimental/usage/limits", { query: OpenCodeClient.location(this.options.cwd) });
+    return res.data ? opencodePlan(res.data) : null;
   }
 
   // ------------------------------------------------------------------ الأحداث
@@ -521,6 +583,11 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   protected onEvent(e: OpenCodeEvent) {
+    if (e.id) {
+      if (this.seenEvents.has(e.id)) return;
+      this.seenEvents.add(e.id);
+      if (this.seenEvents.size > 2000) this.seenEvents.delete(this.seenEvents.values().next().value as string);
+    }
     const d = e.data ?? {};
     const sid = typeof d.sessionID === "string" ? d.sessionID : undefined;
     if (e.type === "form.created") {
@@ -582,7 +649,6 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
   }
 
-  protected onStepEnded(_d: Record<string, unknown>) {}
 
   private emitText(text: string) {
     this.turnText = this.turnText ? `${this.turnText}\n\n${text}` : text;
@@ -693,6 +759,29 @@ export class OpenCodeAdapter implements EngineAdapter {
 }
 
 // ------------------------------------------------------------------ مساعدات
+
+const iso = (ms: number) => (Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null);
+
+/** حدود OpenCode Console ← حدود الخطة في صفحة الاستهلاك */
+export function opencodePlan(u: UsageLimits): { subscription: string | null; limits: PlanLimit[] } {
+  const limits: PlanLimit[] = [];
+  if (u.go) {
+    const windows: [keyof NonNullable<UsageLimits["go"]>, string, number | null][] = [
+      ["rolling", "OpenCode Go (النافذة المتجددة)", null],
+      ["weekly", "OpenCode Go (كل 7 أيام)", 10080],
+      ["monthly", "OpenCode Go (شهرياً)", null],
+    ];
+    for (const [key, label, windowMins] of windows) {
+      const m = u.go[key];
+      if (m) limits.push({ label, utilization: typeof m.percent === "number" ? m.percent : null, resetsAt: iso(m.resetsAt), windowMins });
+    }
+  }
+  for (const b of u.budgets ?? []) {
+    if (!(b.limit > 0)) continue;
+    limits.push({ label: `ميزانية OpenCode Console ($${b.limit})`, utilization: Math.min(100, (b.spent / b.limit) * 100), resetsAt: iso(b.resetsAt) });
+  }
+  return { subscription: u.go ? "OpenCode Go" : u.workspace.name ?? null, limits };
+}
 
 /**
  * نص الرسالة مع المرفقات. كل المرفقات تنرسل في files (file: URL يقرأه خادم OpenCode بنفسه، حتى 20MB):
