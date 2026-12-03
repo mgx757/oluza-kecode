@@ -282,16 +282,9 @@
   opacity: 1;
 }
 
-:root[data-skin="v2"] .sb-user {
+:root[data-skin="v2"] .sb-foot {
   background: var(--panel);
   padding-inline: 14px;
-}
-
-:root[data-skin="v2"] .avatar {
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  background: var(--raised);
-  color: var(--ink);
 }
 
 :root[data-skin="v2"] .sb-empty-card {
@@ -330,7 +323,7 @@
   :root[data-skin="v2"] .sb-actions { padding-block: 5px; }
   :root[data-skin="v2"] .sb-identity { min-height: 44px; height: 44px; }
   :root[data-skin="v2"] .sb-identity > svg { width: 32px; height: 32px; padding: 4px; }
-  :root[data-skin="v2"] .sb-user { padding-block: 4px; }
+  :root[data-skin="v2"] .sb-foot { padding-block: 4px; }
 }
 
 /* Conversation */
@@ -1312,7 +1305,7 @@
   backdrop-filter: var(--glass-blur);
 }
 
-:root[data-skin="v2"] :is(.sb-user, .sb-sec-head, .sb-kbd, .sb-count) {
+:root[data-skin="v2"] :is(.sb-foot, .sb-sec-head, .sb-kbd, .sb-count) {
   background: transparent;
 }
 

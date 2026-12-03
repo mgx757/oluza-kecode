@@ -217,7 +217,6 @@ export function Sidebar(props: {
   activeId: string | null;
   lost: Record<string, true>;
   connected: boolean;
-  username?: string;
   titleOf: (s: SessionInfo) => string;
   onSelect: (id: string) => void;
   /** جلسة جديدة في مجلد معيّن (تبدأ فوراً وتنفتح) */
@@ -392,9 +391,6 @@ export function Sidebar(props: {
   const tick = useNow(1000, anyRunning);
   const acts: RowActions = { showChanges: props.showChanges, connected: props.connected, onSelect: props.onSelect, onDelete: props.onDeleteSession, onMerge: props.onMergeSession, onToggleChanges: props.onToggleChanges, onSetMode: props.onSetApprovalMode };
 
-  const name = props.username?.trim() || "المستخدم";
-  const initial = ([...name][0] ?? "؟").toUpperCase();
-
   const about = aboutOpen && (
     <div ref={aboutRef} role="dialog" aria-label="حول Kecode" className={`about-card ${collapsed ? "rail" : ""}`}>
       <div className="row">
@@ -461,9 +457,6 @@ export function Sidebar(props: {
         <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
           <IconSettings size={20} />
         </button>
-        <span className="avatar" role="img" aria-label={name}>
-          {initial}
-        </span>
       </aside>
     );
   }
@@ -665,21 +658,14 @@ export function Sidebar(props: {
         )}
       </nav>
 
-      {/* 4 · المستخدم */}
-      <div className="sb-user" ref={aboutRef}>
+      {/* 4 · الأسفل: حول ثم الإعدادات */}
+      <div className="sb-foot" ref={aboutRef}>
         {about}
-        <span className="avatar" aria-hidden="true">
-          {initial}
-        </span>
-        <div className="sb-uname">
-          <strong>{name}</strong>
-          <span className="muted">Oluza</span>
-        </div>
-        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
-          <IconSettings size={20} />
-        </button>
-        <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
+        <button type="button" className="icon-btn" aria-label="حول Kecode" title="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
           <IconInfo size={20} />
+        </button>
+        <button type="button" className="icon-btn" aria-label="الإعدادات" title="الإعدادات" onClick={props.onOpenSettings}>
+          <IconSettings size={20} />
         </button>
       </div>
     </aside>

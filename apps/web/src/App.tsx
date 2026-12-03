@@ -38,7 +38,7 @@ type PickerMode = "new" | "session" | "dialog";
 
 export function App() {
   const server = useServer();
-  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, username, models, send, loadHistory, deleteSession, deleting } = server;
+  const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, models, send, loadHistory, deleteSession, deleting } = server;
   const [localError, setLocalError] = useState<string | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
@@ -276,7 +276,6 @@ export function App() {
         activeId={activeId}
         lost={lost}
         connected={connected}
-        username={username}
         titleOf={titleOf}
         onSelect={setActiveId}
         onNewSession={startProject}

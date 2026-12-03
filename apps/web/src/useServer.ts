@@ -232,7 +232,6 @@ export function useServer() {
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
-  const [username, setUsername] = useState<string | undefined>();
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
@@ -335,7 +334,6 @@ export function useServer() {
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
-          if (event.username) setUsername(event.username);
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
           dispatch({ type: "event", event });
@@ -437,7 +435,6 @@ export function useServer() {
     result,
     clearResult: () => setResult(null),
     undoConfirm,
-    username,
     models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,

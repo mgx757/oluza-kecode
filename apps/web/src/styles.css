@@ -130,7 +130,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .rail-logo.off::after { background: var(--danger); }
 .rail-sep { width: 24px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
 .rail-about { position: relative; }
-.avatar { width: 36px; height: 36px; flex: none; border-radius: 50%; background: var(--soft); color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: 15px; }
 
 .sb-identity { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; height: var(--chrome-h); flex: none; border-bottom: 1px solid var(--line); }
 .brand { display: flex; flex-direction: column; align-items: flex-end; line-height: 18px; flex-grow: 1; text-align: right; }
@@ -239,10 +238,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .sb-day + .sb-day { margin-top: 6px; }
 .sb-day-label { font-size: 11px; color: var(--muted); padding: 2px 10px; opacity: 0.8; }
 
-.sb-user { position: relative; display: flex; align-items: center; gap: 8px; padding: 12px; border-top: 1px solid var(--line); flex: none; }
-.sb-uname { display: flex; flex-direction: column; min-width: 0; flex-grow: 1; line-height: 18px; }
-.sb-uname strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-uname span { font-size: 12px; }
+.sb-foot { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); flex: none; }
 .about-card { position: absolute; bottom: calc(100% + 8px); inset-inline: 12px; z-index: 10; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); text-align: start; }
 .about-card.rail { position: fixed; bottom: 60px; inset-inline-start: 72px; inset-inline-end: auto; width: 264px; }
 .about-title { display: flex; flex-direction: column; line-height: 20px; }

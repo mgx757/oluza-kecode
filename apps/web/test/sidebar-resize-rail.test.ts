@@ -91,19 +91,22 @@ describe("عرض القائمة الجانبية", () => {
   });
 });
 
-describe("الشريط المطوي: ترتيب الأسفل", () => {
-  it("حول ثم الإعدادات ثم صورة المستخدم أخيراً", () => {
-    stubStorage({ "kecode.sidebar.collapsed": "1" });
-    const html = renderSidebar();
-    const about = html.indexOf('aria-label="حول Kecode"');
-    const settings = html.indexOf('aria-label="الإعدادات"');
-    const avatar = html.indexOf('class="avatar"');
-    expect(about).toBeGreaterThan(-1);
-    expect(about).toBeLessThan(settings);
-    expect(settings).toBeLessThan(avatar);
-    // الصورة آخر عنصر في الشريط
-    expect(html.slice(avatar)).not.toContain("<button");
-  });
+describe("أسفل القائمة: بلا بطاقة مستخدم", () => {
+  for (const [name, collapsed] of [["المطوية", "1"], ["المفتوحة", "0"]] as const) {
+    it(`${name}: حول ثم الإعدادات آخر شي، بلا صورة ولا اسم`, () => {
+      stubStorage({ "kecode.sidebar.collapsed": collapsed });
+      const html = renderSidebar();
+      const about = html.indexOf('aria-label="حول Kecode"');
+      const settings = html.indexOf('aria-label="الإعدادات"');
+      expect(about).toBeGreaterThan(-1);
+      expect(about).toBeLessThan(settings);
+      // الإعدادات آخر زر في القائمة
+      expect(html.slice(settings + 1)).not.toContain("<button");
+      expect(html).not.toContain("avatar");
+      expect(html).not.toContain("sb-user");
+      expect(html).not.toContain("المستخدم");
+    });
+  }
 });
 
 describe("رؤوس الأقسام", () => {
