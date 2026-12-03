@@ -150,9 +150,9 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
   const label = `${props.title} · ${engineName(s.engine)} · ${st.label}`;
   return (
     <li className={`sb-session ${props.active ? "active" : ""}`} data-session={s.id}>
-      <button type="button" className="sb-session-main" aria-current={props.active ? "true" : undefined} aria-label={label} onClick={() => acts.onSelect(s.id)} title={label}>
+      <button type="button" className="sb-session-main" aria-current={props.active ? "true" : undefined} aria-label={label} onClick={() => acts.onSelect(s.id)} title={props.title}>
         <span className="sb-s-ico" aria-hidden="true">
-          <EngineIcon engine={s.engine} size={18} dot={st.kind === "idle" ? null : st.kind} />
+          <EngineIcon engine={s.engine} size={16} dot={st.kind === "idle" ? null : st.kind} />
         </span>
         <span className="sb-s-title">{props.title}</span>
       </button>
@@ -492,11 +492,30 @@ export function Sidebar(props: {
       <nav aria-label="المشاريع والمحادثات" className={`sb-tree ${scrolled ? "scrolled" : ""}`} ref={treeRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}>
         {nothing && (
           <div className="sb-empty-card">
-            <strong>ما فيه شي بعد</strong>
-            <span className="muted">افتح مجلد مشروع لتشغيل وكيل عليه، أو ابدأ «محادثة سريعة» لسؤال عابر.</span>
+            <span className="muted">ما فيه مشاريع بعد.</span>
+            <button type="button" className="btn small" disabled={!props.connected} onClick={props.onPickFolder}>
+              <IconFolderPlus size={16} />
+              فتح مجلد
+            </button>
           </div>
         )}
-        {noMatch && <p className="muted sb-empty">ما لقينا شي يطابق «{query.trim()}».</p>}
+        {noMatch && (
+          <div className="sb-empty-card">
+            <span className="muted">
+              ما فيه نتائج لـ «<bdi>{query.trim()}</bdi>».
+            </span>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus();
+              }}
+            >
+              مسح البحث
+            </button>
+          </div>
+        )}
 
         {/* المشاريع */}
         {projects.length > 0 && (!searching || shown.length > 0) && (
