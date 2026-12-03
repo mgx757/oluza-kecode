@@ -691,3 +691,8 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .limit-row.lvl-danger .plan-bar > i { background: var(--danger); }
 .limit-row.lvl-danger .limit-pct { color: var(--danger); }
 .usage-page .usage-table td:nth-child(3) { white-space: nowrap; }
+
+/* مؤقّت الدور */
+.working .turn-timer { margin-inline-start: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.turn-took { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 4px; }
+.sb-timer { flex: none; margin-inline-start: auto; padding: 0 6px; border-radius: 99px; font-size: 11px; line-height: 18px; color: var(--oluza); background: color-mix(in srgb, var(--oluza) 12%, transparent); font-variant-numeric: tabular-nums; }

@@ -156,6 +156,8 @@ export class Session {
   private model: string | undefined;
   /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
   private approvalMode: ApprovalMode;
+  /** بداية الدور الشغّال (null = ما فيه دور) */
+  private turnStartedAt: number | null = null;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
   private readonly log: ScopedLogger;
@@ -327,6 +329,7 @@ export class Session {
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
       ...(this.restored ? { restored: true } : {}),
       approvalMode: this.approvalMode,
+      ...(this.turnStartedAt !== null ? { turnStartedAt: this.turnStartedAt } : {}),
     };
   }
 
@@ -487,6 +490,8 @@ export class Session {
     const files = saved.map(({ name, path }) => ({ name, path }));
     this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
     this.adapter.send(text, saved);
+    // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
+    this.turnStartedAt ??= Date.now();
     this.setStatus("running");
   }
 
@@ -1031,6 +1036,8 @@ export class Session {
       if (usage) this.engineUsage = { ...this.engineUsage, ...definedOnly(usage) };
       this.usage = addUsage(this.usageBase, this.engineUsage);
       const { costUsd } = this.usage;
+      const started = this.turnStartedAt;
+      this.turnStartedAt = null;
       this.publish({
         type: "turn-done",
         sessionId: this.id,
@@ -1038,6 +1045,7 @@ export class Session {
         // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
         turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
         ...(models?.length ? { models } : {}),
+        ...(started !== null ? { durationMs: Math.max(0, Date.now() - started) } : {}),
       });
       this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
       if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
@@ -1047,6 +1055,7 @@ export class Session {
     onError: (message) => {
       if (this.closed) return;
       this.log.error("خطأ من المحوّل", { data: { message } });
+      this.turnStartedAt = null;
       this.publish({ type: "error", sessionId: this.id, message });
       this.setStatus("error");
     },
@@ -1055,6 +1064,7 @@ export class Session {
       if (this.closed) return;
       // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
       this.log.info("انتهى تشغيل المحرّك");
+      this.turnStartedAt = null;
       this.cancelAll("انتهت الجلسة.");
       if (this.status !== "error") this.setStatus("idle");
     },

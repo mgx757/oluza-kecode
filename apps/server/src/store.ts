@@ -286,7 +286,7 @@ export class SessionStore {
 
   /** أدوار الجلسة المنتهية (وقتها وتكلفتها واستخدامها التراكمي) لحساب الاستهلاك اليوم والأسبوع */
   turnLog(id: string): TurnRecord[] {
-    return this.readStored(id).flatMap(({ event, ts }) => (event.type === "turn-done" && ts > 0 ? [{ ts, costUsd: event.turnCostUsd, usage: event.usage }] : []));
+    return this.readStored(id).flatMap(({ event, ts }) => (event.type === "turn-done" && ts > 0 ? [{ ts, costUsd: event.turnCostUsd, usage: event.usage, ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}) }] : []));
   }
 
   /** يحذف ملفات الجلسة من القرص */
@@ -305,6 +305,8 @@ export interface TurnRecord {
   costUsd?: number;
   /** المجاميع التراكمية للجلسة بعد هذا الدور */
   usage: UsageTotals;
+  /** مدة الدور (أدوار قبل هذي الميزة ما فيها) */
+  durationMs?: number;
 }
 
 export class SessionWriter {

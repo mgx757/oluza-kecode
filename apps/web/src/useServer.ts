@@ -57,7 +57,7 @@ export type FeedItem =
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
-  | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
+  | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string }
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
   | { kind: "notice"; key: string; text: string; action?: "restart-engine" };
@@ -165,7 +165,7 @@ export function reducer(state: State, action: Action): State {
     case "turn-done": {
       const s = state.sessions[e.sessionId];
       const next = s ? { ...state, sessions: { ...state.sessions, [e.sessionId]: { ...s, usage: e.usage } } } : state;
-      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}) });
+      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}), ...(e.durationMs !== undefined ? { durationMs: e.durationMs } : {}) });
     }
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;

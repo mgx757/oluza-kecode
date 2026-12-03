@@ -660,7 +660,7 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} send={send} />
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} />
               </ActionLock.Provider>
               <div ref={endRef} />
             </div>

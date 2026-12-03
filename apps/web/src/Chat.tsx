@@ -7,6 +7,8 @@ import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } f
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
+import { useNow } from "./ticker";
+import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 
@@ -770,8 +772,19 @@ export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
   return out;
 }
 
+/** مؤقّت الدور الشغّال (يحسب من وقت الخادم، فيبقى صحيحاً بعد إعادة التحميل)؛ الساعة مشتركة، مو interval لكل مكوّن */
+function TurnTimer({ startedAt }: { startedAt: number }) {
+  const now = useNow(1000);
+  const text = formatElapsed(elapsedSince(startedAt, now));
+  return (
+    <span className="turn-timer mono" dir="ltr" aria-label={`مضى ${text}`}>
+      {text}
+    </span>
+  );
+}
+
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; send: Send }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send }) {
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -785,6 +798,11 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             <div key={b.item.key} className="turn-actions">
               {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
               {b.reply && <CopyIconButton text={b.reply} label="نسخ الرد" />}
+              {b.item.durationMs !== undefined && (
+                <span className="muted small-text turn-took" title="مدة الدور">
+                  استغرق <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
+                </span>
+              )}
               {b.item.models?.length ? (
                 <span className="muted small-text" title="النموذج اللي اشتغل فعلاً في هذا الرد">
                   {b.item.models.map((m) => modelLabel(m)).join(" + ")}
@@ -814,6 +832,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             <KecodeMark size={16} />
           </span>
           <span>{label} يعمل…</span>
+          {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}
         </div>
       )}
     </>

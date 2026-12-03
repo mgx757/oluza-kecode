@@ -465,6 +465,8 @@ export interface SessionInfo {
   restored?: boolean;
   /** وضع الموافقات؛ بدون قيمة = ask */
   approvalMode?: ApprovalMode;
+  /** بداية الدور الشغّال (ملي ثانية، من الخادم)؛ يُمسح لما ينتهي. مؤقّت الدور يحسب منه فيبقى صحيحاً بعد إعادة تحميل الصفحة */
+  turnStartedAt?: number;
 }
 
 export type WorkspaceOp = "merging" | "deleting";
@@ -536,7 +538,8 @@ export type ServerEvent =
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات (partial أو full) */
   | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
-  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
+  /** durationMs = مدة الدور من بدايته لنهايته (تنحفظ في السجل، فالأدوار القديمة تعرضها) */
+  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[]; durationMs?: number }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
   | { type: "models"; engine: Engine; models: ModelChoice[] }
   /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */

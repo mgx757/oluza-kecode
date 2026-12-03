@@ -4,7 +4,9 @@ import { ModeOptions } from "./ApprovalModeUi";
 import { sessionMode } from "./approvalMode";
 import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconFolderPlus, IconGauge, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
-import { activeWorktree, engineName, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
+import { activeWorktree, engineName, isBusy, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
+import { useNow } from "./ticker";
+import { elapsedSince, formatElapsed } from "./turnTimer";
 import { BUCKET_LABEL, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY, bucketByDay, clampSidebarWidth, filterProjects, isProjectOpen, parseSidebarWidth, projectPulse, quickChats, visibleProjects, widthFromKey, widthFromPointer, type Project } from "./sidebarModel";
 import { useDismiss } from "./useDismiss";
 
@@ -161,9 +163,11 @@ type RowActions = {
 };
 
 /** صف جلسة: سطر واحد: أيقونة المحرّك (لونها = الحالة) ثم العنوان. نص الحالة في title وaria-label فقط */
-function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; title: string; acts: RowActions }) {
+function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; title: string; acts: RowActions; now: number }) {
   const { s, acts } = props;
   const st = sessionStatus(s, props.lost);
+  // شارة المؤقّت: بس والدور شغّال (الوقت من القائمة كلها: ساعة وحدة لكل الصفوف)
+  const timer = !props.lost && s.turnStartedAt !== undefined && isBusy(s.status) ? formatElapsed(elapsedSince(s.turnStartedAt, props.now)) : null;
   const label = `${props.title} · ${engineName(s.engine)} · ${st.label}`;
   return (
     <li className={`sb-session ${props.active ? "active" : ""}`} data-session={s.id}>
@@ -172,6 +176,11 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
           <EngineIcon engine={s.engine} size={16} dot={st.kind === "idle" ? null : st.kind} />
         </span>
         <span className="sb-s-title">{props.title}</span>
+        {timer && (
+          <span className="sb-timer mono" dir="ltr" title="مدة الدور الشغّال">
+            {timer}
+          </span>
+        )}
       </button>
       <SessionMenu
         s={s}
@@ -378,6 +387,9 @@ export function Sidebar(props: {
     });
   }, [props.activeId, collapsed]);
 
+  // ساعة وحدة للقائمة كلها، وتشتغل بس لو فيه دور شغّال
+  const anyRunning = props.sessions.some((s) => s.turnStartedAt !== undefined && isBusy(s.status));
+  const tick = useNow(1000, anyRunning);
   const acts: RowActions = { showChanges: props.showChanges, connected: props.connected, onSelect: props.onSelect, onDelete: props.onDeleteSession, onMerge: props.onMergeSession, onToggleChanges: props.onToggleChanges, onSetMode: props.onSetApprovalMode };
 
   const name = props.username?.trim() || "المستخدم";
@@ -596,6 +608,7 @@ export function Sidebar(props: {
                               lost={!!props.lost[s.id]}
                               title={props.titleOf(s)}
                               acts={acts}
+                              now={tick}
                             />
                           ))}
                           {!all && p.sessions.length > PROJECT_PREVIEW && (
@@ -640,6 +653,7 @@ export function Sidebar(props: {
                           lost={!!props.lost[s.id]}
                           title={props.titleOf(s)}
                           acts={acts}
+                          now={tick}
                         />
                       ))}
                     </ul>
