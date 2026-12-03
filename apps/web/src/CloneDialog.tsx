@@ -137,7 +137,7 @@ export function CloneDialog(props: {
               </small>
             ) : (
               <small id={`${ids.url}-hint`} className="muted">
-                https://… أو <bdi dir="ltr">git@host:owner/repo.git</bdi>
+                <bdi dir="ltr">https://…</bdi> أو <bdi dir="ltr">git@host:owner/repo.git</bdi>
               </small>
             )}
           </div>
