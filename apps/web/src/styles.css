@@ -317,7 +317,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .edit-foot .btn { height: 36px; }
 .edit-foot input { flex: 1; min-width: 160px; height: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
 .edit-card[tabindex]:focus { outline: none; }
-.edit-card[tabindex]:focus-visible, .edit-card[tabindex]:focus-within { box-shadow: 0 0 0 2px color-mix(in srgb, var(--oluza) 55%, transparent); }
+.edit-card[tabindex]:focus-visible:not([data-auto-focus]) { box-shadow: 0 0 0 2px color-mix(in srgb, var(--oluza) 55%, transparent); }
 .edit-card.danger.pending { border-color: var(--danger); }
 .risk-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 12px; font-weight: 700; line-height: 20px; padding: 0 8px; border-radius: 999px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .risk-list { margin: 0; padding: 8px 14px; padding-inline-start: 32px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -686,7 +686,15 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .limit-row.lvl-signal .limit-pct { color: var(--signal); }
 .limit-row.lvl-danger .plan-bar > i { background: var(--danger); }
 .limit-row.lvl-danger .limit-pct { color: var(--danger); }
-.usage-page .usage-table td:nth-child(3) { white-space: nowrap; }
+.usage-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.usage-table .col-num { width: 18%; }
+.usage-table :is(th, td) { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: baseline; }
+.usage-table thead th { padding-block: 4px 6px; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.usage-table tbody th { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.usage-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+/* الأعمدة الرقمية: محاذاة لنهاية السطر وأرقام بعرض ثابت حتى تنصف الخانات تحت بعض */
+.usage-table :is(td.num, thead th:not(:first-child)) { text-align: end; }
+.usage-table td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* مؤقّت الدور */
 .working .turn-timer { margin-inline-start: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }

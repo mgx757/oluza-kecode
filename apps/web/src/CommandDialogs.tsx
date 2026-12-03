@@ -118,6 +118,16 @@ function EnginePlanCard({ engine, plan, pending, now }: { engine: Engine; plan?:
   );
 }
 
+/** نفس عرض الأعمدة في جدولي النشاط والمشاريع: عمود الاسم عريض والأرقام بعرض ثابت */
+const UsageCols = () => (
+  <colgroup>
+    <col className="col-name" />
+    <col className="col-num" />
+    <col className="col-num" />
+    <col className="col-num" />
+  </colgroup>
+);
+
 const cost = (c: number | undefined) => (c === undefined ? "—" : usd(c));
 const turnsLabel = (n: number) => `${num(n)} ${n === 1 ? "دور" : "أدوار"}`;
 
@@ -155,8 +165,8 @@ export function UsagePage(props: {
           },
         ]
       : []),
-    { label: "اليوم", extra: "كل المشاريع", tokens: r ? num(r.today.tokens) : "…", turns: r ? turnsLabel(r.today.turns) : "…", cost: r ? cost(r.today.costUsd) : "…" },
-    { label: "آخر 7 أيام", extra: "كل المشاريع", tokens: r ? num(r.week.tokens) : "…", turns: r ? turnsLabel(r.week.turns) : "…", cost: r ? cost(r.week.costUsd) : "…" },
+    { label: "اليوم", extra: "كل المشاريع", tokens: r ? num(r.today.tokens) : "…", turns: r ? num(r.today.turns) : "…", cost: r ? cost(r.today.costUsd) : "…" },
+    { label: "آخر 7 أيام", extra: "كل المشاريع", tokens: r ? num(r.week.tokens) : "…", turns: r ? num(r.week.turns) : "…", cost: r ? cost(r.week.costUsd) : "…" },
   ];
 
   return (
@@ -185,6 +195,7 @@ export function UsagePage(props: {
         <section aria-labelledby="usage-activity" className="usage-sec">
           <h3 id="usage-activity">النشاط</h3>
           <table className="usage-table">
+            <UsageCols />
             <thead>
               <tr>
                 <th scope="col">النطاق</th>
@@ -200,12 +211,14 @@ export function UsagePage(props: {
                     {row.label}
                     {row.extra && <small className="muted"> · {row.extra}</small>}
                   </th>
-                  <td className="mono" dir="ltr">
-                    {row.tokens}
+                  <td className="num">
+                    <bdi dir="ltr">{row.tokens}</bdi>
                   </td>
-                  <td>{row.turns}</td>
-                  <td className="mono" dir="ltr" title={row.title}>
-                    {row.cost}
+                  <td className="num">
+                    <bdi dir="ltr">{row.turns}</bdi>
+                  </td>
+                  <td className="num" title={row.title}>
+                    <bdi dir="ltr">{row.cost}</bdi>
                   </td>
                 </tr>
               ))}
@@ -222,6 +235,7 @@ export function UsagePage(props: {
           <section aria-labelledby="usage-projects" className="usage-sec">
             <h3 id="usage-projects">حسب المشروع</h3>
             <table className="usage-table">
+              <UsageCols />
               <thead>
                 <tr>
                   <th scope="col">المشروع</th>
@@ -237,14 +251,14 @@ export function UsagePage(props: {
                       {p.dir ? <bdi dir="ltr">{folderName(p.dir)}</bdi> : "محادثات سريعة"}
                       <small className="muted"> · {num(p.sessions)} {p.sessions === 1 ? "جلسة" : "جلسات"}</small>
                     </th>
-                    <td className="mono" dir="ltr" title={turnsLabel(p.today.turns)}>
-                      {num(p.today.tokens)}
+                    <td className="num" title={turnsLabel(p.today.turns)}>
+                      <bdi dir="ltr">{num(p.today.tokens)}</bdi>
                     </td>
-                    <td className="mono" dir="ltr" title={turnsLabel(p.week.turns)}>
-                      {num(p.week.tokens)}
+                    <td className="num" title={turnsLabel(p.week.turns)}>
+                      <bdi dir="ltr">{num(p.week.tokens)}</bdi>
                     </td>
-                    <td className="mono" dir="ltr">
-                      {cost(p.week.costUsd)}
+                    <td className="num">
+                      <bdi dir="ltr">{cost(p.week.costUsd)}</bdi>
                     </td>
                   </tr>
                 ))}

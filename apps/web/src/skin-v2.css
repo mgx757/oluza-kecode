@@ -534,9 +534,10 @@
   opacity: 1;
 }
 
-:root[data-skin="v2"] .edit-card[tabindex]:focus-visible {
+:root[data-skin="v2"] .edit-card[tabindex]:focus-visible:not([data-auto-focus]) {
   outline: 2px solid var(--oluza);
   outline-offset: 2px;
+  box-shadow: none;
 }
 
 :root[data-skin="v2"] .edit-head {
@@ -1228,7 +1229,6 @@
 :root[data-skin="v2"] {
   --glass-bg: rgb(23 29 37 / 64%);
   --glass-bg-strong: rgb(27 34 43 / 84%);
-  --glass-bg-head: rgb(16 21 27 / 72%);
   --glass-border: rgb(237 242 246 / 11%);
   --glass-blur: blur(20px) saturate(150%);
   --glass-highlight: inset 0 1px rgb(255 255 255 / 7%);
@@ -1243,7 +1243,6 @@
 :root[data-skin="v2"][data-theme="light"] {
   --glass-bg: rgb(255 255 255 / 62%);
   --glass-bg-strong: rgb(255 255 255 / 86%);
-  --glass-bg-head: rgb(251 252 253 / 78%);
   --glass-border: rgb(25 38 48 / 12%);
   --glass-highlight: inset 0 1px rgb(255 255 255 / 85%);
   --glass-shadow: 0 18px 44px -18px rgb(33 54 72 / 26%), 0 2px 8px rgb(33 54 72 / 8%);
@@ -1258,7 +1257,6 @@
 :root[data-skin="v2"][data-glass="off"] {
   --glass-bg: var(--panel);
   --glass-bg-strong: var(--raised);
-  --glass-bg-head: var(--panel);
   --glass-border: var(--line);
   --glass-blur: none;
   --glass-highlight: inset 0 1px var(--edge);
@@ -1270,7 +1268,6 @@
   :root[data-skin="v2"] {
     --glass-bg: var(--panel);
     --glass-bg-strong: var(--raised);
-    --glass-bg-head: var(--panel);
     --glass-border: var(--line);
     --glass-blur: none;
     --glass-tint: none;
@@ -1282,7 +1279,6 @@
   :root[data-skin="v2"] {
     --glass-bg: var(--panel);
     --glass-bg-strong: var(--raised);
-    --glass-bg-head: var(--panel);
     --glass-border: var(--line);
     --glass-blur: none;
     --glass-tint: none;
@@ -1309,8 +1305,9 @@
   background: transparent;
 }
 
+/* Sticky section headers: the sidebar's own glass, so no darker band shows in either theme. */
 :root[data-skin="v2"] .sb-sec-head {
-  background: var(--glass-bg-head);
+  background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }

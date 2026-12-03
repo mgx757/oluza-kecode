@@ -170,10 +170,17 @@ function NextPending({ nav }: { nav?: PendingNav }) {
   );
 }
 
-/** البطاقة المعلّقة تاخذ التركيز لما توصل، بس لو المستخدم مو داخل شي ثاني (ما نسرق التركيز من مربع الكتابة) */
+/**
+ * البطاقة المعلّقة تاخذ التركيز لما توصل، بس لو المستخدم مو داخل شي ثاني (ما نسرق التركيز من مربع الكتابة).
+ * التركيز التلقائي ما يرسم حلقة (لون الانتظار يكفي): data-auto-focus يبقى لين تطلع البطاقة من التركيز
+ */
 function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boolean) {
   useEffect(() => {
-    if (pending && (!document.activeElement || document.activeElement === document.body)) ref.current?.focus({ preventScroll: true });
+    const el = ref.current;
+    if (!el || !pending || (document.activeElement && document.activeElement !== document.body)) return;
+    el.dataset.autoFocus = "";
+    el.addEventListener("focusout", () => delete el.dataset.autoFocus, { once: true });
+    el.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

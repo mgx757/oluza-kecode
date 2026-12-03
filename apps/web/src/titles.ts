@@ -52,5 +52,26 @@ export function useSessionTitles(sessions: Record<string, SessionInfo>, feeds: R
     setCache(next);
   }, [sessions, feeds, cache]);
 
-  return (s: SessionInfo) => cache[s.id] ?? fallbackTitle(s);
+  return (s: SessionInfo) => sessionTitle(s, cache[s.id], feeds[s.id]);
+}
+
+/** عنوان محادثة سريعة ما فيها رسائل بعد */
+export const NEW_CHAT_TITLE = "محادثة جديدة";
+
+/**
+ * عنوان الجلسة: المحفوظ من أول رسالة، وإلا أول رسالة في المحادثة المحمّلة.
+ * محادثة سريعة بلا رسائل («محادثة جديدة») لين أول رسالة؛ غير كذا تاريخ البداية.
+ * بلا محادثة محمّلة نعرف إنها فاضية من الاستخدام: ولا توكن = ما انرسل شي.
+ */
+export function sessionTitle(s: SessionInfo, cached: string | undefined, feed: FeedItem[] | undefined): string {
+  if (cached) return cached;
+  const first = feed?.find((f) => f.kind === "user");
+  const derived = first?.kind === "user" ? deriveTitle(first.text) : "";
+  if (derived) return derived;
+  if (s.workspace.scratch) {
+    const u = s.usage;
+    const empty = feed ? !first : u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheCreationTokens === 0;
+    if (empty) return NEW_CHAT_TITLE;
+  }
+  return fallbackTitle(s);
 }
