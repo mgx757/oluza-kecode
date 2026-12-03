@@ -152,6 +152,11 @@ export interface EngineStartOptions {
    * null = بدون إعدادات المشروع. المحرّكات اللي ما تدعمها تتجاهلها
    */
   project?: () => ProjectLaunch | null;
+  /**
+   * المجلد موثوق (قرار الثقة في projectTrust.ts)؛ يُستدعى عند كل تشغيل لعملية المحرّك.
+   * OpenCode بدونه أو بـ false يشتغل بدون إعدادات المشروع وإضافاته وخوادم MCP حقته
+   */
+  projectTrusted?: () => boolean;
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

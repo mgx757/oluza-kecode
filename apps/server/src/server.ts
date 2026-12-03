@@ -150,8 +150,12 @@ export async function startServer({
   };
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
-  /** إعدادات المشروع الموثوق: لـ Claude بس (Codex ما يقرأ سكلز Claude ولا .mcp.json) */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch"> => (engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : {});
+  /**
+   * إعدادات المشروع الموثوق: Claude يحمّلها من مجلد نظيف (prepareProjectLaunch)، وOpenCode يسأل عن القرار بس
+   * (غير موثوق = يشتغل بدون opencode.json و.opencode/ وإضافاته وخوادم MCP). Codex ما يقرأ إعدادات المشروع
+   */
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted"> =>
+    engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir) => readTrust(trustRoot(dir))?.decision === "trusted" } : {};
   const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
   /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
   const notifyTrust = (root: string) => {

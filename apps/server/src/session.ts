@@ -6,6 +6,7 @@ import {
   ASK_TOOL,
   DEFAULT_MODEL,
   EDIT_TOOLS,
+  ENGINES,
   MODEL_ID,
   MAX_ATTACHMENT_BYTES,
   MAX_PLAN_CHARS,
@@ -124,6 +125,8 @@ export interface SessionOptions {
    * بدونه ما ينحمّل شي من المشروع
    */
   projectLaunch?: ProjectLaunchFn;
+  /** المجلد الأصلي موثوق؟ (OpenCode: بدونها يشتغل بدون إعدادات المشروع وإضافاته وخوادم MCP) */
+  projectTrusted?: (originalDir: string) => boolean;
 }
 
 export type ProjectLaunchFn = (opts: { sessionId: string; cwd: string; originalDir: string; log: ScopedLogger }) => { launch: ProjectLaunch | null; notices: string[] };
@@ -132,6 +135,8 @@ export type ProjectLaunchFn = (opts: { sessionId: string; cwd: string; originalD
 export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).";
 export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.";
 export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.";
+/** نفس سطور الثقة باسم محرّك الجلسة (النص الأصلي مكتوب لـ Claude) */
+const forEngine = (text: string, engine: Engine) => (engine === "claude-code" ? text : text.replace("Claude", ENGINES.find((e) => e.id === engine)?.label ?? engine));
 
 /** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
 export function normalizeModel(model: unknown): string | undefined {
@@ -203,6 +208,7 @@ export class Session {
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
   private readonly projectLaunchFn: ProjectLaunchFn | undefined;
+  private readonly projectTrustedFn: ((originalDir: string) => boolean) | undefined;
   /** أسطر إعدادات المشروع اللي انعرضت في هذا التشغيل (ما نكررها مع كل تشغيل لعملية المحرّك) */
   private projectNotices = new Set<string>();
   /** «إعادة التشغيل الآن» شغّالة: الرسائل تنتظر */
@@ -231,6 +237,7 @@ export class Session {
     this.adapter = adapter;
     this.siblings = options.siblings ?? (() => []);
     this.projectLaunchFn = options.projectLaunch;
+    this.projectTrustedFn = options.projectTrusted;
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -271,7 +278,7 @@ export class Session {
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
     this.adapter.start(
-      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, planMode: this.planning, effort: this.effort, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}) },
+      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, planMode: this.planning, effort: this.effort, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}), ...(this.projectTrustedFn ? { projectTrusted: () => this.projectTrusted() } : {}) },
       this.host,
     );
   }
@@ -296,13 +303,23 @@ export class Session {
 
   /** المجلد اللي ينحفظ له قرار الثقة لهذي الجلسة (null = المحرّك ما يدعم إعدادات المشروع) */
   get trustRoot(): string | null {
-    return this.projectLaunchFn ? trustRoot(this.workspace.originalDir) : null;
+    return this.projectLaunchFn || this.projectTrustedFn ? trustRoot(this.workspace.originalDir) : null;
+  }
+
+  /** قرار الثقة الحالي للمجلد الأصلي؛ أي خطأ = غير موثوق */
+  private projectTrusted(): boolean {
+    try {
+      return this.projectTrustedFn?.(this.workspace.originalDir) === true;
+    } catch (err) {
+      this.log.warn("تعذّرت قراءة قرار الثقة؛ نعتبر المجلد غير موثوق", { err });
+      return false;
+    }
   }
 
   /** تغيّر قرار الثقة لمجلد الجلسة: سطر في السجل، ومعه زر إعادة التشغيل لو العملية شغّالة بالإعدادات القديمة */
   trustChanged() {
-    if (this.closed || !this.projectLaunchFn || this.unusable) return;
-    if (this.adapter.engineRunning?.()) this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_RUNNING_NOTICE, action: "restart-engine" });
+    if (this.closed || !(this.projectLaunchFn || this.projectTrustedFn) || this.unusable) return;
+    if (this.adapter.engineRunning?.()) this.publish({ type: "notice", sessionId: this.id, text: forEngine(TRUST_CHANGED_RUNNING_NOTICE, this.engine), action: "restart-engine" });
     else this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_IDLE_NOTICE });
   }
 
@@ -321,7 +338,7 @@ export class Session {
       this.restarting = false;
     }
     this.log.info("أعاد المستخدم تشغيل المحرّك");
-    this.publish({ type: "notice", sessionId: this.id, text: ENGINE_RESTARTED_NOTICE });
+    this.publish({ type: "notice", sessionId: this.id, text: forEngine(ENGINE_RESTARTED_NOTICE, this.engine) });
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */

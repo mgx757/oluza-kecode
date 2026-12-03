@@ -1,0 +1,657 @@
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { ASK_TOOL, MULTI_ANSWER_SEPARATOR, type AskQuestion } from "@kecode/shared";
+import { applyUnifiedDiff } from "../edit.js";
+import { clip } from "../log.js";
+import { OpenCodeHttpError, type OpenCodeClient } from "./opencode-client.js";
+import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
+import type { FormField, FormInfo, OpenCodeEvent, PermissionRequest, PermissionRule, SessionInfo } from "./opencode-protocol.js";
+import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
+import { compareVersions, MIN_OPENCODE_VERSION } from "./versions.js";
+
+/**
+ * محوّل OpenCode عبر `opencode serve` (V2 HttpApi + بث SSE). عملية وحدة لكل جلسة Kecode، تشتغل مع أول رسالة
+ * في مجلد الجلسة (النسخة أو المجلد نفسه) وتنقتل بشجرتها عند الإغلاق.
+ *
+ * الأمان (docs/opencode-compat.md):
+ *  - كل تعديل وأمر وجلب ويب وما برا المجلد = ask بقواعد على مستوى جلسة OpenCode (KECODE_RULES)، ونتحقق بعد
+ *    الإنشاء والاستئناف إن OpenCode رجّعها كما هي، وإلا نوقف الجلسة. opencode.json حق المشروع ما يقدر يغلبها.
+ *  - الرد على الإذن once أو reject فقط، من قرار المستخدم أو وضع الموافقات في Session. أبداً always.
+ *  - المجلد غير الموثوق: بدون إعدادات المشروع وإضافاته وخوادم MCP (safeEnv في opencode-process.ts).
+ *  - ما نطلب ولا نخزّن ولا نعرض مفاتيح المزوّدين، وما نستدعي /api/credential (يرجّع توكنات خام).
+ */
+
+export const NOT_INSTALLED_MESSAGE = "OpenCode غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @opencode/cli ثم أرسل رسالتك من جديد.";
+export const POLICY_MESSAGE = "OpenCode ما طبّق قواعد الموافقة المطلوبة على الجلسة (كل تعديل وأمر يطلب موافقة)، فأوقفته احتياطاً.";
+export const versionMessage = (v: string) => `إصدار OpenCode المثبّت (${v}) أقدم من أقل إصدار مدعوم (${MIN_OPENCODE_VERSION}). حدّثه بالأمر: opencode upgrade`;
+export const crashMessage = (detail: string) =>
+  `توقفت عملية OpenCode بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة نفس المحادثة.`;
+
+/** تعليمات وضع التخطيط: تنرسل مع كل رسالة (OpenCode ما عنده وضع خطة مقفول، فالقفل من قواعد PLAN_RULES) */
+const PLAN_INSTRUCTIONS =
+  "[Kecode plan mode] You are read-only: editing files, running commands, web access and subagents are denied. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
+const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
+
+/** أسماء أدوات OpenCode ← أسماء Kecode (لسطر الأداة في المحادثة) */
+const TOOL_NAMES: Record<string, string> = {
+  shell: "Shell",
+  bash: "Shell",
+  write: "Edit",
+  edit: "Edit",
+  patch: "Edit",
+  apply_patch: "Edit",
+  read: "Read",
+  glob: "Glob",
+  grep: "Grep",
+  list: "LS",
+  webfetch: "WebFetch",
+  websearch: "WebSearch",
+  question: ASK_TOOL,
+  todowrite: "TodoWrite",
+};
+const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? raw : "Tool");
+
+export interface OpenCodeAdapterOptions {
+  /** كيف نشغّل opencode؛ يُستبدل في الاختبارات بخادم وهمي */
+  launchSpec?: () => OpenCodeLaunchSpec | null;
+  /** بيئة إضافية للعملية (الاختبارات بس) */
+  extraEnv?: NodeJS.ProcessEnv;
+  readyTimeoutMs?: number;
+}
+
+export class OpenCodeAdapter implements EngineAdapter {
+  readonly id = "opencode" as const;
+  readonly reportsCost = true;
+
+  protected options!: EngineStartOptions;
+  protected host!: EngineHost;
+  private readonly launchSpec: () => OpenCodeLaunchSpec | null;
+  private readonly extraEnv?: NodeJS.ProcessEnv;
+  private readonly readyTimeoutMs?: number;
+
+  protected server: RunningServer | null = null;
+  /** يزيد مع كل تشغيل وإيقاف: أي حدث أو رد من تشغيل سابق يُتجاهل */
+  protected generation = 0;
+  protected ready = false;
+  private launching = false;
+  private events: AbortController | null = null;
+  /** جلسة OpenCode (ses_…)؛ تبقى بعد موت العملية حتى نستأنفها في التشغيل الجاي */
+  protected sessionId: string | undefined;
+  private lastReportedId: string | undefined;
+  /** فيه دور شغّال (أرسلنا prompt وما وصل session.execution.* النهائي) */
+  protected busy = false;
+  private queued: string[] = [];
+  private queuedFiles: { uri: string; name: string }[] = [];
+  private stopping = false;
+  /** طلبات موافقة وأسئلة معلّقة عند المستخدم؛ تنلغي لو OpenCode حلّها بنفسه أو ماتت العملية */
+  private pending = new Map<string, AbortController>();
+  /** طلبات رددنا عليها: permission.replied لها ما يلغي شي */
+  private answered = new Set<string>();
+  /** اسم كل استدعاء أداة (من session.tool.input.started) */
+  private tools = new Map<string, string>();
+  /** نص يُبث على أجزاء: (رسالة، ترتيب) ← النص لين يوصل session.text.ended */
+  private deltas = new Map<string, string>();
+  private turnText = "";
+  private lastError: string | null = null;
+
+  constructor(opts: OpenCodeAdapterOptions = {}) {
+    this.launchSpec = opts.launchSpec ?? (() => opencodeLaunchSpec());
+    this.extraEnv = opts.extraEnv;
+    this.readyTimeoutMs = opts.readyTimeoutMs;
+  }
+
+  protected get log() {
+    return this.options.log;
+  }
+
+  protected get client(): OpenCodeClient | null {
+    return this.server?.client ?? null;
+  }
+
+  protected get rules(): PermissionRule[] {
+    return this.options.planMode ? PLAN_RULES : KECODE_RULES;
+  }
+
+  start(options: EngineStartOptions, host: EngineHost) {
+    this.options = options;
+    this.host = host;
+    this.sessionId = options.resumeId;
+  }
+
+  engineRunning() {
+    return !!this.server;
+  }
+
+  send(text: string, attachments: SavedAttachment[]) {
+    const { body, files } = buildPrompt(text, attachments, this.options.planMode === true);
+    if (!this.ready || !this.server) {
+      this.queued.push(body);
+      this.queuedFiles.push(...files);
+      if (!this.server && !this.launching) void this.launch();
+      return;
+    }
+    void this.prompt(body, files);
+  }
+
+  async interrupt() {
+    this.stopping = true;
+    const { client, sessionId } = this;
+    if (client && sessionId && this.busy) {
+      try {
+        await client.request("POST", `/api/session/${sessionId}/interrupt`);
+        this.log.info("طُلب إيقاف دور OpenCode");
+      } catch (err) {
+        this.log.warn("تعذّر إيقاف دور OpenCode", { err });
+      }
+      // الموافقات المعلّقة تنقفل كـ «أُلغي» حتى لو OpenCode ما بلّغ عنها
+      this.abortPending();
+      return;
+    }
+    // ما بدأ الدور بعد (العملية تشتغل): نلغي الرسائل المنتظرة
+    if (this.queued.length) {
+      this.queued = [];
+      this.queuedFiles = [];
+      this.host.onTurnDone({ isError: false });
+    }
+  }
+
+  close(): Promise<void> {
+    if (this.server) this.log.info("إغلاق عملية OpenCode");
+    this.queued = [];
+    this.queuedFiles = [];
+    return this.teardown();
+  }
+
+  async restart() {
+    await this.teardown();
+  }
+
+  async setPlanMode(enabled: boolean) {
+    await this.teardown();
+    this.queued = [];
+    this.queuedFiles = [];
+    this.options.planMode = enabled;
+  }
+
+  // ------------------------------------------------------------------ التشغيل
+
+  protected async launch() {
+    const gen = ++this.generation;
+    this.launching = true;
+    try {
+      let spec: OpenCodeLaunchSpec | null;
+      try {
+        spec = this.launchSpec();
+      } catch (err) {
+        this.log.error("تعذّر تحديد أمر تشغيل OpenCode", { err });
+        spec = null;
+      }
+      if (!spec) return this.fail(NOT_INSTALLED_MESSAGE);
+      mkdirSync(this.options.uploadsDir, { recursive: true });
+      const trusted = this.options.projectTrusted?.() === true;
+      let server: RunningServer;
+      try {
+        server = await startServer({ spec, cwd: this.options.cwd, rules: this.rules, trusted, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+      } catch (err) {
+        if (gen !== this.generation) return;
+        if (err instanceof ServerStartError && err.notFound) return this.fail(NOT_INSTALLED_MESSAGE, err);
+        return this.fail(`تعذّر تشغيل OpenCode: ${(err as Error).message}`, err);
+      }
+      if (gen !== this.generation) return void server.kill();
+      this.server = server;
+      server.child.once("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الكود ${code}`));
+      this.log.info(this.sessionId ? "شُغّلت عملية OpenCode لاستئناف جلسة سابقة" : "شُغّلت عملية OpenCode", { data: { pid: server.child.pid, version: server.version, trusted, engineSessionId: this.sessionId } });
+      if (compareVersions(server.version, MIN_OPENCODE_VERSION) < 0) return this.fail(versionMessage(server.version));
+
+      // نشترك قبل إنشاء الجلسة حتى ما يفوتنا أول حدث
+      const events = new AbortController();
+      this.events = events;
+      server.client.subscribe(
+        {
+          onEvent: (e) => gen === this.generation && this.onEvent(e),
+          onReconnect: () => gen === this.generation && void this.resync(gen),
+        },
+        events.signal,
+      );
+
+      const info = await this.ensureSession(server.client);
+      if (gen !== this.generation) return;
+      if (!hasRules(info.permissions, this.rules)) {
+        this.log.error("OpenCode رجّع صلاحيات جلسة غير المطلوبة", { data: { permissions: JSON.stringify(info.permissions ?? null) } });
+        return this.fail(POLICY_MESSAGE);
+      }
+      this.reportSessionId(info.id);
+      this.ready = true;
+      await this.afterReady(gen);
+      if (gen !== this.generation) return;
+      const body = this.queued.splice(0).join("\n\n");
+      const files = this.queuedFiles.splice(0);
+      if (body) await this.prompt(body, files);
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.fail(`تعذّر تشغيل OpenCode: ${(err as Error).message}`, err);
+    } finally {
+      if (gen === this.generation) this.launching = false;
+    }
+  }
+
+  /** نقطة توسعة بعد الجاهزية (النماذج والأوامر) */
+  protected async afterReady(_gen: number): Promise<void> {}
+
+  /** يستأنف جلسة OpenCode السابقة (ويعيد فرض القواعد عليها)، أو ينشئ جديدة بالقواعد */
+  protected async ensureSession(client: OpenCodeClient): Promise<SessionInfo> {
+    const directory = this.options.cwd;
+    if (this.sessionId) {
+      try {
+        await client.request("PATCH", `/api/session/${this.sessionId}`, { body: { permissions: this.rules } });
+        return (await client.request<{ data: SessionInfo }>("GET", `/api/session/${this.sessionId}`)).data;
+      } catch (err) {
+        if (!(err instanceof OpenCodeHttpError && err.status === 404)) throw err;
+        this.sessionId = undefined;
+        this.lastReportedId = undefined;
+        this.onResumeMissing((err as Error).message);
+      }
+    }
+    const body: Record<string, unknown> = { location: { directory }, permissions: this.rules, ...this.createExtras() };
+    return (await client.request<{ data: SessionInfo }>("POST", "/api/session", { body })).data;
+  }
+
+  /** حقول إضافية لإنشاء الجلسة (النموذج) */
+  protected createExtras(): Record<string, unknown> {
+    return {};
+  }
+
+  /** جلسة OpenCode السابقة ما عادت موجودة */
+  protected onResumeMissing(reason: string) {
+    this.host.onResumeFailed(reason);
+  }
+
+  /** فشل يوقف الجلسة: رسالة عربية للمستخدم، ونقتل العملية، والحالة error */
+  protected fail(message: string, err?: unknown) {
+    this.log.error("فشل تشغيل OpenCode", { err, data: { message: clip(message, 300) } });
+    void this.teardown();
+    this.queued = [];
+    this.queuedFiles = [];
+    this.host.onError(message);
+    this.host.onEnded();
+  }
+
+  private onExit(gen: number, detail: string) {
+    if (gen !== this.generation) return;
+    this.log.error("توقفت عملية OpenCode بشكل غير متوقع", { data: { detail, pending: this.pending.size } });
+    void this.teardown(false);
+    this.queued = [];
+    this.queuedFiles = [];
+    this.host.onError(crashMessage(detail));
+    this.host.onEnded();
+  }
+
+  /** يقتل العملية بشجرتها ويصفّر حالة التشغيل؛ معرّف الجلسة يبقى للاستئناف */
+  protected async teardown(kill = true): Promise<void> {
+    this.generation++;
+    const server = this.server;
+    this.server = null;
+    this.ready = false;
+    this.launching = false;
+    this.busy = false;
+    this.stopping = false;
+    this.events?.abort();
+    this.events = null;
+    this.tools.clear();
+    this.deltas.clear();
+    this.turnText = "";
+    this.abortPending();
+    this.answered.clear();
+    this.onTeardown();
+    if (kill && server) {
+      await server.kill();
+      this.log.info("أُنهيت عملية OpenCode وأبناؤها", { data: { pid: server.child.pid } });
+    }
+  }
+
+  protected onTeardown() {}
+
+  private abortPending() {
+    for (const ac of this.pending.values()) ac.abort();
+    this.pending.clear();
+  }
+
+  protected reportSessionId(id: string) {
+    this.sessionId = id;
+    if (id === this.lastReportedId) return;
+    this.lastReportedId = id;
+    this.host.onEngineSessionId(id);
+  }
+
+  // ------------------------------------------------------------------ الأدوار
+
+  /** قبل كل prompt (مثلاً تبديل النموذج) */
+  protected async beforePrompt(_client: OpenCodeClient, _sessionId: string): Promise<void> {}
+
+  private async prompt(text: string, files: { uri: string; name: string }[]) {
+    const { client, sessionId } = this;
+    if (!client || !sessionId) return;
+    const gen = this.generation;
+    const starting = !this.busy;
+    if (starting) {
+      this.busy = true;
+      this.stopping = false;
+      this.lastError = null;
+      this.turnText = "";
+      this.onTurnStart();
+    }
+    try {
+      if (starting) await this.beforePrompt(client, sessionId);
+      // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
+      await client.request("POST", `/api/session/${sessionId}/prompt`, { body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
+    } catch (err) {
+      if (gen !== this.generation) return;
+      this.log.error("تعذّر إرسال الرسالة لـ OpenCode", { err });
+      if (starting) {
+        this.busy = false;
+        this.host.onTurnDone({ isError: true, errorMessage: `تعذّر بدء الدور في OpenCode: ${clip((err as Error).message, 300)}` });
+      }
+    }
+  }
+
+  protected onTurnStart() {}
+
+  /** نهاية الدور من session.execution.* */
+  private finishTurn(kind: "succeeded" | "failed" | "interrupted", error?: { message?: string; type?: string }) {
+    if (!this.busy) return this.log.debug("نهاية دور ما بدأناه؛ تجاهلتها", { data: { kind } });
+    this.flushDeltas();
+    this.busy = false;
+    this.stopping = false;
+    this.abortPending();
+    let plan: string | undefined;
+    if (this.options.planMode && kind === "succeeded") plan = this.turnText.match(PROPOSED_PLAN)?.[1]?.trim() || undefined;
+    let errorMessage: string | undefined;
+    const failed = kind === "failed";
+    if (failed) {
+      const raw = clip(error?.message ?? this.lastError ?? "خطأ غير معروف", 400);
+      errorMessage = `انتهى الدور بخطأ من OpenCode: ${raw}`;
+      this.log.warn("فشل دور OpenCode", { data: { type: error?.type, message: raw } });
+    } else this.log.info("انتهى دور OpenCode", { data: { kind } });
+    this.turnText = "";
+    this.host.onTurnDone({ plan, isError: failed, errorMessage, ...this.turnResultExtras() });
+  }
+
+  protected turnResultExtras(): { usage?: import("./types.js").EngineUsage; models?: string[] } {
+    return {};
+  }
+
+  // ------------------------------------------------------------------ الأحداث
+
+  /** بعد رجوع بث الأحداث: طلبات الإذن والأسئلة اللي ممكن فاتتنا، ونهاية دور فاتت */
+  private async resync(gen: number) {
+    const { client, sessionId } = this;
+    if (!client || !sessionId) return;
+    this.log.info("رجع بث أحداث OpenCode؛ نعيد المزامنة");
+    try {
+      const perms = await client.request<{ data: PermissionRequest[] }>("GET", `/api/session/${sessionId}/permission`);
+      if (gen !== this.generation) return;
+      for (const p of perms.data) if (!this.pending.has(p.id) && !this.answered.has(p.id)) void this.onPermission(p);
+      const forms = await client.request<{ data: FormInfo[] }>("GET", `/api/session/${sessionId}/form`);
+      if (gen !== this.generation) return;
+      for (const f of forms.data ?? []) if (!this.pending.has(f.id) && !this.answered.has(f.id)) void this.onForm(f);
+      if (this.busy) {
+        const active = await client.request<{ data: SessionInfo[] }>("GET", "/api/session/active");
+        if (gen !== this.generation) return;
+        if (!active.data?.some((s) => s.id === sessionId)) this.finishTurn("succeeded");
+      }
+    } catch (err) {
+      this.log.warn("تعذّرت إعادة المزامنة مع OpenCode", { err });
+    }
+  }
+
+  protected onEvent(e: OpenCodeEvent) {
+    const d = e.data ?? {};
+    const sid = typeof d.sessionID === "string" ? d.sessionID : undefined;
+    if (e.type === "form.created") {
+      const form = d.form as FormInfo | undefined;
+      if (form && form.sessionID === this.sessionId) void this.onForm(form);
+      return;
+    }
+    if (!sid || sid !== this.sessionId) return;
+    switch (e.type) {
+      case "session.tool.input.started":
+        if (typeof d.id === "string" && typeof d.name === "string") this.tools.set(d.id, d.name);
+        return;
+      case "session.tool.called": {
+        if (typeof d.id !== "string") return;
+        const input = (d.input ?? {}) as Record<string, unknown>;
+        const name = toolName(this.tools.get(d.id));
+        this.host.onToolUse(name, toolSummary(name, input, this.options.cwd));
+        return;
+      }
+      case "session.tool.success":
+      case "session.tool.failed":
+        if (typeof d.id === "string") {
+          this.tools.delete(d.id);
+          this.host.onToolDone(d.id);
+        }
+        return;
+      case "session.text.delta": {
+        const key = `${String(d.assistantMessageID)}:${String(d.ordinal)}`;
+        this.deltas.set(key, (this.deltas.get(key) ?? "") + (typeof d.delta === "string" ? d.delta : ""));
+        return;
+      }
+      case "session.text.ended": {
+        const key = `${String(d.assistantMessageID)}:${String(d.ordinal)}`;
+        this.deltas.delete(key);
+        if (typeof d.text === "string") this.emitText(d.text);
+        return;
+      }
+      case "session.step.ended":
+        return this.onStepEnded(d);
+      case "session.step.failed":
+        this.lastError = typeof (d.error as { message?: unknown } | undefined)?.message === "string" ? (d.error as { message: string }).message : this.lastError;
+        return;
+      case "session.execution.succeeded":
+        return this.finishTurn("succeeded");
+      case "session.execution.failed":
+        return this.finishTurn("failed", d.error as { message?: string; type?: string } | undefined);
+      case "session.execution.interrupted":
+        return this.finishTurn("interrupted");
+      case "permission.asked":
+        return void this.onPermission(d as unknown as PermissionRequest);
+      case "permission.replied":
+      case "form.replied":
+      case "form.cancelled": {
+        // OpenCode حلّ الطلب بنفسه (مثلاً رفض طلباً ثانياً في نفس الخطوة): نقفل البطاقة كـ «أُلغي»
+        const id = typeof d.requestID === "string" ? d.requestID : typeof d.id === "string" ? d.id : undefined;
+        if (id && !this.answered.has(id)) this.pending.get(id)?.abort();
+        return;
+      }
+    }
+  }
+
+  protected onStepEnded(_d: Record<string, unknown>) {}
+
+  private emitText(text: string) {
+    this.turnText = this.turnText ? `${this.turnText}\n\n${text}` : text;
+    const shown = this.options.planMode ? text.replace(PROPOSED_PLAN, "").trimEnd() : text;
+    if (shown.trim()) this.host.onText(shown);
+  }
+
+  /** نص بُث وما وصل له session.text.ended (انقطع الدور مثلاً) */
+  private flushDeltas() {
+    for (const text of this.deltas.values()) if (text.trim()) this.emitText(text);
+    this.deltas.clear();
+  }
+
+  // ------------------------------------------------------------------ طلبات الموافقة
+
+  private async onPermission(p: PermissionRequest) {
+    if (!p?.id || this.pending.has(p.id) || this.answered.has(p.id)) return;
+    const gen = this.generation;
+    const ac = new AbortController();
+    this.pending.set(p.id, ac);
+    try {
+      const req = this.toApproval(p, ac.signal);
+      if (!req) {
+        // ما نعرف وش التغيير: نرفض بدل ما نوافق على شي ما شافه المستخدم
+        this.log.warn("طلب إذن من OpenCode ما نقدر نعرضه؛ رفضته", { data: { action: p.action } });
+        return void (await this.reply(p, "reject", "Kecode could not show this request to the user."));
+      }
+      const decision = await this.host.requestApproval(req);
+      if (gen !== this.generation || ac.signal.aborted) return;
+      if (decision.approved) await this.reply(p, "once");
+      else await this.reply(p, "reject", this.stopping ? undefined : decision.reason ? `The user rejected this. Reason: ${decision.reason}` : undefined);
+    } finally {
+      this.pending.delete(p.id);
+    }
+  }
+
+  private async reply(p: PermissionRequest, decision: "once" | "reject", message?: string) {
+    const client = this.client;
+    if (!client) return;
+    this.answered.add(p.id);
+    try {
+      await client.request("POST", `/api/session/${p.sessionID}/permission/${p.id}/reply`, { body: { decision, ...(message ? { message } : {}) } });
+    } catch (err) {
+      // 404: OpenCode حلّه بنفسه (رفض طلب ثاني في نفس الخطوة يلغي الباقي)
+      if (err instanceof OpenCodeHttpError && err.status === 404) return this.log.debug("طلب إذن انحل قبل ردنا", { data: { action: p.action } });
+      this.log.warn("تعذّر الرد على طلب إذن OpenCode", { err });
+    }
+  }
+
+  /** طلب إذن OpenCode ← طلب موافقة Kecode (نفس بطاقات Claude وCodex) */
+  private toApproval(p: PermissionRequest, signal: AbortSignal): ApprovalRequest | null {
+    const cwd = this.options.cwd;
+    const first = p.resources?.[0] ?? "";
+    const callId = p.source?.id;
+    const tool = (name: string, input: Record<string, unknown>): ApprovalRequest => ({ kind: "tool", tool: name, input, ...(callId ? { callId } : {}), signal });
+    switch (p.action) {
+      case "edit": {
+        const files = editProposals(p.metadata);
+        return files.length ? { kind: "edit", files, signal } : null;
+      }
+      case "shell":
+        return tool("Shell", { command: p.resources.join(" && ") || first, cwd, description: `المجلد: ${cwd}` });
+      case "webfetch":
+        return tool("WebFetch", { url: first });
+      case "websearch":
+        return tool("WebSearch", { query: first });
+      case "external_directory":
+        return tool("ExternalDirectory", { path: stripGlob(first), description: "الوصول لمسار برا مجلد الجلسة" });
+      case "read":
+        return tool("Read", { file_path: path.resolve(cwd, first) });
+      case "glob":
+      case "grep":
+        return tool(p.action === "glob" ? "Glob" : "Grep", { pattern: first });
+      default:
+        return tool(`OpenCode:${p.action}`, { resources: p.resources });
+    }
+  }
+
+  // ------------------------------------------------------------------ الأسئلة (forms)
+
+  private async onForm(form: FormInfo) {
+    if (!form?.id || this.pending.has(form.id) || this.answered.has(form.id)) return;
+    const gen = this.generation;
+    const questions = formQuestions(form);
+    const client = this.client;
+    if (!client) return;
+    if (!questions) {
+      this.log.warn("سؤال من OpenCode بصيغة ما تدعمها بطاقة الأسئلة؛ ألغيته", { data: { fields: form.fields?.map((f) => f.type).join(",") } });
+      this.answered.add(form.id);
+      return void client.request("DELETE", `/api/session/${form.sessionID}/form/${form.id}`).catch((err) => this.log.debug("تعذّر إلغاء السؤال", { err }));
+    }
+    const ac = new AbortController();
+    this.pending.set(form.id, ac);
+    try {
+      const decision = await this.host.requestApproval({ kind: "tool", tool: ASK_TOOL, input: { questions: questions.map((q) => q.ask) }, signal: ac.signal });
+      if (gen !== this.generation || ac.signal.aborted) return;
+      this.answered.add(form.id);
+      const answers = decision.approved ? (decision.input.answers as Record<string, string> | undefined) : undefined;
+      if (!answers) return void (await client.request("DELETE", `/api/session/${form.sessionID}/form/${form.id}`).catch(() => {}));
+      const answer = Object.fromEntries(questions.map((q) => [q.field.key, formValue(q.field, answers[q.ask.question] ?? "")]));
+      await client.request("POST", `/api/session/${form.sessionID}/form/${form.id}/reply`, { body: { answer } });
+    } catch (err) {
+      this.log.warn("تعذّر الرد على سؤال OpenCode", { err });
+    } finally {
+      this.pending.delete(form.id);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ مساعدات
+
+/**
+ * نص الرسالة مع المرفقات. كل المرفقات تنرسل في files (file: URL يقرأه خادم OpenCode بنفسه، حتى 20MB):
+ * مجلد المرفقات برا مجلد الجلسة، فلو أرسلنا المسار كنص كان الوكيل يحتاج إذن external_directory لكل مرفق
+ * (وفي التخطيط ممنوع أصلاً).
+ */
+export function buildPrompt(text: string, attachments: SavedAttachment[], planning: boolean): { body: string; files: { uri: string; name: string }[] } {
+  const body = planning ? `${PLAN_INSTRUCTIONS}\n\n${text}` : text;
+  return { body, files: attachments.map((a) => ({ uri: pathToFileURL(a.path).href, name: a.name })) };
+}
+
+/** metadata.files لطلب edit: unified diff لكل ملف (added/modified/deleted) */
+export function editProposals(metadata: Record<string, unknown> | undefined): EditProposal[] {
+  const raw = Array.isArray(metadata?.files) ? (metadata.files as Record<string, unknown>[]) : [];
+  const out: EditProposal[] = [];
+  for (const f of raw) {
+    const file = typeof f?.file === "string" ? f.file : typeof f?.path === "string" ? f.path : "";
+    const patch = typeof f?.patch === "string" ? f.patch : "";
+    if (!file) return [];
+    const movePath = typeof f.movePath === "string" && f.movePath ? { movePath: f.movePath } : {};
+    if (f.status === "deleted") out.push({ filePath: file, change: "delete", ...movePath });
+    else if (f.status === "added") {
+      // ملف جديد: نطبّق الـ diff على محتوى فاضي ونعرض المحتوى كاملاً؛ ما انطبق = خام
+      const after = patch ? applyUnifiedDiff("", patch) : null;
+      out.push(after !== null ? { filePath: file, change: "content", after, ...movePath } : { filePath: file, change: "patch", diff: patch, ...movePath });
+    } else if (patch) out.push({ filePath: file, change: "patch", diff: patch, ...movePath });
+    else return [];
+  }
+  return out;
+}
+
+/** مورد external_directory نمط مثل C:\dir\* ؛ نعرض المجلد نفسه */
+const stripGlob = (p: string) => p.replace(/[\\/]\*+$/, "") || p;
+
+function toolSummary(name: string, input: Record<string, unknown>, cwd: string): string {
+  const s = (v: unknown) => (typeof v === "string" ? v : "");
+  if (name === "Shell") return clip(s(input.command), 160);
+  const p = s(input.path) || s(input.filePath) || s(input.file_path);
+  if (p) {
+    const rel = path.relative(cwd, path.resolve(cwd, p));
+    return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : p;
+  }
+  return clip(s(input.url) || s(input.query) || s(input.pattern), 160);
+}
+
+const YES = "نعم";
+const NO = "لا";
+
+/**
+ * حقول سؤال OpenCode ← أسئلة بطاقة Kecode: الاختيار (string بخيارات وmultiselect) وboolean (نعم/لا).
+ * غير كذا (نص حر بدون خيارات، أرقام، external) أو أكثر من 4 = null (نلغي السؤال بدل بطاقة ناقصة)
+ */
+export function formQuestions(form: FormInfo): { field: FormField; ask: AskQuestion }[] | null {
+  const fields = (form.fields ?? []).filter((f) => !f.hidden);
+  if (!fields.length || fields.length > 4) return null;
+  const out: { field: FormField; ask: AskQuestion }[] = [];
+  const seen = new Set<string>();
+  for (const f of fields) {
+    let question = (f.title || f.description || form.title || f.key).trim();
+    if (seen.has(question)) question = `${question} (${f.key})`;
+    seen.add(question);
+    const header = fields.length === 1 ? "" : clip(form.title, 40);
+    if (f.type === "boolean") out.push({ field: f, ask: { question, header, multiSelect: false, options: [{ label: YES, description: "" }, { label: NO, description: "" }] } });
+    else if ((f.type === "string" || f.type === "multiselect") && f.options?.length)
+      out.push({ field: f, ask: { question, header, multiSelect: f.type === "multiselect", options: f.options.map((o) => ({ label: o.label, description: o.description ?? "" })) } });
+    else return null;
+  }
+  return out;
+}
+
+/** جواب البطاقة (نص) ← قيمة الحقل: التسمية ← value، والاختيار المتعدد مصفوفة، والنص الحر كما هو */
+export function formValue(field: FormField, answer: string): string | boolean | string[] {
+  if (field.type === "boolean") return answer.trim() === YES;
+  const byLabel = (label: string) => field.options?.find((o) => o.label === label)?.value ?? label;
+  if (field.type === "multiselect") return answer.split(MULTI_ANSWER_SEPARATOR).map((x) => byLabel(x.trim())).filter(Boolean);
+  return byLabel(answer.trim());
+}
