@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -20,7 +20,7 @@ import { normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
-import { aggregateTurns } from "./usage.js";
+import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
@@ -125,6 +125,28 @@ export async function startServer({
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
   const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
+  /** آخر حدود خطة ناجحة لكل محرّك (تنعرض كقيم قديمة لو ما فيه جلسة حيّة أو فشل التحديث) */
+  const planCache = new Map<Engine, EnginePlan>();
+  /** حدود خطة محرّك من أحدث جلسة حيّة له؛ بدونها آخر قيم معروفة، وإلا سطر واحد يشرح */
+  const enginePlan = async (engine: Engine): Promise<EnginePlan> => {
+    const label = ENGINES.find((e) => e.id === engine)?.label ?? engine;
+    const cached = planCache.get(engine);
+    const live = [...sessions.values()].filter((s) => s.engine === engine && s.canReportPlan).sort((a, b) => b.info().lastActivity - a.info().lastActivity);
+    if (!live.length) {
+      return cached ? { ...cached, stale: true, message: `ما فيه جلسة ${label} مفتوحة الحين؛ هذي آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `افتح جلسة ${label} لعرض حدود خطتها.` };
+    }
+    try {
+      const plan = await live[0].planUsage();
+      if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
+      const out: EnginePlan = { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() };
+      planCache.set(engine, out);
+      return out;
+    } catch (err) {
+      const why = clip((err as Error).message, 200);
+      log.warn("تعذّر جلب حدود الخطة", { data: { engine, reason: why } });
+      return cached ? { ...cached, stale: true, message: `تعذّر التحديث (${why})؛ هذي آخر قيم معروفة.` } : { engine, state: "error", limits: [], message: `تعذّر جلب حدود ${label}: ${why}` };
+    }
+  };
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** إعدادات المشروع الموثوق: لـ Claude بس (Codex ما يقرأ سكلز Claude ولا .mcp.json) */
@@ -397,6 +419,19 @@ export async function startServer({
     }
 
     if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
+
+    if (cmd.type === "get-usage-page") {
+      // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
+      const all = [...sessions.values()];
+      const logs = all.map((s) => ({ s, turns: s.turnLog() }));
+      const { today, week } = aggregateTurns(logs.map((x) => x.turns));
+      const projects = aggregateByProject(logs.map(({ s, turns }) => ({ dir: s.info().workspace.scratch ? "" : s.info().workspace.originalDir, turns })));
+      const engines = ENGINES.filter((e) => e.available).map((e) => e.id);
+      const base = { type: "usage-page" as const, today, week, projects };
+      reply({ ...base, plans: engines.flatMap((e) => (planCache.has(e) ? [{ ...planCache.get(e)!, stale: true }] : [])), at: Date.now(), pending: true });
+      const plans = await Promise.all(engines.map(enginePlan));
+      return reply({ ...base, plans, at: Date.now() });
+    }
 
     if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
       const root = checkTrustRoot(cmd.root);

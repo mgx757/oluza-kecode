@@ -45,18 +45,18 @@ interface RawWindow {
 /** حدود الخطة من رد usage في SDK (النوافذ الموجودة فقط) */
 export function planLimits(rl: Record<string, unknown> | null | undefined): PlanLimit[] {
   if (!rl) return [];
-  const labels: [string, string][] = [
-    ["five_hour", "كل 5 ساعات"],
-    ["seven_day", "كل 7 أيام"],
-    ["seven_day_opus", "كل 7 أيام (Opus)"],
-    ["seven_day_sonnet", "كل 7 أيام (Sonnet)"],
+  const labels: [string, string, number][] = [
+    ["five_hour", "كل 5 ساعات", 300],
+    ["seven_day", "كل 7 أيام", 10080],
+    ["seven_day_opus", "كل 7 أيام (Opus)", 10080],
+    ["seven_day_sonnet", "كل 7 أيام (Sonnet)", 10080],
   ];
   const limits: PlanLimit[] = [];
-  for (const [key, label] of labels) {
+  for (const [key, label, windowMins] of labels) {
     const w = rl[key] as RawWindow | null | undefined;
-    if (w && typeof w === "object") limits.push({ label, utilization: typeof w.utilization === "number" ? w.utilization : null, resetsAt: w.resets_at ?? null });
+    if (w && typeof w === "object") limits.push({ label, utilization: typeof w.utilization === "number" ? w.utilization : null, resetsAt: w.resets_at ?? null, windowMins });
   }
   const scoped = rl.model_scoped as { display_name: string; utilization: number | null; resets_at: string | null }[] | undefined;
-  if (Array.isArray(scoped)) for (const m of scoped) limits.push({ label: `كل 7 أيام (${m.display_name})`, utilization: typeof m.utilization === "number" ? m.utilization : null, resetsAt: m.resets_at ?? null });
+  if (Array.isArray(scoped)) for (const m of scoped) limits.push({ label: `كل 7 أيام (${m.display_name})`, utilization: typeof m.utilization === "number" ? m.utilization : null, resetsAt: m.resets_at ?? null, windowMins: 10080 });
   return limits;
 }

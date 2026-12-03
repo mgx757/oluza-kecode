@@ -666,3 +666,28 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .edit-card.auto.collapsed .edit-head { border-bottom: 0; }
 .settings .seg label svg { flex: none; }
 @media (max-width: 760px) { .mode-pill-label { display: none; } }
+
+/* صفحة الاستهلاك */
+.modal.usage-page { width: min(880px, 100%); }
+.usage-page .modal-body { display: flex; flex-direction: column; gap: 20px; }
+.usage-page h3 { margin: 0 0 8px; font-size: 14px; }
+.usage-bar { display: flex; align-items: center; gap: 12px; }
+.usage-bar .btn { gap: 6px; }
+.usage-sec { display: flex; flex-direction: column; gap: 8px; }
+.plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.plan-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.plan-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.plan-sub { font-size: 12px; text-transform: capitalize; }
+.plan-line { margin: 0; font-size: 13px; line-height: 20px; }
+.plan-error { color: var(--danger); }
+.usage-page .plan-limits { gap: 14px; }
+.usage-page .plan-limits li.limit-row { display: flex; flex-direction: column; gap: 6px; }
+.limit-top, .limit-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.limit-label { font-size: 13px; font-weight: 500; }
+.limit-pct { font-size: 13px; font-weight: 600; }
+.limit-row .plan-bar { height: 8px; }
+.limit-row.lvl-signal .plan-bar > i { background: var(--signal); }
+.limit-row.lvl-signal .limit-pct { color: var(--signal); }
+.limit-row.lvl-danger .plan-bar > i { background: var(--danger); }
+.limit-row.lvl-danger .limit-pct { color: var(--danger); }
+.usage-page .usage-table td:nth-child(3) { white-space: nowrap; }

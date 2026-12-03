@@ -138,10 +138,39 @@ export interface UsageWindow {
 
 /** حد من حدود خطة الاشتراك (نسبة الاستخدام ووقت التصفير) */
 export interface PlanLimit {
+  /** اسم النافذة كما يسميها المحرّك (مثل «كل 5 ساعات» و«كل 7 أيام») */
   label: string;
   /** 0-100 */
   utilization: number | null;
   resetsAt: string | null;
+  /** طول النافذة بالدقائق لو المحرّك يعطيه */
+  windowMins?: number | null;
+}
+
+/**
+ * حدود خطة محرّك واحد في صفحة الاستهلاك.
+ * ok = رجّعها المحرّك (أو آخر قيمة معروفة: stale)؛ unavailable = ما فيه جلسة لهذا المحرّك أو ما يعطي حدوداً؛ error = فشل الطلب
+ */
+export interface EnginePlan {
+  engine: Engine;
+  state: "ok" | "unavailable" | "error";
+  subscription?: string | null;
+  limits: PlanLimit[];
+  /** السطر اللي ينعرض بدل الأشرطة لما الحالة مو ok (أو تنبيه إن القيم قديمة) */
+  message?: string;
+  /** وقت جلب الحدود (ملي ثانية) */
+  at?: number;
+  /** القيم من آخر جلب ناجح، مو من هذا الطلب */
+  stale?: boolean;
+}
+
+/** استهلاك مشروع واحد (من سجلات جلساته الموجودة) */
+export interface ProjectUsage {
+  /** المجلد الأصلي للمشروع (محادثات سريعة = "") */
+  dir: string;
+  sessions: number;
+  today: UsageWindow;
+  week: UsageWindow;
 }
 
 export interface ModelChoice {
@@ -514,6 +543,8 @@ export type ServerEvent =
   | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
+  /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
+  | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
   | { type: "error"; sessionId?: string; message: string; clientId?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
@@ -607,6 +638,8 @@ export type ClientCommand =
   | { type: "set-model"; sessionId: string; model: string }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
   | { type: "get-commands"; sessionId: string }
+  /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */
+  | { type: "get-usage-page" }
   /** يطلب الاستهلاك اليوم والأسبوع وحدود الخطة؛ الرد usage-report */
   | { type: "get-usage"; sessionId: string }
   /** /clear: جلسة جديدة بنفس المجلد وبنفس النسخة لو الجلسة نسخة مستقلة؛ القديمة تبقى */

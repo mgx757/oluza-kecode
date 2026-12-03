@@ -535,6 +535,11 @@ export class Session {
     return this.commandsCache;
   }
 
+  /** الجلسة تقدر تسأل محرّكها عن حدود الخطة (محرّك يدعمها، والجلسة حيّة وشغّالة) */
+  get canReportPlan(): boolean {
+    return !!this.adapter.planUsage && !this.closed && !this.unusable;
+  }
+
   /** حدود خطة الاشتراك لو المحرّك يعطيها (null = ما تنطبق) */
   async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
     if (!this.adapter.planUsage || this.closed || this.unusable) return null;

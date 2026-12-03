@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ApprovalMode, SessionInfo } from "@kecode/shared";
 import { ModeOptions } from "./ApprovalModeUi";
 import { sessionMode } from "./approvalMode";
-import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconFolderPlus, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
+import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconFolderPlus, IconGauge, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { activeWorktree, engineName, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
 import { BUCKET_LABEL, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY, bucketByDay, clampSidebarWidth, filterProjects, isProjectOpen, parseSidebarWidth, projectPulse, quickChats, visibleProjects, widthFromKey, widthFromPointer, type Project } from "./sidebarModel";
@@ -227,6 +227,8 @@ export function Sidebar(props: {
   /** لوحة التغييرات ظاهرة للجلسة المفتوحة */
   showChanges: boolean;
   onOpenSettings: () => void;
+  /** صفحة الاستهلاك */
+  onOpenUsage?: () => void;
 }) {
   const [collapsed, setCollapsedState] = useState(() => lsGet(COLLAPSED_KEY) === "1");
   const [query, setQuery] = useState("");
@@ -432,6 +434,11 @@ export function Sidebar(props: {
         <button type="button" className="icon-btn" aria-label="المشاريع" title="المشاريع" onClick={() => expandAnd("projects")}>
           <IconFolder size={20} />
         </button>
+        {props.onOpenUsage && (
+          <button type="button" className="icon-btn" aria-label="الاستهلاك" title="الاستهلاك وحدود الخطة" disabled={!props.connected} onClick={props.onOpenUsage}>
+            <IconGauge size={20} />
+          </button>
+        )}
         <div className="grow" />
         <div className="rail-about" ref={aboutRef}>
           <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
@@ -504,6 +511,11 @@ export function Sidebar(props: {
             <button type="button" className="icon-btn small" aria-label="محادثة سريعة جديدة" title="محادثة سريعة (بلا مشروع)" disabled={!props.connected} onClick={props.onQuickChat}>
               <IconChat size={16} />
             </button>
+            {props.onOpenUsage && (
+              <button type="button" className="icon-btn small" aria-label="الاستهلاك" title="الاستهلاك وحدود الخطة" disabled={!props.connected} onClick={props.onOpenUsage}>
+                <IconGauge size={16} />
+              </button>
+            )}
           </div>
         </div>
       </div>

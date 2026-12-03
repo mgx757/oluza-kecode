@@ -1,7 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { EngineCommand } from "@kecode/shared";
+import type { EngineCommand, PlanLimit } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { trackProcess } from "../procs.js";
@@ -40,6 +40,11 @@ import type { TurnStartParams } from "./codex-protocol/v2/TurnStartParams.js";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.js";
 import type { TurnSteerParams } from "./codex-protocol/v2/TurnSteerParams.js";
 import type { UserInput } from "./codex-protocol/v2/UserInput.js";
+import type { AccountRateLimitsUpdatedNotification } from "./codex-protocol/v2/AccountRateLimitsUpdatedNotification.js";
+import type { GetAccountRateLimitsParams } from "./codex-protocol/v2/GetAccountRateLimitsParams.js";
+import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.js";
+import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.js";
+import type { RateLimitWindow } from "./codex-protocol/v2/RateLimitWindow.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 /**
@@ -79,7 +84,6 @@ const IGNORED = new Set([
   "hook/started",
   "hook/completed",
   "account/updated",
-  "account/rateLimits/updated",
   "mcpServer/startupStatus/updated",
   "skills/changed",
   "remoteControl/status/changed",
@@ -161,6 +165,8 @@ export class CodexAdapter implements EngineAdapter {
   private current = zeroUsage();
   /** ما تجمّع من تشغيلات سابقة (بعد موت العملية) حتى يبقى الاستخدام تراكمياً منذ start() */
   private carried = zeroUsage();
+  /** آخر حدود معروفة (من account/rateLimits/read، وتندمج فيها تحديثات account/rateLimits/updated) */
+  private rateLimits: { byId: Map<string, RateLimitSnapshot> } | null = null;
 
   constructor(opts: CodexAdapterOptions = {}) {
     this.launchSpec = opts.launchSpec ?? (() => codexLaunchSpec());
@@ -229,6 +235,38 @@ export class CodexAdapter implements EngineAdapter {
       this.log.warn("تعذّر جلب سكلز Codex", { err });
     }
     return out;
+  }
+
+  /**
+   * حدود خطة ChatGPT كما يبلّغ عنها Codex (account/rateLimits/read): كل نافذة باسمها وطولها ونسبة استخدامها ووقت تجددها.
+   * فشل القراءة يرجّع آخر قيم معروفة لو عندنا، وإلا يرمي.
+   */
+  async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
+    if (!(await this.awaitReady()) || !this.rpc) {
+      if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
+      throw new Error("Codex مو جاهز.");
+    }
+    try {
+      const res = await this.rpc.request<GetAccountRateLimitsResponse>("account/rateLimits/read", { excludeResetCreditDetails: true } satisfies GetAccountRateLimitsParams);
+      const byId = new Map<string, RateLimitSnapshot>();
+      const multi = res.rateLimitsByLimitId ? Object.entries(res.rateLimitsByLimitId).filter((e): e is [string, RateLimitSnapshot] => !!e[1]) : [];
+      if (multi.length) for (const [k, v] of multi) byId.set(k, v);
+      else byId.set(res.rateLimits.limitId ?? "codex", res.rateLimits);
+      this.rateLimits = { byId };
+      return codexPlan([...byId.values()]);
+    } catch (err) {
+      if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
+      throw err;
+    }
+  }
+
+  /** تحديث جزئي: القيم الموجودة تندمج فوق آخر لقطة لنفس الحد؛ الفارغة ما تمسح المعروف */
+  private onRateLimits({ rateLimits: u }: AccountRateLimitsUpdatedNotification) {
+    const key = u.limitId ?? "codex";
+    const byId = this.rateLimits?.byId ?? new Map<string, RateLimitSnapshot>();
+    const prev = byId.get(key);
+    byId.set(key, prev ? { ...prev, ...Object.fromEntries(Object.entries(u).filter(([, v]) => v !== null && v !== undefined)) } : u);
+    this.rateLimits = { byId };
   }
 
   /** /compact: Codex يبدأ دوراً لحاله لتلخيص الـ thread؛ نبلّغ Session بنهايته مثل أي دور */
@@ -533,6 +571,8 @@ export class CodexAdapter implements EngineAdapter {
       }
       case "thread/tokenUsage/updated":
         return this.onUsage(params as ThreadTokenUsageUpdatedNotification);
+      case "account/rateLimits/updated":
+        return this.onRateLimits(params as AccountRateLimitsUpdatedNotification);
       case "serverRequest/resolved": {
         // codex حلّ الطلب بنفسه (مثلاً انتهى الدور أو انقطع): نقفل البطاقة كـ "أُلغي"
         const { requestId } = params as ServerRequestResolvedNotification;
@@ -671,6 +711,30 @@ export class CodexAdapter implements EngineAdapter {
     const rel = path.relative(this.options.cwd, p);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : p;
   }
+}
+
+/** اسم نافذة الحد من طولها (كما يسميها Codex: نافذة الخمس ساعات والأسبوعية) */
+export function codexWindowLabel(mins: number | null | undefined): string {
+  if (!mins || mins <= 0) return "نافذة الاستخدام";
+  if (mins === 10080) return "كل 7 أيام";
+  if (mins % 1440 === 0) return `كل ${mins / 1440} ${mins / 1440 === 1 ? "يوم" : "أيام"}`;
+  if (mins % 60 === 0) return `كل ${mins / 60} ${mins / 60 === 1 ? "ساعة" : mins / 60 <= 10 ? "ساعات" : "ساعة"}`;
+  return `كل ${mins} دقيقة`;
+}
+
+/** لقطات حدود Codex ← حدود الخطة كما تعرضها الواجهة (resetsAt عند Codex ثواني يونكس) */
+export function codexPlan(snapshots: RateLimitSnapshot[]): { subscription: string | null; limits: PlanLimit[] } {
+  const limits: PlanLimit[] = [];
+  const named = snapshots.length > 1;
+  for (const snap of snapshots) {
+    for (const w of [snap.primary, snap.secondary].filter((x): x is RateLimitWindow => !!x)) {
+      const suffix = named && (snap.limitName ?? snap.limitId) ? ` (${snap.limitName ?? snap.limitId})` : "";
+      const reset = typeof w.resetsAt === "number" ? new Date(w.resetsAt < 1e12 ? w.resetsAt * 1000 : w.resetsAt).toISOString() : null;
+      limits.push({ label: codexWindowLabel(w.windowDurationMins) + suffix, utilization: typeof w.usedPercent === "number" ? w.usedPercent : null, resetsAt: reset, windowMins: w.windowDurationMins });
+    }
+  }
+  const subscription = snapshots.find((s) => s.planType)?.planType ?? null;
+  return { subscription: subscription ? String(subscription) : null, limits };
 }
 
 /** نص الرسالة مع المرفقات: الصور كـ localImage، والباقي مسارات يقرأها Codex بنفسه */

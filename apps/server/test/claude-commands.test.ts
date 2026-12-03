@@ -86,9 +86,9 @@ describe("planLimits", () => {
       model_scoped: [{ display_name: "Fable", utilization: 40, resets_at: "2026-10-20T00:00:00Z" }],
     });
     expect(limits).toEqual([
-      { label: "كل 5 ساعات", utilization: 12.5, resetsAt: "2026-10-17T15:00:00Z" },
-      { label: "كل 7 أيام", utilization: null, resetsAt: null },
-      { label: "كل 7 أيام (Fable)", utilization: 40, resetsAt: "2026-10-20T00:00:00Z" },
+      { label: "كل 5 ساعات", utilization: 12.5, resetsAt: "2026-10-17T15:00:00Z", windowMins: 300 },
+      { label: "كل 7 أيام", utilization: null, resetsAt: null, windowMins: 10080 },
+      { label: "كل 7 أيام (Fable)", utilization: 40, resetsAt: "2026-10-20T00:00:00Z", windowMins: 10080 },
     ]);
     expect(planLimits(null)).toEqual([]);
   });
@@ -199,7 +199,7 @@ describe("ClaudeAdapter: الأوامر", () => {
     const a = adapter(host());
     expect(await a.planUsage()).toBeNull();
     sdk.usage = async () => ({ subscription_type: "max", rate_limits_available: true, rate_limits: { five_hour: { utilization: 30, resets_at: "2026-10-17T20:00:00Z" } } });
-    expect(await a.planUsage()).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 30, resetsAt: "2026-10-17T20:00:00Z" }] });
+    expect(await a.planUsage()).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 30, resetsAt: "2026-10-17T20:00:00Z", windowMins: 300 }] });
     sdk.usage = null;
     await a.close();
   });

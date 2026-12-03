@@ -22,6 +22,8 @@ export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
+/** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
+export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
@@ -196,6 +198,7 @@ export function reducer(state: State, action: Action): State {
     case "prompt-ack":
     case "commands":
     case "usage-report":
+    case "usage-page":
     case "claude-auth":
     case "claude-key-test":
     // الطرفيات خارج الـ reducer (terminalStore)
@@ -234,6 +237,8 @@ export function useServer() {
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
+  /** آخر رد لصفحة الاستهلاك؛ pending = طلبنا تحديثاً ولسا ما وصل الرد الكامل */
+  const [usagePage, setUsagePage] = useState<UsagePageData | null>(null);
   /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
@@ -321,6 +326,7 @@ export function useServer() {
           return;
         }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
+        if (event.type === "usage-page") return setUsagePage(event);
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
@@ -356,6 +362,7 @@ export function useServer() {
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
+    if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;
   }, []);
 
@@ -441,6 +448,7 @@ export function useServer() {
     commands,
     fetchCommands,
     usage,
+    usagePage,
     claudeAuth,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

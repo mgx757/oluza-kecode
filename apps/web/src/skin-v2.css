@@ -1598,3 +1598,15 @@
   border-color: color-mix(in srgb, var(--signal) 55%, var(--line));
   color: var(--signal);
 }
+
+/* Usage page cards sit on the glass modal: a soft inset surface, never transparent text backgrounds. */
+:root[data-skin="v2"] .plan-card {
+  border-color: var(--glass-border);
+  background: color-mix(in srgb, var(--surface) 70%, var(--clear));
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-skin="v2"] .plan-bar {
+  border-color: var(--glass-border);
+  background: var(--canvas-inset);
+}

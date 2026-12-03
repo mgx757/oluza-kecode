@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { ENGINES, engineToolName, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
-import { HelpDialog, UsageDialog } from "./CommandDialogs";
+import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -25,7 +25,7 @@ import { useTheme } from "./theme";
 import { useSessionTitles } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
-import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type UsageReport, type WorkspaceResult } from "./useServer";
+import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 
 import { TerminalPanel } from "./TerminalPanel";
@@ -70,6 +70,15 @@ export function App() {
     lsSet(PANEL_KEY, v ? "1" : "0");
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
+  const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
+  // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
+  useEffect(() => {
+    if (!usageOpen || !connected) return;
+    send({ type: "get-usage-page" });
+    const t = window.setInterval(() => send({ type: "get-usage-page" }), 60_000);
+    return () => window.clearInterval(t);
+  }, [!!usageOpen, connected]); // eslint-disable-line react-hooks/exhaustive-deps
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
   const [theme, setTheme] = useTheme();
@@ -279,6 +288,7 @@ export function App() {
         onSetApprovalMode={setApprovalMode}
         showChanges={showChanges}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenUsage={() => setUsageOpen({})}
       />
 
       <main className="main">
@@ -320,7 +330,7 @@ export function App() {
             sessions={list}
             commands={server.commands[active.id]}
             fetchCommands={server.fetchCommands}
-            usage={server.usage[active.id]}
+            onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
             onOpenSettings={() => setSettingsOpen(true)}
             models={models}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
@@ -438,6 +448,18 @@ export function App() {
         />
       )}
 
+      {usageOpen && (
+        <UsagePage
+          page={server.usagePage}
+          session={usageOpen.sessionId ? sessions[usageOpen.sessionId] : undefined}
+          sessions={list}
+          lastTurn={usageOpen.sessionId ? [...(feeds[usageOpen.sessionId] ?? [])].reverse().find((item): item is Extract<FeedItem, { kind: "turn" }> => item.kind === "turn") : undefined}
+          loading={!server.usagePage || !!server.usagePage.pending}
+          onRefresh={() => send({ type: "get-usage-page" })}
+          onClose={() => setUsageOpen(null)}
+        />
+      )}
+
       {settingsOpen && (
         <SettingsDialog
           sessions={list}
@@ -511,8 +533,8 @@ export function SessionView(props: {
   /** أوامر المحرّك وسكلزه لهذي الجلسة (undefined = ما انجابت) */
   commands?: EngineCommand[];
   fetchCommands: (sessionId: string) => Promise<EngineCommand[]>;
-  /** آخر تقرير /usage لهذي الجلسة */
-  usage?: UsageReport;
+  /** صفحة الاستهلاك (/usage) */
+  onOpenUsage?: () => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
@@ -551,18 +573,14 @@ export function SessionView(props: {
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [terminalUnavailable]);
-  /** نوافذ أوامر Kecode: /usage و/help */
-  const [showUsage, setShowUsage] = useState(false);
+  /** نافذة /help (و/usage صفحة على مستوى التطبيق) */
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
   /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
   const kecodeCommand = (name: "clear" | "usage" | "settings" | "help") => {
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
     if (name === "settings") return props.onOpenSettings();
-    if (name === "usage") {
-      send({ type: "get-usage", sessionId: session.id });
-      return setShowUsage(true);
-    }
+    if (name === "usage") return props.onOpenUsage?.();
     // /help: القائمة الكاملة، ونحدّث أوامر المحرّك لو ما انجابت
     void props.fetchCommands(session.id).catch(() => {});
     setShowHelp(true);
@@ -615,7 +633,6 @@ export function SessionView(props: {
         </div>
       )}
 
-      {showUsage && <UsageDialog session={session} sessions={props.sessions} report={props.usage} lastTurn={[...props.feed].reverse().find((item) => item.kind === "turn")} onClose={() => setShowUsage(false)} />}
       {showHelp && <HelpDialog items={buildMenu(props.commands ?? [])} engineLabel={engineLabel} loading={!props.commands} onClose={() => setShowHelp(false)} />}
 
       <div className="work">

@@ -224,3 +224,12 @@ export const IconModeFull = icon(
     <path d="m12.8 7.5-3 5h3l-1 4 3.4-5.4h-3Z" fill="currentColor" strokeWidth={1.2} />
   </>,
 );
+
+/** الاستهلاك: عدّاد نصف دائري */
+export const IconGauge = icon(
+  <>
+    <path d="M4.5 16.5a8 8 0 1 1 15 0" />
+    <path d="m12 13.5 3.5-4" />
+    <path d="M12 14.2v.1" />
+  </>,
+);

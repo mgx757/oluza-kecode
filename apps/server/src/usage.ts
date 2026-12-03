@@ -1,4 +1,4 @@
-import type { UsageWindow } from "@kecode/shared";
+import type { ProjectUsage, UsageWindow } from "@kecode/shared";
 import type { TurnRecord } from "./store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -32,4 +32,21 @@ export function aggregateTurns(sessions: TurnRecord[][], now: Date = new Date())
     }
   }
   return { today, week };
+}
+
+/**
+ * النشاط لكل مشروع (بالمجلد الأصلي): كل عنصر = جلسة وحدة بمجلدها وأدوارها.
+ * الأحدث استهلاكاً هذا الأسبوع أولاً؛ المشاريع اللي ما لها أدوار في الأسبوع تنعرض بأصفار في الآخر.
+ */
+export function aggregateByProject(sessions: { dir: string; turns: TurnRecord[] }[], now: Date = new Date()): ProjectUsage[] {
+  const byDir = new Map<string, { sessions: number; turns: TurnRecord[][] }>();
+  for (const s of sessions) {
+    const e = byDir.get(s.dir) ?? { sessions: 0, turns: [] };
+    e.sessions++;
+    e.turns.push(s.turns);
+    byDir.set(s.dir, e);
+  }
+  return [...byDir.entries()]
+    .map(([dir, e]) => ({ dir, sessions: e.sessions, ...aggregateTurns(e.turns, now) }))
+    .sort((a, b) => b.week.tokens - a.week.tokens || b.week.turns - a.week.turns || a.dir.localeCompare(b.dir));
 }
