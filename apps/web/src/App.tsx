@@ -4,6 +4,7 @@ import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./aler
 import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
+import { ChecksBar, ChecksDialog, checksBlock } from "./Checks";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -81,6 +82,8 @@ export function App() {
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
   /** نافذة ذاكرة المشروع لجلسة؛ draft = نص من «تذكّر هذا» */
   const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
+  /** نافذة إعداد الفحوص لجلسة */
+  const [checksOpen, setChecksOpen] = useState<string | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
   useEffect(() => {
     if (!usageOpen || !connected) return;
@@ -348,6 +351,7 @@ export function App() {
             fetchCommands={server.fetchCommands}
             onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
             onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
+            onOpenChecks={() => setChecksOpen(active.id)}
             onOpenSettings={() => setSettingsOpen(true)}
             models={modelsFor(active.engine, modelsByEngine)}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
@@ -498,6 +502,10 @@ export function App() {
         />
       )}
 
+      {checksOpen && sessions[checksOpen] && (
+        <ChecksDialog sessionId={checksOpen} config={server.checksConfig[checksOpen]} connected={connected} runBlock={checksBlock(sessions[checksOpen]!)} send={send} onClose={() => setChecksOpen(null)} />
+      )}
+
       {memoryOpen && sessions[memoryOpen.sessionId] && (
         <MemoryDialog
           key={memoryOpen.sessionId + (memoryOpen.draft ?? "")}
@@ -603,6 +611,8 @@ export function SessionView(props: {
   onOpenUsage?: () => void;
   /** نافذة ذاكرة المشروع (draft = نص جاهز للإضافة من «تذكّر هذا») */
   onOpenMemory?: (draft?: string) => void;
+  /** نافذة إعداد فحوص المشروع */
+  onOpenChecks?: () => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
@@ -648,7 +658,8 @@ export function SessionView(props: {
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
   /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "memory" | "settings" | "help") => {
+  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "settings" | "help") => {
+    if (name === "checks") return props.onOpenChecks?.();
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
     if (name === "memory") return props.onOpenMemory?.();
     if (name === "settings") return props.onOpenSettings();
@@ -744,7 +755,17 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} onRemember={props.onOpenMemory} />
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} onRemember={props.onOpenMemory}
+                  lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
+                    <ChecksBar
+                      running={session.checks}
+                      busy={busy || !!session.planMode}
+                      onRun={() => send({ type: "run-checks", sessionId: session.id })}
+                      onStop={() => send({ type: "stop-checks", sessionId: session.id })}
+                      onSettings={props.onOpenChecks}
+                    />
+                  ) : undefined}
+                />
               </ActionLock.Provider>
               {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send} />}
               <div ref={endRef} />

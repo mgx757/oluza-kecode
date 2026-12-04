@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type CheckRun, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
@@ -22,6 +22,8 @@ export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" 
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 export type RewindConfirm = Extract<ServerEvent, { type: "rewind-confirm" }>;
+/** إعداد فحوص مشروع الجلسة (آخر رد)؛ at يميّز الردود */
+export type ChecksConfigInfo = Omit<Extract<ServerEvent, { type: "checks-config" }>, "type" | "sessionId"> & { at: number };
 /** ذاكرة مشروع (آخر رد أو بث لنطاقه)؛ error = سبب رفض آخر أمر من هذي النافذة */
 export interface MemoryInfo {
   dir: string | null;
@@ -72,6 +74,8 @@ export type FeedItem =
   | { kind: "shell"; key: string; command: string; note: Extract<ServerEvent, { type: "shell-changes" }>["note"]; files: ChangedFile[]; message?: string; undo?: { ok: boolean; message?: string } }
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
+  /** نتيجة «شغّل الفحوص» */
+  | { kind: "checks"; key: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
@@ -191,6 +195,8 @@ export function reducer(state: State, action: Action): State {
     }
     case "install-result":
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
+    case "checks-result":
+      return push(state, e.sessionId, { kind: "checks", key: `checks-${e.id}`, ok: e.ok, results: e.results, ...(e.auto ? { auto: true as const } : {}), durationMs: e.durationMs });
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         isDecisionItem(it) && it.key === e.id
@@ -235,6 +241,7 @@ export function reducer(state: State, action: Action): State {
     case "shell-undo-confirm":
     case "rewind-confirm":
     case "memory":
+    case "checks-config":
     case "models":
     case "prompt-ack":
     case "commands":
@@ -279,6 +286,7 @@ export function useServer() {
   /** ذاكرة كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة */
   const [memory, setMemory] = useState<Record<string, MemoryInfo>>({});
   const [memoryScopes, setMemoryScopes] = useState<Record<string, string>>({});
+  const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
@@ -395,6 +403,10 @@ export function useServer() {
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "rewind-confirm") return setRewindConfirm(event);
+        if (event.type === "checks-config") {
+          const { type: _t, sessionId, ...config } = event;
+          return setChecksConfig((c) => ({ ...c, [sessionId]: { ...config, at: Date.now() } }));
+        }
         if (event.type === "memory") {
           setMemoryScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
           return setMemory((m) => ({ ...m, [event.scope]: { dir: event.dir, entries: event.entries, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
@@ -520,6 +532,7 @@ export function useServer() {
     clearRewindConfirm: () => setRewindConfirm(null),
     memory,
     memoryScopes,
+    checksConfig,
     send,
     sendPrompt,
     loadHistory,

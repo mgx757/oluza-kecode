@@ -117,10 +117,10 @@ function installEnv(): NodeJS.ProcessEnv {
  * يشغّل أمراً بوسائط ثابتة في مجلد معيّن: بدون shell (إلا cmd.exe لملفات .cmd في ويندوز بوسائط تحققنا منها)،
  * stdin مغلق، ومهلة. المخرجات (stdout+stderr) تتجمع وتُقص لآخر جزء.
  */
-export function runProcess(command: string, args: readonly string[], cwd: string, timeoutMs = INSTALL_TIMEOUT_MS): RunningProc {
+export function runProcess(command: string, args: readonly string[], cwd: string, timeoutMs = INSTALL_TIMEOUT_MS, argPattern: RegExp = SAFE_ARG): RunningProc {
   let kill = () => {};
   const done = new Promise<ProcResult>((resolve) => {
-    if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) return resolve({ kind: "failed", output: "", message: "وسائط غير آمنة" });
+    if (!argPattern.test(command) || !args.every((a) => argPattern.test(a))) return resolve({ kind: "failed", output: "", message: "وسائط غير آمنة" });
     const resolved = resolveCommand(command);
     if (!resolved) return resolve({ kind: "not-found", output: "", message: `${command} غير مثبّت على هذا الجهاز أو مو في PATH.` });
     // shims الـ npm/pnpm في ويندوز ملفات .cmd: تمر عبر cmd.exe؛ التغليف بعلامتين يحمي مسار فيه مسافات

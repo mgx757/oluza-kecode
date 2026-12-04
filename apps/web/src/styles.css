@@ -702,3 +702,15 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .memory-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; }
 .memory-meta { display: flex; align-items: center; gap: 4px; }
 .memory-meta > span { margin-inline-end: auto; }
+
+/* فحوص المشروع */
+.checks-bar { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.checks-list { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; }
+.checks-list summary { cursor: pointer; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.checks-list li.ok .checks-mark { color: var(--oluza); }
+.checks-list li.bad .checks-mark { color: var(--danger); }
+.checks-foot { display: flex; justify-content: flex-end; padding: 0 12px 10px; }
+.modal.checks-dialog { width: min(640px, 100%); }
+.checks-dialog p { margin: 0; }
+.checks-input { width: 100%; box-sizing: border-box; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
+.checks-auto { display: flex; align-items: center; gap: 6px; font-size: 14px; }

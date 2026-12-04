@@ -18,6 +18,7 @@ import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
+import { ChecksError, writeChecks } from "./checks.js";
 import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
@@ -687,6 +688,22 @@ export async function startServer({
         if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
         return;
       }
+      case "get-checks":
+        return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
+      case "set-checks":
+        try {
+          writeChecks(s.memory.scope, s.memory.dir ?? "", cmd.commands, cmd.auto);
+          log.info("حُفظ إعداد الفحوص", { sessionId: s.id, data: { commands: Array.isArray(cmd.commands) ? cmd.commands.length : 0, auto: cmd.auto } });
+          return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
+        } catch (err) {
+          if (!(err instanceof ChecksError)) throw err;
+          return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig(), error: err.message });
+        }
+      case "run-checks":
+        // ينتظر نهاية الفحوص؛ النتيجة تُبث كحدث checks-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
+        return s.runChecks();
+      case "stop-checks":
+        return s.stopChecks();
       case "get-memory":
       case "add-memory":
       case "update-memory":

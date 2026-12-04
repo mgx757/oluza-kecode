@@ -11,6 +11,7 @@ import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
+import { ChecksCard } from "./Checks";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
 
@@ -693,6 +694,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <EditCard item={item} cwd={props.cwd} engine={props.engine} worktree={worktree} sessionId={sessionId} nav={props.nav} send={send} />;
     case "install":
       return <InstallCard item={item} />;
+    case "checks":
+      return <ChecksCard item={item} sessionId={sessionId} running={props.running} send={send} />;
     case "shell":
       if (props.shellMode === "hidden") return null;
       return <ShellCard item={item} compact={props.shellMode === "compact"} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;
@@ -742,10 +745,17 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode }) {
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
+  const lastTurnKey = useMemo(() => {
+    for (let i = blocks.length - 1; i >= 0; i--) {
+      const b = blocks[i]!;
+      if (b.kind === "turn") return b.item.key;
+    }
+    return null;
+  }, [blocks]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
   // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
   const [shown, setShown] = useState({ sessionId: props.sessionId, limit: FEED_WINDOW });
@@ -785,6 +795,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
               {b.item.models.map((m) => modelLabel(m)).join(" + ")}
             </span>
           ) : null}
+          {b.item.key === lastTurnKey && props.lastTurnExtra}
         </div>
       );
     }

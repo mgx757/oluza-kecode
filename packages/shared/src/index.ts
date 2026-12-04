@@ -162,13 +162,14 @@ export interface EngineCommand {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "settings" | "help";
 
 export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
   { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
   { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
   { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
@@ -518,6 +519,32 @@ export interface InstallInfo {
   running?: boolean;
 }
 
+/** أوامر فحص المشروع (زر «شغّل الفحوص»): ما تنشغّل إلا بطلب المستخدم، أو بعد كل دور غيّر ملفات لو فعّل auto */
+export interface ChecksConfig {
+  commands: string[];
+  /** يشغّل الفحوص تلقائياً بعد كل دور غيّر ملفات (مطفأ افتراضياً) */
+  auto: boolean;
+}
+
+export const MAX_CHECK_COMMANDS = 8;
+
+/** نتيجة أمر فحص واحد؛ output = آخر جزء من المخرجات */
+export interface CheckRun {
+  command: string;
+  ok: boolean;
+  code?: number;
+  output: string;
+  /** سبب غير الكود: ما انشغّل، تجاوز المهلة، أُوقف، أو ما انشغّل لأن اللي قبله فشل بإيقاف */
+  message?: string;
+}
+
+/** الفحوص شغّالة الحين: الأمر الحالي وترتيبه */
+export interface ChecksRunning {
+  current: string;
+  index: number;
+  total: number;
+}
+
 export interface PendingPlan {
   id: string;
   text: string;
@@ -534,6 +561,8 @@ export interface SessionInfo {
   workspace: WorkspaceInfo;
   /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
   install?: InstallInfo;
+  /** فحوص المشروع شغّالة */
+  checks?: ChecksRunning;
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
@@ -623,6 +652,13 @@ export type ServerEvent =
   | { type: "shell-undo-confirm"; sessionId: string; id: string; files: string[]; changed: string[] }
   /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
+  /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
+  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
+  /**
+   * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
+   * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
+   */
+  | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
       type: "user-text";
@@ -782,6 +818,11 @@ export type ClientCommand =
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
+  /** فحوص المشروع: الإعداد (عرض وحفظ)، والتشغيل والإيقاف */
+  | { type: "get-checks"; sessionId: string }
+  | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean }
+  | { type: "run-checks"; sessionId: string }
+  | { type: "stop-checks"; sessionId: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -887,7 +928,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -901,6 +942,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "shell-changes",
   "shell-undone",
   "install-result",
+  "checks-result",
   "approval-resolved",
   "turn-done",
   "error",

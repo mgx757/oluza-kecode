@@ -16,6 +16,7 @@ import {
   type AutoApprovalRequest,
   type AskQuestion,
   type Attachment,
+  type CheckRun,
   type ChangedFile,
   type Engine,
   type EngineCommand,
@@ -33,7 +34,8 @@ import {
 } from "@kecode/shared";
 import { isScratchPath } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
-import { detectInstall, runProcess, type RunningProc } from "./install.js";
+import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
+import { CHECK_ARG, ChecksError, parseCheck, readChecks, suggestChecks, turnChangedFiles } from "./checks.js";
 import { createAdapter } from "./engines/index.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
 import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
@@ -187,6 +189,8 @@ export class Session {
   private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
+  /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
+  private checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
   private projectLaunchFn: ProjectLaunchFn | undefined;
@@ -423,6 +427,7 @@ export class Session {
       cwd: this.cwd,
       workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
+      ...(this.checksRun ? { checks: { current: this.checksRun.current, index: this.checksRun.index, total: this.checksRun.total } } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
       effort: this.effort,
@@ -1001,6 +1006,7 @@ export class Session {
       this.log.info("انتهت الجلسة");
     }
     this.installProc?.stop();
+    this.stopChecks();
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
     // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
@@ -1069,6 +1075,92 @@ export class Session {
   /** يوقف التثبيت الشغّال (العملية وأبناءها) */
   stopInstall() {
     this.installProc?.stop();
+  }
+
+  // ---------------------------------------------------------------- فحوص المشروع
+
+  /** إعداد فحوص مشروع الجلسة: المحفوظ، أو المقترح من ملفات المشروع لو ما فيه إعداد */
+  checksConfig(): { commands: string[]; auto: boolean; configured: boolean; suggested: string[] } {
+    const saved = readChecks(this.memory.scope);
+    return { commands: saved?.commands ?? [], auto: saved?.auto ?? false, configured: !!saved, suggested: suggestChecks(this.cwd) };
+  }
+
+  /**
+   * «شغّل الفحوص»: أوامر المشروع بالترتيب في مجلد الجلسة، كل أمر بدون shell وبمهلة. النتيجة بطاقة في السجل
+   * (نجاح/فشل كل أمر وآخر جزء من مخرجاته). ما فيه إعداد = الأوامر المقترحة اللي يشوفها المستخدم جنب الزر.
+   * auto = بعد دور غيّر ملفات والمستخدم مفعّل التشغيل التلقائي.
+   */
+  async runChecks(opts: { auto?: boolean } = {}): Promise<void> {
+    if (this.checksRun) throw new Error("الفحوص شغّالة الحين.");
+    if (this.workspace.scratch) throw new Error("الفحوص للمشاريع، مو للمحادثات السريعة.");
+    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
+    if (this.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.");
+    if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    const config = this.checksConfig();
+    const commands = config.configured ? config.commands : config.suggested;
+    if (!commands.length) throw new Error("ما فيه أوامر فحص لهذا المشروع. أضفها من «إعداد الفحوص» (مثل pnpm test).");
+    let argvs: string[][];
+    try {
+      argvs = commands.map(parseCheck);
+    } catch (err) {
+      if (err instanceof ChecksError) throw new Error(err.message);
+      throw err;
+    }
+    const started = Date.now();
+    const run = { proc: null as RunningProc | null, current: commands[0]!, index: 0, total: commands.length, stopped: false };
+    this.checksRun = run;
+    this.log.info(opts.auto ? "بدأت الفحوص تلقائياً بعد الدور" : "بدأت الفحوص بطلب المستخدم", { data: { commands: commands.length } });
+    this.emitLive({ type: "session", session: this.info() });
+    const results: CheckRun[] = [];
+    try {
+      for (const [i, argv] of argvs.entries()) {
+        const command = commands[i]!;
+        if (run.stopped || this.closed) {
+          results.push({ command, ok: false, output: "", message: "ما انشغّل: أُوقفت الفحوص." });
+          continue;
+        }
+        Object.assign(run, { current: command, index: i });
+        this.emitLive({ type: "session", session: this.info() });
+        const proc = runProcess(argv[0]!, argv.slice(1), this.cwd, INSTALL_TIMEOUT_MS, CHECK_ARG);
+        run.proc = proc;
+        const r = await proc.done;
+        run.proc = null;
+        const ok = r.kind === "done" && r.code === 0;
+        const message =
+          ok ? undefined
+          : r.kind === "timeout" ? "تجاوز المهلة (10 دقائق) فأوقفته."
+          : r.kind === "stopped" ? "أُوقف."
+          : r.kind === "done" ? undefined
+          : (r.message ?? "تعذّر التشغيل.");
+        results.push({ command, ok, ...(r.code !== undefined && r.kind === "done" ? { code: r.code } : {}), output: r.output, ...(message ? { message } : {}) });
+      }
+    } finally {
+      this.checksRun = null;
+    }
+    const ok = results.every((r) => r.ok);
+    this.log[ok ? "info" : "warn"]("انتهت الفحوص", { data: { ok, failed: results.filter((r) => !r.ok).length, ms: Date.now() - started } });
+    if (this.closed) return;
+    this.publish({ type: "checks-result", sessionId: this.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), durationMs: Date.now() - started });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */
+  stopChecks() {
+    if (!this.checksRun) return;
+    this.checksRun.stopped = true;
+    this.checksRun.proc?.stop();
+  }
+
+  /** بعد دور ناجح: لو المستخدم مفعّل التشغيل التلقائي والدور غيّر ملفات، نشغّل الفحوص */
+  private autoChecks() {
+    if (this.workspace.scratch || this.planning || !this.store) return;
+    const saved = readChecks(this.memory.scope);
+    if (!saved?.auto || !saved.commands.length) return;
+    if (!turnChangedFiles(this.store.readEvents(this.id))) return;
+    this.runChecks({ auto: true }).catch((err) => this.log.warn("تعذّر تشغيل الفحوص التلقائية", { err }));
   }
 
   // ---------------------------------------------------------------- نسخة الجلسة
@@ -1323,6 +1415,7 @@ export class Session {
         }
         this.setStatus("idle");
         this.autoSummary();
+        if (!isError) this.autoChecks();
       },
 
       onError: (message) => {
