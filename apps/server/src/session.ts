@@ -45,6 +45,7 @@ import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
+import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type GhRunner, type PrTarget } from "./pr.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
@@ -184,6 +185,8 @@ export class Session {
   private readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
+  /** آخر تجهيز لـ«افتح طلب دمج»: التأكيد لازم يحمل معرّفه، والمستودع والفروع منه (مو من الواجهة) */
+  private prDraft: { id: string; target: PrTarget } | null = null;
   /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
   private commandsCache: EngineCommand[] = [];
   private readonly siblings: (self: Session) => Session[];
@@ -1269,6 +1272,43 @@ export class Session {
       return { ok: true, message: text };
     } catch (err) {
       this.log.warn("تعذّر الحفظ والدمج", { err });
+      throw err;
+    } finally {
+      this.setWorkspaceOp(null);
+    }
+  }
+
+  /** «افتح طلب دمج»: يتأكد من gh والمستودع ويقترح عنواناً ووصفاً، بدون أي تغيير */
+  async preparePr(gh: GhRunner) {
+    this.guardWorkspaceOp();
+    const target = await prTarget(this.workspace, gh);
+    const branch = this.workspace.branch!;
+    const { files } = await workspaceChanges(this.workspace, this.workspace.worktreePath!);
+    const first = this.store?.readEvents(this.id).find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
+    const draftId = randomUUID();
+    this.prDraft = { id: draftId, target };
+    this.log.info("جُهّز طلب دمج بانتظار تأكيد المستخدم", { data: { files: files.length, base: target.base } });
+    return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
+  }
+
+  /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
+  async createPr(draftId: unknown, title: unknown, body: unknown, gh: GhRunner): Promise<{ url: string; existed: boolean }> {
+    this.guardWorkspaceOp();
+    const draft = this.prDraft;
+    if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.");
+    const text = cleanPrText(title, body);
+    // التجهيز يبقى صالحاً لو فشل الفتح (مثلاً الرفع)، فإعادة المحاولة من نفس النافذة تكفي
+    this.setWorkspaceOp("opening-pr");
+    try {
+      const r = await openPr(this.workspace, draft.target, text, gh);
+      this.log.info(r.existed ? "طلب الدمج مفتوح من قبل لفرع الجلسة" : "فُتح طلب دمج لفرع الجلسة", { data: { commits: r.commits, base: draft.target.base } });
+      this.prDraft = null;
+      this.workspace.pr = { url: r.url };
+      this.saveMeta();
+      this.publish({ type: "notice", sessionId: this.id, text: r.existed ? `طلب الدمج مفتوح من قبل لهذا الفرع: ${r.url}` : `فُتح طلب الدمج (PR): ${r.url}` });
+      return { url: r.url, existed: r.existed };
+    } catch (err) {
+      this.log.warn("تعذّر فتح طلب الدمج", { err });
       throw err;
     } finally {
       this.setWorkspaceOp(null);

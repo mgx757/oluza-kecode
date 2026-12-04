@@ -38,6 +38,10 @@ export interface TasksInfo {
   error?: string;
   at: number;
 }
+/** تجهيز «افتح طلب دمج» (آخر رد للجلسة) */
+export type PrDraft = Omit<Extract<ServerEvent, { type: "pr-draft" }>, "type"> & { at: number };
+/** نتيجة تجهيز أو فتح طلب الدمج (آخر رد للجلسة)؛ at يميّز الردود */
+export type PrResult = Omit<Extract<ServerEvent, { type: "pr-result" }>, "type"> & { at: number };
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 /** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
@@ -254,6 +258,8 @@ export function reducer(state: State, action: Action): State {
     case "memory":
     case "checks-config":
     case "tasks":
+    case "pr-draft":
+    case "pr-result":
     case "models":
     case "prompt-ack":
     case "commands":
@@ -302,6 +308,8 @@ export function useServer() {
   /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
   const [tasks, setTasks] = useState<Record<string, TasksInfo>>({});
   const [taskScopes, setTaskScopes] = useState<Record<string, string>>({});
+  const [prDrafts, setPrDrafts] = useState<Record<string, PrDraft>>({});
+  const [prResults, setPrResults] = useState<Record<string, PrResult>>({});
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
@@ -421,6 +429,14 @@ export function useServer() {
         if (event.type === "checks-config") {
           const { type: _t, sessionId, ...config } = event;
           return setChecksConfig((c) => ({ ...c, [sessionId]: { ...config, at: Date.now() } }));
+        }
+        if (event.type === "pr-draft") {
+          const { type: _t, ...draft } = event;
+          return setPrDrafts((m) => ({ ...m, [event.sessionId]: { ...draft, at: Date.now() } }));
+        }
+        if (event.type === "pr-result") {
+          const { type: _t, ...result } = event;
+          return setPrResults((m) => ({ ...m, [event.sessionId]: { ...result, at: Date.now() } }));
         }
         if (event.type === "tasks") {
           setTaskScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
@@ -554,6 +570,8 @@ export function useServer() {
     checksConfig,
     tasks,
     taskScopes,
+    prDrafts,
+    prResults,
     send,
     sendPrompt,
     loadHistory,

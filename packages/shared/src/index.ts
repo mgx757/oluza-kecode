@@ -376,6 +376,8 @@ export interface WorkspaceInfo {
   missing?: boolean;
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
+  /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
+  pr?: { url: string };
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
@@ -616,7 +618,7 @@ export interface SessionInfo {
   turnStartedAt?: number;
 }
 
-export type WorkspaceOp = "merging" | "deleting";
+export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
@@ -689,6 +691,10 @@ export type ServerEvent =
    * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
    * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
    */
+  /** تجهيز «افتح طلب دمج»: ما تعرضه نافذة التأكيد (العنوان والوصف مقترحين ويتعدّلون)؛ draftId يربط التأكيد بهذا التجهيز */
+  | { type: "pr-draft"; sessionId: string; draftId: string; repo: string; head: string; base: string; branch: string; title: string; body: string; files: number }
+  /** نتيجة تجهيز أو فتح طلب الدمج؛ existed = فيه طلب مفتوح من قبل لنفس الفرع */
+  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; configured: boolean; suggested: string[]; error?: string }
@@ -861,6 +867,9 @@ export type ClientCommand =
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
+  /** «افتح طلب دمج (PR)» بأداة gh حقت المستخدم: تجهيز (بدون أي تغيير)، ثم فتح بعد التأكيد بالعنوان والوصف المعدّلين */
+  | { type: "prepare-pr"; sessionId: string }
+  | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string }
   /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
   | { type: "get-tasks"; sessionId: string }
   | { type: "plan-to-tasks"; sessionId: string; planId: string }

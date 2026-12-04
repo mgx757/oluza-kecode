@@ -746,3 +746,13 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .turn-summary-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .turn-summary-said { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .turn-summary-file { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }
+
+/* طلب الدمج (PR) */
+.modal.pr-dialog { width: min(620px, 100%); }
+.pr-dialog p { margin: 0; }
+.pr-dialog .modal-body { display: flex; flex-direction: column; gap: 12px; }
+.pr-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.pr-facts dt { color: var(--muted); }
+.pr-facts dd { margin: 0; overflow-wrap: anywhere; }
+.pr-dialog textarea { resize: vertical; min-height: 120px; font-family: var(--mono); font-size: 12px; }
+.chat-tools .pr-link { font-size: 11px; font-weight: 600; text-decoration: none; color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; }

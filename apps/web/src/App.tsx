@@ -14,8 +14,9 @@ import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
-import { IconBrain, IconClose, IconMerge, IconPanel, IconTasks, IconTerminal } from "./icons";
+import { IconBrain, IconClose, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
 import { TasksPanel, taskStart } from "./Tasks";
+import { PrDialog } from "./PullRequest";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
@@ -86,6 +87,8 @@ export function App() {
   const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
   /** نافذة إعداد الفحوص لجلسة */
   const [checksOpen, setChecksOpen] = useState<string | null>(null);
+  /** نافذة «افتح طلب دمج»؛ at = وقت فتحها (الردود الأقدم ما تنحسب) */
+  const [prOpen, setPrOpen] = useState<{ sessionId: string; at: number } | null>(null);
   /** نافذة «راجع بمحرّك ثاني» لجلسة */
   const [reviewOpen, setReviewOpen] = useState<string | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
@@ -357,6 +360,7 @@ export function App() {
             onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
             onOpenChecks={() => setChecksOpen(active.id)}
             onOpenReview={() => setReviewOpen(active.id)}
+            onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
             tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
             onStartTask={(task) => {
               // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
@@ -526,6 +530,18 @@ export function App() {
         />
       )}
 
+      {prOpen && sessions[prOpen.sessionId] && (
+        <PrDialog
+          key={prOpen.at}
+          sessionId={prOpen.sessionId}
+          openedAt={prOpen.at}
+          draft={server.prDrafts[prOpen.sessionId]}
+          result={server.prResults[prOpen.sessionId]}
+          blocked={mergeBlockReason(sessions[prOpen.sessionId]!, connected)}
+          send={send}
+          onClose={() => setPrOpen(null)}
+        />
+      )}
       {checksOpen && sessions[checksOpen] && (
         <ChecksDialog sessionId={checksOpen} config={server.checksConfig[checksOpen]} connected={connected} runBlock={checksBlock(sessions[checksOpen]!)} send={send} onClose={() => setChecksOpen(null)} />
       )}
@@ -639,6 +655,8 @@ export function SessionView(props: {
   onOpenChecks?: () => void;
   /** نافذة «راجع بمحرّك ثاني» */
   onOpenReview?: () => void;
+  /** نافذة «افتح طلب دمج (PR)» */
+  onOpenPr?: () => void;
   /** لوحة مهام مشروع الجلسة (undefined = ما انجابت) */
   tasks?: TasksInfo;
   onStartTask?: (task: ProjectTask) => void;
@@ -784,6 +802,12 @@ export function SessionView(props: {
                 {props.onRequestMerge && <button type="button" className="icon-btn" aria-label={tx("حفظ ودمج", "Save and merge")} title={mergeBlock ?? tx("حفظ ودمج", "Save and merge")} disabled={!!mergeBlock} onClick={props.onRequestMerge}>
                   <IconMerge size={18} />
                 </button>}
+                {props.onOpenPr && <button type="button" className="icon-btn" aria-label={tx("افتح طلب دمج (PR)", "Open a pull request")} title={mergeBlock ?? tx("افتح طلب دمج (PR) بأداة gh", "Open a pull request with gh")} disabled={!!mergeBlock} onClick={props.onOpenPr}>
+                  <IconPullRequest size={18} />
+                </button>}
+                {ws?.pr && <a className="icon-btn pr-link" href={ws.pr.url} target="_blank" rel="noreferrer" aria-label={tx("عرض طلب الدمج", "View pull request")} title={ws.pr.url}>
+                  PR
+                </a>}
               </>
             )}
           </div>

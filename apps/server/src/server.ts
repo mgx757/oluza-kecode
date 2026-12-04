@@ -19,6 +19,7 @@ import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
 import { ChecksError, writeChecks } from "./checks.js";
+import { PrError, runGh, type GhRunner } from "./pr.js";
 import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, updateTask } from "./tasks.js";
 import { memoryScope } from "./projectMemory.js";
 import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
@@ -62,6 +63,8 @@ export interface ServerOptions {
   claudeAuth?: ClaudeAuth;
   /** نافذة اختيار المجلد الأصلية؛ تُستبدل في الاختبارات حتى ما تنفتح نافذة حقيقية */
   nativePicker?: NativePicker;
+  /** أداة gh لطلبات الدمج؛ تُستبدل في الاختبارات بـ gh وهمي */
+  gh?: GhRunner;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -123,6 +126,7 @@ export async function startServer({
   spawnPty,
   claudeAuth,
   nativePicker = createNativePicker(),
+  gh = runGh,
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -741,6 +745,17 @@ export async function startServer({
       }
       case "cancel-review":
         return s.cancelReview();
+      case "prepare-pr":
+      case "create-pr":
+        // أي رفض (gh مو مثبّت، الجلسة شغّالة، فشل الرفع…) يرجع للنافذة نفسها كنتيجة، مو كخطأ عام
+        try {
+          if (cmd.type === "prepare-pr") return reply({ type: "pr-draft", sessionId: s.id, ...(await s.preparePr(gh)) });
+          const r = await s.createPr(cmd.draftId, cmd.title, cmd.body, gh);
+          return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
+        } catch (err) {
+          if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
+          return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message });
+        }
       case "get-checks":
         return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
       case "set-checks":

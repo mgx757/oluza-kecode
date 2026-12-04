@@ -1,0 +1,171 @@
+import { spawn } from "node:child_process";
+import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
+import { resolveCommand } from "./engines/check.js";
+import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
+
+/**
+ * «افتح طلب دمج (PR)» من نسخة الجلسة، بأداة gh حقت المستخدم نفسه (تسجيل دخوله هو، Kecode ما يلمس أي رمز):
+ * 1. تجهيز: نتأكد إن gh مثبّت ومسجّل، ونعرف المستودع والفرع الأساسي، ونقترح عنواناً ووصفاً
+ * 2. بعد ما يؤكد المستخدم في النافذة (ويعدّل العنوان والوصف): commit لغير المحفوظ في النسخة، push لفرع الجلسة، وgh pr create
+ * ما يصير أي push أو PR بدون التأكيد.
+ */
+
+export class PrError extends Error {}
+
+export const MAX_PR_TITLE = 256;
+export const MAX_PR_BODY = 60_000;
+/** الملفات اللي تنذكر في الوصف المقترح */
+export const PR_BODY_FILES = 30;
+const GH_TIMEOUT_MS = 60_000;
+const PUSH_TIMEOUT_MS = 5 * 60_000;
+
+export interface GhResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+/** يشغّل gh بوسائط ثابتة (بدون shell)؛ code = -1 لو gh مو موجود. يُستبدل في الاختبارات بـ gh وهمي */
+export type GhRunner = (args: readonly string[], opts: { cwd: string; input?: string; timeoutMs?: number }) => Promise<GhResult>;
+
+/** gh الحقيقي: بدون أسئلة تفاعلية ولا تنبيه تحديث ولا ألوان */
+export const runGh: GhRunner = (args, { cwd, input, timeoutMs = GH_TIMEOUT_MS }) =>
+  new Promise((resolve) => {
+    const file = resolveCommand("gh");
+    if (!file) return resolve({ code: -1, stdout: "", stderr: "gh not found" });
+    const child = spawn(file, [...args], {
+      cwd,
+      env: { ...process.env, GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1", NO_COLOR: "1", GH_SPINNER_DISABLED: "1" },
+      shell: false,
+      windowsHide: true,
+      stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let done = false;
+    const finish = (r: GhResult) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(r);
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish({ code: -2, stdout, stderr: `${stderr}\ntimeout` });
+    }, timeoutMs);
+    child.stdout?.on("data", (d: Buffer) => (stdout += d.toString("utf8")));
+    child.stderr?.on("data", (d: Buffer) => (stderr += d.toString("utf8")));
+    child.on("error", (err) => finish({ code: (err as NodeJS.ErrnoException).code === "ENOENT" ? -1 : -3, stdout, stderr: err.message }));
+    child.on("close", (code) => finish({ code: code ?? -3, stdout, stderr }));
+    if (input !== undefined) child.stdin?.end(input, "utf8");
+  });
+
+/** أول سطرين من خطأ أداة، بدون بيانات دخول في الروابط (https://user:token@host) */
+export function errorLines(s: string, n = 3): string {
+  return s
+    .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .slice(0, n)
+    .join(" / ")
+    .slice(0, 500);
+}
+
+export interface PrTarget {
+  /** owner/name للمستودع اللي ينفتح فيه الطلب */
+  repo: string;
+  /** فرع الجلسة (وفي fork: owner:branch) */
+  head: string;
+  /** الفرع اللي بيندمج فيه */
+  base: string;
+}
+
+/** owner/name من رابط remote على github.com (https أو ssh) */
+export function githubRepoOf(url: string): string | null {
+  const m = /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(url.trim());
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+/** يتأكد إن gh مثبّت ومسجّل، ويعرف المستودع والفرع الأساسي وفرع الجلسة (في fork: owner:branch) */
+export async function prTarget(ws: WorkspaceInfo, gh: GhRunner): Promise<PrTarget> {
+  if (ws.mode !== "worktree" || !ws.worktreePath || !ws.branch) throw new PrError("طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).");
+  const branch = assertSessionBranch(ws.branch);
+  const cwd = ws.worktreePath;
+  const version = await gh(["--version"], { cwd });
+  if (version.code === -1) throw new PrError("أداة GitHub CLI (gh) مو مثبّتة. ثبّتها من cli.github.com وسجّل دخولك بـ gh auth login، ثم جرّب مرة ثانية.");
+  const auth = await gh(["auth", "status"], { cwd });
+  if (auth.code !== 0) throw new PrError("gh مو مسجّل دخول. شغّل gh auth login بنفسك في الطرفية، ثم جرّب مرة ثانية.");
+  const view = await gh(["repo", "view", "--json", "nameWithOwner,defaultBranchRef"], { cwd });
+  if (view.code !== 0) throw new PrError(`ما قدرت أعرف مستودع GitHub لهذا المشروع (يحتاج remote على GitHub): ${errorLines(view.stderr)}`);
+  let repo: string;
+  let defaultBranch: string | undefined;
+  try {
+    const j = JSON.parse(view.stdout) as { nameWithOwner?: unknown; defaultBranchRef?: { name?: unknown } };
+    if (typeof j.nameWithOwner !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(j.nameWithOwner)) throw new Error("repo");
+    repo = j.nameWithOwner;
+    defaultBranch = typeof j.defaultBranchRef?.name === "string" ? j.defaultBranchRef.name : undefined;
+  } catch {
+    throw new PrError("رد gh على معلومات المستودع غير مفهوم.");
+  }
+  const baseName = ws.baseBranch ?? defaultBranch;
+  if (!baseName) throw new PrError("ما عرفت الفرع الأساسي للطلب.");
+  const base = assertBranchName(baseName);
+  // fork: الفرع ينرفع لـ origin (نسخة المستخدم)، والطلب في المستودع الأصلي برأس owner:branch
+  const origin = await git(["remote", "get-url", "origin"], { cwd, allowFail: true, timeoutMs: 10_000 });
+  if (origin.code !== 0) throw new PrError("المشروع ما له remote اسمه origin نرفع له فرع الجلسة.");
+  const originRepo = githubRepoOf(origin.stdout.toString("utf8"));
+  const head = originRepo && originRepo.toLowerCase() !== repo.toLowerCase() ? `${originRepo.split("/")[0]}:${branch}` : branch;
+  return { repo, head, base };
+}
+
+/** عنوان مقترح: أول سطر من أول رسالة في الجلسة */
+export function suggestTitle(firstPrompt: string | undefined, branch: string): string {
+  const line = (firstPrompt ?? "").split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? "";
+  const t = line.length > 72 ? `${line.slice(0, 71)}…` : line;
+  return t || `Changes from ${branch}`;
+}
+
+/** وصف مقترح: الملفات اللي تغيّرت (بالإنجليزي، لغة GitHub الغالبة؛ المستخدم يعدّله قبل الفتح) */
+export function suggestBody(files: readonly Pick<ChangedFile, "path" | "status">[]): string {
+  const lines = files.slice(0, PR_BODY_FILES).map((f) => `- \`${f.path}\` (${f.status})`);
+  const more = files.length - lines.length;
+  const parts = ["## Changes", "", ...(lines.length ? lines : ["- (no file changes)"])];
+  if (more > 0) parts.push(`- …and ${more} more`);
+  parts.push("", "---", "Opened from Kecode.");
+  return parts.join("\n");
+}
+
+export function cleanPrText(title: unknown, body: unknown): { title: string; body: string } {
+  const t = String(title ?? "").replace(/\s+/g, " ").trim();
+  if (!t) throw new PrError("اكتب عنواناً لطلب الدمج.");
+  if (t.length > MAX_PR_TITLE) throw new PrError(`العنوان أطول من ${MAX_PR_TITLE} حرف.`);
+  const b = String(body ?? "").replace(/\r\n/g, "\n");
+  if (b.length > MAX_PR_BODY || b.includes("\0")) throw new PrError("الوصف طويل جداً أو غير صالح.");
+  return { title: t, body: b };
+}
+
+/**
+ * يفتح الطلب بعد التأكيد: commit لغير المحفوظ في النسخة (بالعنوان)، push لفرع الجلسة على origin، ثم gh pr create.
+ * لو فيه طلب مفتوح من قبل لنفس الفرع نرجّع رابطه.
+ */
+export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner): Promise<{ url: string; existed: boolean; commits: number }> {
+  if (!ws.worktreePath || !ws.branch || !ws.baseCommit) throw new PrError("الجلسة ما لها نسخة.");
+  const cwd = ws.worktreePath;
+  const branch = assertSessionBranch(ws.branch);
+  const baseCommit = assertSha(ws.baseCommit);
+  await git(["add", "-A"], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
+  const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
+  if (staged.code === 1) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
+  else if (staged.code !== 0) throw new PrError("تعذّر فحص تغييرات النسخة.");
+  const commits = Number(await gitText(["rev-list", "--count", `${baseCommit}..refs/heads/${branch}`], { cwd, timeoutMs: 60_000 }));
+  if (!commits) throw new PrError("ما فيه تغييرات في نسخة الجلسة نفتح لها طلب دمج.");
+  const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, env: { LC_ALL: "C" }, timeoutMs: PUSH_TIMEOUT_MS });
+  if (push.code !== 0) throw new PrError(`تعذّر رفع الفرع ${branch} لـ origin: ${errorLines(push.stderr)}`);
+  const created = await gh(["pr", "create", "--repo", target.repo, "--base", target.base, "--head", target.head, "--title", text.title, "--body-file", "-"], { cwd, input: text.body, timeoutMs: GH_TIMEOUT_MS * 2 });
+  const url = (s: string) => /https:\/\/\S+\/pull\/\d+/.exec(s)?.[0];
+  if (created.code === 0 && url(created.stdout)) return { url: url(created.stdout)!, existed: false, commits };
+  // gh يرفض لو فيه طلب مفتوح لنفس الفرع، ويذكر رابطه
+  const existing = url(created.stderr);
+  if (existing && /already exists/i.test(created.stderr)) return { url: existing, existed: true, commits };
+  throw new PrError(`انرفع الفرع ${branch} لكن gh ما فتح الطلب: ${errorLines(created.stderr || created.stdout)}`);
+}
