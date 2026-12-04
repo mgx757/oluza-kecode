@@ -1,5 +1,6 @@
 import { isReadRequest } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 export type ToolItem = Extract<FeedItem, { kind: "tool" }>;
 type TurnItem = Extract<FeedItem, { kind: "turn" }>;
@@ -93,8 +94,9 @@ export function summarizeTools(items: { tool: string }[]): string {
   const searches = items.filter((i) => isSearchTool(i.tool)).length;
   const others = items.length - reads - searches;
   const parts: string[] = [];
-  if (reads) parts.push(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`);
-  if (searches) parts.push("بحث في المشروع");
-  if (others) parts.push(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`);
-  return parts.reduce((acc, p, i) => (i === 0 ? p : `${acc} و${p}`), "");
+  if (reads) parts.push(tx(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `read ${reads === 1 ? "a file" : `${reads} files`}`));
+  if (searches) parts.push(tx("بحث في المشروع", "searched the project"));
+  if (others) parts.push(tx(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`, `ran ${others === 1 ? "a step" : `${others} steps`}`));
+  const joined = parts.reduce((acc, p, i) => (i === 0 ? p : tx(`${acc} و${p}`, `${acc} and ${p}`)), "");
+  return tx(joined, joined.charAt(0).toUpperCase() + joined.slice(1));
 }

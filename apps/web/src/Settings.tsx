@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
-import { ModeIcon } from "./ApprovalModeUi";
+import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
-import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
+import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from "./cost";
+import { composerText as tx } from "./composerLocale";
+import { activeLang, selectLang } from "./locale";
 import { Modal } from "./Modal";
 import { activeSkin, glassOff, selectSkin, setGlassOff } from "./skin";
 import { num } from "./sessionUi";
@@ -13,18 +15,18 @@ import type { EnginesInfo } from "./useServer";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
-  if (!sessions.length) return <p className="muted">لا توجد جلسات بعد.</p>;
+  if (!sessions.length) return <p className="muted">{tx("لا توجد جلسات بعد.", "No sessions yet.")}</p>;
   const { total, missing } = totalCost(sessions);
   const subscription = total === undefined && sessions.every((s) => ENGINES.find((e) => e.id === s.engine)?.reportsCost === false);
   return (
     <div className="total-cost">
-      <span>إجمالي الجلسات</span>
+      <span>{tx("إجمالي الجلسات", "All sessions")}</span>
       <strong className="mono" dir="ltr" title={usdFull(total)}>
-        {subscription ? COST_SUBSCRIPTION : usd(total)}
+        {subscription ? tx(COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN) : usd(total)}
       </strong>
       {missing > 0 && total !== undefined && (
         <small className="muted total-note">
-          لا يشمل {num(missing)} {missing === 1 ? "جلسة" : "جلسات"} بدون تكلفة متوفرة
+          {tx(`لا يشمل ${num(missing)} ${missing === 1 ? "جلسة" : "جلسات"} بدون تكلفة متوفرة`, `Excludes ${missing} ${missing === 1 ? "session" : "sessions"} with no cost reported`)}
         </small>
       )}
     </div>
@@ -38,25 +40,25 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
   const toggleNotify = async (on: boolean) => {
     setNote(null);
     if (!on) return onAlerts({ ...alerts, notify: false });
-    if (!supported) return setNote("المتصفح ما يدعم الإشعارات.");
+    if (!supported) return setNote(tx("المتصفح ما يدعم الإشعارات.", "This browser doesn't support notifications."));
     let perm = Notification.permission;
     if (perm === "default") perm = await Notification.requestPermission();
     if (perm !== "granted") {
-      setNote("المتصفح مانع الإشعارات لهذا الموقع. فعّلها من إعدادات الموقع في المتصفح ثم جرّب مرة ثانية.");
+      setNote(tx("المتصفح مانع الإشعارات لهذا الموقع. فعّلها من إعدادات الموقع في المتصفح ثم جرّب مرة ثانية.", "The browser blocks notifications for this site. Allow them in the browser's site settings, then try again."));
       return onAlerts({ ...alerts, notify: false });
     }
     onAlerts({ ...alerts, notify: true });
   };
   return (
     <section aria-labelledby="set-alerts" className="field">
-      <h3 id="set-alerts">التنبيهات</h3>
+      <h3 id="set-alerts">{tx("التنبيهات", "Alerts")}</h3>
       <label className="check-row">
         <input type="checkbox" checked={alerts.sound} onChange={(e) => onAlerts({ ...alerts, sound: e.target.checked })} />
-        صوت لما يوصل طلب موافقة أو سؤال، وصوت أخف لما تخلص الجلسة
+        {tx("صوت لما يوصل طلب موافقة أو سؤال، وصوت أخف لما تخلص الجلسة", "Play a sound when an approval or question arrives, and a softer one when a session finishes")}
       </label>
       <div className="row volume-row">
         <label htmlFor="set-volume" className="muted small-text">
-          مستوى الصوت
+          {tx("مستوى الصوت", "Volume")}
         </label>
         <input
           id="set-volume"
@@ -67,15 +69,15 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
           disabled={!alerts.sound}
           value={Math.round(alerts.volume * 100)}
           onChange={(e) => onAlerts({ ...alerts, volume: Number(e.target.value) / 100 })}
-          aria-valuetext={`${Math.round(alerts.volume * 100)}٪`}
+          aria-valuetext={tx(`${Math.round(alerts.volume * 100)}٪`, `${Math.round(alerts.volume * 100)}%`)}
         />
         <button type="button" className="btn small" disabled={!alerts.sound} onClick={() => playTone("request", alerts.volume)}>
-          تجربة
+          {tx("تجربة", "Test")}
         </button>
       </div>
       <label className="check-row">
         <input type="checkbox" checked={alerts.notify} disabled={!supported} onChange={(e) => void toggleNotify(e.target.checked)} />
-        إشعار من المتصفح لما تكون النافذة مو ظاهرة
+        {tx("إشعار من المتصفح لما تكون النافذة مو ظاهرة", "Browser notification when the window isn't visible")}
       </label>
       {note && (
         <p className="muted small-text" role="status">
@@ -91,15 +93,15 @@ function ApprovalDefaultSection() {
   const mode = APPROVAL_MODES[0];
   return (
     <section aria-labelledby="set-approval" className="field">
-      <h3 id="set-approval">الموافقات</h3>
-      <div className="seg" role="radiogroup" aria-label="الوضع الافتراضي للجلسات الجديدة">
-        <label className="on" title={mode.hint}>
+      <h3 id="set-approval">{tx("الموافقات", "Approvals")}</h3>
+      <div className="seg" role="radiogroup" aria-label={tx("الوضع الافتراضي للجلسات الجديدة", "Default mode for new sessions")}>
+        <label className="on" title={tx(mode.hint, modeText(mode.id).hint)}>
           <input type="radio" name="approval-mode" checked readOnly />
           <ModeIcon mode={mode.id} size={14} />
-          {mode.label}
+          {tx(mode.label, modeText(mode.id).label)}
         </label>
       </div>
-      <p className="muted small-text">تبدأ الجلسات الجديدة بوضع «يسأل دائماً». اختر وضعًا آخر من قائمة الموافقات في المحادثة.</p>
+      <p className="muted small-text">{tx("تبدأ الجلسات الجديدة بوضع «يسأل دائماً». اختر وضعًا آخر من قائمة الموافقات في المحادثة.", "New sessions start in “Always ask”. Pick another mode from the approvals menu in the chat.")}</p>
     </section>
   );
 }
@@ -107,10 +109,11 @@ function ApprovalDefaultSection() {
 export type ClaudeAuthState = { info: ClaudeAuthInfo; error?: string; at: number } | null;
 export type KeyTestState = { result: ClaudeKeyTest; message: string } | null;
 
-const KEY_TEST_LABEL: Record<ClaudeKeyTest, string> = { valid: "صالح", invalid: "غير صالح", unreachable: "تعذّر الاتصال" };
+const KEY_TEST_LABEL: Record<ClaudeKeyTest, [string, string]> = { valid: ["صالح", "Valid"], invalid: ["غير صالح", "Invalid"], unreachable: ["تعذّر الاتصال", "Couldn't connect"] };
 
 /** طريقة المفتاح تخفي الأسرار عن أوامر الوكيل (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB في الخادم) */
 export const SCRUB_NOTE = "في هذا الوضع، تُخفى المتغيّرات السرية عن الأوامر التي يشغّلها الوكيل، فقد تحتاج تشغيل أوامر مثل npm publish من الطرفية بنفسك.";
+const SCRUB_NOTE_EN = "In this mode, secret variables are hidden from commands the agent runs, so you may need to run commands like npm publish from your own terminal.";
 
 /**
  * قسم Claude: طريقة الاتصال (تسجيل الدخول أو مفتاح API)، ومفتاح API.
@@ -136,11 +139,11 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   return (
     <section aria-labelledby="set-claude" className="field">
       <h3 id="set-claude">Claude</h3>
-      <div className="seg" role="radiogroup" aria-label="طريقة الاتصال بـ Claude">
+      <div className="seg" role="radiogroup" aria-label={tx("طريقة الاتصال بـ Claude", "How to connect to Claude")}>
         {(["claudeLogin", "apiKey"] as const).map((m) => (
           <label key={m} className={info.mode === m ? "on" : ""}>
             <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
-            {m === "apiKey" ? "مفتاح API" : "تسجيل دخول Claude Code"}
+            {m === "apiKey" ? tx("مفتاح API", "API key") : tx("تسجيل دخول Claude Code", "Sign in with Claude Code")}
           </label>
         ))}
       </div>
@@ -148,10 +151,10 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
         <>
           {info.keySaved ? (
             <p className="key-saved">
-              المفتاح: <span className="mono" dir="ltr">محفوظ ••••{info.keyHint}</span>
+              {tx("المفتاح:", "Key:")} <span className="mono" dir="ltr">{tx("محفوظ", "saved")} ••••{info.keyHint}</span>
             </p>
           ) : (
-            <p className="muted small-text">ما فيه مفتاح محفوظ. أنشئ مفتاحاً من Claude Console والصقه هنا.</p>
+            <p className="muted small-text">{tx("ما فيه مفتاح محفوظ. أنشئ مفتاحاً من Claude Console والصقه هنا.", "No key saved. Create one in the Claude Console and paste it here.")}</p>
           )}
           <form
             className="row key-row"
@@ -162,7 +165,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
             }}
           >
             <label htmlFor="set-claude-key" className="sr-only">
-              مفتاح API
+              {tx("مفتاح API", "API key")}
             </label>
             <input
               id="set-claude-key"
@@ -171,15 +174,15 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
               autoComplete="off"
               spellCheck={false}
               dir="ltr"
-              placeholder={info.keySaved ? "مفتاح جديد بدل المحفوظ" : "sk-ant-…"}
+              placeholder={info.keySaved ? tx("مفتاح جديد بدل المحفوظ", "New key to replace the saved one") : "sk-ant-…"}
               value={key}
               onChange={(e) => setKey(e.target.value)}
             />
             <button type="submit" className="btn small primary" disabled={offline || !key.trim()}>
-              حفظ المفتاح
+              {tx("حفظ المفتاح", "Save key")}
             </button>
           </form>
-          <p className="muted small-text">{SCRUB_NOTE}</p>
+          <p className="muted small-text">{tx(SCRUB_NOTE, SCRUB_NOTE_EN)}</p>
           <div className="row">
             <button
               type="button"
@@ -189,20 +192,20 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
                 if (run({ type: "test-claude-key" })) setWaitingTest(true);
               }}
             >
-              {testing ? "جاري الاختبار…" : "اختبار المفتاح"}
+              {testing ? tx("جاري الاختبار…", "Testing…") : tx("اختبار المفتاح", "Test key")}
             </button>
             <button type="button" className="btn small danger" disabled={offline || !info.keySaved} onClick={() => run({ type: "delete-claude-key" })}>
-              حذف المفتاح
+              {tx("حذف المفتاح", "Delete key")}
             </button>
             {props.keyTest && (
               <span className={`key-test ${props.keyTest.result}`} role="status">
-                {KEY_TEST_LABEL[props.keyTest.result]}: {props.keyTest.message}
+                {tx(...KEY_TEST_LABEL[props.keyTest.result])}: {props.keyTest.message}
               </span>
             )}
           </div>
         </>
       ) : (
-        <p className="muted small-text">يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.</p>
+        <p className="muted small-text">{tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}</p>
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -214,7 +217,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           {info.storeError}
         </p>
       )}
-      <p className="muted small-text">المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.</p>
+      <p className="muted small-text">{tx("المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.", "The key is stored in your system's password store and only leaves your device to reach Anthropic.")}</p>
     </section>
   );
 }
@@ -231,13 +234,13 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
   const entries = props.list?.entries ?? [];
   return (
     <section aria-labelledby="set-trust" className="field">
-      <h3 id="set-trust">المجلدات الموثوقة</h3>
-      <p className="muted small-text">مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP اللي وافقت عليها. إعدادات المشروع نفسها (قواعد السماح وhooks) ما تنحمّل أبداً.</p>
+      <h3 id="set-trust">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
+      <p className="muted small-text">{tx("مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP اللي وافقت عليها. إعدادات المشروع نفسها (قواعد السماح وhooks) ما تنحمّل أبداً.", "A trusted folder loads Claude's skills, agents and commands, plus the MCP servers you approved. The project's own settings (allow rules and hooks) are never loaded.")}</p>
       {props.list?.error && <p className="form-error">{props.list.error}</p>}
       {!props.list ? (
-        <p className="muted small-text">جاري التحميل…</p>
+        <p className="muted small-text">{tx("جاري التحميل…", "Loading…")}</p>
       ) : !entries.length ? (
-        <p className="muted small-text">ما فيه قرارات محفوظة بعد. نافذة الثقة تطلع أول مرة تفتح جلسة على مجلد فيه إعدادات لـ Claude.</p>
+        <p className="muted small-text">{tx("ما فيه قرارات محفوظة بعد. نافذة الثقة تطلع أول مرة تفتح جلسة على مجلد فيه إعدادات لـ Claude.", "No saved decisions yet. The trust dialog appears the first time you open a session on a folder with Claude settings.")}</p>
       ) : (
         <ul className="trust-entries">
           {entries.map((e) => (
@@ -246,7 +249,7 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
                 <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
                   {e.root}
                 </bdi>
-                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.engine === "opencode" ? "OpenCode" : "Claude"} · {e.missing ? "المجلد ما عاد موجوداً" : e.decision === "trusted" ? "موثوق" : "بدون إعدادات المشروع"}</span>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.engine === "opencode" ? "OpenCode" : "Claude"} · {e.missing ? tx("المجلد ما عاد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
               </div>
               {e.decision === "trusted" && e.mcp.length > 0 && (
                 <ul className="mcp-list">
@@ -258,11 +261,11 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
               <div className="modal-actions">
                 {!e.missing && (
                   <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "set-trust", root: e.root, engine: e.engine, decision: e.decision === "trusted" ? "untrusted" : "trusted" })}>
-                    {e.decision === "trusted" ? "إلغاء الثقة" : "أثق بهذا المجلد"}
+                    {e.decision === "trusted" ? tx("إلغاء الثقة", "Revoke trust") : tx("أثق بهذا المجلد", "Trust this folder")}
                   </button>
                 )}
                 <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "forget-trust", root: e.root, engine: e.engine })}>
-                  انسَ القرار
+                  {tx("انسَ القرار", "Forget decision")}
                 </button>
               </div>
             </li>
@@ -293,20 +296,29 @@ export function SettingsDialog(props: {
 }) {
   const [skin, setSkin] = useState(activeSkin);
   const [solid, setSolid] = useState(glassOff);
+  const lang = activeLang();
   return (
-    <Modal title="الإعدادات" onClose={props.onClose} className="settings">
+    <Modal title={tx("الإعدادات", "Settings")} onClose={props.onClose} className="settings">
       <div className="modal-body">
         <fieldset className="field">
-          <legend>المظهر</legend>
+          <legend>{tx("المظهر", "Appearance")}</legend>
+          <div className="seg lang-choice" role="radiogroup" aria-label={tx("لغة الواجهة", "Interface language")}>
+            {(["ar", "en"] as const).map((l) => (
+              <label key={l} className={lang === l ? "on" : ""}>
+                <input type="radio" name="lang" checked={lang === l} onChange={() => selectLang(l)} />
+                {l === "ar" ? "العربية" : "English"}
+              </label>
+            ))}
+          </div>
           <div className="seg">
             {(["dark", "light"] as const).map((t) => (
               <label key={t} className={props.theme === t ? "on" : ""}>
                 <input type="radio" name="theme" checked={props.theme === t} onChange={() => props.onTheme(t)} />
-                {t === "dark" ? "داكن" : "فاتح"}
+                {t === "dark" ? tx("داكن", "Dark") : tx("فاتح", "Light")}
               </label>
             ))}
           </div>
-          <div className="seg skin-choice" role="group" aria-label="شكل الواجهة">
+          <div className="seg skin-choice" role="group" aria-label={tx("شكل الواجهة", "Interface style")}>
             {(["classic", "v2"] as const).map((value) => (
               <label key={value} className={skin === value ? "on" : ""}>
                 <input
@@ -322,11 +334,11 @@ export function SettingsDialog(props: {
                     setSkin(value);
                   }}
                 />
-                {value === "classic" ? "الشكل الكلاسيكي" : "الشكل الجديد (تجريبي)"}
+                {value === "classic" ? tx("الشكل الكلاسيكي", "Classic look") : tx("الشكل الجديد (تجريبي)", "New look (beta)")}
               </label>
             ))}
           </div>
-          <label className="check-row" title={skin === "v2" ? undefined : "الشفافية للشكل الجديد فقط"}>
+          <label className="check-row" title={skin === "v2" ? undefined : tx("الشفافية للشكل الجديد فقط", "Transparency applies to the new look only")}>
             <input
               type="checkbox"
               checked={solid}
@@ -335,8 +347,8 @@ export function SettingsDialog(props: {
                 setSolid(e.target.checked);
               }}
             />
-            تقليل الشفافية
-            <small className="muted"> · أسطح صلبة بدل الزجاج في الشكل الجديد</small>
+            {tx("تقليل الشفافية", "Reduce transparency")}
+            <small className="muted"> · {tx("أسطح صلبة بدل الزجاج في الشكل الجديد", "Solid surfaces instead of glass in the new look")}</small>
           </label>
         </fieldset>
 
@@ -350,16 +362,16 @@ export function SettingsDialog(props: {
 
         <section aria-labelledby="set-eng" className="field">
           <div className="row">
-            <h3 id="set-eng">المحرّكات</h3>
+            <h3 id="set-eng">{tx("المحرّكات", "Engines")}</h3>
             <button type="button" className="btn small push" disabled={props.checking} onClick={props.onRecheck}>
-              {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
+              {props.checking ? tx("جارٍ الفحص…", "Checking…") : tx("إعادة الفحص", "Check again")}
             </button>
           </div>
           <EngineCards engines={props.engines} inSettings />
         </section>
 
         <section aria-labelledby="set-cost" className="field">
-          <h3 id="set-cost">التكلفة</h3>
+          <h3 id="set-cost">{tx("التكلفة", "Cost")}</h3>
           <TotalCost sessions={props.sessions} />
         </section>
       </div>

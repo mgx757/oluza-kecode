@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 const KEY = "kecode.titles";
 const MAX_TITLES = 500;
@@ -50,7 +51,7 @@ function load(): Record<string, string> {
 export function fallbackTitle(s: SessionInfo): string {
   const when = new Date(s.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
   // عزل اتجاه التاريخ (LTR) حتى ما تنقلب أجزاؤه وسط الجملة العربية
-  return `جلسة ⁦${when}⁩`;
+  return tx(`جلسة ⁦${when}⁩`, `Session ${when}`);
 }
 
 /**
@@ -94,7 +95,7 @@ export function sessionTitle(s: SessionInfo, cached: string | undefined, feed: F
   if (s.workspace.scratch) {
     const u = s.usage;
     const empty = feed ? !first : u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheCreationTokens === 0;
-    if (empty) return NEW_CHAT_TITLE;
+    if (empty) return tx(NEW_CHAT_TITLE, "New chat");
   }
   return fallbackTitle(s);
 }

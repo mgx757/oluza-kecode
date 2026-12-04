@@ -12,6 +12,11 @@ const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
   full: { label: "Full access", hint: "Every edit, command and network request runs without asking, even outside the folder. Like full access in Claude and Codex." },
 };
 
+/** نص الوضع بالإنجليزي (للإعدادات وغيرها لما تكون الواجهة إنجليزية) */
+export function modeText(mode: ApprovalMode): { label: string; hint: string } {
+  return englishModes[mode];
+}
+
 export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: number }) {
   if (mode === "full") return <IconModeFull size={size} />;
   if (mode === "partial") return <IconModePartial size={size} />;

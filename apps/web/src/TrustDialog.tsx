@@ -2,12 +2,13 @@ import { useState } from "react";
 import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision } from "@kecode/shared";
 import { IconWarn } from "./icons";
 import { Modal } from "./Modal";
+import { composerText as tx, pick } from "./composerLocale";
 
-export const MCP_STATE_LABEL: Record<McpServerState, string> = {
-  approved: "موافَق عليه",
-  declined: "مرفوض",
-  changed: "تغيّر أمره بعد موافقتك",
-  new: "جديد",
+export const MCP_STATE_LABEL: Record<McpServerState, [string, string]> = {
+  approved: ["موافَق عليه", "Approved"],
+  declined: ["مرفوض", "Declined"],
+  changed: ["تغيّر أمره بعد موافقتك", "Command changed since you approved it"],
+  new: ["جديد", "New"],
 };
 
 /** سطر خادم MCP مع مربع الموافقة: الأمر نفسه يظهر كاملاً لأنه بيشتغل على جهازك */
@@ -18,21 +19,21 @@ export function McpServerRow(props: { server: ProjectMcpServer; checked: boolean
       <label className="mcp-check">
         <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
         <strong dir="ltr">{m.name}</strong>
-        <span className={`small-text ${m.state === "changed" ? "warn-text" : "muted"}`}>{MCP_STATE_LABEL[m.state]}</span>
+        <span className={`small-text ${m.state === "changed" ? "warn-text" : "muted"}`}>{tx(...MCP_STATE_LABEL[m.state])}</span>
       </label>
       <code className="mcp-cmd mono" dir="ltr">
         {m.command ?? m.url ?? m.kind}
       </code>
       {!!m.envKeys?.length && (
         <small className="muted">
-          متغيرات البيئة: <bdi dir="ltr">{m.envKeys.join(", ")}</bdi>
+          {tx("متغيرات البيئة:", "Environment variables:")} <bdi dir="ltr">{m.envKeys.join(", ")}</bdi>
         </small>
       )}
     </li>
   );
 }
 
-const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+const count = (n: number, one: [string, string], many: [string, string]) => (n === 1 ? tx(...one) : `${n} ${tx(...many)}`);
 
 /**
  * نافذة «الثقة بالمجلد»: تطلع قبل أول جلسة على مجلد فيه سكلز أو وكلاء أو أوامر أو خوادم MCP لـ Claude،
@@ -43,54 +44,67 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
   const [mcp, setMcp] = useState<Record<string, boolean>>(() => Object.fromEntries(info.mcp.map((m) => [m.name, m.state === "approved"])));
   if (info.engine === "opencode") {
     return (
-      <Modal title="الثقة بالمجلد في OpenCode" onClose={props.onClose} className="trust">
+      <Modal title={tx("الثقة بالمجلد في OpenCode", "Folder trust in OpenCode")} onClose={props.onClose} className="trust">
         <div className="modal-body">
-          <p>هل تسمح لـ OpenCode بإرسال تعليمات <bdi dir="ltr">AGENTS.md</bdi> من مجلد الجلسة إلى النموذج؟ ينطبق القرار على المشروع <bdi dir="ltr" className="mono">{info.root}</bdi>.</p>
-          <p>إضافات OpenCode وخوادم MCP وإعدادات المشروع معطّلة في Kecode. تقدر تغيّر القرار من إعدادات المجلدات الموثوقة.</p>
+          <p>
+            {pick(
+              <>هل تسمح لـ OpenCode بإرسال تعليمات <bdi dir="ltr">AGENTS.md</bdi> من مجلد الجلسة إلى النموذج؟ ينطبق القرار على المشروع <bdi dir="ltr" className="mono">{info.root}</bdi>.</>,
+              <>Allow OpenCode to send the <bdi dir="ltr">AGENTS.md</bdi> instructions from the session folder to the model? The decision applies to the project <bdi dir="ltr" className="mono">{info.root}</bdi>.</>,
+            )}
+          </p>
+          <p>{tx("إضافات OpenCode وخوادم MCP وإعدادات المشروع معطّلة في Kecode. تقدر تغيّر القرار من إعدادات المجلدات الموثوقة.", "OpenCode plugins, MCP servers and project settings are disabled in Kecode. You can change the decision in the trusted folders settings.")}</p>
         </div>
         <footer className="modal-foot">
-          <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>افتح بدون تعليمات المشروع</button>
-          <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", {})}>اسمح بتعليمات المشروع</button>
+          <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>{tx("افتح بدون تعليمات المشروع", "Open without project instructions")}</button>
+          <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", {})}>{tx("اسمح بتعليمات المشروع", "Allow project instructions")}</button>
         </footer>
       </Modal>
     );
   }
   const parts = [
-    info.skills ? count(info.skills, "سكل واحد", "سكلز") : "",
-    info.agents ? count(info.agents, "وكيل واحد", "وكلاء") : "",
-    info.commands ? count(info.commands, "أمر واحد", "أوامر") : "",
+    info.skills ? count(info.skills, ["سكل واحد", "one skill"], ["سكلز", "skills"]) : "",
+    info.agents ? count(info.agents, ["وكيل واحد", "one agent"], ["وكلاء", "agents"]) : "",
+    info.commands ? count(info.commands, ["أمر واحد", "one command"], ["أوامر", "commands"]) : "",
   ].filter(Boolean);
   return (
-    <Modal title="الثقة بالمجلد" onClose={props.onClose} className="trust">
+    <Modal title={tx("الثقة بالمجلد", "Folder trust")} onClose={props.onClose} className="trust">
       <div className="modal-body">
         {props.cloned && (
           <p>
-            استنسخت المستودع للتو في <bdi dir="ltr" className="mono">{info.root}</bdi>. محتواه من مصدر خارجي، فهو غير موثوق لين تقرر.
+            {pick(
+              <>
+                استنسخت المستودع للتو في <bdi dir="ltr" className="mono">{info.root}</bdi>. محتواه من مصدر خارجي، فهو غير موثوق لين تقرر.
+              </>,
+              <>
+                You just cloned the repository into <bdi dir="ltr" className="mono">{info.root}</bdi>. Its contents come from an outside source, so it isn't trusted until you decide.
+              </>,
+            )}
           </p>
         )}
         {parts.length > 0 || info.mcp.length > 0 ? (
           <>
             <p>
-              {props.cloned ? "فيه إعدادات لـ Claude." : <>المجلد <bdi dir="ltr" className="mono">{info.root}</bdi> فيه إعدادات لـ Claude.</>} لو وثقت فيه، تنحمّل في جلساته:
+              {props.cloned ? tx("فيه إعدادات لـ Claude.", "It has Claude settings.") : pick(<>المجلد <bdi dir="ltr" className="mono">{info.root}</bdi> فيه إعدادات لـ Claude.</>, <>The folder <bdi dir="ltr" className="mono">{info.root}</bdi> has Claude settings.</>)}{" "}
+              {tx("لو وثقت فيه، تنحمّل في جلساته:", "If you trust it, its sessions load:")}
             </p>
             <ul className="trust-list">
-              {parts.length > 0 && <li>{parts.join("، ")}</li>}
-              {info.mcp.length > 0 && <li>خوادم MCP اللي توافق عليها تحت (كل خادم يشغّل أمراً على جهازك)</li>}
+              {parts.length > 0 && <li>{parts.join(tx("، ", ", "))}</li>}
+              {info.mcp.length > 0 && <li>{tx("خوادم MCP اللي توافق عليها تحت (كل خادم يشغّل أمراً على جهازك)", "The MCP servers you approve below (each server runs a command on your device)")}</li>}
             </ul>
           </>
         ) : (
-          <p className="muted">ما فيه الحين سكلز ولا وكلاء ولا أوامر ولا خوادم MCP لـ Claude. لو أضافها المستودع لاحقاً، ما تنحمّل إلا لو وثقت فيه.</p>
+          <p className="muted">{tx("ما فيه الحين سكلز ولا وكلاء ولا أوامر ولا خوادم MCP لـ Claude. لو أضافها المستودع لاحقاً، ما تنحمّل إلا لو وثقت فيه.", "There are no Claude skills, agents, commands or MCP servers right now. If the repository adds them later, they only load if you trust it.")}</p>
         )}
 
         {info.mcp.length > 0 && (
           <fieldset className="field">
-            <legend className="field-label">خوادم MCP</legend>
+            <legend className="field-label">{tx("خوادم MCP", "MCP servers")}</legend>
             <ul className="mcp-list">
               {info.mcp.map((m) => (
                 <McpServerRow key={m.name} server={m} checked={!!mcp[m.name]} onChange={(v) => setMcp((x) => ({ ...x, [m.name]: v }))} />
               ))}
             </ul>
-            <small className="muted">لو تغيّر أمر خادم بعدين (الأمر أو وسائطه أو بيئته)، ما يشتغل لين توافق عليه من جديد.</small>
+            <small className="muted">{tx("لو تغيّر أمر خادم بعدين (الأمر أو وسائطه أو بيئته)، ما يشتغل لين توافق عليه من جديد.", "If a server's command changes later (the command, its arguments or environment), it won't run until you approve it again.")}</small>
           </fieldset>
         )}
         {info.mcpError && <p className="form-error">{info.mcpError}</p>}
@@ -98,22 +112,32 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
         <div className="note" role="note">
           <IconWarn size={18} />
           <span>
-            إعدادات المشروع نفسها (<bdi dir="ltr">.claude/settings.json</bdi>) ما تنحمّل أبداً، حتى مع الثقة: قواعد السماح وhooks حقته ما تشتغل، وكل تعديل وأمر يمر عليك ببطاقة.
+            {pick(
+              <>
+                إعدادات المشروع نفسها (<bdi dir="ltr">.claude/settings.json</bdi>) ما تنحمّل أبداً، حتى مع الثقة: قواعد السماح وhooks حقته ما تشتغل، وكل تعديل وأمر يمر عليك ببطاقة.
+              </>,
+              <>
+                The project's own settings (<bdi dir="ltr">.claude/settings.json</bdi>) are never loaded, even when trusted: its allow rules and hooks don't run, and every edit and command comes to you as a card.
+              </>,
+            )}
           </span>
         </div>
         <ul className="trust-list muted small-text">
-          <li>الأوامر المضمّنة (!) في السكلز معطّلة في المجلدات الموثوقة.</li>
-          {info.strippedKeys > 0 && <li>{count(info.strippedKeys, "مفتاح واحد بينحذف", "مفاتيح بتنحذف")} من frontmatter السكلز والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.</li>}
-          {info.oversize.length > 0 && <li>ما بينحمّل لأنه أكبر من الحد: {info.oversize.join("، ")}.</li>}
-          <li>تقدر تغيّر القرار أو تلغيه بعدين من الإعدادات (المجلدات الموثوقة).</li>
+          <li>{tx("الأوامر المضمّنة (!) في السكلز معطّلة في المجلدات الموثوقة.", "Inline commands (!) in skills are disabled in trusted folders.")}</li>
+          {info.strippedKeys > 0 && <li>{tx(
+                `${info.strippedKeys === 1 ? "مفتاح واحد بينحذف" : `${info.strippedKeys} مفاتيح بتنحذف`} من frontmatter السكلز والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.`,
+                `${info.strippedKeys === 1 ? "One key" : `${info.strippedKeys} keys`} will be removed from skill, agent and command frontmatter (such as allowed-tools and hooks), because they grant permissions or run commands.`,
+              )}</li>}
+          {info.oversize.length > 0 && <li>{tx(`ما بينحمّل لأنه أكبر من الحد: ${info.oversize.join("، ")}.`, `Not loaded because it's over the size limit: ${info.oversize.join(", ")}.`)}</li>}
+          <li>{tx("تقدر تغيّر القرار أو تلغيه بعدين من الإعدادات (المجلدات الموثوقة).", "You can change or undo the decision later in Settings (Trusted folders).")}</li>
         </ul>
       </div>
       <footer className="modal-foot">
         <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>
-          افتح بدون إعدادات المشروع
+          {tx("افتح بدون إعدادات المشروع", "Open without project settings")}
         </button>
         <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", mcp)}>
-          أثق بهذا المجلد
+          {tx("أثق بهذا المجلد", "Trust this folder")}
         </button>
       </footer>
     </Modal>

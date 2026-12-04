@@ -1,9 +1,15 @@
 import type { ClientCommand, ServerEvent } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 export const OFFLINE_MESSAGE = "غير متصل، جاري إعادة الاتصال…";
 export const NOT_SENT_MESSAGE = "غير متصل، ما انرسلت الرسالة. نصّك باقٍ؛ أرسله بعد ما يرجع الاتصال.";
 export const LOST_BEFORE_ACK_MESSAGE = "انقطع الاتصال قبل ما يأكّد الخادم استلام الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل ما تعيد إرساله.";
 export const ACK_TIMEOUT_MESSAGE = "ما وصل تأكيد من الخادم إنه استلم الرسالة. نصّك باقٍ؛ تأكد من المحادثة قبل ما تعيد إرساله.";
+/** نفس الرسائل بالإنجليزي، بنفس الترتيب */
+export const OFFLINE_MESSAGE_EN = "Offline, reconnecting…";
+export const NOT_SENT_MESSAGE_EN = "Offline, the message wasn't sent. Your text is kept; send it once the connection is back.";
+const LOST_BEFORE_ACK_MESSAGE_EN = "The connection dropped before the server confirmed the message. Your text is kept; check the chat before sending it again.";
+const ACK_TIMEOUT_MESSAGE_EN = "The server didn't confirm it received the message. Your text is kept; check the chat before sending it again.";
 /** مهلة التأكيد: الخادم يحفظ المرفقات قبل ما يأكّد، فنعطيه وقتاً كافياً */
 export const ACK_TIMEOUT_MS = 60_000;
 
@@ -34,8 +40,8 @@ export class PromptTracker {
   send(ws: Socket | null, prompt: Prompt): Promise<void> {
     const clientId = `p${Date.now().toString(36)}-${++this.seq}`;
     return new Promise<void>((resolve, reject) => {
-      if (!sendIfOpen(ws, { ...prompt, clientId })) return reject(new Error(NOT_SENT_MESSAGE));
-      const timer = setTimeout(() => this.settle(clientId, new Error(ACK_TIMEOUT_MESSAGE)), this.timeoutMs);
+      if (!sendIfOpen(ws, { ...prompt, clientId })) return reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
+      const timer = setTimeout(() => this.settle(clientId, new Error(tx(ACK_TIMEOUT_MESSAGE, ACK_TIMEOUT_MESSAGE_EN))), this.timeoutMs);
       this.pending.set(clientId, { resolve, reject, timer });
     });
   }
@@ -56,7 +62,7 @@ export class PromptTracker {
 
   /** انقطع الاتصال: ما نعرف هل وصلت الرسائل المعلّقة، فنبقي نصها عند المستخدم */
   disconnected() {
-    for (const id of [...this.pending.keys()]) this.settle(id, new Error(LOST_BEFORE_ACK_MESSAGE));
+    for (const id of [...this.pending.keys()]) this.settle(id, new Error(tx(LOST_BEFORE_ACK_MESSAGE, LOST_BEFORE_ACK_MESSAGE_EN)));
   }
 
   private settle(clientId: string, err?: Error): boolean {

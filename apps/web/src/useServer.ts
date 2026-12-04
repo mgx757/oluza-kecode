@@ -2,7 +2,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
-import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
+import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
+import { composerText as tx } from "./composerLocale";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -44,7 +45,7 @@ async function fetchToken(): Promise<string> {
   const injected = (window as { kecode?: { token?: string } }).kecode?.token;
   if (injected) return injected;
   const res = await fetch(DEV_TOKEN_PATH, { cache: "no-store" });
-  if (!res.ok) throw new Error(`تعذّر جلب رمز الاتصال (${res.status})`);
+  if (!res.ok) throw new Error(tx(`تعذّر جلب رمز الاتصال (${res.status})`, `Couldn't fetch the connection token (${res.status})`));
   return ((await res.json()) as { token: string }).token;
 }
 
@@ -212,7 +213,7 @@ export function reducer(state: State, action: Action): State {
         // نوقف مؤشر "يعمل…" ونقفل الموافقات المعلّقة (ما عاد في أحد ينتظر قرارها)
         next.sessions[id] = { ...state.sessions[id], status: "idle" };
         const feed = (state.feeds[id] ?? []).map((it) => (isDecisionItem(it) && it.state === "pending" ? { ...it, state: "cancelled" as Decision } : it));
-        next.feeds[id] = [...feed, { kind: "error", key: key(), text: LOST_MESSAGE }];
+        next.feeds[id] = [...feed, { kind: "error", key: key(), text: tx(LOST_MESSAGE, "The session was cut off by a server restart") }];
       }
       return next;
     }
@@ -332,7 +333,7 @@ export function useServer() {
         if (Object.keys(deletingRef.current).length) {
           unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
           setDeleting({});
-          setLastError({ message: DELETE_UNCONFIRMED_MESSAGE });
+          setLastError({ message: tx(DELETE_UNCONFIRMED_MESSAGE, "The connection dropped before the server confirmed deleting the session, so it was put back in the list. If it's still there once you're reconnected, delete it again.") });
         }
         if (!stopped) retry = setTimeout(connect, 1500);
       };
@@ -420,7 +421,7 @@ export function useServer() {
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
-    if (cmd.type === "clone-repo") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "running", percent: null, phase: "يبدأ الاستنساخ", line: "" } }));
+    if (cmd.type === "clone-repo") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "running", percent: null, phase: tx("يبدأ الاستنساخ", "Starting clone"), line: "" } }));
     if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;
   }, []);
@@ -430,7 +431,7 @@ export function useServer() {
    * ما نضيفها للمحادثة محلياً: الخادم يرجّعها كحدث user-text بعد ما يحفظها
    */
   const sendPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
-    if (lostRef.current[sessionId]) return Promise.reject(new Error(NOT_SENT_MESSAGE));
+    if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
     return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments });
   }, []);
 
@@ -450,12 +451,12 @@ export function useServer() {
   const fetchCommands = useCallback(
     (sessionId: string): Promise<EngineCommand[]> =>
       new Promise((resolve, reject) => {
-        if (lostRef.current[sessionId] || !send({ type: "get-commands", sessionId })) return reject(new Error("غير متصل بالخادم."));
+        if (lostRef.current[sessionId] || !send({ type: "get-commands", sessionId })) return reject(new Error(tx("غير متصل بالخادم.", "Not connected to the server.")));
         const timer = setTimeout(() => {
           const list = commandWaiters.current.get(sessionId)?.filter((w) => w !== waiter);
           if (list?.length) commandWaiters.current.set(sessionId, list);
           else commandWaiters.current.delete(sessionId);
-          reject(new Error("الخادم ما رد بقائمة الأوامر."));
+          reject(new Error(tx("الخادم ما رد بقائمة الأوامر.", "The server didn't reply with the command list.")));
         }, 40_000);
         const waiter = (r: { commands: EngineCommand[]; error?: string }) => {
           clearTimeout(timer);
@@ -475,7 +476,7 @@ export function useServer() {
     (sessionId: string, confirmFiles?: number) => {
       if (lostRef.current[sessionId]) return dispatch({ type: "forget", sessionId });
       if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) }))
-        return setLastError({ message: "غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال." });
+        return setLastError({ message: tx("غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال.", "Not connected to the server; the session wasn't deleted. Try again once the connection is back.") });
       setDeleting((d) => ({ ...d, [sessionId]: true }));
     },
     [send],

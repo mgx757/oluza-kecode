@@ -9,8 +9,8 @@ export const commandOptionId = (menuId: string, i: number) => `${menuId}-opt-${i
 
 /** عنوان كل مجموعة في القائمة */
 export function groupTitle(group: MenuCommand["group"], engineLabel: string) {
-  if (group === "kecode") return "أوامر Kecode";
-  return group === "engine" ? `أوامر ${engineLabel}` : "المهارات";
+  if (group === "kecode") return tx("أوامر Kecode", "Kecode commands");
+  return group === "engine" ? tx(`أوامر ${engineLabel}`, `${engineLabel} commands`) : tx("المهارات", "Skills");
 }
 
 export function SkillOrigin({ skill }: { skill: NonNullable<MenuCommand["skill"]> }) {

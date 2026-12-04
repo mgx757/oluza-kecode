@@ -1,4 +1,5 @@
 import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 /** المجلد اللي اختاره المستخدم (مو مسار النسخة داخل مجلد البيانات) */
 export const projectDir = (s: SessionInfo) => s.workspace?.originalDir ?? s.cwd;
@@ -74,7 +75,8 @@ export function quickChats(sessions: SessionInfo[], query: string, titleOf: (s: 
 }
 
 export type DayBucket = "today" | "yesterday" | "week" | "older";
-export const BUCKET_LABEL: Record<DayBucket, string> = { today: "اليوم", yesterday: "أمس", week: "آخر ٧ أيام", older: "أقدم" };
+const BUCKET_LABELS: Record<DayBucket, [string, string]> = { today: ["اليوم", "Today"], yesterday: ["أمس", "Yesterday"], week: ["آخر ٧ أيام", "Last 7 days"], older: ["أقدم", "Older"] };
+export const bucketLabel = (b: DayBucket) => tx(...BUCKET_LABELS[b]);
 
 /** يقسم قائمة (مرتبة الأحدث أولاً) حسب اليوم بالتوقيت المحلي */
 export function bucketByDay<T extends { lastActivity: number }>(items: T[], now = Date.now()): { bucket: DayBucket; items: T[] }[] {
@@ -95,14 +97,14 @@ export function bucketByDay<T extends { lastActivity: number }>(items: T[], now 
 /** وقت نسبي قصير بالعربي: «الآن»، «٥ د»، «٣ س»، «أمس»، «٤ أيام»، أو التاريخ */
 export function relTime(t: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - t) / 1000));
-  if (s < 60) return "الآن";
+  if (s < 60) return tx("الآن", "now");
   const m = Math.round(s / 60);
-  if (m < 60) return `${m} د`;
+  if (m < 60) return tx(`${m} د`, `${m}m`);
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} س`;
+  if (h < 24) return tx(`${h} س`, `${h}h`);
   const days = Math.round(h / 24);
-  if (days === 1) return "أمس";
-  if (days < 7) return `${days} أيام`;
+  if (days === 1) return tx("أمس", "yesterday");
+  if (days < 7) return tx(`${days} أيام`, `${days}d`);
   return new Date(t).toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short" });
 }
 

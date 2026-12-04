@@ -5,15 +5,18 @@ import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 import { EngineErrorMessage, engineErrorText } from "./EngineErrorMessage";
 
-export const STATE_LABEL: Record<EngineState, string> = {
-  ready: "متصل",
-  "not-installed": "غير مثبّت",
-  "needs-login": "يحتاج تسجيل دخول",
-  "needs-api-key": "يحتاج مفتاح API",
-  unsupported: "إصدار غير مدعوم",
-  unknown: "غير معروف",
-  error: "تعذّر الفحص",
+const STATE_LABELS: Record<EngineState, [string, string]> = {
+  ready: ["متصل", "Connected"],
+  "not-installed": ["غير مثبّت", "Not installed"],
+  "needs-login": ["يحتاج تسجيل دخول", "Needs sign-in"],
+  "needs-api-key": ["يحتاج مفتاح API", "Needs an API key"],
+  unsupported: ["إصدار غير مدعوم", "Unsupported version"],
+  unknown: ["غير معروف", "Unknown"],
+  error: ["تعذّر الفحص", "Check failed"],
 };
+
+/** اسم حالة المحرّك بلغة الواجهة */
+export const stateLabel = (state: EngineState) => tx(...STATE_LABELS[state]);
 
 /** طلب فتح الإعدادات من أي مكان (بطاقات المحرّكات وقائمة المحرّك)؛ App يستمع له */
 const OPEN_SETTINGS = "kecode:open-settings";
@@ -27,7 +30,7 @@ export function onOpenSettingsRequest(fn: () => void): () => void {
 export function OpenSettingsButton() {
   return (
     <button type="button" className="btn small" onClick={openSettings}>
-      فتح الإعدادات
+      {tx("فتح الإعدادات", "Open settings")}
     </button>
   );
 }
@@ -58,7 +61,7 @@ export function CopyButton({ text }: { text: string }) {
           .catch(() => {});
       }}
     >
-      {done ? "تم النسخ" : "نسخ"}
+      {done ? tx("تم النسخ", "Copied") : tx("نسخ", "Copy")}
     </button>
   );
 }
@@ -77,7 +80,7 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
             <div className="engine-card-title"><EngineIcon engine={e.id} size={22} /><strong>{e.label}</strong></div>
             <span className={`engine-state ${ready ? "ready" : ""}`}>
               <i aria-hidden="true" />
-              {soon ? "قريباً" : st ? STATE_LABEL[st.state] : "جاري الفحص…"}
+              {soon ? tx("قريباً", "Coming soon") : st ? stateLabel(st.state) : tx("جاري الفحص…", "Checking…")}
             </span>
             {st?.version && (
               <span className="mono muted" dir="ltr">

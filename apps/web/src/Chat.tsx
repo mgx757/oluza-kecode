@@ -27,14 +27,14 @@ function LockNote({ lock }: { lock: string | null }) {
 }
 
 /** زر أيقونة ينسخ نصاً؛ يتحول لعلامة صح لحظة بعد النسخ */
-export function CopyIconButton({ text, label = "نسخ" }: { text: string; label?: string }) {
+export function CopyIconButton({ text, label = tx("نسخ", "Copy") }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
       className="icon-btn small"
-      aria-label={done ? "تم النسخ" : label}
-      title={done ? "تم النسخ" : label}
+      aria-label={done ? tx("تم النسخ", "Copied") : label}
+      title={done ? tx("تم النسخ", "Copied") : label}
       onClick={() => {
         void navigator.clipboard
           .writeText(text)
@@ -66,7 +66,7 @@ function RestartNotice(props: { text: string; onRestart: () => void }) {
           props.onRestart();
         }}
       >
-        {sent ? "طلبت إعادة التشغيل" : "إعادة التشغيل الآن"}
+        {sent ? tx("طلبت إعادة التشغيل", "Restart requested") : tx("إعادة التشغيل الآن", "Restart now")}
       </button>
     </div>
   );
@@ -85,7 +85,7 @@ function ToolsGroup({ items }: { items: ToolItem[] }) {
           {items.map((t) => (
             <li key={t.key}>
               {isSearchTool(t.tool) ? <IconSearch size={14} /> : isReadTool(t.tool) ? <IconFile size={14} /> : <IconTerminal size={14} />}
-              {isReadTool(t.tool) ? "قراءة" : isSearchTool(t.tool) ? "بحث عن" : <span className="mono">{t.tool}</span>}
+              {isReadTool(t.tool) ? tx("قراءة", "Read") : isSearchTool(t.tool) ? tx("بحث عن", "Search for") : <span className="mono">{t.tool}</span>}
               {t.summary && (
                 <bdi dir="ltr" className="mono tools-sum">
                   {t.summary}
@@ -100,10 +100,10 @@ function ToolsGroup({ items }: { items: ToolItem[] }) {
 }
 
 function editTitle(f: EditFile | PendingEdit): string {
-  if (f.tool === "Delete") return "حذف ملف";
-  if (f.movePath) return "نقل ملف";
-  if (f.raw !== undefined) return "تعديل ملف";
-  return (f.truncated ? !f.truncated.newFile : f.before) ? "تعديل ملف" : "ملف جديد";
+  if (f.tool === "Delete") return tx("حذف ملف", "Delete file");
+  if (f.movePath) return tx("نقل ملف", "Move file");
+  if (f.raw !== undefined) return tx("تعديل ملف", "Edit file");
+  return (f.truncated ? !f.truncated.newFile : f.before) ? tx("تعديل ملف", "Edit file") : tx("ملف جديد", "New file");
 }
 
 const filePathLabel = (f: EditFile) => (f.movePath ? `${f.filePath} → ${f.movePath}` : f.filePath);
@@ -125,14 +125,14 @@ function EditBody({ file }: { file: EditFile }) {
   if (cut) {
     return (
       <div className="card-note">
-        التعديل كبير، فانحفظ ملخصه بس بدون المحتوى: <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> سطر (تقريبي).
+        {tx("التعديل كبير، فانحفظ ملخصه بس بدون المحتوى:", "The edit is large, so only its summary was saved, without content:")} <bdi dir="ltr">+{num(cut.added)} / −{num(cut.removed)}</bdi> {tx("سطر (تقريبي).", "lines (approximate).")}
       </div>
     );
   }
   if (file.raw !== undefined) {
     return (
       <>
-        <div className="card-note">تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل ما تقرر.</div>
+        <div className="card-note">{tx("تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل ما تقرر.", "This change couldn't be applied to the current file, so it's shown as the engine sent it. Review it before deciding.")}</div>
         <pre className="tool-input" dir="ltr">
           {file.raw}
         </pre>
@@ -143,11 +143,12 @@ function EditBody({ file }: { file: EditFile }) {
 }
 
 const STATE_TEXT: Record<Decision, string> = { pending: "ينتظر موافقتك", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
+const STATE_TEXT_EN: Record<Decision, string> = { pending: "Awaiting your approval", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", restart: "Cancelled by restart" };
 /** وافق عليه الخادم حسب وضع الموافقات (جزئي أو كامل) */
 export const AUTO_TEXT = "وافق تلقائياً";
-const stateText = (state: Decision, auto?: boolean) => (auto && state === "approved" ? AUTO_TEXT : STATE_TEXT[state]);
+const stateText = (state: Decision, auto?: boolean) => (auto && state === "approved" ? tx(AUTO_TEXT, "Auto-approved") : tx(STATE_TEXT[state], STATE_TEXT_EN[state]));
 
-const SUBMITTED_TEXT = "أُرسل القرار…";
+const submittedText = () => tx("أُرسل القرار…", "Decision sent…");
 
 /** مكان البطاقة بين الطلبات المعلّقة في الجلسة (لزر «التالي») */
 export interface PendingNav {
@@ -162,10 +163,10 @@ function NextPending({ nav }: { nav?: PendingNav }) {
   return (
     <span className="pending-nav">
       <span className="muted small-text">
-        {num(nav.index + 1)} من {num(nav.total)}
+        {tx(`${num(nav.index + 1)} من ${num(nav.total)}`, `${nav.index + 1} of ${nav.total}`)}
       </span>
       <button type="button" className="btn small" onClick={() => focusCard(nav.nextKey)}>
-        التالي
+        {tx("التالي", "Next")}
       </button>
     </span>
   );
@@ -218,11 +219,11 @@ function ApprovalActions({ disabled, lock, danger = false, group = false, target
   onApprove: () => void;
   onReject: () => void;
 }) {
-  const approveLabel = danger ? "موافقة رغم الخطر" : group ? "موافقة على كل الطلبات المتاحة" : target ? `موافقة على ${target}` : "موافقة";
-  const rejectLabel = group ? "رفض كل الطلبات المتاحة" : target ? `رفض ${target}` : "رفض";
+  const approveLabel = danger ? tx("موافقة رغم الخطر", "Approve despite risk") : group ? tx("موافقة على كل الطلبات المتاحة", "Approve all available requests") : target ? tx(`موافقة على ${target}`, `Approve ${target}`) : tx("موافقة", "Approve");
+  const rejectLabel = group ? tx("رفض كل الطلبات المتاحة", "Reject all available requests") : target ? tx(`رفض ${target}`, `Reject ${target}`) : tx("رفض", "Reject");
   const approve = <ApprovalActionButton key="approve" action="approve" label={approveLabel} disabled={disabled} lock={lock} onClick={onApprove} />;
   const reject = <ApprovalActionButton key="reject" action="reject" label={rejectLabel} disabled={disabled} lock={lock} onClick={onReject} />;
-  return <div className="approval-actions" role="group" aria-label="قرار الطلب">{danger ? [reject, approve] : [approve, reject]}</div>;
+  return <div className="approval-actions" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{danger ? [reject, approve] : [approve, reject]}</div>;
 }
 
 function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav }) {
@@ -231,8 +232,8 @@ function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: E
   return (
     <div className="approval-meta">
       {provider && <span className="approval-provider"><EngineIcon engine={provider.id} size={13} /><bdi>{provider.label}</bdi></span>}
-      {cwd && <span className="approval-cwd"><span>مجلد العمل</span> <bdi dir="ltr" className="mono" title={cwd}>{cwd}</bdi></span>}
-      {worktree && <span className="approval-worktree">نسخة الجلسة</span>}
+      {cwd && <span className="approval-cwd"><span>{tx("مجلد العمل", "Working folder")}</span> <bdi dir="ltr" className="mono" title={cwd}>{cwd}</bdi></span>}
+      {worktree && <span className="approval-worktree">{tx("نسخة الجلسة", "Session copy")}</span>}
       <NextPending nav={nav} />
     </div>
   );
@@ -242,9 +243,9 @@ function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: E
 function OutsideBadge({ paths }: { paths: string[] }) {
   const first = paths[0];
   return (
-    <span className="risk-badge outside" title={paths.length ? `خارج مجلد الجلسة:\n${paths.join("\n")}` : "خارج مجلد الجلسة"}>
+    <span className="risk-badge outside" title={paths.length ? `${tx("خارج مجلد الجلسة:", "Outside the session folder:")}\n${paths.join("\n")}` : tx("خارج مجلد الجلسة", "Outside the session folder")}>
       <IconInfo size={14} />
-      <span>خارج المشروع</span>
+      <span>{tx("خارج المشروع", "Outside the project")}</span>
       {first && (
         <bdi dir="ltr" className="mono risk-path">
           {first}
@@ -302,16 +303,16 @@ function ApprovalFrame(props: {
         {danger && (
           <span className="risk-badge" title={props.risks!.map((r) => r.label).join("\n")}>
             <IconWarn size={14} />
-            خطر
+            {tx("خطر", "Risky")}
           </span>
         )}
         {level === "outside" && <OutsideBadge paths={outsidePaths} />}
         <span className={`edit-state ${props.state} ${auto ? "auto" : ""}`} role="status">
-          {pending && props.submitted ? SUBMITTED_TEXT : props.statusText ?? stateText(props.state, auto)}
+          {pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto)}
         </span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
         {props.details && (
-          <button type="button" className="icon-btn small" aria-controls={detailsId} aria-expanded={showDetails} aria-label={showDetails ? "إخفاء التفاصيل" : "عرض التفاصيل"} title={showDetails ? "إخفاء التفاصيل" : "عرض التفاصيل"} onClick={() => setExpanded(!showDetails)}>
+          <button type="button" className="icon-btn small" aria-controls={detailsId} aria-expanded={showDetails} aria-label={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} title={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} onClick={() => setExpanded(!showDetails)}>
             {showDetails ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
           </button>
         )}
@@ -319,7 +320,7 @@ function ApprovalFrame(props: {
       </header>
       <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
       {danger && pending && (
-        <ul className="risk-list" aria-label="ليش هذا الأمر خطر">
+        <ul className="risk-list" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
           {props.risks!.map((r) => (
             <li key={r.kind + r.label} dir="auto">
               {r.label}
@@ -351,7 +352,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
       engine={props.engine}
       nav={props.nav}
       copyText={copyText}
-      head={single ? editTitle(files[0]) : `تغييرات في ${num(files.length)} ملفات`}
+      head={single ? editTitle(files[0]) : tx(`تغييرات في ${num(files.length)} ملفات`, `Changes in ${files.length} files`)}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
       details={single ? (
@@ -372,7 +373,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
         </>
       )}
     >
-      <ul className="approval-files" aria-label="الملفات المتأثرة">
+      <ul className="approval-files" aria-label={tx("الملفات المتأثرة", "Affected files")}>
         {files.map((file, i) => (
           <li key={i}>
             <bdi dir="ltr" className="mono" title={filePathLabel(file)}>{filePathLabel(file)}</bdi>
@@ -411,13 +412,13 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       nav={props.nav}
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
       copyText={command ?? input}
-      head={<>{command === null ? "استخدام" : "تشغيل"} <bdi>{request.tool}</bdi></>}
+      head={<>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
       details={input && <pre className="tool-input" dir="ltr">{input}</pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
-      {target && <ul className="approval-files" aria-label="المسارات المتأثرة"><li><bdi dir="ltr" className="mono" title={target}>{target}</bdi></li></ul>}
+      {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}>{target}</bdi></li></ul>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr">{command}</pre>}
     </ApprovalFrame>
   );
@@ -445,7 +446,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const unanimous = items.every((i) => i.state === items[0].state);
   const agg: Decision = pending ? "pending" : unanimous ? items[0].state : "cancelled";
   const allAuto = agg === "approved" && items.every((i) => i.auto);
-  const label = pending ? `${num(remaining.length)} من ${num(items.length)} تنتظر` : unanimous ? undefined : "انحسمت";
+  const label = pending ? tx(`${num(remaining.length)} من ${num(items.length)} تنتظر`, `${remaining.length} of ${items.length} waiting`) : unanimous ? undefined : tx("انحسمت", "Decided");
 
   return (
     <ApprovalFrame
@@ -455,7 +456,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
       auto={allAuto}
       submitted={pending && remaining.length === 0}
       group
-      head={`${num(items.length)} طلبات قراءة`}
+      head={tx(`${num(items.length)} طلبات قراءة`, `${items.length} read requests`)}
       icon={<IconSearch size={16} />}
       cwd={props.cwd}
       engine={props.engine}
@@ -478,9 +479,9 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   {isOpen ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
                   <bdi className="mono reads-tool">{it.request.tool}</bdi>
                   <bdi dir="ltr" className="mono reads-target" title={target}>{target}</bdi>
-                  {riskLevel(risks[i]) === "outside" && <span className="reads-out">خارج المشروع</span>}
+                  {riskLevel(risks[i]) === "outside" && <span className="reads-out">{tx("خارج المشروع", "Outside the project")}</span>}
                   {(it.state !== "pending" || it.submitted) && (
-                    <span className={`edit-state ${it.state} ${it.auto ? "auto" : ""}`}>{it.state === "pending" ? SUBMITTED_TEXT : stateText(it.state, it.auto)}</span>
+                    <span className={`edit-state ${it.state} ${it.auto ? "auto" : ""}`}>{it.state === "pending" ? submittedText() : stateText(it.state, it.auto)}</span>
                   )}
                 </button>
                 {it.state === "pending" && (
@@ -503,7 +504,13 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   );
 }
 
-const QUESTION_STATE_TEXT: Record<Decision, string> = { pending: "ينتظر إجابتك", approved: "تمت الإجابة", rejected: "لم تُجب", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
+const QUESTION_STATE_TEXT: Record<Decision, [string, string]> = {
+  pending: ["ينتظر إجابتك", "Awaiting your answer"],
+  approved: ["تمت الإجابة", "Answered"],
+  rejected: ["لم تُجب", "Not answered"],
+  cancelled: ["أُلغي", "Cancelled"],
+  restart: ["أُلغي بسبب إعادة التشغيل", "Cancelled by restart"],
+};
 
 /**
  * بطاقة سؤال من الوكيل (AskUserQuestion): كل الأسئلة في بطاقة وحدة. سؤال واحد باختيار واحد يُرسل بضغطة الخيار،
@@ -536,8 +543,8 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         <span className="muted">
           <IconInfo size={16} />
         </span>
-        <strong className="edit-path">{item.questions.length > 1 ? `${num(item.questions.length)} أسئلة من الوكيل` : "سؤال من الوكيل"}</strong>
-        <span className={`edit-state ${item.state}`}>{QUESTION_STATE_TEXT[item.state]}</span>
+        <strong className="edit-path">{item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent")}</strong>
+        <span className={`edit-state ${item.state}`}>{tx(...QUESTION_STATE_TEXT[item.state])}</span>
       </header>
       {item.questions.map((q, qi) => (
         <fieldset key={qi} className="q-block" disabled={!pending || !!lock}>
@@ -551,7 +558,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               {q.question}
             </span>
           </legend>
-          {q.multiSelect && pending && <span className="muted small-text">تقدر تختار أكثر من خيار</span>}
+          {q.multiSelect && pending && <span className="muted small-text">{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</span>}
           <div className="q-options">
             {q.options.map((o) => {
               const on = shown[qi].chosen.includes(o.label);
@@ -581,8 +588,8 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
           {pending ? (
             <input
               className="q-other"
-              aria-label={`إجابة أخرى: ${q.question}`}
-              placeholder="إجابة أخرى…"
+              aria-label={tx(`إجابة أخرى: ${q.question}`, `Other answer: ${q.question}`)}
+              placeholder={tx("إجابة أخرى…", "Other answer…")}
               dir="auto"
               value={drafts[qi].other}
               onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
@@ -596,7 +603,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
           ) : (
             shown[qi].other && (
               <p className="q-other-answer">
-                <span className="muted">إجابة أخرى: </span>
+                <span className="muted">{tx("إجابة أخرى: ", "Other answer: ")}</span>
                 <span dir="auto">{shown[qi].other}</span>
               </p>
             )
@@ -607,11 +614,11 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         <footer className="edit-foot">
           {(!instant || drafts[0].other.trim()) && (
             <button type="button" className="btn primary" disabled={!ready || !!lock} onClick={() => submit(drafts)}>
-              إرسال
+              {tx("إرسال", "Send")}
             </button>
           )}
           <LockNote lock={lock} />
-          {!ready && item.questions.length > 1 && <span className="muted small-text">جاوب على كل الأسئلة</span>}
+          {!ready && item.questions.length > 1 && <span className="muted small-text">{tx("جاوب على كل الأسئلة", "Answer every question")}</span>}
           <NextPending nav={props.nav} />
         </footer>
       )}
@@ -633,10 +640,10 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
           {item.files?.length ? (
             <div className="msg-files">
               {item.files.map((f, i) => (
-                <span key={i} className={`attach-chip static ${f.missing ? "missing" : ""}`} dir="auto" title={f.missing ? "المرفق غير متوفر" : undefined}>
+                <span key={i} className={`attach-chip static ${f.missing ? "missing" : ""}`} dir="auto" title={f.missing ? tx("المرفق غير متوفر", "Attachment unavailable") : undefined}>
                   <IconPaperclip size={14} />
                   {f.name}
-                  {f.missing && <small className="attach-missing"> · المرفق غير متوفر</small>}
+                  {f.missing && <small className="attach-missing"> · {tx("المرفق غير متوفر", "Attachment unavailable")}</small>}
                 </span>
               ))}
             </div>
@@ -728,7 +735,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
   const now = useNow(1000);
   const text = formatElapsed(elapsedSince(startedAt, now));
   return (
-    <span className="turn-timer mono" dir="ltr" aria-label={`مضى ${text}`}>
+    <span className="turn-timer mono" dir="ltr" aria-label={tx(`مضى ${text}`, `${text} elapsed`)}>
       {text}
     </span>
   );
@@ -739,7 +746,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
-  const label = ENGINES.find((e) => e.id === props.engine)?.label ?? "المحرّك";
+  const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
   return (
     <>
       {blocks.map((b) => {
@@ -748,14 +755,14 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           return (
             <div key={b.item.key} className="turn-actions">
               {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
-              {b.reply && <CopyIconButton text={b.reply} label="نسخ الرد" />}
+              {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
               {b.item.durationMs !== undefined && (
-                <span className="muted small-text turn-took" title="مدة الدور">
-                  استغرق <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
+                <span className="muted small-text turn-took" title={tx("مدة الدور", "Turn duration")}>
+                  {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
                 </span>
               )}
               {b.item.models?.length ? (
-                <span className="muted small-text" title="النموذج اللي اشتغل فعلاً في هذا الرد">
+                <span className="muted small-text" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>
                   {b.item.models.map((m) => modelLabel(m)).join(" + ")}
                 </span>
               ) : null}
@@ -783,7 +790,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           <span className="working-logo">
             <KecodeMark size={16} />
           </span>
-          <span>{label} يعمل…</span>
+          <span>{tx(`${label} يعمل…`, `${label} is working…`)}</span>
           {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}
         </div>
       )}

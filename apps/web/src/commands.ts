@@ -1,4 +1,5 @@
 import { ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 export type { KecodeCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
@@ -11,15 +12,15 @@ export interface MenuCommand extends EngineCommand {
   group: CommandGroup;
 }
 
-const SOURCE_NAMES = new Map<SkillSource, string>([
-  ["project", "المشروع"], ["user", "المستخدم"], ["plugin", "إضافة"], ["managed", "المؤسسة"],
-  ["system", "مدمجة"], ["mcp", "MCP"], ["unknown", "مصدر غير محدد"],
+const SOURCE_NAMES = new Map<SkillSource, [string, string]>([
+  ["project", ["المشروع", "Project"]], ["user", ["المستخدم", "User"]], ["plugin", ["إضافة", "Plugin"]], ["managed", ["المؤسسة", "Organization"]],
+  ["system", ["مدمجة", "Built-in"]], ["mcp", ["MCP", "MCP"]], ["unknown", ["مصدر غير محدد", "Unknown source"]],
 ]);
 
 export function skillLabels(skill: NonNullable<MenuCommand["skill"]>) {
   return {
-    provider: ENGINES.find((e) => e.id === skill.provider)?.label ?? "المحرّك",
-    source: SOURCE_NAMES.get(skill.source) ?? "مصدر غير محدد",
+    provider: ENGINES.find((e) => e.id === skill.provider)?.label ?? tx("المحرّك", "Engine"),
+    source: tx(...(SOURCE_NAMES.get(skill.source) ?? ["مصدر غير محدد", "Unknown source"])),
   };
 }
 

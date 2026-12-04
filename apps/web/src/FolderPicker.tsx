@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { DirListing } from "./useServer";
 import { IconDrive, IconFolder, IconUp } from "./icons";
 import { Modal } from "./Modal";
+import { composerText as tx } from "./composerLocale";
 
 /**
  * المتصفح ما يقدر يعطينا المسار الكامل لمجلد يختاره المستخدم (لأسباب أمنية)،
@@ -31,7 +32,7 @@ export function FolderPicker(props: {
   const atRoots = listing?.path === "";
 
   return (
-    <Modal title="اختر مجلد المشروع" onClose={onClose} className="folder-picker">
+    <Modal title={tx("اختر مجلد المشروع", "Choose the project folder")} onClose={onClose} className="folder-picker">
       <form
         className="path-row"
         onSubmit={(e) => {
@@ -42,20 +43,20 @@ export function FolderPicker(props: {
         <button
           type="button"
           className="icon-btn outline"
-          title="المجلد الأعلى"
-          aria-label="المجلد الأعلى"
+          title={tx("المجلد الأعلى", "Parent folder")}
+          aria-label={tx("المجلد الأعلى", "Parent folder")}
           disabled={listing?.parent == null}
           onClick={() => listing?.parent != null && requestList(listing.parent)}
         >
           <IconUp />
         </button>
-        <input className="input mono" aria-label="مسار المجلد" dir="ltr" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={atRoots ? "الأقراص" : ""} spellCheck={false} />
+        <input className="input mono" aria-label={tx("مسار المجلد", "Folder path")} dir="ltr" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={atRoots ? tx("الأقراص", "Drives") : ""} spellCheck={false} />
       </form>
 
       <div className="dir-list">
-        {!listing && <div className="dir-empty">جاري التحميل…</div>}
+        {!listing && <div className="dir-empty">{tx("جاري التحميل…", "Loading…")}</div>}
         {listing?.error && <div className="dir-empty error-text">{listing.error}</div>}
-        {listing && !listing.error && listing.entries.length === 0 && <div className="dir-empty">لا توجد مجلدات فرعية هنا</div>}
+        {listing && !listing.error && listing.entries.length === 0 && <div className="dir-empty">{tx("لا توجد مجلدات فرعية هنا", "No subfolders here")}</div>}
         {listing?.entries.map((d) => (
           <button type="button" key={d.path} className="dir-item" onClick={() => requestList(d.path)} onDoubleClick={() => onChoose(d.path)} title={d.path}>
             {atRoots ? <IconDrive /> : <IconFolder />}
@@ -69,10 +70,10 @@ export function FolderPicker(props: {
           <bdi dir="ltr">{listing?.path || "—"}</bdi>
         </span>
         <button type="button" className="btn" onClick={onClose}>
-          إلغاء
+          {tx("إلغاء", "Cancel")}
         </button>
         <button type="button" className="btn primary" disabled={!listing?.path || !!listing.error} onClick={() => listing?.path && onChoose(listing.path)}>
-          {props.chooseLabel ?? "اختيار هذا المجلد"}
+          {props.chooseLabel ?? tx("اختيار هذا المجلد", "Choose this folder")}
         </button>
       </footer>
     </Modal>

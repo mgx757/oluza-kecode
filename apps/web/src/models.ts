@@ -1,5 +1,6 @@
 import { DEFAULT_MODEL, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
+import { composerText as tx } from "./composerLocale";
 
 const LAST_MODEL_KEY = "kecode.model";
 
@@ -47,3 +48,12 @@ export function parseModelCommand(text: string, list: ModelChoice[]): null | { k
   const model = resolveModel(name, list);
   return model ? { kind: "set", model } : { kind: "unknown", name };
 }
+
+/** اسم «الافتراضي» ووصفه بلغة الواجهة (القوائم من الخادم والمشترك عربية) */
+export function localModel(m: ModelChoice): ModelChoice {
+  if (m.value !== DEFAULT_MODEL) return m;
+  return { ...m, label: tx(m.label, "Default"), description: m.description && tx(m.description, "The engine's default model") };
+}
+
+/** اسم النموذج المعروض بلغة الواجهة */
+export const localModelLabel = (value: string, label: string) => (value === DEFAULT_MODEL || !value ? tx(label, "Default") : label);

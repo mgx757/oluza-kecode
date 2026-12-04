@@ -10,7 +10,7 @@ import { ActionLock, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
-import { OFFLINE_MESSAGE } from "./promptAck";
+import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
 import { IconClose, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
@@ -531,7 +531,7 @@ export function App() {
         initialPath={picker === "session" && active && !isScratch(active) ? projectDir(active) : picker === "dialog" && starting ? starting.dir : cwd}
         listing={dirListing}
         requestList={(path) => send({ type: "list-dir", path })}
-        chooseLabel={picker === "session" ? "فتح جلسة في هذا المجلد" : "اختيار هذا المجلد"}
+        chooseLabel={picker === "session" ? tx("فتح جلسة في هذا المجلد", "Open a session in this folder") : tx("اختيار هذا المجلد", "Choose this folder")}
         onClose={() => setPicker(null)}
         onChoose={(path) => {
           if (picker === "session") startSession(path, active?.engine);
@@ -599,7 +599,7 @@ export function SessionView(props: {
   const offline = !props.connected;
   const supportsEffort = session.engine === "claude-code" || session.engine === "codex" || session.engine === "opencode";
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
-  const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
+  const lock = workspaceOp ?? (offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const worktree = activeWorktree(session) && !props.lost;
   const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
@@ -612,7 +612,7 @@ export function SessionView(props: {
   }, [props.title]);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
   const [showTerminal, setShowTerminal] = useState(false);
-  const terminalBlock = props.lost ? "الجلسة منقطعة؛ ما تنفتح لها طرفية." : unusable ?? workspaceOp ?? (session.planMode ? "الطرفية معطّلة أثناء التخطيط." : offline ? OFFLINE_MESSAGE : null);
+  const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ ما تنفتح لها طرفية.", "The session is disconnected; no terminal can open for it.") : unusable ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const terminalUnavailable = !!props.lost || !!unusable || !!session.planMode;
   useEffect(() => {
     // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
@@ -660,7 +660,7 @@ export function SessionView(props: {
     <>
       {session.unsaved && (
         <p className="notice-bar" role="alert">
-          تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).
+          {tx("تنبيه: الجلسة ما تنحفظ على القرص حالياً، فبتضيع لو أُعيد تشغيل الخادم. التفاصيل في السجل (pnpm logs).", "Warning: the session isn't being saved to disk right now, so it will be lost if the server restarts. Details are in the log (pnpm logs).")}
         </p>
       )}
       {unusable && (
@@ -676,7 +676,7 @@ export function SessionView(props: {
       {props.result && (
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
           <span>{props.result.message}</span>
-          <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={props.onClearResult}>
+          <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={props.onClearResult}>
             <IconClose size={16} />
           </button>
         </div>
@@ -685,16 +685,16 @@ export function SessionView(props: {
       {showHelp && <HelpDialog items={buildMenu(session.planMode ? [] : props.commands ?? [])} engineLabel={engineLabel} loading={!session.planMode && !props.commands} onClose={() => setShowHelp(false)} />}
 
       <div className="work">
-        <section aria-label="المحادثة" className="chat">
+        <section aria-label={tx("المحادثة", "Chat")} className="chat">
           <div className="chat-tools">
             <button
               type="button"
               className={`icon-btn ${showTerminal ? "on" : ""}`}
-              aria-label="الطرفية"
+              aria-label={tx("الطرفية", "Terminal")}
               aria-expanded={showTerminal}
               aria-keyshortcuts="Control+`"
               disabled={terminalUnavailable && !showTerminal}
-              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? "إخفاء الطرفية (Ctrl+`)" : "الطرفية (Ctrl+`)"}
+              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? tx("إخفاء الطرفية (Ctrl+`)", "Hide terminal (Ctrl+`)") : tx("الطرفية (Ctrl+`)", "Terminal (Ctrl+`)")}
               onClick={() => setShowTerminal(!showTerminal)}
             >
               <IconTerminal size={18} />
@@ -714,8 +714,8 @@ export function SessionView(props: {
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
-                  <strong>ما الذي تود إنجازه اليوم؟</strong>
-                  <span>اكتب فكرتك، ولنبدأ العمل عليها معًا.</span>
+                  <strong>{tx("ما الذي تود إنجازه اليوم؟", "What would you like to get done today?")}</strong>
+                  <span>{tx("اكتب فكرتك، ولنبدأ العمل عليها معًا.", "Write your idea, and let's start working on it together.")}</span>
                 </div>
               )}
               <ActionLock.Provider value={lock}>

@@ -1,4 +1,5 @@
 import { MAX_TERMINAL_INPUT_CHARS, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 /**
  * حالة الطرفيات خارج React: المخرجات تجي كل ~16ms، فما نمررها عبر الـ reducer.
@@ -178,7 +179,7 @@ export function inputCommands(terminalId: string, data: string): ClientCommand[]
 
 /** عنوان سطر نهاية الطرفية */
 export function exitLabel(code: number | null): string {
-  return code === null ? "انتهت الطرفية" : `انتهت الطرفية (الكود ${code})`;
+  return code === null ? tx("انتهت الطرفية", "Terminal ended") : tx(`انتهت الطرفية (الكود ${code})`, `Terminal ended (code ${code})`);
 }
 
 /** حدود ارتفاع اللوحة بالبكسل: أقل شي 120، وأكثر شي 70٪ من ارتفاع النافذة */

@@ -6,6 +6,7 @@ import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCom
 import { IconClose, IconPlus } from "./icons";
 import { TERMINAL_ATTR, isTerminalToggle } from "./keys";
 import { lsGet, lsSet } from "./sessionUi";
+import { composerText as tx } from "./composerLocale";
 import { TERMINAL_MIN_HEIGHT, clampTerminalHeight, exitLabel, inputCommands, terminalStore, type TerminalEntry } from "./terminals";
 
 const HEIGHT_KEY = "kecode.terminal.height";
@@ -240,12 +241,12 @@ export function TerminalPanel(props: {
   const full = list.filter((t) => !t.exited).length >= MAX_TERMINALS_PER_SESSION;
 
   return (
-    <section className="term-panel" aria-label="الطرفية" style={{ height }}>
+    <section className="term-panel" aria-label={tx("الطرفية", "Terminal")} style={{ height }}>
       <div
         className="term-resize"
         role="separator"
         aria-orientation="horizontal"
-        aria-label="تغيير ارتفاع الطرفية"
+        aria-label={tx("تغيير ارتفاع الطرفية", "Resize terminal")}
         aria-valuemin={TERMINAL_MIN_HEIGHT}
         aria-valuenow={height}
         tabIndex={0}
@@ -255,22 +256,22 @@ export function TerminalPanel(props: {
           else if (e.key === "ArrowDown") setHeight(height - 20);
         }}
       />
-      <div className="term-tabs" role="tablist" aria-label="الطرفيات">
+      <div className="term-tabs" role="tablist" aria-label={tx("الطرفيات", "Terminals")}>
         {list.map((t, i) => (
           <div key={t.id} className={`term-tab ${current?.id === t.id ? "on" : ""} ${t.exited ? "ended" : ""}`}>
             <button type="button" role="tab" aria-selected={current?.id === t.id} className="term-tab-btn" onClick={() => setActive(t.id)} title={t.shell}>
-              طرفية {i + 1}
+              {tx(`طرفية ${i + 1}`, `Terminal ${i + 1}`)}
             </button>
-            <button type="button" className="icon-btn small" aria-label={`إغلاق طرفية ${i + 1}`} onClick={() => closeTab(t)}>
+            <button type="button" className="icon-btn small" aria-label={tx(`إغلاق طرفية ${i + 1}`, `Close terminal ${i + 1}`)} onClick={() => closeTab(t)}>
               <IconClose size={14} />
             </button>
           </div>
         ))}
-        <button type="button" className="icon-btn small" aria-label="طرفية جديدة" title={props.disabled ?? (full ? `الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة` : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open}>
+        <button type="button" className="icon-btn small" aria-label={tx("طرفية جديدة", "New terminal")} title={props.disabled ?? (full ? tx(`الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة`, `Limit is ${MAX_TERMINALS_PER_SESSION} terminals per session`) : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open}>
           <IconPlus size={16} />
         </button>
         <span className="grow" />
-        <button type="button" className="icon-btn small" aria-label="إخفاء الطرفية" title="إخفاء (Ctrl+`)" onClick={props.onClose}>
+        <button type="button" className="icon-btn small" aria-label={tx("إخفاء الطرفية", "Hide terminal")} title={tx("إخفاء (Ctrl+`)", "Hide (Ctrl+`)")} onClick={props.onClose}>
           <IconClose size={16} />
         </button>
       </div>
@@ -283,13 +284,13 @@ export function TerminalPanel(props: {
         {list.map((t) => (
           <TerminalView key={t.id} entry={t} visible={current?.id === t.id} send={props.send} />
         ))}
-        {!list.length && <p className="term-empty" dir="rtl">{props.disabled ?? "جاري فتح الطرفية…"}</p>}
+        {!list.length && <p className="term-empty" dir="rtl">{props.disabled ?? tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
       </div>
       {current?.exited && (
         <div className="term-ended" role="status">
           <span>{exitLabel(current.exited.code)}</span>
           <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => reopen(current)}>
-            فتح من جديد
+            {tx("فتح من جديد", "Open again")}
           </button>
         </div>
       )}

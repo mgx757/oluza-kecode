@@ -5,6 +5,7 @@ import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip } from "./icons
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
+import { localModel, localModelLabel } from "./models";
 
 /** تنقّل بالأسهم داخل عمود (أزرار [data-nav]): فوق/تحت، Home/End. Tab يطلع من العمود لأن غير المختار tabIndex=-1 */
 function navKeys(e: React.KeyboardEvent<HTMLElement>) {
@@ -22,7 +23,7 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>) {
 /** قائمة النماذج المضغوطة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها */
 export function ModelColumn(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void }) {
   const known = props.models.some((m) => m.value === props.current);
-  const list = known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models];
+  const list = (known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models]).map(localModel);
   return (
     <div className="composer-menu-list" role="menu" aria-label={tx("النموذج", "Model")} onKeyDown={navKeys}>
       {list.map((m) => (
@@ -60,7 +61,7 @@ export function EngineModelPicker(props: {
   useDismiss(agentRef, agentOpen, () => setAgentOpen(false));
   useDismiss(modelRef, open, () => onOpenChange(false));
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
-  const selectedModel = modelLabel(props.model, props.models);
+  const selectedModel = localModelLabel(props.model, modelLabel(props.model, props.models));
   const modelTitle = props.modelSupported ? tx(`النموذج: ${selectedModel}`, `Model: ${selectedModel}`)
     : tx("اختيار النموذج غير متاح لهذا المحرّك", "Model selection is unavailable for this engine");
   const list = pickerEngines(props.engines, props.engine);

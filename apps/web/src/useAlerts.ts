@@ -3,6 +3,7 @@ import type { SessionInfo } from "@kecode/shared";
 import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
 import { isBusy } from "./sessionUi";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 export const BASE_TITLE = "Kecode";
 
@@ -11,10 +12,10 @@ const isPending = (it: FeedItem): it is DecisionItem => (it.kind === "edit" || i
 
 /** نوع الطلب بكلمات قصيرة (في الإشعار) */
 export function requestLabel(it: DecisionItem): string {
-  if (it.kind === "question") return "سؤال من الوكيل ينتظر إجابتك";
-  if (it.kind === "request") return `يطلب تشغيل ${it.request.tool}`;
+  if (it.kind === "question") return tx("سؤال من الوكيل ينتظر إجابتك", "A question from the agent is waiting for your answer");
+  if (it.kind === "request") return tx(`يطلب تشغيل ${it.request.tool}`, `Wants to run ${it.request.tool}`);
   const n = 1 + (it.edit.more?.length ?? 0);
-  return n === 1 ? "يطلب تعديل ملف" : `يطلب تعديل ${n} ملفات`;
+  return n === 1 ? tx("يطلب تعديل ملف", "Wants to edit a file") : tx(`يطلب تعديل ${n} ملفات`, `Wants to edit ${n} files`);
 }
 
 /**
@@ -85,7 +86,7 @@ export function useAlerts(opts: {
       notified.add(sessionId);
       const session = list.find((x) => x.id === sessionId);
       const many = fresh.filter((f) => f.sessionId === sessionId).length;
-      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? `${many} طلبات تنتظرك` : requestLabel(item), `kecode-${sessionId}`, () => onOpenSession(sessionId));
+      showNotification(session ? titleOf(session) : BASE_TITLE, many > 1 ? tx(`${many} طلبات تنتظرك`, `${many} requests are waiting for you`) : requestLabel(item), `kecode-${sessionId}`, () => onOpenSession(sessionId));
     }
   }, [feeds]); // eslint-disable-line react-hooks/exhaustive-deps
 

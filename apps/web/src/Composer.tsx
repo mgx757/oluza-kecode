@@ -208,7 +208,7 @@ export function Composer(props: {
   /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
   const runKecode = (name: KecodeCommandName) => {
     if (name !== "model") return props.onKecodeCommand(name as Exclude<KecodeCommandName, "model">);
-    if (!modelSupported) return setNotice("قريباً: اختيار النموذج لـ " + engineLabel);
+    if (!modelSupported) return setNotice(tx("قريباً: اختيار النموذج لـ " + engineLabel, `Coming soon: model choice for ${engineLabel}`));
     setModelOpen(true);
   };
 
@@ -249,8 +249,8 @@ export function Composer(props: {
     const dropped = ok.length - room;
     setFiles((cur) => [...cur, ...ok.slice(0, room)]);
     const notes = [
-      tooBig.length ? `تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join("، ")}` : "",
-      dropped > 0 ? `الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الرسالة` : "",
+      tooBig.length ? tx(`تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join("، ")}`, `Over the limit (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join(", ")}`) : "",
+      dropped > 0 ? tx(`الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الرسالة`, `At most ${MAX_ATTACHMENTS} attachments per message`) : "",
     ].filter(Boolean);
     setNotice(notes.length ? notes.join(" — ") : null);
   };
@@ -261,12 +261,12 @@ export function Composer(props: {
     // /model ما يروح للوكيل: بدون اسم يفتح القائمة، وباسم يطبّقه مثل الاختيار منها
     const cmd = parseModelCommand(raw, props.models);
     if (cmd) {
-      if (!modelSupported) return setNotice(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`);
+      if (!modelSupported) return setNotice(tx(`اختيار النموذج غير مدعوم لـ ${engineLabel} بعد.`, `Model choice isn't supported for ${engineLabel} yet.`));
       setText("");
       setNotice(null);
       if (cmd.kind === "open") setModelOpen(true);
       else if (cmd.kind === "set") pickModel(cmd.model);
-      else setNotice(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`);
+      else setNotice(tx(`ما فيه نموذج اسمه «${cmd.name}». اكتب /model بدون اسم عشان تشوف القائمة.`, `There's no model named “${cmd.name}”. Type /model with no name to see the list.`));
       return;
     }
     setSending(true);
@@ -292,10 +292,10 @@ export function Composer(props: {
           files.map(async ({ file }) => ({ name: file.name, mime: file.type || "application/octet-stream", dataBase64: await readBase64(file) })),
         );
       } catch (err) {
-        return setNotice(`تعذّر قراءة ملف: ${(err as Error).message}`);
+        return setNotice(tx(`تعذّر قراءة ملف: ${(err as Error).message}`, `Couldn't read a file: ${(err as Error).message}`));
       }
       try {
-        await props.onSend(raw.trim() || "شوف الملفات المرفقة.", attachments);
+        await props.onSend(raw.trim() || tx("شوف الملفات المرفقة.", "See the attached files."), attachments);
       } catch (err) {
         // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
         return setNotice(err instanceof Error && "engineFailure" in err && err.engineFailure === true
