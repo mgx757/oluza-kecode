@@ -1,0 +1,72 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MemoryEntry } from "@kecode/shared";
+import { buildMenu } from "../src/commands";
+import { groupMemory, MemoryDialog } from "../src/MemoryDialog";
+
+const at = Date.UTC(2026, 11, 4, 12);
+const entries: MemoryEntry[] = [
+  { id: "1", kind: "summary", text: "Session claude-code\nGoal: أضف زر الخروج", at, sessionId: "s1" },
+  { id: "2", kind: "decision", text: "SQLite بدل Postgres", at: at - 1000 },
+  { id: "3", kind: "decision", text: "نستخدم pnpm فقط", at },
+  { id: "4", kind: "note", text: "الخادم على 7421", at },
+];
+
+const render = (props: Partial<Parameters<typeof MemoryDialog>[0]> = {}) =>
+  renderToStaticMarkup(
+    createElement(MemoryDialog, {
+      sessionId: "s1",
+      scratch: false,
+      memory: { dir: "D:/proj", entries, at },
+      connected: true,
+      send: () => true,
+      onClose: () => {},
+      ...props,
+    }),
+  );
+
+const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("نافذة ذاكرة المشروع", () => {
+  it("groupMemory: القرارات أولاً والملخصات آخراً، الأحدث أولاً، والبحث يفلتر", () => {
+    expect(groupMemory(entries).map((g) => [g.kind, g.items.map((e) => e.id)])).toEqual([
+      ["decision", ["3", "2"]],
+      ["note", ["4"]],
+      ["summary", ["1"]],
+    ]);
+    expect(groupMemory(entries, "pnpm").map((g) => g.items.map((e) => e.id))).toEqual([["3"]]);
+    expect(groupMemory(entries, "zzz")).toEqual([]);
+  });
+
+  it("تعرض الأقسام والمدخلات وأزرار التعديل والحذف وملخص الجلسة، بالعربي وبالإنجليزي", () => {
+    stubLang("ar");
+    const ar = render();
+    for (const t of ["ذاكرة المشروع", "القرارات", "ملاحظات", "ملخصات الجلسات", "نستخدم pnpm فقط", "هذي الجلسة", "احفظ ملخص الجلسة", "أضف للذاكرة", "D:/proj"]) expect(ar).toContain(t);
+    stubLang("en");
+    const en = render();
+    for (const t of ["Project memory", "Decisions", "Notes", "Session summaries", "this session", "Save session summary", "Add to memory", "Search memory"]) expect(en).toContain(t);
+  });
+
+  it("«تذكّر هذا» يعبّي النص، والذاكرة الفاضية والتحميل والخطأ لها رسائل، والانقطاع يعطّل الأزرار", () => {
+    stubLang("en");
+    expect(render({ draft: "Use the v2 API" })).toContain(">Use the v2 API</textarea>");
+    expect(render({ memory: undefined })).toContain("Loading…");
+    expect(render({ memory: { dir: null, entries: [], at } })).toContain("Memory is empty.");
+    expect(render({ scratch: true, memory: { dir: null, entries: [], at } })).toContain("Shared by quick chats.");
+    expect(render({ memory: { dir: null, entries, error: "The text is empty.", at } })).toContain('role="alert">The text is empty.');
+    const offline = render({ connected: false });
+    expect(offline).toMatch(/<button type="button" class="btn" disabled=""/);
+  });
+
+  it("/memory في قائمة الأوامر بوصف حسب اللغة", () => {
+    stubLang("ar");
+    expect(buildMenu([]).find((c) => c.name === "memory")?.description).toContain("ذاكرة المشروع");
+    stubLang("en");
+    const menu = buildMenu([]);
+    expect(menu.find((c) => c.name === "memory")).toMatchObject({ description: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] });
+    expect(menu.find((c) => c.name === "clear")?.description).toMatch(/^New session/);
+  });
+});

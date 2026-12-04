@@ -10,6 +10,7 @@ import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/op
 import { KECODE_RULES, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
+import { addMemory, memoryScope } from "../src/projectMemory.js";
 
 // كل الاختبارات على خادم وهمي (fake-opencode.mjs) يحاكي opencode serve 2.4.4 (HTTP + SSE)؛ ما فيه OpenCode حقيقي
 // ولا نلمس أي عملية OpenCode ثانية على الجهاز (مثل تطبيق OpenCode Desktop): نقتل بس العمليات اللي سجّلها الخادم الوهمي
@@ -364,6 +365,20 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     t.session.reject(t.of("edit-request")[0].edit.id);
     await t.idleAfterTurn();
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
+  });
+
+  it("ذاكرة المشروع تنضاف لأول رسالة في جلسة OpenCode بس (حتى بدون ثقة: مو من المستودع)", async () => {
+    addMemory(memoryScope(project), project, "convention", "MEMORY_MARKER");
+    const t = setup();
+    await t.session.send("say:x");
+    await t.idleAfterTurn();
+    await t.session.send("say:y");
+    await t.idleAfterTurn(2);
+    const prompts = t.requests("POST", /\/prompt$/).map((r) => r.body.text as string);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain("[Kecode project memory]");
+    expect(prompts[0]).toContain("MEMORY_MARKER");
+    expect(prompts[1]).not.toContain("MEMORY_MARKER");
   });
 
   it.each([false, true])("only adds AGENTS.md as text after consent (%s)", async (trusted) => {

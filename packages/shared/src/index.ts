@@ -162,14 +162,15 @@ export interface EngineCommand {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "settings" | "help";
 
-export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; aliases?: string[] }[] = [
-  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", aliases: ["new", "reset"] },
-  { name: "model", description: "اختيار النموذج للرسائل الجاية" },
-  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", aliases: ["cost", "stats"] },
-  { name: "settings", description: "فتح الإعدادات" },
-  { name: "help", description: "كل الأوامر مع وصفها" },
+export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
+  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
+  { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
+  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
+  { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
+  { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
@@ -377,6 +378,21 @@ export interface WorkspaceInfo {
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
+/** نوع مدخل ذاكرة المشروع: summary يكتبه Kecode (ملخص جلسة)، والباقي يكتبها المستخدم */
+export const MEMORY_KINDS = ["decision", "convention", "note", "summary"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+export interface MemoryEntry {
+  id: string;
+  kind: MemoryKind;
+  text: string;
+  /** آخر تحديث (ms) */
+  at: number;
+  /** الجلسة اللي كتبته (الملخص: جلسته) */
+  sessionId?: string;
+  /** عدّله المستخدم بيده: الملخص التلقائي ما يكتب فوقه */
+  edited?: boolean;
+}
+
 export interface ChangedFile {
   /** مسار نسبي لمجلد الجلسة */
   path: string;
@@ -679,6 +695,11 @@ export type ServerEvent =
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
+   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع
+   * (الجلسات على نفس المشروع تشترك فيه)، dir = المجلد الأصلي أو null للمحادثات السريعة
+   */
+  | { type: "memory"; sessionId: string; scope: string; dir: string | null; entries: MemoryEntry[]; error?: string }
+  /**
    * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
    * action: delete = حذف الجلسة مع نسختها
    */
@@ -779,6 +800,12 @@ export type ClientCommand =
    * يرجّعها، ولو تغيّر ملف ثاني من بعد التأكيد يرد تأكيداً جديداً.
    */
   | { type: "rewind-files"; sessionId: string; checkpoint: string; files?: string[] }
+  /** ذاكرة المشروع: عرض، إضافة («تذكّر هذا»)، تعديل، حذف، وحفظ ملخص الجلسة الحين */
+  | { type: "get-memory"; sessionId: string }
+  | { type: "add-memory"; sessionId: string; kind: MemoryKind; text: string }
+  | { type: "update-memory"; sessionId: string; id: string; text?: string; kind?: MemoryKind }
+  | { type: "delete-memory"; sessionId: string; id: string }
+  | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */

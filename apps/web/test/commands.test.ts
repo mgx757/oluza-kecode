@@ -14,9 +14,9 @@ const engine: EngineCommand[] = [
 ];
 
 describe("قائمة الأوامر", () => {
-  it("أوامر Kecode أولاً (clear وmodel وusage وsettings وhelp)، ثم أوامر المحرّك وسكلزه", () => {
+  it("أوامر Kecode أولاً (clear وmodel وusage وmemory وsettings وhelp)، ثم أوامر المحرّك وسكلزه", () => {
     const menu = buildMenu(engine);
-    expect(menu.filter((c) => c.group === "kecode").map((c) => c.name)).toEqual(["clear", "model", "usage", "settings", "help"]);
+    expect(menu.filter((c) => c.group === "kecode").map((c) => c.name)).toEqual(["clear", "model", "usage", "memory", "settings", "help"]);
     expect(menu.filter((c) => c.group === "engine").map((c) => c.name)).toEqual(["compact", "code-review"]);
     expect(menu.filter((c) => c.group === "skill").map((c) => c.name)).toEqual(["oluza-remap"]);
     expect(menu.findIndex((c) => c.group === "engine")).toBe(KECODE_COMMANDS.length);

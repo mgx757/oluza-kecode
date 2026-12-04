@@ -3,6 +3,7 @@ import { classifyEngineError, ENGINES, needsTrustPrompt, type ApprovalMode, type
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
+import { MemoryDialog } from "./MemoryDialog";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -11,7 +12,7 @@ import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
-import { IconClose, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { IconBrain, IconClose, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
@@ -78,6 +79,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
+  /** نافذة ذاكرة المشروع لجلسة؛ draft = نص من «تذكّر هذا» */
+  const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
   useEffect(() => {
     if (!usageOpen || !connected) return;
@@ -344,6 +347,7 @@ export function App() {
             commands={server.commands[active.id]}
             fetchCommands={server.fetchCommands}
             onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
+            onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
             onOpenSettings={() => setSettingsOpen(true)}
             models={modelsFor(active.engine, modelsByEngine)}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
@@ -494,6 +498,19 @@ export function App() {
         />
       )}
 
+      {memoryOpen && sessions[memoryOpen.sessionId] && (
+        <MemoryDialog
+          key={memoryOpen.sessionId + (memoryOpen.draft ?? "")}
+          sessionId={memoryOpen.sessionId}
+          scratch={!!sessions[memoryOpen.sessionId]!.workspace?.scratch}
+          memory={server.memoryScopes[memoryOpen.sessionId] ? server.memory[server.memoryScopes[memoryOpen.sessionId]!] : undefined}
+          connected={connected}
+          draft={memoryOpen.draft}
+          send={send}
+          onClose={() => setMemoryOpen(null)}
+        />
+      )}
+
       {usageOpen && (
         <UsagePage
           page={server.usagePage}
@@ -584,6 +601,8 @@ export function SessionView(props: {
   fetchCommands: (sessionId: string) => Promise<EngineCommand[]>;
   /** صفحة الاستهلاك (/usage) */
   onOpenUsage?: () => void;
+  /** نافذة ذاكرة المشروع (draft = نص جاهز للإضافة من «تذكّر هذا») */
+  onOpenMemory?: (draft?: string) => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
@@ -629,8 +648,9 @@ export function SessionView(props: {
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
   /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "settings" | "help") => {
+  const kecodeCommand = (name: "clear" | "usage" | "memory" | "settings" | "help") => {
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
+    if (name === "memory") return props.onOpenMemory?.();
     if (name === "settings") return props.onOpenSettings();
     if (name === "usage") return props.onOpenUsage?.();
     // /help: القائمة الكاملة، ونحدّث أوامر المحرّك لو ما انجابت
@@ -699,6 +719,11 @@ export function SessionView(props: {
             >
               <IconTerminal size={18} />
             </button>
+            {props.onOpenMemory && (
+              <button type="button" className="icon-btn" aria-label={tx("ذاكرة المشروع", "Project memory")} title={tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
+                <IconBrain size={18} />
+              </button>
+            )}
             {worktree && (
               <>
                 <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label={tx("لوحة التغييرات", "Changes panel")} aria-pressed={showChanges} title={tx("لوحة التغييرات", "Changes panel")} onClick={() => setShowChanges(!showChanges)}>
@@ -719,7 +744,7 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} />
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} onRemember={props.onOpenMemory} />
               </ActionLock.Provider>
               {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send} />}
               <div ref={endRef} />

@@ -160,6 +160,11 @@ export interface EngineStartOptions {
    * OpenCode بدونه أو بـ false يشتغل بدون إعدادات المشروع وإضافاته وخوادم MCP حقته
    */
   projectTrusted?: () => boolean;
+  /**
+   * ذاكرة المشروع من Kecode (projectMemory.ts): نص جاهز ينضاف لتعليمات المحرّك عند تشغيل جلسة؛ "" = ما فيه.
+   * من مجلد بيانات Kecode (مو من المستودع)، فما يحتاج قرار الثقة
+   */
+  memory?: () => string;
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

@@ -26,7 +26,7 @@ export function skillLabels(skill: NonNullable<MenuCommand["skill"]>) {
 
 /** A slash name renders once. Keep provider ordering for otherwise equal skills. */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
-  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
+  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: tx(c.description, c.descriptionEn), ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
   const picked = new Map<string, MenuCommand>(own.map((c) => [c.name, c]));
   for (const command of engine) {
     const key = command.name.toLowerCase();

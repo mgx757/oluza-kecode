@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef,
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
+import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -742,7 +742,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void }) {
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -770,6 +770,11 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         <div key={b.item.key} className="turn-actions">
           {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
           {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
+          {b.reply && props.onRemember && (
+            <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في ذاكرة المشروع", "Remember this in project memory")} onClick={() => props.onRemember?.(b.reply!)}>
+              <IconPin size={16} />
+            </button>
+          )}
           {b.item.durationMs !== undefined && (
             <span className="muted small-text turn-took" title={tx("مدة الدور", "Turn duration")}>
               {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>

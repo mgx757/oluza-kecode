@@ -432,7 +432,8 @@ export class ClaudeAdapter implements EngineAdapter {
     this.modelPending = false;
     this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
-    const instructions = loadProjectInstructions(this.options.cwd);
+    // تعليمات المشروع (CLAUDE.md) ثم ذاكرة المشروع من Kecode
+    const instructions = [loadProjectInstructions(this.options.cwd), this.options.memory?.()].filter(Boolean).join("\n\n");
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;

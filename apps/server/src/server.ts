@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -17,6 +17,7 @@ import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
+import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
 import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
@@ -685,6 +686,31 @@ export async function startServer({
         const files = ack === undefined ? await s.rewindPreview(id) : await s.rewindFiles(id, ack);
         if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
         return;
+      }
+      case "get-memory":
+      case "add-memory":
+      case "update-memory":
+      case "delete-memory":
+      case "save-summary": {
+        const { scope, dir } = s.memory;
+        const send = (entries: MemoryEntry[]) => ({ type: "memory" as const, sessionId: s.id, scope, dir, entries });
+        try {
+          if (cmd.type === "get-memory") return reply(send(readMemory(scope)));
+          if (cmd.type === "save-summary") {
+            s.saveSummary(true);
+            return reply(send(readMemory(scope)));
+          }
+          const entries =
+            cmd.type === "add-memory" ? addMemory(scope, dir ?? "", cmd.kind, cmd.text, s.id)
+            : cmd.type === "update-memory" ? updateMemory(scope, dir ?? "", cmd.id, { text: cmd.text, kind: cmd.kind })
+            : deleteMemory(scope, dir ?? "", cmd.id);
+          log.info("تغيّرت ذاكرة المشروع", { sessionId: s.id, data: { action: cmd.type, entries: entries.length } });
+          // كل النوافذ اللي فاتحة نفس المشروع تتحدّث
+          return broadcast(send(entries));
+        } catch (err) {
+          if (!(err instanceof MemoryError)) throw err;
+          return reply({ ...send(readMemory(scope)), error: err.message });
+        }
       }
       case "install-packages":
         // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ

@@ -505,7 +505,10 @@ export class CodexAdapter implements EngineAdapter {
       } catch (err) {
         this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
       }
+      // ذاكرة المشروع من Kecode: تعليمات مطوّر إضافية (AGENTS.md يقرأه Codex بنفسه)
+      const memory = this.options.memory?.() ?? "";
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
+        ...(memory ? { developerInstructions: memory } : {}),
         ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : {}),
       } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;

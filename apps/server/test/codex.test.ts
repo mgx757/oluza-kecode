@@ -8,6 +8,7 @@ import { emptyUsage, type ServerEvent } from "@kecode/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
+import { addMemory, memoryScope } from "../src/projectMemory.js";
 
 // كل الاختبارات على عملية وهمية (fake-codex.mjs) تحاكي codex app-server برسائل مسجّلة من تشغيل حقيقي؛ ما في Codex حقيقي
 const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-codex", "fake-codex.mjs");
@@ -92,6 +93,21 @@ const alive = (pid: number) => {
 };
 
 describe("Codex Reasoning Effort", () => {
+  it("ذاكرة المشروع تروح كـ developerInstructions عند بدء الخيط", async () => {
+    addMemory(memoryScope(project), project, "decision", "MEMORY_MARKER");
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.requests("thread/start")[0].params.developerInstructions).toContain("MEMORY_MARKER");
+  });
+
+  it("بدون ذاكرة: ما نرسل developerInstructions", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.requests("thread/start")[0].params).not.toHaveProperty("developerInstructions");
+  });
+
   it("lists the available account models and switches on the next turn", async () => {
     const t = setup({ flags: ["--effort-models"] });
     await t.session.loadModels();

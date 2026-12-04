@@ -89,6 +89,21 @@ describe("ClaudeAdapter: إعدادات المشروع ما تتجاوز الم�
     expect(options.systemPrompt).toEqual({ type: "preset", preset: "claude_code" });
     expect(options.systemPrompt).not.toHaveProperty("append");
   });
+
+  it("ذاكرة المشروع من Kecode تنضاف بعد CLAUDE.md في append (ولحالها لو ما فيه CLAUDE.md)", () => {
+    const withMemory = (cwd: string) => {
+      sdk.options.length = 0;
+      const a = new ClaudeAdapter();
+      a.start({ cwd, uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude"), memory: () => "# Kecode project memory\n- MEMORY_MARKER" }, host);
+      a.send("مرحبا", []);
+      a.close();
+      return (sdk.options[0]!.systemPrompt as { append?: string }).append ?? "";
+    };
+    const both = withMemory(hostileRepo());
+    expect(both.indexOf("اكتب الردود بالعربي.")).toBeGreaterThanOrEqual(0);
+    expect(both.indexOf("MEMORY_MARKER")).toBeGreaterThan(both.indexOf("اكتب الردود بالعربي."));
+    expect(withMemory(mkdtempSync(path.join(os.tmpdir(), "kecode-empty-")))).toBe("# Kecode project memory\n- MEMORY_MARKER");
+  });
 });
 
 describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {

@@ -78,6 +78,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   private launching = false;
   private startup: AbortController | null = null;
   private startingServer: Promise<RunningServer> | null = null;
+  /** جلسة OpenCode اللي انرسلت لها ذاكرة المشروع */
+  private memorySentTo: string | null = null;
   private shutdown = Promise.resolve();
   private events: AbortController | null = null;
   private streamTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -571,6 +573,12 @@ export class OpenCodeAdapter implements EngineAdapter {
       if (gen !== this.generation || this.stopping) return;
       const instructions = starting && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
       if (instructions) text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
+      // ذاكرة المشروع من Kecode: مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
+      if (starting && this.memorySentTo !== sessionId) {
+        this.memorySentTo = sessionId;
+        const memory = this.options.memory?.() ?? "";
+        if (memory) text = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${text}`;
+      }
       // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
       if (command) await client.request("POST", `/api/session/${sessionId}/command`, { timeoutMs: 5000, body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });
       else await client.request("POST", `/api/session/${sessionId}/prompt`, { timeoutMs: 5000, body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });

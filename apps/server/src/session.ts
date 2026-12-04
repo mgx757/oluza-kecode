@@ -44,6 +44,7 @@ import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./sto
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
+import { memoryPrompt, memoryScope, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import { canAutoApprove } from "./approvalScope.js";
 import { settleReaps } from "./procs.js";
 import {
@@ -287,6 +288,7 @@ export class Session {
       planMode: this.planning, effort: state.effort, ...(state.model ? { model: state.model } : {}),
       ...(project.projectLaunch ? { project: () => this.adapter === adapter ? this.projectLaunch() : null } : {}),
       ...(project.projectTrusted ? { projectTrusted: () => this.adapter === adapter && this.projectTrusted() } : {}),
+      memory: () => (this.adapter === adapter ? this.memoryText() : ""),
     }, this.engineHost(adapter));
   }
 
@@ -867,6 +869,7 @@ export class Session {
     if (this.switchingEngine) throw new Error("جاري تبديل المحرّك.");
     if (this.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
     if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (confirmFiles === undefined) this.autoSummary();
     const ws = this.workspace;
     const hasWorktree = ws.mode === "worktree" && ws.state === "active";
     let pending = 0;
@@ -1097,6 +1100,7 @@ export class Session {
     this.guardWorkspaceOp();
     const others = this.sharers().length;
     if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
+    this.autoSummary();
     this.setWorkspaceOp("merging");
     try {
       // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
@@ -1117,6 +1121,52 @@ export class Session {
       throw err;
     } finally {
       this.setWorkspaceOp(null);
+    }
+  }
+
+  /** ذاكرة المشروع: مفتاحها المجلد الأصلي (النسخ وجلسات /clear تشترك فيه)، والمحادثات السريعة لها ذاكرة وحدة */
+  get memory(): { scope: string; dir: string | null } {
+    const dir = this.workspace.scratch ? null : this.workspace.originalDir;
+    return { scope: memoryScope(dir), dir };
+  }
+
+  /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */
+  private memoryText(): string {
+    try {
+      const text = memoryPrompt(readMemory(this.memory.scope), { exclude: this.id });
+      if (text) this.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
+      return text;
+    } catch (err) {
+      this.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
+      return "";
+    }
+  }
+
+  /**
+   * يحدّث ملخص الجلسة في ذاكرة المشروع من سجلها (بعد كل دور، وقبل الدمج والحذف، ومن زر «احفظ الملخص»).
+   * force = المستخدم طلبه: يكتب حتى فوق ملخص عدّله بيده. يرجع المدخلات الجديدة لو تغيّرت
+   */
+  saveSummary(force = false) {
+    if (!this.store) return null;
+    const summary = summarizeHistory(this.store.readEvents(this.id), {
+      engine: this.engine,
+      ...(this.workspace.branch ? { branch: this.workspace.branch } : {}),
+    });
+    if (!summary) return null;
+    const { scope, dir } = this.memory;
+    const entries = saveSummary(scope, dir ?? "", this.id, summary, { force });
+    if (entries) {
+      this.log.info("تحدّث ملخص الجلسة في ذاكرة المشروع", { data: { chars: summary.length } });
+      this.emitLive({ type: "memory", sessionId: this.id, scope, dir, entries });
+    }
+    return entries;
+  }
+
+  private autoSummary() {
+    try {
+      this.saveSummary();
+    } catch (err) {
+      this.log.warn("تعذّر حفظ ملخص الجلسة", { err });
     }
   }
 
@@ -1272,6 +1322,7 @@ export class Session {
           this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
         }
         this.setStatus("idle");
+        this.autoSummary();
       },
 
       onError: (message) => {
