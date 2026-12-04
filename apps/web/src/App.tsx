@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { classifyEngineError, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
+import { classifyEngineError, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
@@ -14,7 +14,8 @@ import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
-import { IconBrain, IconClose, IconMerge, IconPanel, IconTerminal } from "./icons";
+import { IconBrain, IconClose, IconMerge, IconPanel, IconTasks, IconTerminal } from "./icons";
+import { TasksPanel, taskStart } from "./Tasks";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
@@ -28,7 +29,7 @@ import { useTheme } from "./theme";
 import { useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
-import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
+import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
@@ -356,6 +357,15 @@ export function App() {
             onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
             onOpenChecks={() => setChecksOpen(active.id)}
             onOpenReview={() => setReviewOpen(active.id)}
+            tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
+            onStartTask={(task) => {
+              // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
+              const engine = active.engine;
+              if (!engineReady(engine)) return;
+              const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+              startedAt.current = Date.now();
+              send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
+            }}
             onOpenSettings={() => setSettingsOpen(true)}
             models={modelsFor(active.engine, modelsByEngine)}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
@@ -629,6 +639,9 @@ export function SessionView(props: {
   onOpenChecks?: () => void;
   /** نافذة «راجع بمحرّك ثاني» */
   onOpenReview?: () => void;
+  /** لوحة مهام مشروع الجلسة (undefined = ما انجابت) */
+  tasks?: TasksInfo;
+  onStartTask?: (task: ProjectTask) => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
@@ -648,6 +661,13 @@ export function SessionView(props: {
   const worktree = activeWorktree(session) && !props.lost;
   const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
+  /** لوحة مهام المشروع (للمشاريع، مو للمحادثات السريعة) */
+  const [showTasks, setShowTasks] = useState(false);
+  const canTasks = !ws?.scratch && !!props.onStartTask;
+  useEffect(() => {
+    if (showTasks && canTasks && props.connected) send({ type: "get-tasks", sessionId: session.id });
+  }, [showTasks, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sessionsById = Object.fromEntries(props.sessions.map((s) => [s.id, s]));
   // عنوان الجلسة يظهر في عنوان تبويب المتصفح فقط
   useEffect(() => {
     document.title = `${props.title} · Kecode`;
@@ -751,6 +771,11 @@ export function SessionView(props: {
                 <IconBrain size={18} />
               </button>
             )}
+            {canTasks && (
+              <button type="button" className={`icon-btn ${showTasks ? "on" : ""}`} aria-label={tx("مهام المشروع", "Project tasks")} aria-pressed={showTasks} title={tx("مهام المشروع", "Project tasks")} onClick={() => setShowTasks(!showTasks)}>
+                <IconTasks size={18} />
+              </button>
+            )}
             {worktree && (
               <>
                 <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label={tx("لوحة التغييرات", "Changes panel")} aria-pressed={showChanges} title={tx("لوحة التغييرات", "Changes panel")} onClick={() => setShowChanges(!showChanges)}>
@@ -793,7 +818,11 @@ export function SessionView(props: {
                   ) : undefined}
                 />
               </ActionLock.Provider>
-              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send} />}
+              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send}
+                onSplit={canTasks ? () => {
+                  send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });
+                  setShowTasks(true);
+                } : undefined} />}
               <div ref={endRef} />
             </div>
           </div>
@@ -841,6 +870,18 @@ export function SessionView(props: {
           )}
         </section>
 
+        {showTasks && canTasks && (
+          <TasksPanel
+            sessionId={session.id}
+            tasks={props.tasks}
+            sessions={sessionsById}
+            disabled={lock ?? (props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : null)}
+            send={send}
+            onStart={props.onStartTask!}
+            onOpenSession={props.onSelectSession}
+            onClose={() => setShowTasks(false)}
+          />
+        )}
         {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
     </>

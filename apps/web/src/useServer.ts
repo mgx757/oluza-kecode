@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type CheckRun, type ReviewScope, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
@@ -28,6 +28,13 @@ export type ChecksConfigInfo = Omit<Extract<ServerEvent, { type: "checks-config"
 export interface MemoryInfo {
   dir: string | null;
   entries: MemoryEntry[];
+  error?: string;
+  at: number;
+}
+/** لوحة مهام مشروع (آخر رد أو بث لنطاقه)؛ error = سبب رفض آخر أمر من هذي النافذة */
+export interface TasksInfo {
+  dir: string;
+  tasks: ProjectTask[];
   error?: string;
   at: number;
 }
@@ -246,6 +253,7 @@ export function reducer(state: State, action: Action): State {
     case "rewind-confirm":
     case "memory":
     case "checks-config":
+    case "tasks":
     case "models":
     case "prompt-ack":
     case "commands":
@@ -291,6 +299,9 @@ export function useServer() {
   const [memory, setMemory] = useState<Record<string, MemoryInfo>>({});
   const [memoryScopes, setMemoryScopes] = useState<Record<string, string>>({});
   const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
+  /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
+  const [tasks, setTasks] = useState<Record<string, TasksInfo>>({});
+  const [taskScopes, setTaskScopes] = useState<Record<string, string>>({});
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
@@ -410,6 +421,10 @@ export function useServer() {
         if (event.type === "checks-config") {
           const { type: _t, sessionId, ...config } = event;
           return setChecksConfig((c) => ({ ...c, [sessionId]: { ...config, at: Date.now() } }));
+        }
+        if (event.type === "tasks") {
+          setTaskScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
+          return setTasks((m) => ({ ...m, [event.scope]: { dir: event.dir, tasks: event.tasks, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
         }
         if (event.type === "memory") {
           setMemoryScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
@@ -537,6 +552,8 @@ export function useServer() {
     memory,
     memoryScopes,
     checksConfig,
+    tasks,
+    taskScopes,
     send,
     sendPrompt,
     loadHistory,

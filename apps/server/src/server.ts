@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -19,6 +19,8 @@ import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
 import { ChecksError, writeChecks } from "./checks.js";
+import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, updateTask } from "./tasks.js";
+import { memoryScope } from "./projectMemory.js";
 import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
@@ -525,6 +527,10 @@ export async function startServer({
         if (endpoint) throw markEngineFailure(new Error(endpoint));
       }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      // جلسة لمهمة من لوحة المشروع: المهمة لازم تكون موجودة في لوحة هذا المجلد
+      const taskScope = !scratch && cmd.task ? memoryScope(dir) : null;
+      const task = taskScope ? readTasks(taskScope).find((t) => t.id === cmd.task?.id) : undefined;
+      if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
       if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
       if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
@@ -572,6 +578,12 @@ export async function startServer({
       const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
+      if (task && taskScope) {
+        const tasks = updateTask(taskScope, dir, task.id, { sessionId: s.id });
+        log.info("بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8) } });
+        broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
+        await s.send(taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
+      }
       return;
     }
 
@@ -687,6 +699,33 @@ export async function startServer({
         const files = ack === undefined ? await s.rewindPreview(id) : await s.rewindFiles(id, ack);
         if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
         return;
+      }
+      case "get-tasks":
+      case "plan-to-tasks":
+      case "add-tasks":
+      case "update-task":
+      case "delete-task": {
+        const { scope, dir } = s.memory;
+        if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
+        const send = (tasks: ProjectTask[]) => ({ type: "tasks" as const, sessionId: s.id, scope, dir, tasks });
+        try {
+          if (cmd.type === "get-tasks") return reply(send(readTasks(scope)));
+          let tasks: ProjectTask[];
+          if (cmd.type === "plan-to-tasks") {
+            const plan = s.info().pendingPlan;
+            if (!plan || plan.id !== cmd.planId) throw new TasksError("الخطة ما عادت موجودة.");
+            const items = splitPlan(plan.text);
+            if (!items.length) throw new TasksError("ما لقيت خطوات في الخطة.");
+            tasks = addTasks(scope, dir, items, plan.text);
+          } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
+          else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
+          else tasks = deleteTask(scope, dir, cmd.id);
+          log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
+          return broadcast(send(tasks));
+        } catch (err) {
+          if (!(err instanceof TasksError)) throw err;
+          return reply({ ...send(readTasks(scope)), error: err.message });
+        }
       }
       case "review-changes": {
         const engine = cmd.engine;

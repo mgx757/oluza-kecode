@@ -3,11 +3,13 @@ import { MAX_PLAN_CHARS, type ClientCommand, type PendingPlan } from "@kecode/sh
 import { RichText } from "./RichText";
 import { composerText as tx } from "./composerLocale";
 
-export function PlanCard({ plan, sessionId, disabled, send }: {
+export function PlanCard({ plan, sessionId, disabled, send, onSplit }: {
   plan: PendingPlan;
   sessionId: string;
   disabled: boolean;
   send: (cmd: ClientCommand) => void;
+  /** «قسّمها لمهام» في لوحة مهام المشروع (مو للمحادثات السريعة) */
+  onSplit?: () => void;
 }) {
   const title = useId();
   const [editing, setEditing] = useState(false);
@@ -23,6 +25,7 @@ export function PlanCard({ plan, sessionId, disabled, send }: {
           <button type="button" className="btn small" onClick={() => { setDraft(plan.text); setEditing(false); }}>{tx("تجاهل التعديل", "Discard edit")}</button>
         </> : <>
           <button type="button" className="btn primary small" disabled={disabled} onClick={() => send({ type: "execute-plan", ...target })}>{tx("تنفيذ الخطة", "Run the plan")}</button>
+          {onSplit && <button type="button" className="btn small" disabled={disabled} title={tx("كل خطوة مهمة في لوحة المشروع تبدأ جلستها الخاصة", "Each step becomes a task on the project board with its own session")} onClick={onSplit}>{tx("قسّمها لمهام", "Split into tasks")}</button>}
           <button type="button" className="btn small" disabled={disabled} onClick={() => setEditing(true)}>{tx("تعديل", "Edit")}</button>
           <button type="button" className="btn small" disabled={disabled} onClick={() => send({ type: "cancel-plan", ...target })}>{tx("إلغاء الخطة", "Cancel plan")}</button>
         </>}

@@ -538,6 +538,20 @@ export interface CheckRun {
   message?: string;
 }
 
+/** مهمة في لوحة مهام المشروع (من خطة أو يضيفها المستخدم)؛ حالتها تنحسب من الجلسة المربوطة */
+export interface ProjectTask {
+  id: string;
+  title: string;
+  detail?: string;
+  /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
+  plan?: string;
+  createdAt: number;
+  /** الجلسة اللي بدأت لهذي المهمة */
+  sessionId?: string;
+  /** علّمها المستخدم «تمت» */
+  doneAt?: number;
+}
+
 /** نطاق «راجع بمحرّك ثاني»: آخر دور فيه تغييرات، أو كل تغييرات الجلسة */
 export type ReviewScope = "turn" | "session";
 
@@ -675,6 +689,8 @@ export type ServerEvent =
    * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
    * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
    */
+  /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
+  | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
@@ -794,6 +810,8 @@ export type ClientCommand =
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
+      /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
+      task?: { id: string; lang?: "ar" | "en" };
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
@@ -843,6 +861,12 @@ export type ClientCommand =
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
+  /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
+  | { type: "get-tasks"; sessionId: string }
+  | { type: "plan-to-tasks"; sessionId: string; planId: string }
+  | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
+  | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
+  | { type: "delete-task"; sessionId: string; id: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
