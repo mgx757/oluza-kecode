@@ -644,6 +644,9 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .usage-sec { display: flex; flex-direction: column; gap: 8px; }
 .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
 .plan-card { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.plan-card-merged { gap: 0; padding-block: 4px; }
+.plan-engine { display: flex; flex-direction: column; gap: 12px; padding-block: 14px; }
+.plan-engine + .plan-engine { border-top: 1px solid var(--line); }
 .plan-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .plan-sub { font-size: 12px; text-transform: capitalize; }
 .plan-line { margin: 0; font-size: 13px; line-height: 20px; }

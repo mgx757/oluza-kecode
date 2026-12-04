@@ -91,10 +91,10 @@ function LimitRow({ limit, now }: { limit: PlanLimit; now: number }) {
   );
 }
 
-/** حدود محرّك واحد: الأشرطة، أو سطر واحد واضح لو ما فيه حدود أو فشل الطلب */
-function EnginePlanCard({ engine, plan, pending, now }: { engine: Engine; plan?: EnginePlan; pending: boolean; now: number }) {
+/** حدود محرّك واحد داخل بطاقة الحدود: الأشرطة، أو سطر واحد واضح لو ما فيه حدود أو فشل الطلب */
+function EnginePlanSection({ engine, plan, pending, now }: { engine: Engine; plan?: EnginePlan; pending: boolean; now: number }) {
   return (
-    <section className="plan-card" aria-label={`حدود ${engineName(engine)}`}>
+    <section className="plan-engine" aria-label={`حدود ${engineName(engine)}`}>
       <header className="plan-card-head">
         <EngineIcon engine={engine} size={18} />
         <strong>{engineName(engine)}</strong>
@@ -158,7 +158,11 @@ export function UsagePage(props: {
 }) {
   const now = useNow(1000);
   const r = props.page;
-  const engines = ENGINES.filter((e) => e.available).map((e) => e.id);
+  // ترتيب ثابت في بطاقة الحدود: Claude ثم Codex ثم OpenCode
+  const engineOrder: Engine[] = ["claude-code", "codex", "opencode"];
+  const engines = ENGINES.filter((e) => e.available)
+    .map((e) => e.id)
+    .sort((a, b) => (engineOrder.indexOf(a) + 1 || 99) - (engineOrder.indexOf(b) + 1 || 99));
   const tokens = (u: SessionInfo["usage"]) => u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheCreationTokens;
   const s = props.session;
   const sameProject = s ? props.sessions.filter((x) => projectKey(projectDir(x)) === projectKey(projectDir(s))) : [];
@@ -187,17 +191,23 @@ export function UsagePage(props: {
           <span className="muted small-text" role="status">
             {props.loading && !r ? "جاري التحميل…" : updatedLabel(r?.at)}
           </span>
-          <button type="button" className="btn small push" disabled={props.loading} onClick={props.onRefresh}>
-            <IconRetry size={14} />
-            {props.loading ? "جاري التحديث…" : "تحديث"}
+          <button
+            type="button"
+            className="icon-btn small push"
+            aria-label={props.loading ? "جاري التحديث…" : "تحديث"}
+            title={props.loading ? "جاري التحديث…" : "تحديث"}
+            disabled={props.loading}
+            onClick={props.onRefresh}
+          >
+            <IconRetry size={16} />
           </button>
         </div>
 
         <section aria-labelledby="usage-plans" className="usage-sec">
           <h3 id="usage-plans">حدود الخطة</h3>
-          <div className="plan-grid">
+          <div className="plan-card plan-card-merged">
             {engines.map((e) => (
-              <EnginePlanCard key={e} engine={e} plan={r?.plans.find((p) => p.engine === e)} pending={!r || !!r.pending} now={now} />
+              <EnginePlanSection key={e} engine={e} plan={r?.plans.find((p) => p.engine === e)} pending={!r || !!r.pending} now={now} />
             ))}
           </div>
           <p className="muted small-text">النوافذ كما يسميها كل محرّك. ما فيه حد «يومي» إلا لو المحرّك يبلّغ عنه.</p>
@@ -279,11 +289,6 @@ export function UsagePage(props: {
         )}
         <p className="muted small-text">النشاط من الجلسات الموجودة حالياً؛ الجلسات المحذوفة ما تُحسب. Codex ما يبلّغ عن التكلفة بالدولار (اشتراك).</p>
       </div>
-      <footer className="modal-foot">
-        <button type="button" className="btn" onClick={props.onClose}>
-          إغلاق
-        </button>
-      </footer>
     </Modal>
   );
 }
