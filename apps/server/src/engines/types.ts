@@ -99,6 +99,8 @@ export interface TurnResult {
  */
 export interface EngineHost {
   onText(text: string, errorCode?: string): void;
+  /** تفكير النموذج أو ملخّص استدلاله، لو المحرّك يرسله */
+  onThinking?(text: string): void;
   onToolUse(tool: string, summary: string): void;
   /**
    * يعلّق المحرّك حتى يقرر المستخدم. Session هو الذي يتحقق من المسار ويبني الـ diff

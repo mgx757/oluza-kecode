@@ -51,6 +51,8 @@ export type FeedItem =
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
   | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
   | { kind: "assistant"; key: string; text: string }
+  /** تفكير النموذج: ينعرض مطوياً */
+  | { kind: "thinking"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
@@ -159,6 +161,8 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, e.errorCode
         ? { kind: "error", key: key(), text: e.text, engineFailure: true, errorCode: e.errorCode }
         : { kind: "assistant", key: key(), text: e.text });
+    case "assistant-thinking":
+      return push(state, e.sessionId, { kind: "thinking", key: key(), text: e.text });
     case "tool-use":
       // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
       if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;

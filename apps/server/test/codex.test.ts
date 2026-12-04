@@ -191,6 +191,17 @@ describe("Codex Plan Mode", () => {
   });
 });
 
+describe("CodexAdapter: ملخّص الاستدلال", () => {
+  it("يعرض ملخّص reasoning كتفكير مطوي، وما يعرض النص الخام ولا الملخّص الفاضي", async () => {
+    const t = setup();
+    await t.session.send("scenario:reasoning");
+    await t.idleAfterTurn();
+    expect(t.of("assistant-thinking").map((e) => e.text)).toEqual(["**Planning**\n\nCheck the file first."]);
+    expect(JSON.stringify(t.of("assistant-thinking"))).not.toContain("raw chain of thought");
+    expect(t.of("assistant-text").at(-1)?.text).toBe("تم.");
+  });
+});
+
 describe("CodexAdapter: دور كامل", () => {
   it("نص وأداة ونهاية الدور، بالتوكنز وبدون تكلفة، وبوضع الأمان المطلوب", async () => {
     process.env.OPENAI_API_KEY = "sk-test-should-not-pass-0000000000";

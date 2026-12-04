@@ -134,6 +134,11 @@ async function runScript(sid, text) {
       const [kind, ...rest] = step.split(":");
       const arg = rest.join(":");
       if (kind === "say") await say(sid, msg, ord++, arg);
+      else if (kind === "think") {
+        emit("session.reasoning.started", { sessionID: sid, assistantMessageID: msg, ordinal: ord });
+        emit("session.reasoning.delta", { sessionID: sid, assistantMessageID: msg, ordinal: ord, delta: arg });
+        emit("session.reasoning.ended", { sessionID: sid, assistantMessageID: msg, ordinal: ord++, text: arg });
+      }
       else if (kind === "edit") {
         const [file, content = ""] = arg.split("=");
         const abs = path.join(cwd, file);

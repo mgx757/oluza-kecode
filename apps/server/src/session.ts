@@ -1287,6 +1287,12 @@ export class Session {
         this.publish({ type: "assistant-text", sessionId: this.id, text, ...(errorCode ? { errorCode } : {}) });
       },
 
+      onThinking: (text) => {
+        if (!active() || !text.trim()) return;
+        this.engineLog.content("تفكير المحرّك", text);
+        this.publish({ type: "assistant-thinking", sessionId: this.id, text: text.trim() });
+      },
+
       // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
       onToolUse: (tool, summary) => {
         if (!active()) return;

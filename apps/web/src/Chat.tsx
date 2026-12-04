@@ -12,6 +12,7 @@ import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { EngineErrorMessage } from "./EngineErrorMessage";
+import { composerText as tx } from "./composerLocale";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -647,6 +648,15 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
         <div className="msg assistant">
           <RichText text={item.text} />
         </div>
+      );
+    case "thinking":
+      return (
+        <details className="msg thinking">
+          <summary>{tx("التفكير", "Thinking")}</summary>
+          <div className="thinking-body" dir="auto">
+            <RichText text={item.text} />
+          </div>
+        </details>
       );
     case "tool":
       return <ToolsGroup items={[item]} />;

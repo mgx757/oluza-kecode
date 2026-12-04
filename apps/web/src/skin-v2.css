@@ -391,6 +391,11 @@
   background: var(--panel);
 }
 
+/* التفكير يصطف مع نص الرد (بعد عمود الأيقونة) */
+:root[data-skin="v2"] .msg.thinking {
+  padding-inline-start: 38px;
+}
+
 :root[data-skin="v2"] .msg.assistant {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);

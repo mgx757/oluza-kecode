@@ -782,7 +782,11 @@ export class CodexAdapter implements EngineAdapter {
 
   private onItemCompleted(item: ThreadItem) {
     if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") return this.fail(SUBAGENT_POLICY_DENIED);
-    if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
+    // ملخّص الاستدلال فقط (summary)؛ نص الاستدلال الخام (content) ما نعرضه
+    if (item.type === "reasoning") {
+      const summary = item.summary.map((s) => s.trim()).filter(Boolean).join("\n\n");
+      if (summary) this.host.onThinking?.(summary);
+    } else if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
     if (item.type === "commandExecution" || item.type === "fileChange") this.host.onToolDone(item.id);

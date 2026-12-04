@@ -612,6 +612,9 @@ export class ClaudeAdapter implements EngineAdapter {
             if (msg.error) this.host.onText(text, msg.error);
             else this.host.onText(text);
           }
+        } else if (block.type === "thinking") {
+          // كتلة redacted_thinking (مشفّرة) أو تفكير فاضي (عرض مخفي) ما فيها شي ينعرض
+          if (block.thinking.trim()) this.host.onThinking?.(block.thinking);
         } else if (block.type === "tool_use") {
           this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
         }

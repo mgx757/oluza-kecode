@@ -108,6 +108,13 @@ async function runScenario(text) {
     agentText(result.answers.scope.answers[0]);
     return complete();
   }
+  if (scenario === "reasoning") {
+    // عنصر reasoning بشكل بروتوكول 0.162 (summary وcontent)، وواحد ملخّصه فاضي
+    notify("agentMessageFinal", { item: { type: "reasoning", id: "rs_1", summary: ["**Planning**", "Check the file first."], content: ["raw chain of thought"] } });
+    notify("agentMessageFinal", { item: { type: "reasoning", id: "rs_2", summary: [], content: ["hidden"] } });
+    agentText("تم.");
+    return complete();
+  }
   if (scenario === "text") {
     agentText("سأشغّل أمراً.", "commentary");
     notify("commandStarted");

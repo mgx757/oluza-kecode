@@ -141,7 +141,7 @@ The sections below record how the original integration behaved. The hardening se
 | Kecode feed item | OpenCode 2.4.4 event |
 |---|---|
 | assistant text | `session.text.delta {assistantMessageID, ordinal, delta}` → `session.text.ended {text}` (we emit the final `text`) |
-| reasoning | `session.reasoning.*` (ignored, like Codex) |
+| reasoning | `session.reasoning.ended {assistantMessageID, ordinal, text}` → collapsed thinking section (deltas and `started` are ignored) |
 | tool use | `session.tool.called {id, input, executed}` → `session.tool.success {content, metadata}` / `session.tool.failed {error: {type}}` |
 | permission request | **`permission.asked`** `{id: "per_…", sessionID, action, resources[], save[], metadata, source: {type:"tool", messageID, id}}` |
 | permission settled | `permission.replied {sessionID, requestID, reply}` |

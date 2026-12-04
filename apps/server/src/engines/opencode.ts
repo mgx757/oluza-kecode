@@ -743,6 +743,9 @@ export class OpenCodeAdapter implements EngineAdapter {
         if (typeof d.text === "string") this.emitText(d.text);
         return;
       }
+      case "session.reasoning.ended":
+        if (typeof d.text === "string" && d.text.trim()) this.host.onThinking?.(d.text);
+        return;
       case "session.step.ended":
         return this.onStepEnded(d);
       case "session.step.failed":

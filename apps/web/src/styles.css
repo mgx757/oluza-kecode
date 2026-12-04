@@ -270,6 +270,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .msg { overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; max-width: 75%; background: var(--raised); border-radius: 16px; padding: 10px 16px; white-space: pre-wrap; }
 .msg.assistant { display: flex; flex-direction: column; gap: 16px; }
+.msg.thinking { color: var(--muted); font-size: 13px; line-height: 20px; }
+.msg.thinking > summary { inline-size: fit-content; cursor: pointer; user-select: none; }
+.msg.thinking > summary:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 4px; }
+.msg.thinking .thinking-body { margin-block-start: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--line); }
+.msg.thinking .rich p { margin-block-end: 8px; }
 .msg.error { background: var(--del-bg); color: var(--danger); border-radius: 12px; padding: 10px 16px; font-size: 14px; line-height: 22px; white-space: pre-wrap; }
 .engine-error-message { min-inline-size: 0; overflow-wrap: anywhere; }
 .engine-error-details { margin-block-start: 3px; font-size: 11.5px; color: var(--muted); }

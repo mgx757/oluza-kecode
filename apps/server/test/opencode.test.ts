@@ -188,6 +188,17 @@ describe("OpenCodeAdapter: التشغيل والرد", () => {
   });
 });
 
+describe("OpenCodeAdapter: التفكير", () => {
+  it("session.reasoning.ended ينعرض تفكيراً مطوياً قبل الرد، والفاضي ما ينعرض", async () => {
+    const t = setup();
+    await t.session.send("think:أفكر في الملف ;; think:   ;; say:الجواب");
+    await t.idleAfterTurn();
+    expect(t.of("assistant-thinking").map((e) => e.text)).toEqual(["أفكر في الملف"]);
+    expect(t.text()).toContain("الجواب");
+    expect(t.text()).not.toContain("أفكر في الملف");
+  });
+});
+
 describe("OpenCodeAdapter: الموافقات", () => {
   it("تعديل: بطاقة بالـ diff، والموافقة once تكتب الملف", async () => {
     const t = setup();
