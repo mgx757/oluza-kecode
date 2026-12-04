@@ -1,5 +1,8 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkEngines, realRunner, type RunResult, type Runner } from "../src/engines/check.js";
+import { checkEngines, realRunner, runWithTimeout, type RunResult, type Runner } from "../src/engines/check.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "../src/engines/versions.js";
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
@@ -110,4 +113,56 @@ describe("realRunner", () => {
   it("أمر غير موجود = not-found", async () => {
     expect(await realRunner("kecode-no-such-tool-xyz", ["--version"])).toEqual({ kind: "not-found" });
   });
+});
+
+describe("مهلة فحص OpenCode", () => {
+  it("opencode --version المعلّق: الفحص يرجع error بسبب واضح، وبقية المحرّكات ما تتأثر", async () => {
+    const r = await checkEngines(async (cmd) => (cmd === "opencode" ? { kind: "timeout" } : { kind: "not-found" }));
+    expect(find(r, "opencode")).toMatchObject({ state: "error" });
+    expect(find(r, "opencode").message).toBe("انتهت مهلة تشغيل opencode (10 ثواني).");
+    expect(find(r, "claude-code").state).toBe("not-installed");
+  });
+
+  it("المشغّل الحقيقي: أمر معلّق ينقتل بشجرته بعد المهلة ويرجع timeout", async () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-hang-"));
+    const pidFile = path.join(dir, "pid.txt");
+    const js = path.join(dir, "hang.cjs");
+    // ابن node يمسك المخرجات ويعلّق: لو قتلنا العملية المباشرة بس، الأمر ما يخلص أبداً
+    writeFileSync(js, `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`);
+    const name = "kecode-hang-tool";
+    if (process.platform === "win32") writeFileSync(path.join(dir, name + ".cmd"), `@"${process.execPath}" "${js}" %*
+`);
+    else writeFileSync(path.join(dir, name), `#!/bin/sh
+exec "${process.execPath}" "${js}" "$@"
+`, { mode: 0o755 });
+    const oldPath = process.env.PATH;
+    process.env.PATH = dir + path.delimiter + (oldPath ?? "");
+    try {
+      const t0 = Date.now();
+      expect(await runWithTimeout(name, ["--version"], 1500)).toEqual({ kind: "timeout" });
+      expect(Date.now() - t0).toBeLessThan(8000);
+      const alive = (pid: number) => {
+        try {
+          process.kill(pid, 0);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+      expect(existsSync(pidFile)).toBe(true);
+      const pid = Number(readFileSync(pidFile, "utf8"));
+      for (let i = 0; i < 300 && alive(pid); i++) await new Promise((r) => setTimeout(r, 25));
+      expect(alive(pid)).toBe(false);
+    } finally {
+      process.env.PATH = oldPath;
+      for (let i = 0; i < 30; i++) {
+        try {
+          rmSync(dir, { recursive: true, force: true });
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    }
+  }, 30_000);
 });

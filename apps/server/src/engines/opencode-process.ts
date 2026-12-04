@@ -1,4 +1,4 @@
-import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import net from "node:net";
@@ -117,23 +117,86 @@ export interface StartOptions {
   readyTimeoutMs?: number;
   /** بيئة إضافية (الاختبارات بس) */
   extraEnv?: NodeJS.ProcessEnv;
+  /** مهلة `opencode --version` (الافتراضي VERSION_TIMEOUT_MS؛ الاختبارات تقصّرها) */
+  versionTimeoutMs?: number;
+}
+
+export const VERSION_TIMEOUT_MS = 10_000;
+export const versionTimeoutMessage = (ms: number) => `انتهت مهلة فحص إصدار OpenCode (${Math.round(ms / 1000)} ثواني)، فأوقفنا الأمر. جرّب opencode --version في الطرفية، وأعد الفحص من الإعدادات.`;
+
+/**
+ * يشغّل `opencode --version` ويرجّع رقم الإصدار. لو علّق الأمر بعد المهلة: يقتله بشجرته
+ * (مو العملية المباشرة بس، عشان أي ابن يمسك المخرجات ما يبقى) ويرمي ServerStartError برسالة واضحة.
+ * ما ننتظر إغلاق المخرجات بعد خروج العملية إلا لحظات: ابن معلّق ممكن يمسكها للأبد.
+ */
+async function readVersion(spec: OpenCodeLaunchSpec, signal: AbortSignal, timeoutMs: number, log: ScopedLogger): Promise<string> {
+  signal.throwIfAborted();
+  const profile = openCodeProfile();
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const child = spawn(spec.file, [...spec.args, "--version"], {
+        cwd: profile.cwd,
+        env: { ...openCodeEnvironment(), ...profile.env },
+        stdio: ["ignore", "pipe", "ignore"],
+        windowsHide: true,
+        detached: process.platform !== "win32",
+      });
+      trackProcess(child, spec.file, "--version");
+      let out = "";
+      let done = false;
+      let grace: NodeJS.Timeout | undefined;
+      let timedOut = false;
+      const finish = (fn: () => void) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearTimeout(grace);
+        signal.removeEventListener("abort", onAbort);
+        fn();
+      };
+      const kill = (): Promise<void> =>
+        child.pid ? killProcessTree(child.pid).catch((err) => log.warn("تعذّر إيقاف opencode --version", { err })) : Promise.resolve();
+      const timer = setTimeout(() => {
+        log.warn("انتهت مهلة opencode --version فأُوقف", { data: { timeoutMs } });
+        // ننتظر القتل (عشان مجلد الإعدادات المؤقت ينحذف بعدها)، بس مو أكثر من 5 ثواني
+        timedOut = true;
+        setTimeout(settle, 5000).unref();
+        void kill().then(settle);
+      }, timeoutMs);
+      const onAbort = () => {
+        void kill();
+        finish(() => reject(signal.reason ?? new Error("aborted")));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      const parse = () => out.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? "";
+      // بعد المهلة: خروج العملية (لأننا قتلناها) ما يعني إنها ردّت؛ النتيجة خطأ المهلة
+      const settle = () => finish(() => (timedOut ? reject(new ServerStartError(versionTimeoutMessage(timeoutMs))) : resolve(parse())));
+      child.stdout?.on("data", (d: Buffer) => {
+        if (out.length < 4096) out += d.toString("utf8");
+      });
+      child.on("error", (err: NodeJS.ErrnoException) => finish(() => reject(new ServerStartError(err.message, err.code === "ENOENT"))));
+      child.on("exit", () => {
+        grace = setTimeout(() => {
+          void kill();
+          settle();
+        }, 500);
+      });
+      child.on("close", settle);
+    });
+  } finally {
+    try {
+      profile.dispose();
+    } catch (err) {
+      log.warn("تعذّر حذف مجلد إعدادات OpenCode المؤقت", { err });
+    }
+  }
 }
 
 /** يشغّل opencode serve وينتظر لين يرد /api/info بكلمة السر. يرمي ServerStartError برسالة واضحة */
 export async function startServer(opts: StartOptions): Promise<RunningServer> {
   if (opts.spec.verifyVersion) {
-    const profile = openCodeProfile();
-    try {
-      const version = await new Promise<string>((resolve, reject) => {
-        execFile(opts.spec.file, [...opts.spec.args, "--version"], {
-          cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env }, signal: opts.signal,
-          windowsHide: true, timeout: 5000, maxBuffer: 4096,
-        }, (err, stdout) => err ? reject(err) : resolve(String(stdout).match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? ""));
-      });
-      if (version !== MIN_OPENCODE_VERSION) throw new ServerStartError(versionMessage(version || "غير معروف"));
-    } finally {
-      profile.dispose();
-    }
+    const version = await readVersion(opts.spec, opts.signal, opts.versionTimeoutMs ?? VERSION_TIMEOUT_MS, opts.log);
+    if (version !== MIN_OPENCODE_VERSION) throw new ServerStartError(versionMessage(version || "غير معروف"));
   }
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {

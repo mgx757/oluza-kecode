@@ -59,7 +59,10 @@ export function killTree(pid: number) {
 }
 
 /** المشغّل الحقيقي: بدون shell، ومهلة 10 ثواني تقتل الأمر وأبناءه */
-export const realRunner: Runner = async (command, args) => {
+export const realRunner: Runner = (command, args) => runWithTimeout(command, args, TIMEOUT_MS);
+
+/** مثل realRunner بمهلة محددة (الاختبارات تقصّرها): بعدها يقتل الأمر بشجرته ويرجّع timeout حتى لو ابن ماسك المخرجات */
+export const runWithTimeout = async (command: string, args: readonly string[], timeoutMs: number): Promise<RunResult> => {
   if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
     return { kind: "failed", message: "وسائط غير آمنة" };
   }
@@ -104,7 +107,7 @@ export const realRunner: Runner = async (command, args) => {
     const timer = setTimeout(() => {
       if (child.pid) killTree(child.pid);
       finish({ kind: "timeout" });
-    }, TIMEOUT_MS);
+    }, timeoutMs);
 
     child.stdout?.on("data", (d) => (stdout += d));
     child.stderr?.on("data", (d) => (stderr += d));

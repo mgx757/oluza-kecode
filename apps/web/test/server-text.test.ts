@@ -18,6 +18,8 @@ describe("رسائل الخادم بلغة الواجهة", () => {
     // سبب خطأ معروف داخل رسالة ثانية يتترجم هو بعد
     expect(toEnglish("ما انرسلت الرسالة اللي في الانتظار، ووقّفنا القائمة: جاري تبديل المحرّك.")).toBe("The queued message wasn’t sent, so the queue was paused: Switching engines.");
     expect(toEnglish("تعذّر تشغيل git: spawn git ENOENT")).toBe("Couldn’t run git: spawn git ENOENT");
+    expect(toEnglish("تعذّر تشغيل OpenCode: انتهت مهلة فحص إصدار OpenCode (10 ثواني)، فأوقفنا الأمر. جرّب opencode --version في الطرفية، وأعد الفحص من الإعدادات.")).toBe("Couldn’t start OpenCode: Checking the OpenCode version timed out (10 seconds), so the command was stopped. Try opencode --version in a terminal, then recheck from Settings.");
+    expect(toEnglish("انتهت مهلة تشغيل opencode (10 ثواني).")).toBe("opencode timed out (10 seconds).");
     // المسافات حول الرسالة تبقى
     expect(toEnglish("  الجلسة غير موجودة\n")).toBe("  Session not found\n");
   });
