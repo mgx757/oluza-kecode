@@ -49,6 +49,7 @@ import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, wo
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
 import { canAutoApprove } from "./approvalScope.js";
+import { settleReaps } from "./procs.js";
 
 type Emit = (event: ServerEvent) => void;
 type EngineState = NonNullable<SessionMeta["otherEngines"]>[Engine];
@@ -1044,7 +1045,8 @@ export class Session {
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
     // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
-    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    // بعده ننتظر تنظيف أي أبناء يتامى للمحرّك (ويندوز): لو بقوا يمسكون مجلد النسخة يفشل حذفها بـ EBUSY
+    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err })).then(() => settleReaps());
     return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 

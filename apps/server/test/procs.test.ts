@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { userDataDir } from "../src/datadir.js";
-import { cleanupStaleProcesses, inspectProcesses, killProcessTree, killTrackedProcesses, sameProcess, trackProcess, untrackProcess, type Inspector, type ProcRecord } from "../src/procs.js";
+import { cleanupStaleProcesses, inspectProcesses, killProcessTree, killTrackedProcesses, sameProcess, setReapOnExit, trackProcess, untrackProcess, type Inspector, type ProcRecord } from "../src/procs.js";
 
 const file = () => path.join(userDataDir(), "procs.json");
 const records = (): ProcRecord[] => (existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : []);
@@ -45,10 +45,16 @@ const fakeInspect = (table: Record<number, { command: string; startedAt: number 
 describe("سجل العمليات", () => {
   it("trackProcess يكتب العملية في procs.json، وينشال لما تنتهي", () => {
     const child = Object.assign(new EventEmitter(), { pid: 31337 });
-    trackProcess(child as never, "C:\\tools\\claude.exe");
-    expect(records()).toMatchObject([{ pid: 31337, marker: "claude", ownerPid: process.pid }]);
-    child.emit("exit");
-    expect(records()).toEqual([]);
+    // عملية وهمية: ما نبي منظّف اليتامى يدوّر على أبناء رقم ما شغّلناه
+    setReapOnExit(false);
+    try {
+      trackProcess(child as never, "C:\\tools\\claude.exe");
+      expect(records()).toMatchObject([{ pid: 31337, marker: "claude", ownerPid: process.pid }]);
+      child.emit("exit");
+      expect(records()).toEqual([]);
+    } finally {
+      setReapOnExit(true);
+    }
   });
 
   it("killTrackedProcesses يقتل شجرة العملية كاملة (الابن مع الحفيد) ويفرّغ السجل", async () => {
