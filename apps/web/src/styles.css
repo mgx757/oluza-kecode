@@ -303,6 +303,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .turn-actions { display: flex; align-items: center; gap: 6px; margin-top: -16px; color: var(--muted); }
 
 .working { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.feed-earlier { display: flex; justify-content: center; padding-block: 4px 8px; }
 .working-logo { display: inline-flex; }
 .working-logo .kecode-dot { animation: kecode-pulse 1.2s ease-in-out infinite; }
 @keyframes kecode-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }

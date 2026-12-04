@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
-import { buildBlocks, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
+import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
@@ -747,44 +747,68 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
+  // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
+  const [shown, setShown] = useState({ sessionId: props.sessionId, limit: FEED_WINDOW });
+  const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: FEED_WINDOW };
+  const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
+  const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
+  // بعد «عرض الأقدم» نثبّت اللي كان على الشاشة: المحتوى الجديد ينضاف فوق، فنزيد التمرير بقد ما زاد الطول
+  useIsoLayoutEffect(() => {
+    const saved = restore.current;
+    restore.current = null;
+    if (saved) saved.scroller.scrollTop = saved.top + saved.scroller.scrollHeight - saved.height;
+  }, [current.limit]);
+  const showEarlier = (e: React.MouseEvent<HTMLElement>) => {
+    const scroller = scrollParent(e.currentTarget);
+    restore.current = scroller && { scroller, top: scroller.scrollTop, height: scroller.scrollHeight };
+    setShown({ sessionId: props.sessionId, limit: current.limit + FEED_WINDOW });
+  };
+  const feedBlock = (b: Block) => {
+    if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
+    if (b.kind === "turn") {
+      return (
+        <div key={b.item.key} className="turn-actions">
+          {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
+          {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
+          {b.item.durationMs !== undefined && (
+            <span className="muted small-text turn-took" title={tx("مدة الدور", "Turn duration")}>
+              {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
+            </span>
+          )}
+          {b.item.models?.length ? (
+            <span className="muted small-text" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>
+              {b.item.models.map((m) => modelLabel(m)).join(" + ")}
+            </span>
+          ) : null}
+        </div>
+      );
+    }
+    if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} />;
+    return (
+      <FeedEntry
+        key={b.item.key}
+        item={b.item}
+        sessionId={props.sessionId}
+        cwd={props.cwd}
+        engine={props.engine}
+        worktree={props.worktree}
+        nav={navs[b.item.key]}
+        shellMode={shells[b.item.key]}
+        running={props.running}
+        send={props.send}
+      />
+    );
+  };
   return (
     <>
-      {blocks.map((b) => {
-        if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
-        if (b.kind === "turn") {
-          return (
-            <div key={b.item.key} className="turn-actions">
-              {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
-              {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
-              {b.item.durationMs !== undefined && (
-                <span className="muted small-text turn-took" title={tx("مدة الدور", "Turn duration")}>
-                  {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
-                </span>
-              )}
-              {b.item.models?.length ? (
-                <span className="muted small-text" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>
-                  {b.item.models.map((m) => modelLabel(m)).join(" + ")}
-                </span>
-              ) : null}
-            </div>
-          );
-        }
-        if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} />;
-        return (
-          <FeedEntry
-            key={b.item.key}
-            item={b.item}
-            sessionId={props.sessionId}
-            cwd={props.cwd}
-            engine={props.engine}
-            worktree={props.worktree}
-            nav={navs[b.item.key]}
-            shellMode={shells[b.item.key]}
-            running={props.running}
-            send={props.send}
-          />
-        );
-      })}
+      {start > 0 && (
+        <div className="feed-earlier">
+          <button type="button" className="btn small" onClick={showEarlier}>
+            {tx(`عرض الأقدم (${num(start)} مخفية)`, `Show earlier (${start} hidden)`)}
+          </button>
+        </div>
+      )}
+      {blocks.slice(start).map(feedBlock)}
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
@@ -796,4 +820,16 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       )}
     </>
   );
+}
+
+/** useLayoutEffect في المتصفح؛ في العرض على الخادم (الاختبارات) ما له عمل فنتفادى تحذير React */
+const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/** أقرب أب يتمرّر عموديًا (حاوية المحادثة) */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+  }
+  return (document.scrollingElement as HTMLElement | null) ?? null;
 }

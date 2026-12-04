@@ -100,3 +100,18 @@ export function summarizeTools(items: { tool: string }[]): string {
   const joined = parts.reduce((acc, p, i) => (i === 0 ? p : tx(`${acc} و${p}`, `${acc} and ${p}`)), "");
   return tx(joined, joined.charAt(0).toUpperCase() + joined.slice(1));
 }
+
+/** كم كتلة تنعرض من آخر المحادثة، وكم تزيد كل ضغطة «عرض الأقدم» (محادثة طويلة جداً تثقّل العرض) */
+export const FEED_WINDOW = 150;
+
+export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" ? b.key : b.item.key);
+
+/**
+ * أول كتلة تنعرض: آخر limit كتلة، وتنزل لأقدم كتلة لازم تبقى ظاهرة (بطاقة تنتظر قرار)
+ * حتى ما يختفي طلب معلّق ويشتغل «التالي» وشريط الموافقات عليه
+ */
+export function feedWindowStart(blocks: Block[], limit: number, keep: (key: string) => boolean): number {
+  const start = Math.max(0, blocks.length - limit);
+  for (let i = 0; i < start; i++) if (keep(blockKey(blocks[i]))) return i;
+  return start;
+}
