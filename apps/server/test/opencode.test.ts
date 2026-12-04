@@ -256,17 +256,15 @@ describe("OpenCodeAdapter: الموافقات", () => {
     expect(t.replies().map((r) => r.decision)).toEqual(["reject"]);
   });
 
-  it("full access approves a workspace edit and asks for web access", async () => {
+  it("full access approves a workspace edit and web access without asking", async () => {
     const t = setup({ approvalMode: "full" });
     await t.session.send("edit:a.txt=auto ;; fetch:https://example.com");
-    await waitFor(() => t.of("tool-request").length === 1);
-    expect(t.of("edit-request")).toHaveLength(1);
-    expect(t.replies().map((r) => r.decision)).toEqual(["once"]);
-    await t.session.approve(t.of("tool-request")[0].request.id);
     await t.idleAfterTurn();
+    expect(t.of("edit-request")).toHaveLength(1);
+    expect(t.of("tool-request")).toHaveLength(1);
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("auto");
     expect(t.replies().map((r) => r.decision)).toEqual(["once", "once"]);
-    expect(t.of("approval-resolved").map((e) => !!e.auto)).toEqual([true, false]);
+    expect(t.of("approval-resolved").map((e) => !!e.auto)).toEqual([true, true]);
   });
 
   it("سؤال الوكيل (form): بطاقة الأسئلة والجواب يرجع بقيم الحقول", async () => {

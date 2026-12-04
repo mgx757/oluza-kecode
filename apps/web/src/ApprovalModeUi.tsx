@@ -9,7 +9,7 @@ import { composerText as tx } from "./composerLocale";
 const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
   ask: { label: "Always ask", hint: "Every edit and command requires approval." },
   partial: { label: "Partial access", hint: "Approve workspace reads, searches, and safe edits automatically. Commands and sensitive requests require approval." },
-  full: { label: "Full access", hint: "Includes partial access and recognized local read commands. Other commands and sensitive requests require approval." },
+  full: { label: "Full access", hint: "Every edit, command and network request runs without asking, even outside the folder. Like full access in Claude and Codex." },
 };
 
 export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: number }) {
@@ -91,8 +91,8 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
   return (
     <Modal title={tx("تفعيل الوصول الكامل؟", "Enable full access?")} onClose={props.onClose} className="full-access-dialog">
       <div className="modal-body">
-        <p>{tx("تُقبل تلقائيًا التعديلات الآمنة وأوامر القراءة المحلية المعروفة. تظهر الموافقات التلقائية في المحادثة.", "Safe edits and recognized local read commands are approved automatically. Automatic approvals appear in the conversation.")}</p>
-        <p className="muted">{tx("تحتاج الطلبات الحساسة وأوامر التشغيل الأخرى إلى موافقتك.", "Sensitive requests and other commands require your approval.")}</p>
+        <p>{tx("كل التعديلات والأوامر وطلبات الشبكة تُقبل بدون سؤال، حتى الحذف وgit push وما برا المجلد. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push and paths outside the folder. Automatic approvals appear in the conversation.")}</p>
+        <p className="muted">{tx("أسئلة الوكيل لك تبقى تنتظر جوابك.", "Questions from the agent still wait for your answer.")}</p>
         {props.direct && (
           <p className="note" role="alert">
             {tx("تُطبّق التعديلات فورًا في مجلد مشروعك.", "Changes are applied directly to your project folder.")}{" "}

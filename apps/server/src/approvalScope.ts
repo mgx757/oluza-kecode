@@ -23,12 +23,14 @@ function localPath(root: string, relative: string): boolean {
 /** The shared rules classify the operation. The server checks its local paths before granting it. */
 export function canAutoApprove(mode: ApprovalMode, request: AutoApprovalRequest, cwd: string): boolean {
   if (!autoApprove(mode, request, cwd)) return false;
+  // الوصول الكامل ما يقيّد المسارات (اختيار المستخدم الصريح)
+  if (mode === "full") return true;
   if (request.kind === "tool") {
-    // An engine can retain a previous shell directory. Without a reported cwd,
-    // only commands that report the location itself qualify.
-    const cwdIsKnown = typeof request.input.cwd === "string" && path.isAbsolute(request.input.cwd);
-    if ((SHELL_TOOLS as readonly string[]).includes(request.tool) && !cwdIsKnown &&
-        !/^(?:pwd|get-location)$/i.test(String(request.input.command).trim())) return false;
+    // Claude ما يرسل مجلد التنفيذ، ويرجع الطرفية لمجلد المشروع لو طلعت منه.
+    // مجلد صريح لازم يكون مطلقاً (التحقق من أنه داخل المجلد تحت).
+    const reportedCwd = request.input.cwd;
+    if ((SHELL_TOOLS as readonly string[]).includes(request.tool) && reportedCwd !== undefined &&
+        !(typeof reportedCwd === "string" && path.isAbsolute(reportedCwd))) return false;
     // Search patterns must stay relative to the tool's checked search directory.
     const patterns = [request.tool === "Glob" ? request.input.pattern : undefined, request.input.glob];
     if (patterns.some((pattern) => typeof pattern === "string" && /(^[~/\\]|[\\:\u0000]|\.\.)/.test(pattern))) return false;

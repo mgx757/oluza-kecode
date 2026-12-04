@@ -270,8 +270,7 @@ export class Session {
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
-    const savedMode = saved?.approvalModeSelected === true ? saved.approvalMode : undefined;
-    const mode = saved ? savedMode : options.approvalMode;
+    const mode = saved ? saved.approvalMode : options.approvalMode;
     if (isApprovalMode(mode)) this.approvalMode = mode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
     if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
@@ -824,7 +823,7 @@ export class Session {
         this.closed || this.planning || this.restarting || this.unusable || this.workspaceOpBlock) return false;
     // OpenCode handles ordinary reads in its native workspace policy. An explicit
     // approval request for a non-shell tool may cover multiple native resources.
-    if (this.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+    if (this.approvalMode !== "full" && this.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
     return canAutoApprove(this.approvalMode, w.auto, this.cwd);
   }
 
@@ -1348,9 +1347,18 @@ export class Session {
             announced = true;
             this.publish({ type: "edit-request", sessionId: this.id, edit });
           } catch (err) {
-            this.waiters.delete(id);
-            this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
-            return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
+            const waiter = this.waiters.get(id);
+            // الوصول الكامل: تعديل ما نقدر نعرض له diff (مثل ملف برا المجلد) ينعرض كبطاقة أداة وينقبل مثل أي طلب
+            if (waiter && this.approvalMode === "full" && !this.planning) {
+              const shown = req.kind === "edit" ? { files: req.files.map((f) => f.filePath) } : input;
+              waiter.auto = { kind: "tool", tool, input: shown };
+              announced = true;
+              this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool, input: shown } });
+            } else {
+              this.waiters.delete(id);
+              this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
+              return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
+            }
           }
         } else if (questions) {
           announced = true;

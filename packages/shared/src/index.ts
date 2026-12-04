@@ -557,7 +557,7 @@ export type ApprovalMode = "ask" | "partial" | "full";
 export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
   { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
   { id: "partial", label: "وصول جزئي", hint: "موافقة تلقائية على القراءة والبحث والتعديلات الآمنة داخل مجلد الجلسة. الأوامر والطلبات الحساسة تحتاج موافقتك." },
-  { id: "full", label: "وصول كامل", hint: "يشمل الوصول الجزئي وأوامر القراءة المحلية المعروفة. الأوامر الأخرى والطلبات الحساسة تحتاج موافقتك." },
+  { id: "full", label: "وصول كامل", hint: "كل التعديلات والأوامر والشبكة تمشي بدون سؤال، حتى برا المجلد. مثل الوصول الكامل في Claude وCodex." },
 ];
 
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
@@ -1057,8 +1057,6 @@ export const NETWORK_TOOLS = ["WebFetch", "WebSearch"] as const;
 
 /** مسار داخل .git (مو .gitignore ولا .github) */
 const touchesGitDir = (p: string) => /(^|\/)\.git(\/|$)/.test(normalizePath(p));
-// Only exact, local read commands qualify. Scripts, redirects and arguments can widen access.
-const AUTO_READ_COMMANDS = new Set(["pwd", "ls", "ls -a", "ls -l", "ls -la", "dir", "get-location", "get-childitem"]);
 
 /** ما يحتاجه قرار الموافقة التلقائية من الطلب */
 export type AutoApprovalRequest =
@@ -1070,11 +1068,13 @@ export type AutoApprovalRequest =
  * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
  * - ask: لا شي.
  * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
- * - full: نفس الوصول الجزئي، ويضيف أوامر قراءة محلية معروفة.
- * أسئلة الوكيل (AskUserQuestion) والتغيير اللي ما قدرنا نحسبه (raw) يسألان دائماً.
+ * - full: كل شي بدون سؤال (مثل وضع تجاوز الصلاحيات في Claude Code والوصول الكامل في Codex).
+ * أسئلة الوكيل (AskUserQuestion) تنتظر المستخدم دائماً، والتغيير اللي ما قدرنا نحسبه (raw) يسأل في الوصول الجزئي.
  */
 export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
   if (!mode || mode === "ask" || !cwd) return false;
+  // الوصول الكامل مثل Claude Code (bypassPermissions) وCodex (Full access): كل شي بدون سؤال إلا أسئلة الوكيل لك
+  if (mode === "full") return req.kind === "edit" ? req.files.length > 0 : req.tool !== ASK_TOOL;
   if (req.kind === "edit") {
     if (!req.files.length) return false;
     return req.files.every((f) => {
@@ -1090,14 +1090,13 @@ export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalReq
     return !!p && isInside(p, cwd) && !touchesGitDir(p);
   }
   const path = requestPath(req);
-  const command = requestCommand(req);
   // Codex يرسل مجلد التنفيذ مع الأمر
   const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
   if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
   if (execDir && !isInside(execDir, cwd)) return false;
   if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return (tool !== "Read" && tool !== "NotebookRead") || !!path;
-  return mode === "full" && (SHELL_TOOLS as readonly string[]).includes(tool) &&
-    command !== null && AUTO_READ_COMMANDS.has(command.trim().toLowerCase());
+  // الأوامر والشبكة تسأل في الوصول الجزئي
+  return false;
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
