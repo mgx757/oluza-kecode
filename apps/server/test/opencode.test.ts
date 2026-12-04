@@ -246,6 +246,7 @@ describe("OpenCodeAdapter: الموافقات", () => {
     await waitFor(() => t.of("tool-request").length === 1, "بطاقة الأمر");
     const req = t.of("tool-request")[0].request;
     expect(req).toMatchObject({ tool: "Shell", input: { command: write } });
+    expect(req.input.description).toBeUndefined();
     await t.session.approve(req.id);
     await waitFor(() => t.of("shell-changes").length === 1, "بطاقة التغييرات");
     const card = t.of("shell-changes")[0];

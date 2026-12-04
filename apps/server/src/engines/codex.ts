@@ -854,7 +854,8 @@ export class CodexAdapter implements EngineAdapter {
 
   private async onCommandApproval(id: RequestId, p: CommandExecutionRequestApprovalParams) {
     const cwd = p.cwd ?? this.options.cwd;
-    const description = [p.kind === "writeStdin" ? "إدخال لطرفية شغّالة" : "", `المجلد: ${cwd}`, p.reason ?? ""].filter(Boolean).join(" — ");
+    // المجلد ينعرض في البطاقة من cwd بلغة الواجهة، فما نكرره في الوصف
+    const description = [p.kind === "writeStdin" ? "إدخال لطرفية شغّالة" : "", p.reason ?? ""].filter(Boolean).join(" — ");
     await this.ask<CommandExecutionApprovalDecision>(id, p.turnId, "تشغيل الأمر", (signal) => ({
       kind: "tool",
       tool: "Shell",

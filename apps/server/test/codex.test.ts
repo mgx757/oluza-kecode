@@ -276,6 +276,8 @@ describe("CodexAdapter: موافقة الأوامر", () => {
     expect(req.tool).toBe("Shell");
     expect(req.input.command).toContain("git status --short");
     expect(req.input.cwd).toBe(project);
+    // المجلد ينعرض من cwd بلغة الواجهة، مو كنص عربي ثابت في الوصف
+    expect(String(req.input.description ?? "")).not.toContain("المجلد");
     expect(t.status()).toBe("awaiting-approval");
     t.session.approve(req.id);
     await t.idleAfterTurn();

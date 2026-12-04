@@ -844,7 +844,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         return files.length ? { kind: "edit", files, signal, origin } : null;
       }
       case "shell":
-        return tool("Shell", { command: p.resources.join(" && ") || first, cwd, description: `المجلد: ${cwd}` });
+        // المجلد ينعرض في البطاقة من cwd بلغة الواجهة
+        return tool("Shell", { command: p.resources.join(" && ") || first, cwd });
       case "webfetch":
         return tool("WebFetch", { url: first });
       case "websearch":
