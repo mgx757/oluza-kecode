@@ -22,9 +22,10 @@ const renderSidebar = (sessions: SessionInfo[] = []) =>
       onQuickChat: () => {},
       onPickFolder: () => {},
       onDeleteSession: () => {},
-      onMergeSession: () => {},
-      onToggleChanges: () => {},
-      showChanges: true,
+      sessionPreferences: {},
+      projectPreferences: {},
+      onSessionPreference: () => {},
+      onProjectPreference: () => {},
       onOpenSettings: () => {},
     }),
   );
@@ -136,7 +137,7 @@ describe("الحالات الفارغة", () => {
     stubStorage({ "kecode.sidebar.open": JSON.stringify({ "d:/pa": true }) });
     const s = { id: "a", cwd: "D:\pa", engine: "claude-code", status: "idle", usage: {}, createdAt: 0, lastActivity: 1, workspace: { mode: "direct", originalDir: "D:\pa", git: false } } as unknown as SessionInfo;
     const html = renderToStaticMarkup(
-      createElement(Sidebar, { sessions: [s], activeId: "a", lost: {}, connected: true, titleOf: () => "عنوان طويل جداً للجلسة", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, onMergeSession: () => {}, onToggleChanges: () => {}, showChanges: false, onOpenSettings: () => {} }),
+      createElement(Sidebar, { sessions: [s], activeId: "a", lost: {}, connected: true, titleOf: () => "عنوان طويل جداً للجلسة", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, sessionPreferences: {}, projectPreferences: {}, onSessionPreference: () => {}, onProjectPreference: () => {}, onOpenSettings: () => {} }),
     );
     expect(html).toContain('title="D:\pa"');
   });

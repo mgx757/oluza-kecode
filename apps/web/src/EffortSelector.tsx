@@ -13,7 +13,7 @@ const LABELS: Record<ReasoningEffort, string> = {
 };
 const effortLabel = (value: ReasoningEffort | null) => value ? tx(LABELS[value], value[0].toUpperCase() + value.slice(1)) : tx("افتراضي", "Default");
 
-function EffortOptions({ levels, value, disabled, onPick }: {
+export function EffortOptions({ levels, value, disabled, onPick }: {
   levels: readonly ReasoningEffort[];
   value?: ReasoningEffort | null;
   disabled: boolean;

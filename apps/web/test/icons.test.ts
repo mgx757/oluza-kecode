@@ -7,12 +7,14 @@ import { EngineIcon, IconChevronStart, IconSearch, IconSend } from "../src/icons
 const iconsSource = readFileSync(new URL("../src/icons.tsx", import.meta.url), "utf8");
 const iconsCss = readFileSync(new URL("../src/icons.css", import.meta.url), "utf8");
 
-describe("Fluent UI icons", () => {
-  it("renders decorative Regular icons at the requested size with inherited color", () => {
+describe("UI line icons", () => {
+  it("renders decorative outline icons at the requested size with inherited color", () => {
     const html = renderToStaticMarkup(createElement(IconSearch, { size: 24 }));
-    expect(html).toContain('data-fui-icon=""');
-    expect(html).toContain('font-size="24"');
-    expect(html).toContain('fill="currentColor"');
+    expect(html).toContain('class="kecode-icon"');
+    expect(html).toContain('width="24"');
+    expect(html).toContain('height="24"');
+    expect(html).toContain('fill="none"');
+    expect(html).toContain('stroke="currentColor"');
     expect(html).toContain('aria-hidden="true"');
     expect(html).toContain('focusable="false"');
   });
@@ -24,21 +26,19 @@ describe("Fluent UI icons", () => {
     expect(html).not.toContain('aria-hidden="true"');
   });
 
-  it("marks send and start-disclosure icons for direction-aware mirroring", () => {
-    expect(renderToStaticMarkup(createElement(IconSend, {}))).toContain("kecode-icon-flip-rtl");
+  it("mirrors the start-disclosure chevron by direction, and the send icon stays unmirrored", () => {
     expect(renderToStaticMarkup(createElement(IconChevronStart, {}))).toContain("kecode-icon-flip-ltr");
+    expect(renderToStaticMarkup(createElement(IconSend, {}))).not.toContain("kecode-icon-flip");
     expect(iconsCss).toContain('[dir="rtl"] .kecode-icon-flip-rtl');
     expect(iconsCss).toContain('[dir="ltr"] .kecode-icon-flip-ltr');
   });
 
-  it("uses only Regular Fluent variants in the centralized component", () => {
-    const fluentImport = iconsSource.slice(0, iconsSource.indexOf('} from "@fluentui/react-icons";'));
-    expect(fluentImport).toContain("Regular");
-    expect(fluentImport).not.toMatch(/\b\w+(?:Filled|Color)\b/g);
+  it("draws every icon in-house without an icon-font dependency", () => {
+    expect(iconsSource).not.toContain("@fluentui/react-icons");
   });
 
-  it("defines sidebar, toolbar, composer, and menu sizes", () => {
-    for (const size of [24, 20, 18, 16]) {
+  it("defines sidebar, composer, and toolbar/menu sizes", () => {
+    for (const size of [20, 18, 16]) {
       expect(iconsCss).toContain(`width: ${size}px;`);
       expect(iconsCss).toContain(`height: ${size}px;`);
     }

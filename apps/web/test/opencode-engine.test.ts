@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ENGINES, FALLBACK_MODELS, MODEL_ID, type EngineStatus, type ModelChoice } from "@kecode/shared";
 import { Composer } from "../src/Composer";
+import { engineErrorText } from "../src/EngineErrorMessage";
 import { EngineCards, hintFor } from "../src/EngineUi";
 import { pickerEngines } from "../src/enginePicker";
 import { EngineIcon } from "../src/icons";
@@ -66,17 +67,17 @@ describe("OpenCode في منتقي المحرّك", () => {
 
 describe("حالة محرّك OpenCode", () => {
   it("غير مثبّت: أمر التثبيت الرسمي", () => {
-    expect(hintFor(status({ engine: "opencode", state: "not-installed", installCommand: "npm install -g @opencode/cli" }))).toEqual({ title: "للتثبيت، شغّل في الطرفية:", command: "npm install -g @opencode/cli" });
+    expect(hintFor(status({ engine: "opencode", state: "not-installed", installCommand: "npm install -g @opencode/cli" }))).toEqual({ title: engineErrorText("missing_dependency"), command: "npm install -g @opencode/cli" });
   });
 
   it("بدون مزوّد: يحتاج تسجيل دخول بأمر opencode auth login", () => {
     expect(hintFor(status({ engine: "opencode", state: "needs-login", loginCommand: "opencode auth login" }))?.command).toBe("opencode auth login");
   });
 
-  it("إصدار قديم: رسالة الإصدار وأمر التحديث", () => {
+  it("إصدار قديم: رسالة الإصدار غير المدعوم وأمر التحديث", () => {
     const hint = hintFor(status({ engine: "opencode", state: "unsupported", message: "أقل إصدار مدعوم 2.4.4.", installCommand: "opencode upgrade" }));
     expect(hint).toMatchObject({ command: "opencode upgrade" });
-    expect(hint?.title).toContain("2.4.4");
+    expect(hint?.title).toBe(engineErrorText("unsupported_version"));
   });
 
   it("بطاقة OpenCode في شاشة المحرّكات بالحالة والإصدار", () => {

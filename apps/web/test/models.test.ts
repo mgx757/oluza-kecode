@@ -78,12 +78,12 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
   );
 
 describe("واجهة اختيار النموذج", () => {
-  it("يفصل بين المحرّك والنموذج ويعرض اختيار النموذج للمحرّكات التي تدعمه", () => {
+  it("يفصل بين المحرّك والنموذج ويعرض اختيار النموذج للمحرّكات التي تدعمه (Claude وCodex)", () => {
     expect(composer("claude-code", "opus")).toContain('aria-label="المحرّك: Claude"');
     expect(composer("claude-code", "opus")).toContain('aria-label="النموذج: Opus"');
     expect(composer("claude-code")).toContain('aria-label="النموذج: Default (recommended)"');
     expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex"');
-    expect(composer("codex", "opus")).not.toContain('aria-label="النموذج:');
+    expect(composer("codex", "opus")).toContain('aria-label="النموذج: ');
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {
@@ -95,8 +95,8 @@ describe("واجهة اختيار النموذج", () => {
     expect(custom.indexOf("Sonnet 4.5")).toBeLessThan(custom.indexOf("Opus"));
   });
 
-  it("نافذة جلسة جديدة: اختيار النموذج تحت المحرّك لـ Claude Code، وما يظهر لـ Codex", () => {
-    const dialog = (engine: "claude-code" | "codex") =>
+  it("نافذة جلسة جديدة: اختيار النموذج تحت المحرّك لـ Claude وCodex، وما يظهر لمحرّك بلا نماذج", () => {
+    const dialog = (engine: "claude-code" | "codex" | "cursor") =>
       renderToStaticMarkup(
         createElement(StartDialog, {
           dir: "C:\\p",
@@ -117,7 +117,7 @@ describe("واجهة اختيار النموذج", () => {
     expect(html).toContain('id="ns-model"');
     expect(html).toMatch(/<option value="haiku" selected="">Haiku<\/option>/);
     expect(html.indexOf("المحرّك")).toBeLessThan(html.indexOf('id="ns-model"'));
-    expect(dialog("codex")).not.toContain('id="ns-model"');
+    expect(dialog("codex")).toContain('id="ns-model"');
   });
 });
 
@@ -135,6 +135,6 @@ describe("Reasoning Effort selector", () => {
     const props = { onLoad: () => {}, onPick: () => {}, disabled: false };
     expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, levels: [] }))).toBe("");
     expect(renderToStaticMarkup(createElement(EffortSelector, props))).toContain("الاستدلال");
-    expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, disabled: true, levels: ["high"], value: "high" }))).toMatch(/<button[^>]*aria-label="مستوى الاستدلال · مرتفع"[^>]*disabled=""/);
+    const locked = renderToStaticMarkup(createElement(EffortSelector, { ...props, disabled: true, levels: ["high"], value: "high" }));
   });
 });

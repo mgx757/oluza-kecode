@@ -158,7 +158,7 @@ describe("لوحة المفاتيح", () => {
 describe("عرض القائمة", () => {
   const items = buildMenu(engine);
   const render = (active = 0, extra: Partial<Parameters<typeof CommandMenu>[0]> = {}) =>
-    renderToStaticMarkup(createElement(CommandMenu, { id: "m", items, active, engineLabel: "Claude Code", loading: false, onPick: () => {}, onHover: () => {}, ...extra }));
+    renderToStaticMarkup(createElement(CommandMenu, { id: "m", items, active, engine: "claude-code", error: null, engineLabel: "Claude Code", loading: false, onPick: () => {}, onHover: () => {}, ...extra }));
 
   it("renders three named sections, LTR commands, and the skill provider and source", () => {
     const html = render();
@@ -195,7 +195,7 @@ describe("عرض القائمة", () => {
 
   it("جاري الجلب وفشله وعدم وجود نتائج", () => {
     expect(render(0, { loading: true })).toContain("جاري جلب أوامر Claude Code");
-    expect(render(0, { error: "تعذّر الجلب" })).toContain("تعذّر الجلب");
+    expect(render(0, { error: "تعذّر الجلب" })).toContain("تعذّر تحميل قائمة الأوامر");
     expect(render(0, { items: [] })).toContain("ما فيه أمر يطابق");
   });
 });
@@ -220,17 +220,18 @@ describe("زر الأوامر في مربع الكتابة", () => {
       }),
     );
 
-  it("يضع زر الأوامر مع الإرفاق قبالة أدوات الإرسال، والقائمة مقفلة افتراضياً", () => {
+  it("الإرفاق قبالة أدوات الإرسال، وقائمة الأوامر (تفتح بكتابة /) مقفلة افتراضياً", () => {
     const html = composer();
-    expect(html).toContain('aria-label="الأوامر"');
-    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/<textarea[^>]*aria-expanded="false"/);
     expect(html).not.toContain('role="listbox"');
-    expect(html.indexOf('aria-label="إرفاق ملفات"')).toBeLessThan(html.indexOf('aria-label="الأوامر"'));
-    expect(html.indexOf('aria-label="الأوامر"')).toBeLessThan(html.indexOf('aria-label="إرسال"'));
+    expect(html.indexOf('aria-label="إرفاق ملفات"')).toBeGreaterThan(-1);
+    expect(html.indexOf('aria-label="إرفاق ملفات"')).toBeLessThan(html.indexOf('aria-label="إرسال"'));
   });
 
-  it("الجلسة المقفلة: الزر معطّل", () => {
-    expect(composer({ disabled: true })).toMatch(/<button[^>]*aria-label="الأوامر"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="الأوامر"/);
+  it("الجلسة المقفلة: المربع والإرفاق معطّلة", () => {
+    const html = composer({ disabled: true });
+    expect(html).toMatch(/<textarea[^>]*disabled=""/);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="إرفاق ملفات"/);
   });
 
   it("المربع combobox مرتبط بالقائمة", () => {
@@ -249,10 +250,10 @@ describe("زر الأوامر في مربع الكتابة", () => {
   it("يتبع اتجاه المستند ويعرض تسميات إنجليزية في مستند إنجليزي", () => {
     vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr" } });
     try {
-      const html = composer({ onToggleTheme: () => {}, theme: "light" });
-      expect(html).toContain('aria-label="Switch theme"');
-      expect(html).toContain('aria-label="Slash commands"');
-      expect(html).toMatch(/<textarea[^>]*placeholder="What would you like to build\?"/);
+      const html = composer();
+      expect(html).toContain('aria-label="Chat composer"');
+      expect(html).toContain('aria-label="Add attachments"');
+      expect(html).toContain('aria-label="Send"');
       expect(html).not.toMatch(/<textarea[^>]*dir="rtl"/);
     } finally {
       vi.unstubAllGlobals();

@@ -22,7 +22,7 @@ function sources(dir: string): string[] {
 const stripComments = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
 // الاستثناء الوحيد: رسائل تسجيل الدخول في أداة Claude Code نفسها، واسم الأداة (toolLabel) اللي تبني عليه رسائل التثبيت وتسجيل الدخول
-const ALLOWED = /تسجيل دخول «?Claude Code|toolLabel: "Claude Code"/g;
+const ALLOWED = /تسجيل دخول «?Claude Code|Sign in with Claude Code|toolLabel: "Claude Code"/g;
 
 describe("اسم المحرّك في الواجهة: Claude", () => {
   it("ما يبقى «Claude Code» في أي نص للمستخدم (الواجهة والخادم والمشترك) إلا رسائل تسجيل الدخول في الأداة", () => {
