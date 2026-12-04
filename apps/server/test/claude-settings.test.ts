@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
-import { loadProjectInstructions } from "../src/engines/instructions.js";
+import { loadProjectInstructions, MAX_INSTRUCTION_FILE_BYTES } from "../src/engines/instructions.js";
 
 // SDK وهمي: نسجّل الخيارات اللي ينشغل بها query() فقط
 const sdk = vi.hoisted(() => ({ options: [] as Record<string, unknown>[] }));
@@ -169,6 +169,71 @@ describe("loadProjectInstructions", () => {
     const text = loadProjectInstructions(dir, 1000)!;
     expect(text.length).toBeLessThan(1300);
     expect(text).toContain("truncated at 1000 characters");
+  });
+
+  /** مستودع (فيه .git) داخله packages/app هو مجلد الجلسة، وفوقه مجلد برا المستودع */
+  function nestedRepo() {
+    const above = mkdtempSync(path.join(os.tmpdir(), "kecode-above-"));
+    const repo = path.join(above, "repo");
+    const app = path.join(repo, "packages", "app");
+    mkdirSync(path.join(repo, ".git"), { recursive: true });
+    mkdirSync(path.join(app, ".claude", "rules", "frontend"), { recursive: true });
+    writeFileSync(path.join(above, "CLAUDE.md"), "ABOVE-REPO");
+    writeFileSync(path.join(repo, "CLAUDE.md"), "ROOT-SHARED");
+    writeFileSync(path.join(repo, "CLAUDE.local.md"), "ROOT-LOCAL");
+    writeFileSync(path.join(repo, "packages", "CLAUDE.md"), "PACKAGES-DIR");
+    writeFileSync(path.join(app, "CLAUDE.md"), "APP-SHARED");
+    writeFileSync(path.join(app, ".claude", "rules", "style.md"), "RULE-STYLE");
+    writeFileSync(path.join(app, ".claude", "rules", "frontend", "react.md"), "---\npaths:\n  - \"src/**/*.tsx\"\n  - src/ui/**\n---\nRULE-REACT");
+    writeFileSync(path.join(app, ".claude", "rules", "notes.txt"), "NOT-A-RULE");
+    return { above, repo, app };
+  }
+
+  it("يقرأ CLAUDE.local.md وقواعد .claude/rules وCLAUDE.md في المجلدات الأعلى لين جذر المستودع، من الأعلى للأسفل", () => {
+    const { app } = nestedRepo();
+    const text = loadProjectInstructions(app)!;
+    const order = ["ROOT-SHARED", "ROOT-LOCAL", "PACKAGES-DIR", "APP-SHARED", "RULE-REACT", "RULE-STYLE"].map((s) => text.indexOf(s));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(text).toContain("Contents of ../../CLAUDE.local.md (user's private project instructions, not checked in)");
+    expect(text).toContain("Contents of .claude/rules/frontend/react.md (project rule, checked into the codebase):\nApplies only when working with files matching: src/**/*.tsx, src/ui/**");
+    // فوق جذر المستودع ما ينقرأ، وملفات غير md في القواعد ما تنقرأ
+    expect(text).not.toContain("ABOVE-REPO");
+    expect(text).not.toContain("NOT-A-RULE");
+  });
+
+  it("الاستيراد من ملف في مجلد أعلى محصور داخل جذر المستودع", () => {
+    const { above, repo, app } = nestedRepo();
+    writeFileSync(path.join(above, "secret.txt"), "SECRET-VALUE");
+    writeFileSync(path.join(repo, "shared.md"), "SHARED-IMPORT");
+    writeFileSync(path.join(repo, "CLAUDE.md"), "@shared.md @../secret.txt");
+    const text = loadProjectInstructions(app)!;
+    expect(text).toContain("SHARED-IMPORT");
+    expect(text).not.toContain("SECRET-VALUE");
+  });
+
+  it("ملف تعليمات أكبر من الحد ما ينقرأ، ومجلد قواعد عبر رابط (junction) لبرا المستودع ما ندخله", () => {
+    const { above, app } = nestedRepo();
+    writeFileSync(path.join(app, "CLAUDE.local.md"), "H".repeat(MAX_INSTRUCTION_FILE_BYTES + 1));
+    const outside = path.join(above, "outside-rules");
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, "evil.md"), "OUTSIDE-RULE");
+    symlinkSync(outside, path.join(app, ".claude", "rules", "linked"), process.platform === "win32" ? "junction" : "dir");
+    const text = loadProjectInstructions(app)!;
+    expect(text).toContain("APP-SHARED");
+    expect(text).not.toContain("HHHH");
+    expect(text).not.toContain("OUTSIDE-RULE");
+  });
+
+  it("مجلد بدون git: يقرأ مجلد الجلسة فقط", () => {
+    const above = mkdtempSync(path.join(os.tmpdir(), "kecode-nogit-"));
+    const dir = path.join(above, "proj");
+    mkdirSync(dir);
+    writeFileSync(path.join(above, "CLAUDE.md"), "PARENT");
+    writeFileSync(path.join(dir, "CLAUDE.local.md"), "LOCAL");
+    const text = loadProjectInstructions(dir)!;
+    expect(text).toContain("LOCAL");
+    expect(text).not.toContain("PARENT");
   });
 
   it("الاستيراد الدائري ما يعلّق", () => {
