@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ClientCommand, MemoryEntry, MemoryKind } from "@kecode/shared";
 import { Modal } from "./Modal";
 import { IconRename, IconTrash } from "./icons";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 import type { MemoryInfo } from "./useServer";
 
 /** أنواع الملاحظات اللي يكتبها المستخدم (الملخص يكتبه Kecode) */
@@ -107,7 +107,7 @@ export function MemoryDialog(props: {
 
         {props.memory?.error && (
           <p className="error-text" role="alert">
-            {props.memory.error}
+            {serverText(props.memory.error)}
           </p>
         )}
 

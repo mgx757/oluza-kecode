@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { checkCloneBranch, checkCloneFolderName, repoNameFromUrl, validateRepoUrl, type ClientCommand } from "@kecode/shared";
 import { IconClone, IconFolder } from "./icons";
 import { Modal } from "./Modal";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 import { lsGet, lsSet } from "./sessionUi";
 import type { CloneState } from "./useServer";
 
@@ -134,7 +134,7 @@ export function CloneDialog(props: {
             />
             {urlError ? (
               <small id={`${ids.url}-err`} className="form-error">
-                {urlError}
+                {serverText(urlError)}
               </small>
             ) : (
               <small id={`${ids.url}-hint`} className="muted">
@@ -154,7 +154,7 @@ export function CloneDialog(props: {
                 {pickAt > 0 ? "…" : tx("اختيار…", "Choose…")}
               </button>
             </div>
-            {(parentError || pickError) && <small className="form-error">{parentError ?? pickError}</small>}
+            {(parentError || pickError) && <small className="form-error">{parentError ?? serverText(pickError)}</small>}
           </div>
 
           <div className="clone-two">
@@ -177,21 +177,21 @@ export function CloneDialog(props: {
                   setName(e.target.value);
                 }}
               />
-              {nameError && <small className="form-error">{nameError}</small>}
+              {nameError && <small className="form-error">{serverText(nameError)}</small>}
             </div>
             <div className="field">
               <label className="field-label" htmlFor={ids.branch}>
                 {tx("الفرع", "Branch")} <span className="muted">{tx("(اختياري)", "(optional)")}</span>
               </label>
               <input id={ids.branch} className="input mono" dir="ltr" type="text" autoComplete="off" spellCheck={false} placeholder={tx("الافتراضي", "Default")} value={branch} disabled={running} aria-invalid={!!branchError} onChange={(e) => setBranch(e.target.value)} />
-              {branchError && <small className="form-error">{branchError}</small>}
+              {branchError && <small className="form-error">{serverText(branchError)}</small>}
             </div>
           </div>
 
           {running && (
             <div className="clone-progress" role="status" aria-live="polite">
               <div className="clone-progress-top">
-                <span>{st.phase || tx("يستنسخ…", "Cloning…")}</span>
+                <span>{serverText(st.phase) || tx("يستنسخ…", "Cloning…")}</span>
                 {pct !== null && (
                   <span className="mono" dir="ltr">
                     {pct}%
@@ -210,10 +210,10 @@ export function CloneDialog(props: {
           )}
           {st?.state === "failed" && !st.cancelled && (
             <p className="form-error" role="alert">
-              {st.error}
+              {serverText(st.error)}
             </p>
           )}
-          {st?.state === "failed" && st.cancelled && <p className="muted small-text">{st.error}</p>}
+          {st?.state === "failed" && st.cancelled && <p className="muted small-text">{serverText(st.error)}</p>}
 
           <p className="muted small-text">{tx("الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). Kecode ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). Kecode never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
         </div>

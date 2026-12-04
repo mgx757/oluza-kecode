@@ -7,7 +7,7 @@ import { Modal } from "./Modal";
 import { activeWorktree, num } from "./sessionUi";
 import { localModel } from "./models";
 import type { ChangesInfo, EnginesInfo, FeedItem, RewindConfirm, UndoConfirm } from "./useServer";
-import { composerText as tx, pick } from "./composerLocale";
+import { composerText as tx, pick, serverText } from "./composerLocale";
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const filesWord = (n: number) => (n === 1 ? tx("ملف", "file") : tx("ملفات", "files"));
@@ -42,7 +42,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
       <small className="muted">
         {tx("* أي حروف داخل المجلد، ** أي عمق، ? حرف واحد. ممنوع .. والمسارات المطلقة ومجلد .git، والروابط الرمزية اللي تطلع برا المشروع ما تنتسخ. الإعداد ينحفظ في مجلد بيانات Kecode، مو داخل مشروعك.", "* any characters within a folder, ** any depth, ? one character. .., absolute paths and the .git folder are not allowed, and symlinks that point outside the project are not copied. The setting is saved in Kecode's data folder, not inside your project.")}
       </small>
-      {copy.error && <p className="form-error">{copy.error}</p>}
+      {copy.error && <p className="form-error">{serverText(copy.error)}</p>}
       <div className="modal-actions">
         <button
           type="button"
@@ -88,7 +88,7 @@ function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: b
           </button>
         )}
         {editor}
-        {copy.error && !editing && <p className="form-error">{copy.error}</p>}
+        {copy.error && !editing && <p className="form-error">{serverText(copy.error)}</p>}
       </div>
     );
   }
@@ -368,7 +368,7 @@ export function ChangesPanel(props: {
       </div>
       <p className="muted small-text">{tx("مقارنة بنقطة بداية الجلسة، وتشمل غير المحفوظ", "Compared with the session's starting point, including uncommitted work")}{props.loading ? tx(" · جاري التحديث…", " · refreshing…") : ""}</p>
 
-      {props.changes?.error && <p className="form-error">{props.changes.error}</p>}
+      {props.changes?.error && <p className="form-error">{serverText(props.changes.error)}</p>}
       {props.changes && !props.changes.error && !files.length && <p className="muted">{tx("ما فيه تغييرات بعد.", "No changes yet.")}</p>}
       {files.length > 0 && (
         <>
@@ -577,7 +577,7 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
         </div>
         <p className="shell-note muted">
           {tx(...SHELL_NOTE[item.note])}
-          {item.message ? `: ${item.message}` : ""}
+          {item.message ? `: ${serverText(item.message)}` : ""}
         </p>
       </div>
     );
@@ -606,8 +606,8 @@ export function ShellCard({ item, onUndo, disabled, compact }: { item: Extract<F
           <ChangedFileRow key={f.path} file={f} />
         ))}
       </ul>
-      {item.undo && !item.undo.ok && <p className="shell-note error-text">{item.undo.message}</p>}
-      {undone && item.undo?.message && <p className="shell-note muted">{item.undo.message}</p>}
+      {item.undo && !item.undo.ok && <p className="shell-note error-text">{serverText(item.undo.message)}</p>}
+      {undone && item.undo?.message && <p className="shell-note muted">{serverText(item.undo.message)}</p>}
       <p className="shell-note muted">{tx("الملفات المتجاهلة في .gitignore ما تظهر هنا ولا يشملها التراجع.", "Files ignored by .gitignore aren't shown here and aren't undone.")}</p>
     </div>
   );
@@ -719,7 +719,7 @@ export function InstallCard({ item }: { item: Extract<FeedItem, { kind: "install
         </bdi>
         <span className={`edit-state ${item.ok ? "approved" : "rejected"}`}>{item.ok ? tx("نجاح", "Succeeded") : tx("فشل", "Failed")}</span>
       </header>
-      {item.message && <div className="card-note">{item.message}</div>}
+      {item.message && <div className="card-note">{serverText(item.message)}</div>}
       {item.output && (
         <details open={!item.ok}>
           <summary className="muted">{tx("المخرجات (آخر جزء)", "Output (last part)")}</summary>

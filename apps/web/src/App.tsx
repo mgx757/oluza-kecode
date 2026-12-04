@@ -34,7 +34,7 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { EngineErrorMessage } from "./EngineErrorMessage";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDialog, UndoDialog } from "./Workspace";
@@ -316,7 +316,7 @@ export function App() {
               ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
               : lastError?.engineFailure
                 ? <EngineErrorMessage message={lastError.message} />
-                : <span>{lastError?.message}</span>}
+                : <span>{serverText(lastError?.message)}</span>}
             {localError && (
               <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={() => setLocalError(null)}>
                 <IconClose size={16} />
@@ -761,7 +761,7 @@ export function SessionView(props: {
       )}
       {props.result && (
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
-          <span>{props.result.message}</span>
+          <span>{serverText(props.result.message)}</span>
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={props.onClearResult}>
             <IconClose size={16} />
           </button>

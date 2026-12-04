@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { ClientCommand, ProjectTask, SessionInfo } from "@kecode/shared";
 import { IconClose, IconPlus, IconTrash } from "./icons";
-import { composerText as tx, isEnglish } from "./composerLocale";
+import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import type { TasksInfo } from "./useServer";
 
 /** حالة المهمة تنحسب من الجلسة المربوطة بها: ما بدأت، شغّالة، تنتظرك (موافقة أو سؤال أو خلص دورها)، تمت */
@@ -62,7 +62,7 @@ export function TasksPanel(props: {
       </div>
       <p className="muted small-text">{tx("لكل مشروع، وكل مهمة تبدأ جلستها الخاصة. قسّم خطة لمهام من زر «قسّمها لمهام» في بطاقة الخطة.", "Per project; each task starts its own session. Split a plan into tasks with “Split into tasks” on the plan card.")}</p>
       {props.disabled && <p className="muted small-text">{props.disabled}</p>}
-      {props.tasks?.error && <p className="form-error">{props.tasks.error}</p>}
+      {props.tasks?.error && <p className="form-error">{serverText(props.tasks.error)}</p>}
       {!props.tasks && <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>}
       {props.tasks && !list.length && <p className="muted">{tx("ما فيه مهام بعد.", "No tasks yet.")}</p>}
       {list.length > 0 && (

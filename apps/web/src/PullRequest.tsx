@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClientCommand } from "@kecode/shared";
 import { Modal } from "./Modal";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 import type { PrDraft, PrResult } from "./useServer";
 
 export const PR_TITLE_MAX = 256;
@@ -73,7 +73,7 @@ export function PrDialog(props: {
       >
         <div className="modal-body">
           {prepareFailed ? (
-            <p className="form-error" role="alert">{prepareFailed.error}</p>
+            <p className="form-error" role="alert">{serverText(prepareFailed.error)}</p>
           ) : !draft ? (
             <p className="muted" role="status">{tx("جاري التجهيز (gh والمستودع)…", "Preparing (gh and the repository)…")}</p>
           ) : (
@@ -102,7 +102,7 @@ export function PrDialog(props: {
                   `On confirm: uncommitted changes in the copy are committed with the title on branch ${draft.branch}, the branch is pushed to origin, and the pull request is opened with your own gh (your sign-in). Your original folder is not changed.`,
                 )}
               </p>
-              {opened && !opened.ok && <p className="form-error" role="alert">{opened.error}</p>}
+              {opened && !opened.ok && <p className="form-error" role="alert">{serverText(opened.error)}</p>}
               {props.blocked && !pending && <p className="form-error">{props.blocked}</p>}
             </>
           )}

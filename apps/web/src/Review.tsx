@@ -4,7 +4,7 @@ import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
 import { RichText } from "./RichText";
 import { EngineIcon, IconClose } from "./icons";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 import { isEnglish } from "./composerLocale";
 import type { FeedItem } from "./useServer";
 
@@ -44,7 +44,7 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
           {scope} · {tx(`${item.files} ملف`, `${item.files} file${item.files === 1 ? "" : "s"}`)} · {tx("قراءة فقط", "read-only")}
         </span>
       </header>
-      {item.error && !item.cancelled && <div className="card-note">{item.error}</div>}
+      {item.error && !item.cancelled && <div className="card-note">{serverText(item.error)}</div>}
       {item.text && (
         <div className="review-body">
           <RichText text={item.text} />

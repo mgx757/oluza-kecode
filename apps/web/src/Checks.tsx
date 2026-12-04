@@ -4,7 +4,7 @@ import { isBusy } from "./sessionUi";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
 import { IconCheck, IconSettings, IconStop, IconWarn } from "./icons";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 import type { ChecksConfigInfo, FeedItem } from "./useServer";
 
 /** آخر جزء من مخرجات الأمر الفاشل اللي نرسله للوكيل */
@@ -47,7 +47,7 @@ export function ChecksCard({ item, sessionId, running, send }: { item: Extract<F
                   {r.command}
                 </bdi>
                 {r.code !== undefined && !r.ok && <span className="muted small-text"> · {tx(`الكود ${r.code}`, `exit ${r.code}`)}</span>}
-                {r.message && <span className="muted small-text"> · {r.message}</span>}
+                {r.message && <span className="muted small-text"> · {serverText(r.message)}</span>}
               </summary>
               {r.output ? (
                 <pre className="tool-input install-output" dir="ltr">
@@ -163,7 +163,7 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
           </label>
           {config?.error && (
             <p className="error-text" role="alert">
-              {config.error}
+              {serverText(config.error)}
             </p>
           )}
           {justSaved && <p className="muted small-text" role="status">{tx("انحفظ.", "Saved.")}</p>}

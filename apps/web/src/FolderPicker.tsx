@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { DirListing } from "./useServer";
 import { IconDrive, IconFolder, IconUp } from "./icons";
 import { Modal } from "./Modal";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 
 /**
  * المتصفح ما يقدر يعطينا المسار الكامل لمجلد يختاره المستخدم (لأسباب أمنية)،
@@ -55,7 +55,7 @@ export function FolderPicker(props: {
 
       <div className="dir-list">
         {!listing && <div className="dir-empty">{tx("جاري التحميل…", "Loading…")}</div>}
-        {listing?.error && <div className="dir-empty error-text">{listing.error}</div>}
+        {listing?.error && <div className="dir-empty error-text">{serverText(listing.error)}</div>}
         {listing && !listing.error && listing.entries.length === 0 && <div className="dir-empty">{tx("لا توجد مجلدات فرعية هنا", "No subfolders here")}</div>}
         {listing?.entries.map((d) => (
           <button type="button" key={d.path} className="dir-item" onClick={() => requestList(d.path)} onDoubleClick={() => onChoose(d.path)} title={d.path}>

@@ -15,7 +15,7 @@ import { ChecksCard } from "./Checks";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, serverText } from "./composerLocale";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -59,7 +59,7 @@ function RestartNotice(props: { text: string; onRestart: () => void }) {
   const [sent, setSent] = useState(false);
   return (
     <div className="msg notice notice-action">
-      <span>{props.text}</span>
+      <span>{serverText(props.text)}</span>
       <button
         type="button"
         className="btn small"
@@ -304,7 +304,7 @@ function ApprovalFrame(props: {
         <span className="muted approval-operation-icon">{props.icon ?? <IconFile size={16} />}</span>
         <strong className="approval-operation">{props.head}</strong>
         {danger && (
-          <span className="risk-badge" title={props.risks!.map((r) => r.label).join("\n")}>
+          <span className="risk-badge" title={props.risks!.map((r) => serverText(r.label)).join("\n")}>
             <IconWarn size={14} />
             {tx("خطر", "Risky")}
           </span>
@@ -326,7 +326,7 @@ function ApprovalFrame(props: {
         <ul className="risk-list" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
           {props.risks!.map((r) => (
             <li key={r.kind + r.label} dir="auto">
-              {r.label}
+              {serverText(r.label)}
             </li>
           ))}
         </ul>
@@ -687,11 +687,11 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
     case "error":
       return (
         <div className="msg error" role="alert">
-          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} /> : item.text}
+          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} /> : serverText(item.text)}
         </div>
       );
     case "notice":
-      return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : <div className="msg notice">{item.text}</div>;
+      return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : <div className="msg notice">{serverText(item.text)}</div>;
     case "edit":
       return <EditCard item={item} cwd={props.cwd} engine={props.engine} worktree={worktree} sessionId={sessionId} nav={props.nav} send={send} />;
     case "install":
