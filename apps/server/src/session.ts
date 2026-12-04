@@ -1,17 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import {
   ASK_TOOL,
   DEFAULT_MODEL,
   EDIT_TOOLS,
   ENGINES,
-  MODEL_ID,
-  MAX_ATTACHMENT_BYTES,
   MAX_PLAN_CHARS,
   PLAN_READ_ONLY,
-  SHELL_TOOLS,
   emptyUsage,
   isApprovalMode,
   isReasoningEffort,
@@ -35,7 +31,7 @@ import {
   type UsageTotals,
   type WorkspaceInfo,
 } from "@kecode/shared";
-import { isScratchPath, userDataDir } from "./datadir.js";
+import { isScratchPath } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, runProcess, type RunningProc } from "./install.js";
 import { createAdapter } from "./engines/index.js";
@@ -43,29 +39,53 @@ import { PLAN_TOOLS } from "./engines/planning.js";
 import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
-import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
+import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
 import { canAutoApprove } from "./approvalScope.js";
 import { settleReaps } from "./procs.js";
+import {
+  markEngineFailure,
+  isEngineFailure,
+  isShell,
+  WORKSPACE_MISSING_MESSAGE,
+  WORKSPACE_ENDED_MESSAGE,
+  WORKSPACE_GONE_MESSAGE,
+  DELETE_FAILED_MESSAGE,
+  targetFile,
+  withTimeout,
+  INTERRUPTED_NOTICE,
+  RESUME_FAILED_NOTICE,
+  TRUST_CHANGED_RUNNING_NOTICE,
+  TRUST_CHANGED_IDLE_NOTICE,
+  ENGINE_RESTARTED_NOTICE,
+  forEngine,
+  normalizeModel,
+  uploadsDirFor,
+  saveAttachments,
+  markMissingFiles,
+  addUsage,
+  definedOnly,
+} from "./sessionSupport.js";
+
+export {
+  markEngineFailure,
+  isEngineFailure,
+  WORKSPACE_MISSING_MESSAGE,
+  WORKSPACE_GONE_MESSAGE,
+  INTERRUPTED_NOTICE,
+  RESUME_FAILED_NOTICE,
+  TRUST_CHANGED_RUNNING_NOTICE,
+  TRUST_CHANGED_IDLE_NOTICE,
+  ENGINE_RESTARTED_NOTICE,
+  normalizeModel,
+  uploadsDirFor,
+} from "./sessionSupport.js";
 
 type Emit = (event: ServerEvent) => void;
 type EngineState = NonNullable<SessionMeta["otherEngines"]>[Engine];
-const undoInProgress = new Set<string>();
-const engineFailures = new WeakSet<Error>();
-
-/** Tag errors for the UI while preserving the original error and rejection. */
-export function markEngineFailure<T>(error: T): T {
-  if (error instanceof Error) engineFailures.add(error);
-  return error;
-}
-
-export function isEngineFailure(error: unknown): boolean {
-  return error instanceof Error && engineFailures.has(error);
-}
-
 interface Waiter {
   resolve: (decision: ApprovalDecision) => void;
   input: Record<string, unknown>;
@@ -79,42 +99,6 @@ interface Waiter {
   signal: AbortSignal;
   auto?: AutoApprovalRequest;
 }
-
-/** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
-interface ShellRun {
-  /** معرّف طلب الموافقة (يصير معرّف بطاقة التغييرات) */
-  id: string;
-  command: string;
-  before?: string;
-  skip?: { note: "slow" | "not-git" | "failed"; message?: string };
-}
-
-const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
-
-/** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
-export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
-const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.";
-/** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
-export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
-const DELETE_FAILED_MESSAGE = "تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.";
-
-/** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
-function targetFile(input: Record<string, unknown>): string | undefined {
-  const f = input.file_path ?? input.notebook_path ?? input.path;
-  return typeof f === "string" ? f : undefined;
-}
-
-/** ينتظر الوعد حتى مهلة؛ بعدها يرمي رسالة عربية (الوعد الأصلي يكمل وحده) */
-function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer));
-}
-
-/** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
-export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
-/** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
-export const RESUME_FAILED_NOTICE =
-  "ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.";
 
 export interface SessionOptions {
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */
@@ -146,30 +130,12 @@ export interface SessionOptions {
 
 export type ProjectLaunchFn = (opts: { sessionId: string; cwd: string; originalDir: string; log: ScopedLogger }) => { launch: ProjectLaunch | null; notices: string[] };
 
-/** تغيّرت الثقة وعملية المحرّك شغّالة بالإعدادات القديمة (يجي معه زر «إعادة التشغيل الآن») */
-export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).";
-export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.";
-export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.";
-/** نفس سطور الثقة باسم محرّك الجلسة (النص الأصلي مكتوب لـ Claude) */
-const forEngine = (text: string, engine: Engine) => (engine === "claude-code" ? text : text.replace("Claude", ENGINES.find((e) => e.id === engine)?.label ?? engine));
-
-/** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
-export function normalizeModel(model: unknown): string | undefined {
-  if (model === undefined || model === null || model === "" || model === DEFAULT_MODEL) return undefined;
-  if (typeof model !== "string" || !MODEL_ID.test(model)) throw new Error("اسم النموذج غير صالح.");
-  return model;
-}
-
-/** تأكيد التراجع عن أمر shell: ملفات البطاقة، واللي تغيّر منها بعد الأمر */
-export interface UndoPreview {
-  files: string[];
-  changed: string[];
-}
-
 /**
  * جلسة عامة لأي محرّك: تملك المحوّل وتدير الحالة والموافقات المعلّقة،
  * وتحتفظ بالمنطق المشترك (حماية المسارات، بناء الـ diff، حفظ المرفقات، حساب التكلفة، الحفظ على القرص).
  */
+export type { UndoPreview };
+
 export class Session {
   readonly id: string;
   private status: SessionStatus = "idle";
@@ -209,14 +175,8 @@ export class Session {
   /** أُعيد بناؤها من سجلها بعد تلف ملفها الوصفي */
   private restored: boolean;
   private workspace: WorkspaceInfo;
-  /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
-  private shellRuns = new Map<string, ShellRun>();
-  /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
-  private shellTrees = new Map<string, { before: string; after: string }>();
-  private undone = new Set<string>();
-  /** نقاط الرجوع لكل رسالة (معرّف ← tree)؛ بعد إعادة التشغيل تنقرأ من السجل */
-  private checkpoints = new Map<string, string>();
-  private repo: Promise<RepoLocation | null> | null = null;
+  /** لقطات الملفات: تغييرات أوامر shell والتراجع عنها، ونقاط الرجوع لكل رسالة */
+  private readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
   /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
@@ -255,6 +215,20 @@ export class Session {
     this.workspace = { ...(saved?.workspace ?? options.workspace ?? { mode: "direct", originalDir: cwd, git: false }) };
     delete this.workspace.missing;
     this.uploadsDir = uploadsDirFor(this.id);
+    this.files = new SessionFiles({
+      id: this.id,
+      cwd,
+      log: () => this.log,
+      workspace: () => this.workspace,
+      planning: () => this.planning,
+      planLocked: () => this.planning || this.changingMode,
+      unusable: () => this.unusable,
+      workspaceOpBlock: () => this.workspaceOpBlock,
+      turnActive: () => this.busy || !!this.inFlight || !!this.waiters.size,
+      savedEvents: () => this.store?.readEvents(this.id) ?? [],
+      publish: (event) => this.publish(event),
+      track: (operation) => this.track(operation),
+    });
     this.adapter = adapter;
     this.currentEngine = engine;
     this.siblings = options.siblings ?? (() => []);
@@ -348,7 +322,7 @@ export class Session {
       this.projectTrustedFn = project.projectTrusted;
       this.projectNotices.clear();
       this.commandsCache = [];
-      this.shellRuns.clear();
+      this.files.clearShellRuns();
       this.turnStartedAt = null;
       this.engineSessionId = next.engineSessionId;
       this.model = next.model;
@@ -483,7 +457,7 @@ export class Session {
   private get workspaceOpBlock(): string | null {
     if (this.switchingEngine) return "جاري تبديل المحرّك.";
     if (this.changingMode) return "جاري تبديل وضع التخطيط.";
-    if (undoInProgress.size && undoInProgress.has(trustRoot(this.cwd))) return "جاري التراجع عن تغييرات أمر في هذا المجلد.";
+    if (undoRunning(this.cwd)) return UNDO_RUNNING_MESSAGE;
     if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
@@ -650,9 +624,9 @@ export class Session {
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
-    const saved = await this.saveAttachments(attachments);
+    const saved = await saveAttachments(this.uploadsDir, attachments, () => this.planning && this.engine === "codex");
     // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
-    const checkpoint = await this.takeCheckpoint();
+    const checkpoint = await this.files.takeCheckpoint();
     // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
     const late = this.unusable ?? (execute ? null : this.workspaceOpBlock);
     if (this.closed) throw new Error("انتهت الجلسة.");
@@ -862,28 +836,6 @@ export class Session {
     return this.store?.turnLog(this.id) ?? [];
   }
 
-  private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
-    if (!attachments.length) return [];
-    mkdirSync(this.uploadsDir, { recursive: true });
-    const saved: SavedAttachment[] = [];
-    for (const a of attachments) {
-      const data = Buffer.from(a.dataBase64, "base64");
-      if (data.length > MAX_ATTACHMENT_BYTES) throw new Error(`الملف ${a.name} أكبر من الحد المسموح`);
-      let text: string | undefined;
-      if (this.planning && this.engine === "codex" && !a.mime.startsWith("image/")) {
-        if (data.length > MAX_PLAN_CHARS || data.includes(0)) throw new Error("أرفق صورة أو ملفاً نصياً بحجم 64 كيلوبايت أو أقل للتخطيط.");
-        try { text = new TextDecoder("utf-8", { fatal: true }).decode(data); }
-        catch { throw new Error("ملف التخطيط النصي يحتاج ترميز UTF-8."); }
-      }
-      // نأخذ اسم الملف فقط وننظفه، حتى ما يقدر اسم مثل ../../x يكتب خارج مجلد المرفقات
-      const safe = path.basename(a.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "file";
-      const target = path.join(this.uploadsDir, `${Date.now().toString(36)}-${safe}`);
-      await writeFile(target, data);
-      saved.push({ name: a.name, mime: a.mime, path: target, ...(text !== undefined ? { text } : {}) });
-    }
-    return saved;
-  }
-
   /**
    * سجل الجلسة من القرص للواجهة. أي طلب موافقة ما انحل في السجل وما ينتظر الحين
    * كان معلّقاً لما توقف الخادم، فنرجعه "أُلغي بسبب إعادة التشغيل" بدل ما يبان كأنه لسا ينتظر.
@@ -977,9 +929,9 @@ export class Session {
     this.waiters.delete(id);
     const interruptRevision = this.interruptRevision;
     // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
-    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
+    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.files.snapshotBefore(id, w.callId, String(w.input.command ?? ""));
     if (this.closed || w.signal.aborted || interruptRevision !== this.interruptRevision || this.changingMode || (this.planning && !PLAN_TOOLS.includes(w.tool))) {
-      if (w.callId) this.shellRuns.delete(w.callId);
+      if (w.callId) this.files.dropShellRun(w.callId);
       w.resolve({ approved: false, reason: PLAN_READ_ONLY });
       if (!this.closed) this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
       return;
@@ -1062,219 +1014,26 @@ export class Session {
   // ---------------------------------------------------------------- لقطات أوامر shell
 
   /** مكان المستودع (يُحسب مرة لكل جلسة) */
-  private repoLocation() {
-    return (this.repo ??= locateRepo(this.cwd).catch(() => null));
-  }
-
-  /** لقطة قبل الأمر؛ أي مشكلة تُسجَّل وتتحول لسبب يظهر في البطاقة، وما توقف الأمر */
-  private async snapshotBefore(id: string, w: Waiter) {
-    const callId = w.callId!;
-    // نفس الاستدعاء ممكن يطلب أكثر من موافقة (مثل أوامر فرعية في Codex): اللقطة الأولى هي الأساس
-    if (this.shellRuns.has(callId)) return;
-    const command = String(w.input.command ?? "");
-    if (!this.workspace.git) return void this.shellRuns.set(callId, { id, command, skip: { note: "not-git" } });
-    const started = Date.now();
-    try {
-      const before = await takeSnapshot(this.cwd);
-      this.shellRuns.set(callId, { id, command, before });
-      this.log.debug("لقطة قبل أمر shell", { data: { ms: Date.now() - started } });
-    } catch (err) {
-      const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
-      this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message } });
-    }
-  }
-
-  /** الأمر انتهى: لقطة ثانية ومقارنة، وبطاقة لو فيه ملفات تغيّرت */
-  private async snapshotAfter(callId: string) {
-    const run = this.shellRuns.get(callId);
-    if (!run) return;
-    this.shellRuns.delete(callId);
-    const base = { type: "shell-changes" as const, sessionId: this.id, id: run.id, command: clip(run.command, 2000) };
-    if (run.skip) return this.publish({ ...base, note: run.skip.note, files: [], ...(run.skip.message ? { message: run.skip.message } : {}) });
-    const started = Date.now();
-    try {
-      const after = await takeSnapshot(this.cwd);
-      const loc = await this.repoLocation();
-      if (!loc) throw new Error("المجلد ما عاد مستودع git");
-      const changes = await diffTrees(loc, run.before!, after);
-      this.log.info("مقارنة الملفات بعد أمر shell", { data: { files: changes.length, ms: Date.now() - started } });
-      if (!changes.length) return;
-      const files = await describeChanges(loc, changes);
-      this.shellTrees.set(run.id, { before: run.before!, after });
-      this.publish({ ...base, note: "changed", files, trees: { before: run.before!, after } });
-    } catch (err) {
-      const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة بعد الأمر تجاوزت 5 ثواني؛ تجاوزت المقارنة" : "تعذّرت مقارنة الملفات بعد أمر shell", { err: slow ? undefined : err });
-      this.publish({ ...base, note: slow ? "slow" : "failed", files: [], ...(slow ? {} : { message: (err as Error).message }) });
-    }
-  }
-
-  /** لقطات بطاقة الأمر (من الذاكرة أو من السجل بعد إعادة التشغيل)؛ يرمي لو التراجع غير ممكن */
-  private undoTrees(id: string): { before: string; after: string } {
-    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
-    const blocked = this.unusable;
-    if (blocked) throw new Error(blocked);
-    let trees = this.shellTrees.get(id);
-    let done = this.undone.has(id);
-    if (!trees || !done) {
-      // بعد إعادة التشغيل: من السجل المحفوظ
-      for (const e of this.store?.readEvents(this.id) ?? []) {
-        if (e.type === "shell-changes" && e.id === id && e.trees) trees ??= e.trees;
-        if (e.type === "shell-undone" && e.id === id && e.ok) done = true;
-      }
-    }
-    if (!trees) throw new Error("ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.");
-    if (done) throw new Error("تم التراجع عن هذا الأمر من قبل.");
-    return trees;
-  }
-
-  /**
-   * ملفات البطاقة، واللي منها تغيّر بعد الأمر (الوكيل أو المستخدم عدّلها): نأخذ لقطة الحين ونقارنها بلقطة «بعد الأمر».
-   * التراجع يرجّع الملف لحالة «قبل الأمر»، فأي تعديل جديد عليه بيضيع؛ لهذا يُعرض للمستخدم قبل التراجع.
-   */
-  private async undoState(id: string): Promise<{ trees: { before: string; after: string }; loc: RepoLocation; preview: UndoPreview }> {
-    const trees = this.undoTrees(id);
-    const loc = await this.repoLocation();
-    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
-    let drift: Set<string>;
-    let card: Awaited<ReturnType<typeof diffTrees>>;
-    try {
-      card = await diffTrees(loc, trees.before, trees.after);
-      const now = await takeSnapshot(this.cwd, 30_000);
-      drift = new Set((await diffTrees(loc, trees.after, now)).map((c) => c.repoPath));
-    } catch (err) {
-      // ما نتراجع بدون ما نتأكد إن ملفاتك ما تتمسح
-      throw new Error(`تعذّر التحقق من حالة الملفات قبل التراجع: ${(err as Error).message}`);
-    }
-    return { trees, loc, preview: { files: card.map((c) => c.path), changed: card.filter((c) => drift.has(c.repoPath)).map((c) => c.path) } };
-  }
+  // ---------------------------------------------------------------- لقطات الملفات (sessionFiles.ts)
 
   /** يجهّز تأكيد «تراجع» للواجهة بدون ما يغيّر شي */
-  async undoPreview(id: string): Promise<UndoPreview> {
-    return this.track(async () => (await this.undoState(id)).preview);
+  undoPreview(id: string): Promise<UndoPreview> {
+    return this.files.undoPreview(id);
   }
 
-  /**
-   * «تراجع»: يرجّع ملفات البطاقة لحالة ما قبل الأمر، داخل مجلد الجلسة فقط (النسخة، أو المجلد الأصلي في العمل المباشر).
-   * acknowledged = الملفات اللي تغيّرت بعد الأمر وشافها المستخدم في التأكيد؛ لو فيه ملف تغيّر وما هو فيها
-   * ما نتراجع ونرجع التأكيد الجديد (null = تم التراجع، أو فشل ونُشر السبب).
-   */
-  async undoShell(id: string, acknowledged: string[] = []): Promise<UndoPreview | null> {
-    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
-    const root = trustRoot(this.cwd);
-    if (undoInProgress.has(root)) throw new Error("جاري التراجع عن تغييرات أمر في هذا المجلد.");
-    undoInProgress.add(root);
-    try {
-      return await this.track(() => this.performUndo(id, acknowledged));
-    } finally {
-      undoInProgress.delete(root);
-    }
-  }
-
-  private async performUndo(id: string, acknowledged: string[]): Promise<UndoPreview | null> {
-    const { trees, loc, preview } = await this.undoState(id);
-    if (preview.changed.some((p) => !acknowledged.includes(p))) return preview;
-    try {
-      const n = await restoreChanges(loc, trees.before, trees.after);
-      this.undone.add(id);
-      this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n, changedAfter: preview.changed.length } });
-      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: true, message: `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالة ما قبل الأمر.` });
-    } catch (err) {
-      this.log.warn("تعذّر التراجع عن تغييرات أمر shell", { err });
-      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
-    }
-    return null;
-  }
-
-  // ---------------------------------------------------------------- نقاط الرجوع (لكل رسالة)
-
-  /** لقطة الملفات لحظة إرسال الرسالة؛ ما تمنع الإرسال: لو تعذّرت (أو بطيئة) ترسل الرسالة بدون نقطة رجوع */
-  private async takeCheckpoint(): Promise<{ id: string; tree: string } | undefined> {
-    // التخطيط للقراءة فقط، وما فيه شي يحتاج رجوع
-    if (!this.workspace.git || this.planning || this.workspace.missing) return undefined;
-    const started = Date.now();
-    try {
-      const tree = await takeSnapshot(this.cwd);
-      const id = randomUUID();
-      this.checkpoints.set(id, tree);
-      this.log.debug("نقطة رجوع للرسالة", { data: { ms: Date.now() - started } });
-      return { id, tree };
-    } catch (err) {
-      const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "لقطة نقطة الرجوع تجاوزت المهلة؛ الرسالة بدون نقطة رجوع" : "تعذّرت لقطة نقطة الرجوع؛ الرسالة بدون نقطة رجوع", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
-      return undefined;
-    }
-  }
-
-  /** لقطة نقطة الرجوع (من الذاكرة أو من السجل بعد إعادة التشغيل) */
-  private checkpointTree(id: string): string {
-    let tree = this.checkpoints.get(id);
-    if (!tree) {
-      for (const e of this.store?.readEvents(this.id) ?? []) {
-        if (e.type === "user-text" && e.checkpoint?.id === id) {
-          tree = e.checkpoint.tree;
-          break;
-        }
-      }
-    }
-    if (!tree) throw new Error("ما لقيت نقطة الرجوع لهذي الرسالة.");
-    this.checkpoints.set(id, tree);
-    return tree;
-  }
-
-  /** الرجوع يكتب في ملفات المجلد: ما يصير والوكيل شغّال أو المجلد مشغول بعملية ثانية */
-  private guardRewind() {
-    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
-    const blocked = this.unusable ?? this.workspaceOpBlock;
-    if (blocked) throw new Error(blocked);
-    if (this.busy || this.inFlight || this.waiters.size) throw new Error("أوقف الدور الحالي أول، وبعدها رجّع الملفات.");
-  }
-
-  /** الملفات اللي تغيّرت بين نقطة الرجوع والحين (من مجلد الجلسة)، ومعها اللي يلزم للترجيع */
-  private async rewindState(id: string) {
-    const tree = this.checkpointTree(id);
-    const loc = await this.repoLocation();
-    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
-    try {
-      const now = await takeSnapshot(this.cwd, 30_000);
-      const changes = await diffTrees(loc, tree, now);
-      return { tree, now, loc, files: changes.map((c) => c.path) };
-    } catch (err) {
-      throw new Error(`تعذّر حساب الملفات اللي تغيّرت من بعد الرسالة: ${(err as Error).message}`);
-    }
+  /** «تراجع» عن تغييرات أمر shell (التفاصيل في SessionFiles.undoShell) */
+  undoShell(id: string, acknowledged: string[] = []): Promise<UndoPreview | null> {
+    return this.files.undoShell(id, acknowledged);
   }
 
   /** يجهّز تأكيد «رجّع الملفات» بدون ما يغيّر شي */
-  async rewindPreview(id: string): Promise<string[]> {
-    this.guardRewind();
-    return this.track(async () => (await this.rewindState(id)).files);
+  rewindPreview(id: string): Promise<string[]> {
+    return this.files.rewindPreview(id);
   }
 
-  /**
-   * يرجّع ملفات مجلد الجلسة لحالتها لحظة إرسال الرسالة: المعدّل والمحذوف يرجع، والجديد ينحذف.
-   * acknowledged = الملفات اللي شافها المستخدم في التأكيد؛ لو تغيّر ملف ثاني من بعدها ما نرجّع
-   * ونرد قائمة جديدة (null = تم الترجيع). المحادثة نفسها ما ترجع: المحرّك يتذكر اللي صار.
-   */
-  async rewindFiles(id: string, acknowledged: string[]): Promise<string[] | null> {
-    this.guardRewind();
-    const root = trustRoot(this.cwd);
-    if (undoInProgress.has(root)) throw new Error("جاري التراجع عن تغييرات أمر في هذا المجلد.");
-    undoInProgress.add(root);
-    try {
-      return await this.track(async () => {
-        const { tree, now, loc, files } = await this.rewindState(id);
-        if (files.some((f) => !acknowledged.includes(f))) return files;
-        const n = await restoreChanges(loc, tree, now);
-        this.log.info("رجوع الملفات لما قبل رسالة", { data: { files: n } });
-        this.publish({ type: "notice", sessionId: this.id, text: n
-          ? `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالتها قبل الرسالة. المحادثة ما ترجع: الوكيل يتذكر اللي صار، فقل له لو تبيه يتجاهله.`
-          : "الملفات أصلاً على حالتها قبل الرسالة؛ ما تغيّر شي." });
-        return null;
-      });
-    } finally {
-      undoInProgress.delete(root);
-    }
+  /** يرجّع ملفات مجلد الجلسة لحالتها لحظة إرسال الرسالة (التفاصيل في SessionFiles.rewindFiles) */
+  rewindFiles(id: string, acknowledged: string[]): Promise<string[] | null> {
+    return this.files.rewindFiles(id, acknowledged);
   }
 
   // ---------------------------------------------------------------- تثبيت الحزم
@@ -1481,8 +1240,8 @@ export class Session {
       },
 
       onToolDone: (callId) => {
-        if (!active() || !this.shellRuns.has(callId)) return;
-        void this.snapshotAfter(callId);
+        if (!active() || !this.files.hasShellRun(callId)) return;
+        void this.files.snapshotAfter(callId);
       },
 
       onTurnDone: ({ usage, isError, errorMessage, errorCode, models, plan }) => {
@@ -1576,29 +1335,3 @@ export class Session {
 }
 
 /** مجلد مرفقات الجلسة داخل مجلد البيانات */
-export const uploadsDirFor = (sessionId: string) => path.join(userDataDir(), "uploads", sessionId);
-
-/**
- * المرفق اللي ما عاد موجوداً على القرص (مثلاً مرفقات قديمة كانت في %TEMP% ونظّفها النظام)
- * نعلّمه missing حتى تعرض الواجهة "المرفق غير متوفر" بدل ما توحي إنه موجود.
- */
-function markMissingFiles(e: HistoryEvent): HistoryEvent {
-  if (e.type !== "user-text" || !e.files?.length) return e;
-  return { ...e, files: e.files.map((f) => (existsSync(f.path) ? f : { ...f, missing: true })) };
-}
-
-/** يجمع الاستخدام المحفوظ مع ما بلّغ عنه المحوّل في هذا التشغيل؛ التكلفة تبقى غير معرّفة إذا ما عندنا ولا قيمة */
-function addUsage(base: UsageTotals, e: EngineUsage): UsageTotals {
-  return {
-    inputTokens: base.inputTokens + (e.inputTokens ?? 0),
-    outputTokens: base.outputTokens + (e.outputTokens ?? 0),
-    cacheReadTokens: base.cacheReadTokens + (e.cacheReadTokens ?? 0),
-    cacheCreationTokens: base.cacheCreationTokens + (e.cacheCreationTokens ?? 0),
-    costUsd: base.costUsd === undefined && e.costUsd === undefined ? undefined : (base.costUsd ?? 0) + (e.costUsd ?? 0),
-  };
-}
-
-/** نتجاهل الحقول غير المعرّفة حتى ما تمسح القيم السابقة عند الدمج */
-function definedOnly<T extends object>(obj: T): Partial<T> {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
-}

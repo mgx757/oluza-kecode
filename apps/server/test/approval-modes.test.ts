@@ -114,12 +114,12 @@ describe("وضع الموافقات في الخادم", () => {
   it("records the shell snapshot only after manual approval", async () => {
     const { session, ask, ofType } = setup("partial");
     // المجلد مو git: اللقطة تتسجّل «not-git» بدل ما تنتجاوز، ونهاية الأمر تنشر بطاقة التغييرات
-    const shellRuns = (session as unknown as { shellRuns: Map<string, unknown> }).shellRuns;
+    const files = (session as unknown as { files: { hasShellRun(callId: string): boolean } }).files;
     const decision = ask("Bash", { command: "npm run build" }, "call-1");
-    expect(shellRuns.has("call-1")).toBe(false);
+    expect(files.hasShellRun("call-1")).toBe(false);
     await session.approve(ofType("tool-request")[0].request.id);
     expect(await decision).toMatchObject({ approved: true });
-    expect(shellRuns.has("call-1")).toBe(true);
+    expect(files.hasShellRun("call-1")).toBe(true);
   });
 
   it("الأسئلة (AskUserQuestion) تنتظر المستخدم في كل الأوضاع", async () => {
