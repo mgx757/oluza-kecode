@@ -21,7 +21,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   query: ({ prompt, options }: { prompt: AsyncIterable<{ message: { content: string } }>; options: Record<string, unknown> }) => {
     sdk.calls.push({ options });
     const gen = (async function* () {
-      yield { type: "system", subtype: "init", session_id: "s1" };
+      yield { type: "system", subtype: "init", session_id: "s1", tools: [] };
       for await (const m of prompt) {
         sdk.trace.push(`prompt:${m.message.content}`);
         yield { type: "result", subtype: "success", is_error: false, session_id: "s1", total_cost_usd: 999, ...sdk.results.shift() };
@@ -201,6 +201,28 @@ describe("Session: النموذج", () => {
     expect(normalizeModel("sonnet[1m]")).toBe("sonnet[1m]");
     expect(() => normalizeModel("../x")).toThrow();
   });
+
+  it("switches adapters in place, ignores late events, and resumes the original engine", async () => {
+    const { s, adapter, events } = setup(new FakeAdapter(), "sonnet");
+    const { id, cwd } = s.info();
+    const codex = new FakeAdapter(false);
+    await s.send("first");
+    adapter.host.onEngineSessionId("claude-thread");
+    adapter.host.onTurnDone({ isError: false, usage: { inputTokens: 4 } });
+    await s.switchEngine("codex", codex, "other-model", {});
+    expect(adapter.closed).toBe(true);
+    expect(s.info()).toMatchObject({ id, cwd, engine: "codex", model: "other-model", usage: { inputTokens: 4 } });
+    expect(codex.options.resumeId).toBeUndefined();
+    adapter.host.onText("late");
+    expect(events.some((event) => event.type === "assistant-text")).toBe(false);
+    await s.send("second");
+    codex.host.onTurnDone({ isError: false, usage: { inputTokens: 3 } });
+    const resumed = new FakeAdapter();
+    await s.switchEngine("claude-code", resumed, undefined, {});
+    expect(resumed.options).toMatchObject({ resumeId: "claude-thread", model: "sonnet" });
+    expect(s.info()).toMatchObject({ id, cwd, usage: { inputTokens: 7 } });
+    await s.close();
+  });
 });
 
 describe("Session Reasoning Effort", () => {
@@ -225,7 +247,8 @@ describe("Session Reasoning Effort", () => {
     const restoredAdapter = adapter(["low", "high"]);
     const restored = new Session(process.cwd(), () => {}, "claude-code", restoredAdapter, { store, restore: store.listMeta()[0] });
     expect(restoredAdapter.options.effort).toBe("high");
-    expect(restored.info()).toMatchObject({ effort: "high", planMode: true, approvalMode: "partial" });
+    expect(restored.info()).toMatchObject({ effort: "high", planMode: true });
+    expect(restored.info().approvalMode).toBe("partial");
     restored.setEffort(null);
     expect(store.listMeta()[0].effort).toBeNull();
     await restored.close();

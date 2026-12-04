@@ -108,11 +108,30 @@ async function runScenario(text) {
     agentText(result.answers.scope.answers[0]);
     return complete();
   }
+  if (scenario === "reasoning") {
+    // عنصر reasoning بشكل بروتوكول 0.162 (summary وcontent)، وواحد ملخّصه فاضي
+    notify("agentMessageFinal", { item: { type: "reasoning", id: "rs_1", summary: ["**Planning**", "Check the file first."], content: ["raw chain of thought"] } });
+    notify("agentMessageFinal", { item: { type: "reasoning", id: "rs_2", summary: [], content: ["hidden"] } });
+    agentText("تم.");
+    return complete();
+  }
   if (scenario === "text") {
     agentText("سأشغّل أمراً.", "commentary");
     notify("commandStarted");
     usage();
     agentText("تم.");
+    return complete();
+  }
+  if (scenario === "foreign:approval") {
+    const foreignThread = "unowned-child";
+    notify("commandStarted", { threadId: foreignThread });
+    const childText = tpl("agentMessageFinal");
+    Object.assign(childText.params, { threadId: foreignThread, turnId: currentTurn });
+    childText.params.item.text = "Unowned child output";
+    send(childText);
+    const first = await serverRequest("commandRequest", { threadId: foreignThread });
+    const second = await serverRequest("commandRequest", { turnId: "stale-turn" });
+    agentText(`Denied requests: ${first.result.decision}, ${second.result.decision}`);
     return complete();
   }
   if (scenario === "command" || scenario === "command:write" || scenario === "die") {
@@ -165,7 +184,7 @@ async function runScenario(text) {
     send({ method: "item/started", params: { threadId, turnId: currentTurn, item: { type: "hologram", id: "h1" } } });
     send({ id: 900, method: "item/tool/requestUserInput", params: { threadId, turnId: currentTurn, questions: [] } });
     send({ id: 901, result: { orphan: true } });
-    send(tpl("warning"));
+    notify("warning");
     await sleep(50);
     agentText("ما زلت شغّال.");
     return complete();
@@ -212,7 +231,9 @@ async function onRequest(msg) {
       return respond(id, { requirements: has("--managed-hooks") ? { hooks: {} } : null });
     case "config/read":
       return respond(id, { config: { notify: [], web_search: "disabled",
-        features: Object.fromEntries(flags.flatMap((arg, i) => arg === "--disable" ? [[flags[i + 1], false]] : [])),
+        features: { ...Object.fromEntries(flags.flatMap((arg, i) => arg === "--disable" ? [[flags[i + 1], false]] : [])),
+          ...(has("--enabled-subagents") ? { multi_agent_v2: true } : {}),
+        },
         mcp_servers: { approved: { enabled: true } },
       } });
     case "mcpServerStatus/list":
@@ -221,12 +242,14 @@ async function onRequest(msg) {
       const r = tpl("threadStart");
       if (params.sandbox === "read-only" && !has("--ignore-sandbox")) r.sandbox = { type: "readOnly", networkAccess: false };
       if (has("--bad-policy")) r.approvalPolicy = "never";
+      if (has("--bad-reviewer")) r.approvalsReviewer = "auto_review";
       threadId = r.thread.id;
       return respond(id, r);
     }
     case "thread/resume": {
       if (params.threadId.includes("missing")) return send({ id, error: { ...tpl("resumeNotFound"), message: `no rollout found for thread id ${params.threadId}` } });
       const r = tpl("threadResume");
+      if (has("--resume-child")) r.thread.parentThreadId = "some-parent";
       if (params.sandbox === "read-only" && !has("--ignore-sandbox")) r.sandbox = { type: "readOnly", networkAccess: false };
       threadId = params.threadId;
       r.thread.id = threadId;

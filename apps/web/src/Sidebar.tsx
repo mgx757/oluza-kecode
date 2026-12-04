@@ -1,14 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ApprovalMode, SessionInfo } from "@kecode/shared";
-import { ModeOptions } from "./ApprovalModeUi";
-import { sessionMode } from "./approvalMode";
-import { EngineIcon, IconBranch, IconChat, IconChevron, IconChevronStart, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMerge, IconMore, IconPanel, IconPlus, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, KecodeIcon, KecodeMark } from "./icons";
+import { createPortal } from "react-dom";
+import type { SessionInfo } from "@kecode/shared";
+import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
-import { activeWorktree, engineName, isBusy, lsGet, lsSet, mergeBlockReason, sessionStatus } from "./sessionUi";
+import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
-import { BUCKET_LABEL, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY, bucketByDay, clampSidebarWidth, filterProjects, isProjectOpen, parseSidebarWidth, projectPulse, quickChats, visibleProjects, widthFromKey, widthFromPointer, type Project } from "./sidebarModel";
+import { bucketLabel, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY, bucketByDay, clampSidebarWidth, filterProjects, isProjectOpen, parseSidebarWidth, projectPulse, quickChats, visibleProjects, widthFromKey, widthFromPointer, type Project } from "./sidebarModel";
 import { useDismiss } from "./useDismiss";
+import { Modal } from "./Modal";
+import { composerText as tx, pick } from "./composerLocale";
+import type { ListEntryPreference, ListPreferences } from "./titles";
 
 const COLLAPSED_KEY = "kecode.sidebar.collapsed";
 const OPEN_KEY = "kecode.sidebar.open";
@@ -49,7 +51,7 @@ function NewProjectMenu(props: { connected: boolean; size: 16 | 20; small?: bool
   // بدون استنساخ: الزر يفتح المجلد مباشرة مثل قبل
   if (!props.onClone) {
     return (
-      <button type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label="مشروع جديد: فتح مجلد آخر" title="مشروع جديد (فتح مجلد آخر…)" disabled={!props.connected} onClick={props.onPickFolder}>
+      <button type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label={tx("مشروع جديد: فتح مجلد آخر", "New project: open another folder")} title={tx("مشروع جديد (فتح مجلد آخر…)", "New project (open another folder…)")} disabled={!props.connected} onClick={props.onPickFolder}>
         <IconFolderPlus size={props.size} />
       </button>
     );
@@ -67,18 +69,18 @@ function NewProjectMenu(props: { connected: boolean; size: 16 | 20; small?: bool
   };
   return (
     <div className="new-project-menu" ref={wrapRef}>
-      <button ref={btnRef} type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label="مشروع جديد" title="مشروع جديد" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} disabled={!props.connected} onClick={toggle}>
+      <button ref={btnRef} type="button" className={`icon-btn ${props.small ? "small" : ""}`} aria-label={tx("مشروع جديد", "New project")} title={tx("مشروع جديد", "New project")} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} disabled={!props.connected} onClick={toggle}>
         <IconFolderPlus size={props.size} />
       </button>
       {open && (
-        <div id={menuId} role="menu" aria-label="مشروع جديد" className="popover menu new-project-pop" style={pos}>
+        <div id={menuId} role="menu" aria-label={tx("مشروع جديد", "New project")} className="popover menu new-project-pop" style={pos}>
           <button ref={firstRef} type="button" role="menuitem" className="menu-row" onClick={() => pick(props.onPickFolder)}>
             <IconFolderPlus size={16} />
-            فتح مجلد آخر…
+            {tx("فتح مجلد آخر…", "Open another folder…")}
           </button>
           <button type="button" role="menuitem" className="menu-row" onClick={() => pick(props.onClone!)}>
             <IconClone size={16} />
-            استنساخ من Git…
+            {tx("استنساخ من Git…", "Clone from Git…")}
           </button>
         </div>
       )}
@@ -86,146 +88,124 @@ function NewProjectMenu(props: { connected: boolean; size: 16 | 20; small?: bool
   );
 }
 
-/** قائمة الثلاث نقاط لجلسة في القائمة الجانبية: «حفظ ودمج» ولوحة التغييرات والفرع (لنسخة مستقلة نشطة فقط)، و«حذف» (التأكيد عند المستدعي). تنقفل بـ Escape أو بالضغط برا */
-function SessionMenu(props: { s: SessionInfo; title: string; lost: boolean; connected: boolean; changesShown: boolean; onDelete: () => void; onMerge: () => void; onToggleChanges: () => void; onSetMode?: (mode: ApprovalMode) => void }) {
-  const { s } = props;
-  const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const itemRef = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
-  const close = () => setOpen(false);
-  useDismiss(wrapRef, open, close);
-  const busy = !!s.workspaceOp;
-  const worktree = activeWorktree(s) && !props.lost;
-  const ws = s.workspace;
-  const mergeBlock = mergeBlockReason(s, props.connected);
-  const modes = !!props.onSetMode && !props.lost;
-  const rows = (worktree ? 4 : 1) + (modes ? 4 : 0);
-  // Escape يرجّع التركيز لزر القائمة
+type EntryKind = "session" | "project";
+
+function EntryMenu(props: { kind: EntryKind; name: string; pinned: boolean; deleteDisabled?: boolean; onPin: () => void; onRename: () => void; onDelete: () => void }) {
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; maxHeight: number } | null>(null);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const open = pos !== null;
+  const close = () => setPos(null);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") btnRef.current?.focus();
+    menu.current?.querySelector("button")?.focus({ preventScroll: true });
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && menu.current?.contains(event.target)) return;
+      setPos(null);
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !wrap.current?.contains(event.target) && !menu.current?.contains(event.target)) setPos(null);
+    };
+    window.addEventListener("pointerdown", outside);
+    window.addEventListener("resize", dismiss);
+    window.addEventListener("scroll", dismiss, true);
+    return () => {
+      window.removeEventListener("pointerdown", outside);
+      window.removeEventListener("resize", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
+    };
   }, [open]);
-  useEffect(() => {
-    if (open) itemRef.current?.focus();
-  }, [open]);
-
   const toggle = () => {
-    if (!open && btnRef.current) {
-      // القائمة ثابتة الموضع حتى ما تنقص بتمرير قائمة الجلسات؛ تنقلب لفوق لو ما لقت مكان تحت
-      const r = btnRef.current.getBoundingClientRect();
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - 232));
-      setPos(r.bottom + rows * 40 + 16 > window.innerHeight ? { bottom: window.innerHeight - r.top + 4, left } : { top: r.bottom + 4, left });
-    }
-    setOpen((v) => !v);
+    if (open) return close();
+    const bounds = trigger.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const width = Math.min(224, window.innerWidth - 16);
+    const below = window.innerHeight - bounds.bottom - 8;
+    const above = bounds.top - 8;
+    const left = Math.max(8, Math.min(bounds.right - width, window.innerWidth - width - 8));
+    if (below >= 132 || below >= above) setPos({ left, top: bounds.bottom + 4, maxHeight: below });
+    else setPos({ left, bottom: window.innerHeight - bounds.top + 4, maxHeight: above });
   };
+  const choose = (action: () => void) => {
+    close();
+    trigger.current?.focus();
+    action();
+  };
+  const pin = props.pinned ? tx("إلغاء التثبيت", "Unpin") : tx("تثبيت", "Pin");
+  const rename = props.kind === "project" ? tx("إعادة تسمية المشروع", "Rename project") : tx("إعادة تسمية المحادثة", "Rename conversation");
+  const label = props.kind === "project" ? tx("خيارات المشروع", "Project options") : tx("خيارات المحادثة", "Conversation options");
+  const PinIcon = props.pinned ? IconUnpin : IconPin;
+  const actions = [
+    { label: pin, icon: PinIcon, run: props.onPin },
+    { label: rename, icon: IconRename, run: props.onRename },
+  ];
+  if (props.kind === "project") actions.reverse();
 
   return (
-    <div className={`sb-s-menu ${open ? "open" : ""}`} ref={wrapRef}>
-      <button ref={btnRef} type="button" className="icon-btn small sb-s-more" aria-label={`خيارات الجلسة: ${props.title}`} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? menuId : undefined} onClick={toggle}>
+    <div className={`sb-s-menu ${open ? "open" : ""}`} ref={wrap} onBlur={(event) => {
+      if (open && !event.currentTarget.contains(event.relatedTarget) && !menu.current?.contains(event.relatedTarget)) close();
+    }}>
+      <button ref={trigger} type="button" className="icon-btn small sb-s-more" aria-label={`${label} · ${props.name}`} title={label} aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>
         <IconMore size={16} />
       </button>
-      {open && (
-        <div id={menuId} role="menu" aria-label="خيارات الجلسة" className="popover session-popover" style={pos}>
-          {worktree && ws?.mode === "worktree" && (
-            <>
-              <span className="menu-info" title={ws.originalDir}>
-                <IconBranch size={14} />
-                <bdi dir="ltr" className="mono">
-                  {ws.branch}
-                </bdi>
-                <span className="muted">←</span>
-                <bdi dir="ltr" className="mono muted">
-                  {ws.baseBranch ?? "HEAD منفصل"}
-                </bdi>
-              </span>
-              <button
-                ref={itemRef}
-                type="button"
-                role="menuitem"
-                className="menu-row"
-                disabled={!!mergeBlock}
-                title={mergeBlock ?? "commit في النسخة ثم دمج في الفرع الأصلي"}
-                onClick={() => {
-                  close();
-                  props.onMerge();
-                }}
-              >
-                <IconMerge size={16} />
-                حفظ ودمج
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="menu-row"
-                onClick={() => {
-                  close();
-                  props.onToggleChanges();
-                }}
-              >
-                <IconPanel size={16} />
-                {props.changesShown ? "إخفاء لوحة التغييرات" : "لوحة التغييرات"}
-              </button>
-            </>
-          )}
-          {modes && (
-            <div role="group" aria-label="وضع الموافقات" className="menu-group">
-              <span className="popover-title">وضع الموافقات</span>
-              <ModeOptions
-                current={sessionMode(s)}
-                disabled={!props.connected}
-                onPick={(m) => {
-                  close();
-                  props.onSetMode?.(m);
-                }}
-              />
-            </div>
-          )}
-          <button
-            ref={worktree ? undefined : itemRef}
-            type="button"
-            role="menuitem"
-            className="menu-row danger"
-            disabled={busy}
-            title={busy ? "فيه عملية شغّالة على الجلسة" : undefined}
-            onClick={() => {
-              close();
-              props.onDelete();
-            }}
-          >
-            <IconTrash size={16} />
-            حذف
-          </button>
-        </div>
-      )}
+      {pos && createPortal(<div ref={menu} id={id} role="menu" aria-label={label} className="popover session-popover" style={pos} onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          close();
+          trigger.current?.focus();
+          return;
+        }
+        if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+        const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+        const current = items.indexOf(document.activeElement as HTMLButtonElement);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+          : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+        event.preventDefault();
+        items[next]?.focus();
+      }}>
+        {actions.map(({ label, icon: Icon, run }) => <button type="button" key={label} role="menuitem" className="menu-row" onClick={() => choose(run)}><Icon size={16} />{label}</button>)}
+        <button type="button" role="menuitem" className="menu-row danger" disabled={props.deleteDisabled} onClick={() => choose(props.onDelete)}><IconTrash size={16} />{tx("حذف", "Delete")}</button>
+      </div>, document.body)}
     </div>
   );
+}
+
+function RenameEntry({ kind, name, onClose, onRename }: { kind: EntryKind; name: string; onClose: () => void; onRename: (next: string) => void }) {
+  const [value, setValue] = useState(name);
+  return <Modal title={kind === "project" ? tx("إعادة تسمية المشروع", "Rename project") : tx("إعادة تسمية المحادثة", "Rename conversation")} onClose={onClose}>
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      if (value.trim()) onRename(value.trim());
+    }}>
+      <div className="modal-body">
+        <label className="field">
+          <span>{tx("الاسم", "Name")}</span>
+          <input className="input" value={value} maxLength={96} dir="auto" required onFocus={(event) => event.currentTarget.select()} onChange={(event) => setValue(event.target.value)} />
+        </label>
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="btn" onClick={onClose}>{tx("إلغاء", "Cancel")}</button>
+        <button type="submit" className="btn primary" disabled={!value.trim()}>{tx("حفظ", "Save")}</button>
+      </footer>
+    </form>
+  </Modal>;
 }
 
 type Pending = "search" | "projects" | "chats" | null;
 type Section = "projects" | "chats";
 
 type RowActions = {
-  showChanges: boolean;
-  connected: boolean;
   onSelect: (id: string) => void;
   onDelete: (s: SessionInfo) => void;
-  onMerge: (s: SessionInfo) => void;
-  onToggleChanges: (s: SessionInfo) => void;
-  onSetMode?: (s: SessionInfo, mode: ApprovalMode) => void;
+  onPin: (s: SessionInfo) => void;
+  onRename: (s: SessionInfo) => void;
 };
 
-/** صف جلسة: سطر واحد: أيقونة المحرّك (لونها = الحالة) ثم العنوان. نص الحالة في title وaria-label فقط */
-function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; title: string; acts: RowActions; now: number }) {
+function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; title: string; pinned: boolean; acts: RowActions; now: number }) {
   const { s, acts } = props;
   const st = sessionStatus(s, props.lost);
-  // شارة المؤقّت: بس والدور شغّال (الوقت من القائمة كلها: ساعة وحدة لكل الصفوف)
   const timer = !props.lost && s.turnStartedAt !== undefined && isBusy(s.status) ? formatElapsed(elapsedSince(s.turnStartedAt, props.now)) : null;
   const label = `${props.title} · ${engineName(s.engine)} · ${st.label}`;
   return (
@@ -234,24 +214,11 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
         <span className="sb-s-ico" aria-hidden="true">
           <EngineIcon engine={s.engine} size={16} dot={st.kind === "idle" ? null : st.kind} />
         </span>
-        <span className="sb-s-title">{props.title}</span>
-        {timer && (
-          <span className="sb-timer mono" dir="ltr" title="مدة الدور الشغّال">
-            {timer}
-          </span>
-        )}
+        <bdi className="sb-s-title">{props.title}</bdi>
+        {props.pinned && <IconPin size={12} className="sb-pin" />}
+        {timer && <span className="sb-timer mono" dir="ltr" title={tx("مدة الدور الشغّال", "Running turn duration")}>{timer}</span>}
       </button>
-      <SessionMenu
-        s={s}
-        title={props.title}
-        lost={props.lost}
-        connected={acts.connected}
-        changesShown={props.active && acts.showChanges}
-        onDelete={() => acts.onDelete(s)}
-        onMerge={() => acts.onMerge(s)}
-        onToggleChanges={() => acts.onToggleChanges(s)}
-        {...(acts.onSetMode ? { onSetMode: (m: ApprovalMode) => acts.onSetMode!(s, m) } : {})}
-      />
+      <EntryMenu kind="session" name={props.title} pinned={props.pinned} deleteDisabled={!!s.workspaceOp || s.switchingEngine} onDelete={() => acts.onDelete(s)} onPin={() => acts.onPin(s)} onRename={() => acts.onRename(s)} />
     </li>
   );
 }
@@ -287,14 +254,10 @@ export function Sidebar(props: {
   /** «فتح مجلد آخر…» */
   onPickFolder: () => void;
   onDeleteSession: (s: SessionInfo) => void;
-  /** «حفظ ودمج» من قائمة الجلسة */
-  onMergeSession: (s: SessionInfo) => void;
-  /** إظهار/إخفاء لوحة التغييرات لجلسة */
-  onToggleChanges: (s: SessionInfo) => void;
-  /** وضع الموافقات من قائمة ⋯ للجلسة */
-  onSetApprovalMode?: (s: SessionInfo, mode: ApprovalMode) => void;
-  /** لوحة التغييرات ظاهرة للجلسة المفتوحة */
-  showChanges: boolean;
+  sessionPreferences: ListPreferences;
+  projectPreferences: ListPreferences;
+  onSessionPreference: (id: string, change: ListEntryPreference) => void;
+  onProjectPreference: (key: string, change: ListEntryPreference) => void;
   onOpenSettings: () => void;
   /** صفحة الاستهلاك */
   onOpenUsage?: () => void;
@@ -416,16 +379,27 @@ export function Sidebar(props: {
       return {};
     }
   });
-  const projects = useMemo(() => visibleProjects(props.sessions, hiddenProjects), [props.sessions, hiddenProjects]);
+  const [rename, setRename] = useState<{ kind: EntryKind; id: string; name: string } | null>(null);
+  const { sessionPreferences, projectPreferences } = props;
+  const projects = useMemo(() => visibleProjects(props.sessions, hiddenProjects).map((project) => ({
+    ...project,
+    name: projectPreferences[project.key]?.name ?? project.name,
+    sessions: [...project.sessions].sort((a, b) => Number(!!sessionPreferences[b.id]?.pinned) - Number(!!sessionPreferences[a.id]?.pinned)),
+  })).sort((a, b) => Number(!!projectPreferences[b.key]?.pinned) - Number(!!projectPreferences[a.key]?.pinned)),
+  [props.sessions, hiddenProjects, sessionPreferences, projectPreferences]);
   const removeProject = (project: Project) => {
-    if (!window.confirm(`إزالة «${project.name}» من القائمة؟ تبقى ملفات المشروع وجلساته محفوظة.`)) return;
+    if (!window.confirm(tx(`إزالة «${project.name}» من القائمة؟ تبقى ملفات المشروع وجلساته محفوظة.`, `Remove “${project.name}” from the list? The project's files and sessions are kept.`))) return;
     const next = { ...hiddenProjects, [project.key]: project.sessions.map((session) => session.id) };
     setHiddenProjects(next);
     lsSet("kecode.hiddenProjects", JSON.stringify(next));
   };
   const shown = useMemo(() => filterProjects(projects, query, props.titleOf), [projects, query, props.titleOf]);
   const chats = useMemo(() => quickChats(props.sessions, query, props.titleOf), [props.sessions, query, props.titleOf]);
-  const chatGroups = useMemo(() => bucketByDay(chats, now), [chats, now]);
+  const chatGroups = useMemo(() => {
+    const pinned = chats.filter((session) => sessionPreferences[session.id]?.pinned);
+    const groups = bucketByDay(chats.filter((session) => !sessionPreferences[session.id]?.pinned), now);
+    return pinned.length ? [{ bucket: "pinned" as const, items: pinned }, ...groups] : groups;
+  }, [chats, now, sessionPreferences]);
   const totalChats = useMemo(() => props.sessions.filter((s) => s.workspace?.scratch).length, [props.sessions]);
   const searching = query.trim().length > 0;
   const isOpen = (p: Project) => isProjectOpen(open, p.key, searching);
@@ -450,10 +424,15 @@ export function Sidebar(props: {
   // ساعة وحدة للقائمة كلها، وتشتغل بس لو فيه دور شغّال
   const anyRunning = props.sessions.some((s) => s.turnStartedAt !== undefined && isBusy(s.status));
   const tick = useNow(1000, anyRunning);
-  const acts: RowActions = { showChanges: props.showChanges, connected: props.connected, onSelect: props.onSelect, onDelete: props.onDeleteSession, onMerge: props.onMergeSession, onToggleChanges: props.onToggleChanges, onSetMode: props.onSetApprovalMode };
+  const acts: RowActions = {
+    onSelect: props.onSelect,
+    onDelete: props.onDeleteSession,
+    onPin: (session) => props.onSessionPreference(session.id, { pinned: !sessionPreferences[session.id]?.pinned }),
+    onRename: (session) => setRename({ kind: "session", id: session.id, name: props.titleOf(session) }),
+  };
 
   const about = aboutOpen && (
-    <div ref={aboutRef} role="dialog" aria-label="حول Kecode" className={`about-card ${collapsed ? "rail" : ""}`}>
+    <div ref={aboutRef} role="dialog" aria-label={tx("حول Kecode", "About Kecode")} className={`about-card ${collapsed ? "rail" : ""}`}>
       <div className="row">
         <KecodeIcon size={56} />
         <div className="about-title">
@@ -464,17 +443,17 @@ export function Sidebar(props: {
         </div>
       </div>
       <dl className="about-list">
-        <dt>المطوّر</dt>
+        <dt>{tx("المطوّر", "Developer")}</dt>
         <dd>Oluza · أولوزا</dd>
-        <dt>التخصص</dt>
-        <dd>برمجيات، ذكاء اصطناعي، أمن سيبراني</dd>
-        <dt>الموقع</dt>
+        <dt>{tx("التخصص", "Focus")}</dt>
+        <dd>{tx("برمجيات، ذكاء اصطناعي، أمن سيبراني", "Software, AI, cybersecurity")}</dd>
+        <dt>{tx("الموقع", "Website")}</dt>
         <dd>
-          <bdi dir="ltr">[الموقع]</bdi>
+          <bdi dir="ltr">{tx("[الموقع]", "[website]")}</bdi>
         </dd>
-        <dt>التواصل</dt>
+        <dt>{tx("التواصل", "Contact")}</dt>
         <dd>
-          <bdi dir="ltr">[البريد]</bdi>
+          <bdi dir="ltr">{tx("[البريد]", "[email]")}</bdi>
         </dd>
       </dl>
     </div>
@@ -482,38 +461,37 @@ export function Sidebar(props: {
 
   if (collapsed) {
     return (
-      <aside aria-label="القائمة الجانبية (مطوية)" className="sidebar rail">
-        <span title={props.connected ? "متصل بالخادم" : "غير متصل"} className={`rail-logo ${props.connected ? "on" : "off"}`}>
+      <aside aria-label={tx("القائمة الجانبية (مطوية)", "Sidebar (collapsed)")} className="sidebar rail">
+        <span className="rail-logo">
           <KecodeMark size={28} label="Kecode" />
         </span>
-        <button type="button" className="icon-btn" aria-label="فتح القائمة الجانبية" aria-expanded="false" onClick={() => setCollapsed(false)}>
+        <button type="button" className="icon-btn" aria-label={tx("فتح القائمة الجانبية", "Open sidebar")} aria-expanded="false" onClick={() => setCollapsed(false)}>
           <IconSidebarExpand size={20} />
         </button>
-        <button type="button" className="icon-btn" aria-label="بحث" title="بحث (Ctrl+K)" onClick={() => expandAnd("search")}>
+        <button type="button" className="icon-btn" aria-label={tx("بحث", "Search")} title={tx("بحث (Ctrl+K)", "Search (Ctrl+K)")} onClick={() => expandAnd("search")}>
           <IconSearch size={20} />
         </button>
-        <span className="rail-sep" aria-hidden="true" />
         <NewProjectMenu connected={props.connected} size={20} onPickFolder={props.onPickFolder} onClone={props.onClone} />
-        <button type="button" className="icon-btn" aria-label="محادثة سريعة" title="محادثة سريعة (بلا مشروع)" disabled={!props.connected} onClick={props.onQuickChat}>
+        <button type="button" className="icon-btn" aria-label={tx("محادثة سريعة", "Quick chat")} title={tx("محادثة سريعة (بلا مشروع)", "Quick chat (no project)")} disabled={!props.connected} onClick={props.onQuickChat}>
           <IconChat size={20} />
         </button>
         <span className="rail-sep" aria-hidden="true" />
-        <button type="button" className="icon-btn" aria-label="المشاريع" title="المشاريع" onClick={() => expandAnd("projects")}>
+        <button type="button" className="icon-btn" aria-label={tx("المشاريع", "Projects")} title={tx("المشاريع", "Projects")} onClick={() => expandAnd("projects")}>
           <IconFolder size={20} />
         </button>
+        <div className="grow" />
         {props.onOpenUsage && (
-          <button type="button" className="icon-btn" aria-label="الاستهلاك" title="الاستهلاك وحدود الخطة" disabled={!props.connected} onClick={props.onOpenUsage}>
+          <button type="button" className="icon-btn" aria-label={tx("الاستهلاك", "Usage")} title={tx("الاستهلاك وحدود الخطة", "Usage and plan limits")} disabled={!props.connected} onClick={props.onOpenUsage}>
             <IconGauge size={20} />
           </button>
         )}
-        <div className="grow" />
         <div className="rail-about" ref={aboutRef}>
-          <button type="button" className="icon-btn" aria-label="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
+          <button type="button" className="icon-btn" aria-label={tx("حول Kecode", "About Kecode")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
             <IconInfo size={20} />
           </button>
           {about}
         </div>
-        <button type="button" className="icon-btn" aria-label="الإعدادات" onClick={props.onOpenSettings}>
+        <button type="button" className="icon-btn" aria-label={tx("الإعدادات", "Settings")} onClick={props.onOpenSettings}>
           <IconSettings size={20} />
         </button>
       </aside>
@@ -523,18 +501,18 @@ export function Sidebar(props: {
   const nothing = projects.length === 0 && totalChats === 0;
   const noMatch = searching && shown.length === 0 && chats.length === 0;
 
-  return (
-    <aside ref={asideRef} aria-label="القائمة الجانبية" className={`sidebar ${dragging ? "dragging" : ""}`} style={{ "--sb-w": `${width}px` } as React.CSSProperties}>
+  const sidebar = (
+    <aside ref={asideRef} aria-label={tx("القائمة الجانبية", "Sidebar")} className={`sidebar ${dragging ? "dragging" : ""}`} style={{ "--sb-w": `${width}px` } as React.CSSProperties}>
       <div
         className="sb-resizer"
         role="separator"
         aria-orientation="vertical"
-        aria-label="تغيير عرض القائمة الجانبية"
+        aria-label={tx("تغيير عرض القائمة الجانبية", "Resize sidebar")}
         aria-valuenow={width}
         aria-valuemin={SIDEBAR_MIN}
         aria-valuemax={SIDEBAR_MAX}
         tabIndex={0}
-        title="اسحب لتغيير العرض · نقرتان للرجوع للافتراضي"
+        title={tx("اسحب لتغيير العرض · نقرتان للرجوع للافتراضي", "Drag to resize · double-click to reset")}
         onPointerDown={onHandleDown}
         onPointerMove={onHandleMove}
         onPointerUp={endDrag}
@@ -549,8 +527,7 @@ export function Sidebar(props: {
           <span className="brand-name">Kecode</span>
           <span className="brand-by">by Oluza</span>
         </div>
-        <span className={`conn-dot ${props.connected ? "on" : "off"}`} role="status" aria-label={props.connected ? "متصل بالخادم" : "غير متصل"} title={props.connected ? "متصل بالخادم" : "غير متصل"} />
-        <button type="button" className="icon-btn" aria-label="طي القائمة الجانبية" aria-expanded="true" onClick={() => setCollapsed(true)}>
+        <button type="button" className="icon-btn" aria-label={tx("طي القائمة الجانبية", "Collapse sidebar")} aria-expanded="true" onClick={() => setCollapsed(true)}>
           <IconSidebarCollapse size={20} />
         </button>
       </div>
@@ -560,8 +537,8 @@ export function Sidebar(props: {
         <div className="sb-top">
           <label className="sb-search">
             <IconSearch size={16} />
-            <span className="sr-only">بحث في المشاريع والمحادثات</span>
-            <input ref={searchRef} type="search" placeholder="بحث" value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.stopPropagation(), setQuery(""))} aria-keyshortcuts="Control+K" />
+            <span className="sr-only">{tx("بحث في المشاريع والمحادثات", "Search projects and chats")}</span>
+            <input ref={searchRef} type="search" placeholder={tx("بحث", "Search")} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => e.key === "Escape" && query && (e.stopPropagation(), setQuery(""))} aria-keyshortcuts="Control+K" />
             {!query && (
               <kbd className="sb-kbd" dir="ltr">
                 Ctrl K
@@ -570,33 +547,28 @@ export function Sidebar(props: {
           </label>
           <div className="sb-top-btns">
             <NewProjectMenu connected={props.connected} size={16} small onPickFolder={props.onPickFolder} onClone={props.onClone} />
-            <button type="button" className="icon-btn small" aria-label="محادثة سريعة جديدة" title="محادثة سريعة (بلا مشروع)" disabled={!props.connected} onClick={props.onQuickChat}>
+            <button type="button" className="icon-btn small" aria-label={tx("محادثة سريعة جديدة", "New quick chat")} title={tx("محادثة سريعة (بلا مشروع)", "Quick chat (no project)")} disabled={!props.connected} onClick={props.onQuickChat}>
               <IconChat size={16} />
             </button>
-            {props.onOpenUsage && (
-              <button type="button" className="icon-btn small" aria-label="الاستهلاك" title="الاستهلاك وحدود الخطة" disabled={!props.connected} onClick={props.onOpenUsage}>
-                <IconGauge size={16} />
-              </button>
-            )}
           </div>
         </div>
       </div>
 
       {/* 3 · المشاريع والمحادثات السريعة (منطقة التمرير الوحيدة) */}
-      <nav aria-label="المشاريع والمحادثات" className={`sb-tree ${scrolled ? "scrolled" : ""}`} ref={treeRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}>
+      <nav aria-label={tx("المشاريع والمحادثات", "Projects and chats")} className={`sb-tree ${scrolled ? "scrolled" : ""}`} ref={treeRef} onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 2)}>
         {nothing && (
           <div className="sb-empty-card">
-            <span className="muted">ما فيه مشاريع بعد.</span>
+            <span className="muted">{tx("ما فيه مشاريع بعد.", "No projects yet.")}</span>
             <button type="button" className="btn small" disabled={!props.connected} onClick={props.onPickFolder}>
               <IconFolderPlus size={16} />
-              فتح مجلد
+              {tx("فتح مجلد", "Open folder")}
             </button>
           </div>
         )}
         {noMatch && (
           <div className="sb-empty-card">
             <span className="muted">
-              ما فيه نتائج لـ «<bdi>{query.trim()}</bdi>».
+              {pick(<>ما فيه نتائج لـ «<bdi>{query.trim()}</bdi>».</>, <>No results for “<bdi>{query.trim()}</bdi>”.</>)}
             </span>
             <button
               type="button"
@@ -606,15 +578,15 @@ export function Sidebar(props: {
                 searchRef.current?.focus();
               }}
             >
-              مسح البحث
+              {tx("مسح البحث", "Clear search")}
             </button>
           </div>
         )}
 
         {/* المشاريع */}
         {projects.length > 0 && (!searching || shown.length > 0) && (
-          <section className="sb-sec projects" aria-label="المشاريع" id="sb-sec-projects">
-            <SectionHead id="sb-sec-projects-list" label="المشاريع" count={searching ? shown.length : projects.length} open={projectsShown} onToggle={() => setSection("projects", !sectionOpen("projects"))} />
+          <section className="sb-sec projects" aria-label={tx("المشاريع", "Projects")} id="sb-sec-projects">
+            <SectionHead id="sb-sec-projects-list" label={tx("المشاريع", "Projects")} count={searching ? shown.length : projects.length} open={projectsShown} onToggle={() => setSection("projects", !sectionOpen("projects"))} />
             {projectsShown && (
               <div id="sb-sec-projects-list" className="sb-sec-body">
                 {shown.map((p) => {
@@ -633,20 +605,26 @@ export function Sidebar(props: {
                           <span className="sb-pfolder" aria-hidden="true">
                             <IconFolder size={16} />
                           </span>
-                          <bdi dir="ltr" className="sb-pname">
+                          <bdi className="sb-pname">
                             {p.name}
                           </bdi>
-                          {pulse && <i className={`sb-pulse ${pulse}`} title={pulse === "wait" ? "فيه جلسة تنتظرك" : "فيه جلسة تعمل"} aria-label={pulse === "wait" ? "فيه جلسة تنتظرك" : "فيه جلسة تعمل"} />}
+                          {projectPreferences[p.key]?.pinned && <IconPin size={12} className="sb-pin" />}
+                          {pulse && <i className={`sb-pulse ${pulse}`} title={pulse === "wait" ? tx("فيه جلسة تنتظرك", "A session is waiting for you") : tx("فيه جلسة تعمل", "A session is running")} aria-label={pulse === "wait" ? tx("فيه جلسة تنتظرك", "A session is waiting for you") : tx("فيه جلسة تعمل", "A session is running")} />}
                           <span className="sb-count mono" dir="ltr">
                             {p.sessions.length}
                           </span>
                         </button>
-                        <button type="button" className="icon-btn small sb-p-add" aria-label={`جلسة جديدة في ${p.name}`} title="جلسة جديدة في المشروع" disabled={!props.connected} onClick={() => props.onNewSession(p.dir)}>
+                        <button type="button" className="icon-btn small sb-p-add" aria-label={tx(`جلسة جديدة في ${p.name}`, `New session in ${p.name}`)} title={tx("جلسة جديدة في المشروع", "New session in this project")} disabled={!props.connected} onClick={() => props.onNewSession(p.dir)}>
                           <IconPlus size={16} />
                         </button>
-                        <button type="button" className="icon-btn small sb-p-add" aria-label={`إزالة مشروع ${p.name} من القائمة`} title="إزالة المشروع من القائمة" onClick={() => removeProject(projects.find((project) => project.key === p.key) ?? p)}>
-                          <IconTrash size={16} />
-                        </button>
+                        <EntryMenu
+                          kind="project"
+                          name={p.name}
+                          pinned={!!projectPreferences[p.key]?.pinned}
+                          onRename={() => setRename({ kind: "project", id: p.key, name: p.name })}
+                          onPin={() => props.onProjectPreference(p.key, { pinned: !projectPreferences[p.key]?.pinned })}
+                          onDelete={() => removeProject(projects.find((project) => project.key === p.key) ?? p)}
+                        />
                       </div>
                       {expanded && (
                         <ul className="sb-sessions">
@@ -657,6 +635,7 @@ export function Sidebar(props: {
                               active={s.id === props.activeId}
                               lost={!!props.lost[s.id]}
                               title={props.titleOf(s)}
+                              pinned={!!sessionPreferences[s.id]?.pinned}
                               acts={acts}
                               now={tick}
                             />
@@ -664,14 +643,14 @@ export function Sidebar(props: {
                           {!all && p.sessions.length > PROJECT_PREVIEW && (
                             <li>
                               <button type="button" className="sb-more" onClick={() => setShowAll((v) => ({ ...v, [p.key]: true }))}>
-                                عرض الكل ({p.sessions.length - PROJECT_PREVIEW} أخرى)
+                                {tx(`عرض الكل (${p.sessions.length - PROJECT_PREVIEW} أخرى)`, `Show all (${p.sessions.length - PROJECT_PREVIEW} more)`)}
                               </button>
                             </li>
                           )}
                           {!searching && showAll[p.key] && p.sessions.length > PROJECT_PREVIEW && (
                             <li>
                               <button type="button" className="sb-more" onClick={() => setShowAll((v) => ({ ...v, [p.key]: false }))}>
-                                عرض أقل
+                                {tx("عرض أقل", "Show less")}
                               </button>
                             </li>
                           )}
@@ -687,13 +666,13 @@ export function Sidebar(props: {
 
         {/* المحادثات السريعة */}
         {totalChats > 0 && (!searching || chats.length > 0) && (
-          <section className="sb-sec chats" aria-label="محادثات سريعة" id="sb-sec-chats">
-            <SectionHead id="sb-sec-chats-list" label="محادثات سريعة" count={searching ? chats.length : totalChats} open={chatsShown} onToggle={() => setSection("chats", !sectionOpen("chats"))} />
+          <section className="sb-sec chats" aria-label={tx("محادثات سريعة", "Quick chats")} id="sb-sec-chats">
+            <SectionHead id="sb-sec-chats-list" label={tx("محادثات سريعة", "Quick chats")} count={searching ? chats.length : totalChats} open={chatsShown} onToggle={() => setSection("chats", !sectionOpen("chats"))} />
             {chatsShown && (
               <div id="sb-sec-chats-list" className="sb-sec-body">
                 {chatGroups.map((g) => (
                   <div key={g.bucket} className="sb-day">
-                    <span className="sb-day-label">{BUCKET_LABEL[g.bucket]}</span>
+                    <span className="sb-day-label">{g.bucket === "pinned" ? tx("مثبّتة", "Pinned") : bucketLabel(g.bucket)}</span>
                     <ul className="sb-sessions flat">
                       {g.items.map((s) => (
                         <SessionRow
@@ -702,6 +681,7 @@ export function Sidebar(props: {
                           active={s.id === props.activeId}
                           lost={!!props.lost[s.id]}
                           title={props.titleOf(s)}
+                          pinned={!!sessionPreferences[s.id]?.pinned}
                           acts={acts}
                           now={tick}
                         />
@@ -715,16 +695,29 @@ export function Sidebar(props: {
         )}
       </nav>
 
-      {/* 4 · الأسفل: حول ثم الإعدادات */}
       <div className="sb-foot" ref={aboutRef}>
         {about}
-        <button type="button" className="icon-btn" aria-label="حول Kecode" title="حول Kecode" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
+        {props.onOpenUsage && (
+          <button type="button" className="icon-btn" aria-label={tx("الاستهلاك", "Usage")} title={tx("الاستهلاك وحدود الخطة", "Usage and plan limits")} disabled={!props.connected} onClick={props.onOpenUsage}>
+            <IconGauge size={20} />
+          </button>
+        )}
+        <button type="button" className="icon-btn" aria-label={tx("حول Kecode", "About Kecode")} title={tx("حول Kecode", "About Kecode")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
           <IconInfo size={20} />
         </button>
-        <button type="button" className="icon-btn" aria-label="الإعدادات" title="الإعدادات" onClick={props.onOpenSettings}>
+        <button type="button" className="icon-btn" aria-label={tx("الإعدادات", "Settings")} title={tx("الإعدادات", "Settings")} onClick={props.onOpenSettings}>
           <IconSettings size={20} />
         </button>
       </div>
     </aside>
   );
+
+  return <>
+    {sidebar}
+    {rename && <RenameEntry kind={rename.kind} name={rename.name} onClose={() => setRename(null)} onRename={(name) => {
+      const update = rename.kind === "session" ? props.onSessionPreference : props.onProjectPreference;
+      update(rename.id, { name });
+      setRename(null);
+    }} />}
+  </>;
 }

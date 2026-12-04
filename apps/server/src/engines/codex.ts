@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { ASK_TOOL, isReasoningEffort, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
-import { CODEX_PLAN_POLICY_ERROR, codexPlanArgs, codexPlanConfig, verifyPlanMcp } from "./codex-plan.js";
+import { CODEX_PLAN_POLICY_ERROR, codexPlanArgs, codexPlanConfig, codexSubagentArgs, verifyCodexSubagentsDisabled, verifyPlanMcp } from "./codex-plan.js";
+import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import type { CollaborationMode } from "./codex-protocol/CollaborationMode.js";
 import type { ToolRequestUserInputParams } from "./codex-protocol/v2/ToolRequestUserInputParams.js";
 import type { ToolRequestUserInputResponse } from "./codex-protocol/v2/ToolRequestUserInputResponse.js";
@@ -37,6 +38,7 @@ import type { ThreadResumeParams } from "./codex-protocol/v2/ThreadResumeParams.
 import type { ThreadResumeResponse } from "./codex-protocol/v2/ThreadResumeResponse.js";
 import type { ThreadStartParams } from "./codex-protocol/v2/ThreadStartParams.js";
 import type { ThreadStartResponse } from "./codex-protocol/v2/ThreadStartResponse.js";
+import type { ThreadStartedNotification } from "./codex-protocol/v2/ThreadStartedNotification.js";
 import type { ThreadTokenUsageUpdatedNotification } from "./codex-protocol/v2/ThreadTokenUsageUpdatedNotification.js";
 import type { TokenUsageBreakdown } from "./codex-protocol/v2/TokenUsageBreakdown.js";
 import type { TurnCompletedNotification } from "./codex-protocol/v2/TurnCompletedNotification.js";
@@ -151,6 +153,7 @@ export class CodexAdapter implements EngineAdapter {
   private turnId: string | null = null;
   private collaboration?: CollaborationMode;
   private modelId?: string;
+  private defaultModelId?: string;
   private modelCatalog?: Model[];
   private proposedPlan?: string;
   /** أرسلنا turn/start وما وصل الرد */
@@ -162,7 +165,7 @@ export class CodexAdapter implements EngineAdapter {
   /** تغييرات الملفات لكل عنصر fileChange (طلب الموافقة يحمل itemId فقط) */
   private fileChanges = new Map<string, FileUpdateChange[]>();
   /** طلبات موافقة معلّقة عند المستخدم؛ نلغيها لو codex حلّها بنفسه أو ماتت العملية */
-  private approvals = new Map<string, AbortController>();
+  private approvals = new Map<RequestId, { controller: AbortController; cancel?: () => void }>();
   /** سكلز Codex (الاسم ← مساره) من skills/list؛ يحوّل /الاسم في الرسالة لعنصر skill بدل نص */
   private skills = new Map<string, string>();
   /** طلبنا thread/compact/start: الدور اللي يبدأه Codex لحاله (مو من turn/start) نعتبره دورنا */
@@ -198,28 +201,64 @@ export class CodexAdapter implements EngineAdapter {
     this.options.effort = effort;
   }
 
+  setModel(model: string | undefined) {
+    if (model && this.modelCatalog && !this.modelCatalog.some((entry) => entry.model === model)) {
+      throw new UserFacingError("Model unavailable");
+    }
+    this.options.model = model;
+  }
+
   private get effectiveModel() {
-    return this.modelCatalog?.find((model) => model.model === this.modelId || model.id === this.modelId);
+    const id = this.options.model ?? this.defaultModelId ?? this.modelId;
+    return this.modelCatalog?.find((model) => model.model === id || model.id === id);
   }
 
   effortOptions() {
-    if (!this.modelCatalog || !this.modelId) return undefined;
+    if (!this.modelCatalog) return undefined;
     return this.effectiveModel?.supportedReasoningEfforts?.map((level) => level.reasoningEffort).filter(isReasoningEffort) ?? [];
   }
 
   async loadEffortOptions() {
-    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex مو جاهز.");
-    if (this.modelCatalog) return;
-    const rpc = this.rpc;
-    const models = await this.listModels(rpc);
-    if (rpc !== this.rpc) return;
-    this.modelCatalog = models;
+    await this.loadModels();
     this.host.onEffortOptionsChanged?.();
   }
 
+  async loadModels() {
+    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex مو جاهز.");
+    if (this.modelCatalog) return this.publishModels();
+    const rpc = this.rpc;
+    const models = await this.listModels(rpc);
+    if (rpc !== this.rpc) return;
+    this.setCatalog(models);
+  }
+
+  private setCatalog(models: Model[]) {
+    this.modelCatalog = models;
+    this.defaultModelId = models.find((entry) => entry.isDefault)?.model ?? this.defaultModelId;
+    this.publishModels();
+  }
+
+  private publishModels() {
+    const models = [...new Map(this.modelCatalog?.map((entry) => [entry.model, entry] as const)).values()];
+    const fallback = models.find((entry) => entry.isDefault);
+    this.host.onModels?.([
+      { value: DEFAULT_MODEL, label: fallback ? `${fallback.displayName || fallback.model} (الافتراضي)` : "الافتراضي", resolved: fallback?.model },
+      ...models.map((entry) => ({ value: entry.model, label: entry.displayName || entry.model, description: entry.description, resolved: entry.model })),
+    ]);
+  }
+
   private async listModels(rpc: RpcConnection) {
-    const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false });
-    return catalog.data.filter((model) => !model.hidden);
+    const models: Model[] = [];
+    const seen = new Set<string>();
+    let cursor: string | undefined;
+    do {
+      const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false, ...(cursor ? { cursor } : {}) });
+      models.push(...catalog.data.filter((model) => !model.hidden && typeof model.model === "string" && MODEL_ID.test(model.model)));
+      cursor = catalog.nextCursor ?? undefined;
+      if (!cursor || seen.has(cursor)) break;
+      seen.add(cursor);
+    } while (cursor);
+    return models;
   }
 
   private turnEffort() {
@@ -360,6 +399,13 @@ export class CodexAdapter implements EngineAdapter {
   async interrupt() {
     this.stopping = true;
     const { rpc, threadId, turnId } = this;
+    // Resolve Kecode's requests first, in RPC write order.
+    for (const [id, approval] of this.approvals) {
+      if (!approval.cancel) continue;
+      this.approvals.delete(id);
+      approval.controller.abort();
+      approval.cancel();
+    }
     if (rpc && threadId && turnId) {
       try {
         await rpc.request<Record<string, never>>("turn/interrupt", { threadId, turnId } satisfies TurnInterruptParams);
@@ -398,8 +444,8 @@ export class CodexAdapter implements EngineAdapter {
     mkdirSync(this.options.uploadsDir, { recursive: true });
     // stdio كله pipe ومحدد صراحةً: ما نورث stdin (stdin الغريب في ويندوز يجمّد العمليات)، وبدون shell
     const planning = this.options.planMode === true;
-    if (planning && spec.verbatim) return this.fail(CODEX_PLAN_POLICY_ERROR);
-    const child = spawn(spec.file, planning ? [...spec.args, ...codexPlanArgs] : spec.args, {
+    if (spec.verbatim) return this.fail(planning ? CODEX_PLAN_POLICY_ERROR : SUBAGENT_POLICY_DENIED);
+    const child = spawn(spec.file, [...spec.args, ...(planning ? codexPlanArgs : codexSubagentArgs)], {
       cwd: this.options.cwd,
       env: { ...safeEnv(), ...(process.versions.electron && spec.file === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       stdio: ["pipe", "pipe", "pipe"],
@@ -446,6 +492,7 @@ export class CodexAdapter implements EngineAdapter {
       if (!acc.account) throw new UserFacingError(NEEDS_LOGIN_MESSAGE);
       if (acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
       this.log.info("Codex جاهز", { data: { version, auth: "chatgpt", plan: acc.account.planType } });
+      if (!planning) await verifyCodexSubagentsDisabled(rpc, this.options.cwd);
 
       // Use the account's advertised default instead of a machine-wide model that may
       // belong to a different Codex client or be unavailable to this account.
@@ -453,13 +500,16 @@ export class CodexAdapter implements EngineAdapter {
       try {
         const models = await this.listModels(rpc);
         if (gen !== this.generation) return;
-        this.modelCatalog = models;
-        model = models.find((entry) => entry.isDefault)?.model;
+        this.setCatalog(models);
+        model = this.defaultModelId;
       } catch (err) {
         this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
       }
-      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
-        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd), approvalsReviewer: "user" as const } : {}),
+      // ذاكرة المشروع من Kecode: تعليمات مطوّر إضافية (AGENTS.md يقرأه Codex بنفسه)
+      const memory = this.options.memory?.() ?? "";
+      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
+        ...(memory ? { developerInstructions: memory } : {}),
+        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : {}),
       } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
@@ -476,9 +526,10 @@ export class CodexAdapter implements EngineAdapter {
       }
       res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy satisfies ThreadStartParams, ...(planning ? { environments: [] } : {}) });
       if (gen !== this.generation) return;
+      if (res.thread.parentThreadId != null) throw new UserFacingError(SUBAGENT_POLICY_DENIED);
       const sandbox = res.sandbox.type;
-      if (res.approvalPolicy !== "untrusted" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
-        this.log.error("Codex رجّع وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), sandbox } });
+      if (res.approvalPolicy !== "untrusted" || res.approvalsReviewer !== "user" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
+        this.log.error("Codex رجّع وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), reviewer: res.approvalsReviewer, sandbox } });
         throw new UserFacingError(POLICY_MESSAGE);
       }
       this.collaboration = undefined;
@@ -492,6 +543,7 @@ export class CodexAdapter implements EngineAdapter {
         this.collaboration = { mode: "default", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
       }
       this.modelId = res.model;
+      this.defaultModelId ??= res.model;
       this.reportThreadId(res.thread.id);
       this.ready = true;
       this.host.onEffortOptionsChanged?.();
@@ -536,6 +588,7 @@ export class CodexAdapter implements EngineAdapter {
     this.proposedPlan = undefined;
     this.collaboration = undefined;
     this.modelId = undefined;
+    this.defaultModelId = undefined;
     this.modelCatalog = undefined;
     this.ourTurns.clear();
     this.compacting = false;
@@ -544,7 +597,7 @@ export class CodexAdapter implements EngineAdapter {
     this.carried = sumUsage(this.carried, this.current);
     this.current = zeroUsage();
     // الموافقات المعلّقة تنلغي (Session يقفل بطاقاتها كـ "أُلغي")
-    for (const ac of this.approvals.values()) ac.abort();
+    for (const approval of this.approvals.values()) approval.controller.abort();
     this.approvals.clear();
     rpc?.close("توقفت عملية Codex");
     if (kill && proc?.pid && proc.exitCode === null && proc.signalCode === null) {
@@ -571,15 +624,20 @@ export class CodexAdapter implements EngineAdapter {
     this.lastError = null;
     try {
       this.proposedPlan = undefined;
+      const model = this.options.model ?? this.defaultModelId ?? this.modelId;
+      if (this.options.model && this.modelCatalog && !this.modelCatalog.some((entry) => entry.model === this.options.model)) {
+        throw new UserFacingError("Model unavailable");
+      }
       const effort = this.turnEffort();
       const reasoning = this.collaboration
-        ? { collaborationMode: { ...this.collaboration, settings: { ...this.collaboration.settings, reasoning_effort: effort ?? this.collaboration.settings.reasoning_effort } } }
+        ? { collaborationMode: { ...this.collaboration, settings: { ...this.collaboration.settings, model: model ?? this.collaboration.settings.model, reasoning_effort: effort ?? this.collaboration.settings.reasoning_effort } } }
         : effort === undefined ? {} : { effort };
-      const params = { threadId, input, ...reasoning,
+      const params = { threadId, input, ...(model && model !== this.modelId ? { model } : {}), ...reasoning,
         ...(this.options.planMode ? { environments: [], sandboxPolicy: { type: "readOnly" as const, networkAccess: false }, approvalPolicy: "untrusted" as const } : {}),
       } satisfies TurnStartParams;
       const res = await rpc.request<TurnStartResponse>("turn/start", params);
       if (gen !== this.generation) return;
+      this.modelId = model;
       this.ourTurns.add(res.turn.id);
       if (res.turn.status === "inProgress") this.turnId ??= res.turn.id;
     } catch (err) {
@@ -628,21 +686,32 @@ export class CodexAdapter implements EngineAdapter {
     this.queued = [];
     this.stopping = false;
     let errorMessage: string | undefined;
+    let errorCode: string | undefined;
     if (failed) {
       const err = turn.error;
       const raw = clip(err?.message ?? this.lastError ?? "خطأ غير معروف", 400);
-      const unauthorized = typeof err?.codexErrorInfo === "string" ? err.codexErrorInfo === "unauthorized" : !!err?.codexErrorInfo && "unauthorized" in err.codexErrorInfo;
+      const info = err?.codexErrorInfo;
+      errorCode = typeof info === "string" ? info : info ? Object.keys(info)[0] : undefined;
+      const unauthorized = typeof info === "string" ? info === "unauthorized" : !!info && "unauthorized" in info;
       errorMessage = unauthorized ? `${NEEDS_LOGIN_MESSAGE} (${raw})` : `انتهى الدور بخطأ من Codex: ${raw}`;
       this.log.warn("فشل دور Codex", { data: { codexError: raw } });
     }
-    this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage });
+    this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage, ...(errorCode ? { errorCode } : {}) });
     this.proposedPlan = undefined;
   }
 
   // ------------------------------------------------------------------ الأحداث
 
   private onNotification(method: string, params: unknown) {
+    const source = params as { threadId?: string } | null | undefined;
+    if (source?.threadId !== undefined && source.threadId !== this.threadId) return;
     switch (method) {
+      case "thread/started": {
+        const { thread } = params as ThreadStartedNotification;
+        if (thread?.parentThreadId && thread.parentThreadId === this.threadId)
+          this.fail(SUBAGENT_POLICY_DENIED);
+        return;
+      }
       case "turn/started": {
         const { turn } = params as TurnStartedNotification;
         // الدور اللي بدأناه للتو (الحدث ممكن يسبق رد turn/start)
@@ -673,10 +742,10 @@ export class CodexAdapter implements EngineAdapter {
       case "serverRequest/resolved": {
         // codex حلّ الطلب بنفسه (مثلاً انتهى الدور أو انقطع): نقفل البطاقة كـ "أُلغي"
         const { requestId } = params as ServerRequestResolvedNotification;
-        const ac = this.approvals.get(String(requestId));
-        if (ac) {
-          this.approvals.delete(String(requestId));
-          ac.abort();
+        const approval = this.approvals.get(requestId);
+        if (approval) {
+          this.approvals.delete(requestId);
+          approval.controller.abort();
         }
         return;
       }
@@ -698,6 +767,9 @@ export class CodexAdapter implements EngineAdapter {
 
   private onItemStarted(item: ThreadItem) {
     switch (item.type) {
+      case "collabAgentToolCall":
+      case "subAgentActivity":
+        return this.fail(SUBAGENT_POLICY_DENIED);
       case "commandExecution":
         return this.host.onToolUse("Shell", commandSummary(item.command, item.commandActions));
       case "fileChange":
@@ -712,7 +784,12 @@ export class CodexAdapter implements EngineAdapter {
   }
 
   private onItemCompleted(item: ThreadItem) {
-    if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
+    if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") return this.fail(SUBAGENT_POLICY_DENIED);
+    // ملخّص الاستدلال فقط (summary)؛ نص الاستدلال الخام (content) ما نعرضه
+    if (item.type === "reasoning") {
+      const summary = item.summary.map((s) => s.trim()).filter(Boolean).join("\n\n");
+      if (summary) this.host.onThinking?.(summary);
+    } else if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
     if (item.type === "commandExecution" || item.type === "fileChange") this.host.onToolDone(item.id);
@@ -739,6 +816,13 @@ export class CodexAdapter implements EngineAdapter {
   // ------------------------------------------------------------------ طلبات الموافقة
 
   private onRequest(id: RequestId, method: string, params: unknown) {
+    if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval") {
+      const scope = params as { threadId?: string; turnId?: string } | null;
+      if (!this.threadId || !this.turnId || scope?.threadId !== this.threadId || scope.turnId !== this.turnId) {
+        this.log.warn("رُفض طلب Codex خارج الدور النشط", { data: { method, sourceSessionId: scope?.threadId } });
+        return this.rpc?.respond(id, { decision: "decline" });
+      }
+    }
     if (this.options.planMode) {
       if (method === "item/tool/requestUserInput") return void this.planQuestion(id, params as ToolRequestUserInputParams);
       if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval")
@@ -757,20 +841,21 @@ export class CodexAdapter implements EngineAdapter {
     if (!p.isBlocking || p.threadId !== this.threadId || p.turnId !== this.turnId || !p.questions?.length || p.questions.some((q) => q.isSecret || !q.options?.length))
       return rpc?.respondError(id, -32602, "Unsupported planning question");
     const ac = new AbortController();
-    this.approvals.set(String(id), ac);
+    this.approvals.set(id, { controller: ac });
     try {
-      const decision = await this.host.requestApproval({ kind: "tool", tool: ASK_TOOL, input: { questions: p.questions }, signal: ac.signal });
+      const decision = await this.host.requestApproval({ kind: "tool", tool: ASK_TOOL, input: { questions: p.questions }, signal: ac.signal, origin: { sessionId: p.threadId } });
       if (ac.signal.aborted || rpc !== this.rpc) return;
       const answers = decision.approved ? decision.input.answers as Record<string, string> | undefined : undefined;
       rpc?.respond(id, { answers: answers ? Object.fromEntries(p.questions.map((q) => [q.id, { answers: [answers[q.question]] }])) : {} } satisfies ToolRequestUserInputResponse);
     } finally {
-      this.approvals.delete(String(id));
+      if (this.approvals.get(id)?.controller === ac) this.approvals.delete(id);
     }
   }
 
   private async onCommandApproval(id: RequestId, p: CommandExecutionRequestApprovalParams) {
     const cwd = p.cwd ?? this.options.cwd;
-    const description = [p.kind === "writeStdin" ? "إدخال لطرفية شغّالة" : "", `المجلد: ${cwd}`, p.reason ?? ""].filter(Boolean).join(" — ");
+    // المجلد ينعرض في البطاقة من cwd بلغة الواجهة، فما نكرره في الوصف
+    const description = [p.kind === "writeStdin" ? "إدخال لطرفية شغّالة" : "", p.reason ?? ""].filter(Boolean).join(" — ");
     await this.ask<CommandExecutionApprovalDecision>(id, p.turnId, "تشغيل الأمر", (signal) => ({
       kind: "tool",
       tool: "Shell",
@@ -778,6 +863,7 @@ export class CodexAdapter implements EngineAdapter {
       input: { command: p.command ?? "", cwd, description },
       callId: p.itemId,
       signal,
+      origin: { sessionId: p.threadId },
     }));
   }
 
@@ -796,7 +882,7 @@ export class CodexAdapter implements EngineAdapter {
       if (c.kind.type === "delete") return { ...base, change: "delete" };
       return { ...base, change: "patch", diff: c.diff };
     });
-    await this.ask<FileChangeApprovalDecision>(id, p.turnId, "تعديل الملفات", (signal) => ({ kind: "edit", files, signal }));
+    await this.ask<FileChangeApprovalDecision>(id, p.turnId, "تعديل الملفات", (signal) => ({ kind: "edit", files, signal, origin: { sessionId: p.threadId } }));
   }
 
   /**
@@ -807,16 +893,18 @@ export class CodexAdapter implements EngineAdapter {
    */
   private async ask<D extends string | object>(id: RequestId, turnId: string, what: string, build: (signal: AbortSignal) => ApprovalRequest) {
     const gen = this.generation;
-    const key = String(id);
+    const activeRpc = this.rpc;
+    if (!activeRpc) return;
+    if (this.stopping) return activeRpc.respond(id, { decision: "cancel" as D });
     const ac = new AbortController();
-    this.approvals.set(key, ac);
+    this.approvals.set(id, { controller: ac, cancel: () => activeRpc.respond(id, { decision: "cancel" as D }) });
     const decision = await this.host.requestApproval(build(ac.signal));
-    this.approvals.delete(key);
+    if (this.approvals.get(id)?.controller === ac) this.approvals.delete(id);
     // العملية ماتت، أو codex حلّ الطلب بنفسه: ما نرد على شي
     if (gen !== this.generation || ac.signal.aborted) return;
     const rpc = this.rpc!;
-    if (decision.approved) return rpc.respond(id, { decision: "accept" as D });
     if (this.stopping) return rpc.respond(id, { decision: "cancel" as D });
+    if (decision.approved) return rpc.respond(id, { decision: "accept" as D });
     if (decision.reason) {
       const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
       const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];

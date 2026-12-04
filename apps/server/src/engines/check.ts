@@ -3,7 +3,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
 import { scope } from "../log.js";
-import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
+import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
+import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 
 const log = scope("check");
 
@@ -58,14 +59,26 @@ export function killTree(pid: number) {
 }
 
 /** المشغّل الحقيقي: بدون shell، ومهلة 10 ثواني تقتل الأمر وأبناءه */
-export const realRunner: Runner = (command, args) =>
-  new Promise((resolve) => {
-    if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
-      return resolve({ kind: "failed", message: "وسائط غير آمنة" });
-    }
-    const resolved = resolveCommand(command);
-    if (!resolved) return resolve({ kind: "not-found" });
+export const realRunner: Runner = (command, args) => runWithTimeout(command, args, TIMEOUT_MS);
 
+/** مثل realRunner بمهلة محددة (الاختبارات تقصّرها): بعدها يقتل الأمر بشجرته ويرجّع timeout حتى لو ابن ماسك المخرجات */
+export const runWithTimeout = async (command: string, args: readonly string[], timeoutMs: number): Promise<RunResult> => {
+  if (!SAFE_ARG.test(command) || !args.every((a) => SAFE_ARG.test(a))) {
+    return { kind: "failed", message: "وسائط غير آمنة" };
+  }
+  let resolved = resolveCommand(command);
+  if (!resolved) return { kind: "not-found" };
+  let profile: ReturnType<typeof openCodeProfile> | undefined;
+  if (command === "opencode") {
+    if (!path.isAbsolute(resolved)) return { kind: "not-found" };
+    if (process.platform === "win32" && /\.(cmd|bat|ps1)$/i.test(resolved)) {
+      resolved = path.join(path.dirname(resolved), "node_modules", "@opencode", "cli", "bin", "opencode.exe");
+      if (!existsSync(resolved)) return { kind: "failed", message: "يلزم ملف OpenCode التنفيذي المباشر." };
+    }
+    profile = openCodeProfile();
+  }
+
+  return new Promise((resolve) => {
     // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
     // بوسائط ثابتة تحققنا منها أعلاه، ولا يدخل فيها أي نص من المستخدم
     const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
@@ -76,6 +89,7 @@ export const realRunner: Runner = (command, args) =>
           stdio: ["ignore", "pipe", "pipe"],
         })
       : spawn(resolved, [...args], {
+          ...(profile ? { cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env } } : {}),
           windowsHide: true,
           detached: process.platform !== "win32",
           stdio: ["ignore", "pipe", "pipe"],
@@ -93,24 +107,30 @@ export const realRunner: Runner = (command, args) =>
     const timer = setTimeout(() => {
       if (child.pid) killTree(child.pid);
       finish({ kind: "timeout" });
-    }, TIMEOUT_MS);
+    }, timeoutMs);
 
     child.stdout?.on("data", (d) => (stdout += d));
     child.stderr?.on("data", (d) => (stderr += d));
     child.on("error", (err) => finish((err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "not-found" } : { kind: "failed", message: err.message }));
     child.on("close", (code) => {
+      try {
+        profile?.dispose();
+      } catch (err) {
+        log.warn("تعذّر حذف مجلد إعدادات OpenCode المؤقت", { err });
+      }
       // stderr لأمر فاشل فقط، مقطوع وفي debug (قد يحوي معلومات حساب)
       if (code && stderr.trim()) log.stderr(stderr.slice(0, 600), { data: { command, code } }, "debug");
       finish({ kind: "done", code: code ?? -1, stdout, stderr });
     });
   });
+};
 
 interface EngineSpec {
   engine: Engine;
   /** أسماء الأمر بالترتيب؛ أول واحد مثبّت هو المعتمد */
   commands: string[];
   /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
-  login(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
+  login?(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
   installCommand(platform: NodeJS.Platform): string;
   loginCommand: string;
   /** أقل إصدار مدعوم؛ الأقدم منه حالته unsupported (بروتوكول تجريبي يتغير بين الإصدارات) */
@@ -155,6 +175,16 @@ const SPECS: EngineSpec[] = [
     updateCommand: "npm install -g @openai/codex@latest",
   },
   {
+    engine: "opencode",
+    commands: ["opencode"],
+    // The isolated engine can use signed-out models or provider keys from its environment.
+    // An OpenCode Console login can bring higher-precedence configuration and tools.
+    installCommand: () => `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
+    loginCommand: "",
+    minVersion: MIN_OPENCODE_VERSION,
+    updateCommand: `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
+  },
+  {
     engine: "cursor",
     commands: ["agent", "cursor-agent"],
     // المصدر: https://cursor.com/docs/cli/reference/parameters : «agent status» موجود، لكن كود الخروج
@@ -186,6 +216,10 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
       if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
       if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
+      if (spec.engine === "opencode" && version && version !== MIN_OPENCODE_VERSION) {
+        return { ...base, version, state: "unsupported", installCommand: `npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`,
+          message: `Kecode يدعم إصدار OpenCode ${MIN_OPENCODE_VERSION} بعد التحقق من سياسة الموافقات.` };
+      }
       if (spec.minVersion && (!version || compareVersions(version, spec.minVersion) < 0)) {
         return {
           ...base,
@@ -195,7 +229,7 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
           message: version ? `إصدار غير مدعوم: ${version} أقدم من أقل إصدار مدعوم (${spec.minVersion}).` : `إصدار غير مدعوم: تعذّر معرفة الإصدار (أقل إصدار مدعوم ${spec.minVersion}).`,
         };
       }
-      const login = await spec.login((args) => run(command, args));
+      const login = spec.login ? await spec.login((args) => run(command, args)) : { state: "ready" as const };
       return { ...base, version, ...login };
     }
     return { ...base, state: "not-installed" };

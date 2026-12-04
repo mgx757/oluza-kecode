@@ -1,0 +1,179 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import type { ProjectTask } from "@kecode/shared";
+import { userDataDir } from "./datadir.js";
+
+/**
+ * لوحة مهام المشروع: مهام من خطة (وضع التخطيط) أو يضيفها المستخدم، لكل مشروع في مجلد بيانات Kecode
+ * (<مجلد البيانات>/tasks/<مفتاح المشروع>.json، مو في المستودع). كل مهمة تقدر تبدأ جلستها الخاصة (ونسختها)،
+ * وحالتها (تنتظر، شغّالة، تنتظرك، تمت) تنحسب في الواجهة من الجلسة المربوطة بها.
+ * تقسيم الخطة بدون نموذج: بنود القائمة الأعلى مستوى (مرقّمة أو نقطية) أو عناوين الخطوات.
+ */
+
+export class TasksError extends Error {}
+
+export const MAX_TASKS = 100;
+export const MAX_TASK_TITLE = 160;
+export const MAX_TASK_DETAIL = 4000;
+/** الخطة الكاملة اللي تنحفظ مع المهام (سياق لجلسة كل مهمة) */
+export const MAX_TASK_PLAN = 16_000;
+
+interface TasksFile {
+  dir: string;
+  tasks: ProjectTask[];
+}
+
+const tasksDir = () => path.join(userDataDir(), "tasks");
+const fileFor = (scope: string) => path.join(tasksDir(), `${scope}.json`);
+
+const isTask = (x: unknown): x is ProjectTask => {
+  const t = x as ProjectTask;
+  return !!t && typeof t.id === "string" && typeof t.title === "string" && typeof t.createdAt === "number";
+};
+
+export function readTasks(scope: string): ProjectTask[] {
+  try {
+    const raw = JSON.parse(readFileSync(fileFor(scope), "utf8")) as TasksFile;
+    return Array.isArray(raw.tasks) ? raw.tasks.filter(isTask) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTasks(scope: string, dir: string, tasks: ProjectTask[]) {
+  mkdirSync(tasksDir(), { recursive: true });
+  const file = fileFor(scope);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ dir, tasks } satisfies TasksFile, null, 1));
+  renameSync(tmp, file);
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+const cleanTitle = (raw: unknown): string => {
+  const t = String(raw ?? "").replace(/\s+/g, " ").trim();
+  if (!t) throw new TasksError("عنوان المهمة فاضي.");
+  return clip(t, MAX_TASK_TITLE);
+};
+
+/** يضيف مهام (من خطة أو يدوياً) في آخر اللوحة */
+export function addTasks(scope: string, dir: string, items: unknown, plan?: unknown): ProjectTask[] {
+  if (!Array.isArray(items) || !items.length) throw new TasksError("ما فيه مهام تنضاف.");
+  const existing = readTasks(scope);
+  if (existing.length + items.length > MAX_TASKS) throw new TasksError(`أقصى عدد ${MAX_TASKS} مهمة في اللوحة؛ احذف المهام اللي خلصت.`);
+  const planText = typeof plan === "string" && plan.trim() ? clip(plan.trim(), MAX_TASK_PLAN) : undefined;
+  const now = Date.now();
+  const added = items.map((raw, i): ProjectTask => {
+    const it = (raw ?? {}) as { title?: unknown; detail?: unknown };
+    const detail = String(it.detail ?? "").trim();
+    return { id: randomUUID(), title: cleanTitle(it.title), ...(detail ? { detail: clip(detail, MAX_TASK_DETAIL) } : {}), ...(planText ? { plan: planText } : {}), createdAt: now + i };
+  });
+  const tasks = [...existing, ...added];
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
+
+export function updateTask(scope: string, dir: string, id: unknown, patch: { title?: unknown; detail?: unknown; done?: unknown; sessionId?: string }): ProjectTask[] {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t) throw new TasksError("المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+  if (patch.title !== undefined) t.title = cleanTitle(patch.title);
+  if (patch.detail !== undefined) {
+    const d = String(patch.detail ?? "").trim();
+    if (d) t.detail = clip(d, MAX_TASK_DETAIL);
+    else delete t.detail;
+  }
+  if (patch.done !== undefined) {
+    if (typeof patch.done !== "boolean") throw new TasksError("قيمة «تمت» غير صالحة.");
+    if (patch.done) t.doneAt = Date.now();
+    else delete t.doneAt;
+  }
+  if (patch.sessionId !== undefined) t.sessionId = patch.sessionId;
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
+
+export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask[] {
+  const tasks = readTasks(scope);
+  const next = tasks.filter((x) => x.id !== id);
+  if (next.length !== tasks.length) writeTasks(scope, dir, next);
+  return next;
+}
+
+/** الرسالة الأولى لجلسة المهمة: المهمة وتفاصيلها، والخطة كاملة للسياق */
+export function taskPrompt(task: ProjectTask, lang: "ar" | "en" = "ar"): string {
+  const ar = lang === "ar";
+  const parts = [ar ? `نفّذ هذي المهمة من خطة المشروع: ${task.title}` : `Do this task from the project plan: ${task.title}`];
+  if (task.detail) parts.push(task.detail);
+  if (task.plan) {
+    parts.push(ar ? "الخطة كاملة للسياق (نفّذ المهمة المذكورة فوق بس، المهام الثانية لها جلسات خاصة):" : "The full plan for context (do only the task above; the other tasks have their own sessions):");
+    parts.push(task.plan);
+  }
+  return parts.join("\n\n");
+}
+
+const LIST_ITEM = /^(\s*)(?:\d+[.)]|[-*+])\s+(.*)$/;
+const HEADING = /^#{2,4}\s+(.*)$/;
+
+/** يزيل تنسيق markdown البسيط من العنوان (**نص** و`كود` و[رابط](...)) */
+const plain = (s: string) =>
+  s.replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/^\[[ xX]\]\s*/, "").trim();
+
+/**
+ * يقسّم نص الخطة لمهام: لو فيها عناوين (## أو ###) بأكثر من عنوان، كل عنوان مهمة وتحته تفاصيلها؛
+ * وإلا بنود القائمة الأعلى مستوى (مرقّمة أو نقطية)، والأسطر المزاحة تحتها تفاصيلها. أقل من مهمتين = المهمة كلها وحدة.
+ */
+export function splitPlan(text: string): { title: string; detail?: string }[] {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const fromHeadings = collect(lines, (l) => {
+    const m = HEADING.exec(l);
+    return m ? { title: m[1]!, rest: "" } : null;
+  });
+  if (fromHeadings.length >= 2) return fromHeadings;
+  // أقل إزاحة لبنود القائمة = المستوى الأعلى
+  const indents = lines.flatMap((l) => {
+    const m = LIST_ITEM.exec(l);
+    return m ? [m[1]!.replace(/\t/g, "    ").length] : [];
+  });
+  if (indents.length) {
+    const top = Math.min(...indents);
+    const fromList = collect(lines, (l) => {
+      const m = LIST_ITEM.exec(l);
+      return m && m[1]!.replace(/\t/g, "    ").length === top ? { title: m[2]!, rest: "" } : null;
+    });
+    if (fromList.length >= 2) return fromList;
+  }
+  const first = lines.find((l) => l.trim())?.replace(/^#+\s*/, "") ?? "";
+  return first ? [{ title: clip(plain(first), MAX_TASK_TITLE), detail: clip(text.trim(), MAX_TASK_DETAIL) }] : [];
+}
+
+function collect(lines: string[], start: (line: string) => { title: string; rest: string } | null): { title: string; detail?: string }[] {
+  const out: { title: string; body: string[] }[] = [];
+  let cur: { title: string; body: string[] } | null = null;
+  for (const line of lines) {
+    const s = start(line);
+    if (s) {
+      cur = { title: s.title, body: [] };
+      out.push(cur);
+    } else if (cur) {
+      // عنوان أعلى بعد البنود (مثل «## الاختبار») يقفل البند الحالي
+      if (/^#{1,4}\s/.test(line)) cur = null;
+      else cur.body.push(line);
+    }
+  }
+  return out
+    .map((t) => {
+      const title = clip(plain(t.title), MAX_TASK_TITLE);
+      const detail = t.body.join("\n").replace(/^\n+|\s+$/g, "");
+      const dedented = dedent(detail);
+      return { title, ...(dedented ? { detail: clip(dedented, MAX_TASK_DETAIL) } : {}) };
+    })
+    .filter((t) => t.title);
+}
+
+function dedent(s: string): string {
+  const lines = s.split("\n");
+  const pad = Math.min(...lines.filter((l) => l.trim()).map((l) => /^\s*/.exec(l)![0].length));
+  return Number.isFinite(pad) && pad > 0 ? lines.map((l) => l.slice(pad)).join("\n") : s;
+}

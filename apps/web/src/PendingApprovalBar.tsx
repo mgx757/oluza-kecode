@@ -5,6 +5,7 @@ import { IconChevron, IconUp } from "./icons";
 import { focusCard, splitBulk } from "./risk";
 import { num } from "./sessionUi";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 export function adjacentApproval(keys: readonly string[], selected: string | null, direction: -1 | 1) {
   if (!keys.length) return undefined;
@@ -25,7 +26,7 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
 
   const keys = pendingCardKeys(feed, isPendingApproval);
   const { bulk, risky } = splitBulk(pending, cwd);
-  const nextLabel = keys.length === 1 ? "الانتقال إلى الموافقة المعلّقة" : "الموافقة المعلّقة التالية";
+  const nextLabel = keys.length === 1 ? tx("الانتقال إلى الموافقة المعلّقة", "Go to the pending approval") : tx("الموافقة المعلّقة التالية", "Next pending approval");
   const navigate = (direction: -1 | 1) => {
     const key = adjacentApproval(keys, selected, direction);
     if (key === undefined) return;
@@ -34,14 +35,14 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
   };
 
   return (
-    <div className="bulk pending-approval-bar" role="group" aria-label="الموافقات المعلّقة">
+    <div className="bulk pending-approval-bar" role="group" aria-label={tx("الموافقات المعلّقة", "Pending approvals")}>
       <div className="pending-approval-count" role="status">
-        <strong>{num(pending.length)}</strong> الموافقات المعلّقة
-        {risky.length > 0 && <small className="muted"> · {num(risky.length)} تحتاج قراراً منفرداً</small>}
+        <strong>{num(pending.length)}</strong> {tx("الموافقات المعلّقة", "pending approvals")}
+        {risky.length > 0 && <small className="muted"> · {tx(`${num(risky.length)} تحتاج قراراً منفرداً`, `${risky.length} need a separate decision`)}</small>}
       </div>
       <div className="pending-approval-actions">
         {keys.length > 1 && (
-          <button type="button" className="icon-btn small" aria-label="الموافقة المعلّقة السابقة" title="الموافقة المعلّقة السابقة" onClick={() => navigate(-1)}>
+          <button type="button" className="icon-btn small" aria-label={tx("الموافقة المعلّقة السابقة", "Previous pending approval")} title={tx("الموافقة المعلّقة السابقة", "Previous pending approval")} onClick={() => navigate(-1)}>
             <IconUp size={16} />
           </button>
         )}
@@ -49,7 +50,7 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
           <IconChevron size={16} />
         </button>
         {bulk.length > 1 && (
-          <ApprovalActionButton action="approve" label={risky.length ? `موافقة على ${num(bulk.length)} من الطلبات غير الخطرة` : "موافقة على كل الطلبات المتاحة"} disabled={!!lock} lock={lock} onClick={() => bulk.forEach((item) => onApprove(item.key))} />
+          <ApprovalActionButton action="approve" label={risky.length ? tx(`موافقة على ${num(bulk.length)} من الطلبات غير الخطرة`, `Approve ${bulk.length} non-risky requests`) : tx("موافقة على كل الطلبات المتاحة", "Approve all available requests")} disabled={!!lock} lock={lock} onClick={() => bulk.forEach((item) => onApprove(item.key))} />
         )}
       </div>
     </div>

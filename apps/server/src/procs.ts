@@ -21,6 +21,9 @@ export interface ProcRecord {
   /** الخادم اللي شغّلها: ما ننظّف عمليات خادم ثاني ما زال حيّاً */
   ownerPid: number;
   ownerStartedAt: number;
+  /** Fixed arguments that distinguish an owned server from another instance of the same executable. */
+  argsMarker?: string;
+  startedAtObserved?: true;
 }
 
 /** معلومات عملية شغّالة كما يراها النظام */
@@ -59,17 +62,52 @@ function writeRecords(records: ProcRecord[]) {
 
 /** عملياتنا الشغّالة في هذا التشغيل */
 const mine = new Map<number, ProcRecord>();
+/** وقت بدء عملياتنا اللي خرجت قريباً: نحتاجه لنلقى أبناءها اليتامى بعد خروجها */
+const exitedStarts = new Map<number, number>();
+/** تنظيف أبناء يتامى بدأ بعد خروج عملية مسجّلة؛ الإغلاق ينتظره قبل حذف مجلد الجلسة */
+const pendingReaps = new Set<Promise<void>>();
+/** عمليات قتلناها مع شجرتها: خروجها ما يحتاج تنظيف ثاني */
+const treeKilled = new Set<number>();
 
 const markerOf = (command: string) => path.basename(command).replace(/\.(exe|cmd|bat|js|mjs)$/i, "").toLowerCase();
 
 /** يسجّل عملية شغّلناها (ويشيلها من السجل لما تنتهي). command = الأمر اللي مرّرناه لـ spawn */
-export function trackProcess(child: { pid?: number; once(event: "exit", cb: () => void): unknown }, command: string): void {
+export function trackProcess(child: { pid?: number; once(event: "exit", cb: () => void): unknown }, command: string, argsMarker?: string): void {
   const pid = child.pid;
   if (!pid) return;
-  const record: ProcRecord = { pid, startedAt: Date.now(), marker: markerOf(command), ownerPid: process.pid, ownerStartedAt };
+  const record: ProcRecord = { pid, startedAt: Date.now(), marker: markerOf(command), ownerPid: process.pid, ownerStartedAt, argsMarker };
   mine.set(pid, record);
   writeRecords([...readRecords().filter((r) => r.pid !== pid), record]);
-  child.once("exit", () => untrackProcess(pid));
+  child.once("exit", () => {
+    const startedAt = mine.get(pid)?.startedAt ?? record.startedAt;
+    untrackProcess(pid);
+    rememberExit(pid, startedAt);
+    // ويندوز ما يقتل الأبناء مع الأب: خادم تطوير أو MCP شغّله المحرّك يبقى يتيماً ماسكاً مجلد الجلسة
+    if (process.platform === "win32" && reapOnExit && !treeKilled.delete(pid)) trackReap(reapOrphans({ pid, startedAt }));
+  });
+}
+
+/** Tests that drive fake children (no real process) turn the exit reaper off. */
+let reapOnExit = true;
+export function setReapOnExit(on: boolean): void {
+  reapOnExit = on;
+}
+
+function rememberExit(pid: number, startedAt: number) {
+  exitedStarts.set(pid, startedAt);
+  // نحتفظ بآخر 200 فقط
+  if (exitedStarts.size > 200) exitedStarts.delete(exitedStarts.keys().next().value!);
+}
+
+/** تنظيف يكمّل في الخلفية؛ settleReaps ينتظره */
+export function trackReap(p: Promise<unknown>) {
+  const done: Promise<void> = p.then(() => {}, (err) => log.debug("تعذّر تنظيف أبناء عملية خرجت", { err })).finally(() => pendingReaps.delete(done));
+  pendingReaps.add(done);
+}
+
+/** ينتظر أي تنظيف لأبناء يتامى بدأ بعد خروج عملية (قبل حذف مجلد يمكن يمسكونه) */
+export async function settleReaps(): Promise<void> {
+  while (pendingReaps.size) await Promise.all([...pendingReaps]);
 }
 
 export function untrackProcess(pid: number): void {
@@ -77,18 +115,189 @@ export function untrackProcess(pid: number): void {
   writeRecords(readRecords().filter((r) => !(r.pid === pid && r.ownerPid === process.pid)));
 }
 
+/** Record the OS identity while this child is still owned and running. */
+export async function confirmProcessIdentity(pid: number): Promise<void> {
+  const record = mine.get(pid);
+  if (!record?.argsMarker) return;
+  const info = (await inspectProcesses([pid])).get(pid);
+  if (!info || mine.get(pid) !== record || !matchesCommand(record, info)) return;
+  if (Math.abs(record.startedAt - info.startedAt) > START_TOLERANCE_MS) return;
+  record.startedAt = info.startedAt;
+  record.startedAtObserved = true;
+  writeRecords([...readRecords().filter((r) => r.pid !== pid), record]);
+}
+
 // ------------------------------------------------------------------ القتل
 
-/** يقتل العملية وأبناءها وينتظر النهاية: taskkill /T /F على ويندوز، ومجموعة العملية (-pid) على غيره */
-export function killProcessTree(pid: number): Promise<void> {
+/** عملية في جدول عمليات النظام */
+export interface ProcEntry {
+  pid: number;
+  ppid: number;
+  startedAt: number;
+}
+export type ProcessLister = () => Promise<ProcEntry[]>;
+
+/** هامش ساعة لوقت بدء الجذر: نسجّل Date.now() بعد ما يرجع spawn، والنظام يسجّل لحظة الإنشاء قبلها بشوي */
+const ROOT_SKEW_MS = 2_000;
+
+/**
+ * كل أحفاد الجذور من جدول العمليات، حتى اليتامى: ويندوز يحتفظ بمعرّف الأب بعد موته، وtaskkill /T
+ * ما يمشي إلا على آباء أحياء. ابن يُحسب لأب لو بدأ بعده (الرقم ممكن ينعاد استخدامه)، ولو جذر مات
+ * وأخذ رقمه برنامج ثاني فأبناء ذاك البرنامج (اللي بدأوا بعده) ما ينحسبون.
+ */
+export function collectTree(roots: readonly { pid: number; startedAt?: number }[], procs: readonly ProcEntry[]): ProcEntry[] {
+  const byParent = new Map<number, ProcEntry[]>();
+  for (const p of procs) if (p.pid !== p.ppid) byParent.set(p.ppid, [...(byParent.get(p.ppid) ?? []), p]);
+  const live = new Map(procs.map((p) => [p.pid, p]));
+  const out: ProcEntry[] = [];
+  const seen = new Set<number>(roots.map((r) => r.pid));
+  const queue: { pid: number; from: number; until: number }[] = roots.map((r) => {
+    const now = live.get(r.pid);
+    const reused = r.startedAt !== undefined && now !== undefined && Math.abs(now.startedAt - r.startedAt) > START_TOLERANCE_MS;
+    const start = r.startedAt ?? now?.startedAt ?? 0;
+    return { pid: r.pid, from: start - ROOT_SKEW_MS, until: reused ? now!.startedAt : Infinity };
+  });
+  while (queue.length) {
+    const node = queue.shift()!;
+    for (const c of byParent.get(node.pid) ?? []) {
+      if (seen.has(c.pid) || c.startedAt < node.from || c.startedAt >= node.until) continue;
+      seen.add(c.pid);
+      out.push(c);
+      queue.push({ pid: c.pid, from: c.startedAt, until: Infinity });
+    }
+  }
+  // ما نقتل الخادم نفسه أبداً (ولا أبوه) مهما كان الجدول
+  return out.filter((p) => p.pid !== process.pid && p.pid !== process.ppid);
+}
+
+/** جدول كل العمليات (رقمها وأبوها ووقت بدئها) */
+export const listProcesses: ProcessLister = async () => {
   if (process.platform === "win32") {
-    return new Promise((resolve) => {
-      execFile("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true }, (err) => {
-        // 128 = العملية غير موجودة: انتهت قبل القتل
-        if (err && (err as NodeJS.ErrnoException & { code?: number }).code !== 128) log.debug("taskkill ما نجح", { data: { pid, message: err.message.split("\n")[0] } });
-        resolve();
-      });
+    const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
+    const text = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
+    return parseTable(text);
+  }
+  const text = await run("ps", ["-A", "-o", "pid=,ppid=,lstart="]);
+  const out: ProcEntry[] = [];
+  for (const line of text.split("\n")) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})/);
+    const startedAt = m ? Date.parse(m[3]) : NaN;
+    if (m && !Number.isNaN(startedAt)) out.push({ pid: Number(m[1]), ppid: Number(m[2]), startedAt });
+  }
+  return out;
+};
+
+function parseTable(text: string): ProcEntry[] {
+  const out: ProcEntry[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.trim().match(/^(\d+) (\d+) (-?\d+)$/);
+    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), startedAt: Number(m[3]) });
+  }
+  return out;
+}
+
+function taskkill(pids: number[]): Promise<void> {
+  if (!pids.length) return Promise.resolve();
+  return new Promise((resolve) => {
+    execFile("taskkill", [...pids.flatMap((p) => ["/PID", String(p)]), "/T", "/F"], { windowsHide: true }, (err) => {
+      // 128 = العملية غير موجودة: انتهت قبل القتل
+      if (err && (err as NodeJS.ErrnoException & { code?: number }).code !== 128) log.debug("taskkill ما نجح", { data: { pids: pids.join(","), message: err.message.split("\n")[0] } });
+      resolve();
     });
+  });
+}
+
+export interface TreeKillDeps {
+  list?: ProcessLister;
+  kill?: (pids: number[]) => Promise<void>;
+}
+
+/** وقت بدء عملية من عملياتنا (شغّالة أو خرجت قريباً) */
+const knownStart = (pid: number) => mine.get(pid)?.startedAt ?? exitedStarts.get(pid);
+
+/** ويندوز: يقتل الجذر وكل أحفاده من جدول العمليات (حتى اليتامى)، ويرجّع أرقام اللي قتلها */
+async function killTreeWindows(root: { pid: number; startedAt?: number }, includeRoot: boolean, deps: TreeKillDeps): Promise<number[]> {
+  const list = deps.list ?? listProcesses;
+  const kill = deps.kill ?? taskkill;
+  const listing = list().catch((err) => {
+    log.debug("تعذّر قراءة جدول العمليات", { err });
+    return [] as ProcEntry[];
+  });
+  // عملية من عملياتنا ما زالت شغّالة: نقتل شجرتها الحية فوراً (taskkill /T سريع)، وقراءة الجدول (ثانية تقريباً)
+  // تكمّل في الخلفية لليتامى؛ settleReaps ينتظرها قبل حذف المجلد وعند إطفاء الخادم
+  if (includeRoot && mine.has(root.pid)) {
+    await kill([root.pid]);
+    const rest = listing.then(async (procs) => {
+      const orphans = collectTree([root], procs).map((p) => p.pid).filter((p) => p !== root.pid);
+      for (let i = 0; i < orphans.length; i += 32) await kill(orphans.slice(i, i + 32));
+      if (orphans.length) log.info("أُنهيت عمليات يتيمة للمحرّك", { data: { pid: root.pid, pids: orphans.join(",") } });
+    });
+    trackReap(rest);
+    return [];
+  }
+  const procs = await listing;
+  const tree = collectTree([root], procs).map((p) => p.pid);
+  // الرقم أخذه برنامج ثاني بعد خروج عمليتنا: ما نقتله
+  const now = procs.find((p) => p.pid === root.pid);
+  const reused = root.startedAt !== undefined && now !== undefined && Math.abs(now.startedAt - root.startedAt) > START_TOLERANCE_MS;
+  const targets = includeRoot && !reused ? [root.pid, ...tree] : tree;
+  // دفعات صغيرة حتى ما يطول سطر الأمر
+  for (let i = 0; i < targets.length; i += 32) await kill(targets.slice(i, i + 32));
+  return tree;
+}
+
+/** ويندوز: عملية خرجت، نقتل أحفادها اللي بقوا يتامى (مثل خادم تطوير شغّله الوكيل) */
+export async function reapOrphans(root: { pid: number; startedAt: number }, deps: TreeKillDeps = {}): Promise<number[]> {
+  const killed = await killTreeWindows(root, false, deps);
+  if (killed.length) log.info("أُنهيت عمليات يتيمة بعد خروج المحرّك", { data: { pid: root.pid, pids: killed.join(",") } });
+  return killed;
+}
+
+/** أحفاد عملية شغّالة الحين (ويندوز)؛ نأخذها قبل الإغلاق الهادئ لأن الوسطاء ممكن يموتون ويضيع الرابط */
+export async function snapshotTree(pid: number, deps: Pick<TreeKillDeps, "list"> = {}): Promise<ProcEntry[]> {
+  if (process.platform !== "win32" && !deps.list) return [];
+  try {
+    return collectTree([{ pid, startedAt: knownStart(pid) }], await (deps.list ?? listProcesses)());
+  } catch {
+    return [];
+  }
+}
+
+/** يقتل اللي بقي حياً من لقطة سابقة (نفس الرقم ونفس وقت البدء) وأحفادهم الحاليين */
+export async function killSnapshot(entries: readonly ProcEntry[], deps: TreeKillDeps = {}): Promise<number[]> {
+  if (!entries.length) return [];
+  const procs = await (deps.list ?? listProcesses)().catch(() => [] as ProcEntry[]);
+  const live = new Map(procs.map((p) => [p.pid, p]));
+  const roots = entries.filter((e) => live.get(e.pid)?.startedAt === e.startedAt);
+  const targets = [...new Set([...roots.map((r) => r.pid), ...collectTree(entries, procs).map((p) => p.pid)])].filter((p) => p !== process.pid);
+  const kill = deps.kill ?? taskkill;
+  for (let i = 0; i < targets.length; i += 32) await kill(targets.slice(i, i + 32));
+  if (targets.length) log.info("أُنهيت عمليات بقيت بعد خروج المحرّك", { data: { pids: targets.join(",") } });
+  return targets;
+}
+
+/**
+ * لإغلاق ينتظر خروج العملية بنفسها (Claude): لقطة الأحفاد تبدأ الحين، وkill (لو ما خرجت) يقتل الشجرة الحية
+ * بـ taskkill /T بدون قراءة جدول ثانية (الإغلاق له موعد مشترك)، وsweep ينظّف من اللقطة في الخلفية
+ * (settleReaps ينتظره). منظّف الخروج العادي ما يشتغل لهذي العملية: sweep يغطيه.
+ */
+export function watchTreeForClose(pid: number): { kill: () => Promise<void>; sweep: () => void } {
+  if (process.platform !== "win32") return { kill: () => killProcessTree(pid), sweep: () => {} };
+  const startedAt = knownStart(pid);
+  if (mine.has(pid)) treeKilled.add(pid);
+  const snapshot = snapshotTree(pid);
+  return {
+    kill: () => taskkill([pid]),
+    // الجذر نفسه في القائمة بوقت بدئه: يتاماه (أبوهم مات) ينلقون حتى لو بدأوا بعد اللقطة
+    sweep: () => trackReap(snapshot.then((entries) => killSnapshot(startedAt === undefined ? entries : [{ pid, ppid: 0, startedAt }, ...entries]))),
+  };
+}
+
+/** يقتل العملية وأبناءها وينتظر النهاية: على ويندوز الجذر وكل أحفاده من جدول العمليات (حتى اليتامى)، ومجموعة العملية (-pid) على غيره */
+export function killProcessTree(pid: number, deps: TreeKillDeps = {}): Promise<void> {
+  if (process.platform === "win32" || deps.list) {
+    if (mine.has(pid)) treeKilled.add(pid);
+    return killTreeWindows({ pid, startedAt: knownStart(pid) }, true, deps).then(() => {});
   }
   try {
     process.kill(-pid, "SIGKILL");
@@ -127,6 +336,7 @@ function killProcessTreeSync(pid: number): void {
 export async function killTrackedProcesses(): Promise<number> {
   const pids = [...mine.keys()];
   await Promise.all(pids.map((pid) => killProcessTree(pid)));
+  await settleReaps();
   for (const pid of pids) untrackProcess(pid);
   if (pids.length) log.info("أُنهيت عمليات المحرّكات عند الإيقاف", { data: { pids: pids.join(",") } });
   return pids.length;
@@ -181,9 +391,16 @@ export const inspectProcesses: Inspector = async (pids) => {
 };
 
 /** العملية الشغّالة هي نفسها اللي سجّلناها: اسم الأمر يطابق، ووقت إنشائها قريب من وقت إطلاقنا لها */
-export function sameProcess(record: Pick<ProcRecord, "marker" | "startedAt">, info: ProcInfo | undefined): boolean {
-  if (!info) return false;
-  if (!info.command.toLowerCase().includes(record.marker)) return false;
+function matchesCommand(record: Pick<ProcRecord, "marker" | "argsMarker">, info: ProcInfo): boolean {
+  return info.command.toLowerCase().includes(record.marker) &&
+    (!record.argsMarker || ` ${info.command} `.includes(` ${record.argsMarker} `));
+}
+
+export function sameProcess(record: Pick<ProcRecord, "marker" | "startedAt" | "argsMarker" | "startedAtObserved">, info: ProcInfo | undefined): boolean {
+  if (!info || !matchesCommand(record, info)) return false;
+  if (record.marker === "opencode" || record.argsMarker) {
+    return !!record.argsMarker && record.startedAtObserved === true && info.startedAt === record.startedAt;
+  }
   return Math.abs(info.startedAt - record.startedAt) <= START_TOLERANCE_MS;
 }
 

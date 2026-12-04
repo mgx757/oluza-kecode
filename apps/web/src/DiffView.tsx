@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { diffLines } from "diff";
+import { composerText as tx } from "./composerLocale";
 
 interface Row {
   type: "add" | "del" | "ctx" | "gap";
@@ -34,12 +35,12 @@ function buildRows(before: string, after: string): Row[] {
   let hidden = 0;
   rows.forEach((r, i) => {
     if (near[i]) {
-      if (hidden) out.push({ type: "gap", text: `${hidden} سطر بدون تغيير` });
+      if (hidden) out.push({ type: "gap", text: tx(`${hidden} سطر بدون تغيير`, `${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`) });
       hidden = 0;
       out.push(r);
     } else hidden++;
   });
-  if (hidden && out.length) out.push({ type: "gap", text: `${hidden} سطر بدون تغيير` });
+  if (hidden && out.length) out.push({ type: "gap", text: tx(`${hidden} سطر بدون تغيير`, `${hidden} unchanged ${hidden === 1 ? "line" : "lines"}`) });
   return out;
 }
 

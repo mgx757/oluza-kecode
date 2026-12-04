@@ -24,7 +24,7 @@ async function boot() {
   const h = await startServer({
     port: 0,
     host: "127.0.0.1",
-    checkEngines: async () => [],
+    checkEngines: async () => [{ engine: "opencode", state: "ready", installCommand: "", loginCommand: "" }],
     createAdapter: () => {
       const a = new FakeAdapter();
       adapters.push(a);
@@ -57,6 +57,23 @@ function project() {
 }
 
 describe("الثقة بالمجلد عبر الخادم", () => {
+  it("persists and revokes consent by engine without inheriting Claude workspace trust", async () => {
+    const c = await boot();
+    const dir = project();
+    await c.ask({ type: "start-session", cwd: dir, isolation: "direct", trust: { decision: "trusted", mcp: { db: true } } }, "session");
+    const info = (await c.ask({ type: "inspect-folder", path: dir }, "folder-info")).info;
+    expect(info.trust?.decision).toBe("trusted");
+    expect(info.openCodeTrust).toMatchObject({ engine: "opencode", decision: null, mcp: [] });
+    await c.ask({ type: "start-session", engine: "opencode", cwd: dir, isolation: "direct", trust: { decision: "trusted", root: path.join(dir, "other") } }, "error");
+    expect(readTrust(trustRoot(dir), "opencode")).toBeNull();
+    await c.ask({ type: "start-session", engine: "opencode", cwd: dir, isolation: "direct", trust: { decision: "trusted", root: trustRoot(dir), mcp: { db: true } } }, "session");
+    expect(readTrust(trustRoot(dir), "opencode")).toMatchObject({ decision: "trusted", mcp: {} });
+    const both = await c.ask({ type: "list-trust" }, "trust-list");
+    expect(both.entries.filter((e) => e.root === trustRoot(dir))).toHaveLength(2);
+    await c.ask({ type: "forget-trust", engine: "opencode", root: dir }, "trust-list");
+    expect(readTrust(trustRoot(dir), "opencode")).toBeNull();
+    expect(readTrust(trustRoot(dir))?.decision).toBe("trusted");
+  });
   it("inspect-folder يرجع ما بينحمّل، وstart-session يحفظ القرار قبل الجلسة", async () => {
     const c = await boot();
     const dir = project();

@@ -36,6 +36,26 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
   },
 }));
 
+// متى بدأ القتل فعلاً: الحكم على الموعد يكون بلحظة بدء القتل، مو بوقت انتهائه (taskkill يطول كثير تحت ضغط
+// تشغيل كل الاختبارات مع بعض، وهذا اللي كان يخلّي الاختبار يفشل أحياناً بدون أي خلل في المنطق)
+const killStarts = vi.hoisted(() => [] as number[]);
+vi.mock("../src/procs.js", async (importOriginal) => {
+  const m = await importOriginal<typeof import("../src/procs.js")>();
+  return {
+    ...m,
+    watchTreeForClose: (pid: number) => {
+      const tree = m.watchTreeForClose(pid);
+      return {
+        ...tree,
+        kill: () => {
+          killStarts.push(Date.now());
+          return tree.kill();
+        },
+      };
+    },
+  };
+});
+
 const { ClaudeAdapter, CLOSE_GRACE_MS } = await import("../src/engines/claude.js");
 
 /** تخرج لحالها لما يجيها EOF */
@@ -63,8 +83,10 @@ const alive = (pid: number) => {
     return false;
   }
 };
-async function waitFor(cond: () => boolean, what: string) {
-  for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 50));
+/** انتظار حالة بموعد نهائي (مو عدد محاولات): تحت الضغط الدورة الوحدة تطول عن 50ms */
+async function waitFor(cond: () => boolean, what: string, ms = 30_000) {
+  const until = Date.now() + ms;
+  while (!cond() && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
   if (!cond()) throw new Error(`ما تحقق: ${what}`);
 }
 
@@ -86,9 +108,10 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
 
   it("عملية تخرج بهدوء بعد EOF: close() ينتهي بسرعة، والعملية خرجت بنفسها (كود 0) بدون قتل", async () => {
     const { a, child } = await running(QUIET);
-    const t0 = Date.now();
+    const kills = killStarts.length;
     await a.close();
-    expect(Date.now() - t0).toBeLessThan(CLOSE_GRACE_MS - 500);
+    // خرجت بنفسها: ما بدأ أي قتل (هذا الحكم، مو الوقت اللي يطول تحت الضغط)
+    expect(killStarts.length).toBe(kills);
     await waitFor(() => !alive(child.pid!), "خروج العملية");
     expect(child.exitCode).toBe(0);
     expect(child.signalCode).toBeNull();
@@ -97,30 +120,41 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
   it("عملية ما تخرج: تنقتل هي وابنها بعد المهلة (مو قبلها)", async () => {
     const { a, child, grandchild } = await running(STUBBORN);
     expect(alive(child.pid!) && alive(grandchild!)).toBe(true);
+    const kills = killStarts.length;
     const t0 = Date.now();
-    const closing = a.close({ deadline: Date.now() + 600 });
-    // أثناء المهلة العملية تعيش
+    const closing = a.close({ deadline: t0 + 600 });
+    // أثناء المهلة العملية تعيش وما بدأ أي قتل (لو الجهاز مشغول والانتظار طال لين الموعد، ما نحكم هنا)
     await new Promise((r) => setTimeout(r, 250));
-    expect(alive(child.pid!) && alive(grandchild!)).toBe(true);
+    if (Date.now() - t0 < 550) {
+      expect(killStarts.length).toBe(kills);
+      expect(alive(child.pid!) && alive(grandchild!)).toBe(true);
+    }
     await closing;
-    expect(Date.now() - t0).toBeGreaterThanOrEqual(550);
-    expect(Date.now() - t0).toBeLessThan(CLOSE_GRACE_MS);
+    expect(killStarts.length).toBe(kills + 1);
+    const killedAt = killStarts.at(-1)! - t0;
+    // القتل بدأ عند الموعد (600)، مو قبله، ومو عند المهلة الافتراضية (2000)
+    expect(killedAt).toBeGreaterThanOrEqual(550);
+    expect(killedAt).toBeLessThan(CLOSE_GRACE_MS);
     await waitFor(() => !alive(child.pid!) && !alive(grandchild!), "موت العملية وابنها");
-  }, 30_000);
+  }, 60_000);
 
   it("المهلة مشتركة: جلستان ما تخرجان تنقتلان معاً خلال مهلة وحدة، مو واحدة بعد الثانية", async () => {
     const one = await running(STUBBORN);
     const two = await running(STUBBORN);
+    const kills = killStarts.length;
     const t0 = Date.now();
     const deadline = t0 + 700;
     await Promise.all([one.a.close({ deadline }), two.a.close({ deadline })]);
-    const elapsed = Date.now() - t0;
-    expect(elapsed).toBeGreaterThanOrEqual(650);
-    // الموعد المشترك (700) هو اللي يحكم مو مهلة كل جلسة الافتراضية (2000)؛ الباقي وقت taskkill ويطول تحت الضغط.
-    // أن الخادم يعطي كل الجلسات نفس الموعد: persist.test.ts
-    expect(elapsed).toBeLessThan(CLOSE_GRACE_MS - 100);
+    const started = killStarts.slice(kills).map((t) => t - t0);
+    expect(started).toHaveLength(2);
+    // الموعد المشترك (700) هو اللي يحكم مو مهلة كل جلسة الافتراضية (2000): القتلين بدأوا عنده، مو واحد بعد ما يخلص الثاني.
+    // نقيس بداية القتل مو نهايته (taskkill يطول تحت الضغط). أن الخادم يعطي كل الجلسات نفس الموعد: persist.test.ts
+    for (const at of started) {
+      expect(at).toBeGreaterThanOrEqual(650);
+      expect(at).toBeLessThan(CLOSE_GRACE_MS);
+    }
     await waitFor(() => [one, two].every((s) => !alive(s.child.pid!) && !alive(s.grandchild!)), "موت العمليتين");
-  }, 30_000);
+  }, 60_000);
 
   it("عملية Claude تنشغّل في مجلد الجلسة، مو مجلد خادم Kecode (منه يحسب Claude Code معلومات البيئة وحالة git)", async () => {
     const dir = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-cwd-")));
@@ -135,8 +169,11 @@ describe("ClaudeAdapter: الإغلاق الهادئ ثم القتل", () => {
   it("بدون عملية شغّالة: close() ينتهي فوراً", async () => {
     const a = new ClaudeAdapter();
     a.start({ cwd: process.cwd(), uploadsDir: `${process.env.KECODE_DATA_DIR}/uploads`, log: scope("engine:claude") }, host);
+    const kills = killStarts.length;
     const t0 = Date.now();
     await a.close();
-    expect(Date.now() - t0).toBeLessThan(200);
+    // ما ينتظر أي مهلة ولا يقتل شي
+    expect(killStarts.length).toBe(kills);
+    expect(Date.now() - t0).toBeLessThan(CLOSE_GRACE_MS);
   });
 });

@@ -16,7 +16,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
     const gen = (async function* () {
       const it = prompt[Symbol.asyncIterator]();
       await it.next();
-      yield { type: "system", subtype: "init", session_id: "s1", apiKeySource: sdk.source };
+      yield { type: "system", subtype: "init", session_id: "s1", apiKeySource: sdk.source, tools: [] };
       if (closed) return;
       yield { type: "result", subtype: "success", is_error: false, session_id: "s1", modelUsage: {}, total_cost_usd: 0.01 };
       await new Promise(() => {});

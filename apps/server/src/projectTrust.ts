@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEntry } from "@kecode/shared";
+import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { AGENT_KEYS, SKILL_KEYS } from "./engines/frontmatter-allowlist.js";
@@ -63,7 +63,7 @@ function rootKey(root: string): string {
   return createHash("sha256").update(process.platform === "win32" ? norm.toLowerCase() : norm).digest("hex").slice(0, 32);
 }
 
-const trustFile = (root: string) => path.join(trustDir(), `${rootKey(root)}.json`);
+const trustFile = (root: string, engine: TrustEngine) => path.join(trustDir(), `${engine === "opencode" ? "opencode-" : ""}${rootKey(root)}.json`);
 
 // ---------------------------------------------------------------- frontmatter
 
@@ -245,8 +245,8 @@ interface TrustRecord {
   mcp: Record<string, { hash: string; approved: boolean }>;
 }
 
-export function readTrust(root: string): TrustRecord | null {
-  const file = trustFile(root);
+export function readTrust(root: string, engine: TrustEngine = "claude-code"): TrustRecord | null {
+  const file = trustFile(root, engine);
   if (!existsSync(file)) return null;
   try {
     const r = JSON.parse(readFileSync(file, "utf8")) as Partial<TrustRecord>;
@@ -264,9 +264,9 @@ export function readTrust(root: string): TrustRecord | null {
  * يحفظ قرار الثقة. mcp = اسم الخادم ← وافق عليه، والبصمة نحسبها من .mcp.json الحالي في المجلد (ما نصدّق بصمة من الواجهة).
  * خوادم ما انذكرت تبقى على قرارها السابق. القرار «بدون إعدادات المشروع» ما يحفظ موافقات خوادم.
  */
-export function writeTrust(root: string, decision: TrustDecision, mcp: Record<string, boolean> = {}, mcpDir = root): void {
-  const prev = readTrust(root);
-  const servers = readMcpJson(mcpDir).servers;
+export function writeTrust(root: string, decision: TrustDecision, mcp: Record<string, boolean> = {}, mcpDir = root, engine: TrustEngine = "claude-code"): void {
+  const prev = readTrust(root, engine);
+  const servers = engine === "claude-code" ? readMcpJson(mcpDir).servers : [];
   const next: TrustRecord["mcp"] = decision === "trusted" ? { ...(prev?.mcp ?? {}) } : {};
   if (decision === "trusted") {
     for (const [name, approved] of Object.entries(mcp)) {
@@ -275,13 +275,13 @@ export function writeTrust(root: string, decision: TrustDecision, mcp: Record<st
     }
   }
   mkdirSync(trustDir(), { recursive: true });
-  atomicWriteFileSync(trustFile(root), JSON.stringify({ v: 1, root: path.resolve(root), decision, decidedAt: Date.now(), mcp: next } satisfies TrustRecord, null, 2));
+  atomicWriteFileSync(trustFile(root, engine), JSON.stringify({ v: 1, root: path.resolve(root), decision, decidedAt: Date.now(), mcp: next } satisfies TrustRecord, null, 2));
   const approved = Object.values(next).filter((m) => m.approved).length;
   log.info("حُفظ قرار الثقة بالمجلد", { data: { decision, mcpApproved: approved } });
 }
 
-export function forgetTrust(root: string): void {
-  rmSync(trustFile(root), { force: true });
+export function forgetTrust(root: string, engine: TrustEngine = "claude-code"): void {
+  rmSync(trustFile(root, engine), { force: true });
   log.info("انحذف قرار الثقة بالمجلد");
 }
 
@@ -297,11 +297,13 @@ export function listTrust(): TrustEntry[] {
     try {
       const r = JSON.parse(readFileSync(path.join(trustDir(), f), "utf8")) as { root?: unknown };
       if (typeof r.root !== "string") continue;
-      const rec = readTrust(r.root);
+      const engine = f.startsWith("opencode-") ? "opencode" : "claude-code";
+      if (path.basename(trustFile(r.root, engine)) !== f) continue;
+      const rec = readTrust(r.root, engine);
       if (!rec) continue;
       const missing = !existsSync(rec.root);
-      const mcp = missing ? [] : readMcpJson(rec.root).servers.map((e) => display(e, stateOf(e, rec)));
-      out.push({ root: rec.root, decision: rec.decision, decidedAt: rec.decidedAt, mcp, ...(missing ? { missing: true } : {}) });
+      const mcp = missing || engine === "opencode" ? [] : readMcpJson(rec.root).servers.map((e) => display(e, stateOf(e, rec)));
+      out.push({ root: rec.root, decision: rec.decision, decidedAt: rec.decidedAt, mcp, ...(engine === "opencode" ? { engine } : {}), ...(missing ? { missing: true } : {}) });
     } catch {
       // ملف تالف: نتجاهله
     }
@@ -415,6 +417,12 @@ export function inspectProject(dir: string): ProjectTrustInfo {
     oversize: p.skills.filter((s) => s.bytes > MAX_SKILL_BYTES).map((s) => s.name),
     ...(mcp.error ? { mcpError: mcp.error } : {}),
   };
+}
+
+export function inspectOpenCodeProject(dir: string): ProjectTrustInfo {
+  const root = trustRoot(dir);
+  return { engine: "opencode", root, decision: readTrust(root, "opencode")?.decision ?? null,
+    skills: 0, agents: 0, commands: 0, mcp: [], strippedKeys: 0, oversize: [] };
 }
 
 /** ينسخ مجلد سكل كامل (بدون روابط رمزية ولا الملفات الممنوعة)؛ SKILL.md يُكتب منقّى */

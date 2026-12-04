@@ -1,4 +1,5 @@
 import { ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 export type { KecodeCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
@@ -11,21 +12,21 @@ export interface MenuCommand extends EngineCommand {
   group: CommandGroup;
 }
 
-const SOURCE_NAMES = new Map<SkillSource, string>([
-  ["project", "المشروع"], ["user", "المستخدم"], ["plugin", "إضافة"], ["managed", "المؤسسة"],
-  ["system", "مدمجة"], ["mcp", "MCP"], ["unknown", "مصدر غير محدد"],
+const SOURCE_NAMES = new Map<SkillSource, [string, string]>([
+  ["project", ["المشروع", "Project"]], ["user", ["المستخدم", "User"]], ["plugin", ["إضافة", "Plugin"]], ["managed", ["المؤسسة", "Organization"]],
+  ["system", ["مدمجة", "Built-in"]], ["mcp", ["MCP", "MCP"]], ["unknown", ["مصدر غير محدد", "Unknown source"]],
 ]);
 
 export function skillLabels(skill: NonNullable<MenuCommand["skill"]>) {
   return {
-    provider: ENGINES.find((e) => e.id === skill.provider)?.label ?? "المحرّك",
-    source: SOURCE_NAMES.get(skill.source) ?? "مصدر غير محدد",
+    provider: ENGINES.find((e) => e.id === skill.provider)?.label ?? tx("المحرّك", "Engine"),
+    source: tx(...(SOURCE_NAMES.get(skill.source) ?? ["مصدر غير محدد", "Unknown source"])),
   };
 }
 
 /** A slash name renders once. Keep provider ordering for otherwise equal skills. */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
-  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
+  const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: tx(c.description, c.descriptionEn), ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
   const picked = new Map<string, MenuCommand>(own.map((c) => [c.name, c]));
   for (const command of engine) {
     const key = command.name.toLowerCase();

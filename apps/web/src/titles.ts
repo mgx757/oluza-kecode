@@ -2,10 +2,34 @@ import { useEffect, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 const KEY = "kecode.titles";
 const MAX_TITLES = 500;
 const MAX_LEN = 48;
+
+export type ListEntryPreference = { name?: string; pinned?: boolean };
+export type ListPreferences = Record<string, ListEntryPreference>;
+
+export function useListPreferences(key: string) {
+  const [entries, setEntries] = useState<ListPreferences>(() => {
+    try {
+      const value: unknown = JSON.parse(lsGet(key) ?? "{}");
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return Object.fromEntries(Object.entries(value).flatMap(([id, entry]) => {
+          if (!entry || typeof entry !== "object") return [];
+          return [[id, { ...(typeof entry.name === "string" && entry.name.trim() ? { name: entry.name } : {}), ...(entry.pinned === true ? { pinned: true } : {}) }]];
+        }));
+      }
+    } catch { /* An unreadable preference can be recreated. */ }
+    return {};
+  });
+  useEffect(() => lsSet(key, JSON.stringify(entries)), [key, entries]);
+  const update = (id: string, change: Partial<ListEntryPreference>) => {
+    setEntries((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+  };
+  return [entries, update] as const;
+}
 
 /** عنوان الجلسة من أول رسالة للمستخدم: أول سطر، مقصوص */
 export function deriveTitle(text: string): string {
@@ -27,7 +51,7 @@ function load(): Record<string, string> {
 export function fallbackTitle(s: SessionInfo): string {
   const when = new Date(s.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
   // عزل اتجاه التاريخ (LTR) حتى ما تنقلب أجزاؤه وسط الجملة العربية
-  return `جلسة ⁦${when}⁩`;
+  return tx(`جلسة ⁦${when}⁩`, `Session ${when}`);
 }
 
 /**
@@ -71,7 +95,7 @@ export function sessionTitle(s: SessionInfo, cached: string | undefined, feed: F
   if (s.workspace.scratch) {
     const u = s.usage;
     const empty = feed ? !first : u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheCreationTokens === 0;
-    if (empty) return NEW_CHAT_TITLE;
+    if (empty) return tx(NEW_CHAT_TITLE, "New chat");
   }
   return fallbackTitle(s);
 }

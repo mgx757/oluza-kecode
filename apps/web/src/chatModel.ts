@@ -1,5 +1,6 @@
 import { isReadRequest } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 export type ToolItem = Extract<FeedItem, { kind: "tool" }>;
 type TurnItem = Extract<FeedItem, { kind: "turn" }>;
@@ -93,8 +94,24 @@ export function summarizeTools(items: { tool: string }[]): string {
   const searches = items.filter((i) => isSearchTool(i.tool)).length;
   const others = items.length - reads - searches;
   const parts: string[] = [];
-  if (reads) parts.push(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`);
-  if (searches) parts.push("بحث في المشروع");
-  if (others) parts.push(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`);
-  return parts.reduce((acc, p, i) => (i === 0 ? p : `${acc} و${p}`), "");
+  if (reads) parts.push(tx(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `read ${reads === 1 ? "a file" : `${reads} files`}`));
+  if (searches) parts.push(tx("بحث في المشروع", "searched the project"));
+  if (others) parts.push(tx(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`, `ran ${others === 1 ? "a step" : `${others} steps`}`));
+  const joined = parts.reduce((acc, p, i) => (i === 0 ? p : tx(`${acc} و${p}`, `${acc} and ${p}`)), "");
+  return tx(joined, joined.charAt(0).toUpperCase() + joined.slice(1));
+}
+
+/** كم كتلة تنعرض من آخر المحادثة، وكم تزيد كل ضغطة «عرض الأقدم» (محادثة طويلة جداً تثقّل العرض) */
+export const FEED_WINDOW = 150;
+
+export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" ? b.key : b.item.key);
+
+/**
+ * أول كتلة تنعرض: آخر limit كتلة، وتنزل لأقدم كتلة لازم تبقى ظاهرة (بطاقة تنتظر قرار)
+ * حتى ما يختفي طلب معلّق ويشتغل «التالي» وشريط الموافقات عليه
+ */
+export function feedWindowStart(blocks: Block[], limit: number, keep: (key: string) => boolean): number {
+  const start = Math.max(0, blocks.length - limit);
+  for (let i = 0; i < start; i++) if (keep(blockKey(blocks[i]))) return i;
+  return start;
 }

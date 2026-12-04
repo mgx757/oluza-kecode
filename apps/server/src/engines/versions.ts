@@ -15,3 +15,9 @@ export function compareVersions(a: string, b: string): number {
   }
   return 0;
 }
+
+/**
+ * أقل إصدار opencode مدعوم: الإصدار اللي قرينا منه مواصفة V2 HttpApi (GET /openapi.json) وجرّبنا عليه الصلاحيات فعلياً
+ * (docs/opencode-compat.md). الواجهة موسومة تجريبية (إصدار المواصفة 0.0.1)، فالأقدم unsupported.
+ */
+export const MIN_OPENCODE_VERSION = "2.4.4";

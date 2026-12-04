@@ -1,17 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { rmSync } from "node:fs";
 import path from "node:path";
 import {
   ASK_TOOL,
   DEFAULT_MODEL,
   EDIT_TOOLS,
-  MODEL_ID,
-  MAX_ATTACHMENT_BYTES,
+  ENGINES,
   MAX_PLAN_CHARS,
+  MAX_QUEUE,
+  MAX_QUEUED_CHARS,
   PLAN_READ_ONLY,
-  SHELL_TOOLS,
-  autoApprove,
   emptyUsage,
   isApprovalMode,
   isReasoningEffort,
@@ -20,6 +18,8 @@ import {
   type AutoApprovalRequest,
   type AskQuestion,
   type Attachment,
+  type CheckRun,
+  type ReviewScope,
   type ChangedFile,
   type Engine,
   type EngineCommand,
@@ -28,6 +28,7 @@ import {
   type PlanLimit,
   type ReasoningEffort,
   type PendingPlan,
+  type QueuedPrompt,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -35,21 +36,65 @@ import {
   type UsageTotals,
   type WorkspaceInfo,
 } from "@kecode/shared";
-import { isScratchPath, userDataDir } from "./datadir.js";
+import { isScratchPath } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
-import { detectInstall, runProcess, type RunningProc } from "./install.js";
+import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
+import { buildDiff, changesFromHistory, changesFromWorkspace, reviewPrompt, runReview, ReviewCancelled } from "./review.js";
+import { CHECK_ARG, ChecksError, parseCheck, readChecks, suggestChecks, turnChangedFiles } from "./checks.js";
 import { createAdapter } from "./engines/index.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
+import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
 import { checkAnswers, parseQuestions } from "./questions.js";
-import { describeChanges, diffTrees, locateRepo, restoreChanges, SnapshotTimeout, takeSnapshot, type RepoLocation } from "./snapshot.js";
+import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
+import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type GhRunner, type PrTarget } from "./pr.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
-import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
+import { memoryPrompt, memoryScope, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import { canAutoApprove } from "./approvalScope.js";
+import { settleReaps } from "./procs.js";
+import {
+  markEngineFailure,
+  isEngineFailure,
+  isShell,
+  WORKSPACE_MISSING_MESSAGE,
+  WORKSPACE_ENDED_MESSAGE,
+  WORKSPACE_GONE_MESSAGE,
+  DELETE_FAILED_MESSAGE,
+  targetFile,
+  withTimeout,
+  INTERRUPTED_NOTICE,
+  RESUME_FAILED_NOTICE,
+  TRUST_CHANGED_RUNNING_NOTICE,
+  TRUST_CHANGED_IDLE_NOTICE,
+  ENGINE_RESTARTED_NOTICE,
+  forEngine,
+  normalizeModel,
+  uploadsDirFor,
+  saveAttachments,
+  markMissingFiles,
+  addUsage,
+  definedOnly,
+} from "./sessionSupport.js";
+
+export {
+  markEngineFailure,
+  isEngineFailure,
+  WORKSPACE_MISSING_MESSAGE,
+  WORKSPACE_GONE_MESSAGE,
+  INTERRUPTED_NOTICE,
+  RESUME_FAILED_NOTICE,
+  TRUST_CHANGED_RUNNING_NOTICE,
+  TRUST_CHANGED_IDLE_NOTICE,
+  ENGINE_RESTARTED_NOTICE,
+  normalizeModel,
+  uploadsDirFor,
+} from "./sessionSupport.js";
 
 type Emit = (event: ServerEvent) => void;
-
+type EngineState = NonNullable<SessionMeta["otherEngines"]>[Engine];
 interface Waiter {
   resolve: (decision: ApprovalDecision) => void;
   input: Record<string, unknown>;
@@ -60,45 +105,15 @@ interface Waiter {
   callId?: string;
   /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
   questions?: AskQuestion[];
-  /** وصف الطلب لقرار الموافقة التلقائية (لو تغيّر الوضع والطلب معلّق نعيد تقييمه) */
+  signal: AbortSignal;
   auto?: AutoApprovalRequest;
 }
 
-/** أمر shell وافق عليه المستخدم وننتظر نهايته: لقطة ما قبله، أو سبب عدم المقارنة */
-interface ShellRun {
-  /** معرّف طلب الموافقة (يصير معرّف بطاقة التغييرات) */
-  id: string;
-  command: string;
-  before?: string;
-  skip?: { note: "slow" | "not-git" | "failed"; message?: string };
-}
-
-const isShell = (tool: string) => (SHELL_TOOLS as readonly string[]).includes(tool);
-
-/** يظهر لما الجلسة ما تقدر تشتغل لأن نسختها انتهت أو انحذفت */
-export const WORKSPACE_MISSING_MESSAGE = "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
-const WORKSPACE_ENDED_MESSAGE = "انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.";
-/** نسخة انتهت بغير الدمج: جلسات انحفظت قبل توحيد الحذف بحالة discarded («حذف النسخة» القديم) */
-export const WORKSPACE_GONE_MESSAGE = "انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
-const DELETE_FAILED_MESSAGE = "تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.";
-
-/** الملف المستهدف إن وُجد في مدخلات الأداة (نصّ فقط) */
-function targetFile(input: Record<string, unknown>): string | undefined {
-  const f = input.file_path ?? input.notebook_path ?? input.path;
-  return typeof f === "string" ? f : undefined;
-}
-
-/** ينتظر الوعد حتى مهلة؛ بعدها يرمي رسالة عربية (الوعد الأصلي يكمل وحده) */
-function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([p, new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new Error(message)), ms)))]).finally(() => clearTimeout(timer));
-}
-
-/** يظهر في سجل جلسة كان فيها دور شغّال لما توقف الخادم */
-export const INTERRUPTED_NOTICE = "انقطع الدور بسبب إعادة تشغيل الخادم.";
-/** يظهر لما المحرّك ما لقى جلسته السابقة وبدأ جلسة جديدة */
-export const RESUME_FAILED_NOTICE =
-  "ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.";
+/** رسالة انتظار محفوظة سليمة (الملف ممكن ينعدّل يدوياً) */
+const isQueuedPrompt = (x: unknown): x is QueuedPrompt => {
+  const q = x as QueuedPrompt;
+  return !!q && typeof q.id === "string" && typeof q.text === "string" && !!q.text.trim() && typeof q.createdAt === "number" && (q.model === undefined || typeof q.model === "string");
+};
 
 export interface SessionOptions {
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */
@@ -124,47 +139,37 @@ export interface SessionOptions {
    * بدونه ما ينحمّل شي من المشروع
    */
   projectLaunch?: ProjectLaunchFn;
+  /** المجلد الأصلي موثوق؟ (OpenCode: بدونها يشتغل بدون إعدادات المشروع وإضافاته وخوادم MCP) */
+  projectTrusted?: (originalDir: string) => boolean;
 }
 
 export type ProjectLaunchFn = (opts: { sessionId: string; cwd: string; originalDir: string; log: ScopedLogger }) => { launch: ProjectLaunch | null; notices: string[] };
-
-/** تغيّرت الثقة وعملية المحرّك شغّالة بالإعدادات القديمة (يجي معه زر «إعادة التشغيل الآن») */
-export const TRUST_CHANGED_RUNNING_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).";
-export const TRUST_CHANGED_IDLE_NOTICE = "تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.";
-export const ENGINE_RESTARTED_NOTICE = "أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.";
-
-/** default أو فاضي = بدون نموذج محدد؛ غير كذا لازم يكون بشكل معرّف نموذج */
-export function normalizeModel(model: unknown): string | undefined {
-  if (model === undefined || model === null || model === "" || model === DEFAULT_MODEL) return undefined;
-  if (typeof model !== "string" || !MODEL_ID.test(model)) throw new Error("اسم النموذج غير صالح.");
-  return model;
-}
-
-/** تأكيد التراجع عن أمر shell: ملفات البطاقة، واللي تغيّر منها بعد الأمر */
-export interface UndoPreview {
-  files: string[];
-  changed: string[];
-}
 
 /**
  * جلسة عامة لأي محرّك: تملك المحوّل وتدير الحالة والموافقات المعلّقة،
  * وتحتفظ بالمنطق المشترك (حماية المسارات، بناء الـ diff، حفظ المرفقات، حساب التكلفة، الحفظ على القرص).
  */
+export type { UndoPreview };
+
 export class Session {
   readonly id: string;
   private status: SessionStatus = "idle";
   private usage: UsageTotals;
   /** ما انحفظ من استخدام قبل إعادة تشغيل الخادم؛ المحوّل الجديد يبلّغ من الصفر فوقه */
-  private readonly usageBase: UsageTotals;
+  private usageBase: UsageTotals;
   private engineUsage: EngineUsage = {};
   private readonly createdAt: number;
   private lastActivity: number;
   private engineSessionId: string | undefined;
+  private otherEngines: NonNullable<SessionMeta["otherEngines"]> = {};
+  private switchingEngine = false;
+  private currentEngine: Engine;
   /** النموذج للرسائل الجاية (undefined = الافتراضي) */
   private model: string | undefined;
   private effort: ReasoningEffort | null | undefined;
   /** وضع الموافقات: الخادم يطبّقه حتى والواجهة مقفلة */
-  private approvalMode: ApprovalMode;
+  private approvalMode: ApprovalMode = "ask";
+  private interruptRevision = 0;
   private planning: boolean;
   private pendingPlan?: PendingPlan;
   private changingMode = false;
@@ -174,8 +179,8 @@ export class Session {
   private turnStartedAt: number | null = null;
   private waiters = new Map<string, Waiter>();
   private adapter: EngineAdapter;
-  private readonly log: ScopedLogger;
-  private readonly engineLog: ScopedLogger;
+  private log: ScopedLogger;
+  private engineLog: ScopedLogger;
   private readonly store: SessionStore | null;
   /** null = بدون حفظ (ما في مخزن، أو بعد الإغلاق) */
   private writer: SessionWriter | null;
@@ -185,14 +190,16 @@ export class Session {
   /** أُعيد بناؤها من سجلها بعد تلف ملفها الوصفي */
   private restored: boolean;
   private workspace: WorkspaceInfo;
-  /** أوامر shell موافَق عليها تنتظر نهايتها، بمعرّف الاستدعاء */
-  private shellRuns = new Map<string, ShellRun>();
-  /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
-  private shellTrees = new Map<string, { before: string; after: string }>();
-  private undone = new Set<string>();
-  private repo: Promise<RepoLocation | null> | null = null;
+  /** لقطات الملفات: تغييرات أوامر shell والتراجع عنها، ونقاط الرجوع لكل رسالة */
+  private readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
+  /** رسائل تنتظر دورها، وهل الانتظار موقوف، وهل فيه إرسال من القائمة شغّال */
+  private queue: QueuedPrompt[] = [];
+  private queuePaused = false;
+  private draining = false;
+  /** آخر تجهيز لـ«افتح طلب دمج»: التأكيد لازم يحمل معرّفه، والمستودع والفروع منه (مو من الواجهة) */
+  private prDraft: { id: string; target: PrTarget } | null = null;
   /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
   private commandsCache: EngineCommand[] = [];
   private readonly siblings: (self: Session) => Session[];
@@ -200,9 +207,14 @@ export class Session {
   private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
+  /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
+  private checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
+  /** مراجعة بمحرّك ثاني شغّالة */
+  private reviewRun: { engine: Engine; scope: ReviewScope; startedAt: number; abort: AbortController } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
-  private readonly projectLaunchFn: ProjectLaunchFn | undefined;
+  private projectLaunchFn: ProjectLaunchFn | undefined;
+  private projectTrustedFn: ((originalDir: string) => boolean) | undefined;
   /** أسطر إعدادات المشروع اللي انعرضت في هذا التشغيل (ما نكررها مع كل تشغيل لعملية المحرّك) */
   private projectNotices = new Set<string>();
   /** «إعادة التشغيل الآن» شغّالة: الرسائل تنتظر */
@@ -217,7 +229,7 @@ export class Session {
   constructor(
     readonly cwd: string,
     private emit: Emit,
-    readonly engine: Engine = "claude-code",
+    engine: Engine = "claude-code",
     // يرمي createAdapter خطأ عربي إذا كان المحرّك غير مدعوم، قبل ما تُسجَّل الجلسة؛ والمحوّل يُحقن للاختبارات
     adapter: EngineAdapter = createAdapter(engine),
     options: SessionOptions = {},
@@ -228,9 +240,25 @@ export class Session {
     this.workspace = { ...(saved?.workspace ?? options.workspace ?? { mode: "direct", originalDir: cwd, git: false }) };
     delete this.workspace.missing;
     this.uploadsDir = uploadsDirFor(this.id);
+    this.files = new SessionFiles({
+      id: this.id,
+      cwd,
+      log: () => this.log,
+      workspace: () => this.workspace,
+      planning: () => this.planning,
+      planLocked: () => this.planning || this.changingMode,
+      unusable: () => this.unusable,
+      workspaceOpBlock: () => this.workspaceOpBlock,
+      turnActive: () => this.busy || !!this.inFlight || !!this.waiters.size,
+      savedEvents: () => this.store?.readEvents(this.id) ?? [],
+      publish: (event) => this.publish(event),
+      track: (operation) => this.track(operation),
+    });
     this.adapter = adapter;
+    this.currentEngine = engine;
     this.siblings = options.siblings ?? (() => []);
     this.projectLaunchFn = options.projectLaunch;
+    this.projectTrustedFn = options.projectTrusted;
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -239,14 +267,18 @@ export class Session {
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
+    this.otherEngines = saved?.otherEngines ?? {};
     this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;
     const mode = saved ? saved.approvalMode : options.approvalMode;
-    this.approvalMode = isApprovalMode(mode) ? mode : "ask";
+    if (isApprovalMode(mode)) this.approvalMode = mode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
     if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
+    if (Array.isArray(saved?.queue)) this.queue = saved.queue.filter(isQueuedPrompt).slice(0, MAX_QUEUE);
+    // بعد إعادة تشغيل الخادم ما نرسل تلقائياً: المستخدم يشوف القائمة ويضغط «كمّل»
+    this.queuePaused = this.queue.length > 0;
     const plan = saved?.pendingPlan;
     if (this.planning && plan && typeof plan.id === "string" && typeof plan.text === "string" && plan.text.trim() && plan.text.length <= MAX_PLAN_CHARS) this.pendingPlan = plan;
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
@@ -270,10 +302,80 @@ export class Session {
     if (!saved && this.store && !this.unsaved) this.log.info("حُفظت الجلسة على القرص", { data: { dir: this.store.dir } });
     if (!saved && options.notice) this.persist({ type: "notice", sessionId: this.id, text: options.notice });
 
-    this.adapter.start(
-      { cwd, uploadsDir: this.uploadsDir, log: this.engineLog, resumeId: this.engineSessionId, planMode: this.planning, effort: this.effort, ...(this.model ? { model: this.model } : {}), ...(this.projectLaunchFn ? { project: () => this.projectLaunch() } : {}) },
-      this.host,
-    );
+    this.startAdapter(this.adapter, this.engineLog, { engineSessionId: this.engineSessionId, model: this.model, effort: this.effort }, options);
+  }
+
+  get engine() {
+    return this.currentEngine;
+  }
+
+  private startAdapter(adapter: EngineAdapter, log: ScopedLogger, state: NonNullable<EngineState>, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
+    adapter.start({
+      cwd: this.cwd, uploadsDir: this.uploadsDir, log, resumeId: state.engineSessionId,
+      planMode: this.planning, effort: state.effort, ...(state.model ? { model: state.model } : {}),
+      ...(project.projectLaunch ? { project: () => this.adapter === adapter ? this.projectLaunch() : null } : {}),
+      ...(project.projectTrusted ? { projectTrusted: () => this.adapter === adapter && this.projectTrusted() } : {}),
+      memory: () => (this.adapter === adapter ? this.memoryText() : ""),
+    }, this.engineHost(adapter));
+  }
+
+  async switchEngine(engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
+    if (engine === this.engine) return;
+    const blocked = this.unusable ?? this.workspaceOpBlock;
+    if (blocked) throw new Error(blocked);
+    if (this.closed || this.restarting || this.busy || this.inFlight || this.waiters.size || this.installProc) {
+      throw new Error("انتظر انتهاء العملية الحالية أو أوقفها قبل تبديل المحرّك.");
+    }
+    if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك لا يدعم وضع التخطيط.");
+    const incoming = this.otherEngines[engine] ?? { model: normalizeModel(model) };
+    const next = adapter.setEffort ? incoming : { ...incoming, effort: undefined };
+    const engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
+    const outgoing = this.engine;
+    this.switchingEngine = true;
+    this.emitLive({ type: "session", session: this.info() });
+    try {
+      // Adapters receive their parameters here. Native processes start lazily.
+      this.startAdapter(adapter, engineLog, next, project);
+      await this.adapter.close();
+      if (this.closed) {
+        await adapter.close();
+        return;
+      }
+      this.otherEngines[outgoing] = { engineSessionId: this.engineSessionId, model: this.model, effort: this.effort };
+      delete this.otherEngines[engine];
+      this.currentEngine = engine;
+      this.adapter = adapter;
+      this.engineLog = engineLog;
+      this.log = scope("session", { sessionId: this.id, engine });
+      this.projectLaunchFn = project.projectLaunch;
+      this.projectTrustedFn = project.projectTrusted;
+      this.projectNotices.clear();
+      this.commandsCache = [];
+      this.files.clearShellRuns();
+      this.turnStartedAt = null;
+      this.engineSessionId = next.engineSessionId;
+      this.model = next.model;
+      this.effort = next.effort;
+      this.usageBase = { ...this.usage, ...(adapter.reportsCost && this.usage.costUsd === undefined ? { costUsd: 0 } : {}) };
+      this.usage = { ...this.usageBase };
+      this.engineUsage = {};
+      this.status = "idle";
+      this.saveMeta();
+      this.emitLive({ type: "commands", sessionId: this.id, commands: [] });
+      const label = ENGINES.find((entry) => entry.id === engine)?.label ?? engine;
+      this.publish({ type: "notice", sessionId: this.id, text: next.engineSessionId
+        ? `تم تبديل المحرّك إلى ${label}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.`
+        : `تم تبديل المحرّك إلى ${label}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.` });
+    } catch (err) {
+      if (this.adapter !== adapter) {
+        try { await adapter.close(); } catch (closeError) { engineLog.warn("تعذّر إغلاق المحرّك", { err: closeError }); }
+      }
+      throw markEngineFailure(err);
+    } finally {
+      this.switchingEngine = false;
+      this.emitLive({ type: "session", session: this.info() });
+      this.drainQueue();
+    }
   }
 
   /** إعدادات المشروع لتشغيل جديد لعملية المحرّك؛ أي فشل = بدونها (أأمن من إننا نوقف الجلسة) */
@@ -296,13 +398,23 @@ export class Session {
 
   /** المجلد اللي ينحفظ له قرار الثقة لهذي الجلسة (null = المحرّك ما يدعم إعدادات المشروع) */
   get trustRoot(): string | null {
-    return this.projectLaunchFn ? trustRoot(this.workspace.originalDir) : null;
+    return this.projectLaunchFn || this.projectTrustedFn ? trustRoot(this.workspace.originalDir) : null;
+  }
+
+  /** قرار الثقة الحالي للمجلد الأصلي؛ أي خطأ = غير موثوق */
+  private projectTrusted(): boolean {
+    try {
+      return this.projectTrustedFn?.(this.workspace.originalDir) === true;
+    } catch (err) {
+      this.log.warn("تعذّرت قراءة قرار الثقة؛ نعتبر المجلد غير موثوق", { err });
+      return false;
+    }
   }
 
   /** تغيّر قرار الثقة لمجلد الجلسة: سطر في السجل، ومعه زر إعادة التشغيل لو العملية شغّالة بالإعدادات القديمة */
   trustChanged() {
-    if (this.closed || !this.projectLaunchFn || this.unusable) return;
-    if (this.adapter.engineRunning?.()) this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_RUNNING_NOTICE, action: "restart-engine" });
+    if (this.closed || !(this.projectLaunchFn || this.projectTrustedFn) || this.unusable) return;
+    if (this.adapter.engineRunning?.()) this.publish({ type: "notice", sessionId: this.id, text: forEngine(TRUST_CHANGED_RUNNING_NOTICE, this.engine), action: "restart-engine" });
     else this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_IDLE_NOTICE });
   }
 
@@ -320,8 +432,9 @@ export class Session {
     } finally {
       this.restarting = false;
     }
+    this.drainQueue();
     this.log.info("أعاد المستخدم تشغيل المحرّك");
-    this.publish({ type: "notice", sessionId: this.id, text: ENGINE_RESTARTED_NOTICE });
+    this.publish({ type: "notice", sessionId: this.id, text: forEngine(ENGINE_RESTARTED_NOTICE, this.engine) });
   }
 
   /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
@@ -339,6 +452,8 @@ export class Session {
       cwd: this.cwd,
       workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
+      ...(this.checksRun ? { checks: { current: this.checksRun.current, index: this.checksRun.index, total: this.checksRun.total } } : {}),
+      ...(this.reviewRun ? { review: { engine: this.reviewRun.engine, scope: this.reviewRun.scope, startedAt: this.reviewRun.startedAt } } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
       effort: this.effort,
@@ -350,9 +465,11 @@ export class Session {
       ...(this.unsaved ? { unsaved: true } : {}),
       ...(this.workspaceOp ? { workspaceOp: this.workspaceOp } : {}),
       ...(this.restored ? { restored: true } : {}),
+      ...(this.switchingEngine ? { switchingEngine: true } : {}),
       approvalMode: this.approvalMode,
       planMode: this.planning,
       pendingPlan: this.pendingPlan,
+      ...(this.queue.length ? { queue: this.queue, ...(this.queuePaused ? { queuePaused: true } : {}) } : {}),
       ...(this.turnStartedAt !== null ? { turnStartedAt: this.turnStartedAt } : {}),
     };
   }
@@ -372,7 +489,9 @@ export class Session {
 
   /** رسالة الرفض والنسخة تُدمج أو تُحذف: المحرّك لو اشتغل الحين يكتب في مجلد ينحذف بعد لحظات */
   private get workspaceOpBlock(): string | null {
+    if (this.switchingEngine) return "جاري تبديل المحرّك.";
     if (this.changingMode) return "جاري تبديل وضع التخطيط.";
+    if (undoRunning(this.cwd)) return UNDO_RUNNING_MESSAGE;
     if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
@@ -404,6 +523,7 @@ export class Session {
 
   /** نسخة من معلومات مكان الجلسة (بدون الحقول اللي نحسبها)، لجلسة /clear الجديدة اللي تشاركها */
   workspaceForClear(): WorkspaceInfo {
+    if (this.switchingEngine) throw new Error("جاري تبديل المحرّك.");
     if (this.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
     // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
     if (this.workspaceOp === "merging") throw new Error("جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
@@ -444,13 +564,15 @@ export class Session {
       lastActivity: this.lastActivity,
       usage: this.usage,
       engineSessionId: this.engineSessionId,
+      ...(Object.keys(this.otherEngines).length ? { otherEngines: this.otherEngines } : {}),
       ...(this.model ? { model: this.model } : {}),
       ...(this.effort !== undefined ? { effort: this.effort } : {}),
       status: this.status,
       workspace: (({ missing: _m, ...ws }) => ws)(this.workspace),
       ...(this.restored ? { restored: true } : {}),
-      ...(this.approvalMode !== "ask" ? { approvalMode: this.approvalMode } : {}),
+      ...(this.approvalMode !== "ask" ? { approvalMode: this.approvalMode, approvalModeSelected: true as const } : {}),
       ...(this.planning ? { planMode: true, pendingPlan: this.pendingPlan } : {}),
+      ...(this.queue.length ? { queue: this.queue, ...(this.queuePaused ? { queuePaused: true } : {}) } : {}),
     };
   }
 
@@ -521,16 +643,25 @@ export class Session {
 
   private async submit(text: string, attachments: Attachment[], execute = false) {
     // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
-    const blocked =
-      this.unusable ?? (execute ? null : this.workspaceOpBlock) ?? (this.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null) ?? this.adapter.blocked?.() ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
+    const localBlock =
+      this.unusable ?? (execute ? null : this.workspaceOpBlock) ?? (this.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
+    const engineBlock = localBlock == null ? this.adapter.blocked?.() : null;
+    const blocked = localBlock ?? engineBlock ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
+    if (engineBlock) throw markEngineFailure(new Error(engineBlock));
     if (blocked) throw new Error(blocked);
     // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
-    const problem = (await this.adapter.preflight?.()) ?? null;
-    if (problem) throw new Error(problem);
+    try {
+      const problem = await this.adapter.preflight?.();
+      if (problem) throw new Error(problem);
+    } catch (err) {
+      throw markEngineFailure(err);
+    }
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
-    const saved = await this.saveAttachments(attachments);
+    const saved = await saveAttachments(this.uploadsDir, attachments, () => this.planning && this.engine === "codex");
+    // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
+    const checkpoint = await this.files.takeCheckpoint();
     // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
     const late = this.unusable ?? (execute ? null : this.workspaceOpBlock);
     if (this.closed) throw new Error("انتهت الجلسة.");
@@ -543,7 +674,7 @@ export class Session {
     this.planInterrupted = false;
     // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
     const files = saved.map(({ name, path }) => ({ name, path }));
-    this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
+    this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
     // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
     this.turnStartedAt ??= Date.now();
     this.setStatus("running");
@@ -552,17 +683,22 @@ export class Session {
     } catch (err) {
       this.turnStartedAt = null;
       this.setStatus("error");
-      throw err;
+      throw markEngineFailure(err);
     }
   }
 
   /** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
   setModel(model: unknown) {
+    if (this.switchingEngine) throw new Error("جاري تبديل المحرّك.");
     if (!this.adapter.setModel) throw new Error("تغيير النموذج غير مدعوم لهذا المحرّك بعد.");
     const next = normalizeModel(model);
     if (next === this.model) return;
+    try {
+      this.adapter.setModel(next);
+    } catch (err) {
+      throw markEngineFailure(err);
+    }
     this.model = next;
-    this.adapter.setModel(next);
     const levels = this.adapter.effortOptions?.();
     if (levels) this.resetUnsupportedEffort(levels);
     this.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
@@ -580,7 +716,21 @@ export class Session {
   async loadEffortOptions() {
     if (!this.adapter.loadEffortOptions || this.closed || this.unusable || this.workspaceOpBlock || this.restarting) return;
     if (this.adapter.effortOptions?.() !== undefined) return;
-    await withTimeout(this.track(() => this.adapter.loadEffortOptions!()), 30_000, "المحرّك ما رد بمستويات الاستدلال.");
+    try {
+      await withTimeout(this.track(() => this.adapter.loadEffortOptions!()), 30_000, "المحرّك ما رد بمستويات الاستدلال.");
+    } catch (err) {
+      throw markEngineFailure(err);
+    }
+  }
+
+  async loadModels() {
+    if (!this.adapter.loadModels || this.closed || this.unusable || this.workspaceOpBlock || this.restarting) return;
+    const { adapter } = this;
+    try {
+      await withTimeout(this.track(() => adapter.loadModels!()), 30_000, "المحرّك ما رد بقائمة النماذج.");
+    } catch (err) {
+      throw markEngineFailure(err);
+    }
   }
 
   setEffort(value: unknown) {
@@ -649,6 +799,7 @@ export class Session {
     this.requirePlan(id);
     this.pendingPlan = undefined;
     this.publishMode();
+    this.drainQueue();
   }
 
   async executePlan(id: unknown) {
@@ -670,20 +821,25 @@ export class Session {
     }
   }
 
-  /**
-   * يغيّر وضع الموافقات وينحفظ مع الجلسة. الطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً
-   * (مع لقطة الملفات قبل الأوامر كالعادة)، والباقي يبقى ينتظر المستخدم.
-   */
   async setApprovalMode(mode: unknown) {
     if (!isApprovalMode(mode)) throw new Error("وضع الموافقات غير معروف.");
-    if (mode === this.approvalMode) return;
+    if (this.closed || mode === this.approvalMode) return;
     this.approvalMode = mode;
     this.log.info("تغيّر وضع الموافقات", { data: { mode } });
     this.saveMeta();
     this.emitLive({ type: "session", session: this.info() });
-    for (const [id, w] of [...this.waiters]) {
-      if (w.auto && !w.questions && autoApprove(mode, w.auto, this.cwd)) await this.approve(id, true);
+    for (const [id, waiter] of [...this.waiters]) {
+      if (this.canAutoApprove(waiter)) await this.approve(id, true);
     }
+  }
+
+  private canAutoApprove(w: Waiter): boolean {
+    if (this.approvalMode === "ask" || !w.auto || w.questions || w.signal.aborted ||
+        this.closed || this.planning || this.restarting || this.unusable || this.workspaceOpBlock) return false;
+    // OpenCode handles ordinary reads in its native workspace policy. An explicit
+    // approval request for a non-shell tool may cover multiple native resources.
+    if (this.approvalMode !== "full" && this.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+    return canAutoApprove(this.approvalMode, w.auto, this.cwd);
   }
 
   /** آخر قائمة أوامر عرفناها (بدون سؤال المحرّك) */
@@ -693,7 +849,7 @@ export class Session {
 
   /** أوامر المحرّك وسكلزه لهذي الجلسة (قد يشغّل عملية المحرّك الخاملة)؛ الجلسة المنتهية ترجع آخر قائمة */
   async loadCommands(): Promise<EngineCommand[]> {
-    if (this.planning || this.changingMode) return [];
+    if (this.planning || this.changingMode || this.switchingEngine) return [];
     if (!this.adapter.commands || this.closed || this.unusable) return this.commandsCache;
     this.commandsCache = await withTimeout(this.track(() => this.adapter.commands!()), 30_000, "المحرّك ما رد بقائمة الأوامر");
     return this.commandsCache;
@@ -706,7 +862,7 @@ export class Session {
 
   /** حدود خطة الاشتراك لو المحرّك يعطيها (null = ما تنطبق) */
   async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
-    if (this.changingMode || this.planning) return null;
+    if (this.changingMode || this.planning || this.switchingEngine) return null;
     if (!this.adapter.planUsage || this.closed || this.unusable) return null;
     return withTimeout(this.track(() => this.adapter.planUsage!()), 15_000, "المحرّك ما رد بحدود الخطة");
   }
@@ -714,28 +870,6 @@ export class Session {
   /** أدوار الجلسة المنتهية من سجلها على القرص (للاستهلاك اليوم والأسبوع) */
   turnLog(): TurnRecord[] {
     return this.store?.turnLog(this.id) ?? [];
-  }
-
-  private async saveAttachments(attachments: Attachment[]): Promise<SavedAttachment[]> {
-    if (!attachments.length) return [];
-    mkdirSync(this.uploadsDir, { recursive: true });
-    const saved: SavedAttachment[] = [];
-    for (const a of attachments) {
-      const data = Buffer.from(a.dataBase64, "base64");
-      if (data.length > MAX_ATTACHMENT_BYTES) throw new Error(`الملف ${a.name} أكبر من الحد المسموح`);
-      let text: string | undefined;
-      if (this.planning && this.engine === "codex" && !a.mime.startsWith("image/")) {
-        if (data.length > MAX_PLAN_CHARS || data.includes(0)) throw new Error("أرفق صورة أو ملفاً نصياً بحجم 64 كيلوبايت أو أقل للتخطيط.");
-        try { text = new TextDecoder("utf-8", { fatal: true }).decode(data); }
-        catch { throw new Error("ملف التخطيط النصي يحتاج ترميز UTF-8."); }
-      }
-      // نأخذ اسم الملف فقط وننظفه، حتى ما يقدر اسم مثل ../../x يكتب خارج مجلد المرفقات
-      const safe = path.basename(a.name).replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "file";
-      const target = path.join(this.uploadsDir, `${Date.now().toString(36)}-${safe}`);
-      await writeFile(target, data);
-      saved.push({ name: a.name, mime: a.mime, path: target, ...(text !== undefined ? { text } : {}) });
-    }
-    return saved;
   }
 
   /**
@@ -766,8 +900,10 @@ export class Session {
    * وتُقفل الجلسة، وإعادة الحذف تكمّل.
    */
   async delete(confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true }> {
+    if (this.switchingEngine) throw new Error("جاري تبديل المحرّك.");
     if (this.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
     if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (confirmFiles === undefined) this.autoSummary();
     const ws = this.workspace;
     const hasWorktree = ws.mode === "worktree" && ws.state === "active";
     let pending = 0;
@@ -822,16 +958,17 @@ export class Session {
 
   /**
    * الموافقة على أمر shell تأخذ لقطة الملفات أولاً (حد أقصى 5 ثواني) ثم تسمح للمحرّك ينفّذه.
-   * auto = وافق الخادم حسب وضع الموافقات (نفس المسار: اللقطة والتراجع يشتغلان، والبطاقة تتعلّم «وافق تلقائياً»)
    */
   async approve(id: string, auto = false) {
     const w = this.waiters.get(id);
     // السؤال ما يُوافق عليه بدون جواب (مثلاً «موافقة على الكل»)؛ ينحل بـ answer أو reject
     if (!w || w.questions) return;
     this.waiters.delete(id);
+    const interruptRevision = this.interruptRevision;
     // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
-    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.snapshotBefore(id, w);
-    if (this.closed || this.changingMode || (this.planning && !PLAN_TOOLS.includes(w.tool))) {
+    if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await this.files.snapshotBefore(id, w.callId, String(w.input.command ?? ""));
+    if (this.closed || w.signal.aborted || interruptRevision !== this.interruptRevision || this.changingMode || (this.planning && !PLAN_TOOLS.includes(w.tool))) {
+      if (w.callId) this.files.dropShellRun(w.callId);
       w.resolve({ approved: false, reason: PLAN_READ_ONLY });
       if (!this.closed) this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
       return;
@@ -866,7 +1003,7 @@ export class Session {
     this.afterDecision(id, true, clean);
   }
 
-  private logDecision(w: Waiter, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {
+  private logDecision(w: Pick<Waiter, "tool" | "file">, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {
     this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
   }
 
@@ -882,7 +1019,13 @@ export class Session {
 
   async interrupt() {
     if (this.planning) this.planInterrupted = true;
-    for (const id of [...this.waiters.keys()]) this.reject(id, "أوقف المستخدم التنفيذ.");
+    // الإيقاف ما يمسح القائمة، بس يوقفها: المستخدم يقرر يكمّل أو يمسح
+    if (this.queue.length && !this.queuePaused) {
+      this.queuePaused = true;
+      this.queueChanged();
+    }
+    this.interruptRevision++;
+    this.cancelAll("أوقف المستخدم التنفيذ.");
     await this.adapter.interrupt();
   }
 
@@ -897,10 +1040,13 @@ export class Session {
       this.log.info("انتهت الجلسة");
     }
     this.installProc?.stop();
+    this.stopChecks();
+    this.reviewRun?.abort.abort();
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
     // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
-    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err }));
+    // بعده ننتظر تنظيف أي أبناء يتامى للمحرّك (ويندوز): لو بقوا يمسكون مجلد النسخة يفشل حذفها بـ EBUSY
+    const engine = Promise.resolve(closing).catch((err) => this.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err })).then(() => settleReaps());
     return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
@@ -912,121 +1058,26 @@ export class Session {
   // ---------------------------------------------------------------- لقطات أوامر shell
 
   /** مكان المستودع (يُحسب مرة لكل جلسة) */
-  private repoLocation() {
-    return (this.repo ??= locateRepo(this.cwd).catch(() => null));
-  }
-
-  /** لقطة قبل الأمر؛ أي مشكلة تُسجَّل وتتحول لسبب يظهر في البطاقة، وما توقف الأمر */
-  private async snapshotBefore(id: string, w: Waiter) {
-    const callId = w.callId!;
-    // نفس الاستدعاء ممكن يطلب أكثر من موافقة (مثل أوامر فرعية في Codex): اللقطة الأولى هي الأساس
-    if (this.shellRuns.has(callId)) return;
-    const command = String(w.input.command ?? "");
-    if (!this.workspace.git) return void this.shellRuns.set(callId, { id, command, skip: { note: "not-git" } });
-    const started = Date.now();
-    try {
-      const before = await takeSnapshot(this.cwd);
-      this.shellRuns.set(callId, { id, command, before });
-      this.log.debug("لقطة قبل أمر shell", { data: { ms: Date.now() - started } });
-    } catch (err) {
-      const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
-      this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message } });
-    }
-  }
-
-  /** الأمر انتهى: لقطة ثانية ومقارنة، وبطاقة لو فيه ملفات تغيّرت */
-  private async snapshotAfter(callId: string) {
-    const run = this.shellRuns.get(callId);
-    if (!run) return;
-    this.shellRuns.delete(callId);
-    const base = { type: "shell-changes" as const, sessionId: this.id, id: run.id, command: clip(run.command, 2000) };
-    if (run.skip) return this.publish({ ...base, note: run.skip.note, files: [], ...(run.skip.message ? { message: run.skip.message } : {}) });
-    const started = Date.now();
-    try {
-      const after = await takeSnapshot(this.cwd);
-      const loc = await this.repoLocation();
-      if (!loc) throw new Error("المجلد ما عاد مستودع git");
-      const changes = await diffTrees(loc, run.before!, after);
-      this.log.info("مقارنة الملفات بعد أمر shell", { data: { files: changes.length, ms: Date.now() - started } });
-      if (!changes.length) return;
-      const files = await describeChanges(loc, changes);
-      this.shellTrees.set(run.id, { before: run.before!, after });
-      this.publish({ ...base, note: "changed", files, trees: { before: run.before!, after } });
-    } catch (err) {
-      const slow = err instanceof SnapshotTimeout;
-      this.log.warn(slow ? "اللقطة بعد الأمر تجاوزت 5 ثواني؛ تجاوزت المقارنة" : "تعذّرت مقارنة الملفات بعد أمر shell", { err: slow ? undefined : err });
-      this.publish({ ...base, note: slow ? "slow" : "failed", files: [], ...(slow ? {} : { message: (err as Error).message }) });
-    }
-  }
-
-  /** لقطات بطاقة الأمر (من الذاكرة أو من السجل بعد إعادة التشغيل)؛ يرمي لو التراجع غير ممكن */
-  private undoTrees(id: string): { before: string; after: string } {
-    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
-    const blocked = this.unusable;
-    if (blocked) throw new Error(blocked);
-    let trees = this.shellTrees.get(id);
-    let done = this.undone.has(id);
-    if (!trees || !done) {
-      // بعد إعادة التشغيل: من السجل المحفوظ
-      for (const e of this.store?.readEvents(this.id) ?? []) {
-        if (e.type === "shell-changes" && e.id === id && e.trees) trees ??= e.trees;
-        if (e.type === "shell-undone" && e.id === id && e.ok) done = true;
-      }
-    }
-    if (!trees) throw new Error("ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.");
-    if (done) throw new Error("تم التراجع عن هذا الأمر من قبل.");
-    return trees;
-  }
-
-  /**
-   * ملفات البطاقة، واللي منها تغيّر بعد الأمر (الوكيل أو المستخدم عدّلها): نأخذ لقطة الحين ونقارنها بلقطة «بعد الأمر».
-   * التراجع يرجّع الملف لحالة «قبل الأمر»، فأي تعديل جديد عليه بيضيع؛ لهذا يُعرض للمستخدم قبل التراجع.
-   */
-  private async undoState(id: string): Promise<{ trees: { before: string; after: string }; loc: RepoLocation; preview: UndoPreview }> {
-    const trees = this.undoTrees(id);
-    const loc = await this.repoLocation();
-    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
-    let drift: Set<string>;
-    let card: Awaited<ReturnType<typeof diffTrees>>;
-    try {
-      card = await diffTrees(loc, trees.before, trees.after);
-      const now = await takeSnapshot(this.cwd, 30_000);
-      drift = new Set((await diffTrees(loc, trees.after, now)).map((c) => c.repoPath));
-    } catch (err) {
-      // ما نتراجع بدون ما نتأكد إن ملفاتك ما تتمسح
-      throw new Error(`تعذّر التحقق من حالة الملفات قبل التراجع: ${(err as Error).message}`);
-    }
-    return { trees, loc, preview: { files: card.map((c) => c.path), changed: card.filter((c) => drift.has(c.repoPath)).map((c) => c.path) } };
-  }
+  // ---------------------------------------------------------------- لقطات الملفات (sessionFiles.ts)
 
   /** يجهّز تأكيد «تراجع» للواجهة بدون ما يغيّر شي */
-  async undoPreview(id: string): Promise<UndoPreview> {
-    return this.track(async () => (await this.undoState(id)).preview);
+  undoPreview(id: string): Promise<UndoPreview> {
+    return this.files.undoPreview(id);
   }
 
-  /**
-   * «تراجع»: يرجّع ملفات البطاقة لحالة ما قبل الأمر، داخل مجلد الجلسة فقط (النسخة، أو المجلد الأصلي في العمل المباشر).
-   * acknowledged = الملفات اللي تغيّرت بعد الأمر وشافها المستخدم في التأكيد؛ لو فيه ملف تغيّر وما هو فيها
-   * ما نتراجع ونرجع التأكيد الجديد (null = تم التراجع، أو فشل ونُشر السبب).
-   */
-  async undoShell(id: string, acknowledged: string[] = []): Promise<UndoPreview | null> {
-    return this.track(() => this.performUndo(id, acknowledged));
+  /** «تراجع» عن تغييرات أمر shell (التفاصيل في SessionFiles.undoShell) */
+  undoShell(id: string, acknowledged: string[] = []): Promise<UndoPreview | null> {
+    return this.files.undoShell(id, acknowledged);
   }
 
-  private async performUndo(id: string, acknowledged: string[]): Promise<UndoPreview | null> {
-    const { trees, loc, preview } = await this.undoState(id);
-    if (preview.changed.some((p) => !acknowledged.includes(p))) return preview;
-    try {
-      const n = await restoreChanges(loc, trees.before, trees.after);
-      this.undone.add(id);
-      this.log.info("تراجع عن تغييرات أمر shell", { data: { files: n, changedAfter: preview.changed.length } });
-      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: true, message: `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالة ما قبل الأمر.` });
-    } catch (err) {
-      this.log.warn("تعذّر التراجع عن تغييرات أمر shell", { err });
-      this.publish({ type: "shell-undone", sessionId: this.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
-    }
-    return null;
+  /** يجهّز تأكيد «رجّع الملفات» بدون ما يغيّر شي */
+  rewindPreview(id: string): Promise<string[]> {
+    return this.files.rewindPreview(id);
+  }
+
+  /** يرجّع ملفات مجلد الجلسة لحالتها لحظة إرسال الرسالة (التفاصيل في SessionFiles.rewindFiles) */
+  rewindFiles(id: string, acknowledged: string[]): Promise<string[] | null> {
+    return this.files.rewindFiles(id, acknowledged);
   }
 
   // ---------------------------------------------------------------- تثبيت الحزم
@@ -1061,6 +1112,145 @@ export class Session {
     this.installProc?.stop();
   }
 
+  // ---------------------------------------------------------------- فحوص المشروع
+
+  /** إعداد فحوص مشروع الجلسة: المحفوظ، أو المقترح من ملفات المشروع لو ما فيه إعداد */
+  checksConfig(): { commands: string[]; auto: boolean; configured: boolean; suggested: string[] } {
+    const saved = readChecks(this.memory.scope);
+    return { commands: saved?.commands ?? [], auto: saved?.auto ?? false, configured: !!saved, suggested: suggestChecks(this.cwd) };
+  }
+
+  /**
+   * «شغّل الفحوص»: أوامر المشروع بالترتيب في مجلد الجلسة، كل أمر بدون shell وبمهلة. النتيجة بطاقة في السجل
+   * (نجاح/فشل كل أمر وآخر جزء من مخرجاته). ما فيه إعداد = الأوامر المقترحة اللي يشوفها المستخدم جنب الزر.
+   * auto = بعد دور غيّر ملفات والمستخدم مفعّل التشغيل التلقائي.
+   */
+  async runChecks(opts: { auto?: boolean } = {}): Promise<void> {
+    if (this.checksRun) throw new Error("الفحوص شغّالة الحين.");
+    if (this.workspace.scratch) throw new Error("الفحوص للمشاريع، مو للمحادثات السريعة.");
+    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
+    if (this.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.");
+    if (this.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+    if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    const config = this.checksConfig();
+    const commands = config.configured ? config.commands : config.suggested;
+    if (!commands.length) throw new Error("ما فيه أوامر فحص لهذا المشروع. أضفها من «إعداد الفحوص» (مثل pnpm test).");
+    let argvs: string[][];
+    try {
+      argvs = commands.map(parseCheck);
+    } catch (err) {
+      if (err instanceof ChecksError) throw new Error(err.message);
+      throw err;
+    }
+    const started = Date.now();
+    const run = { proc: null as RunningProc | null, current: commands[0]!, index: 0, total: commands.length, stopped: false };
+    this.checksRun = run;
+    this.log.info(opts.auto ? "بدأت الفحوص تلقائياً بعد الدور" : "بدأت الفحوص بطلب المستخدم", { data: { commands: commands.length } });
+    this.emitLive({ type: "session", session: this.info() });
+    const results: CheckRun[] = [];
+    try {
+      for (const [i, argv] of argvs.entries()) {
+        const command = commands[i]!;
+        if (run.stopped || this.closed) {
+          results.push({ command, ok: false, output: "", message: "ما انشغّل: أُوقفت الفحوص." });
+          continue;
+        }
+        Object.assign(run, { current: command, index: i });
+        this.emitLive({ type: "session", session: this.info() });
+        const proc = runProcess(argv[0]!, argv.slice(1), this.cwd, INSTALL_TIMEOUT_MS, CHECK_ARG);
+        run.proc = proc;
+        const r = await proc.done;
+        run.proc = null;
+        const ok = r.kind === "done" && r.code === 0;
+        const message =
+          ok ? undefined
+          : r.kind === "timeout" ? "تجاوز المهلة (10 دقائق) فأوقفته."
+          : r.kind === "stopped" ? "أُوقف."
+          : r.kind === "done" ? undefined
+          : (r.message ?? "تعذّر التشغيل.");
+        results.push({ command, ok, ...(r.code !== undefined && r.kind === "done" ? { code: r.code } : {}), output: r.output, ...(message ? { message } : {}) });
+      }
+    } finally {
+      this.checksRun = null;
+    }
+    const ok = results.every((r) => r.ok);
+    this.log[ok ? "info" : "warn"]("انتهت الفحوص", { data: { ok, failed: results.filter((r) => !r.ok).length, ms: Date.now() - started } });
+    if (this.closed) return;
+    this.publish({ type: "checks-result", sessionId: this.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), durationMs: Date.now() - started });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  // ---------------------------------------------------------------- مراجعة بمحرّك ثاني
+
+  /**
+   * «راجع بمحرّك ثاني»: محرّك غير محرّك الجلسة يقرأ تغييراتها (آخر دور أو كل الجلسة) بوضع قراءة فقط ويكتب ملاحظاته.
+   * adapter = محوّل جديد للمحرّك المراجِع (الخادم يبنيه بعد ما يتأكد إنه جاهز). النتيجة بطاقة review-result في السجل.
+   */
+  async review(engine: Engine, adapter: EngineAdapter, range: unknown, lang: unknown = "ar"): Promise<void> {
+    if (range !== "turn" && range !== "session") throw new Error("نطاق المراجعة غير معروف.");
+    if (engine === this.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
+    if (this.reviewRun) throw new Error("فيه مراجعة شغّالة الحين.");
+    if (this.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها راجع التغييرات.");
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    const events = this.store?.readEvents(this.id) ?? [];
+    const files =
+      range === "session" && this.hasActiveWorktree ? changesFromWorkspace((await workspaceChanges(this.workspace, this.cwd)).files)
+      : changesFromHistory(events, range);
+    if (!files.length) throw new Error(range === "turn" ? "ما لقيت تغييرات في آخر دور تنراجع." : "ما فيه تغييرات في الجلسة تنراجع.");
+    const { diff, omitted } = buildDiff(files);
+    const goal = [...events].reverse().find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
+    const author = ENGINES.find((e) => e.id === this.engine)?.label ?? this.engine;
+    const prompt = reviewPrompt({ diff, omitted, scope: range, ...(goal ? { goal: goal.slice(0, 2000) } : {}), author, lang: lang === "en" ? "en" : "ar" });
+    const run = { engine, scope: range as ReviewScope, startedAt: Date.now(), abort: new AbortController() };
+    this.reviewRun = run;
+    const log = scope(engineSource(engine), { sessionId: this.id, engine });
+    this.log.info("بدأت مراجعة بمحرّك ثاني", { data: { engine, scope: range, files: files.length, diffChars: diff.length, omitted: omitted.length } });
+    this.emitLive({ type: "session", session: this.info() });
+    let text = "";
+    let error: string | undefined;
+    let cancelled = false;
+    try {
+      text = await runReview(adapter, { cwd: this.cwd, uploadsDir: this.uploadsDir, prompt, log, signal: run.abort.signal });
+      if (!text) error = "المراجِع ما رجّع رد.";
+    } catch (err) {
+      cancelled = err instanceof ReviewCancelled;
+      error = (err as Error).message;
+    } finally {
+      this.reviewRun = null;
+    }
+    this.log[error ? "warn" : "info"]("انتهت المراجعة", { data: { engine, ok: !error, cancelled, chars: text.length, ms: Date.now() - run.startedAt } });
+    if (this.closed) return;
+    this.publish({
+      type: "review-result", sessionId: this.id, id: randomUUID(), engine, scope: run.scope, ok: !error, text, files: files.length,
+      ...(error ? { error } : {}), ...(cancelled ? { cancelled: true as const } : {}), durationMs: Date.now() - run.startedAt,
+    });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** يلغي المراجعة الشغّالة (المحرّك المراجِع ينقفل) */
+  cancelReview() {
+    this.reviewRun?.abort.abort();
+  }
+
+  /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */
+  stopChecks() {
+    if (!this.checksRun) return;
+    this.checksRun.stopped = true;
+    this.checksRun.proc?.stop();
+  }
+
+  /** بعد دور ناجح: لو المستخدم مفعّل التشغيل التلقائي والدور غيّر ملفات، نشغّل الفحوص */
+  private autoChecks() {
+    if (this.workspace.scratch || this.planning || !this.store) return;
+    const saved = readChecks(this.memory.scope);
+    if (!saved?.auto || !saved.commands.length) return;
+    if (!turnChangedFiles(this.store.readEvents(this.id))) return;
+    this.runChecks({ auto: true }).catch((err) => this.log.warn("تعذّر تشغيل الفحوص التلقائية", { err }));
+  }
+
   // ---------------------------------------------------------------- نسخة الجلسة
 
   /** لوحة التغييرات: كل ما تغيّر في النسخة مقارنة بنقطة البداية */
@@ -1084,12 +1274,107 @@ export class Session {
   private setWorkspaceOp(op: WorkspaceOp | null) {
     this.workspaceOp = op;
     this.emitLive({ type: "session", session: this.info() });
+    if (!op) this.drainQueue();
+  }
+
+  // ---------------------------------------------------------------- قائمة الانتظار
+
+  private queueChanged() {
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  private queuedText(text: unknown): string {
+    const t = String(text ?? "").trim();
+    if (!t) throw new Error("الرسالة فاضية.");
+    if (t.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
+    if (this.planning && /^\s*[!/]/.test(t)) throw new Error(PLAN_READ_ONLY);
+    return t;
+  }
+
+  /** يضيف رسالة لآخر القائمة؛ لو الجلسة فاضية تنرسل على طول */
+  queueAdd(text: unknown, model?: unknown) {
+    if (this.queue.length >= MAX_QUEUE) throw new Error(`أقصى عدد ${MAX_QUEUE} رسالة في الانتظار.`);
+    const item: QueuedPrompt = { id: randomUUID(), text: this.queuedText(text), createdAt: Date.now() };
+    const m = normalizeModel(model);
+    if (m) item.model = m;
+    this.queue.push(item);
+    this.log.info("أُضيفت رسالة لقائمة الانتظار", { data: { chars: item.text.length, queued: this.queue.length } });
+    this.queueChanged();
+    this.drainQueue();
+  }
+
+  queueUpdate(id: unknown, patch: { text?: unknown; model?: unknown }) {
+    const item = this.queue.find((q) => q.id === id);
+    if (!item) throw new Error("الرسالة ما عادت في الانتظار (يمكن انرسلت).");
+    if (patch.text !== undefined) item.text = this.queuedText(patch.text);
+    if (patch.model !== undefined) {
+      const m = normalizeModel(patch.model);
+      if (m) item.model = m;
+      else delete item.model;
+    }
+    this.queueChanged();
+  }
+
+  queueRemove(id: unknown) {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((q) => q.id !== id);
+    if (this.queue.length !== before) {
+      if (!this.queue.length) this.queuePaused = false;
+      this.queueChanged();
+    }
+  }
+
+  queueClear() {
+    if (!this.queue.length && !this.queuePaused) return;
+    this.log.info("مسح المستخدم قائمة الانتظار", { data: { queued: this.queue.length } });
+    this.queue = [];
+    this.queuePaused = false;
+    this.queueChanged();
+  }
+
+  queueResume() {
+    if (!this.queuePaused) return;
+    this.queuePaused = false;
+    this.queueChanged();
+    this.drainQueue();
+  }
+
+  /** سبب ما ننتظر عشانه قبل الرسالة الجاية (null = نقدر نرسل) */
+  private get queueBlocked(): boolean {
+    return this.closed || this.busy || this.inFlight > 0 || this.draining || !!this.workspaceOp || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
+  }
+
+  /** يرسل أول رسالة في القائمة لو الجلسة جاهزة؛ فشل الإرسال يرجعها مكانها ويوقف القائمة */
+  private drainQueue() {
+    if (!this.queue.length || this.queuePaused || this.queueBlocked) return;
+    const next = this.queue.shift()!;
+    this.draining = true;
+    this.queueChanged();
+    this.log.info("انرسلت رسالة من قائمة الانتظار", { data: { chars: next.text.length, left: this.queue.length } });
+    void (async () => {
+      try {
+        if (next.model && next.model !== this.model && this.adapter.setModel) this.setModel(next.model);
+        await this.send(next.text);
+      } catch (err) {
+        this.log.warn("تعذّر إرسال رسالة من قائمة الانتظار", { err });
+        if (!this.closed) {
+          this.queue.unshift(next);
+          this.queuePaused = true;
+          this.publish({ type: "error", sessionId: this.id, message: `ما انرسلت الرسالة اللي في الانتظار، ووقّفنا القائمة: ${(err as Error).message}` });
+        }
+      } finally {
+        this.draining = false;
+        if (!this.closed) this.queueChanged();
+      }
+    })();
   }
 
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
     const others = this.sharers().length;
     if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
+    this.autoSummary();
     this.setWorkspaceOp("merging");
     try {
       // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
@@ -1113,6 +1398,89 @@ export class Session {
     }
   }
 
+  /** «افتح طلب دمج»: يتأكد من gh والمستودع ويقترح عنواناً ووصفاً، بدون أي تغيير */
+  async preparePr(gh: GhRunner) {
+    this.guardWorkspaceOp();
+    const target = await prTarget(this.workspace, gh);
+    const branch = this.workspace.branch!;
+    const { files } = await workspaceChanges(this.workspace, this.workspace.worktreePath!);
+    const first = this.store?.readEvents(this.id).find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
+    const draftId = randomUUID();
+    this.prDraft = { id: draftId, target };
+    this.log.info("جُهّز طلب دمج بانتظار تأكيد المستخدم", { data: { files: files.length, base: target.base } });
+    return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
+  }
+
+  /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
+  async createPr(draftId: unknown, title: unknown, body: unknown, gh: GhRunner): Promise<{ url: string; existed: boolean }> {
+    this.guardWorkspaceOp();
+    const draft = this.prDraft;
+    if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.");
+    const text = cleanPrText(title, body);
+    // التجهيز يبقى صالحاً لو فشل الفتح (مثلاً الرفع)، فإعادة المحاولة من نفس النافذة تكفي
+    this.setWorkspaceOp("opening-pr");
+    try {
+      const r = await openPr(this.workspace, draft.target, text, gh);
+      this.log.info(r.existed ? "طلب الدمج مفتوح من قبل لفرع الجلسة" : "فُتح طلب دمج لفرع الجلسة", { data: { commits: r.commits, base: draft.target.base } });
+      this.prDraft = null;
+      this.workspace.pr = { url: r.url };
+      this.saveMeta();
+      this.publish({ type: "notice", sessionId: this.id, text: r.existed ? `طلب الدمج مفتوح من قبل لهذا الفرع: ${r.url}` : `فُتح طلب الدمج (PR): ${r.url}` });
+      return { url: r.url, existed: r.existed };
+    } catch (err) {
+      this.log.warn("تعذّر فتح طلب الدمج", { err });
+      throw err;
+    } finally {
+      this.setWorkspaceOp(null);
+    }
+  }
+
+  /** ذاكرة المشروع: مفتاحها المجلد الأصلي (النسخ وجلسات /clear تشترك فيه)، والمحادثات السريعة لها ذاكرة وحدة */
+  get memory(): { scope: string; dir: string | null } {
+    const dir = this.workspace.scratch ? null : this.workspace.originalDir;
+    return { scope: memoryScope(dir), dir };
+  }
+
+  /** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */
+  private memoryText(): string {
+    try {
+      const text = memoryPrompt(readMemory(this.memory.scope), { exclude: this.id });
+      if (text) this.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
+      return text;
+    } catch (err) {
+      this.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
+      return "";
+    }
+  }
+
+  /**
+   * يحدّث ملخص الجلسة في ذاكرة المشروع من سجلها (بعد كل دور، وقبل الدمج والحذف، ومن زر «احفظ الملخص»).
+   * force = المستخدم طلبه: يكتب حتى فوق ملخص عدّله بيده. يرجع المدخلات الجديدة لو تغيّرت
+   */
+  saveSummary(force = false) {
+    if (!this.store) return null;
+    const summary = summarizeHistory(this.store.readEvents(this.id), {
+      engine: this.engine,
+      ...(this.workspace.branch ? { branch: this.workspace.branch } : {}),
+    });
+    if (!summary) return null;
+    const { scope, dir } = this.memory;
+    const entries = saveSummary(scope, dir ?? "", this.id, summary, { force });
+    if (entries) {
+      this.log.info("تحدّث ملخص الجلسة في ذاكرة المشروع", { data: { chars: summary.length } });
+      this.emitLive({ type: "memory", sessionId: this.id, scope, dir, entries });
+    }
+    return entries;
+  }
+
+  private autoSummary() {
+    try {
+      this.saveSummary();
+    } catch (err) {
+      this.log.warn("تعذّر حفظ ملخص الجلسة", { err });
+    }
+  }
+
   /** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
   private endWorkspace(state: "merged", message: string) {
     this.adapter.close();
@@ -1123,192 +1491,213 @@ export class Session {
   }
 
   /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
-  private host: EngineHost = {
-    onText: (text) => {
-      this.engineLog.content("نص ردّ المحرّك", text);
-      this.publish({ type: "assistant-text", sessionId: this.id, text });
-    },
+  private engineHost(adapter: EngineAdapter): EngineHost {
+    const active = () => !this.closed && !this.switchingEngine && this.adapter === adapter;
+    return {
+      onText: (text, errorCode) => {
+        if (!active()) return;
+        if (errorCode) this.engineLog.error("خطأ ضمن ردّ المحرّك", { err: text, data: { errorCode } });
+        else this.engineLog.content("نص ردّ المحرّك", text);
+        this.publish({ type: "assistant-text", sessionId: this.id, text, ...(errorCode ? { errorCode } : {}) });
+      },
 
-    // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
-    onToolUse: (tool, summary) => {
-      this.log.debug("استخدام أداة", { data: { tool } });
-      this.publish({ type: "tool-use", sessionId: this.id, tool, summary });
-    },
+      onThinking: (text) => {
+        if (!active() || !text.trim()) return;
+        this.engineLog.content("تفكير المحرّك", text);
+        this.publish({ type: "assistant-thinking", sessionId: this.id, text: text.trim() });
+      },
 
-    /** كل أداة تحتاج إذن تمر من هنا؛ نوقفها حتى يضغط المستخدم موافقة أو رفض */
-    requestApproval: async (req) => {
-      if (req.signal.aborted || this.closed) return { approved: false, reason: "أُلغي الطلب." };
-      if (this.changingMode || (this.planning && (req.kind !== "tool" || !PLAN_TOOLS.includes(req.tool)))) return { approved: false, reason: PLAN_READ_ONLY };
-      const id = randomUUID();
-      const input = req.kind === "tool" ? req.input : {};
-      const tool = req.kind === "tool" ? req.tool : "edit";
-      // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
-      const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
-      const files = req.kind === "edit" ? req.files.length : undefined;
-      const callId = req.kind === "tool" ? req.callId : undefined;
-      // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
-      const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
-      // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
-      let announced = false;
-      const decision = new Promise<ApprovalDecision>((resolve) => {
-        this.waiters.set(id, { resolve, input, tool, file, callId, questions, ...(req.kind === "tool" ? { auto: { kind: "tool", tool: req.tool, input } } : {}) });
-        this.log.info("طلب موافقة", { data: { tool, file, files } });
-        // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
-        req.signal.addEventListener("abort", () => {
-          if (!this.waiters.delete(id)) return;
-          resolve({ approved: false, reason: "أُلغي الطلب." });
-          this.logDecision({ resolve, input, tool, file }, "cancelled");
-          if (!announced) return;
-          this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
-          this.setStatus(this.waitingStatus());
-        });
-      });
+      // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
+      onToolUse: (tool, summary) => {
+        if (!active()) return;
+        this.log.debug("استخدام أداة", { data: { tool } });
+        this.publish({ type: "tool-use", sessionId: this.id, tool, summary });
+      },
 
-      const isEdit = req.kind === "edit" || (EDIT_TOOLS as readonly string[]).includes(req.tool);
-      if (isEdit) {
-        try {
-          const edit =
-            req.kind === "edit"
-              ? await buildEditFromProposals(this.cwd, id, req.files)
-              : await buildEdit(this.cwd, id, req.tool as (typeof EDIT_TOOLS)[number], req.input);
-          // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
-          const w = this.waiters.get(id);
-          if (!w) return decision;
-          // قرار الموافقة التلقائية على الملفات كما انبنت (المسار المحسوب، وهل التغيير خام أو حذف)
-          if (req.kind === "edit") {
-            w.auto = { kind: "edit", files: [edit, ...(edit.more ?? [])].map((f) => ({ filePath: f.filePath, ...(f.movePath ? { movePath: f.movePath } : {}), ...(f.raw !== undefined ? { raw: true } : {}), ...(f.tool === "Delete" ? { delete: true } : {}) })) };
-          }
-          announced = true;
-          this.publish({ type: "edit-request", sessionId: this.id, edit });
-        } catch (err) {
-          this.waiters.delete(id);
-          this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
-          return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
+      /** كل طلب إذن يمر بقيود الجلسة قبل الموافقة التلقائية أو قرار المستخدم. */
+      requestApproval: async (req) => {
+        if (req.signal.aborted || !active()) return { approved: false, reason: "أُلغي الطلب." };
+        if (this.changingMode || (this.planning && (req.kind !== "tool" || !PLAN_TOOLS.includes(req.tool)))) return { approved: false, reason: PLAN_READ_ONLY };
+        const { origin } = req;
+        const tool = req.kind === "tool" ? req.tool : "edit";
+        if (origin?.subagentId !== undefined ||
+            (origin?.sessionId !== undefined && origin.sessionId !== this.engineSessionId) ||
+            (this.engine === "claude-code" && isClaudeDelegationTool(tool))) {
+          this.log.warn("رُفض طلب موافقة من وكيل غير مخوّل", { data: { tool, sourceSessionId: origin?.sessionId, subagentId: origin?.subagentId } });
+          return { approved: false, reason: SUBAGENT_POLICY_DENIED };
         }
-      } else if (questions) {
-        announced = true;
-        this.publish({ type: "question-request", sessionId: this.id, id, questions });
-      } else if (req.kind === "tool") {
-        announced = true;
-        this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
-      }
-      // وضع الموافقات: البطاقة تنعرض كالعادة (للسجل والتراجع) وتنحل فوراً بدون انتظار المستخدم
-      const pending = this.waiters.get(id);
-      if (pending?.auto && !pending.questions && autoApprove(this.approvalMode, pending.auto, this.cwd)) {
-        await this.approve(id, true);
+        const id = randomUUID();
+        const input = req.kind === "tool" ? req.input : {};
+        // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
+        const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
+        const files = req.kind === "edit" ? req.files.length : undefined;
+        const callId = req.kind === "tool" ? req.callId : undefined;
+        // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
+        const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
+        // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
+        let announced = false;
+        const decision = new Promise<ApprovalDecision>((resolve) => {
+          this.waiters.set(id, { resolve, input, tool, file, callId, questions, signal: req.signal });
+          this.log.info("طلب موافقة", { data: { tool, file, files } });
+          // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
+          req.signal.addEventListener("abort", () => {
+            if (!this.waiters.delete(id)) return;
+            resolve({ approved: false, reason: "أُلغي الطلب." });
+            this.logDecision({ tool, file }, "cancelled");
+            if (!announced) return;
+            this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
+            this.setStatus(this.waitingStatus());
+          });
+        });
+
+        const isEdit = req.kind === "edit" || (EDIT_TOOLS as readonly string[]).includes(req.tool);
+        if (isEdit) {
+          try {
+            const edit =
+              req.kind === "edit"
+                ? await buildEditFromProposals(this.cwd, id, req.files)
+                : await buildEdit(this.cwd, id, req.tool as (typeof EDIT_TOOLS)[number], req.input);
+            // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
+            const waiter = this.waiters.get(id);
+            if (!waiter) return decision;
+            waiter.auto = { kind: "edit", files: [edit, ...(edit.more ?? [])].map((change) => ({
+              filePath: change.filePath,
+              movePath: change.movePath,
+              raw: change.raw !== undefined,
+              delete: change.tool === "Delete",
+            })) };
+            announced = true;
+            this.publish({ type: "edit-request", sessionId: this.id, edit });
+          } catch (err) {
+            const waiter = this.waiters.get(id);
+            // الوصول الكامل: تعديل ما نقدر نعرض له diff (مثل ملف برا المجلد) ينعرض كبطاقة أداة وينقبل مثل أي طلب
+            if (waiter && this.approvalMode === "full" && !this.planning) {
+              const shown = req.kind === "edit" ? { files: req.files.map((f) => f.filePath) } : input;
+              waiter.auto = { kind: "tool", tool, input: shown };
+              announced = true;
+              this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool, input: shown } });
+            } else {
+              this.waiters.delete(id);
+              this.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
+              return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
+            }
+          }
+        } else if (questions) {
+          announced = true;
+          this.publish({ type: "question-request", sessionId: this.id, id, questions });
+        } else if (req.kind === "tool") {
+          const waiter = this.waiters.get(id);
+          if (waiter) waiter.auto = { kind: "tool", tool, input };
+          announced = true;
+          this.publish({ type: "tool-request", sessionId: this.id, request: { id, tool: req.tool, input } });
+        }
+        const waiter = this.waiters.get(id);
+        if (waiter && this.canAutoApprove(waiter)) {
+          await this.approve(id, true);
+          return decision;
+        }
+        this.setStatus(this.waitingStatus());
         return decision;
-      }
-      this.setStatus(this.waitingStatus());
-      return decision;
-    },
+      },
 
-    onToolDone: (callId) => {
-      if (this.closed || !this.shellRuns.has(callId)) return;
-      void this.snapshotAfter(callId);
-    },
+      onToolDone: (callId) => {
+        if (!active() || !this.files.hasShellRun(callId)) return;
+        void this.files.snapshotAfter(callId);
+      },
 
-    onTurnDone: ({ usage, isError, errorMessage, models, plan }) => {
-      if (this.closed) return;
-      if (this.planning && this.busy && !this.planInterrupted && !isError && plan?.trim()) {
-        if (plan.length <= MAX_PLAN_CHARS) this.pendingPlan = { id: randomUUID(), text: plan.trim() };
-        else this.publish({ type: "error", sessionId: this.id, message: "الخطة طويلة جداً. اطلب خطة أقصر." });
-      }
-      const prevCost = this.usage.costUsd ?? 0;
-      // القيم تراكمية من المحوّل؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة، ونضيفها فوق المحفوظ من قبل
-      if (usage) this.engineUsage = { ...this.engineUsage, ...definedOnly(usage) };
-      this.usage = addUsage(this.usageBase, this.engineUsage);
-      const { costUsd } = this.usage;
-      const started = this.turnStartedAt;
-      this.turnStartedAt = null;
-      this.publish({
-        type: "turn-done",
-        sessionId: this.id,
-        usage: this.usage,
-        // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
-        turnCostUsd: costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
-        ...(models?.length ? { models } : {}),
-        ...(started !== null ? { durationMs: Math.max(0, Date.now() - started) } : {}),
-      });
-      this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
-      if (isError) this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ." });
-      this.setStatus("idle");
-    },
+      onTurnDone: ({ usage, isError, errorMessage, errorCode, models, plan }) => {
+        if (!active()) return;
+        if (this.planning && this.busy && !this.planInterrupted && !isError && plan?.trim()) {
+          if (plan.length <= MAX_PLAN_CHARS) this.pendingPlan = { id: randomUUID(), text: plan.trim() };
+          else this.publish({ type: "error", sessionId: this.id, message: "الخطة طويلة جداً. اطلب خطة أقصر." });
+        }
+        const prevCost = this.usage.costUsd ?? 0;
+        // القيم تراكمية من المحوّل؛ أي حقل ما بلّغ عنه يبقى على آخر قيمة معروفة، ونضيفها فوق المحفوظ من قبل
+        if (usage) this.engineUsage = { ...this.engineUsage, ...definedOnly(usage) };
+        this.usage = addUsage(this.usageBase, this.engineUsage);
+        const { costUsd } = this.usage;
+        const started = this.turnStartedAt;
+        this.turnStartedAt = null;
+        this.publish({
+          type: "turn-done",
+          sessionId: this.id,
+          usage: this.usage,
+          // بدون تكلفة من المحرّك نترك الحقل غير معرّف، لا نخترع 0
+          turnCostUsd: !adapter.reportsCost || costUsd === undefined ? undefined : Math.max(0, costUsd - prevCost),
+          ...(models?.length ? { models } : {}),
+          ...(started !== null ? { durationMs: Math.max(0, Date.now() - started) } : {}),
+        });
+        this.log.info("انتهى الدور", { data: { isError, inputTokens: this.usage.inputTokens, outputTokens: this.usage.outputTokens, costUsd: this.usage.costUsd, saved: !!this.writer && !this.unsaved } });
+        if (isError) {
+          this.log.error("فشل دور المحرّك", { err: errorMessage, data: { errorCode } });
+          this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
+        }
+        if (isError && this.queue.length) this.queuePaused = true;
+        this.setStatus("idle");
+        this.autoSummary();
+        if (!isError) this.autoChecks();
+        this.drainQueue();
+      },
 
-    onError: (message) => {
-      if (this.closed) return;
-      this.log.error("خطأ من المحوّل", { data: { message } });
-      this.turnStartedAt = null;
-      this.publish({ type: "error", sessionId: this.id, message });
-      this.setStatus("error");
-    },
+      onError: (message) => {
+        if (!active()) return;
+        this.log.error("خطأ من المحوّل", { data: { message } });
+        this.turnStartedAt = null;
+        this.publish({ type: "error", sessionId: this.id, message, engineFailure: true });
+        if (this.queue.length) this.queuePaused = true;
+        this.setStatus("error");
+      },
 
-    onEnded: () => {
-      if (this.closed) return;
-      // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
-      this.log.info("انتهى تشغيل المحرّك");
-      this.turnStartedAt = null;
-      this.cancelAll("انتهت الجلسة.");
-      if (this.status !== "error") this.setStatus("idle");
-    },
+      onEnded: () => {
+        if (!active()) return;
+        // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
+        this.log.info("انتهى تشغيل المحرّك");
+        this.turnStartedAt = null;
+        this.cancelAll("انتهت الجلسة.");
+        if (this.status !== "error") this.setStatus("idle");
+      },
 
-    onEngineSessionId: (id) => {
-      if (this.closed || id === this.engineSessionId) return;
-      this.engineSessionId = id;
-      // المعرّف UUID من المحرّك وليس سراً؛ يفيد لمتابعة الاستئناف في السجل
-      this.log.info("حُفظ معرّف جلسة المحرّك للاستئناف", { data: { engineSessionId: id } });
-      this.saveMeta();
-    },
+      onEngineSessionId: (id) => {
+        if (!active() || id === this.engineSessionId) return;
+        if (this.engineSessionId !== undefined) {
+          this.interruptRevision++;
+          if (this.waiters.size) {
+            this.cancelAll("تغيّرت جلسة المحرّك.");
+            this.setStatus(this.waitingStatus());
+          }
+        }
+        this.engineSessionId = id;
+        // المعرّف UUID من المحرّك وليس سراً؛ يفيد لمتابعة الاستئناف في السجل
+        this.log.info("حُفظ معرّف جلسة المحرّك للاستئناف", { data: { engineSessionId: id } });
+        this.saveMeta();
+      },
 
-    onModels: (models) => {
-      if (!this.closed) this.emit({ type: "models", engine: this.engine, models });
-    },
+      onModels: (models) => {
+        if (active()) this.emit({ type: "models", engine: this.engine, models });
+      },
 
-    onEffortOptionsChanged: () => {
-      if (this.closed) return;
-      const levels = this.adapter.effortOptions?.();
-      if (levels && this.resetUnsupportedEffort(levels)) this.saveMeta();
-      this.emitLive({ type: "session", session: this.info() });
-    },
+      onEffortOptionsChanged: () => {
+        if (!active()) return;
+        const levels = this.adapter.effortOptions?.();
+        if (levels && this.resetUnsupportedEffort(levels)) this.saveMeta();
+        this.emitLive({ type: "session", session: this.info() });
+      },
 
-    onCommands: (commands) => {
-      this.commandsCache = commands;
-      this.emitLive({ type: "commands", sessionId: this.id, commands });
-    },
+      onCommands: (commands) => {
+        if (!active()) return;
+        this.commandsCache = commands;
+        this.emitLive({ type: "commands", sessionId: this.id, commands });
+      },
 
-    onResumeFailed: (reason) => {
-      if (this.closed) return;
-      this.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في نفس المجلد", { data: { reason: clip(reason, 200) } });
-      this.engineSessionId = undefined;
-      this.saveMeta();
-      this.publish({ type: "notice", sessionId: this.id, text: RESUME_FAILED_NOTICE });
-    },
-  };
+      onResumeFailed: (reason) => {
+        if (!active()) return;
+        this.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في نفس المجلد", { data: { reason: clip(reason, 200) } });
+        this.engineSessionId = undefined;
+        this.saveMeta();
+        this.publish({ type: "notice", sessionId: this.id, text: RESUME_FAILED_NOTICE });
+      },
+    };
+  }
 }
 
 /** مجلد مرفقات الجلسة داخل مجلد البيانات */
-export const uploadsDirFor = (sessionId: string) => path.join(userDataDir(), "uploads", sessionId);
-
-/**
- * المرفق اللي ما عاد موجوداً على القرص (مثلاً مرفقات قديمة كانت في %TEMP% ونظّفها النظام)
- * نعلّمه missing حتى تعرض الواجهة "المرفق غير متوفر" بدل ما توحي إنه موجود.
- */
-function markMissingFiles(e: HistoryEvent): HistoryEvent {
-  if (e.type !== "user-text" || !e.files?.length) return e;
-  return { ...e, files: e.files.map((f) => (existsSync(f.path) ? f : { ...f, missing: true })) };
-}
-
-/** يجمع الاستخدام المحفوظ مع ما بلّغ عنه المحوّل في هذا التشغيل؛ التكلفة تبقى غير معرّفة إذا ما عندنا ولا قيمة */
-function addUsage(base: UsageTotals, e: EngineUsage): UsageTotals {
-  return {
-    inputTokens: base.inputTokens + (e.inputTokens ?? 0),
-    outputTokens: base.outputTokens + (e.outputTokens ?? 0),
-    cacheReadTokens: base.cacheReadTokens + (e.cacheReadTokens ?? 0),
-    cacheCreationTokens: base.cacheCreationTokens + (e.cacheCreationTokens ?? 0),
-    costUsd: base.costUsd === undefined && e.costUsd === undefined ? undefined : (base.costUsd ?? 0) + (e.costUsd ?? 0),
-  };
-}
-
-/** نتجاهل الحقول غير المعرّفة حتى ما تمسح القيم السابقة عند الدمج */
-function definedOnly<T extends object>(obj: T): Partial<T> {
-  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
-}

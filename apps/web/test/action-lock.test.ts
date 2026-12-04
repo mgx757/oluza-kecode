@@ -107,9 +107,11 @@ it("places the pending approval bar directly above the composer even for one req
 });
 
 describe("قفل الإرسال والموافقات أثناء الدمج أو الحذف", () => {
-  it("جاري الدمج: مربع الكتابة وأزرار الموافقة والرفض والإجابة معطّلة، مع نص «جاري الدمج…»", () => {
+  it("جاري الدمج: الموافقة والرفض والإجابة معطّلة مع نص «جاري الدمج…»، والكتابة مفتوحة والإرسال يضيف للانتظار", () => {
     const html = render(session({ workspaceOp: "merging" }));
-    expect(html).toMatch(/<textarea[^>]*disabled=""[^>]*placeholder="جاري الدمج…"/);
+    expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
+    // الجلسة واقفة والدمج شغّال: زر الإرسال يضيف للانتظار
+    expect(render(session({ workspaceOp: "merging", status: "idle" }))).toContain('aria-label="أضف للانتظار"');
     expect(html).toContain('<p class="notice-bar" role="status">جاري الدمج…</p>');
     expect(decisionDisabled(html)).toEqual([true, true]);
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
@@ -130,9 +132,10 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
-  it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في زر الاستهلاك، وغيرها بدونها", () => {
-    expect(render(session({ restored: true }))).toMatch(/class="icon-btn usage-btn[^"]*"[^>]*title="[^"]*مستعادة/);
-    expect(render(session())).not.toContain("مستعادة");
+  it("يعرض زر الطرفية دون زر استهلاك الجلسة في شريط المحادثة", () => {
+    const html = render(session({ restored: true }));
+    expect(html).toContain('aria-label="الطرفية"');
+    expect(html).not.toContain('aria-label="استهلاك الجلسة"');
   });
 
   it("بدون عملية: كل شي مفتوح", () => {

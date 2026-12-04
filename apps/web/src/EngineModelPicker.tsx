@@ -5,6 +5,7 @@ import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip } from "./icons
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
+import { localModel, localModelLabel } from "./models";
 
 /** تنقّل بالأسهم داخل عمود (أزرار [data-nav]): فوق/تحت، Home/End. Tab يطلع من العمود لأن غير المختار tabIndex=-1 */
 function navKeys(e: React.KeyboardEvent<HTMLElement>) {
@@ -22,7 +23,7 @@ function navKeys(e: React.KeyboardEvent<HTMLElement>) {
 /** قائمة النماذج المضغوطة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها */
 export function ModelColumn(props: { models: ModelChoice[]; current: string; onPick: (m: string) => void }) {
   const known = props.models.some((m) => m.value === props.current);
-  const list = known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models];
+  const list = (known ? props.models : [{ value: props.current, label: modelLabel(props.current, props.models) }, ...props.models]).map(localModel);
   return (
     <div className="composer-menu-list" role="menu" aria-label={tx("النموذج", "Model")} onKeyDown={navKeys}>
       {list.map((m) => (
@@ -46,10 +47,12 @@ export function EngineModelPicker(props: {
   models: ModelChoice[];
   /** المحرّك الحالي يدعم اختيار النموذج */
   modelSupported: boolean;
+  engineDisabled?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPickEngine: (engine: Engine) => void;
   onPickModel: (model: string) => void;
+  effortControl?: React.ReactNode;
 }) {
   const agentRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLDivElement>(null);
@@ -58,11 +61,14 @@ export function EngineModelPicker(props: {
   useDismiss(agentRef, agentOpen, () => setAgentOpen(false));
   useDismiss(modelRef, open, () => onOpenChange(false));
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? props.engine;
+  const selectedModel = localModelLabel(props.model, modelLabel(props.model, props.models));
+  const modelTitle = props.modelSupported ? tx(`النموذج: ${selectedModel}`, `Model: ${selectedModel}`)
+    : tx("اختيار النموذج غير متاح لهذا المحرّك", "Model selection is unavailable for this engine");
   const list = pickerEngines(props.engines, props.engine);
   return (
     <>
-      <div className="composer-anchor" ref={agentRef}>
-        <button type="button" className="composer-selector" aria-haspopup="menu" aria-expanded={agentOpen} aria-label={tx(`المحرّك: ${label}`, `Agent: ${label}`)} title={tx("اختيار المحرّك", "Select agent")} onClick={() => {
+      <div className="composer-anchor composer-engine" ref={agentRef}>
+        <button type="button" className="composer-selector" disabled={props.engineDisabled} aria-haspopup="menu" aria-expanded={agentOpen && !props.engineDisabled} aria-label={tx(`المحرّك: ${label}`, `Engine: ${label}`)} title={tx(`المحرّك: ${label}`, `Engine: ${label}`)} onClick={() => {
           onOpenChange(false);
           setAgentOpen(!agentOpen);
         }}>
@@ -70,7 +76,7 @@ export function EngineModelPicker(props: {
           <bdi className="composer-selector-label">{label}</bdi>
           <IconChevron size={14} />
         </button>
-        {agentOpen && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
+        {agentOpen && !props.engineDisabled && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
           <div className="composer-menu-title">{tx("المحرّك", "Agent runtime")}</div>
           <div className="composer-menu-list">
             {list.map((id) => {
@@ -101,20 +107,21 @@ export function EngineModelPicker(props: {
           </div>
         </div>}
       </div>
-      {props.modelSupported && <div className="composer-anchor" ref={modelRef}>
-        <button type="button" className="composer-selector" aria-haspopup="menu" aria-expanded={open} aria-label={tx(`النموذج: ${modelLabel(props.model, props.models)}`, `Model: ${modelLabel(props.model, props.models)}`)} title={tx("اختيار النموذج للرسالة القادمة", "Select model for the next message")} onClick={() => {
+      <div className="composer-anchor composer-model" ref={modelRef}>
+        <button type="button" className="composer-selector" disabled={!props.modelSupported} aria-haspopup="menu" aria-expanded={props.modelSupported && open} aria-label={modelTitle} title={modelTitle} onClick={() => {
           setAgentOpen(false);
           onOpenChange(!open);
         }}>
           <IconChip size={16} />
-          <bdi className="composer-selector-label">{modelLabel(props.model, props.models)}</bdi>
+          <bdi className="composer-selector-label">{props.modelSupported ? selectedModel : tx("النموذج", "Model")}</bdi>
           <IconChevron size={14} />
         </button>
-        {open && <div className="composer-popover composer-popover-end">
+        {props.modelSupported && open && <div className="composer-popover composer-popover-end">
           <div className="composer-menu-title">{tx("النموذج", "Models")}</div>
           <ModelColumn models={props.models} current={props.model || DEFAULT_MODEL} onPick={props.onPickModel} />
+          {props.effortControl}
         </div>}
-      </div>}
+      </div>
     </>
   );
 }

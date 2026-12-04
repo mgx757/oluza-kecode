@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { checkCloneBranch, checkCloneFolderName, repoNameFromUrl, validateRepoUrl, type ClientCommand } from "@kecode/shared";
 import { IconClone, IconFolder } from "./icons";
 import { Modal } from "./Modal";
+import { composerText as tx, serverText } from "./composerLocale";
 import { lsGet, lsSet } from "./sessionUi";
 import type { CloneState } from "./useServer";
 
@@ -64,7 +65,7 @@ export function CloneDialog(props: {
     if (props.nativeFolder.path) {
       setParent(props.nativeFolder.path);
       setPickError(null);
-    } else if (props.nativeFolder.error) setPickError("ما قدرنا نفتح نافذة اختيار المجلد. اكتب المسار بنفسك.");
+    } else if (props.nativeFolder.error) setPickError(tx("ما قدرنا نفتح نافذة اختيار المجلد. اكتب المسار بنفسك.", "Couldn't open the folder picker. Type the path yourself."));
   }, [props.nativeFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -77,7 +78,7 @@ export function CloneDialog(props: {
   const urlError = touched && !urlCheck.ok ? urlCheck.error : null;
   const nameError = touched ? checkCloneFolderName(name) : null;
   const branchError = checkCloneBranch(branch);
-  const parentError = touched && !parent.trim() ? "اختر المجلد اللي ينحط فيه المشروع." : null;
+  const parentError = touched && !parent.trim() ? tx("اختر المجلد اللي ينحط فيه المشروع.", "Choose the folder the project goes into.") : null;
 
   const pick = () => {
     setPickError(null);
@@ -107,12 +108,12 @@ export function CloneDialog(props: {
 
   const pct = running ? st.percent : null;
   return (
-    <Modal title="استنساخ من Git" onClose={close} className="clone-dialog">
+    <Modal title={tx("استنساخ من Git", "Clone from Git")} onClose={close} className="clone-dialog">
       <form onSubmit={submit} noValidate>
         <div className="modal-body">
           <div className="field">
             <label className="field-label" htmlFor={ids.url}>
-              رابط المستودع
+              {tx("رابط المستودع", "Repository URL")}
             </label>
             <input
               ref={urlRef}
@@ -133,33 +134,33 @@ export function CloneDialog(props: {
             />
             {urlError ? (
               <small id={`${ids.url}-err`} className="form-error">
-                {urlError}
+                {serverText(urlError)}
               </small>
             ) : (
               <small id={`${ids.url}-hint`} className="muted">
-                <bdi dir="ltr">https://…</bdi> أو <bdi dir="ltr">git@host:owner/repo.git</bdi>
+                <bdi dir="ltr">https://…</bdi> {tx("أو", "or")} <bdi dir="ltr">git@host:owner/repo.git</bdi>
               </small>
             )}
           </div>
 
           <div className="field">
             <label className="field-label" htmlFor={ids.parent}>
-              المجلد الأب
+              {tx("المجلد الأب", "Parent folder")}
             </label>
             <div className="clone-row">
               <input id={ids.parent} className="input mono" dir="ltr" type="text" autoComplete="off" spellCheck={false} placeholder="D:\projects" value={parent} disabled={running} aria-invalid={!!parentError} onChange={(e) => setParent(e.target.value)} />
               <button type="button" className="btn" disabled={running || !props.connected || pickAt > 0} onClick={pick}>
                 <IconFolder size={16} />
-                {pickAt > 0 ? "…" : "اختيار…"}
+                {pickAt > 0 ? "…" : tx("اختيار…", "Choose…")}
               </button>
             </div>
-            {(parentError || pickError) && <small className="form-error">{parentError ?? pickError}</small>}
+            {(parentError || pickError) && <small className="form-error">{parentError ?? serverText(pickError)}</small>}
           </div>
 
           <div className="clone-two">
             <div className="field">
               <label className="field-label" htmlFor={ids.name}>
-                اسم المجلد
+                {tx("اسم المجلد", "Folder name")}
               </label>
               <input
                 id={ids.name}
@@ -176,28 +177,28 @@ export function CloneDialog(props: {
                   setName(e.target.value);
                 }}
               />
-              {nameError && <small className="form-error">{nameError}</small>}
+              {nameError && <small className="form-error">{serverText(nameError)}</small>}
             </div>
             <div className="field">
               <label className="field-label" htmlFor={ids.branch}>
-                الفرع <span className="muted">(اختياري)</span>
+                {tx("الفرع", "Branch")} <span className="muted">{tx("(اختياري)", "(optional)")}</span>
               </label>
-              <input id={ids.branch} className="input mono" dir="ltr" type="text" autoComplete="off" spellCheck={false} placeholder="الافتراضي" value={branch} disabled={running} aria-invalid={!!branchError} onChange={(e) => setBranch(e.target.value)} />
-              {branchError && <small className="form-error">{branchError}</small>}
+              <input id={ids.branch} className="input mono" dir="ltr" type="text" autoComplete="off" spellCheck={false} placeholder={tx("الافتراضي", "Default")} value={branch} disabled={running} aria-invalid={!!branchError} onChange={(e) => setBranch(e.target.value)} />
+              {branchError && <small className="form-error">{serverText(branchError)}</small>}
             </div>
           </div>
 
           {running && (
             <div className="clone-progress" role="status" aria-live="polite">
               <div className="clone-progress-top">
-                <span>{st.phase || "يستنسخ…"}</span>
+                <span>{serverText(st.phase) || tx("يستنسخ…", "Cloning…")}</span>
                 {pct !== null && (
                   <span className="mono" dir="ltr">
                     {pct}%
                   </span>
                 )}
               </div>
-              <span className={`plan-bar ${pct === null ? "indeterminate" : ""}`} role="progressbar" aria-label="تقدّم الاستنساخ" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
+              <span className={`plan-bar ${pct === null ? "indeterminate" : ""}`} role="progressbar" aria-label={tx("تقدّم الاستنساخ", "Clone progress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct ?? undefined}>
                 <i style={{ inlineSize: `${pct ?? 30}%` }} />
               </span>
               {st.line && (
@@ -209,26 +210,26 @@ export function CloneDialog(props: {
           )}
           {st?.state === "failed" && !st.cancelled && (
             <p className="form-error" role="alert">
-              {st.error}
+              {serverText(st.error)}
             </p>
           )}
-          {st?.state === "failed" && st.cancelled && <p className="muted small-text">{st.error}</p>}
+          {st?.state === "failed" && st.cancelled && <p className="muted small-text">{serverText(st.error)}</p>}
 
-          <p className="muted small-text">الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). Kecode ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.</p>
+          <p className="muted small-text">{tx("الدخول للمستودعات الخاصة من git على جهازك (مدير بيانات الاعتماد أو مفاتيح SSH). Kecode ما يطلب كلمة المرور ولا يحفظها. المستودع الجديد غير موثوق، وبنسألك عنه قبل أول جلسة.", "Access to private repositories comes from git on your device (credential manager or SSH keys). Kecode never asks for or stores your password. The new repository is untrusted, and you'll be asked about it before the first session.")}</p>
         </div>
         <footer className="modal-foot">
           {running ? (
             <button type="button" className="btn danger" onClick={cancel}>
-              إيقاف الاستنساخ
+              {tx("إيقاف الاستنساخ", "Stop cloning")}
             </button>
           ) : (
             <>
               <button type="button" className="btn" onClick={close}>
-                إلغاء
+                {tx("إلغاء", "Cancel")}
               </button>
               <button type="submit" className="btn primary" disabled={!props.connected || st?.state === "done"}>
                 <IconClone size={16} />
-                استنساخ
+                {tx("استنساخ", "Clone")}
               </button>
             </>
           )}

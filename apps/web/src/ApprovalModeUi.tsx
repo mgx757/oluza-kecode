@@ -8,9 +8,14 @@ import { composerText as tx } from "./composerLocale";
 
 const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
   ask: { label: "Always ask", hint: "Every edit and command requires approval." },
-  partial: { label: "Partial access", hint: "Read, search, and edit inside the workspace. Commands and actions outside the workspace require approval." },
-  full: { label: "Full access", hint: "Risky actions still require approval, including deletion, changes outside the workspace, git push, and edits to .git." },
+  partial: { label: "Partial access", hint: "Approve workspace reads, searches, and safe edits automatically. Commands and sensitive requests require approval." },
+  full: { label: "Full access", hint: "Every edit, command and network request runs without asking, even outside the folder. Like full access in Claude and Codex." },
 };
+
+/** نص الوضع بالإنجليزي (للإعدادات وغيرها لما تكون الواجهة إنجليزية) */
+export function modeText(mode: ApprovalMode): { label: string; hint: string } {
+  return englishModes[mode];
+}
 
 export function ModeIcon({ mode, size = 16 }: { mode: ApprovalMode; size?: number }) {
   if (mode === "full") return <IconModeFull size={size} />;
@@ -53,7 +58,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
   const info = modeInfo(props.mode);
   const label = tx(info.label, englishModes[props.mode].label);
   return (
-    <div className="composer-anchor" ref={ref}>
+    <div className="composer-anchor composer-approval" ref={ref}>
       <button
         type="button"
         className="composer-selector"
@@ -89,26 +94,25 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
 /** تأكيد «وصول كامل» (مرة لكل جلسة): وش يسمح، ووش يبقى يسأل. في العمل المباشر تحذير إن التغييرات تروح للمجلد الحقيقي */
 export function FullAccessDialog(props: { direct: boolean; folder: string; onConfirm: () => void; onClose: () => void }) {
   return (
-    <Modal title="تفعيل الوصول الكامل؟" onClose={props.onClose} className="full-access-dialog">
+    <Modal title={tx("تفعيل الوصول الكامل؟", "Enable full access?")} onClose={props.onClose} className="full-access-dialog">
       <div className="modal-body">
-        <p>الوكيل بيعدّل الملفات ويشغّل الأوامر بدون ما يسألك. كل إجراء يظهر في المحادثة كبطاقة «وافق تلقائياً»، والتراجع متاح حيث يتوفر اليوم.</p>
-        <p className="muted">يبقى يسألك دائماً عن: أي مسار برا مجلد الجلسة، الحذف والكتابة فوق الملفات، git push وأوامر git الهدّامة، وتعديل مجلد .git.</p>
+        <p>{tx("كل التعديلات والأوامر وطلبات الشبكة تُقبل بدون سؤال، حتى الحذف وgit push وما برا المجلد. تظهر الموافقات التلقائية في المحادثة.", "Every edit, command and network request is approved without asking, including deletes, git push and paths outside the folder. Automatic approvals appear in the conversation.")}</p>
+        <p className="muted">{tx("أسئلة الوكيل لك تبقى تنتظر جوابك.", "Questions from the agent still wait for your answer.")}</p>
         {props.direct && (
           <p className="note" role="alert">
-            هذي الجلسة تشتغل مباشرة في مجلد مشروعك (بدون نسخة مستقلة)، فأي تغيير يروح للمجلد الحقيقي{" "}
+            {tx("تُطبّق التعديلات فورًا في مجلد مشروعك.", "Changes are applied directly to your project folder.")}{" "}
             <bdi dir="ltr" className="mono">
               {props.folder}
-            </bdi>{" "}
-            فوراً.
+            </bdi>
           </p>
         )}
       </div>
       <footer className="modal-foot">
         <button type="button" className="btn" onClick={props.onClose}>
-          إلغاء
+          {tx("إلغاء", "Cancel")}
         </button>
         <button type="button" className="btn primary" onClick={props.onConfirm}>
-          تفعيل الوصول الكامل
+          {tx("تفعيل الوصول الكامل", "Enable full access")}
         </button>
       </footer>
     </Modal>

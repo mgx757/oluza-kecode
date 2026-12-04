@@ -73,8 +73,46 @@ export interface UsageTotals {
   costUsd?: number;
 }
 
+// تصنيف أخطاء المحرّكات. داخل نفس الملف لأن Node يحمّل هذي الحزمة مباشرة في vite.config.ts،
+// وما يحوّل استيراد "./x.js" إلى "./x.ts".
+const ENGINE_ERROR_PATTERNS = [
+  ["subagent_blocked", /أوقف طلب الوكيل الفرعي/i],
+  ["plan_policy_blocked", /تعذّر تقييد أدوات .*لوضع التخطيط|تعذّر التحقق.*وضع التخطيط|تعذّر تفعيل التخطيط الآمن/i],
+  ["policy_blocked", /ما طبّق (?:وضع الأمان|قواعد الموافقة) المطلوب/i],
+  ["managed_auth_blocked", /ما بدأنا Claude: .*إعدادات Claude/i],
+  ["unsupported_version", /إصدار.*(?:غير مدعوم|أقل إصدار مدعوم)|إصداره غير مدعوم|يدعم إصدار OpenCode|\b(?:unsupported (?:engine |cli )?version|version (?:is )?(?:unsupported|too old)|minimum supported version)\b/i],
+  ["missing_dependency", /غير مثبّت|opencode غير موجود|\b(?:enoent|command not found|not installed|missing dependenc(?:y|ies)|cannot find (?:module|package)|module_not_found)\b/i],
+  ["model_unavailable", /النموذج.*غير متاح|\b(?:model_(?:unavailable|not_available)|model (?:is )?(?:(?:temporarily|currently) )?(?:unavailable|not available)|model [^\r\n]{1,80} is (?:unavailable|not available))\b/i],
+  ["model_not_found", /\b(?:model[_ ]not[_ ]found|(?:provider)?modelnotfound(?:error)?|(?:unknown|invalid) model|model (?:was |is )?not found|model [^\r\n]{1,80} (?:was not found|does not exist))\b/i],
+  ["invalid_credentials", /(?:مفتاح|مصدر مصادقة) ثاني|\b(?:invalid[_ ](?:api[_ -]?key|credentials?|token)|incorrect api[_ -]?key|expired (?:credentials?|token)|cloud_credential_error|invalid authentication credentials)\b/i],
+  ["authentication_required", /يحتاج (?:تسجيل دخول|مفتاح API)|ما فيه مفتاح API محفوظ|سجّل دخول.*codex login|\b(?:authentication[_ ]required|login required|sign-in required|not authenticated|not logged in|please (?:log|sign) in|missing api[_ -]?key|providerauth(?:entication)?error|unauthenticated)\b/i],
+  ["insufficient_permissions", /\b(?:insufficient[_ ]permissions?|permission[_ ]denied|access[_ ]denied|forbidden|oauth_org_not_allowed|eacces|eperm)\b/i],
+  ["quota_limit", /\b(?:insufficient[_ ]quota|quota[_ ]exceeded|exceeded (?:your )?(?:current )?quota|usage[_ ]limit(?:_exceeded)?|out of credits|credit balance is too low|billing_error|error_max_budget_usd|usageLimitExceeded|sessionBudgetExceeded)\b/i],
+  ["rate_limit", /\b(?:rate[_ -]limit(?:ed|_exceeded|_error)?|too many requests|ratelimiterror|rateLimitExceeded)\b/i],
+  ["timeout", /انتهت مهلة|(?:الخادم ما رد بقائمة الأوامر|المحرّك ما رد بمستويات الاستدلال)|\b(?:timeout|timed out|etimedout|esockettimedout|deadline exceeded)\b/i],
+  ["connection_failed", /غير متصل بالخادم|\b(?:econnrefused|econnreset|econnaborted|enotfound|eai_again|enetunreach|network error|connection (?:failed|refused|reset|closed|lost)|failed to (?:connect|fetch)|unable to connect|fetch failed|socket hang up|httpConnectionFailed|responseStreamConnectionFailed|responseStreamDisconnected)\b/i],
+  ["provider_unavailable", /\b(?:provider (?:is )?unavailable|service unavailable|overloaded(?:_error)?|bad gateway|serverOverloaded)\b/i],
+  ["invalid_credentials", /\b(?:authentication_failed|unauthorized)\b|(?:http(?: status)?|status(?:[ _]?code)?)[\s":=]+401\b|^401\b/i],
+  ["insufficient_permissions", /(?:\bhttp(?: status)?|\bstatus(?:[ _]?code)?)[\s":=]+403\b|^403\b/i],
+  ["rate_limit", /(?:\bhttp(?: status)?|\bstatus(?:[ _]?code)?)[\s":=]+429\b|^429\b/i],
+  ["timeout", /(?:\bhttp(?: status)?|\bstatus(?:[ _]?code)?)[\s":=]+(?:408|504)\b|^(?:408|504)\b/i],
+  ["provider_unavailable", /(?:\bhttp(?: status)?|\bstatus(?:[ _]?code)?)[\s":=]+(?:502|503|529)\b|^(?:502|503|529)\b/i],
+  ["engine_stopped", /توقفت عملية.*بشكل غير متوقع|\b(?:process exited unexpectedly|engine (?:crashed|stopped unexpectedly))\b/i],
+  ["engine_not_ready", /غير جاهز بعد|(?:Codex|OpenCode|Claude) مو جاهز/i],
+  ["startup_failed", /تعذّر (?:بدء تشغيل|تشغيل)|فشل تشغيل|\b(?:failed to (?:start|launch) (?:the )?(?:engine|process|claude|codex|opencode)|engine startup failed|startup failure)\b/i],
+] as const;
+
+export type EngineErrorKind = (typeof ENGINE_ERROR_PATTERNS)[number][0] | "unexpected_engine_error";
+
+/** Returns a fixed category. Provider messages and codes are never used as display text. */
+export function classifyEngineError(message: string, code?: string): EngineErrorKind | undefined {
+  const text = message.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+  return ENGINE_ERROR_PATTERNS.find(([, pattern]) => pattern.test(text))?.[0]
+    ?? ENGINE_ERROR_PATTERNS.find(([kind, pattern]) => code && (code === kind || pattern.test(code)))?.[0];
+}
+
 /** المحرّك اللي يشغّل الجلسة */
-export type Engine = "claude-code" | "codex" | "cursor";
+export type Engine = "claude-code" | "codex" | "opencode" | "cursor";
 
 export interface EngineInfo {
   id: Engine;
@@ -93,7 +131,9 @@ export interface EngineInfo {
 
 export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true },
+  // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
 ];
 
@@ -122,14 +162,16 @@ export interface EngineCommand {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "settings" | "help";
 
-export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; aliases?: string[] }[] = [
-  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", aliases: ["new", "reset"] },
-  { name: "model", description: "اختيار النموذج للرسائل الجاية" },
-  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", aliases: ["cost", "stats"] },
-  { name: "settings", description: "فتح الإعدادات" },
-  { name: "help", description: "كل الأوامر مع وصفها" },
+export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
+  { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
+  { name: "model", description: "اختيار النموذج للرسائل الجاية", descriptionEn: "Choose the model for the next messages" },
+  { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
+  { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
+  { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
+  { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
+  { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
@@ -206,8 +248,11 @@ export const FALLBACK_MODELS: ModelChoice[] = [
   { value: "fable", label: "Fable" },
 ];
 
-/** شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]) */
-export const MODEL_ID = /^[A-Za-z0-9][\w.:\-[\]]{0,99}$/;
+/**
+ * شكل معرّف النموذج المقبول (اسم مختصر أو معرّف كامل مثل claude-opus-4-7 أو sonnet[1m]،
+ * أو مزوّد/نموذج في OpenCode، والنموذج نفسه ممكن فيه / أو @ مثل openrouter/anthropic/claude-x)
+ */
+export const MODEL_ID = /^[A-Za-z0-9][\w.:@/\-[\]]{0,149}$/;
 
 /** اسم مقروء لمعرّف نموذج: من القائمة، أو من شكل المعرّف (claude-opus-4-7 ← Opus 4.7) */
 export function modelLabel(model: string | undefined, list: ModelChoice[] = FALLBACK_MODELS): string {
@@ -331,9 +376,26 @@ export interface WorkspaceInfo {
   missing?: boolean;
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
+  /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
+  pr?: { url: string };
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
+/** نوع مدخل ذاكرة المشروع: summary يكتبه Kecode (ملخص جلسة)، والباقي يكتبها المستخدم */
+export const MEMORY_KINDS = ["decision", "convention", "note", "summary"] as const;
+export type MemoryKind = (typeof MEMORY_KINDS)[number];
+export interface MemoryEntry {
+  id: string;
+  kind: MemoryKind;
+  text: string;
+  /** آخر تحديث (ms) */
+  at: number;
+  /** الجلسة اللي كتبته (الملخص: جلسته) */
+  sessionId?: string;
+  /** عدّله المستخدم بيده: الملخص التلقائي ما يكتب فوقه */
+  edited?: boolean;
+}
+
 export interface ChangedFile {
   /** مسار نسبي لمجلد الجلسة */
   path: string;
@@ -361,7 +423,10 @@ export interface FolderInfo {
   copy?: CopyInfo;
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
+  openCodeTrust?: ProjectTrustInfo;
 }
+
+export type TrustEngine = "claude-code" | "opencode";
 
 /** قرار الثقة بمجلد: موثوق (تنحمّل سكلزه ووكلاؤه وأوامره) أو بدون إعدادات المشروع */
 export type TrustDecision = "trusted" | "untrusted";
@@ -388,6 +453,7 @@ export interface ProjectMcpServer {
 
 /** ما بينحمّل من مجلد المشروع لو وثقت فيه */
 export interface ProjectTrustInfo {
+  engine?: TrustEngine;
   /** المجلد اللي ينحفظ له القرار: جذر المستودع، أو المجلد نفسه لو مو git */
   root: string;
   /** null = ما انسأل المستخدم بعد */
@@ -406,6 +472,7 @@ export interface ProjectTrustInfo {
 
 /** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
 export interface TrustEntry {
+  engine?: TrustEngine;
   root: string;
   decision: TrustDecision;
   decidedAt: number;
@@ -418,6 +485,7 @@ export interface TrustEntry {
 /** نافذة الثقة لازم تطلع قبل بدء الجلسة: ما انسأل وفيه شي ينحمّل، أو موثوق وفيه خادم MCP جديد أو تغيّر أمره */
 export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
   if (!t) return false;
+  if (t.engine === "opencode") return t.decision === null;
   if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
   return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
 }
@@ -453,6 +521,56 @@ export interface InstallInfo {
   running?: boolean;
 }
 
+/** أوامر فحص المشروع (زر «شغّل الفحوص»): ما تنشغّل إلا بطلب المستخدم، أو بعد كل دور غيّر ملفات لو فعّل auto */
+export interface ChecksConfig {
+  commands: string[];
+  /** يشغّل الفحوص تلقائياً بعد كل دور غيّر ملفات (مطفأ افتراضياً) */
+  auto: boolean;
+}
+
+export const MAX_CHECK_COMMANDS = 8;
+
+/** نتيجة أمر فحص واحد؛ output = آخر جزء من المخرجات */
+export interface CheckRun {
+  command: string;
+  ok: boolean;
+  code?: number;
+  output: string;
+  /** سبب غير الكود: ما انشغّل، تجاوز المهلة، أُوقف، أو ما انشغّل لأن اللي قبله فشل بإيقاف */
+  message?: string;
+}
+
+/** مهمة في لوحة مهام المشروع (من خطة أو يضيفها المستخدم)؛ حالتها تنحسب من الجلسة المربوطة */
+export interface ProjectTask {
+  id: string;
+  title: string;
+  detail?: string;
+  /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
+  plan?: string;
+  createdAt: number;
+  /** الجلسة اللي بدأت لهذي المهمة */
+  sessionId?: string;
+  /** علّمها المستخدم «تمت» */
+  doneAt?: number;
+}
+
+/** نطاق «راجع بمحرّك ثاني»: آخر دور فيه تغييرات، أو كل تغييرات الجلسة */
+export type ReviewScope = "turn" | "session";
+
+/** مراجعة شغّالة الحين على الجلسة */
+export interface ReviewRunning {
+  engine: Engine;
+  scope: ReviewScope;
+  startedAt: number;
+}
+
+/** الفحوص شغّالة الحين: الأمر الحالي وترتيبه */
+export interface ChecksRunning {
+  current: string;
+  index: number;
+  total: number;
+}
+
 export interface PendingPlan {
   id: string;
   text: string;
@@ -461,13 +579,34 @@ export interface PendingPlan {
 export const MAX_PLAN_CHARS = 64_000;
 export const PLAN_READ_ONLY = "وضع التخطيط للقراءة فقط.";
 
+/** رسالة تنتظر دورها: كتبها المستخدم والوكيل شغّال، وتنرسل تلقائياً بعد ما يخلص الدور (بالترتيب) */
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  /** النموذج اللي تنرسل به (اختيار المستخدم وقت الإضافة)؛ بدونه = نموذج الجلسة وقت الإرسال */
+  model?: string;
+  createdAt: number;
+}
+/** أقصى عدد رسائل في الانتظار، وأقصى طول للرسالة الوحدة */
+export const MAX_QUEUE = 20;
+export const MAX_QUEUED_CHARS = 100_000;
+
 export interface SessionInfo {
+  switchingEngine?: boolean;
+  /** رسائل تنتظر دورها (بالترتيب) */
+  queue?: QueuedPrompt[];
+  /** الانتظار موقوف (بعد خطأ أو إيقاف أو فشل إرسال) لين يضغط المستخدم «كمّل» */
+  queuePaused?: boolean;
   id: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
   workspace: WorkspaceInfo;
   /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
   install?: InstallInfo;
+  /** فحوص المشروع شغّالة */
+  checks?: ChecksRunning;
+  /** مراجعة بمحرّك ثاني شغّالة */
+  review?: ReviewRunning;
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
@@ -495,19 +634,19 @@ export interface SessionInfo {
   turnStartedAt?: number;
 }
 
-export type WorkspaceOp = "merging" | "deleting";
+export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
- * ask = كل تعديل وأمر يحتاج موافقتك؛ partial = القراءة والبحث وتعديل الملفات داخل مجلد الجلسة تلقائياً؛
- * full = كل شي تلقائياً إلا الخطر (برا المجلد، حذف، git push، تعديل .git…)
+ * ask = كل طلب موافقة ينتظر قرار المستخدم؛ partial = قراءة وبحث وتعديلات ملفات داخل الجلسة؛
+ * full = صلاحيات partial مع أوامر القراءة المحلية المعروفة.
  */
 export type ApprovalMode = "ask" | "partial" | "full";
 
 export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
   { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
-  { id: "partial", label: "وصول جزئي", hint: "القراءة والبحث وتعديل الملفات داخل مجلد الجلسة بدون سؤال؛ الأوامر وما برا المجلد يسأل" },
-  { id: "full", label: "وصول كامل", hint: "كل شي بدون سؤال، إلا الخطر: برا المجلد، الحذف، git push، تعديل .git" },
+  { id: "partial", label: "وصول جزئي", hint: "موافقة تلقائية على القراءة والبحث والتعديلات الآمنة داخل مجلد الجلسة. الأوامر والطلبات الحساسة تحتاج موافقتك." },
+  { id: "full", label: "وصول كامل", hint: "كل التعديلات والأوامر والشبكة تمشي بدون سؤال، حتى برا المجلد. مثل الوصول الكامل في Claude وCodex." },
 ];
 
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
@@ -525,7 +664,9 @@ export interface FileRef {
 /** رسائل الخادم → الواجهة */
 export type ServerEvent =
   | { type: "session"; session: SessionInfo }
-  | { type: "assistant-text"; sessionId: string; text: string }
+  | { type: "assistant-text"; sessionId: string; text: string; errorCode?: string }
+  /** تفكير النموذج (كتل thinking في Claude، وملخّص الاستدلال في Codex، وreasoning في OpenCode): ينعرض مطوياً */
+  | { type: "assistant-thinking"; sessionId: string; text: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
@@ -555,8 +696,35 @@ export type ServerEvent =
   | { type: "shell-undo-confirm"; sessionId: string; id: string; files: string[]; changed: string[] }
   /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
+  /**
+   * نتيجة «راجع بمحرّك ثاني» (id للبطاقة): text = ملاحظات المراجِع، files = عدد الملفات اللي انراجعت،
+   * ok = false لو تعذّرت المراجعة (error السبب) أو أُلغيت (cancelled)
+   */
+  | { type: "review-result"; sessionId: string; id: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
+  /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
+  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
+  /**
+   * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
+   * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
+   */
+  /** تجهيز «افتح طلب دمج»: ما تعرضه نافذة التأكيد (العنوان والوصف مقترحين ويتعدّلون)؛ draftId يربط التأكيد بهذا التجهيز */
+  | { type: "pr-draft"; sessionId: string; draftId: string; repo: string; head: string; base: string; branch: string; title: string; body: string; files: number }
+  /** نتيجة تجهيز أو فتح طلب الدمج؛ existed = فيه طلب مفتوح من قبل لنفس الفرع */
+  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string }
+  /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
+  | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
+  | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
-  | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
+  | {
+      type: "user-text";
+      sessionId: string;
+      text: string;
+      files?: FileRef[];
+      /** نقطة رجوع: لقطة git لملفات مجلد الجلسة لحظة إرسال الرسالة (قبل ما يبدأ دورها)؛ تغيب لو المجلد مو git أو تعذّرت */
+      checkpoint?: { id: string; tree: string };
+    }
+  /** تأكيد «رجّع الملفات لما قبل هذي الرسالة» (للطالب فقط): الملفات اللي بتتغير، والواجهة تعيد الأمر معها بعد موافقة المستخدم */
+  | { type: "rewind-confirm"; sessionId: string; checkpoint: string; files: string[] }
   /**
    * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
@@ -575,7 +743,7 @@ export type ServerEvent =
   /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
   | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
-  | { type: "error"; sessionId?: string; message: string; clientId?: string }
+  | { type: "error"; sessionId?: string; message: string; clientId?: string; engineFailure?: true; errorCode?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
   | { type: "prompt-ack"; sessionId: string; clientId: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
@@ -618,6 +786,11 @@ export type ServerEvent =
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
+   * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع
+   * (الجلسات على نفس المشروع تشترك فيه)، dir = المجلد الأصلي أو null للمحادثات السريعة
+   */
+  | { type: "memory"; sessionId: string; scope: string; dir: string | null; entries: MemoryEntry[]; error?: string }
+  /**
    * الإجراء يحتاج تأكيداً ثانياً صريحاً: فيه files ملف تغيّر وما اندمج. الواجهة تعيد الأمر نفسه مع confirmFiles = files.
    * action: delete = حذف الجلسة مع نسختها
    */
@@ -655,19 +828,22 @@ export type ClientCommand =
       /** بدون قيمة أو default = الافتراضي */
       model?: string;
       /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
-      trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
+      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
+      /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
+      task?: { id: string; lang?: "ar" | "en" };
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
-  | { type: "set-trust"; root: string; decision: TrustDecision; mcp?: Record<string, boolean> }
+  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
-  | { type: "forget-trust"; root: string }
+  | { type: "forget-trust"; root: string; engine?: TrustEngine }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
   | { type: "restart-engine"; sessionId: string }
+  | { type: "switch-engine"; sessionId: string; engine: Engine; model?: string }
   /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
@@ -675,6 +851,7 @@ export type ClientCommand =
   | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  | { type: "get-models"; sessionId: string }
   | { type: "get-effort-options"; sessionId: string }
   | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
@@ -698,6 +875,29 @@ export type ClientCommand =
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
+  /** فحوص المشروع: الإعداد (عرض وحفظ)، والتشغيل والإيقاف */
+  | { type: "get-checks"; sessionId: string }
+  | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean }
+  | { type: "run-checks"; sessionId: string }
+  | { type: "stop-checks"; sessionId: string }
+  /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
+  | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
+  | { type: "cancel-review"; sessionId: string }
+  /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
+  | { type: "queue-add"; sessionId: string; text: string; model?: string }
+  | { type: "queue-update"; sessionId: string; id: string; text?: string; model?: string }
+  | { type: "queue-remove"; sessionId: string; id: string }
+  | { type: "queue-clear"; sessionId: string }
+  | { type: "queue-resume"; sessionId: string }
+  /** «افتح طلب دمج (PR)» بأداة gh حقت المستخدم: تجهيز (بدون أي تغيير)، ثم فتح بعد التأكيد بالعنوان والوصف المعدّلين */
+  | { type: "prepare-pr"; sessionId: string }
+  | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string }
+  /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
+  | { type: "get-tasks"; sessionId: string }
+  | { type: "plan-to-tasks"; sessionId: string; planId: string }
+  | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
+  | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
+  | { type: "delete-task"; sessionId: string; id: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -710,6 +910,18 @@ export type ClientCommand =
    * مع acknowledged (الملفات اللي شافها المستخدم في التأكيد): يتراجع، ولو تغيّر ملف ثاني من بعدها يرد تأكيد جديد.
    */
   | { type: "undo-shell"; sessionId: string; id: string; acknowledged?: string[] }
+  /**
+   * يرجّع ملفات مجلد الجلسة لحالتها قبل رسالة المستخدم (checkpoint = معرّف نقطة الرجوع في user-text).
+   * بدون files: ما يغيّر شي، يرد rewind-confirm بالملفات اللي بتتغير. مع files (اللي شافها المستخدم):
+   * يرجّعها، ولو تغيّر ملف ثاني من بعد التأكيد يرد تأكيداً جديداً.
+   */
+  | { type: "rewind-files"; sessionId: string; checkpoint: string; files?: string[] }
+  /** ذاكرة المشروع: عرض، إضافة («تذكّر هذا»)، تعديل، حذف، وحفظ ملخص الجلسة الحين */
+  | { type: "get-memory"; sessionId: string }
+  | { type: "add-memory"; sessionId: string; kind: MemoryKind; text: string }
+  | { type: "update-memory"; sessionId: string; id: string; text?: string; kind?: MemoryKind }
+  | { type: "delete-memory"; sessionId: string; id: string }
+  | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
@@ -791,12 +1003,13 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "user-text",
   "assistant-text",
+  "assistant-thinking",
   "tool-use",
   "edit-request",
   "tool-request",
@@ -804,6 +1017,8 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "shell-changes",
   "shell-undone",
   "install-result",
+  "checks-result",
+  "review-result",
   "approval-resolved",
   "turn-done",
   "error",
@@ -1005,10 +1220,6 @@ export const NETWORK_TOOLS = ["WebFetch", "WebSearch"] as const;
 
 /** مسار داخل .git (مو .gitignore ولا .github) */
 const touchesGitDir = (p: string) => /(^|\/)\.git(\/|$)/.test(normalizePath(p));
-/** الأمر يذكر مجلد .git كمسار */
-const GIT_DIR_IN_COMMAND = /(^|[\s"'=\\/])\.git([\\/\s"']|$)/;
-/** git push بأي شكل (مع أو بدون force، ومع خيارات قبله مثل git -C dir push)؛ واسع عن قصد: يسأل أكثر ولا أقل */
-const GIT_PUSH = /\bgit\b[^;&|\n]*\spush\b/i;
 
 /** ما يحتاجه قرار الموافقة التلقائية من الطلب */
 export type AutoApprovalRequest =
@@ -1020,40 +1231,35 @@ export type AutoApprovalRequest =
  * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
  * - ask: لا شي.
  * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
- * - full: كل شي إلا الخطر: أي مسار برا المجلد، الحذف والكتابة فوق ملفات وgit الهدّام (commandRisks)، git push، و.git.
- * أسئلة الوكيل (AskUserQuestion) والتغيير اللي ما قدرنا نحسبه (raw) يسألان دائماً.
+ * - full: كل شي بدون سؤال (مثل وضع تجاوز الصلاحيات في Claude Code والوصول الكامل في Codex).
+ * أسئلة الوكيل (AskUserQuestion) تنتظر المستخدم دائماً، والتغيير اللي ما قدرنا نحسبه (raw) يسأل في الوصول الجزئي.
  */
 export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
   if (!mode || mode === "ask" || !cwd) return false;
+  // الوصول الكامل مثل Claude Code (bypassPermissions) وCodex (Full access): كل شي بدون سؤال إلا أسئلة الوكيل لك
+  if (mode === "full") return req.kind === "edit" ? req.files.length > 0 : req.tool !== ASK_TOOL;
   if (req.kind === "edit") {
     if (!req.files.length) return false;
     return req.files.every((f) => {
       const paths = [f.filePath, ...(f.movePath ? [f.movePath] : [])];
       if (f.raw || paths.some((p) => !isInside(p, cwd) || touchesGitDir(p))) return false;
-      // حذف ملف = تغيير هدّام: في الوصول الكامل يسأل، وفي الجزئي كذلك
-      return !f.delete;
+      return !f.delete && !f.movePath;
     });
   }
   const { tool, input } = req;
   if (tool === ASK_TOOL) return false;
-  if ((EDIT_TOOLS as readonly string[]).includes(tool) || tool === "NotebookEdit") {
+  if ((EDIT_TOOLS as readonly string[]).includes(tool)) {
     const p = requestPath(req);
     return !!p && isInside(p, cwd) && !touchesGitDir(p);
   }
   const path = requestPath(req);
-  const command = requestCommand(req);
   // Codex يرسل مجلد التنفيذ مع الأمر
   const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
   if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
   if (execDir && !isInside(execDir, cwd)) return false;
-  const isRead = (READ_REQUEST_TOOLS as readonly string[]).includes(tool);
-  if (mode === "partial") return isRead;
-  // full
-  if (command !== null) {
-    if (commandRisks(command, cwd).length) return false;
-    if (GIT_PUSH.test(command) || GIT_DIR_IN_COMMAND.test(command)) return false;
-  }
-  return true;
+  if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return (tool !== "Read" && tool !== "NotebookRead") || !!path;
+  // الأوامر والشبكة تسأل في الوصول الجزئي
+  return false;
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
@@ -1235,4 +1441,428 @@ export function parseCloneProgress(line: string): CloneProgress | null {
   }
   if (/^Cloning into/i.test(l)) return { phase: "يبدأ الاستنساخ", percent: 0 };
   return null;
+}
+
+// ─────────────── ترجمة رسائل الخادم للواجهة الإنجليزية ───────────────
+
+/**
+ * ترجمة رسائل الخادم للواجهة الإنجليزية.
+ * الخادم يكتب رسائله بالعربي (الافتراضي، وهي اللي تنحفظ في السجل)، والواجهة لما تكون إنجليزية
+ * تمرّر النص على toEnglish: تطابق كامل أولاً، ثم قوالب فيها {0} {1}… (والأجزاء المتغيرة نفسها
+ * تتترجم لو كانت رسالة معروفة، مثل سبب خطأ داخل رسالة ثانية)، ثم سطر سطر. أي نص ما نعرفه يرجع كما هو،
+ * فالسجل القديم والرسائل الجديدة اللي ما انضافت هنا تظهر بالعربي بدون ما يضيع شي.
+ */
+
+type Entry = readonly [arabic: string, english: string];
+
+const CATALOG: readonly Entry[] = [
+  // ── عام ──
+  ["غير معروف", "unknown"],
+  ["خطأ غير معروف", "Unknown error"],
+  ["الافتراضي", "Default"],
+  ["{0} (الافتراضي)", "{0} (default)"],
+  ["الكود {0}", "code {0}"],
+  ["… و{0} غيرها", "… and {0} more"],
+  ["• {0}", "• {0}"],
+
+  // ── التحقق من رابط الاستنساخ واسم المجلد والفرع (shared) ──
+  ["اكتب رابط المستودع.", "Enter the repository URL."],
+  ["رابط المستودع طويل جداً.", "The repository URL is too long."],
+  ["رابط المستودع ما يبدأ بشرطة.", "The repository URL can’t start with a dash."],
+  ["رابط المستودع فيه مسافات أو رموز غير مسموحة.", "The repository URL contains spaces or characters that aren’t allowed."],
+  ["هذا النوع من الروابط غير مسموح (ext::).", "This kind of URL isn’t allowed (ext::)."],
+  ["الاستنساخ من ملفات محلية (file://) غير مسموح.", "Cloning from local files (file://) isn’t allowed."],
+  ["الروابط المسموحة: https:// أو ssh (git@… أو ssh://).", "Allowed URLs: https:// or ssh (git@… or ssh://)."],
+  ["الروابط المسموحة: https://… أو git@host:owner/repo.git أو ssh://…", "Allowed URLs: https://…, git@host:owner/repo.git or ssh://…"],
+  ["رابط المستودع غير صالح.", "The repository URL isn’t valid."],
+  ["رابط المستودع ما فيه اسم خادم صالح.", "The repository URL has no valid host name."],
+  ["رابط المستودع ما فيه مسار المستودع.", "The repository URL has no repository path."],
+  ["اكتب اسم المجلد.", "Enter a folder name."],
+  ["اسم المجلد ما يبدأ ولا ينتهي بمسافة.", "The folder name can’t start or end with a space."],
+  ["اسم المجلد طويل جداً.", "The folder name is too long."],
+  ["اسم المجلد غير صالح.", "The folder name isn’t valid."],
+  ["اسم المجلد ما يبدأ بشرطة.", "The folder name can’t start with a dash."],
+  ['اسم المجلد فيه رموز غير مسموحة (مثل / \\ : * ? " < > |).', 'The folder name contains characters that aren’t allowed (like / \\ : * ? " < > |).'],
+  ["اسم المجلد ما ينتهي بنقطة أو مسافة.", "The folder name can’t end with a dot or a space."],
+  ["هذا الاسم محجوز في ويندوز.", "This name is reserved on Windows."],
+  ["اسم الفرع غير صالح.", "The branch name isn’t valid."],
+  ["يجهّز الخادم الملفات", "Server is preparing files"],
+  ["يضغط الخادم الملفات", "Server is compressing files"],
+  ["يستلم الملفات", "Receiving files"],
+  ["يرتّب التغييرات", "Resolving changes"],
+  ["يجهّز ملفات العمل", "Checking out files"],
+  ["يبدأ الاستنساخ", "Starting the clone"],
+
+  // ── الاستنساخ (الخادم) ──
+  ["اختر المجلد اللي ينحط فيه المشروع.", "Choose the folder the project goes into."],
+  ["فيه ملف بنفس الاسم: {0}. اختر اسماً ثانياً للمجلد.", "A file with that name already exists: {0}. Choose another folder name."],
+  ["المجلد موجود وفيه ملفات: {0}. اختر اسماً ثانياً أو مجلداً فاضياً.", "The folder already exists and isn’t empty: {0}. Choose another name or an empty folder."],
+  ["المستودع غير موجود، أو ما عندك صلاحية عليه. تأكد من الرابط ومن حسابك.", "The repository doesn’t exist, or you don’t have access to it. Check the URL and your account."],
+  ["خطأ في الشبكة: ما قدرنا نوصل للخادم. تأكد من اتصالك بالإنترنت ومن الرابط، ثم حاول مرة ثانية.", "Network error: couldn’t reach the server. Check your internet connection and the URL, then try again."],
+  ["المجلد موجود وفيه ملفات. اختر اسماً ثانياً أو مجلداً فاضياً.", "The folder already exists and isn’t empty. Choose another name or an empty folder."],
+  ["فشل الاستنساخ: {0}", "Clone failed: {0}"],
+  ["فشل الاستنساخ (كود {0}).", "Clone failed (code {0})."],
+  ["git غير مثبّت على هذا الجهاز أو غير موجود في PATH. ثبّته من git-scm.com ثم أعد المحاولة.", "git isn’t installed on this computer or isn’t on PATH. Install it from git-scm.com, then try again."],
+  ["معرّف استنساخ غير صالح.", "Invalid clone ID."],
+  ["هذا الاستنساخ شغّال.", "This clone is already running."],
+  ["تعذّر تشغيل git: {0}", "Couldn’t run git: {0}"],
+  ["انلغى الاستنساخ وانحذف المجلد.", "The clone was cancelled and the folder was removed."],
+
+  // ── مخاطر الأوامر ──
+  ["يحذف ملفات", "Deletes files"],
+  ["يكتب فوق ملفات", "Overwrites files"],
+  ["مسار برا مجلد الجلسة: {0}", "Path outside the session folder: {0}"],
+  ["الوصول لمسار برا مجلد الجلسة", "Access to a path outside the session folder"],
+
+  // ── git ──
+  ["تجاوز أمر git المهلة ({0} ملي ثانية)", "The git command timed out ({0} ms)"],
+  ["وسيط git غير صالح", "Invalid git argument"],
+  ["git غير مثبّت على هذا الجهاز أو غير موجود في PATH.", "git isn’t installed on this computer or isn’t on PATH."],
+  ["فشل أمر git {0} (الكود {1}): {2}", "git {0} failed (code {1}): {2}"],
+  ["فشل أمر git {0} (الكود {1})", "git {0} failed (code {1})"],
+  ["معرّف git غير صالح", "Invalid git ID"],
+  ["اسم فرع غير صالح", "Invalid branch name"],
+  ["مسار غير صالح", "Invalid path"],
+  ["git غير مثبّت على هذا الجهاز، فنسخة الجلسة المستقلة (worktree) ولقطات الأوامر معطّلة. ثبّته من https://git-scm.com ثم اضغط «إعادة الفحص».", "git isn’t installed on this computer, so isolated session copies (worktrees) and command snapshots are off. Install it from https://git-scm.com, then press “Recheck”."],
+  ["تعذّر فحص git: {0}", "Couldn’t check git: {0}"],
+  ["تعذّر فحص git.", "Couldn’t check git."],
+  ["git غير متوفر.", "git isn’t available."],
+
+  // ── نسخة الجلسة والدمج ──
+  ["المجلد مو مستودع git.", "The folder isn’t a git repository."],
+  ["المستودع ما فيه أي commit بعد، فما نقدر ننشئ نسخة منه.", "The repository has no commits yet, so a copy can’t be made from it."],
+  ["مجلد النسخة موجود من قبل؛ جرّب مرة ثانية.", "The copy folder already exists; try again."],
+  ["الفرع {0} موجود من قبل؛ جرّب مرة ثانية.", "Branch {0} already exists; try again."],
+  ["الجلسة ما لها نسخة.", "The session has no copy."],
+  ["مسار النسخة غير صالح.", "The copy path isn’t valid."],
+  ["المجلد الأصلي غير موجود: {0}", "The original folder doesn’t exist: {0}"],
+  ["المجلد الأصلي ما عاد مستودع git.", "The original folder is no longer a git repository."],
+  ["نسخة الجلسة ما عادت مستودع git.", "The session copy is no longer a git repository."],
+  ["اكتب رسالة للـ commit.", "Enter a commit message."],
+  ["رسالة الـ commit غير صالحة.", "The commit message isn’t valid."],
+  ["نسخة الجلسة مفقودة (انحذفت من برا).", "The session copy is missing (it was deleted outside Kecode)."],
+  ["المجلد الأصلي كان على HEAD منفصل (بدون فرع) لما بدأت الجلسة، فما في فرع ندمج فيه. الفرع {0} باقي تقدر تدمجه بنفسك.", "The original folder was on a detached HEAD (no branch) when the session started, so there’s no branch to merge into. Branch {0} is still there for you to merge yourself."],
+  ["المجلد الأصلي الحين على الفرع {0}، والجلسة بدأت من {1}. ارجع للفرع {2} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on branch {0}, but the session started from {1}. Switch back to {2} yourself and try again; Kecode won’t switch branches for you."],
+  ["المجلد الأصلي الحين على HEAD منفصل، والجلسة بدأت من {0}. ارجع للفرع {1} بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.", "The original folder is now on a detached HEAD, but the session started from {0}. Switch back to {1} yourself and try again; Kecode won’t switch branches for you."],
+  ["المجلد الأصلي فيه {0} ملف متتبَّع معدّل أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked file. Commit or move it yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
+  ["المجلد الأصلي فيه {0} ملفات متتبَّعة معدّلة أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked files. Commit or move them yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
+  ["تعذّر فحص تغييرات النسخة.", "Couldn’t check the copy’s changes."],
+  ["ما فيه تغييرات للدمج: النسخة مطابقة للفرع الأصلي.", "Nothing to merge: the copy matches the original branch."],
+  ["رفض git الدمج لأنه بيكتب فوق {0} ملف غير متتبَّع، لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.\n{1}", "git refused the merge because it would overwrite {0} untracked file(s), but the original folder didn’t return exactly to how it was; check it with git status.\n{1}"],
+  ["فيه تعارض في {0} ملف: {1}", "There’s a conflict in {0} file: {1}"],
+  ["فيه تعارض في {0} ملفات: {1}", "There are conflicts in {0} files: {1}"],
+  ["رفض git الدمج: {0}", "git refused the merge: {0}"],
+  ["{0}. ألغيت الدمج والمجلد الأصلي رجع زي ما كان. تغييراتك محفوظة في الفرع {1} (والنسخة باقية)؛ حلّ التعارض بنفسك أو كمّل الجلسة.", "{0}. I aborted the merge and the original folder is back to how it was. Your changes are saved on branch {1} (and the copy is kept); resolve the conflict yourself or continue the session."],
+  ["{0}. حاولت ألغي الدمج لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.", "{0}. I tried to abort the merge but the original folder didn’t return exactly to how it was; check it with git status."],
+  ["حُفظت التغييرات ودُمجت في الفرع {0} ({1} commit).", "Changes were committed and merged into {0} ({1} commit(s))."],
+  ["ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite an untracked file of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete that file yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
+  ["ما تم الدمج: الدمج بيكتب فوق ملفات غير متتبَّعة عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذي الملفات أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite untracked files of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete those files yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
+  ["ما انحذف الفرع {0}: {1}", "Branch {0} wasn’t deleted: {1}"],
+  ["تعذّر حذف مجلد النسخة ({0}): ملف مفتوح في برنامج ثاني؟ أغلقه وجرّب مرة ثانية.", "Couldn’t delete the copy folder ({0}): is a file open in another program? Close it and try again."],
+  ["تعذّر إلغاء تسجيل النسخة: {0}", "Couldn’t unregister the copy: {0}"],
+  ["هذي النسخة يشتغل عليها جلسة ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.", "Another session is working on this copy (after /clear). Delete the other sessions first, then merge."],
+  ["هذي النسخة يشتغل عليها {0} جلسات ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.", "{0} other sessions are working on this copy (after /clear). Delete the other sessions first, then merge."],
+  ["{0} لكن تعذّر حذف نسخة الجلسة: {1}. تقدر تحذف المجلد {2} بنفسك.", "{0} But the session copy couldn’t be deleted: {1}. You can delete the folder {2} yourself."],
+  ["{0} انحذفت نسخة الجلسة وفرعها.", "{0} The session copy and its branch were deleted."],
+  ["نُسخ ملف من المجلد الأصلي لنسخة الجلسة (ما تجي مع الـ commit): {0}.", "Copied a file from the original folder into the session copy (not included in the commit): {0}."],
+  ["نُسخ {0} ملفات من المجلد الأصلي لنسخة الجلسة (ما تجي مع الـ commit): {1}.", "Copied {0} files from the original folder into the session copy (not included in the commit): {1}."],
+  ["ما نُسخ: {0}.", "Not copied: {0}."],
+  ["مسار غير مسموح", "path not allowed"],
+  ["الملف غير موجود", "file not found"],
+  ["رابط رمزي يطلع برا المستودع", "symlink points outside the repository"],
+  ["مو ملف عادي", "not a regular file"],
+  ["الملف كبير", "file too large"],
+  ["تجاوز الحد ({0} ملف)", "over the limit ({0} files)"],
+  ["الوجهة خارج النسخة", "destination outside the copy"],
+  ["موجود في النسخة", "already in the copy"],
+  ["تعذّر النسخ", "copy failed"],
+  ["لوحة التغييرات متوفرة لجلسات النسخة المستقلة (worktree) فقط.", "The changes panel is only available for isolated copy (worktree) sessions."],
+  ["الجلسة ما لها نسخة مستقلة.", "The session has no isolated copy."],
+  ["فيه عملية على النسخة شغّالة؛ انتظر تخلص.", "An operation on the copy is running; wait for it to finish."],
+  ["جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.", "Committing and merging the copy; you can’t send a message until it finishes."],
+  ["جاري حذف الجلسة؛ ما تقدر ترسل رسالة.", "Deleting the session; you can’t send a message."],
+  ["جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.", "Committing and merging the copy; you can’t start a new session on it (/clear) until it finishes."],
+  ["الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).", "The session is being deleted; you can’t start a new session on it (/clear)."],
+  ["نسخة الجلسة ما عادت شغّالة.", "The session copy no longer works."],
+
+  // ── التراجع عن أمر أو رسالة ──
+  ["جاري التراجع عن تغييرات أمر في هذا المجلد.", "Already undoing a command’s changes in this folder."],
+  ["المجلد ما عاد مستودع git", "The folder is no longer a git repository"],
+  ["ما لقيت لقطة هذا الأمر، فما أقدر أتراجع عنه.", "No snapshot of this command was found, so it can’t be undone."],
+  ["تم التراجع عن هذا الأمر من قبل.", "This command was already undone."],
+  ["مجلد الجلسة ما عاد مستودع git.", "The session folder is no longer a git repository."],
+  ["تعذّر التحقق من حالة الملفات قبل التراجع: {0}", "Couldn’t check the files before undoing: {0}"],
+  ["رجّعت 1 ملف لحالة ما قبل الأمر.", "Restored 1 file to how it was before the command."],
+  ["رجّعت {0} ملفات لحالة ما قبل الأمر.", "Restored {0} files to how they were before the command."],
+  ["تعذّر التراجع: {0}", "Undo failed: {0}"],
+  ["ما لقيت نقطة الرجوع لهذي الرسالة.", "No restore point was found for this message."],
+  ["أوقف الدور الحالي أول، وبعدها رجّع الملفات.", "Stop the current turn first, then restore the files."],
+  ["تعذّر حساب الملفات اللي تغيّرت من بعد الرسالة: {0}", "Couldn’t work out which files changed since the message: {0}"],
+  ["رجّعت 1 ملف لحالتها قبل الرسالة. المحادثة ما ترجع: الوكيل يتذكر اللي صار، فقل له لو تبيه يتجاهله.", "Restored 1 file to how it was before the message. The conversation isn’t rewound: the agent remembers what happened, so tell it if you want it ignored."],
+  ["رجّعت {0} ملفات لحالتها قبل الرسالة. المحادثة ما ترجع: الوكيل يتذكر اللي صار، فقل له لو تبيه يتجاهله.", "Restored {0} files to how they were before the message. The conversation isn’t rewound: the agent remembers what happened, so tell it if you want it ignored."],
+  ["الملفات أصلاً على حالتها قبل الرسالة؛ ما تغيّر شي.", "The files are already as they were before the message; nothing changed."],
+
+  // ── حالة الجلسة ──
+  ["نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session’s copy (worktree) was deleted outside Kecode, so the session can’t run. You can delete it from the list."],
+  ["انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.", "This session has ended (committed and merged). Start a new session to continue."],
+  ["انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session’s copy (worktree) has ended, so the session can’t run. Start a new session to continue, or delete it from the list."],
+  ["تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.", "This session couldn’t be deleted and its agent stopped; try deleting it again from the list."],
+  ["انقطع الدور بسبب إعادة تشغيل الخادم.", "The turn was interrupted because the server restarted."],
+  ["ذاكرة المحادثة السابقة ما انحفظت عند المحرّك، فبدأت جلسة جديدة في نفس المجلد. السجل المعروض هنا باقي، لكن المحرّك ما يتذكّر ما قبل هذا السطر.", "The engine didn’t keep the previous conversation, so a new session started in the same folder. The history shown here stays, but the engine doesn’t remember anything before this line."],
+  ["تغيّرت إعدادات الثقة بهذا المجلد. تنطبق من التشغيل الجاي لـ Claude، أو أعد تشغيله الآن (المحادثة تكمل بنفس الذاكرة).", "The trust settings for this folder changed. They apply from Claude’s next start, or restart it now (the conversation keeps its memory)."],
+  ["تغيّرت إعدادات الثقة بهذا المجلد، وتنطبق من رسالتك الجاية.", "The trust settings for this folder changed and apply from your next message."],
+  ["أُعيد تشغيل Claude. الرسالة الجاية تشتغل بإعدادات المشروع الجديدة وبنفس المحادثة.", "Claude was restarted. Your next message runs with the new project settings in the same conversation."],
+  ["استُعيدت هذه الجلسة من سجلها بعد ما تلف ملف بياناتها الوصفية. المجلد والمحرّك والنسخة كما كانت، والتكلفة محسوبة من آخر دور مسجّل في السجل.", "This session was restored from its log after its metadata file was damaged. The folder, engine and copy are as they were, and the cost is taken from the last turn in the log."],
+  ["انتهت الجلسة.", "The session has ended."],
+  ["الجلسة غير موجودة", "Session not found"],
+  ["المحرّك غير متاح.", "The engine isn’t available."],
+  ["إصدار المحرّك غير مدعوم.", "The engine version isn’t supported."],
+  ["ما اكتمل فحصه", "its check hasn’t finished"],
+  ["المجلد غير موجود: {0}", "The folder doesn’t exist: {0}"],
+  ["المجلد مو مستودع git، فما له إعداد نسخ ملفات.", "The folder isn’t a git repository, so it has no file-copy settings."],
+  ["نوع العزل غير معروف.", "Unknown isolation type."],
+  ["وضع الموافقات غير معروف.", "Unknown approval mode."],
+  ["وضع التخطيط غير معروف.", "Unknown plan mode."],
+  ["قرار الثقة غير معروف.", "Unknown trust decision."],
+  ["المحرّك لا يدعم قرار الثقة.", "The engine doesn’t support trust decisions."],
+  ["قرارات خوادم MCP غير صالحة.", "Invalid MCP server decisions."],
+  ["جلسة جديدة بدأت بـ /clear في نفس المجلد ونفس النسخة (الجلسة القديمة باقية في القائمة).", "A new session started with /clear in the same folder and copy (the old session stays in the list)."],
+  ["جلسة جديدة بدأت بـ /clear في نفس المجلد", "A new session started with /clear in the same folder"],
+  ["انتظر انتهاء العملية الحالية أو أوقفها قبل تبديل المحرّك.", "Wait for the current operation to finish, or stop it, before switching engines."],
+  ["المحرّك لا يدعم وضع التخطيط.", "The engine doesn’t support plan mode."],
+  ["المحرّك ما يدعم التخطيط الآمن.", "The engine doesn’t support safe planning."],
+  ["تم تبديل المحرّك إلى {0}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.", "Switched the engine to {0}. It will resume its previous context, and the conversation history is kept."],
+  ["تم تبديل المحرّك إلى {0}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.", "Switched the engine to {0}. The conversation history is kept, and the engine starts with its own context."],
+  ["تعذّر تجهيز إعدادات المشروع، فـ Claude يشتغل بدونها: {0}", "Couldn’t prepare the project settings, so Claude runs without them: {0}"],
+  ["انتظر لين يخلص الدور الحالي (أو أوقفه)، وبعدها أعد التشغيل.", "Wait for the current turn to finish (or stop it), then restart."],
+  ["المحرّك ما يدعم إعادة التشغيل.", "The engine doesn’t support restarting."],
+  ["جاري تبديل المحرّك.", "Switching engines."],
+  ["جاري تبديل وضع التخطيط.", "Switching plan mode."],
+  ["انتظر انتهاء دور التخطيط.", "Wait for the planning turn to finish."],
+  ["جاري إعادة تشغيل Claude؛ ثواني وترسل.", "Restarting Claude; you can send in a few seconds."],
+  ["تغيير النموذج غير مدعوم لهذا المحرّك بعد.", "Changing the model isn’t supported for this engine yet."],
+  ["اسم النموذج غير صالح.", "Invalid model name."],
+  ["المحرّك ما رد بمستويات الاستدلال.", "The engine didn’t return its reasoning levels."],
+  ["المحرّك ما رد بقائمة النماذج.", "The engine didn’t return its model list."],
+  ["تغيير مستوى الاستدلال غير مدعوم.", "Changing the reasoning level isn’t supported."],
+  ["مستوى الاستدلال غير معروف.", "Unknown reasoning level."],
+  ["انتظر انتهاء العملية الحالية قبل تغيير مستوى الاستدلال.", "Wait for the current operation to finish before changing the reasoning level."],
+  ["مستوى الاستدلال غير متاح للنموذج الحالي.", "This reasoning level isn’t available for the current model."],
+  ["انتظر انتهاء العملية الحالية قبل تغيير الخطة.", "Wait for the current operation to finish before changing the plan."],
+  ["وضع التخطيط غير مدعوم.", "Plan mode isn’t supported."],
+  ["نفّذ الخطة أو ألغها أولاً.", "Run or cancel the plan first."],
+  ["الخطة تغيّرت أو انتهت.", "The plan changed or ended."],
+  ["نص الخطة فارغ أو طويل جداً.", "The plan text is empty or too long."],
+  ["المحرّك ما يدعم تنفيذ الخطة.", "The engine doesn’t support running the plan."],
+  ["الخطة طويلة جداً. اطلب خطة أقصر.", "The plan is too long. Ask for a shorter plan."],
+  ["المحرّك ما رد بقائمة الأوامر", "The engine didn’t return its command list"],
+  ["المحرّك ما رد بحدود الخطة", "The engine didn’t return its plan limits"],
+  ["أوقف المستخدم التنفيذ.", "The user stopped the run."],
+  ["رفض المستخدم هذا الإجراء.", "The user rejected this action."],
+  ["أُلغي الطلب.", "The request was cancelled."],
+  ["تعذّر تجهيز التعديل: {0}", "Couldn’t prepare the edit: {0}"],
+  ["انتهى الدور بخطأ.", "The turn ended with an error."],
+  ["تغيّرت جلسة المحرّك.", "The engine session changed."],
+  ["وضع التخطيط للقراءة فقط.", "Plan mode is read-only."],
+  ["أرفق صورة أو ملفاً نصياً بحجم 64 كيلوبايت أو أقل للتخطيط.", "For planning, attach an image or a text file of 64 KB or less."],
+  ["ملف التخطيط النصي يحتاج ترميز UTF-8.", "The text file for planning must be UTF-8."],
+
+  // ── قائمة الانتظار ──
+  ["الرسالة فاضية.", "The message is empty."],
+  ["الرسالة أطول من الحد.", "The message is too long."],
+  ["أقصى عدد {0} رسالة في الانتظار.", "At most {0} messages can be queued."],
+  ["الرسالة ما عادت في الانتظار (يمكن انرسلت).", "The message is no longer queued (it may have been sent)."],
+  ["ما انرسلت الرسالة اللي في الانتظار، ووقّفنا القائمة: {0}", "The queued message wasn’t sent, so the queue was paused: {0}"],
+
+  // ── التثبيت والفحوص والمراجعة ──
+  ["تثبيت الحزم شغّال الحين.", "Package installation is already running."],
+  ["اكتمل التثبيت بنجاح.", "Installation finished successfully."],
+  ["تجاوز التثبيت المهلة (10 دقائق) فأوقفته.", "Installation took over 10 minutes, so it was stopped."],
+  ["أُوقف التثبيت.", "Installation was stopped."],
+  ["فشل التثبيت (الكود {0}).", "Installation failed (code {0})."],
+  ["تعذّر تشغيل التثبيت.", "Couldn’t run the installation."],
+  ["وسائط غير آمنة", "unsafe arguments"],
+  ["الفحوص شغّالة الحين.", "Checks are already running."],
+  ["الفحوص للمشاريع، مو للمحادثات السريعة.", "Checks are for projects, not quick chats."],
+  ["الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.", "The session is working. Wait for the turn to end or stop it, then run the checks."],
+  ["تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.", "Package installation is running; wait for it or stop it."],
+  ["ما انشغّل: أُوقفت الفحوص.", "Not run: the checks were stopped."],
+  ["تجاوز المهلة (10 دقائق) فأوقفته.", "Took over 10 minutes, so it was stopped."],
+  ["أُوقف.", "Stopped."],
+  ["تعذّر التشغيل.", "Couldn’t run."],
+  ["أمر الفحص فاضي.", "The check command is empty."],
+  ["أمر الفحص أطول من {0} حرف.", "The check command is longer than {0} characters."],
+  ["قائمة الفحوص غير صالحة.", "Invalid list of checks."],
+  ["أقصى عدد {0} أوامر فحص.", "At most {0} check commands."],
+  ["قيمة التشغيل التلقائي غير صالحة.", "Invalid auto-run value."],
+  ["نطاق المراجعة غير معروف.", "Unknown review scope."],
+  ["المراجعة تكون بمحرّك غير محرّك الجلسة.", "The review must use an engine other than the session’s."],
+  ["فيه مراجعة شغّالة الحين.", "A review is already running."],
+  ["الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها راجع التغييرات.", "The session is working. Wait for the turn to end, then review the changes."],
+  ["ما لقيت تغييرات في آخر دور تنراجع.", "No changes in the last turn to review."],
+  ["ما فيه تغييرات في الجلسة تنراجع.", "No changes in the session to review."],
+  ["المراجِع ما رجّع رد.", "The reviewer returned no reply."],
+  ["انتهى دور المراجعة بخطأ.", "The review turn ended with an error."],
+  ["توقف محرّك المراجعة قبل ما يرد.", "The review engine stopped before replying."],
+  ["تجاوزت المراجعة المهلة (10 دقائق) فأوقفتها.", "The review took over 10 minutes, so it was stopped."],
+  ["أُلغيت المراجعة.", "The review was cancelled."],
+  ["الجلسة تعمل الحين. أوقفها أولاً.", "The session is working. Stop it first."],
+
+  // ── المهام والذاكرة وطلب الدمج ──
+  ["عنوان المهمة فاضي.", "The task title is empty."],
+  ["ما فيه مهام تنضاف.", "There are no tasks to add."],
+  ["أقصى عدد {0} مهمة في اللوحة؛ احذف المهام اللي خلصت.", "The board holds at most {0} tasks; delete the finished ones."],
+  ["المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).", "The task doesn’t exist (it may have been deleted in another window)."],
+  ["المهمة غير موجودة في لوحة هذا المشروع.", "The task isn’t on this project’s board."],
+  ["لوحة المهام للمشاريع، مو للمحادثات السريعة.", "The task board is for projects, not quick chats."],
+  ["الخطة ما عادت موجودة.", "The plan no longer exists."],
+  ["ما لقيت خطوات في الخطة.", "No steps were found in the plan."],
+  ["النص فاضي.", "The text is empty."],
+  ["نوع مدخل الذاكرة غير معروف.", "Unknown memory entry type."],
+  ["الملخصات يكتبها Kecode بنفسه.", "Summaries are written by Kecode itself."],
+  ["المدخل غير موجود (يمكن انحذف من نافذة ثانية).", "The entry doesn’t exist (it may have been deleted in another window)."],
+  ["طلب الدمج يحتاج جلسة بنسخة مستقلة (فرعها الخاص).", "A pull request needs a session with an isolated copy (its own branch)."],
+  ["رد gh على معلومات المستودع غير مفهوم.", "gh’s reply about the repository couldn’t be read."],
+  ["ما عرفت الفرع الأساسي للطلب.", "Couldn’t determine the pull request’s base branch."],
+  ["اكتب عنواناً لطلب الدمج.", "Enter a title for the pull request."],
+  ["العنوان أطول من {0} حرف.", "The title is longer than {0} characters."],
+  ["الوصف طويل جداً أو غير صالح.", "The description is too long or invalid."],
+  ["ما فيه تغييرات في نسخة الجلسة نفتح لها طلب دمج.", "There are no changes in the session copy to open a pull request for."],
+  ["انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.", "This confirmation expired; open the pull request dialog again."],
+  ["طلب الدمج مفتوح من قبل لهذا الفرع: {0}", "A pull request is already open for this branch: {0}"],
+  ["فُتح طلب الدمج (PR): {0}", "Pull request opened: {0}"],
+
+  // ── أنماط نسخ الملفات للنسخة ──
+  ["مجلد بيانات Kecode داخل المشروع نفسه؛ ما نحفظ إعداد المشروع داخل المستودع. غيّر KECODE_DATA_DIR لمكان برا المشروع.", "Kecode’s data folder is inside the project itself, so project settings aren’t saved in the repository. Point KECODE_DATA_DIR somewhere outside the project."],
+  ["النمط لازم يكون نص.", "The pattern must be text."],
+  ["النمط فاضي.", "The pattern is empty."],
+  ["النمط أطول من {0} حرف.", "The pattern is longer than {0} characters."],
+  ["النمط فيه رموز تحكم.", "The pattern contains control characters."],
+  ["«{0}»: المسار المطلق ممنوع؛ اكتب المسار نسبةً لجذر المشروع.", "“{0}”: absolute paths aren’t allowed; write the path relative to the project root."],
+  ["النفي (!) غير مدعوم.", "Negation (!) isn’t supported."],
+  ["«{0}»: .. ممنوع؛ الأنماط تطابق ملفات داخل المشروع فقط.", "“{0}”: .. isn’t allowed; patterns only match files inside the project."],
+  ["«{0}»: مسار غير صالح.", "“{0}”: invalid path."],
+  ["«{0}»: ما ننسخ مجلد .git أبداً.", "“{0}”: the .git folder is never copied."],
+  ["«{0}»: النمط لازم يكون ملفاً مو مجلداً.", "“{0}”: the pattern must be a file, not a folder."],
+  ["قائمة الأنماط غير صالحة.", "Invalid list of patterns."],
+  ["الحد الأقصى {0} نمط.", "At most {0} patterns."],
+
+  // ── المحرّكات ──
+  ["Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.", "Kecode connects to Claude with an API key. Enter the key in Settings."],
+  ["ما فيه مفتاح API محفوظ لـ Claude. افتح الإعدادات وأدخل المفتاح، أو اختر طريقة اتصال ثانية.", "No API key is saved for Claude. Open Settings and enter the key, or choose another connection method."],
+  ["المفتاح صالح.", "The key is valid."],
+  ["طريقة الاتصال غير معروفة.", "Unknown connection method."],
+  ["ما فيه مفتاح محفوظ.", "No key is saved."],
+  ["تعذّر تقييد أدوات Claude لوضع التخطيط.", "Couldn’t restrict Claude’s tools for plan mode."],
+  ["أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.", "The session was stopped: Kecode is set to “API key” but Claude started with another authentication source. Check the key in Settings and try again."],
+  ["غيّر مستوى الاستدلال من قائمة النموذج.", "Change the reasoning level from the model menu."],
+  ["تعذّر تطبيق مستوى الاستدلال في Claude.", "Couldn’t apply the reasoning level in Claude."],
+  ["انتهت مهلة فحص تسجيل الدخول (10 ثواني).", "The sign-in check timed out (10 seconds)."],
+  ["تعذّر تشغيل أمر فحص تسجيل الدخول.", "Couldn’t run the sign-in check command."],
+  ["أمر الحالة رجع كوداً غير متوقع ({0}).", "The status command returned an unexpected code ({0})."],
+  ["التوثيق الرسمي لا يحدد معنى الكود {0}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.", "The official docs don’t define code {0}; sign in with the command below if you aren’t signed in."],
+  ["تعذّر تفعيل التخطيط الآمن في Codex. أُوقف الدور.", "Couldn’t turn on safe planning in Codex. The turn was stopped."],
+  ["توقفت عملية Codex بشكل غير متوقع ({0}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة نفس المحادثة.", "The Codex process stopped unexpectedly ({0}). Pending requests were cancelled; send a new message to restart it and continue the same conversation."],
+  ["Codex مو جاهز.", "Codex isn’t ready."],
+  ["انتهت مهلة تشغيل {0} (10 ثواني).", "{0} timed out (10 seconds)."],
+  ["{0} --version رجع الكود {1}.", "{0} --version returned code {1}."],
+  ["تعذّر تشغيل {0}: {1}", "Couldn’t run {0}: {1}"],
+  ["تعذّر تشغيل OpenCode: {0}", "Couldn’t start OpenCode: {0}"],
+  ["انتهت مهلة فحص إصدار OpenCode ({0} ثواني)، فأوقفنا الأمر. جرّب opencode --version في الطرفية، وأعد الفحص من الإعدادات.", "Checking the OpenCode version timed out ({0} seconds), so the command was stopped. Try opencode --version in a terminal, then recheck from Settings."],
+  ["إصدار OpenCode المثبّت ({0}) غير مدعوم. إصدار سياسة الموافقات المعتمد هو {1}.", "The installed OpenCode version ({0}) isn’t supported. The approved approval-policy version is {1}."],
+  ["يلزم ملف OpenCode التنفيذي المباشر.", "The OpenCode executable itself is required."],
+  ["تعذّر بدء التلخيص: Codex مو جاهز.", "Couldn’t start compacting: Codex isn’t ready."],
+  ["ما يمدي التلخيص والدور شغّال؛ انتظره يخلص.", "You can’t compact while a turn is running; wait for it to finish."],
+  ["تعذّر التلخيص في Codex: {0}", "Compacting failed in Codex: {0}"],
+  ["تعذّر تشغيل Codex: {0}", "Couldn’t start Codex: {0}"],
+  ["توقفت عملية Codex", "The Codex process stopped"],
+  ["تعذّر بدء الدور في Codex: {0}", "Couldn’t start the turn in Codex: {0}"],
+  ["انتهى الدور بخطأ من Codex: {0}", "The turn ended with a Codex error: {0}"],
+  ["Kecode أوقف طلب الوكيل الفرعي لأن حدود صلاحياته غير متحققة.", "Kecode stopped the subagent request because its permission limits couldn’t be verified."],
+  ["انقطع البث وتعذّر التحقق من نتيجة الدور.", "The stream was cut and the turn’s result couldn’t be verified."],
+  ["إدخال لطرفية شغّالة", "Input to a running terminal"],
+  ["تشغيل الأمر", "Run the command"],
+  ["تعديل الملفات", "Edit files"],
+
+  // ── المجلدات والطرفية والأسئلة ──
+  ["تعذّر فتح المجلد: {0}", "Couldn’t open the folder: {0}"],
+  ["المجلد الابتدائي لازم يكون نصاً.", "The initial folder must be text."],
+  ["المجلد الابتدائي غير صالح.", "The initial folder isn’t valid."],
+  ["نافذة اختيار المجلد الأصلية متوفرة في ويندوز فقط.", "The native folder picker is only available on Windows."],
+  ["نافذة اختيار المجلد مفتوحة بالفعل.", "The folder picker is already open."],
+  ["انتهت مهلة نافذة اختيار المجلد.", "The folder picker timed out."],
+  ["تعذّر تشغيل PowerShell: {0}", "Couldn’t run PowerShell: {0}"],
+  ["المسار المرجَّع غير صالح.", "The returned path isn’t valid."],
+  ["وصلت للحد الأقصى: {0} طرفيات لكل جلسة. اقفل وحدة قبل ما تفتح ثانية.", "You’ve reached the limit of {0} terminals per session. Close one before opening another."],
+  ["الطرفية غير موجودة أو انتهت.", "The terminal doesn’t exist or has ended."],
+  ["الجواب غير صالح.", "Invalid answer."],
+  ["الجواب فيه سؤال ما انسأل.", "The answer includes a question that wasn’t asked."],
+  ["جاوب على كل الأسئلة أولاً.", "Answer all the questions first."],
+  ["الجواب أطول من المسموح.", "The answer is too long."],
+  ["المسار خارج مجلد المشروع", "The path is outside the project folder"],
+  ["النص المراد استبداله غير موجود في الملف", "The text to replace isn’t in the file"],
+  ["النص المراد استبداله يتكرر أكثر من مرة", "The text to replace appears more than once"],
+  ["طلب تعديل بدون ملفات", "An edit request with no files"],
+  ["معرّف جلسة غير صالح", "Invalid session ID"],
+  ["معرّف الجلسة غير صالح.", "Invalid session ID."],
+  ["الطرفية تنفتح في مجلد الجلسة فقط؛ ما يُقبل مسار من الواجهة.", "The terminal only opens in the session folder; paths from the UI aren’t accepted."],
+  ["حجم الطرفية غير صالح.", "Invalid terminal size."],
+  ["معرّف الطرفية غير صالح.", "Invalid terminal ID."],
+  ["مدخلات الطرفية غير صالحة.", "Invalid terminal input."],
+  ["المدخلات أكبر من الحد المسموح للرسالة الواحدة.", "The input is larger than one message allows."],
+  ["أمر طرفية غير معروف.", "Unknown terminal command."],
+  ["هذا الأمر يحتاج طرفية {0} نفسها.", "This command needs the {0} terminal itself."],
+  ["ما فيه جلسة {0} مفتوحة الحين؛ هذي آخر قيم معروفة.", "No {0} session is open right now; these are the last known values."],
+  ["افتح جلسة {0} لعرض حدود خطتها.", "Open a {0} session to see its plan limits."],
+  ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
+  ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
+  ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+];
+
+const ARABIC = /[؀-ۿ]/;
+const exact = new Map<string, string>();
+const templates: { re: RegExp; en: string; literal: number }[] = [];
+for (const [ar, en] of CATALOG) {
+  if (!/\{\d\}/.test(ar)) {
+    exact.set(ar, en);
+    continue;
+  }
+  const parts = ar.split(/\{\d\}/);
+  const body = parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("([\\s\\S]+?)");
+  templates.push({ re: new RegExp(`^${body}$`), en, literal: parts.join("").length });
+}
+// الأطول نصاً ثابتاً أولاً: القالب الأخص يكسب لو انطبق قالبين
+templates.sort((a, b) => b.literal - a.literal);
+
+/**
+ * نص رسالة من الخادم بالإنجليزي، أو النص نفسه لو ما نعرف ترجمته.
+ * الأجزاء المتغيرة (أسماء ملفات، أسباب أخطاء) تتترجم هي بعد لو كانت رسائل معروفة.
+ */
+export function toEnglish(text: string, depth = 0): string {
+  if (typeof text !== "string" || !ARABIC.test(text) || depth > 4) return text;
+  const hit = exact.get(text);
+  if (hit !== undefined) return hit;
+  const trimmed = text.trim();
+  if (trimmed !== text) {
+    const inner = toEnglish(trimmed, depth);
+    if (inner !== trimmed) return text.replace(trimmed, inner);
+  }
+  for (const t of templates) {
+    const m = t.re.exec(text);
+    if (!m) continue;
+    const groups = m.slice(1).map((g) => toEnglish(g, depth + 1));
+    // قوائم الأسماء داخل الرسالة مفصولة بالفاصلة العربية؛ بالإنجليزي فاصلة عادية
+    return t.en.replace(/\{(\d)\}/g, (_, i: string) => groups[Number(i)] ?? "").replace(/، /g, ", ");
+  }
+  if (text.includes("\n")) {
+    const lines = text.split("\n");
+    const out = lines.map((l) => toEnglish(l, depth + 1));
+    if (out.some((l, i) => l !== lines[i])) return out.join("\n");
+  }
+  return text;
+}
+
+/** رسالة الخادم بلغة الواجهة: العربي كما هو، والإنجليزي عبر toEnglish */
+export function localizeServerText(text: string, lang: "ar" | "en"): string {
+  return lang === "en" ? toEnglish(text) : text;
 }

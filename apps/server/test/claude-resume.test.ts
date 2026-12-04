@@ -20,8 +20,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         yield { type: "result", subtype: "error_during_execution", is_error: true, session_id: options.resume, errors: [`No conversation found with session ID: ${options.resume}`], modelUsage: {}, total_cost_usd: 0 };
         return;
       }
-      yield { type: "system", subtype: "init", session_id: "new-engine-id" };
-      yield { type: "assistant", session_id: "new-engine-id", message: { content: [{ type: "text", text: "أهلاً" }] } };
+      yield { type: "system", subtype: "init", session_id: "new-engine-id", tools: [] };
+      // تفكير ظاهر، ومشفّر (redacted)، وفاضي (عرض التفكير مخفي): الأول بس ينعرض
+      yield { type: "assistant", session_id: "new-engine-id", message: { content: [{ type: "thinking", thinking: "أفكّر بالرد", signature: "s" }, { type: "redacted_thinking", data: "x" }, { type: "thinking", thinking: "", signature: "s" }, { type: "text", text: "أهلاً" }] } };
       // نتيجة أداة كما يرسلها SDK للنموذج: نهاية تنفيذها
       yield { type: "user", session_id: "new-engine-id", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }] } };
       yield { type: "result", subtype: "success", is_error: false, session_id: "new-engine-id", modelUsage: {}, total_cost_usd: 0.02 };
@@ -37,6 +38,7 @@ function fakeHost() {
   const calls: string[] = [];
   const host: EngineHost = {
     onText: (t) => calls.push(`text:${t}`),
+    onThinking: (t) => calls.push(`think:${t}`),
     onToolUse: () => {},
     requestApproval: async () => ({ approved: false, reason: "x" }),
     onToolDone: (id) => calls.push(`done:${id}`),
@@ -68,7 +70,7 @@ describe("ClaudeAdapter: الاستئناف", () => {
     expect(sdk.calls[1].options.resume).toBeUndefined();
     expect(sdk.calls[1].received).toEqual(["وش الرقم؟"]);
     // ما في onEnded ولا onError ولا دور منتهي للمحاولة الفاشلة
-    expect(calls).toEqual(["resume-failed", "id:new-engine-id", "text:أهلاً", "done:toolu_1", "turn:0.02"]);
+    expect(calls).toEqual(["resume-failed", "id:new-engine-id", "think:أفكّر بالرد", "text:أهلاً", "done:toolu_1", "turn:0.02"]);
     // ما نستخدم أي وضع "اسمح بالكل"
     expect(sdk.calls.every((c) => c.options.permissionMode === "default")).toBe(true);
     a.close();

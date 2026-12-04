@@ -104,6 +104,16 @@ async function run(dir: string, opts: { script?: ScriptedCall[]; text?: string }
 const has = (name: string) => existsSync(marker(name));
 
 describe("Claude الحقيقي على خادم وهمي: الثقة بالمجلد", () => {
+  it("the installed CLI removes native delegation tools from a root turn", async () => {
+    const dir = hostileProject("no-native-delegation");
+    writeTrust(trustRoot(dir), "trusted", {}, dir);
+    const result = await run(dir, { text: "Please review the code." });
+    const tools = JSON.parse(fake.bodies[0]).tools.map((tool: { name: string }) => tool.name);
+    expect(tools).toContain("Read");
+    for (const name of ["Agent", "Task", "Workflow", "TeamCreate", "SendMessage"]) expect(tools).not.toContain(name);
+    expect(result.cards).toEqual([]);
+  }, 35_000);
+
   it("slash menu reports only loaded project skills with their Claude provenance", async () => {
     const dir = hostileProject("menu-sources");
     const s = new Session(dir, () => {}, "claude-code", new ClaudeAdapter(), { projectLaunch: prepareProjectLaunch });
@@ -166,12 +176,12 @@ describe("Claude الحقيقي على خادم وهمي: الثقة بالمج�
       await s.close();
     }
   }, 45_000);
-  it("موثوق: السكلز والأوامر تطلع في قائمة / والوكلاء يوصلون للنموذج، وCLAUDE.md مرة وحدة", async () => {
+  it("trusted skills and commands stay available, with delegation withheld and CLAUDE.md loaded once", async () => {
     const dir = hostileProject("t1");
     writeTrust(trustRoot(dir), "trusted", {}, dir);
     const r = await run(dir, { text: "go" });
     expect(r.commands).toEqual(expect.arrayContaining(["pskill", "askill", "hskill", "pcmd"]));
-    expect(r.body).toContain("KECODE_PROBE_AGENT");
+    expect(r.body.includes("KECODE_PROBE_AGENT")).toBe(false);
     expect(r.count("KECODE_PROBE_CLAUDEMD")).toBe(1);
   }, 90_000);
 

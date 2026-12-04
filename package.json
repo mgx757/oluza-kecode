@@ -1,7 +1,7 @@
 {
   "name": "kecode",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "dev": "node scripts/dev.mjs",
@@ -11,21 +11,29 @@
     "dev:web": "pnpm --filter @kecode/web dev",
     "desktop:prepare": "node apps/desktop/prepare.cjs",
     "desktop:dev": "node apps/desktop/prepare.cjs && electron .desktop-build",
-    "desktop:build": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis",
+    "desktop:build": "node apps/desktop/prepare.cjs --signed && electron-builder --projectDir .desktop-build --win nsis --publish never && powershell -NoProfile -File apps/desktop/verify-installer.ps1",
+    "desktop:build:unsigned": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis --publish never",
     "test": "pnpm -r --if-present test",
     "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "pnpm": {
+    "overrides": {
+      "@electron/universal>minimatch": "11.0.10",
+      "app-builder-lib>minimatch": "11.0.10",
+      "app-builder-lib>tar": "8.1.2",
+      "node-gyp>tar": "8.1.2",
+      "vitest@4.1.12>vite": "6.4.6"
+    },
     "onlyBuiltDependencies": [
       "esbuild",
       "electron"
     ]
   },
   "devDependencies": {
-    "electron": "^45.6.0",
-    "electron-builder": "^26.18.0"
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
   }
 }

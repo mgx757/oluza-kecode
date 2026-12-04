@@ -38,7 +38,7 @@
   background: var(--composer-chip);
 }
 
-.composer-context-start, .composer-toolbar-start, .composer-toolbar-end {
+.composer-context-start {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -70,6 +70,21 @@
 }
 
 .composer-input { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 6px; }
+.composer-textarea { position: relative; }
+.composer-textarea textarea:enabled:placeholder-shown { caret-color: transparent; }
+.composer-prompt-caret {
+  position: absolute;
+  inset-inline-start: 1px;
+  inset-block-start: 5px;
+  inline-size: 1px;
+  block-size: 17px;
+  border-radius: 1px;
+  background: var(--oluza);
+  opacity: .75;
+  pointer-events: none;
+  animation: composer-caret 1.5s ease-in-out infinite alternate;
+}
+@keyframes composer-caret { to { opacity: .3; } }
 .composer-input textarea {
   display: block;
   inline-size: 100%;
@@ -109,10 +124,28 @@
 .composer-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 6px; padding: 6px 10px; border-radius: 10px; background: var(--soft); color: var(--oluza); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .composer-status-error { background: var(--del-bg); color: var(--danger); }
 
-.composer-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px 10px; }
-.composer-toolbar-start { gap: 4px; }
-.composer-toolbar-end { justify-content: flex-end; margin-inline-start: auto; }
-.composer-context-icon, .composer-context-button, .composer-tool, .composer-selector, .composer-submit, .composer-dismiss {
+.composer-toolbar {
+  display: grid;
+  grid-template-columns: minmax(68px, 1fr) minmax(0, 27rem) minmax(68px, 1fr);
+  grid-template-areas: "start center end";
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 10px;
+}
+.composer-toolbar-start, .composer-toolbar-end { display: flex; align-items: center; gap: 4px; }
+.composer-toolbar-start { grid-area: start; }
+.composer-toolbar-end { grid-area: end; justify-content: flex-end; }
+.composer-toolbar-center {
+  grid-area: center;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.15fr);
+  align-items: center;
+  min-inline-size: 0;
+}
+.composer-engine { grid-column: 1; }
+.composer-model { grid-column: 2; }
+.composer-approval { grid-column: 3; }
+.composer-context-button, .composer-tool, .composer-selector, .composer-submit, .composer-dismiss {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -126,14 +159,13 @@
 }
 .composer-context-button, .composer-selector { font-size: 12.5px; font-weight: 500; white-space: nowrap; }
 .composer-context-button { block-size: 26px; padding-inline: 9px; border-radius: 8px; }
-.composer-context-icon { flex: none; inline-size: 28px; block-size: 28px; border-radius: 8px; }
 .composer-tool, .composer-submit { flex: none; inline-size: 32px; block-size: 32px; }
-.composer-selector { block-size: 30px; padding-inline: 10px; }
-.composer-selector-label { max-inline-size: 155px; }
+.composer-selector { inline-size: 100%; block-size: 32px; padding-inline: 6px; }
+.composer-selector > .kecode-icon:last-child { inline-size: 14px; block-size: 14px; }
 .composer-dismiss { flex: none; inline-size: 18px; block-size: 18px; }
 .command-composer svg { flex-shrink: 0; }
-.command-composer :is(.composer-context-icon, .composer-context-button, .composer-tool, .composer-selector, .composer-dismiss):is(:hover:enabled, [aria-expanded="true"]) { background: var(--composer-hover); color: var(--ink); }
-.command-composer :is(.composer-context-icon, .composer-context-button, .composer-tool, .composer-selector, .composer-submit, .composer-dismiss):focus-visible { outline: 2px solid var(--oluza); outline-offset: 1px; }
+.command-composer :is(.composer-context-button, .composer-tool, .composer-selector, .composer-dismiss):is(:hover:enabled, [aria-expanded="true"]) { background: var(--composer-hover); color: var(--ink); }
+.command-composer :is(.composer-context-button, .composer-tool, .composer-selector, .composer-submit, .composer-dismiss):focus-visible { outline: 2px solid var(--oluza); outline-offset: 1px; }
 .composer-tool[aria-pressed="true"] { background: var(--soft); color: var(--oluza); }
 .composer-permission-dot { flex: none; inline-size: 7px; block-size: 7px; border-radius: 50%; background: var(--oluza); }
 .composer-permission-dot.mode-partial { background: var(--signal); }
@@ -164,8 +196,19 @@
 .composer-popover-end { inset-inline: auto 0; }
 .composer-workspaces, .composer-slash { inline-size: min(100%, 360px); }
 .composer-menu-list { display: flex; flex-direction: column; gap: 2px; min-block-size: 0; max-block-size: 260px; overflow-y: auto; }
+.composer-workspaces .composer-menu-list { overscroll-behavior: contain; scrollbar-gutter: stable; }
+.composer-workspaces .composer-menu-item { align-items: center; justify-content: flex-start; }
+.composer-workspaces .composer-menu-text { flex: 1; }
+.composer-workspaces .composer-menu-text bdi { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: match-parent; }
+.composer-workspaces .menu-check { flex: 0 0 16px; }
 .composer-menu-title { margin: 0; padding: 6px 10px 4px; color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
-.composer-menu-section, .cmd-section + .cmd-section { margin-block-start: 4px; border-block-start: 1px solid var(--line); }
+.cmd-section + .cmd-section { margin-block-start: 4px; border-block-start: 1px solid var(--line); }
+.composer-popover .composer-menu-section { margin-block-start: 4px; border-block-start: 1px solid var(--line); }
+.composer-effort { flex: none; margin-block-start: 4px; border-block-start: 1px solid var(--line); }
+.composer-effort summary { padding: 7px 10px; color: var(--muted); font-size: 12px; cursor: pointer; }
+.composer-effort summary small { margin-inline-start: 8px; }
+.composer-effort .composer-menu-list { max-block-size: min(140px, 18dvh); }
+.composer-model .composer-popover > .composer-menu-list { min-block-size: min(56px, 10dvh); }
 .composer-menu-label { display: inline-flex; align-items: center; gap: 6px; }
 .composer-menu-text { display: flex; flex-direction: column; min-inline-size: 0; gap: 1px; overflow-wrap: anywhere; }
 .composer-menu-text small, .composer-popover :is(.cmd-desc, .cmd-source) { color: var(--muted); font-size: 11.5px; line-height: 1.35; }
@@ -175,19 +218,36 @@
 .composer-popover :is(.composer-menu-item, .menu-row, .cmd-item):focus-visible { outline-offset: -2px; }
 .composer-popover .cmd-item { flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
 .composer-popover .cmd-source { border: 0; padding-inline: 0; white-space: normal; }
+.skill-description { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .composer-popover .cmd-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .composer-popover .cmd-name { color: var(--oluza); font-size: 12.5px; }
 .composer-popover .cmd-hint { font-size: 11.5px; }
 .composer-popover :is(.cmd-empty, .cmd-foot) { margin: 0; padding: 8px 10px; font-size: 12px; }
-.composer-search { flex: none; inline-size: 100%; margin-block-end: 4px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--composer-chip); color: var(--ink); font-size: 12.5px; }
-.composer-search:focus { border-color: var(--oluza); outline: 0; }
 
 @container composer-stage (max-width: 560px) {
   .composer-workspace-name { max-inline-size: 130px; }
   .composer-branch { max-inline-size: 110px; }
-  .composer-selector { padding-inline: 8px; font-size: 12px; }
-  .composer-selector-label { max-inline-size: 120px; }
+  .composer-selector { gap: 4px; padding-inline: 4px; font-size: 12px; }
+}
+
+@container composer-stage (max-width: 460px) {
+  .composer-selector > .kecode-icon:last-child { display: none; }
+}
+
+@container composer-stage (max-width: 360px) {
+  .composer-selector-label { display: none; }
+  .composer-workspace-name { max-inline-size: 110px; }
+}
+
+@container composer-stage (max-width: 280px) {
+  .composer-toolbar {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "center center" "start end";
+  }
 }
 
 @media (max-width: 560px) { .composer { padding: 8px; } }
-@media (prefers-reduced-motion: reduce) { .command-composer { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .command-composer { transition: none; }
+  .composer-prompt-caret { animation: none; }
+}

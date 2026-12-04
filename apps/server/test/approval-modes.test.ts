@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ const requests = (cwd: string) =>
     read: ["Read", { file_path: path.join(cwd, "a.txt") }],
     editInside: ["Write", { file_path: path.join(cwd, "new.txt"), content: "hi" }],
     editOutside: ["Write", { file_path: outside, content: "x" }],
-    safeShell: ["Bash", { command: "npm test" }],
+    safeShell: ["Bash", { command: "pwd" }],
     dangerShell: ["Bash", { command: "rm -rf src" }],
   }) as const;
 
@@ -60,10 +60,34 @@ async function outcome(mode: ApprovalMode, key: keyof ReturnType<typeof requests
 }
 
 describe("وضع الموافقات في الخادم", () => {
+  it.each(["claude-code", "codex", "opencode"] as const)("keeps child and foreign requests out of %s root approvals", async (engine) => {
+    const adapter = new FakeAdapter();
+    const events: ServerEvent[] = [];
+    const session = new Session(tmp(), (event) => events.push(event), engine, adapter, { approvalMode: "full" });
+    adapter.host.onEngineSessionId("root");
+    const base = { kind: "tool" as const, tool: "Shell", input: { command: "pwd" }, signal: new AbortController().signal };
+    expect(await adapter.host.requestApproval({ ...base, origin: { subagentId: "child" } })).toMatchObject({ approved: false });
+    expect(await adapter.host.requestApproval({ ...base, origin: { sessionId: "foreign" } })).toMatchObject({ approved: false });
+    expect(events.filter((event) => event.type === "tool-request")).toEqual([]);
+    expect(await adapter.host.requestApproval({ ...base, origin: { sessionId: "root" } })).toMatchObject({ approved: true });
+    expect(events.find((event) => event.type === "approval-resolved")).toMatchObject({ auto: true });
+    await session.close();
+  });
+
+  it("revokes a pending root approval when the native session is replaced", async () => {
+    const { adapter, session, ofType, ask } = setup("ask");
+    adapter.host.onEngineSessionId("old-root");
+    const decision = ask("Bash", { command: "git status" });
+    const approvalId = ofType("tool-request")[0].request.id;
+    adapter.host.onEngineSessionId("new-root");
+    await session.approve(approvalId);
+    expect(await decision).toMatchObject({ approved: false });
+    expect(ofType("approval-resolved")).toEqual([expect.objectContaining({ id: approvalId, approved: false, cancelled: true })]);
+  });
   const table: Record<ApprovalMode, Record<keyof ReturnType<typeof requests>, Outcome>> = {
     ask: { read: "waits", editInside: "waits", editOutside: "rejected", safeShell: "waits", dangerShell: "waits" },
     partial: { read: "auto", editInside: "auto", editOutside: "rejected", safeShell: "waits", dangerShell: "waits" },
-    full: { read: "auto", editInside: "auto", editOutside: "rejected", safeShell: "auto", dangerShell: "waits" },
+    full: { read: "auto", editInside: "auto", editOutside: "auto", safeShell: "auto", dangerShell: "auto" },
   };
   for (const mode of ["ask", "partial", "full"] as const) {
     for (const [key, expected] of Object.entries(table[mode])) {
@@ -73,20 +97,29 @@ describe("وضع الموافقات في الخادم", () => {
     }
   }
 
-  it("البطاقة تنعرض في المحادثة حتى لما تنحل تلقائياً (للسجل والتراجع)", async () => {
-    const { cwd, ofType, ask } = setup("full");
-    await ask("Bash", { command: "npm run build" });
-    expect(ofType("tool-request")).toHaveLength(1);
-    expect(ofType("approval-resolved")[0]).toMatchObject({ id: ofType("tool-request")[0].request.id, approved: true, auto: true });
-    void cwd;
+  it.each(["claude-code", "codex", "opencode"] as const)("requires explicit approval for a risky command on %s", async (engine) => {
+    const cwd = tmp();
+    const events: ServerEvent[] = [];
+    const adapter = new FakeAdapter();
+    const session = new Session(cwd, (e) => events.push(e), engine, adapter, { approvalMode: "partial" });
+    const decision = adapter.host.requestApproval({ kind: "tool", tool: "Shell", input: { command: "rm -rf build" }, signal: new AbortController().signal });
+    expect(events.some((e) => e.type === "approval-resolved")).toBe(false);
+    const card = events.find((e) => e.type === "tool-request")!;
+    await session.approve(card.request.id);
+    expect(await decision).toMatchObject({ approved: true });
+    expect(events.find((e) => e.type === "approval-resolved")).toEqual(expect.objectContaining({ id: card.request.id, approved: true }));
+    expect(events.find((e) => e.type === "approval-resolved")).not.toHaveProperty("auto");
   });
 
-  it("أمر shell موافَق تلقائياً ياخذ لقطة قبل التنفيذ مثل الموافقة اليدوية (التراجع يشتغل)", async () => {
-    const { session, ask } = setup("full");
+  it("records the shell snapshot only after manual approval", async () => {
+    const { session, ask, ofType } = setup("partial");
     // المجلد مو git: اللقطة تتسجّل «not-git» بدل ما تنتجاوز، ونهاية الأمر تنشر بطاقة التغييرات
-    const shellRuns = (session as unknown as { shellRuns: Map<string, unknown> }).shellRuns;
-    await ask("Bash", { command: "npm run build" }, "call-1");
-    expect(shellRuns.has("call-1")).toBe(true);
+    const files = (session as unknown as { files: { hasShellRun(callId: string): boolean } }).files;
+    const decision = ask("Bash", { command: "npm run build" }, "call-1");
+    expect(files.hasShellRun("call-1")).toBe(false);
+    await session.approve(ofType("tool-request")[0].request.id);
+    expect(await decision).toMatchObject({ approved: true });
+    expect(files.hasShellRun("call-1")).toBe(true);
   });
 
   it("الأسئلة (AskUserQuestion) تنتظر المستخدم في كل الأوضاع", async () => {
@@ -97,27 +130,40 @@ describe("وضع الموافقات في الخادم", () => {
     expect(session.info().status).toBe("awaiting-answer");
   });
 
-  it("تغيير الوضع يحل المعلّق اللي يشمله الوضع الجديد ويخلي الباقي", async () => {
+  it("reevaluates pending approvals when the mode changes", async () => {
     const { session, ofType, ask } = setup("ask");
-    const safe = ask("Bash", { command: "npm test" });
-    void ask("Bash", { command: "git push origin main" });
-    await new Promise((r) => setTimeout(r, 10));
+    const safe = ask("Grep", { pattern: "x" });
+    const push = ask("Bash", { command: "git push origin main" });
     expect(ofType("tool-request")).toHaveLength(2);
-    await session.setApprovalMode("full");
+    await session.setApprovalMode("partial");
     expect(await safe).toMatchObject({ approved: true });
-    expect(ofType("approval-resolved")).toHaveLength(1);
-    expect(session.info()).toMatchObject({ approvalMode: "full", status: "awaiting-approval" });
+    expect(ofType("approval-resolved")).toEqual([expect.objectContaining({ id: ofType("tool-request")[0].request.id, approved: true, auto: true })]);
+    expect(session.info().status).toBe("awaiting-approval");
+    session.reject(ofType("tool-request")[1].request.id);
+    expect(await push).toMatchObject({ approved: false });
   });
 
-  it("الوضع ينحفظ مع الجلسة ويرجع بعد إعادة التشغيل", async () => {
+  it("asks before accessing paths through a link outside the session", async () => {
+    const { cwd, session, ask, ofType } = setup("partial");
+    const link = path.join(cwd, "linked");
+    symlinkSync(tmp(), link, process.platform === "win32" ? "junction" : "dir");
+    const decision = ask("Read", { file_path: path.join(link, "private.txt") });
+    expect(ofType("approval-resolved")).toHaveLength(0);
+    session.reject(ofType("tool-request")[0].request.id);
+    expect(await decision).toMatchObject({ approved: false });
+  });
+
+  it("restores selected modes, including modes saved before the selection flag", async () => {
     const store = new SessionStore(tmp());
     const cwd = tmp();
     const s = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store });
-    await s.setApprovalMode("partial");
     const meta = store.listMeta()[0];
-    expect(meta.approvalMode).toBe("partial");
-    const again = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store, restore: meta });
+    expect(meta.approvalMode ?? "ask").toBe("ask");
+    const again = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store, restore: { ...meta, approvalMode: "partial" } });
     expect(again.info().approvalMode).toBe("partial");
+    await s.setApprovalMode("partial");
+    const selected = new Session(cwd, () => {}, "claude-code", new FakeAdapter(), { store, restore: store.listMeta()[0] });
+    expect(selected.info().approvalMode).toBe("partial");
   });
 
   it("وضع غير معروف يُرفض", async () => {
@@ -129,36 +175,34 @@ describe("وضع الموافقات في الخادم", () => {
 describe("autoApprove (القواعد)", () => {
   const cwd = process.platform === "win32" ? "D:\\proj" : "/home/u/proj";
   const inside = (p: string) => path.join(cwd, p);
-  it("الوصول الكامل يسأل عن git push (حتى بدون force) وعن .git", () => {
-    expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command: "git push origin main" } }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command: "git -C . push" } }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command: "echo x > .git/config" } }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "tool", tool: "Write", input: { file_path: inside(".git/hooks/pre-commit") } }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "tool", tool: "Write", input: { file_path: inside(".gitignore") } }, cwd)).toBe(true);
-    expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command: "git status" } }, cwd)).toBe(true);
-  });
-
-  it("الوصول الكامل: الشبكة تلقائية، وأي مسار برا المجلد يسأل (حتى القراءة)", () => {
+  it("الوصول الكامل يوافق على كل شي إلا أسئلة الوكيل", () => {
+    for (const command of ["git push origin main", "rm -rf src", "echo x > .git/config", "npm test", "ls -la /"]) {
+      expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command } }, cwd)).toBe(true);
+    }
+    expect(autoApprove("full", { kind: "tool", tool: "Shell", input: { command: "ls", cwd: outside } }, cwd)).toBe(true);
     expect(autoApprove("full", { kind: "tool", tool: "WebFetch", input: { url: "https://example.com" } }, cwd)).toBe(true);
-    expect(autoApprove("full", { kind: "tool", tool: "Read", input: { file_path: outside } }, cwd)).toBe(false);
+    expect(autoApprove("full", { kind: "tool", tool: "Read", input: { file_path: outside } }, cwd)).toBe(true);
+    expect(autoApprove("full", { kind: "tool", tool: "Write", input: { file_path: inside(".git/hooks/pre-commit") } }, cwd)).toBe(true);
+    expect(autoApprove("full", { kind: "edit", files: [{ filePath: "src/a.ts", delete: true }] }, cwd)).toBe(true);
+    expect(autoApprove("full", { kind: "edit", files: [{ filePath: "src/a.ts", raw: true }] }, cwd)).toBe(true);
+    expect(autoApprove("full", { kind: "tool", tool: "AskUserQuestion", input: {} }, cwd)).toBe(false);
   });
 
   it("الوصول الجزئي: الشبكة والأوامر (حتى أوامر القراءة) تسأل", () => {
     expect(autoApprove("partial", { kind: "tool", tool: "WebSearch", input: { query: "x" } }, cwd)).toBe(false);
     expect(autoApprove("partial", { kind: "tool", tool: "Bash", input: { command: "ls" } }, cwd)).toBe(false);
+    expect(autoApprove("partial", { kind: "tool", tool: "Shell", input: { command: "npm test", cwd } }, cwd)).toBe(false);
     expect(autoApprove("partial", { kind: "tool", tool: "Grep", input: { pattern: "x" } }, cwd)).toBe(true);
+    expect(autoApprove("partial", { kind: "tool", tool: "Read", input: { file_path: outside } }, cwd)).toBe(false);
+    expect(autoApprove("partial", { kind: "tool", tool: "Write", input: { file_path: inside(".git/hooks/pre-commit") } }, cwd)).toBe(false);
+    expect(autoApprove("partial", { kind: "tool", tool: "Write", input: { file_path: inside(".gitignore") } }, cwd)).toBe(true);
   });
 
-  it("تعديلات Codex: داخل المجلد تلقائية، والحذف والتغيير الخام وبرا المجلد تسأل", () => {
+  it("تعديلات Codex في الوصول الجزئي: داخل المجلد تلقائية، والحذف والتغيير الخام وبرا المجلد تسأل", () => {
     expect(autoApprove("partial", { kind: "edit", files: [{ filePath: "src/a.ts" }] }, cwd)).toBe(true);
-    expect(autoApprove("full", { kind: "edit", files: [{ filePath: "src/a.ts", delete: true }] }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "edit", files: [{ filePath: "src/a.ts", raw: true }] }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "edit", files: [{ filePath: "src/a.ts", movePath: "../b.ts" }] }, cwd)).toBe(false);
-  });
-
-  it("أمر Codex في مجلد برا الجلسة يسأل", () => {
-    expect(autoApprove("full", { kind: "tool", tool: "Shell", input: { command: "npm test", cwd: outside } }, cwd)).toBe(false);
-    expect(autoApprove("full", { kind: "tool", tool: "Shell", input: { command: "npm test", cwd } }, cwd)).toBe(true);
+    expect(autoApprove("partial", { kind: "edit", files: [{ filePath: "src/a.ts", delete: true }] }, cwd)).toBe(false);
+    expect(autoApprove("partial", { kind: "edit", files: [{ filePath: "src/a.ts", raw: true }] }, cwd)).toBe(false);
+    expect(autoApprove("partial", { kind: "edit", files: [{ filePath: "src/a.ts", movePath: "../b.ts" }] }, cwd)).toBe(false);
   });
 
   it("ask ما يوافق على شي", () => {

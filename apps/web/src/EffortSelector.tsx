@@ -1,7 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useRef } from "react";
 import type { ReasoningEffort } from "@kecode/shared";
-import { IconCheck, IconChevron } from "./icons";
-import { useDismiss } from "./useDismiss";
+import { IconCheck } from "./icons";
 import { composerText as tx } from "./composerLocale";
 
 const LABELS: Record<ReasoningEffort, string> = {
@@ -21,8 +20,7 @@ export function EffortOptions({ levels, value, disabled, onPick }: {
   onPick: (effort: ReasoningEffort | null) => void;
 }) {
   const current = value && levels.includes(value) ? value : null;
-  return <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("مستوى الاستدلال", "Reasoning effort")}>
-    <div className="composer-menu-title">{tx("مستوى الاستدلال", "Reasoning effort")}</div>
+  return <div className="composer-menu-list" role="menu" aria-label={tx("مستوى الاستدلال", "Reasoning effort")}>
     {[null, ...levels].map((level) => (
       <button key={level ?? "default"} type="button" role="menuitemradio" aria-checked={level === current} className="menu-row" disabled={disabled} onClick={() => onPick(level)}>
         <span>{effortLabel(level)}</span>
@@ -39,28 +37,23 @@ export function EffortSelector({ levels, value, disabled, onLoad, onPick }: {
   onLoad: () => void;
   onPick: (effort: ReasoningEffort | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useDismiss(ref, open, close);
+  const disclosure = useRef<HTMLDetailsElement>(null);
   if (levels?.length === 0) return null;
   const selected = effortLabel(value && levels?.includes(value) ? value : null);
-  return <div className="composer-anchor" ref={ref}>
-    <button ref={trigger} type="button" className="composer-selector" aria-haspopup="menu" aria-expanded={open} aria-label={tx(`مستوى الاستدلال · ${selected}`, `Reasoning effort: ${selected}`)} title={tx("مستوى الاستدلال للرسالة القادمة", "Reasoning effort for the next message")} disabled={disabled} onClick={() => {
-      if (!open && !levels) onLoad();
-      setOpen(!open);
-    }}>
-      <span className="composer-selector-label">{levels ? selected : tx("الاستدلال", "Effort")}</span>
-      <IconChevron size={14} />
-    </button>
-    {open ? levels
+  return <details ref={disclosure} className="composer-effort" onToggle={(event) => {
+    if (event.currentTarget.open && !levels && !disabled) onLoad();
+  }}>
+    <summary>{tx("مستوى الاستدلال", "Reasoning effort")}{levels && <small>{selected}</small>}</summary>
+    {levels
       ? <EffortOptions levels={levels} value={value} disabled={disabled} onPick={(effort) => {
           onPick(effort);
-          close();
-          trigger.current?.focus();
+          if (disclosure.current) {
+            disclosure.current.open = false;
+            disclosure.current.querySelector("summary")?.focus();
+          }
         }} />
-      : <div className="composer-popover composer-popover-end" role="status"><p className="composer-menu-title">{tx("بانتظار مستويات النموذج", "Loading model effort levels…")}</p></div>
-      : null}
-  </div>;
+      : <p className="composer-menu-title" role="status">{disabled
+        ? tx("تغيير الاستدلال غير متاح الآن.", "Reasoning effort can’t be changed right now.")
+        : tx("جاري تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
+  </details>;
 }

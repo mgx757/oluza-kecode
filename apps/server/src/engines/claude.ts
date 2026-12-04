@@ -13,13 +13,14 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
-import { killProcessTree, trackProcess } from "../procs.js";
+import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
+import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
@@ -89,13 +90,17 @@ export const CLOSE_GRACE_MS = 2000;
 
 /** ينتظر خروج العملية حتى الموعد (Date.now())؛ لو ما خرجت يقتل شجرتها وينتظر القتل. يرجع true لو خرجت بهدوء */
 async function waitOrKill(exited: Promise<void>, until: number, pid: number): Promise<boolean> {
+  // ويندوز: لقطة الأحفاد قبل ما تخرج (أدوات Bash وخوادم MCP)، لأن خروج Claude بهدوء ما يقتلهم
+  const tree = watchTreeForClose(pid);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const quiet = await Promise.race([
     exited.then(() => true),
     new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, until - Date.now())))),
   ]);
   clearTimeout(timer);
-  if (!quiet) await killProcessTree(pid);
+  if (!quiet) await tree.kill();
+  // اللي بقي من اللقطة (واليتامى) يتنظّف في الخلفية (قراءة جدول العمليات تاخذ ثانية)؛ الجلسة تنتظره بـ settleReaps قبل حذف مجلدها
+  tree.sweep();
   return quiet;
 }
 
@@ -175,7 +180,7 @@ export class ClaudeAdapter implements EngineAdapter {
     const m = text.trim().match(/^\/([A-Za-z0-9_:.-]+)(?:\s|$)/);
     if (!m) return null;
     const name = m[1].toLowerCase();
-    if (name === "effort") return "غيّر مستوى الاستدلال من القائمة بجانب النموذج.";
+    if (name === "effort") return "غيّر مستوى الاستدلال من قائمة النموذج.";
     return TERMINAL_ONLY.includes(name) || this.terminalOnly.some((t) => t.replace(/^\//, "").toLowerCase() === name) ? terminalOnlyMessage(engineToolName(this.id)) : null;
   }
 
@@ -402,9 +407,12 @@ export class ClaudeAdapter implements EngineAdapter {
     return child;
   };
 
-  /** Session owns interactive and automatic approval decisions. */
-  private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
-    const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
+  /** Session owns interactive approval decisions. */
+  private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID }) => {
+    const decision = await this.host.requestApproval({
+      kind: "tool", tool: toolName, input, callId: toolUseID, signal,
+      ...(agentID !== undefined ? { origin: { subagentId: agentID } } : {}),
+    });
     return decision.approved
       ? { behavior: "allow", updatedInput: decision.input }
       : { behavior: "deny", message: decision.reason ?? "رفض المستخدم هذا الإجراء." };
@@ -424,7 +432,8 @@ export class ClaudeAdapter implements EngineAdapter {
     this.modelPending = false;
     this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
-    const instructions = loadProjectInstructions(this.options.cwd);
+    // تعليمات المشروع (CLAUDE.md) ثم ذاكرة المشروع من Kecode
+    const instructions = [loadProjectInstructions(this.options.cwd), this.options.memory?.()].filter(Boolean).join("\n\n");
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;
@@ -448,6 +457,7 @@ export class ClaudeAdapter implements EngineAdapter {
         ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
         permissionMode: planning ? "plan" : "default",
+        disallowedTools: [...CLAUDE_DELEGATION_TOOLS],
         ...(planning ? {
           tools: [...PLAN_TOOLS],
           verbatimPrompts: true,
@@ -541,6 +551,16 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** يرجع سبب فشل الاستئناف إذا كانت هذه الرسالة رد "ما لقيت الجلسة"، وإلا null */
   private handle(msg: SDKMessage): string | null {
+    const agentId = "agent_id" in msg ? msg.agent_id : undefined;
+    if ((msg.type === "system" && msg.subtype === "task_started" &&
+          (msg.task_type === "local_agent" || msg.task_type === "local_workflow" || msg.subagent_type !== undefined)) ||
+        ((msg.type === "assistant" || msg.type === "user") && (msg.parent_tool_use_id != null || agentId !== undefined))) {
+      this.log.warn("أبلغ Claude عن تنفيذ وكيل فرعي غير متوقع", { data: { engineSessionId: msg.session_id,
+        subagentId: msg.type === "system" ? msg.task_id : agentId } });
+      this.host.onError(SUBAGENT_POLICY_DENIED);
+      this.q?.close();
+      return null;
+    }
     // سكل جديد انكتشف أثناء الجلسة: القائمة الجديدة تحل محل القديمة
     if (msg.type === "system" && msg.subtype === "commands_changed") {
       const q = this.q;
@@ -552,6 +572,11 @@ export class ClaudeAdapter implements EngineAdapter {
 
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
+      if (!Array.isArray(msg.tools) || msg.tools.some(isClaudeDelegationTool)) {
+        this.host.onError(SUBAGENT_POLICY_DENIED);
+        this.q?.close();
+        return null;
+      }
       if (this.options.planMode && (msg.permissionMode !== "plan" || msg.tools.some((name) => !PLAN_TOOLS.includes(name)) || msg.mcp_servers.length)) {
         this.host.onError(PLAN_POLICY_ERROR);
         this.q?.close();
@@ -584,7 +609,13 @@ export class ClaudeAdapter implements EngineAdapter {
       for (const block of msg.message.content) {
         if (block.type === "text" && block.text.trim()) {
           const text = this.options.planMode ? block.text.replace(PROPOSED_PLAN, "").trimEnd() : block.text;
-          if (text) this.host.onText(text);
+          if (text) {
+            if (msg.error) this.host.onText(text, msg.error);
+            else this.host.onText(text);
+          }
+        } else if (block.type === "thinking") {
+          // كتلة redacted_thinking (مشفّرة) أو تفكير فاضي (عرض مخفي) ما فيها شي ينعرض
+          if (block.thinking.trim()) this.host.onThinking?.(block.thinking);
         } else if (block.type === "tool_use") {
           this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
         }
@@ -632,7 +663,13 @@ export class ClaudeAdapter implements EngineAdapter {
       const plan = this.options.planMode && msg.subtype === "success" && !msg.is_error
         ? msg.result.match(PROPOSED_PLAN)?.[1]?.trim()
         : undefined;
-      this.host.onTurnDone({ plan, usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
+      let errorCode: string | undefined;
+      if (msg.subtype !== "success" && msg.is_error) {
+        const diagnostic = msg.errors?.join("\n") ?? "";
+        this.log.error("فشل دور Claude", { err: diagnostic || undefined, data: { errorCode: msg.subtype } });
+        errorCode = classifyEngineError(diagnostic, msg.subtype);
+      }
+      this.host.onTurnDone({ plan, usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(errorCode ? { errorCode } : {}), ...(ran.length ? { models: [...new Set(ran)] } : {}) });
     }
     return null;
   }

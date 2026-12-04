@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { reportClientError } from "./clientLog";
+import { composerText as tx } from "./composerLocale";
 
 /** بدل ما تطلع صفحة فاضية عند أي خطأ في العرض، نعرض الخطأ نفسه */
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -19,10 +20,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
     if (!error) return this.props.children;
     return (
       <div className="crash">
-        <h2>صار خطأ في الواجهة</h2>
+        <h2>{tx("صار خطأ في الواجهة", "Something went wrong in the interface")}</h2>
         <pre dir="ltr">{`${error.name}: ${error.message}\n\n${error.stack ?? ""}`}</pre>
         <button className="primary" onClick={() => this.setState({ error: null })}>
-          حاول مرة ثانية
+          {tx("حاول مرة ثانية", "Try again")}
         </button>
       </div>
     );

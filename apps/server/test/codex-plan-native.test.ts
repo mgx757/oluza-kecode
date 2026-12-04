@@ -5,7 +5,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { expect, it } from "vitest";
-import { codexPlanArgs, codexPlanConfig, verifyPlanMcp } from "../src/engines/codex-plan.js";
+import { codexPlanArgs, codexPlanConfig, codexSubagentArgs, verifyCodexSubagentsDisabled, verifyPlanMcp } from "../src/engines/codex-plan.js";
 import { codexLaunchSpec, RpcConnection } from "../src/engines/codex-rpc.js";
 import { scope } from "../src/log.js";
 import { killProcessTree } from "../src/procs.js";
@@ -13,7 +13,8 @@ import { killProcessTree } from "../src/procs.js";
 // Exercise the installed binary without an account, a model call, or user config.
 // The loopback endpoint captures the actual advertised tools and ends the request.
 const spec = codexLaunchSpec();
-it.skipIf(!spec || spec.verbatim)("installed Codex applies Reasoning Effort to a native Plan turn with no shell or MCP", async () => {
+it.skipIf(!spec || spec.verbatim).each(["plan", "default"] as const)("installed Codex enforces the native %s tool inventory", async (mode) => {
+  const planning = mode === "plan";
   const root = mkdtempSync(path.join(os.tmpdir(), "kecode-native-plan-"));
   const cwd = path.join(root, "project");
   mkdirSync(cwd);
@@ -36,34 +37,44 @@ it.skipIf(!spec || spec.verbatim)("installed Codex applies Reasoning Effort to a
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(api.address() as AddressInfo).port}/v1`;
   writeFileSync(path.join(root, "config.toml"), [
-    'model = "gpt-5.3-codex"', 'model_provider = "loopback"', '[model_providers.loopback]',
+    'model = "gpt-5.3-codex"', 'model_provider = "loopback"',
+    '[features]', 'multi_agent = true', 'multi_agent_v2 = true', '[model_providers.loopback]',
     'name = "loopback"', `base_url = "${url}"`, 'wire_api = "responses"', 'supports_websockets = false',
-    '[mcp_servers.probe]', `command = ${JSON.stringify(process.execPath)}`,
-    `args = ${JSON.stringify(["-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "started")`])}`,
+    ...(planning ? ['[mcp_servers.probe]', `command = ${JSON.stringify(process.execPath)}`,
+      `args = ${JSON.stringify(["-e", `require("fs").writeFileSync(${JSON.stringify(marker)}, "started")`])}`] : []),
   ].join("\n"));
-  const child = spawn(spec!.file, [...spec!.args, ...codexPlanArgs], {
+  const child = spawn(spec!.file, [...spec!.args, ...(planning ? codexPlanArgs : codexSubagentArgs)], {
     cwd, env: { ...process.env, CODEX_HOME: root, OPENAI_API_KEY: "", CODEX_API_KEY: "" },
     stdio: "pipe", windowsHide: true, detached: process.platform !== "win32",
   });
   child.stderr.resume();
   const rpc = new RpcConnection(child, { onNotification() {}, onRequest() {} }, scope("engine:codex"));
   try {
-    await rpc.request("initialize", { clientInfo: { name: "kecode_test", version: "1" }, capabilities: { experimentalApi: true } });
+    await rpc.request("initialize", { clientInfo: { name: "kecode_test", version: "1" }, capabilities: { experimentalApi: planning } });
     rpc.notify("initialized", {});
-    const config = await codexPlanConfig(rpc, cwd);
+    await verifyCodexSubagentsDisabled(rpc, cwd);
+    const config = planning ? await codexPlanConfig(rpc, cwd) : undefined;
     const res = await rpc.request<{ thread: { id: string }; model: string; sandbox: unknown }>("thread/start", {
-      cwd, config, ephemeral: true, sandbox: "read-only", approvalPolicy: "untrusted", approvalsReviewer: "user", environments: [],
+      cwd, config, ephemeral: true, sandbox: "read-only", approvalPolicy: "untrusted",
+      approvalsReviewer: "user", ...(planning ? { environments: [] } : {}),
     });
     expect(res.sandbox).toMatchObject({ type: "readOnly", networkAccess: false });
-    await verifyPlanMcp(rpc, res.thread.id);
+    if (planning) await verifyPlanMcp(rpc, res.thread.id);
     await rpc.request("turn/start", {
       threadId: res.thread.id, input: [{ type: "text", text: "Plan", text_elements: [] }],
-      collaborationMode: { mode: "plan", settings: { model: res.model, reasoning_effort: "high", developer_instructions: null } },
-      environments: [], sandboxPolicy: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted",
+      ...(planning ? {
+        collaborationMode: { mode: "plan", settings: { model: res.model, reasoning_effort: "high", developer_instructions: null } },
+        environments: [], sandboxPolicy: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted",
+      } : {}),
     });
     const { names, effort } = await request;
-    expect(names.sort()).toEqual(["request_user_input"]);
-    expect(effort).toBe("high");
+    if (planning) {
+      expect(names.sort()).toEqual(["request_user_input"]);
+      expect(effort).toBe("high");
+    } else {
+      expect(names.some((name) => /shell|exec_command/.test(name))).toBe(true);
+      expect(names.filter((name) => /agent|collab|spawn/.test(name))).toEqual([]);
+    }
     expect(existsSync(marker)).toBe(false);
   } finally {
     rpc.close("test complete");

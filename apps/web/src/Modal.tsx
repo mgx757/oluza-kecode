@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef } from "react";
 import { IconClose } from "./icons";
 import { inTerminal } from "./keys";
 import { activeSkin } from "./skin";
+import { composerText as tx } from "./composerLocale";
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -51,7 +52,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
       <div ref={box} tabIndex={-1} className={`modal ${props.className ?? ""}`} role="dialog" aria-modal="true" aria-labelledby={id} onMouseDown={(e) => e.stopPropagation()}>
         <header className="modal-head">
           <h2 id={id}>{props.title}</h2>
-          <button type="button" className="icon-btn" aria-label="إغلاق" onClick={dismiss}>
+          <button type="button" className="icon-btn" aria-label={tx("إغلاق", "Close")} onClick={dismiss}>
             <IconClose size={18} />
           </button>
         </header>

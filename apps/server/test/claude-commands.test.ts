@@ -189,7 +189,7 @@ describe("ClaudeAdapter: الأوامر", () => {
     const a = adapter(host({ onCommands: (c) => pushed.push(c.map((x) => x.name)) }));
     await a.commands();
 
-    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"] });
+    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"], tools: [] });
     await vi.waitFor(() => expect(pushed).toEqual([["compact", "oluza-remap"]]));
 
     sdk.push!({ type: "system", subtype: "commands_changed", session_id: "s1", commands: [raw("compact"), raw("new-skill"), raw("rename")] });
@@ -218,7 +218,7 @@ describe("ClaudeAdapter: الأوامر", () => {
     const a = adapter(host());
     await a.commands();
     expect(a.rejectInput("/rename x")).toBeNull();
-    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"] });
+    sdk.push!({ type: "system", subtype: "init", session_id: "s1", terminal_slash_commands: ["rename"], tools: [] });
     await vi.waitFor(() => expect(a.rejectInput("/rename x")).toBe(terminalOnlyMessage("Claude Code")));
     await a.close();
   });

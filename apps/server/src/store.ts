@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type PendingPlan, type ReasoningEffort, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -41,6 +41,7 @@ export interface SessionMeta {
   usage: UsageTotals;
   /** معرّف جلسة المحرّك للاستئناف بعد إعادة التشغيل */
   engineSessionId?: string;
+  otherEngines?: Partial<Record<Engine, { engineSessionId?: string; model?: string; effort?: ReasoningEffort | null }>>;
   /** النموذج المختار (بدونه = الافتراضي) */
   model?: string;
   effort?: ReasoningEffort | null;
@@ -55,8 +56,13 @@ export interface SessionMeta {
   restored?: boolean;
   /** وضع الموافقات (بدونه = ask) */
   approvalMode?: ApprovalMode;
+  /** Automatic modes stored before the current policy require fresh selection. */
+  approvalModeSelected?: true;
   planMode?: boolean;
   pendingPlan?: PendingPlan;
+  /** رسائل تنتظر دورها (تبقى بعد إعادة تشغيل الخادم) */
+  queue?: QueuedPrompt[];
+  queuePaused?: boolean;
 }
 
 export const RESTORED_NOTICE =
@@ -225,9 +231,10 @@ export class SessionStore {
       // التكلفة التراكمية من آخر دور مسجّل؛ أي دور بعده ما انكتبت نهايته (ضاعت تكلفته)
       usage: lastTurn?.type === "turn-done" ? lastTurn.usage : base.usage && typeof base.usage === "object" ? base.usage : emptyUsage(),
       ...(base.engineSessionId ? { engineSessionId: base.engineSessionId } : {}),
+      ...(base.otherEngines ? { otherEngines: base.otherEngines } : {}),
       ...(base.model ? { model: base.model } : {}),
       ...(base.effort !== undefined ? { effort: base.effort } : {}),
-      ...(base.approvalMode ? { approvalMode: base.approvalMode } : {}),
+      ...(backup?.approvalModeSelected === true ? { approvalMode: backup.approvalMode, approvalModeSelected: true as const } : {}),
       ...(base.planMode ? { planMode: true, pendingPlan: base.pendingPlan } : {}),
       // آخر حدث مو نهاية دور = الخادم توقف في نصه (Session يكتب إنه انقطع)
       status: last && last.type !== "turn-done" && last.type !== "error" && last.type !== "notice" ? "running" : "idle",
@@ -343,7 +350,7 @@ export class SessionWriter {
     // مؤقت ثم fsync ثم rename (مع إعادة المحاولة على ويندوز): لو طاح الخادم أو انقطعت الكهرباء يبقى ملف سليم، قديم أو جديد
     atomicWriteFileSync(this.metaFile, json);
     // الحقول اللي ما تتغير مع كل دور (المجلد والمحرّك والنسخة…): نسخة احتياطية تكفي لإعادة بناء الجلسة من سجلها
-    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.model, meta.effort === undefined ? "unset" : meta.effort, meta.workspace, meta.approvalMode, meta.planMode, meta.pendingPlan?.id]);
+    const sig = JSON.stringify([meta.engine, meta.cwd, meta.createdAt, meta.engineSessionId, meta.otherEngines, meta.model, meta.effort === undefined ? "unset" : meta.effort, meta.workspace, meta.approvalMode, meta.approvalModeSelected, meta.planMode, meta.pendingPlan?.id]);
     if (sig === this.staticSig) return;
     try {
       atomicWriteFileSync(`${this.metaFile}.bak`, json);

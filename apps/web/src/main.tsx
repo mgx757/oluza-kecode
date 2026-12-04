@@ -16,12 +16,14 @@ import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
 import { initGlass, initSkin } from "./skin";
+import { initLocale } from "./locale";
 import "./styles.css";
 import "./skin-v2.css";
 import "./commandComposer.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
+initLocale();
 initTheme();
 initSkin();
 initGlass();

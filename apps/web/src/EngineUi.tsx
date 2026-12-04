@@ -2,16 +2,21 @@ import { useState } from "react";
 import { ENGINES, type EngineState, type EngineStatus } from "@kecode/shared";
 import { EngineIcon } from "./icons";
 import type { EnginesInfo } from "./useServer";
+import { composerText as tx } from "./composerLocale";
+import { EngineErrorMessage, engineErrorText } from "./EngineErrorMessage";
 
-export const STATE_LABEL: Record<EngineState, string> = {
-  ready: "متصل",
-  "not-installed": "غير مثبّت",
-  "needs-login": "يحتاج تسجيل دخول",
-  "needs-api-key": "يحتاج مفتاح API",
-  unsupported: "إصدار غير مدعوم",
-  unknown: "غير معروف",
-  error: "تعذّر الفحص",
+const STATE_LABELS: Record<EngineState, [string, string]> = {
+  ready: ["متصل", "Connected"],
+  "not-installed": ["غير مثبّت", "Not installed"],
+  "needs-login": ["يحتاج تسجيل دخول", "Needs sign-in"],
+  "needs-api-key": ["يحتاج مفتاح API", "Needs an API key"],
+  unsupported: ["إصدار غير مدعوم", "Unsupported version"],
+  unknown: ["غير معروف", "Unknown"],
+  error: ["تعذّر الفحص", "Check failed"],
 };
+
+/** اسم حالة المحرّك بلغة الواجهة */
+export const stateLabel = (state: EngineState) => tx(...STATE_LABELS[state]);
 
 /** طلب فتح الإعدادات من أي مكان (بطاقات المحرّكات وقائمة المحرّك)؛ App يستمع له */
 const OPEN_SETTINGS = "kecode:open-settings";
@@ -25,20 +30,19 @@ export function onOpenSettingsRequest(fn: () => void): () => void {
 export function OpenSettingsButton() {
   return (
     <button type="button" className="btn small" onClick={openSettings}>
-      فتح الإعدادات
+      {tx("فتح الإعدادات", "Open settings")}
     </button>
   );
 }
 
 /** أمر الطرفية المناسب للحالة: التثبيت إذا غير مثبّت، وتسجيل الدخول إذا يحتاج أو غير معروف؛ settings = زر يفتح الإعدادات */
 export function hintFor(s: EngineStatus): { title: string; command?: string; settings?: boolean } | null {
-  if (s.state === "ready") return null;
-  if (s.state === "needs-api-key") return { title: s.message ?? "أدخل مفتاح API من الإعدادات.", settings: true };
-  if (s.state === "not-installed") return { title: "للتثبيت، شغّل في الطرفية:", command: s.installCommand };
-  if (s.state === "needs-login") return { title: "لتسجيل الدخول، شغّل في الطرفية:", command: s.loginCommand };
-  if (s.state === "unsupported") return { title: `${s.message ?? "إصدار غير مدعوم."} للتحديث، شغّل في الطرفية:`, command: s.installCommand };
-  if (s.state === "unknown") return { title: s.message ?? "الحالة غير معروفة.", command: s.loginCommand };
-  return { title: s.message ?? "حدث خطأ أثناء الفحص." };
+  if (s.state === "ready" || s.state === "error") return null;
+  if (s.state === "needs-api-key") return { title: tx("أدخل مفتاح API في الإعدادات.", "Add an API key in Settings."), settings: true };
+  if (s.state === "not-installed") return { title: engineErrorText("missing_dependency"), command: s.installCommand };
+  if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };
+  if (s.state === "unsupported") return { title: engineErrorText("unsupported_version"), command: s.installCommand };
+  return { title: tx("تعذّر تحديد حالة المحرّك.", "The engine status could not be determined."), command: s.loginCommand };
 }
 
 export function CopyButton({ text }: { text: string }) {
@@ -57,7 +61,7 @@ export function CopyButton({ text }: { text: string }) {
           .catch(() => {});
       }}
     >
-      {done ? "تم النسخ" : "نسخ"}
+      {done ? tx("تم النسخ", "Copied") : tx("نسخ", "Copy")}
     </button>
   );
 }
@@ -76,12 +80,17 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
             <div className="engine-card-title"><EngineIcon engine={e.id} size={22} /><strong>{e.label}</strong></div>
             <span className={`engine-state ${ready ? "ready" : ""}`}>
               <i aria-hidden="true" />
-              {soon ? "قريباً" : st ? STATE_LABEL[st.state] : "جاري الفحص…"}
+              {soon ? tx("قريباً", "Coming soon") : st ? stateLabel(st.state) : tx("جاري الفحص…", "Checking…")}
             </span>
             {st?.version && (
               <span className="mono muted" dir="ltr">
                 {st.version}
               </span>
+            )}
+            {st?.state === "error" && !soon && (
+              <div className="engine-hint" role="status">
+                <EngineErrorMessage message={st.message} engine={e.id} context={tx("تعذّر فحص المحرّك.", "Couldn’t check the engine.")} />
+              </div>
             )}
             {hint && !soon && (
               <div className="engine-hint">

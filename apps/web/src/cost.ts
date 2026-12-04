@@ -1,18 +1,20 @@
 import { ENGINES, type Engine, type SessionInfo } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 export const COST_UNAVAILABLE = "غير متوفر";
 /** محرّك يعمل باشتراك المستخدم (مثل Codex بحساب ChatGPT): ما في تكلفة بالدولار تنعرض */
 export const COST_SUBSCRIPTION = "ضمن اشتراكك";
+export const COST_SUBSCRIPTION_EN = "Included in your plan";
 
 /** التكلفة غير معرّفة = المحرّك لا يبلّغ عنها؛ نعرض "غير متوفر" لا $0.00 */
-export const usd = (n: number | undefined) => (n === undefined ? COST_UNAVAILABLE : `$${n.toFixed(2)}`);
+export const usd = (n: number | undefined) => (n === undefined ? tx(COST_UNAVAILABLE, "Not available") : `$${n.toFixed(2)}`);
 
 /** الدقة الكاملة (للـ title عند تمرير الماوس)؛ البيانات نفسها ما تتقرّب */
 export const usdFull = (n: number | undefined) => (n === undefined ? undefined : `$${n}`);
 
 /** مثل usd، لكن لمحرّك ما يبلّغ عن التكلفة أصلاً (يعمل بالاشتراك) نكتب "ضمن اشتراكك" بدل "غير متوفر" */
 export function costLabel(n: number | undefined, engine: Engine): string {
-  if (n === undefined && ENGINES.find((e) => e.id === engine)?.reportsCost === false) return COST_SUBSCRIPTION;
+  if (n === undefined && ENGINES.find((e) => e.id === engine)?.reportsCost === false) return tx(COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN);
   return usd(n);
 }
 

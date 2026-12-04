@@ -1,4 +1,5 @@
 import { ENGINES, type SessionInfo, type SessionStatus } from "@kecode/shared";
+import { composerText as tx } from "./composerLocale";
 
 export const num = (n: number) => n.toLocaleString("en-US");
 
@@ -8,25 +9,26 @@ export const activeWorktree = (s: SessionInfo) => s.workspace?.mode === "worktre
 /** سبب إن الجلسة ما تقبل رسائل (نسختها انتهت أو انحذفت) */
 export function unusableReason(s: SessionInfo): string | null {
   const ws = s.workspace;
-  if (ws?.missing) return "نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.";
-  if (ws?.mode === "worktree" && ws.state === "merged") return "انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.";
+  if (ws?.missing) return tx("نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session's copy (worktree) was deleted outside Kecode, so the session can't run. You can delete it from the list.");
+  if (ws?.mode === "worktree" && ws.state === "merged") return tx("انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.", "The session has ended: its changes were saved and merged. Open a new session to continue.");
   // أي حالة ثانية (مثل discarded من «حذف النسخة» القديم في جلسات محفوظة قبل توحيد الحذف)
-  if (ws?.mode === "worktree" && ws.state && ws.state !== "active") return "انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.";
+  if (ws?.mode === "worktree" && ws.state && ws.state !== "active") return tx("انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session's copy has ended, so it can't run. Open a new session to continue, or delete it from the list.");
   return null;
 }
 
 /** «حفظ ودمج» أو حذف الجلسة شغّال: الكتابة والموافقات مقفلة حتى يخلص */
 export function workspaceOpLabel(s: SessionInfo): string | null {
-  if (s.workspaceOp === "merging") return "جاري الدمج…";
-  if (s.workspaceOp === "deleting") return "جاري حذف الجلسة…";
+  if (s.workspaceOp === "merging") return tx("جاري الدمج…", "Merging…");
+  if (s.workspaceOp === "deleting") return tx("جاري حذف الجلسة…", "Deleting session…");
+  if (s.workspaceOp === "opening-pr") return tx("جاري فتح طلب الدمج…", "Opening the pull request…");
   return null;
 }
 
 /** سبب تعطّل «حفظ ودمج» في قائمة الجلسة (null = متاح) */
 export function mergeBlockReason(s: SessionInfo, connected: boolean): string | null {
-  if (isBusy(s.status)) return "أوقف الجلسة أولاً";
-  if (s.install?.running) return "تثبيت الحزم شغّال";
-  return workspaceOpLabel(s) ?? (connected ? null : "غير متصل بالخادم");
+  if (isBusy(s.status)) return tx("أوقف الجلسة أولاً", "Stop the session first");
+  if (s.install?.running) return tx("تثبيت الحزم شغّال", "Package install is running");
+  return workspaceOpLabel(s) ?? (connected ? null : tx("غير متصل بالخادم", "Not connected to the server"));
 }
 
 /** الدور شغّال: يعمل أو ينتظر موافقة أو جواب */
@@ -36,20 +38,20 @@ export const isBusy = (status: SessionStatus) => status === "running" || status 
 export type StatusKind = "run" | "wait" | "idle" | "err";
 
 export function sessionStatus(s: SessionInfo, lost: boolean): { label: string; kind: StatusKind } {
-  if (lost) return { label: "انقطعت", kind: "err" };
-  if (s.workspace?.missing) return { label: "النسخة مفقودة", kind: "err" };
-  if (unusableReason(s)) return { label: "انتهت", kind: "idle" };
+  if (lost) return { label: tx("انقطعت", "Disconnected"), kind: "err" };
+  if (s.workspace?.missing) return { label: tx("النسخة مفقودة", "Copy missing"), kind: "err" };
+  if (unusableReason(s)) return { label: tx("انتهت", "Ended"), kind: "idle" };
   switch (s.status) {
     case "running":
-      return { label: "يعمل", kind: "run" };
+      return { label: tx("يعمل", "Running"), kind: "run" };
     case "awaiting-approval":
-      return { label: "ينتظر موافقتك", kind: "wait" };
+      return { label: tx("ينتظر موافقتك", "Awaiting approval"), kind: "wait" };
     case "awaiting-answer":
-      return { label: "ينتظر إجابتك", kind: "wait" };
+      return { label: tx("ينتظر إجابتك", "Awaiting your answer"), kind: "wait" };
     case "error":
-      return { label: "خطأ", kind: "err" };
+      return { label: tx("خطأ", "Error"), kind: "err" };
     default:
-      return { label: "جاهز", kind: "idle" };
+      return { label: tx("جاهز", "Ready"), kind: "idle" };
   }
 }
 
