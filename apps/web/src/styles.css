@@ -756,3 +756,18 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .pr-facts dd { margin: 0; overflow-wrap: anywhere; }
 .pr-dialog textarea { resize: vertical; min-height: 120px; font-family: var(--mono); font-size: 12px; }
 .chat-tools .pr-link { font-size: 11px; font-weight: 600; text-decoration: none; color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; }
+
+/* رسائل في الانتظار فوق مربع الكتابة */
+.queue { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.queue-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.queue-head .muted { flex: 1; min-width: 0; }
+.queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }
+.queue-item { display: flex; align-items: center; gap: 8px; padding: 2px 4px; border-radius: 8px; }
+.queue-item:hover { background: var(--surface); }
+.queue-n { color: var(--muted); font-size: 11px; min-width: 14px; text-align: center; }
+.queue-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-model { white-space: nowrap; }
+.queue-item.editing { display: block; }
+.queue-edit { display: flex; flex-direction: column; gap: 6px; }
+.queue-edit textarea { width: 100%; resize: vertical; font: inherit; }
+.queue-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }

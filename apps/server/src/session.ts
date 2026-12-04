@@ -7,6 +7,8 @@ import {
   EDIT_TOOLS,
   ENGINES,
   MAX_PLAN_CHARS,
+  MAX_QUEUE,
+  MAX_QUEUED_CHARS,
   PLAN_READ_ONLY,
   emptyUsage,
   isApprovalMode,
@@ -26,6 +28,7 @@ import {
   type PlanLimit,
   type ReasoningEffort,
   type PendingPlan,
+  type QueuedPrompt,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -106,6 +109,12 @@ interface Waiter {
   auto?: AutoApprovalRequest;
 }
 
+/** رسالة انتظار محفوظة سليمة (الملف ممكن ينعدّل يدوياً) */
+const isQueuedPrompt = (x: unknown): x is QueuedPrompt => {
+  const q = x as QueuedPrompt;
+  return !!q && typeof q.id === "string" && typeof q.text === "string" && !!q.text.trim() && typeof q.createdAt === "number" && (q.model === undefined || typeof q.model === "string");
+};
+
 export interface SessionOptions {
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */
   store?: SessionStore;
@@ -185,6 +194,10 @@ export class Session {
   private readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
+  /** رسائل تنتظر دورها، وهل الانتظار موقوف، وهل فيه إرسال من القائمة شغّال */
+  private queue: QueuedPrompt[] = [];
+  private queuePaused = false;
+  private draining = false;
   /** آخر تجهيز لـ«افتح طلب دمج»: التأكيد لازم يحمل معرّفه، والمستودع والفروع منه (مو من الواجهة) */
   private prDraft: { id: string; target: PrTarget } | null = null;
   /** آخر قائمة أوامر جابها المحرّك لهذي الجلسة */
@@ -263,6 +276,9 @@ export class Session {
     if (isApprovalMode(mode)) this.approvalMode = mode;
     this.planning = (saved ? saved.planMode : options.planMode) === true;
     if (this.planning && !adapter.setPlanMode) throw new Error("المحرّك ما يدعم التخطيط الآمن.");
+    if (Array.isArray(saved?.queue)) this.queue = saved.queue.filter(isQueuedPrompt).slice(0, MAX_QUEUE);
+    // بعد إعادة تشغيل الخادم ما نرسل تلقائياً: المستخدم يشوف القائمة ويضغط «كمّل»
+    this.queuePaused = this.queue.length > 0;
     const plan = saved?.pendingPlan;
     if (this.planning && plan && typeof plan.id === "string" && typeof plan.text === "string" && plan.text.trim() && plan.text.length <= MAX_PLAN_CHARS) this.pendingPlan = plan;
     // محرّك يبلّغ عن التكلفة يبدأ من 0، وغيره يبقى غير متوفر
@@ -358,6 +374,7 @@ export class Session {
     } finally {
       this.switchingEngine = false;
       this.emitLive({ type: "session", session: this.info() });
+      this.drainQueue();
     }
   }
 
@@ -415,6 +432,7 @@ export class Session {
     } finally {
       this.restarting = false;
     }
+    this.drainQueue();
     this.log.info("أعاد المستخدم تشغيل المحرّك");
     this.publish({ type: "notice", sessionId: this.id, text: forEngine(ENGINE_RESTARTED_NOTICE, this.engine) });
   }
@@ -451,6 +469,7 @@ export class Session {
       approvalMode: this.approvalMode,
       planMode: this.planning,
       pendingPlan: this.pendingPlan,
+      ...(this.queue.length ? { queue: this.queue, ...(this.queuePaused ? { queuePaused: true } : {}) } : {}),
       ...(this.turnStartedAt !== null ? { turnStartedAt: this.turnStartedAt } : {}),
     };
   }
@@ -553,6 +572,7 @@ export class Session {
       ...(this.restored ? { restored: true } : {}),
       ...(this.approvalMode !== "ask" ? { approvalMode: this.approvalMode, approvalModeSelected: true as const } : {}),
       ...(this.planning ? { planMode: true, pendingPlan: this.pendingPlan } : {}),
+      ...(this.queue.length ? { queue: this.queue, ...(this.queuePaused ? { queuePaused: true } : {}) } : {}),
     };
   }
 
@@ -779,6 +799,7 @@ export class Session {
     this.requirePlan(id);
     this.pendingPlan = undefined;
     this.publishMode();
+    this.drainQueue();
   }
 
   async executePlan(id: unknown) {
@@ -998,6 +1019,11 @@ export class Session {
 
   async interrupt() {
     if (this.planning) this.planInterrupted = true;
+    // الإيقاف ما يمسح القائمة، بس يوقفها: المستخدم يقرر يكمّل أو يمسح
+    if (this.queue.length && !this.queuePaused) {
+      this.queuePaused = true;
+      this.queueChanged();
+    }
     this.interruptRevision++;
     this.cancelAll("أوقف المستخدم التنفيذ.");
     await this.adapter.interrupt();
@@ -1248,6 +1274,100 @@ export class Session {
   private setWorkspaceOp(op: WorkspaceOp | null) {
     this.workspaceOp = op;
     this.emitLive({ type: "session", session: this.info() });
+    if (!op) this.drainQueue();
+  }
+
+  // ---------------------------------------------------------------- قائمة الانتظار
+
+  private queueChanged() {
+    this.saveMeta();
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  private queuedText(text: unknown): string {
+    const t = String(text ?? "").trim();
+    if (!t) throw new Error("الرسالة فاضية.");
+    if (t.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
+    if (this.planning && /^\s*[!/]/.test(t)) throw new Error(PLAN_READ_ONLY);
+    return t;
+  }
+
+  /** يضيف رسالة لآخر القائمة؛ لو الجلسة فاضية تنرسل على طول */
+  queueAdd(text: unknown, model?: unknown) {
+    if (this.queue.length >= MAX_QUEUE) throw new Error(`أقصى عدد ${MAX_QUEUE} رسالة في الانتظار.`);
+    const item: QueuedPrompt = { id: randomUUID(), text: this.queuedText(text), createdAt: Date.now() };
+    const m = normalizeModel(model);
+    if (m) item.model = m;
+    this.queue.push(item);
+    this.log.info("أُضيفت رسالة لقائمة الانتظار", { data: { chars: item.text.length, queued: this.queue.length } });
+    this.queueChanged();
+    this.drainQueue();
+  }
+
+  queueUpdate(id: unknown, patch: { text?: unknown; model?: unknown }) {
+    const item = this.queue.find((q) => q.id === id);
+    if (!item) throw new Error("الرسالة ما عادت في الانتظار (يمكن انرسلت).");
+    if (patch.text !== undefined) item.text = this.queuedText(patch.text);
+    if (patch.model !== undefined) {
+      const m = normalizeModel(patch.model);
+      if (m) item.model = m;
+      else delete item.model;
+    }
+    this.queueChanged();
+  }
+
+  queueRemove(id: unknown) {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((q) => q.id !== id);
+    if (this.queue.length !== before) {
+      if (!this.queue.length) this.queuePaused = false;
+      this.queueChanged();
+    }
+  }
+
+  queueClear() {
+    if (!this.queue.length && !this.queuePaused) return;
+    this.log.info("مسح المستخدم قائمة الانتظار", { data: { queued: this.queue.length } });
+    this.queue = [];
+    this.queuePaused = false;
+    this.queueChanged();
+  }
+
+  queueResume() {
+    if (!this.queuePaused) return;
+    this.queuePaused = false;
+    this.queueChanged();
+    this.drainQueue();
+  }
+
+  /** سبب ما ننتظر عشانه قبل الرسالة الجاية (null = نقدر نرسل) */
+  private get queueBlocked(): boolean {
+    return this.closed || this.busy || this.inFlight > 0 || this.draining || !!this.workspaceOp || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
+  }
+
+  /** يرسل أول رسالة في القائمة لو الجلسة جاهزة؛ فشل الإرسال يرجعها مكانها ويوقف القائمة */
+  private drainQueue() {
+    if (!this.queue.length || this.queuePaused || this.queueBlocked) return;
+    const next = this.queue.shift()!;
+    this.draining = true;
+    this.queueChanged();
+    this.log.info("انرسلت رسالة من قائمة الانتظار", { data: { chars: next.text.length, left: this.queue.length } });
+    void (async () => {
+      try {
+        if (next.model && next.model !== this.model && this.adapter.setModel) this.setModel(next.model);
+        await this.send(next.text);
+      } catch (err) {
+        this.log.warn("تعذّر إرسال رسالة من قائمة الانتظار", { err });
+        if (!this.closed) {
+          this.queue.unshift(next);
+          this.queuePaused = true;
+          this.publish({ type: "error", sessionId: this.id, message: `ما انرسلت الرسالة اللي في الانتظار، ووقّفنا القائمة: ${(err as Error).message}` });
+        }
+      } finally {
+        this.draining = false;
+        if (!this.closed) this.queueChanged();
+      }
+    })();
   }
 
   async merge(message: string): Promise<{ ok: boolean; message: string }> {
@@ -1512,9 +1632,11 @@ export class Session {
           this.log.error("فشل دور المحرّك", { err: errorMessage, data: { errorCode } });
           this.publish({ type: "error", sessionId: this.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
         }
+        if (isError && this.queue.length) this.queuePaused = true;
         this.setStatus("idle");
         this.autoSummary();
         if (!isError) this.autoChecks();
+        this.drainQueue();
       },
 
       onError: (message) => {
@@ -1522,6 +1644,7 @@ export class Session {
         this.log.error("خطأ من المحوّل", { data: { message } });
         this.turnStartedAt = null;
         this.publish({ type: "error", sessionId: this.id, message, engineFailure: true });
+        if (this.queue.length) this.queuePaused = true;
         this.setStatus("error");
       },
 

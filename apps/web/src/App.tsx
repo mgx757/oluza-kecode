@@ -17,6 +17,7 @@ import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
 import { IconBrain, IconClose, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
 import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
+import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
@@ -853,9 +854,26 @@ export function SessionView(props: {
 
           <footer className="composer">
             <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />
+            {session.queue?.length ? (
+              <QueueList
+                sessionId={session.id}
+                queue={session.queue}
+                paused={session.queuePaused}
+                model={session.model}
+                models={props.models}
+                modelSupported={!!ENGINES.find((e) => e.id === session.engine)?.models}
+                disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null}
+                waitingFor={workspaceOp ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
+                send={send}
+              />
+            ) : null}
             <Composer
               busy={busy}
-              disabled={props.lost || !!unusable || !!workspaceOp || switchingEngine}
+              // الدمج وتبديل المحرّك يوقفون الإرسال مؤقتاً بس: الرسائل تنضاف للانتظار. الحذف ينهي الجلسة فيقفل المربع
+              disabled={props.lost || !!unusable || session.workspaceOp === "deleting"}
+              queueMode={busy || !!workspaceOp || switchingEngine || !!session.queue?.length}
+              held={!!workspaceOp || switchingEngine}
+              onQueue={(text) => send({ type: "queue-add", sessionId: session.id, text, ...(session.model ? { model: session.model } : {}) })}
               disabledHint={switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : unusable ?? workspaceOp ?? undefined}
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}

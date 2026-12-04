@@ -745,6 +745,16 @@ export async function startServer({
       }
       case "cancel-review":
         return s.cancelReview();
+      case "queue-add":
+        return s.queueAdd(cmd.text, cmd.model);
+      case "queue-update":
+        return s.queueUpdate(cmd.id, { text: cmd.text, model: cmd.model });
+      case "queue-remove":
+        return s.queueRemove(cmd.id);
+      case "queue-clear":
+        return s.queueClear();
+      case "queue-resume":
+        return s.queueResume();
       case "prepare-pr":
       case "create-pr":
         // أي رفض (gh مو مثبّت، الجلسة شغّالة، فشل الرفع…) يرجع للنافذة نفسها كنتيجة، مو كخطأ عام

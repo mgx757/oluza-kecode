@@ -579,8 +579,24 @@ export interface PendingPlan {
 export const MAX_PLAN_CHARS = 64_000;
 export const PLAN_READ_ONLY = "وضع التخطيط للقراءة فقط.";
 
+/** رسالة تنتظر دورها: كتبها المستخدم والوكيل شغّال، وتنرسل تلقائياً بعد ما يخلص الدور (بالترتيب) */
+export interface QueuedPrompt {
+  id: string;
+  text: string;
+  /** النموذج اللي تنرسل به (اختيار المستخدم وقت الإضافة)؛ بدونه = نموذج الجلسة وقت الإرسال */
+  model?: string;
+  createdAt: number;
+}
+/** أقصى عدد رسائل في الانتظار، وأقصى طول للرسالة الوحدة */
+export const MAX_QUEUE = 20;
+export const MAX_QUEUED_CHARS = 100_000;
+
 export interface SessionInfo {
   switchingEngine?: boolean;
+  /** رسائل تنتظر دورها (بالترتيب) */
+  queue?: QueuedPrompt[];
+  /** الانتظار موقوف (بعد خطأ أو إيقاف أو فشل إرسال) لين يضغط المستخدم «كمّل» */
+  queuePaused?: boolean;
   id: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
@@ -867,6 +883,12 @@ export type ClientCommand =
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
+  /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
+  | { type: "queue-add"; sessionId: string; text: string; model?: string }
+  | { type: "queue-update"; sessionId: string; id: string; text?: string; model?: string }
+  | { type: "queue-remove"; sessionId: string; id: string }
+  | { type: "queue-clear"; sessionId: string }
+  | { type: "queue-resume"; sessionId: string }
   /** «افتح طلب دمج (PR)» بأداة gh حقت المستخدم: تجهيز (بدون أي تغيير)، ثم فتح بعد التأكيد بالعنوان والوصف المعدّلين */
   | { type: "prepare-pr"; sessionId: string }
   | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string }

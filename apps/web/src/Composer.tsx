@@ -73,6 +73,14 @@ export function Composer(props: {
   engine: Engine;
   /** ينحل بعد ما يأكّد الخادم استلام الرسالة؛ النص ما ينمسح قبلها، والرفض يبقيه مع رسالة الخطأ */
   onSend: (text: string, attachments: Attachment[]) => Promise<void>;
+  /**
+   * الوكيل شغّال أو الجلسة مشغولة مؤقتاً (دمج، تبديل محرّك) أو فيه رسائل منتظرة: الإرسال يضيف الرسالة لقائمة الانتظار
+   * بدل ما ينمنع؛ false = ما انرسل الأمر
+   */
+  queueMode?: boolean;
+  /** الجلسة مشغولة مؤقتاً بعملية (دمج، تبديل محرّك): المحرّك ووضع التخطيط والجهد ما يتغيرون */
+  held?: boolean;
+  onQueue?: (text: string) => boolean | void;
   onStop: () => void;
   onPickFolder: () => void;
   sessions?: SessionInfo[];
@@ -169,7 +177,8 @@ export function Composer(props: {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const sendBlocked = sending || props.disabled || props.offline || (props.planMode && props.busy);
+  const queueing = !!props.queueMode && !!props.onQueue;
+  const sendBlocked = sending || props.disabled || props.offline || (props.planMode && props.busy && !queueing);
   const canSend = (text.trim().length > 0 || files.length > 0) && !sendBlocked;
   const canAttach = !props.disabled && !sending;
   const voice = useVoiceDraft(!canAttach, (transcript) => {
@@ -286,6 +295,15 @@ export function Composer(props: {
         return runKecode(route.name);
       }
       if (route.kind === "blocked") return setNotice(terminalOnlyMessage(engineToolName(props.engine)));
+      if (queueing) {
+        // المرفقات ما تنحفظ في الانتظار (حجمها)؛ النص بس
+        if (files.length) return setNotice(tx("المرفقات ما تنضاف للانتظار؛ أرسلها بعد ما يخلص الدور، أو شيلها وأضف النص.", "Attachments can't be queued; send them after the turn ends, or remove them to queue the text."));
+        if (!raw.trim()) return;
+        if (props.onQueue!(raw.trim()) === false) return setNotice(tx("ما انضافت للانتظار؛ تأكد من الاتصال.", "It wasn't queued; check the connection."));
+        setText("");
+        setNotice(null);
+        return;
+      }
       let attachments: Attachment[];
       try {
         attachments = await Promise.all(
@@ -480,13 +498,13 @@ export function Composer(props: {
               }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </div>}
           </div>
-          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
+          {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             <IconBrain size={16} />
           </button>}
         </div>
         <div className="composer-toolbar-center">
-          <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
-            props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
+          <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
+            props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
           } />
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
@@ -496,10 +514,13 @@ export function Composer(props: {
             inputRef.current?.focus();
             void voice.toggle();
           }}><IconMic size={17} /></button>
+          {showStop && queueing && (text.trim() || files.length > 0) && (
+            <button type="button" className="composer-submit send queue" title={tx("أضف للانتظار (Enter): تنرسل بعد ما يخلص الدور", "Queue (Enter): sent when the turn ends")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
+          )}
           {showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}><IconStop size={16} /></button>
           ) : (
-            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل", "Offline") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
+            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل", "Offline") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
           )}
         </div>
       </div>
