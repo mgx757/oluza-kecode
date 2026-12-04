@@ -3,7 +3,7 @@
 واجهة رسومية عربية لوكلاء البرمجة (Claude Code وCodex): كل تعديل يقترحه الوكيل يظهر لك كـ diff، وما يتطبق إلا بموافقتك.
 
 ## المتطلبات
-- Node.js 20 أو أحدث
+- Node.js 22 أو أحدث
 - pnpm (عبر corepack: `corepack enable`)
 - تسجيل دخول Claude Code على جهازك، أو متغير البيئة `ANTHROPIC_API_KEY`
 - (اختياري) Codex CLI بإصدار 0.162.1 أو أحدث، مسجّل دخول بحساب ChatGPT (`codex login`)

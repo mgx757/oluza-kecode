@@ -1,7 +1,27 @@
+import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP, frameAncestorsCsp, parseExtraParentOrigin } from "@kecode/shared";
 import { allowedParentOrigin, attentionMessage, parseCwdParam, postAttention } from "../src/embed";
+
+async function liveFrameAncestors() {
+  const server = await createServer({
+    configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
+    server: { port: 0, strictPort: false },
+    // This tests the HTTP response, without starting a dependency optimizer or sharing its cache.
+    optimizeDeps: { noDiscovery: true, include: [] },
+  });
+  try {
+    await server.listen();
+    const address = server.httpServer?.address();
+    if (!address || typeof address !== "object") throw new Error("Vite did not open a local HTTP port.");
+    const res = await fetch(`http://127.0.0.1:${address.port}/`, { headers: { Connection: "close" } });
+    await res.arrayBuffer();
+    return res.headers.get("content-security-policy");
+  } finally {
+    await server.close();
+  }
+}
 
 describe("ترويسة frame-ancestors", () => {
   it("مبنية من الثابت الواحد للأصول المسموحة", () => {
@@ -9,16 +29,9 @@ describe("ترويسة frame-ancestors", () => {
     for (const o of ALLOWED_PARENT_ORIGINS) expect(FRAME_ANCESTORS_CSP).toContain(o);
   });
 
-  let server: Awaited<ReturnType<typeof createServer>> | undefined;
-  afterAll(() => server?.close());
   it("خادم Vite الفعلي يرسلها على الصفحة الرئيسية", async () => {
-    server = await createServer({ configFile: new URL("../vite.config.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), server: { port: 0, strictPort: false } });
-    await server.listen();
-    const addr = server.httpServer?.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    const res = await fetch(`http://127.0.0.1:${port}/`);
-    expect(res.headers.get("content-security-policy")).toBe(FRAME_ANCESTORS_CSP);
-  });
+    expect(await liveFrameAncestors()).toBe(FRAME_ANCESTORS_CSP);
+  }, 15_000);
 });
 
 describe("أصل الأب الإضافي للتطوير", () => {
@@ -45,17 +58,12 @@ describe("أصل الأب الإضافي للتطوير", () => {
   });
   it("خادم Vite يضيف الأصل للترويسة لما يكون المتغير مضبوطاً", async () => {
     vi.stubEnv("KECODE_EXTRA_PARENT_ORIGIN", "http://127.0.0.1:1420");
-    const s = await createServer({ configFile: new URL("../vite.config.ts", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), server: { port: 0, strictPort: false } });
     try {
-      await s.listen();
-      const addr = s.httpServer?.address();
-      const res = await fetch(`http://127.0.0.1:${typeof addr === "object" && addr ? addr.port : 0}/`);
-      expect(res.headers.get("content-security-policy")).toBe(frameAncestorsCsp("http://127.0.0.1:1420"));
+      expect(await liveFrameAncestors()).toBe(frameAncestorsCsp("http://127.0.0.1:1420"));
     } finally {
-      await s.close();
       vi.unstubAllEnvs();
     }
-  });
+  }, 15_000);
 });
 
 describe("parseCwdParam", () => {
