@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode, setDefaultApprovalMode } from "../src/approvalMode";
+import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "../src/approvalMode";
 import type { ServerEvent } from "@kecode/shared";
 import { emptyState, reducer, type State } from "../src/useServer";
 
@@ -12,14 +12,15 @@ const stubStorage = () => {
 };
 
 describe("وضع الموافقات في الواجهة", () => {
-  it("الافتراضي «يسأل دائماً»، والإعداد ينحفظ، والقيمة التالفة ترجع للافتراضي", () => {
+  it("defaults to manual and displays the mode supplied by the session", () => {
     const data = stubStorage();
     expect(defaultApprovalMode()).toBe("ask");
-    setDefaultApprovalMode("partial");
-    expect(defaultApprovalMode()).toBe("partial");
+    data["kecode.approvalMode"] = "partial";
+    expect(defaultApprovalMode()).toBe("ask");
     data["kecode.approvalMode"] = "yolo";
     expect(defaultApprovalMode()).toBe("ask");
     expect(sessionMode({})).toBe("ask");
+    expect(sessionMode({ approvalMode: "partial" })).toBe("partial");
     expect(sessionMode({ approvalMode: "full" })).toBe("full");
   });
 

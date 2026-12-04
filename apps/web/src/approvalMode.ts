@@ -1,20 +1,15 @@
 import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE, isApprovalMode, type ApprovalMode, type SessionInfo } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 
-const DEFAULT_KEY = "kecode.approvalMode";
 const ACK_KEY = "kecode.fullAccessAck";
 
 /** الوضع الافتراضي للجلسات الجديدة (من الإعدادات) */
 export function defaultApprovalMode(): ApprovalMode {
-  const v = lsGet(DEFAULT_KEY);
-  return isApprovalMode(v) ? v : DEFAULT_APPROVAL_MODE;
+  return DEFAULT_APPROVAL_MODE;
 }
 
-export function setDefaultApprovalMode(mode: ApprovalMode) {
-  lsSet(DEFAULT_KEY, mode);
-}
-
-export const sessionMode = (s: Pick<SessionInfo, "approvalMode">): ApprovalMode => s.approvalMode ?? DEFAULT_APPROVAL_MODE;
+export const sessionMode = (s: Pick<SessionInfo, "approvalMode">): ApprovalMode =>
+  isApprovalMode(s.approvalMode) ? s.approvalMode : DEFAULT_APPROVAL_MODE;
 
 export const modeInfo = (mode: ApprovalMode) => APPROVAL_MODES.find((m) => m.id === mode) ?? APPROVAL_MODES[0];
 

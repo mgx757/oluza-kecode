@@ -74,6 +74,8 @@ export interface UsageTotals {
 }
 
 /** المحرّك اللي يشغّل الجلسة */
+export { classifyEngineError, type EngineErrorKind } from "./engineErrors.js";
+
 export type Engine = "claude-code" | "codex" | "opencode" | "cursor";
 
 export interface EngineInfo {
@@ -93,7 +95,7 @@ export interface EngineInfo {
 
 export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true },
   { id: "cursor", label: "Cursor", available: false, reportsCost: false },
@@ -366,7 +368,10 @@ export interface FolderInfo {
   copy?: CopyInfo;
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
+  openCodeTrust?: ProjectTrustInfo;
 }
+
+export type TrustEngine = "claude-code" | "opencode";
 
 /** قرار الثقة بمجلد: موثوق (تنحمّل سكلزه ووكلاؤه وأوامره) أو بدون إعدادات المشروع */
 export type TrustDecision = "trusted" | "untrusted";
@@ -393,6 +398,7 @@ export interface ProjectMcpServer {
 
 /** ما بينحمّل من مجلد المشروع لو وثقت فيه */
 export interface ProjectTrustInfo {
+  engine?: TrustEngine;
   /** المجلد اللي ينحفظ له القرار: جذر المستودع، أو المجلد نفسه لو مو git */
   root: string;
   /** null = ما انسأل المستخدم بعد */
@@ -411,6 +417,7 @@ export interface ProjectTrustInfo {
 
 /** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
 export interface TrustEntry {
+  engine?: TrustEngine;
   root: string;
   decision: TrustDecision;
   decidedAt: number;
@@ -423,6 +430,7 @@ export interface TrustEntry {
 /** نافذة الثقة لازم تطلع قبل بدء الجلسة: ما انسأل وفيه شي ينحمّل، أو موثوق وفيه خادم MCP جديد أو تغيّر أمره */
 export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
   if (!t) return false;
+  if (t.engine === "opencode") return t.decision === null;
   if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
   return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
 }
@@ -467,6 +475,7 @@ export const MAX_PLAN_CHARS = 64_000;
 export const PLAN_READ_ONLY = "وضع التخطيط للقراءة فقط.";
 
 export interface SessionInfo {
+  switchingEngine?: boolean;
   id: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
   cwd: string;
@@ -504,15 +513,15 @@ export type WorkspaceOp = "merging" | "deleting";
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
- * ask = كل تعديل وأمر يحتاج موافقتك؛ partial = القراءة والبحث وتعديل الملفات داخل مجلد الجلسة تلقائياً؛
- * full = كل شي تلقائياً إلا الخطر (برا المجلد، حذف، git push، تعديل .git…)
+ * ask = كل طلب موافقة ينتظر قرار المستخدم؛ partial = قراءة وبحث وتعديلات ملفات داخل الجلسة؛
+ * full = صلاحيات partial مع أوامر القراءة المحلية المعروفة.
  */
 export type ApprovalMode = "ask" | "partial" | "full";
 
 export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
   { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
-  { id: "partial", label: "وصول جزئي", hint: "القراءة والبحث وتعديل الملفات داخل مجلد الجلسة بدون سؤال؛ الأوامر وما برا المجلد يسأل" },
-  { id: "full", label: "وصول كامل", hint: "كل شي بدون سؤال، إلا الخطر: برا المجلد، الحذف، git push، تعديل .git" },
+  { id: "partial", label: "وصول جزئي", hint: "موافقة تلقائية على القراءة والبحث والتعديلات الآمنة داخل مجلد الجلسة. الأوامر والطلبات الحساسة تحتاج موافقتك." },
+  { id: "full", label: "وصول كامل", hint: "يشمل الوصول الجزئي وأوامر القراءة المحلية المعروفة. الأوامر الأخرى والطلبات الحساسة تحتاج موافقتك." },
 ];
 
 export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
@@ -530,7 +539,7 @@ export interface FileRef {
 /** رسائل الخادم → الواجهة */
 export type ServerEvent =
   | { type: "session"; session: SessionInfo }
-  | { type: "assistant-text"; sessionId: string; text: string }
+  | { type: "assistant-text"; sessionId: string; text: string; errorCode?: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit }
   | { type: "tool-request"; sessionId: string; request: PendingTool }
@@ -580,7 +589,7 @@ export type ServerEvent =
   /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
   | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
-  | { type: "error"; sessionId?: string; message: string; clientId?: string }
+  | { type: "error"; sessionId?: string; message: string; clientId?: string; engineFailure?: true; errorCode?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
   | { type: "prompt-ack"; sessionId: string; clientId: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
@@ -660,7 +669,7 @@ export type ClientCommand =
       /** بدون قيمة أو default = الافتراضي */
       model?: string;
       /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
-      trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
+      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
@@ -668,11 +677,12 @@ export type ClientCommand =
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
-  | { type: "set-trust"; root: string; decision: TrustDecision; mcp?: Record<string, boolean> }
+  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
-  | { type: "forget-trust"; root: string }
+  | { type: "forget-trust"; root: string; engine?: TrustEngine }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
   | { type: "restart-engine"; sessionId: string }
+  | { type: "switch-engine"; sessionId: string; engine: Engine; model?: string }
   /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
@@ -680,6 +690,7 @@ export type ClientCommand =
   | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  | { type: "get-models"; sessionId: string }
   | { type: "get-effort-options"; sessionId: string }
   | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
@@ -1010,10 +1021,8 @@ export const NETWORK_TOOLS = ["WebFetch", "WebSearch"] as const;
 
 /** مسار داخل .git (مو .gitignore ولا .github) */
 const touchesGitDir = (p: string) => /(^|\/)\.git(\/|$)/.test(normalizePath(p));
-/** الأمر يذكر مجلد .git كمسار */
-const GIT_DIR_IN_COMMAND = /(^|[\s"'=\\/])\.git([\\/\s"']|$)/;
-/** git push بأي شكل (مع أو بدون force، ومع خيارات قبله مثل git -C dir push)؛ واسع عن قصد: يسأل أكثر ولا أقل */
-const GIT_PUSH = /\bgit\b[^;&|\n]*\spush\b/i;
+// Only exact, local read commands qualify. Scripts, redirects and arguments can widen access.
+const AUTO_READ_COMMANDS = new Set(["pwd", "ls", "ls -a", "ls -l", "ls -la", "dir", "get-location", "get-childitem"]);
 
 /** ما يحتاجه قرار الموافقة التلقائية من الطلب */
 export type AutoApprovalRequest =
@@ -1025,7 +1034,7 @@ export type AutoApprovalRequest =
  * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
  * - ask: لا شي.
  * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
- * - full: كل شي إلا الخطر: أي مسار برا المجلد، الحذف والكتابة فوق ملفات وgit الهدّام (commandRisks)، git push، و.git.
+ * - full: نفس الوصول الجزئي، ويضيف أوامر قراءة محلية معروفة.
  * أسئلة الوكيل (AskUserQuestion) والتغيير اللي ما قدرنا نحسبه (raw) يسألان دائماً.
  */
 export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
@@ -1035,13 +1044,12 @@ export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalReq
     return req.files.every((f) => {
       const paths = [f.filePath, ...(f.movePath ? [f.movePath] : [])];
       if (f.raw || paths.some((p) => !isInside(p, cwd) || touchesGitDir(p))) return false;
-      // حذف ملف = تغيير هدّام: في الوصول الكامل يسأل، وفي الجزئي كذلك
-      return !f.delete;
+      return !f.delete && !f.movePath;
     });
   }
   const { tool, input } = req;
   if (tool === ASK_TOOL) return false;
-  if ((EDIT_TOOLS as readonly string[]).includes(tool) || tool === "NotebookEdit") {
+  if ((EDIT_TOOLS as readonly string[]).includes(tool)) {
     const p = requestPath(req);
     return !!p && isInside(p, cwd) && !touchesGitDir(p);
   }
@@ -1051,14 +1059,9 @@ export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalReq
   const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
   if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
   if (execDir && !isInside(execDir, cwd)) return false;
-  const isRead = (READ_REQUEST_TOOLS as readonly string[]).includes(tool);
-  if (mode === "partial") return isRead;
-  // full
-  if (command !== null) {
-    if (commandRisks(command, cwd).length) return false;
-    if (GIT_PUSH.test(command) || GIT_DIR_IN_COMMAND.test(command)) return false;
-  }
-  return true;
+  if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return (tool !== "Read" && tool !== "NotebookRead") || !!path;
+  return mode === "full" && (SHELL_TOOLS as readonly string[]).includes(tool) &&
+    command !== null && AUTO_READ_COMMANDS.has(command.trim().toLowerCase());
 }
 
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */

@@ -130,9 +130,10 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
-  it("جلسة مستعادة بعد تلف ملفها: علامة «مستعادة» في زر الاستهلاك، وغيرها بدونها", () => {
-    expect(render(session({ restored: true }))).toMatch(/class="icon-btn usage-btn[^"]*"[^>]*title="[^"]*مستعادة/);
-    expect(render(session())).not.toContain("مستعادة");
+  it("يعرض زر الطرفية دون زر استهلاك الجلسة في شريط المحادثة", () => {
+    const html = render(session({ restored: true }));
+    expect(html).toContain('aria-label="الطرفية"');
+    expect(html).not.toContain('aria-label="استهلاك الجلسة"');
   });
 
   it("بدون عملية: كل شي مفتوح", () => {

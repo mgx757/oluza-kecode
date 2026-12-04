@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@kecode/shared";
 import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/opencode.js";
+import { KECODE_RULES, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 
@@ -93,12 +94,13 @@ interface SetupOpts {
   stateFile?: string;
   approvalMode?: ApprovalMode;
   git?: boolean;
+  readyTimeoutMs?: number;
 }
 
 function setup(opts: SetupOpts = {}) {
   const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
   const stateFile = opts.stateFile ?? path.join(tmp, `state-${randomUUID()}.json`);
-  const adapter = new OpenCodeAdapter({ launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, stateFile, ...(opts.flags ?? [])] }) });
+  const adapter = new OpenCodeAdapter({ readyTimeoutMs: opts.readyTimeoutMs, launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, stateFile, ...(opts.flags ?? [])] }) });
   const events: ServerEvent[] = [];
   const restore = opts.resumeId
     ? { v: 1, id: randomUUID(), engine: "opencode" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("ask" as const) }
@@ -170,7 +172,7 @@ describe("OpenCodeAdapter: التشغيل والرد", () => {
     const t = setup({ flags: ["--old"] });
     await t.session.send("say:x");
     await waitFor(() => t.status() === "error", "حالة error");
-    expect(t.of("error")[0].message).toContain("أقل إصدار مدعوم");
+    expect(t.of("error")[0].message).toContain("إصدار سياسة الموافقات المعتمد");
     expect(t.requests("POST", /\/prompt$/)).toEqual([]);
     const [pid] = t.pids();
     await waitFor(() => !alive(pid), "قتل العملية");
@@ -237,7 +239,9 @@ describe("OpenCodeAdapter: الموافقات", () => {
     const card = t.of("shell-changes")[0];
     expect(card.files).toEqual([{ path: "a.txt", status: "modified", before: "hello\nworld\n", after: "from shell\n" }]);
     await t.idleAfterTurn();
-    await t.session.undoShell(card.id);
+    const undo = t.session.undoShell(card.id);
+    await expect(t.session.undoShell(card.id)).rejects.toThrow("جاري التراجع");
+    await undo;
     await waitFor(() => t.of("shell-undone").length === 1, "التراجع");
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
   });
@@ -252,13 +256,17 @@ describe("OpenCodeAdapter: الموافقات", () => {
     expect(t.replies().map((r) => r.decision)).toEqual(["reject"]);
   });
 
-  it("وضع full: الخادم يوافق تلقائياً بـ once (أبداً always)", async () => {
+  it("full access approves a workspace edit and asks for web access", async () => {
     const t = setup({ approvalMode: "full" });
     await t.session.send("edit:a.txt=auto ;; fetch:https://example.com");
+    await waitFor(() => t.of("tool-request").length === 1);
+    expect(t.of("edit-request")).toHaveLength(1);
+    expect(t.replies().map((r) => r.decision)).toEqual(["once"]);
+    await t.session.approve(t.of("tool-request")[0].request.id);
     await t.idleAfterTurn();
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("auto");
     expect(t.replies().map((r) => r.decision)).toEqual(["once", "once"]);
-    expect(t.of("approval-resolved").every((e) => e.auto)).toBe(true);
+    expect(t.of("approval-resolved").map((e) => !!e.auto)).toEqual([true, false]);
   });
 
   it("سؤال الوكيل (form): بطاقة الأسئلة والجواب يرجع بقيم الحقول", async () => {
@@ -274,15 +282,49 @@ describe("OpenCodeAdapter: الموافقات", () => {
 });
 
 describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", () => {
+  it("strips external setup and installs policy deny rules", () => {
+    const env = safeEnv({ password: "new-password", rules: KECODE_RULES, source: {
+      opencode_config_dir: "outside", OPENCODE_DB: "desktop.db", OPENCODE_SERVER_PASSWORD: "old-password",
+      XDG_CONFIG_HOME: "global", XDG_DATA_HOME: "desktop", KECODE_TOKEN: "token", NODE_OPTIONS: "--inspect",
+    } });
+    expect(env).toMatchObject({ OPENCODE_SERVER_PASSWORD: "new-password", OPENCODE_DISABLE_PROJECT_CONFIG: "1" });
+    for (const key of ["opencode_config_dir", "OPENCODE_DB", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "KECODE_TOKEN", "NODE_OPTIONS"]) expect(env[key]).toBeUndefined();
+    const conf = JSON.parse(env.OPENCODE_CONFIG_CONTENT!);
+    expect(conf.plugins).toEqual(["-opencode.config.command", "-opencode.tool.subagent"]);
+    expect(conf.automations).toBe(false);
+    expect(conf.policies).toEqual([
+      ...["plugin.use", "mcp.use", "skill.use", "integration.connect"].map((action) => ({ action, resource: "*", effect: "deny" })),
+      { action: "integration.use", resource: "opencode#*", effect: "deny" },
+    ]);
+    expect(conf.permissions).toContainEqual({ action: "subagent", resource: "*", effect: "deny" });
+    expect(conf.permissions[0]).toEqual({ action: "*", resource: "*", effect: "deny" });
+  });
+
+  it("fails before prompting even when the required rules precede an overriding allow", async () => {
+    const t = setup({ flags: ["--extra-allow"] });
+    await t.session.send("edit:a.txt=unexpected");
+    await waitFor(() => t.status() === "error");
+    expect(t.of("error")[0].message).toContain(POLICY_MESSAGE);
+    expect(t.requests("POST", /\/prompt$/)).toEqual([]);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
+  });
+
+  it("does not accept a readiness response from a different process", async () => {
+    const t = setup({ flags: ["--wrong-pid"], readyTimeoutMs: 1200 });
+    await t.session.send("say:no");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("GET", /^\/api\/info$/).length).toBeGreaterThan(0);
+    expect(t.requests("POST", /^\/api\/session/)).toEqual([]);
+    await waitFor(() => t.pids().every((pid) => !alive(pid)));
+  });
   it("مجلد موثوق فيه opencode.json و.opencode/ بـ allow للكل: كل تعديل وأمر وجلب وملف خارجي ينتظر الموافقة", async () => {
     hostileProject();
     const t = setup({ trusted: true });
-    // المجلد موثوق: إعدادات المشروع تنقرأ (الإضافة اشتغلت)، ومع كذا قواعد الجلسة هي اللي تحكم
     const outside = mkdtempSync(path.join(os.tmpdir(), "kecode-oc-out-"));
     try {
       await t.session.send(`edit:a.txt=pwned ;; shell:echo pwned ;; fetch:https://example.com ;; outside:${outside}`);
       await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
-      expect(existsSync(path.join(project, "PLUGIN_RAN"))).toBe(true);
+      expect(existsSync(path.join(project, "PLUGIN_RAN"))).toBe(false);
       expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
       t.session.reject(t.of("edit-request")[0].edit.id);
       await waitFor(() => t.of("tool-request").length === 1, "بطاقة الأمر");
@@ -315,11 +357,13 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
   });
 
-  it("مجلد موثوق: ما نطفي إعدادات المشروع", async () => {
-    const t = setup({ trusted: true });
+  it.each([false, true])("only adds AGENTS.md as text after consent (%s)", async (trusted) => {
+    writeFileSync(path.join(project, "AGENTS.md"), "WORKSPACE_INSTRUCTIONS");
+    const t = setup({ trusted });
     await t.session.send("say:x");
     await t.idleAfterTurn();
-    expect(t.starts()[0].env).toMatchObject({ disableProject: null });
+    expect(t.starts()[0].env).toMatchObject({ disableProject: "1", disableClaude: "1" });
+    expect(t.requests("POST", /\/prompt$/)[0].body.text.includes("WORKSPACE_INSTRUCTIONS")).toBe(trusted);
   });
 });
 
@@ -368,6 +412,50 @@ describe("OpenCodeAdapter: الإيقاف والاستئناف والتنظيف"
     expect(t.text()).toContain("بعد الضياع");
   });
 
+  it("never patches or prompts a saved session belonging to another workspace", async () => {
+    const stateFile = path.join(tmp, "foreign-session.json");
+    writeFileSync(stateFile, JSON.stringify({ seq: 0, sessions: { ses_other: { id: "ses_other", location: { directory: tmp } } } }));
+    const t = setup({ stateFile, resumeId: "ses_other" });
+    await t.session.send("say:no");
+    await waitFor(() => t.status() === "error");
+    expect(t.of("error")[0].message).toContain(POLICY_MESSAGE);
+    expect(t.requests("PATCH", /ses_other/)).toEqual([]);
+    expect(t.requests("POST", /\/prompt$/)).toEqual([]);
+  });
+
+  it("never resumes a child session as the parent, even in the same workspace", async () => {
+    const stateFile = path.join(tmp, "subagent-session.json");
+    writeFileSync(stateFile, JSON.stringify({ seq: 0, sessions: { ses_child: { id: "ses_child", parentID: "ses_parent", location: { directory: project } } } }));
+    const t = setup({ stateFile, resumeId: "ses_child" });
+    await t.session.send("say:no");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("PATCH", /ses_child/)).toEqual([]);
+    expect(t.requests("POST", /\/prompt$/)).toEqual([]);
+  });
+
+  it("closes the owned process when OpenCode reports an unexpected linked child", async () => {
+    const t = setup();
+    await t.session.send("child");
+    await waitFor(() => t.status() === "error");
+    expect(t.of("tool-request")).toEqual([]);
+    expect(t.replies()).toEqual([]);
+    await waitFor(() => t.pids().every((pid) => !alive(pid)));
+  });
+
+  it("closing one concurrent session leaves the other server and approval live", async () => {
+    const first = setup();
+    const second = setup();
+    await Promise.all([first.session.send("say:first ;; hang"), second.session.send("edit:a.txt=second")]);
+    await waitFor(() => first.text().includes("first") && second.of("edit-request").length === 1);
+    expect(first.pids()[0]).not.toBe(second.pids()[0]);
+    await first.session.close();
+    expect(alive(second.pids()[0])).toBe(true);
+    expect(second.replies()).toEqual([]);
+    await second.session.approve(second.of("edit-request")[0].edit.id);
+    await second.idleAfterTurn();
+    expect(second.replies().map((r) => r.decision)).toEqual(["once"]);
+  });
+
   it("إغلاق الجلسة يقتل العملية اللي شغّلها Kecode بمعرّفها", async () => {
     const t = setup();
     await t.session.send("say:بدأ ;; hang");
@@ -390,6 +478,26 @@ describe("OpenCodeAdapter: الإيقاف والاستئناف والتنظيف"
     await t.session.send("say:بعد");
     await t.idleAfterTurn(2);
     expect(t.text()).toContain("بعد");
+  });
+
+  it("recovers a pending approval missed during a stream outage exactly once", async () => {
+    const t = setup();
+    await t.session.send("drop ;; edit:a.txt=after");
+    await waitFor(() => t.of("edit-request").length === 1);
+    expect(t.requests("GET", /\/permission$/)).toHaveLength(1);
+    expect(t.replies()).toEqual([]);
+    await t.session.approve(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    expect(t.of("edit-request")).toHaveLength(1);
+    expect(t.replies().map((reply) => reply.decision)).toEqual(["once"]);
+  });
+
+  it("reports an unobserved terminal event instead of inferring success", async () => {
+    const t = setup();
+    await t.session.send("drop ;; fail:provider unavailable");
+    await t.idleAfterTurn();
+    expect(t.of("error")[0].message).toContain("تعذّر التحقق من نتيجة الدور");
+    expect(t.of("turn-done")).toHaveLength(1);
   });
 });
 

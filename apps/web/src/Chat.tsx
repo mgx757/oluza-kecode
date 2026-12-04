@@ -11,6 +11,7 @@ import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
+import { EngineErrorMessage } from "./EngineErrorMessage";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -654,7 +655,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
     case "error":
       return (
         <div className="msg error" role="alert">
-          {item.text}
+          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} /> : item.text}
         </div>
       );
     case "notice":

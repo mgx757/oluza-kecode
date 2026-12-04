@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkEngines, realRunner, type RunResult, type Runner } from "../src/engines/check.js";
-import { compareVersions, MIN_CODEX_VERSION } from "../src/engines/versions.js";
+import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "../src/engines/versions.js";
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
 
@@ -18,11 +18,22 @@ describe("checkEngines", () => {
     expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed", "not-installed"]);
     expect(find(r, "claude-code").installCommand).toContain("install.ps1");
     expect(find(r, "cursor").installCommand).toContain("win32=true");
-    expect(find(r, "opencode").installCommand).toBe("npm install -g @opencode/cli");
-    expect(find(r, "opencode").loginCommand).toBe("opencode auth login");
+    expect(find(r, "opencode").installCommand).toBe(`npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`);
+    expect(find(r, "opencode").loginCommand).toBe("");
     const unix = await checkEngines(fake({}), "linux");
     expect(find(unix, "claude-code").installCommand).toContain("install.sh");
-    expect(find(unix, "opencode").installCommand).toBe("curl -fsSL https://opencode.ai/v2/install | bash");
+    expect(find(unix, "opencode").installCommand).toBe(find(r, "opencode").installCommand);
+  });
+
+  it.each([["2.4.4", "ready"], ["2.4.3", "unsupported"], ["2.4.5", "unsupported"]])("checks only the pinned OpenCode CLI (%s)", async (version, state) => {
+    const requested: string[][] = [];
+    const checked = await checkEngines(async (cmd, args) => {
+      if (cmd !== "opencode") return { kind: "not-found" };
+      requested.push([...args]);
+      return done(0, `opencode v${version}`);
+    });
+    expect(find(checked, "opencode")).toMatchObject({ state, version });
+    expect(requested).toEqual([["--version"]]);
   });
 
   it("مثبّت ومسجّل دخول", async () => {

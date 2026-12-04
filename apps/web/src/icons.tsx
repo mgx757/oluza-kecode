@@ -1,47 +1,4 @@
-import {
-  AddRegular,
-  ArrowClockwiseRegular,
-  ArrowUpRegular,
-  AttachRegular,
-  BotRegular,
-  BrainCircuitRegular,
-  BranchRegular,
-  ChatRegular,
-  CheckmarkRegular,
-  ChevronDownRegular,
-  ChevronLeftRegular,
-  CloudArrowDownRegular,
-  CodeRegular,
-  CopyRegular,
-  DeleteRegular,
-  DeveloperBoardRegular,
-  DismissRegular,
-  DocumentRegular,
-  FolderAddRegular,
-  FolderOpenRegular,
-  FolderRegular,
-  GaugeRegular,
-  HardDriveRegular,
-  InfoRegular,
-  MergeRegular,
-  MicRegular,
-  MoreVerticalRegular,
-  PanelLeftRegular,
-  PanelRightContractRegular,
-  PanelRightExpandRegular,
-  SearchRegular,
-  SendRegular,
-  SettingsRegular,
-  ShieldCheckmarkRegular,
-  ShieldQuestionRegular,
-  ShieldTaskRegular,
-  StopRegular,
-  WarningRegular,
-  WeatherMoonRegular,
-  WeatherSunnyRegular,
-  WindowConsoleRegular,
-  type FluentIcon,
-} from "@fluentui/react-icons";
+import type { SVGProps } from "react";
 import claudeLogo from "./assets/engines/claude-spark-clay.svg";
 import openaiBlack from "./assets/engines/openai-blossom-black.svg";
 import openaiWhite from "./assets/engines/openai-blossom-white.svg";
@@ -50,57 +7,82 @@ import opencodeDark from "./assets/engines/opencode-logo-dark-square.svg";
 import opencodeLight from "./assets/engines/opencode-logo-light-square.svg";
 import "./icons.css";
 
-// Microsoft Fluent UI System Icons (MIT). Regular variants only; color comes from currentColor.
 type IconProps = { size?: number; label?: string; className?: string };
-
-function icon(RegularIcon: FluentIcon, flip?: "rtl" | "ltr") {
+const paths = {
+  send: "M4 20 20 4M4 20l5-16 4 7 7-7M9 4l4 7",
+  stop: "M6 6h12v12H6z", paperclip: "M8 12.5 14.5 6a4 4 0 0 1 5.7 5.7l-8.5 8.5a6 6 0 0 1-8.5-8.5l8.5-8.5",
+  folder: "M2.5 6.5h7l2 2h10v10h-19zM2.5 6.5v-2h7l2 2", folderOpen: "m2 8 2-3h6l2 2h10l-2 12H3zM2 8h20",
+  agent: "M5 8h14v11H5zM8 8V5h8v3M9 12h.01M15 12h.01M9 16h6M3 12H1m22 0h-2",
+  chip: "M5 5h14v14H5zM8 8h8v8H8zM9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4",
+  mic: "M12 15a4 4 0 0 0 4-4V6a4 4 0 0 0-8 0v5a4 4 0 0 0 4 4zM5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8",
+  sun: "M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4m0-12.8L17 7M7 17l-1.4 1.4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0z",
+  moon: "M19 15.5A8 8 0 0 1 8.5 5 8 8 0 1 0 19 15.5z",
+  chevron: "m6 9 6 6 6-6", chevronStart: "m15 5-7 7 7 7", check: "m4 12 5 5L20 6",
+  close: "M5 5l14 14M19 5 5 19", up: "m5 14 7-7 7 7", drive: "M3 6h18v12H3zM7 15h2m3 0h2",
+  search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
+  plus: "M12 5v14M5 12h14", info: "M12 11v6m0-10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
+  settings: "M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-5 2v4", sidebarCollapse: "M4 3h16v18H4zM14 3v18m-3-12-3 3 3 3",
+  sidebarExpand: "M4 3h16v18H4zM14 3v18m-3-12 3 3-3 3", panel: "M3 4h18v16H3zM15 4v16M6 8h6m-6 4h6m-6 4h6",
+  file: "M6 2h8l5 5v15H6zM14 2v6h5M9 13h7m-7 4h7", terminal: "M3 4h18v16H3zM6 8l4 4-4 4m6 0h5",
+  branch: "M7 4v12a4 4 0 0 0 4 4h2a4 4 0 0 0 4-4v-1M7 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm10-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z",
+  merge: "M6 4v5a7 7 0 0 0 7 7h5m-4-4 4 4-4 4M6 20v-5a7 7 0 0 1 7-7h5m-4-4 4 4-4 4",
+  more: "M5 12h.01M12 12h.01M19 12h.01", chat: "M4 5h16v12H9l-5 4zM8 9h8m-8 4h5",
+  brain: "M12 4a4 4 0 0 0-7 3 4 4 0 0 0-1 7 4 4 0 0 0 5 6l3-2zm0 0a4 4 0 0 1 7 3 4 4 0 0 1 1 7 4 4 0 0 1-5 6l-3-2zM8 9h1m6 0h1m-8 6 4 2 4-2M12 4v14",
+  folderPlus: "M2.5 6.5h7l2 2h10v11h-19zM2.5 6.5v-2h7l2 2m8 5v6m-3-3h6", trash: "M4 7h16M10 11v7m4-7v7M6 7l1 14h10l1-14M9 7V4h6v3",
+  copy: "M8 8h12v13H8zM4 16H3V3h13v2", retry: "M20 7v5h-5M4 17v-5h5m10-2a7 7 0 0 0-12-3L4 12m0 0a7 7 0 0 0 12 3l2-3",
+  warn: "M12 3 2 21h20L12 3zm0 6v5m0 3h.01", pin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8", unpin: "m8 4 8 0-1 6 3 3H6l3-3-1-6zm4 9v8M4 4l16 16",
+  rename: "M4 20h4l12-12-4-4L4 16zM13 7l4 4M4 4h6M4 8h3", gauge: "M4 18a9 9 0 1 1 16 0M12 13l5-5m-5 5-2 4M7 18h10",
+  clone: "M5 8H3v13h13v-2M8 3h13v13H8zM12 9v5m-2.5-2.5h5", modeAsk: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-2 6a2 2 0 1 1 3 1.7c-.7.4-1 1-1 1.8m0 3h.01",
+  modePartial: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7", modeFull: "M12 3 4 6v5c0 5 3 8 8 10 5-2 8-5 8-10V6zm-4 9 3 3 6-7m-2-5v4m-2-2h4",
+};
+type IconName = keyof typeof paths;
+function icon(name: IconName, flip?: "rtl" | "ltr") {
   return function Icon({ size = 20, label, className }: IconProps) {
     const classes = ["kecode-icon", flip && `kecode-icon-flip-${flip}`, className].filter(Boolean).join(" ");
-    return <RegularIcon className={classes} fontSize={size} focusable={false} {...(label ? { "aria-label": label } : {})} />;
+    const props: SVGProps<SVGSVGElement> = { className: classes, viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.25, strokeLinecap: "square", strokeLinejoin: "miter", focusable: false, "aria-hidden": label ? undefined : true };
+    return <svg {...props} {...(label ? { role: "img", "aria-label": label } : {})}><path d={paths[name]} /></svg>;
   };
 }
 
-export const IconSend = icon(SendRegular, "rtl");
-export const IconStop = icon(StopRegular);
-export const IconPaperclip = icon(AttachRegular);
-export const IconFolder = icon(FolderRegular);
-export const IconFolderOpen = icon(FolderOpenRegular);
-export const IconAgent = icon(BotRegular);
-export const IconChip = icon(DeveloperBoardRegular);
-export const IconMic = icon(MicRegular);
-export const IconSun = icon(WeatherSunnyRegular);
-export const IconMoon = icon(WeatherMoonRegular);
-/** سهم لأسفل (قائمة منسدلة، أو عنصر مفتوح) */
-export const IconChevron = icon(ChevronDownRegular);
-/** سهم إلى البداية: لليسار في RTL ولليمين في LTR */
-export const IconChevronStart = icon(ChevronLeftRegular, "ltr");
-export const IconCheck = icon(CheckmarkRegular);
-export const IconClose = icon(DismissRegular);
-export const IconUp = icon(ArrowUpRegular);
-export const IconDrive = icon(HardDriveRegular);
-export const IconSearch = icon(SearchRegular);
-/** زر الأوامر */
-export const IconSlash = icon(CodeRegular);
-export const IconPlus = icon(AddRegular);
-export const IconInfo = icon(InfoRegular);
-export const IconSettings = icon(SettingsRegular);
-/** طي القائمة الجانبية وفتحها مع مراعاة اتجاه الواجهة */
-export const IconSidebarCollapse = icon(PanelRightContractRegular, "ltr");
-export const IconSidebarExpand = icon(PanelRightExpandRegular, "ltr");
-/** لوحة التغييرات في جهة النهاية */
-export const IconPanel = icon(PanelLeftRegular, "ltr");
-export const IconFile = icon(DocumentRegular);
-export const IconTerminal = icon(WindowConsoleRegular);
-export const IconBranch = icon(BranchRegular);
-export const IconMerge = icon(MergeRegular);
-export const IconMore = icon(MoreVerticalRegular);
-export const IconChat = icon(ChatRegular);
-export const IconBrain = icon(BrainCircuitRegular);
-export const IconFolderPlus = icon(FolderAddRegular);
-export const IconTrash = icon(DeleteRegular);
-export const IconCopy = icon(CopyRegular);
-export const IconRetry = icon(ArrowClockwiseRegular);
-export const IconWarn = icon(WarningRegular);
+export const IconSend = icon("send");
+export const IconStop = icon("stop");
+export const IconPaperclip = icon("paperclip");
+export const IconFolder = icon("folder");
+export const IconFolderOpen = icon("folderOpen");
+export const IconAgent = icon("agent");
+export const IconChip = icon("chip");
+export const IconMic = icon("mic");
+export const IconSun = icon("sun");
+export const IconMoon = icon("moon");
+export const IconChevron = icon("chevron");
+export const IconChevronStart = icon("chevronStart", "ltr");
+export const IconCheck = icon("check");
+export const IconClose = icon("close");
+export const IconUp = icon("up");
+export const IconDrive = icon("drive");
+export const IconSearch = icon("search");
+export const IconSlash = icon("slash");
+export const IconPlus = icon("plus");
+export const IconInfo = icon("info");
+export const IconSettings = icon("settings");
+export const IconSidebarCollapse = icon("sidebarCollapse", "ltr");
+export const IconSidebarExpand = icon("sidebarExpand", "ltr");
+export const IconPanel = icon("panel", "ltr");
+export const IconFile = icon("file");
+export const IconTerminal = icon("terminal");
+export const IconBranch = icon("branch");
+export const IconMerge = icon("merge");
+export const IconMore = icon("more");
+export const IconChat = icon("chat");
+export const IconBrain = icon("brain");
+export const IconFolderPlus = icon("folderPlus");
+export const IconTrash = icon("trash");
+export const IconCopy = icon("copy");
+export const IconRetry = icon("retry");
+export const IconWarn = icon("warn");
+export const IconPin = icon("pin");
+export const IconUnpin = icon("unpin");
+export const IconRename = icon("rename");
 
 /**
  * شعارات المحرّكات الرسمية كما هي (src/assets/engines/README.md فيه المصدر). لا نعيد تلوينها:
@@ -129,7 +111,7 @@ export function EngineIcon({ engine, size = 16, dot = null }: { engine: string; 
   else if (engine === "cursor") logo = <span style={{ ...dim, display: "block", backgroundColor: "currentColor", mask: `url("${cursorLogo}") center / contain no-repeat` }} />;
   else logo = <IconTerminal size={size} />;
   return (
-    <span className="eng-ico" style={dim} aria-hidden="true">
+    <span className="eng-ico" data-engine={engine} style={dim} aria-hidden="true">
       {logo}
       {dot && <i className={`eng-dot ${dot}`} />}
     </span>
@@ -163,12 +145,12 @@ export function KecodeIcon({ size = 56, label = "Kecode", className }: { size?: 
 }
 
 /** وضع الموافقات: سؤال (يسأل دائماً)، تحقق (جزئي)، مهام (وصول كامل) */
-export const IconModeAsk = icon(ShieldQuestionRegular);
-export const IconModePartial = icon(ShieldCheckmarkRegular);
-export const IconModeFull = icon(ShieldTaskRegular);
+export const IconModeAsk = icon("modeAsk");
+export const IconModePartial = icon("modePartial");
+export const IconModeFull = icon("modeFull");
 
 /** الاستهلاك */
-export const IconGauge = icon(GaugeRegular);
+export const IconGauge = icon("gauge");
 
 /** استنساخ من Git */
-export const IconClone = icon(CloudArrowDownRegular);
+export const IconClone = icon("clone");

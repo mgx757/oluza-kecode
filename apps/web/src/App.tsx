@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { ENGINES, engineToolName, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
+import { useEffect, useRef, useState } from "react";
+import { classifyEngineError, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
@@ -11,9 +11,7 @@ import { PendingApprovalBar } from "./PendingApprovalBar";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE } from "./promptAck";
-import { IconClose, IconTerminal, IconWarn } from "./icons";
-import { costLabel } from "./cost";
-import { useDismiss } from "./useDismiss";
+import { IconClose, IconMerge, IconPanel, IconTerminal } from "./icons";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
@@ -21,14 +19,16 @@ import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
 import { lastModel, modelsFor, rememberModel } from "./models";
-import { activeWorktree, isBusy, lsGet, lsSet, num, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { activeWorktree, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { isScratch, projectDir, projectKey } from "./sidebarModel";
-import { useTheme, type Theme } from "./theme";
-import { useSessionTitles } from "./titles";
+import { useTheme } from "./theme";
+import { useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
+import { EngineErrorMessage } from "./EngineErrorMessage";
+import { composerText as tx } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
@@ -41,7 +41,7 @@ type PickerMode = "new" | "session" | "dialog";
 export function App() {
   const server = useServer();
   const { sessions, feeds, lost, loaded, connected, lastError, dirListing, engines, checking, folderInfo, nativeFolder, changes, confirm, result, undoConfirm, modelsByEngine, send, loadHistory, deleteSession, deleting } = server;
-  const [localError, setLocalError] = useState<string | null>(null);
+  const [localError, setLocalError] = useState<{ engine: Engine; kind: EngineErrorKind } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
@@ -50,7 +50,7 @@ export function App() {
   /** نافذة بدء الجلسة (بعد فحص المجلد) */
   const [starting, setStarting] = useState<{ dir: string; engine: Engine } | null>(null);
   /** أمر بدء الجلسة ينتظر قرار نافذة «الثقة بالمجلد» */
-  const [trustPending, setTrustPending] = useState<Extract<ClientCommand, { type: "start-session" }> | null>(null);
+  const [trustPending, setTrustPending] = useState<{ cmd: Extract<ClientCommand, { type: "start-session" }>; info: ProjectTrustInfo } | null>(null);
   /** نموذج الجلسة الجديدة؛ الافتراضي آخر نموذج استُخدم */
   const [startModel, setStartModel] = useState(() => lastModel());
   /** جلسة نسأل المستخدم يؤكد حذفها */
@@ -93,7 +93,10 @@ export function App() {
     setAlertsState(a);
     saveAlertSettings(a);
   };
-  const titleOf = useSessionTitles(sessions, feeds);
+  const inferredTitle = useSessionTitles(sessions, feeds);
+  const [sessionPreferences, updateSessionPreference] = useListPreferences("kecode.sessionPreferences");
+  const [projectPreferences, updateProjectPreference] = useListPreferences("kecode.projectPreferences");
+  const titleOf = (session: SessionInfo) => sessionPreferences[session.id]?.name ?? inferredTitle(session);
   // الأحدث نشاطاً أولاً؛ الجلسة اللي طلبنا حذفها تختفي فوراً (وترجع لو فشل الحذف)
   const list = Object.values(sessions)
     .filter((s) => !deleting[s.id])
@@ -153,20 +156,18 @@ export function App() {
     // رسالة عربية واضحة بدل فشل صامت إذا ثبت أن المحرّك غير جاهز؛ الخادم يتحقق أيضاً
     const st = engines?.statuses.find((x) => x.engine === engine);
     const info = ENGINES.find((e) => e.id === engine);
-    const label = info?.label ?? engine;
     if (st?.state === "needs-api-key") {
-      setLocalError(`${label} يحتاج مفتاح API. أدخل المفتاح في الإعدادات.`);
+      setLocalError({ engine, kind: "authentication_required" });
       setSettingsOpen(true);
       return false;
     }
     if (st?.state === "not-installed" || st?.state === "needs-login" || st?.state === "unsupported") {
-      const cmd = st.state === "needs-login" ? st.loginCommand : st.installCommand;
-      const what = st.state === "not-installed" ? "غير مثبّت على هذا الجهاز" : st.state === "needs-login" ? "يحتاج تسجيل دخول" : "إصداره غير مدعوم";
-      setLocalError(`${engineToolName(engine)} ${what}. شغّل في الطرفية: ${cmd} ثم افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      const kind = st.state === "not-installed" ? "missing_dependency" : st.state === "needs-login" ? "authentication_required" : "unsupported_version";
+      setLocalError({ engine, kind });
       return false;
     }
     if (info?.requiresReady && st?.state !== "ready") {
-      setLocalError(`${label} غير جاهز بعد. افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      setLocalError({ engine, kind: classifyEngineError(st?.message ?? "") ?? "engine_not_ready" });
       return false;
     }
     setLocalError(null);
@@ -213,7 +214,7 @@ export function App() {
     // مستودع مستنسخ للتو غير موثوق: نافذة الثقة قبل أول جلسة حتى لو ما فيه إعدادات Claude، وما نوثقه تلقائياً أبداً
     const fresh = !!directStart.cloned && !!folderInfo.trust && folderInfo.trust.decision === null;
     setTrustCloned(fresh);
-    if (fresh || needsTrustPrompt(folderInfo.trust)) return setTrustPending(cmd);
+    if (folderInfo.trust && (fresh || needsTrustPrompt(folderInfo.trust))) return setTrustPending({ cmd, info: folderInfo.trust });
     startedAt.current = Date.now();
     send(cmd);
   }, [folderInfo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -239,11 +240,6 @@ export function App() {
     setActiveId(s.id);
     send({ type: "get-changes", sessionId: s.id });
     setMergeFor(s);
-  };
-  const toggleChangesFor = (s: SessionInfo) => {
-    if (s.id === activeId) return setShowChanges(!showChanges);
-    setActiveId(s.id);
-    setShowChanges(true);
   };
 
   // الخادم يطلب تأكيداً: فيه ملفات ما اندمجت بتنحذف مع الجلسة (العدد عنده هو المرجع)
@@ -277,8 +273,6 @@ export function App() {
     send({ type: "set-approval-mode", sessionId: s.id, mode });
   };
 
-  const error = localError ?? lastError;
-
   return (
     <div className="app">
       <Sidebar
@@ -293,20 +287,24 @@ export function App() {
         onPickFolder={openFolder}
         onClone={() => setCloneOpen(true)}
         onDeleteSession={requestDelete}
-        onMergeSession={requestMerge}
-        onToggleChanges={toggleChangesFor}
-        onSetApprovalMode={setApprovalMode}
-        showChanges={showChanges}
+        sessionPreferences={sessionPreferences}
+        projectPreferences={projectPreferences}
+        onSessionPreference={updateSessionPreference}
+        onProjectPreference={updateProjectPreference}
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenUsage={() => setUsageOpen({})}
       />
 
       <main className="main">
-        {error && (
+        {(localError || lastError) && (
           <div className="app-error" role="alert">
-            <span>{error}</span>
+            {localError
+              ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
+              : lastError?.engineFailure
+                ? <EngineErrorMessage message={lastError.message} />
+                : <span>{lastError?.message}</span>}
             {localError && (
-              <button type="button" className="icon-btn small" aria-label="إغلاق" onClick={() => setLocalError(null)}>
+              <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={() => setLocalError(null)}>
                 <IconClose size={16} />
               </button>
             )}
@@ -329,17 +327,19 @@ export function App() {
             onClearResult={server.clearResult}
             showChanges={showChanges}
             onShowChanges={setShowChanges}
+            onRequestMerge={() => requestMerge(active)}
+            projectPreferences={projectPreferences}
             onPickFolder={() => setPicker("session")}
             branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
-            theme={theme}
-            onToggleTheme={() => setTheme(theme === "light" ? "dark" : "light")}
             onSelectSession={setActiveId}
             draft={drafts[active.id]}
             onDraftChange={(change) => setDrafts((current) => ({
               ...current,
               [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
             }))}
-            onPickEngine={(engine) => (isScratch(active) ? startQuickChat(engine) : startSession(projectDir(active), engine))}
+            onPickEngine={(engine) => {
+              if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine) });
+            }}
             sessions={list}
             commands={server.commands[active.id]}
             fetchCommands={server.fetchCommands}
@@ -383,8 +383,8 @@ export function App() {
             if (withModel) rememberModel(startModel, starting.engine);
             const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
-            // إعدادات المشروع لـ Claude بس: أول مرة على المجلد (أو خادم MCP جديد) نسأل قبل البدء
-            if (starting.engine === "claude-code" && needsTrustPrompt(folderInfo?.trust)) return setTrustPending(cmd);
+            const trust = starting.engine === "opencode" ? folderInfo?.openCodeTrust : starting.engine === "claude-code" ? folderInfo?.trust : undefined;
+            if (trust && needsTrustPrompt(trust)) return setTrustPending({ cmd, info: trust });
             startedAt.current = Date.now();
             send(cmd);
           }}
@@ -405,9 +405,9 @@ export function App() {
         />
       )}
 
-      {trustPending && folderInfo?.trust && (
+      {trustPending && (
         <TrustDialog
-          info={folderInfo.trust}
+          info={trustPending.info}
           cloned={trustCloned}
           onClose={() => {
             setTrustPending(null);
@@ -415,7 +415,7 @@ export function App() {
           }}
           onDecide={(decision, mcp) => {
             startedAt.current = Date.now();
-            send({ ...trustPending, trust: { decision, ...(decision === "trusted" ? { mcp } : {}) } });
+            send({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && trustPending.info.engine !== "opencode" ? { mcp } : {}) } });
             setTrustPending(null);
             setTrustCloned(false);
           }}
@@ -556,10 +556,10 @@ export function SessionView(props: {
   /** لوحة التغييرات (الحالة عند الأب لأن زر إظهارها في قائمة الجلسة) */
   showChanges: boolean;
   onShowChanges: (v: boolean) => void;
+  onRequestMerge?: () => void;
+  projectPreferences?: ListPreferences;
   onPickFolder: () => void;
   branch?: string;
-  theme?: Theme;
-  onToggleTheme?: () => void;
   onSelectSession: (id: string) => void;
   draft?: ComposerDraft;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
@@ -579,6 +579,7 @@ export function SessionView(props: {
   const ws = session.workspace;
   const endRef = useRef<HTMLDivElement>(null);
   const busy = isBusy(session.status);
+  const switchingEngine = !!session.switchingEngine;
   const unusable = unusableReason(session);
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
@@ -587,6 +588,7 @@ export function SessionView(props: {
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? OFFLINE_MESSAGE : null);
   const worktree = activeWorktree(session) && !props.lost;
+  const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
   // عنوان الجلسة يظهر في عنوان تبويب المتصفح فقط
   useEffect(() => {
@@ -684,13 +686,23 @@ export function SessionView(props: {
             >
               <IconTerminal size={18} />
             </button>
-            <UsageButton usage={session.usage} engine={session.engine} restored={!!session.restored} />
+            {worktree && (
+              <>
+                <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label={tx("لوحة التغييرات", "Changes panel")} aria-pressed={showChanges} title={tx("لوحة التغييرات", "Changes panel")} onClick={() => setShowChanges(!showChanges)}>
+                  <IconPanel size={18} />
+                </button>
+                {props.onRequestMerge && <button type="button" className="icon-btn" aria-label={tx("حفظ ودمج", "Save and merge")} title={mergeBlock ?? tx("حفظ ودمج", "Save and merge")} disabled={!!mergeBlock} onClick={props.onRequestMerge}>
+                  <IconMerge size={18} />
+                </button>}
+              </>
+            )}
           </div>
           <div className="chat-scroll">
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
-                  <strong>من أين نبدأ الآن؟</strong>
+                  <strong>ما الذي تود إنجازه اليوم؟</strong>
+                  <span>اكتب فكرتك، ولنبدأ العمل عليها معًا.</span>
                 </div>
               )}
               <ActionLock.Provider value={lock}>
@@ -705,19 +717,18 @@ export function SessionView(props: {
             <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />
             <Composer
               busy={busy}
-              disabled={props.lost || !!unusable || !!workspaceOp}
-              disabledHint={unusable ?? workspaceOp ?? undefined}
+              disabled={props.lost || !!unusable || !!workspaceOp || switchingEngine}
+              disabledHint={switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : unusable ?? workspaceOp ?? undefined}
               offline={offline}
               cwd={ws?.originalDir ?? session.cwd}
               branch={props.branch ?? ws?.branch}
-              theme={props.theme}
-              onToggleTheme={props.onToggleTheme}
               scratch={!!ws?.scratch}
               engine={session.engine}
               onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               sessions={props.sessions}
+              projectPreferences={props.projectPreferences}
               onSelectSession={props.onSelectSession}
               draft={props.draft}
               onDraftChange={props.onDraftChange}
@@ -725,6 +736,7 @@ export function SessionView(props: {
               engines={props.engines}
               model={session.model}
               models={props.models}
+              onLoadModels={session.engine === "codex" ? () => send({ type: "get-models", sessionId: session.id }) : undefined}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
               effort={session.effort}
               effortOptions={session.effortOptions}
@@ -750,38 +762,3 @@ export function SessionView(props: {
   );
 }
 
-/** تجاوز التكلفة هذا الحد (بالدولار) يلوّن أيقونة الاستهلاك بلون التنبيه */
-export const COST_WARN_USD = 1;
-
-/** زر الاستهلاك العائم: أيقونة تحذير تفتح نافذة صغيرة بالتكلفة والمدخلات والمخرجات والكاش */
-export function UsageButton({ usage, engine, restored }: { usage: SessionInfo["usage"]; engine: Engine; restored?: boolean }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const id = useId();
-  useDismiss(wrapRef, open, () => setOpen(false));
-  const over = (usage.costUsd ?? 0) > COST_WARN_USD;
-  return (
-    <div className="usage-wrap" ref={wrapRef}>
-      <button type="button" className={`icon-btn usage-btn ${over ? "over" : ""}`} aria-label="استهلاك الجلسة" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} title={`استهلاك الجلسة${over ? " (تجاوزت $1)" : ""}${restored ? " · مستعادة" : ""}`} onClick={() => setOpen((v) => !v)}>
-        <IconWarn size={18} />
-      </button>
-      {open && (
-        <div id={id} role="dialog" aria-label="استهلاك الجلسة" className="popover usage-pop">
-          <dl className="usage-list">
-            <dt>التكلفة</dt>
-            <dd dir="ltr">{costLabel(usage.costUsd, engine)}</dd>
-            <dt>المدخلات</dt>
-            <dd dir="ltr">{num(usage.inputTokens)}</dd>
-            <dt>المخرجات</dt>
-            <dd dir="ltr">{num(usage.outputTokens)}</dd>
-            <dt>الكاش (قراءة)</dt>
-            <dd dir="ltr">{num(usage.cacheReadTokens)}</dd>
-            <dt>الكاش (كتابة)</dt>
-            <dd dir="ltr">{num(usage.cacheCreationTokens)}</dd>
-          </dl>
-          {restored && <p className="usage-note muted">مستعادة: أُعيد بناء الجلسة من سجلها بعد تلف ملفها؛ التكلفة من آخر دور مسجّل.</p>}
-        </div>
-      )}
-    </div>
-  );
-}

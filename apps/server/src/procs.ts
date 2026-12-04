@@ -21,6 +21,9 @@ export interface ProcRecord {
   /** الخادم اللي شغّلها: ما ننظّف عمليات خادم ثاني ما زال حيّاً */
   ownerPid: number;
   ownerStartedAt: number;
+  /** Fixed arguments that distinguish an owned server from another instance of the same executable. */
+  argsMarker?: string;
+  startedAtObserved?: true;
 }
 
 /** معلومات عملية شغّالة كما يراها النظام */
@@ -63,10 +66,10 @@ const mine = new Map<number, ProcRecord>();
 const markerOf = (command: string) => path.basename(command).replace(/\.(exe|cmd|bat|js|mjs)$/i, "").toLowerCase();
 
 /** يسجّل عملية شغّلناها (ويشيلها من السجل لما تنتهي). command = الأمر اللي مرّرناه لـ spawn */
-export function trackProcess(child: { pid?: number; once(event: "exit", cb: () => void): unknown }, command: string): void {
+export function trackProcess(child: { pid?: number; once(event: "exit", cb: () => void): unknown }, command: string, argsMarker?: string): void {
   const pid = child.pid;
   if (!pid) return;
-  const record: ProcRecord = { pid, startedAt: Date.now(), marker: markerOf(command), ownerPid: process.pid, ownerStartedAt };
+  const record: ProcRecord = { pid, startedAt: Date.now(), marker: markerOf(command), ownerPid: process.pid, ownerStartedAt, argsMarker };
   mine.set(pid, record);
   writeRecords([...readRecords().filter((r) => r.pid !== pid), record]);
   child.once("exit", () => untrackProcess(pid));
@@ -75,6 +78,18 @@ export function trackProcess(child: { pid?: number; once(event: "exit", cb: () =
 export function untrackProcess(pid: number): void {
   if (!mine.delete(pid)) return;
   writeRecords(readRecords().filter((r) => !(r.pid === pid && r.ownerPid === process.pid)));
+}
+
+/** Record the OS identity while this child is still owned and running. */
+export async function confirmProcessIdentity(pid: number): Promise<void> {
+  const record = mine.get(pid);
+  if (!record?.argsMarker) return;
+  const info = (await inspectProcesses([pid])).get(pid);
+  if (!info || mine.get(pid) !== record || !matchesCommand(record, info)) return;
+  if (Math.abs(record.startedAt - info.startedAt) > START_TOLERANCE_MS) return;
+  record.startedAt = info.startedAt;
+  record.startedAtObserved = true;
+  writeRecords([...readRecords().filter((r) => r.pid !== pid), record]);
 }
 
 // ------------------------------------------------------------------ القتل
@@ -181,9 +196,16 @@ export const inspectProcesses: Inspector = async (pids) => {
 };
 
 /** العملية الشغّالة هي نفسها اللي سجّلناها: اسم الأمر يطابق، ووقت إنشائها قريب من وقت إطلاقنا لها */
-export function sameProcess(record: Pick<ProcRecord, "marker" | "startedAt">, info: ProcInfo | undefined): boolean {
-  if (!info) return false;
-  if (!info.command.toLowerCase().includes(record.marker)) return false;
+function matchesCommand(record: Pick<ProcRecord, "marker" | "argsMarker">, info: ProcInfo): boolean {
+  return info.command.toLowerCase().includes(record.marker) &&
+    (!record.argsMarker || ` ${info.command} `.includes(` ${record.argsMarker} `));
+}
+
+export function sameProcess(record: Pick<ProcRecord, "marker" | "startedAt" | "argsMarker" | "startedAtObserved">, info: ProcInfo | undefined): boolean {
+  if (!info || !matchesCommand(record, info)) return false;
+  if (record.marker === "opencode" || record.argsMarker) {
+    return !!record.argsMarker && record.startedAtObserved === true && info.startedAt === record.startedAt;
+  }
   return Math.abs(info.startedAt - record.startedAt) <= START_TOLERANCE_MS;
 }
 

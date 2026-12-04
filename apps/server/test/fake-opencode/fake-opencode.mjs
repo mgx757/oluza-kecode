@@ -58,6 +58,10 @@ function effect(session, action) {
 // ------------------------------------------------------------------ SSE
 let defaultAsked = 0;
 const clients = new Set();
+function dropStreams() {
+  for (const client of clients) client.destroy();
+  clients.clear();
+}
 let evt = 0;
 function emit(type, data) {
   const e = { id: `evt_${(++evt).toString().padStart(6, "0")}`, created: Date.now(), type, data };
@@ -120,7 +124,8 @@ async function runScript(sid, text) {
   const r = { interrupted: false };
   running.set(sid, r);
   emit("session.execution.started", { sessionID: sid });
-  const body = text.startsWith("[Kecode plan mode]") ? text.slice(text.indexOf("\n\n") + 2) : text;
+  const prompt = text.startsWith("[Workspace instructions from AGENTS.md]") ? text.slice(text.indexOf("[End of workspace instructions]\n\n") + "[End of workspace instructions]\n\n".length) : text;
+  const body = prompt.startsWith("[Kecode plan mode]") ? prompt.slice(prompt.indexOf("\n\n") + 2) : prompt;
   let ord = 0;
   try {
     for (const step of body.split(" ;; ")) {
@@ -158,6 +163,11 @@ async function runScript(sid, text) {
         await say(sid, msg, ord++, `answer: ${JSON.stringify(answer)}`);
       } else if (kind === "hang") {
         while (!r.interrupted) await new Promise((res) => setTimeout(res, 20));
+      } else if (kind === "drop") {
+        dropStreams();
+      } else if (kind === "child") {
+        emit("session.created", { sessionID: "ses_unexpected_child", parentID: sid });
+        emit("permission.asked", { id: "per_child", sessionID: "ses_unexpected_child", action: "shell", resources: ["git status"] });
       } else if (kind === "fail") {
         emit("session.execution.failed", { sessionID: sid, error: { type: "provider", message: arg } });
         return;
@@ -192,7 +202,7 @@ const server = http.createServer(async (req, res) => {
   log({ req: { method: req.method, path: p, query: url.search, body } });
   let m;
 
-  if (p === "/api/info") return json(res, 200, { version: flags.has("--old") ? "2.0.0" : "2.4.4", pid: process.pid });
+  if (p === "/api/info") return json(res, 200, { version: flags.has("--old") ? "2.0.0" : "2.4.4", pid: flags.has("--wrong-pid") ? process.ppid : process.pid });
   if (p === "/api/event") {
     res.writeHead(200, { "content-type": "text/event-stream" });
     res.write(`data: ${JSON.stringify({ type: "server.connected", data: {} })}\n\n`);
@@ -201,13 +211,14 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (p === "/__drop") {
-    for (const c of clients) c.destroy();
-    clients.clear();
+    dropStreams();
     return json(res, 204);
   }
   if (p === "/api/session" && req.method === "POST") {
     const id = nextId("ses");
-    state.sessions[id] = { id, permissions: flags.has("--ignore-perms") ? [] : body.permissions ?? [], model: body.model ?? null, location: body.location };
+    const permissions = flags.has("--ignore-perms") ? [] : body.permissions ?? [];
+    if (flags.has("--extra-allow")) permissions.push({ action: "*", resource: "*", effect: "allow" });
+    state.sessions[id] = { id, permissions, model: body.model ?? null, location: body.location };
     save();
     return json(res, 200, { data: { ...state.sessions[id], projectID: "p", cost: 0, tokens: {}, time: { created: Date.now(), updated: Date.now() } } });
   }

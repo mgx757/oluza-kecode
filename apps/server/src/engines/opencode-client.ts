@@ -43,6 +43,7 @@ export class OpenCodeClient {
       headers: { authorization: this.auth, ...(opts.body !== undefined ? { "content-type": "application/json" } : {}), accept: "application/json" },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
       signal,
+      redirect: "error",
     });
     const text = await res.text();
     if (!res.ok) {
@@ -71,15 +72,16 @@ export class OpenCodeClient {
    * OpenCode يسمّي البث «متطاير»: اللي ينرسل وقت الانقطاع يضيع، فـ onReconnect ينادى بعد كل رجوع
    * حتى يعيد المحوّل مزامنة الحالة من REST.
    */
-  subscribe(handlers: { onEvent(e: OpenCodeEvent): void; onReconnect(): void; onDown?(err: unknown): void }, signal: AbortSignal): void {
+  subscribe(handlers: { onEvent(e: OpenCodeEvent): void; onReady(): void; onReconnect(): void; onDown(): void }, signal: AbortSignal): void {
     let attempt = 0;
     let connectedBefore = false;
     const loop = async () => {
       while (!signal.aborted) {
         try {
-          const res = await fetch(this.baseUrl + "/api/event", { headers: { authorization: this.auth, accept: "text/event-stream" }, signal });
-          if (!res.ok || !res.body) throw new OpenCodeHttpError(res.status, undefined, `GET /api/event → ${res.status}`);
+          const res = await fetch(this.baseUrl + "/api/event", { headers: { authorization: this.auth, accept: "text/event-stream" }, signal, redirect: "error" });
+          if (!res.ok || !res.body || !res.headers.get("content-type")?.startsWith("text/event-stream")) throw new OpenCodeHttpError(res.status, undefined, `GET /api/event → ${res.status}`);
           if (connectedBefore) handlers.onReconnect();
+          else handlers.onReady();
           connectedBefore = true;
           attempt = 0;
           await readSse(res.body, (data) => {
@@ -91,12 +93,11 @@ export class OpenCodeClient {
             }
             if (e && typeof e.type === "string") handlers.onEvent(e);
           });
-          if (!signal.aborted) this.log?.debug("انقطع بث أحداث OpenCode؛ نعيد الاتصال");
         } catch (err) {
           if (signal.aborted) return;
-          handlers.onDown?.(err);
           this.log?.debug("تعذّر الاتصال ببث أحداث OpenCode؛ نعيد المحاولة", { data: { attempt, message: clip((err as Error).message, 200) } });
         }
+        if (!signal.aborted) handlers.onDown();
         attempt++;
         await sleep(Math.min(5000, 100 * 2 ** Math.min(attempt, 6)), signal);
       }
@@ -114,7 +115,8 @@ export async function readSse(body: ReadableStream<Uint8Array>, onData: (data: s
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
-      buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+      buf = (buf + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
+      if (buf.length > 8 * 1024 * 1024) throw new Error("OpenCode SSE buffer exceeded 8 MiB");
       let i: number;
       while ((i = buf.indexOf("\n\n")) >= 0) {
         const block = buf.slice(0, i);
@@ -128,6 +130,7 @@ export async function readSse(body: ReadableStream<Uint8Array>, onData: (data: s
       }
     }
   } finally {
+    await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
 }
@@ -135,7 +138,12 @@ export async function readSse(body: ReadableStream<Uint8Array>, onData: (data: s
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve();
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => (clearTimeout(t), resolve()), { once: true });
+    const done = () => {
+      clearTimeout(t);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const t = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
   });
 }

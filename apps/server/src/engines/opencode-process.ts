@@ -1,14 +1,16 @@
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import type { ScopedLogger } from "../log.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
-import { killProcessTree, trackProcess } from "../procs.js";
+import { confirmProcessIdentity, killProcessTree, trackProcess } from "../procs.js";
 import { resolveCommand } from "./check.js";
 import { OpenCodeClient } from "./opencode-client.js";
+import { openCodeConfig, openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import type { PermissionRule, ServerInfo } from "./opencode-protocol.js";
+import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
  * تشغيل `opencode serve` لجلسة Kecode وحدة: على 127.0.0.1 فقط، بمنفذ فاضي عشوائي، وبكلمة سر عشوائية
@@ -19,26 +21,25 @@ import type { PermissionRule, ServerInfo } from "./opencode-protocol.js";
 export interface OpenCodeLaunchSpec {
   file: string;
   args: string[];
-  /** لـ cmd.exe فقط: الوسائط ثابتة من عندنا */
-  verbatim?: boolean;
+  verifyVersion?: boolean;
 }
 
 /**
  * على ويندوز opencode المثبّت بـ npm هو shim (opencode.cmd)، والحزمة @opencode/cli فيها الملف التنفيذي نفسه
- * (bin/opencode.exe): نشغّله مباشرة بدون cmd.exe. ما لقيناه = نمرّر الـ shim لـ cmd.exe بوسائط ثابتة.
+ * (bin/opencode.exe): نشغّله مباشرة بدون cmd.exe حتى نقدر نتحقق من معرّف العملية.
  */
 export function opencodeLaunchSpec(platform: NodeJS.Platform = process.platform): OpenCodeLaunchSpec | null {
   const resolved = resolveCommand("opencode", platform);
-  if (!resolved) return null;
+  if (!resolved || !path.isAbsolute(resolved)) return null;
   if (platform === "win32" && /\.(cmd|bat|ps1)$/i.test(resolved)) {
     const exe = path.join(path.dirname(resolved), "node_modules", "@opencode", "cli", "bin", "opencode.exe");
-    if (existsSync(exe)) return { file: exe, args: [] };
-    const cmd = resolved.replace(/\.ps1$/i, ".cmd");
-    if (!existsSync(cmd)) return null;
-    return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${cmd}"`], verbatim: true };
+    if (existsSync(exe)) return { file: exe, args: [], verifyVersion: true };
+    return null;
   }
-  return { file: resolved, args: [] };
+  return { file: resolved, args: [], verifyVersion: true };
 }
+
+export const versionMessage = (v: string) => `إصدار OpenCode المثبّت (${v}) غير مدعوم. إصدار سياسة الموافقات المعتمد هو ${MIN_OPENCODE_VERSION}.`;
 
 /**
  * قواعد صلاحيات Kecode على مستوى جلسة OpenCode. التجربة (docs/opencode-compat.md القسم 5): هذي الطبقة الوحيدة
@@ -46,6 +47,8 @@ export function opencodeLaunchSpec(platform: NodeJS.Platform = process.platform)
  * فيوصل Kecode كطلب موافقة. الوكلاء الفرعيون ممنوعون: ما تأكدنا إنهم يرثون قواعد الجلسة.
  */
 export const KECODE_RULES: PermissionRule[] = [
+  { action: "*", resource: "*", effect: "deny" },
+  ...["read", "glob", "grep", "list", "question", "todowrite", "todoread"].map((action): PermissionRule => ({ action, resource: "*", effect: "allow" })),
   { action: "edit", resource: "*", effect: "ask" },
   { action: "shell", resource: "*", effect: "ask" },
   { action: "webfetch", resource: "*", effect: "ask" },
@@ -55,36 +58,22 @@ export const KECODE_RULES: PermissionRule[] = [
 ];
 
 /** وضع التخطيط: قراءة فقط داخل المجلد؛ أي كتابة أو أمر أو شبكة أو مسار برا = deny (ما يوصل حتى كطلب) */
-export const PLAN_RULES: PermissionRule[] = KECODE_RULES.map((r) => ({ ...r, effect: "deny" }));
+export const PLAN_RULES: PermissionRule[] = KECODE_RULES.map((r) => r.effect === "ask" ? { ...r, effect: "deny" } : r);
 
 /** القواعد موجودة كلها في صلاحيات الجلسة كما رجّعها OpenCode (ما انحذفت ولا تغيّرت) */
 export function hasRules(actual: PermissionRule[] | undefined, wanted: PermissionRule[]): boolean {
-  if (!actual) return false;
-  return wanted.every((w) => actual.some((a) => a.action === w.action && a.resource === w.resource && a.effect === w.effect));
+  return Array.isArray(actual) && actual.length === wanted.length &&
+    wanted.every((w, i) => actual[i]?.action === w.action && actual[i]?.resource === w.resource && actual[i]?.effect === w.effect);
 }
 
 /**
  * متغيرات ما نورثها لـ opencode: إعدادات Kecode الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
  * (حتى ما يطغى عليها شي من بيئة المستخدم، مثل OPENCODE_CONFIG_PROJECT_DISABLE=0 اللي له الأولوية في opencode)
  */
-const STRIP_ENV = /^(KECODE_.*|ELECTRON_RUN_AS_NODE|OPENCODE_(SERVER_)?PASSWORD|OPENCODE_CONFIG|OPENCODE_CONFIG_CONTENT|OPENCODE_CONFIG_PROJECT_DISABLE|OPENCODE_DISABLE_PROJECT_CONFIG|OPENCODE_DISABLE_CLAUDE_CODE.*|OPENCODE_SERVER_.*|OPENCODE_CLIENT|OPENCODE_SESSION_ID)$/i;
-
-/**
- * بيئة عملية opencode: بيئة الخادم بدون أسرار Kecode (أسماء المتغيرات في ويندوز ما تفرّق بين الحروف)،
- * زائد كلمة سر العملية والقواعد. مفاتيح المزوّدين في بيئة المستخدم نفسه ما نلمسها: OpenCode يدير مزوّديه بنفسه.
- * المجلد غير الموثوق: بدون إعدادات المشروع (opencode.json و.opencode/ وإضافاته وخوادم MCP) ولا .claude/.
- */
-export function safeEnv(opts: { password: string; rules: PermissionRule[]; trusted: boolean; source?: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(opts.source ?? process.env)) if (!STRIP_ENV.test(k)) env[k] = v;
+export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
+  const env = openCodeEnvironment(opts.source);
   env.OPENCODE_SERVER_PASSWORD = opts.password;
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ permissions: opts.rules, share: "disabled" });
-  env.OPENCODE_DISABLE_AUTOUPDATE = "1";
-  if (!opts.trusted) {
-    env.OPENCODE_DISABLE_PROJECT_CONFIG = "1";
-    env.OPENCODE_CONFIG_PROJECT_DISABLE = "1";
-    env.OPENCODE_DISABLE_CLAUDE_CODE = "1";
-  }
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, permissions: opts.rules });
   return env;
 }
 
@@ -123,8 +112,8 @@ export interface StartOptions {
   spec: OpenCodeLaunchSpec;
   cwd: string;
   rules: PermissionRule[];
-  trusted: boolean;
   log: ScopedLogger;
+  signal: AbortSignal;
   readyTimeoutMs?: number;
   /** بيئة إضافية (الاختبارات بس) */
   extraEnv?: NodeJS.ProcessEnv;
@@ -132,6 +121,20 @@ export interface StartOptions {
 
 /** يشغّل opencode serve وينتظر لين يرد /api/info بكلمة السر. يرمي ServerStartError برسالة واضحة */
 export async function startServer(opts: StartOptions): Promise<RunningServer> {
+  if (opts.spec.verifyVersion) {
+    const profile = openCodeProfile();
+    try {
+      const version = await new Promise<string>((resolve, reject) => {
+        execFile(opts.spec.file, [...opts.spec.args, "--version"], {
+          cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env }, signal: opts.signal,
+          windowsHide: true, timeout: 5000, maxBuffer: 4096,
+        }, (err, stdout) => err ? reject(err) : resolve(String(stdout).match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0] ?? ""));
+      });
+      if (version !== MIN_OPENCODE_VERSION) throw new ServerStartError(versionMessage(version || "غير معروف"));
+    } finally {
+      profile.dispose();
+    }
+  }
   let lastErr: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -139,26 +142,34 @@ export async function startServer(opts: StartOptions): Promise<RunningServer> {
     } catch (err) {
       lastErr = err;
       // المنفذ انأخذ بين ما حجزناه وما فتحه opencode: نجرب منفذاً ثانياً. غيره نرميه على طول
-      if (!(err instanceof ServerStartError) || !/EADDRINUSE|address already in use|port/i.test(err.message)) throw err;
+      if (!(err instanceof ServerStartError) || !/EADDRINUSE|address already in use/i.test(err.message)) throw err;
     }
   }
   throw lastErr;
 }
 
 async function startOnce(opts: StartOptions, port: number): Promise<RunningServer> {
+  opts.signal.throwIfAborted();
+  const profile = openCodeProfile();
   const password = randomBytes(32).toString("base64url");
   const { spec } = opts;
   const args = [...spec.args, "serve", "--hostname", "127.0.0.1", "--port", String(port)];
-  const child = spawn(spec.file, spec.verbatim ? [...spec.args.slice(0, -1), `${spec.args.at(-1)} ${args.slice(spec.args.length).join(" ")}`] : args, {
+  const child = spawn(spec.file, args, {
     cwd: opts.cwd,
-    env: { ...safeEnv({ password, rules: opts.rules, trusted: opts.trusted }), ...opts.extraEnv },
+    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv } }), ...profile.env },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
-    windowsVerbatimArguments: spec.verbatim,
     // خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها
     detached: process.platform !== "win32",
   });
-  trackProcess(child, spec.file);
+  trackProcess(child, spec.file, `serve --hostname 127.0.0.1 --port ${port}`);
+  child.once("close", () => {
+    try {
+      profile.dispose();
+    } catch (err) {
+      opts.log.warn("تعذّر حذف مجلد إعدادات OpenCode المؤقت", { err });
+    }
+  });
   let exited: string | null = null;
   let spawnErr: NodeJS.ErrnoException | null = null;
   let tail = "";
@@ -172,13 +183,31 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
   });
   child.once("error", (err) => (spawnErr = err as NodeJS.ErrnoException));
   child.once("exit", (code, signal) => (exited = signal ? `الإشارة ${signal}` : `الكود ${code}`));
-  const kill = async () => {
-    if (child.pid && child.exitCode === null && child.signalCode === null) await killProcessTree(child.pid);
-  };
+  let killing: Promise<void> | undefined;
+  const kill = () => (killing ??= (async () => {
+    if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
+    await killProcessTree(child.pid);
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    await new Promise<void>((resolve, reject) => {
+      const done = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        child.off("exit", done);
+        reject(new Error("لم يؤكّد النظام إغلاق عملية OpenCode."));
+      }, 3000);
+      child.once("exit", done);
+    });
+  })());
 
   const client = new OpenCodeClient(`http://127.0.0.1:${port}`, password, opts.log);
   const until = Date.now() + (opts.readyTimeoutMs ?? 20_000);
   for (;;) {
+    if (opts.signal.aborted) {
+      await kill();
+      opts.signal.throwIfAborted();
+    }
     if (spawnErr) {
       await kill();
       const e = spawnErr as NodeJS.ErrnoException;
@@ -186,8 +215,9 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
     }
     if (exited) throw new ServerStartError(`opencode serve توقف قبل ما يجهز (${exited}): ${clip(tail.trim(), 300)}`);
     try {
-      const info = await client.request<ServerInfo>("GET", "/api/info", { timeoutMs: 2000 });
-      if (info && typeof info.version === "string") {
+      const info = await client.request<ServerInfo>("GET", "/api/info", { timeoutMs: 2000, signal: opts.signal });
+      if (!exited && !opts.signal.aborted && typeof info?.pid === "number" && info.pid === child.pid && typeof info.version === "string") {
+        if (spec.verifyVersion) void confirmProcessIdentity(info.pid).catch((err) => opts.log.warn("تعذّر تأكيد هوية عملية OpenCode المحفوظة", { err }));
         opts.log.info("شُغّل opencode serve", { data: { pid: child.pid, port, version: info.version } });
         return { child, client, version: info.version, kill };
       }

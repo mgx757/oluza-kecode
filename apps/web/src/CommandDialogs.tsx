@@ -9,6 +9,8 @@ import { Modal } from "./Modal";
 import { engineName, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
 import type { FeedItem, UsagePageData } from "./useServer";
+import { EngineErrorMessage } from "./EngineErrorMessage";
+import { composerText as tx } from "./composerLocale";
 
 /** /help: كل الأوامر مع وصفها، مقسومة حسب المصدر */
 export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; loading: boolean; onClose: () => void }) {
@@ -16,7 +18,7 @@ export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; l
   return (
     <Modal title="الأوامر" onClose={props.onClose} className="cmd-help">
       <div className="modal-body">
-        <p className="muted">اكتب / في مربع الكتابة أو اضغط زر الأوامر. تنقّل بالأسهم، واختر بـ Enter أو Tab.</p>
+        <p className="muted">اكتب / في مربع الكتابة. تنقّل بالأسهم، واختر بـ Enter أو Tab.</p>
         {groups.filter(({ g, items }) => items.length || (g === "engine" && props.loading)).map(({ g, items }) => (
           <section key={g} aria-label={groupTitle(g, props.engineLabel)}>
             <h3>{groupTitle(g, props.engineLabel)}</h3>
@@ -37,7 +39,7 @@ export function HelpDialog(props: { items: MenuCommand[]; engineLabel: string; l
                       )}
                     </dt>
                     <dd dir="auto">
-                      {c.description}
+                      <span className={c.group === "skill" ? "skill-description" : undefined}>{c.description}</span>
                       {c.skill && <> <SkillOrigin skill={c.skill} /></>}
                       {c.aliases?.length ? (
                         <span className="muted">
@@ -101,8 +103,12 @@ function EnginePlanCard({ engine, plan, pending, now }: { engine: Engine; plan?:
       </header>
       {!plan ? (
         <p className="plan-line muted">{pending ? "جاري جلب الحدود…" : "ما وصلت حدود هذا المحرّك."}</p>
-      ) : plan.state !== "ok" ? (
-        <p className={`plan-line ${plan.state === "error" ? "plan-error" : "muted"}`}>{plan.message}</p>
+      ) : plan.state === "error" ? (
+        <div className="plan-line plan-error" role="status">
+          <EngineErrorMessage message={plan.message} engine={engine} context={tx("تعذّر جلب حدود الخطة.", "Couldn’t load plan limits.")} />
+        </div>
+      ) : plan.state === "unavailable" ? (
+        <p className="plan-line muted">{plan.message}</p>
       ) : plan.limits.length === 0 ? (
         <p className="plan-line muted">المحرّك ما رجّع أي حد لخطتك.</p>
       ) : (
@@ -112,7 +118,11 @@ function EnginePlanCard({ engine, plan, pending, now }: { engine: Engine; plan?:
               <LimitRow key={l.label} limit={l} now={now} />
             ))}
           </ul>
-          {plan.stale && plan.message && <p className="plan-line muted small-text">{plan.message}</p>}
+          {plan.stale && plan.message && (plan.message.startsWith("تعذّر التحديث (")
+            ? <div className="plan-line muted small-text" role="status">
+                <EngineErrorMessage message={plan.message} engine={engine} context={tx("تظهر آخر حدود معروفة بسبب تعذّر التحديث.", "The last known limits are shown because the refresh failed.")} />
+              </div>
+            : <p className="plan-line muted small-text">{plan.message}</p>)}
         </>
       )}
     </section>

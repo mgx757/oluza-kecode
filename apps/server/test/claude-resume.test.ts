@@ -20,7 +20,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         yield { type: "result", subtype: "error_during_execution", is_error: true, session_id: options.resume, errors: [`No conversation found with session ID: ${options.resume}`], modelUsage: {}, total_cost_usd: 0 };
         return;
       }
-      yield { type: "system", subtype: "init", session_id: "new-engine-id" };
+      yield { type: "system", subtype: "init", session_id: "new-engine-id", tools: [] };
       yield { type: "assistant", session_id: "new-engine-id", message: { content: [{ type: "text", text: "أهلاً" }] } };
       // نتيجة أداة كما يرسلها SDK للنموذج: نهاية تنفيذها
       yield { type: "user", session_id: "new-engine-id", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_1", content: "ok" }] } };

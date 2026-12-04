@@ -16,8 +16,8 @@ import { listDir } from "./dirs.js";
 import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
-import { forgetTrust, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
-import { normalizeModel, Session, type SessionOptions } from "./session.js";
+import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
+import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
@@ -150,16 +150,13 @@ export async function startServer({
   };
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
-  /**
-   * إعدادات المشروع الموثوق: Claude يحمّلها من مجلد نظيف (prepareProjectLaunch)، وOpenCode يسأل عن القرار بس
-   * (غير موثوق = يشتغل بدون opencode.json و.opencode/ وإضافاته وخوادم MCP). Codex ما يقرأ إعدادات المشروع
-   */
+  /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
   const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted"> =>
-    engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir) => readTrust(trustRoot(dir))?.decision === "trusted" } : {};
+    engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {};
   const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
   /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
-  const notifyTrust = (root: string) => {
-    for (const s of sessions.values()) if (s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
+  const notifyTrust = (root: string, engine: Engine) => {
+    for (const s of sessions.values()) if (s.engine === engine && s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
   };
   /** مجلد في قائمة قرارات الثقة، أو مجلد موجود: ما نكتب قرار لمسار عشوائي */
   const checkTrustRoot = (raw: unknown): string => {
@@ -361,7 +358,7 @@ export async function startServer({
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
         const clientId = command.type === "prompt" && typeof command.clientId === "string" ? command.clientId : undefined;
-        reply({ type: "error", sessionId, message: (err as Error).message, ...(clientId ? { clientId } : {}) });
+        reply({ type: "error", sessionId, message: (err as Error).message, ...(clientId ? { clientId } : {}), ...(isEngineFailure(err) ? { engineFailure: true as const } : {}) });
       });
     });
     ws.on("close", (code) => {
@@ -421,6 +418,21 @@ export async function startServer({
     }
   }
 
+  async function checkEngineReady(engine: Engine) {
+    // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
+    await initialCheck;
+    const status = enginesEvent?.statuses.find((x) => x.engine === engine);
+    if (status?.state === "not-installed") throw markEngineFailure(new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
+    if (status?.state === "needs-login") throw markEngineFailure(new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`));
+    // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
+    if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));
+    if (status?.state === "unsupported") throw markEngineFailure(new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
+    // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
+    const info = ENGINES.find((e) => e.id === engine);
+    if (info?.requiresReady && status?.state !== "ready") throw markEngineFailure(new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`));
+    return info;
+  }
+
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
@@ -445,7 +457,7 @@ export async function startServer({
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-      return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await currentGitProblem())), trust: inspectProject(dir) } });
+      return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await currentGitProblem())), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
     }
 
     if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
@@ -464,14 +476,16 @@ export async function startServer({
     }
 
     if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
+      const engine = cmd.engine ?? "claude-code";
+      if (engine !== "claude-code" && engine !== "opencode") throw new Error("المحرّك لا يدعم قرار الثقة.");
       const root = checkTrustRoot(cmd.root);
-      if (cmd.type === "forget-trust") forgetTrust(root);
+      if (cmd.type === "forget-trust") forgetTrust(root, engine);
       else {
         if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
         // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
-        writeTrust(root, cmd.decision, mcpChoices(cmd.mcp), root);
+        writeTrust(root, cmd.decision, engine === "claude-code" ? mcpChoices(cmd.mcp) : {}, root, engine);
       }
-      notifyTrust(root);
+      notifyTrust(root, engine);
       return reply({ type: "trust-list", entries: listTrust() });
     }
 
@@ -496,17 +510,7 @@ export async function startServer({
 
     if (cmd.type === "start-session") {
       const engine = cmd.engine ?? "claude-code";
-      // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
-      await initialCheck;
-      const status = enginesEvent?.statuses.find((x) => x.engine === engine);
-      if (status?.state === "not-installed") throw new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
-      if (status?.state === "needs-login") throw new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`);
-      // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
-      if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw new Error(NO_KEY_MESSAGE);
-      if (status?.state === "unsupported") throw new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`);
-      // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
-      const info = ENGINES.find((e) => e.id === engine);
-      if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
+      const info = await checkEngineReady(engine);
       const scratch = cmd.scratch === true;
       // المحادثة السريعة: مجلد فاضي خاص بها داخل مجلد البيانات (ما نلمس أي مشروع)
       const scratchId = scratch ? randomUUID() : null;
@@ -516,7 +520,7 @@ export async function startServer({
       // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
       if (engine === "claude-code") {
         const endpoint = await auth.endpointProblem(dir);
-        if (endpoint) throw new Error(endpoint);
+        if (endpoint) throw markEngineFailure(new Error(endpoint));
       }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
       if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
@@ -526,13 +530,15 @@ export async function startServer({
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
       // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
-      if (!scratch && cmd.trust !== undefined && engine === "claude-code") {
+      if (!scratch && cmd.trust !== undefined && (engine === "claude-code" || engine === "opencode")) {
         const decision = cmd.trust?.decision;
         if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
         const root = trustRoot(dir);
-        const before = readTrust(root)?.decision ?? null;
-        writeTrust(root, decision, mcpChoices(cmd.trust.mcp), dir);
-        if (before !== null) notifyTrust(root);
+        if (engine === "opencode" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
+          throw new Error("قرار ثقة OpenCode لا يطابق مجلد المشروع. افتح نافذة بدء الجلسة من جديد.");
+        const before = readTrust(root, engine)?.decision ?? null;
+        writeTrust(root, decision, engine === "claude-code" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
+        if (before !== decision) notifyTrust(root, engine);
       }
       const problem = await currentGitProblem();
       const folder = await inspectFolder(dir, problem);
@@ -570,6 +576,16 @@ export async function startServer({
     const s = sessions.get(cmd.sessionId);
     if (!s) throw new Error("الجلسة غير موجودة");
     switch (cmd.type) {
+      case "switch-engine": {
+        if (cmd.engine === s.engine) return;
+        const info = await checkEngineReady(cmd.engine);
+        if (!info?.available) throw new Error("المحرّك غير متاح.");
+        if (cmd.engine === "claude-code") {
+          const endpoint = await auth.endpointProblem(s.cwd);
+          if (endpoint) throw markEngineFailure(new Error(endpoint));
+        }
+        return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine));
+      }
       case "prompt":
         await s.send(cmd.text, cmd.attachments);
         // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
@@ -583,6 +599,8 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "get-models":
+        return s.loadModels();
       case "get-effort-options":
         await s.loadEffortOptions();
         if (sessions.get(s.id) === s) reply({ type: "session", session: s.info() });

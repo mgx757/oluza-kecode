@@ -41,6 +41,20 @@ const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} $
 export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
   const { info } = props;
   const [mcp, setMcp] = useState<Record<string, boolean>>(() => Object.fromEntries(info.mcp.map((m) => [m.name, m.state === "approved"])));
+  if (info.engine === "opencode") {
+    return (
+      <Modal title="الثقة بالمجلد في OpenCode" onClose={props.onClose} className="trust">
+        <div className="modal-body">
+          <p>هل تسمح لـ OpenCode بإرسال تعليمات <bdi dir="ltr">AGENTS.md</bdi> من مجلد الجلسة إلى النموذج؟ ينطبق القرار على المشروع <bdi dir="ltr" className="mono">{info.root}</bdi>.</p>
+          <p>إضافات OpenCode وخوادم MCP وإعدادات المشروع معطّلة في Kecode. تقدر تغيّر القرار من إعدادات المجلدات الموثوقة.</p>
+        </div>
+        <footer className="modal-foot">
+          <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>افتح بدون تعليمات المشروع</button>
+          <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", {})}>اسمح بتعليمات المشروع</button>
+        </footer>
+      </Modal>
+    );
+  }
   const parts = [
     info.skills ? count(info.skills, "سكل واحد", "سكلز") : "",
     info.agents ? count(info.agents, "وكيل واحد", "وكلاء") : "",

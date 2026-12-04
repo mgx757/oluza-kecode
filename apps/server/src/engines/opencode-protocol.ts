@@ -31,6 +31,7 @@ export interface TokenUsage {
 
 export interface SessionInfo {
   id: string;
+  parentID?: string | null;
   projectID?: string;
   model?: ModelRef;
   cost?: number;

@@ -1,26 +1,26 @@
-/* Directional Fluent icons mirror without changing the surrounding layout. */
+/* Directional outline icons mirror without changing the surrounding layout. */
 [dir="rtl"] .kecode-icon-flip-rtl,
 [dir="ltr"] .kecode-icon-flip-ltr {
   transform: scaleX(-1);
 }
 
-/* Primary sidebar controls: 24px. Compact tree rows and provider logos stay unchanged. */
+/* Primary sidebar controls: 20px. Compact tree rows and provider logos stay unchanged. */
 .sidebar.rail .icon-btn .kecode-icon,
 .sb-identity .icon-btn .kecode-icon,
 .sb-top-btns .icon-btn .kecode-icon,
 .sb-foot .icon-btn .kecode-icon {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 
-/* Toolbars: 20px. */
+/* Secondary toolbars: 16px. */
 .chat-tools .icon-btn .kecode-icon,
 .modal-head .icon-btn .kecode-icon,
 .panel-head .icon-btn .kecode-icon,
 .term-tabs > .icon-btn .kecode-icon,
 .path-row > .icon-btn .kecode-icon {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
 }
 
 /* Composer controls: 18px. */

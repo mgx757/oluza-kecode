@@ -35,7 +35,7 @@ export interface CloseOptions {
   deadline?: number;
 }
 
-export type ApprovalRequest =
+export type ApprovalRequest = { origin?: { sessionId?: string; subagentId?: string } } & (
   | {
       kind: "tool";
       /** اسم الأداة كما يسميها المحرّك؛ أدوات التعديل بصيغة Claude (EDIT_TOOLS) تظهر كطلب تعديل مع diff */
@@ -58,7 +58,7 @@ export type ApprovalRequest =
       kind: "edit";
       files: EditProposal[];
       signal: AbortSignal;
-    };
+    });
 
 /** قرار المستخدم. لو أعطى سبباً للرفض يرجع للوكيل. */
 export type ApprovalDecision =
@@ -86,8 +86,9 @@ export interface TurnResult {
   usage?: EngineUsage;
   /** الدور انتهى بخطأ من المحرّك (لا تنهار الجلسة، فقط يُبلَّغ المستخدم) */
   isError: boolean;
-  /** رسالة الخطأ بالعربي لما isError (تظهر بدل الرسالة العامة) */
+  /** Original engine error for diagnostics and presentation. */
   errorMessage?: string;
+  errorCode?: string;
   /** النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة)، لو المحرّك يبلّغ عنها */
   models?: string[];
 }
@@ -97,7 +98,7 @@ export interface TurnResult {
  * وSession هو الذي يبني ServerEvent ويدير الحالة والموافقات.
  */
 export interface EngineHost {
-  onText(text: string): void;
+  onText(text: string, errorCode?: string): void;
   onToolUse(tool: string, summary: string): void;
   /**
    * يعلّق المحرّك حتى يقرر المستخدم. Session هو الذي يتحقق من المسار ويبني الـ diff
@@ -175,6 +176,7 @@ export interface ProjectLaunch {
  * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
  */
 export interface EngineAdapter {
+  loadModels?(): Promise<void>;
   /** Discard the previous process and its tool configuration before changing modes. */
   setPlanMode?(enabled: boolean): Promise<void>;
   readonly id: Engine;

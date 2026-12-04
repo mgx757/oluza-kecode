@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODES, ENGINES, type ApprovalMode, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
-import { defaultApprovalMode, setDefaultApprovalMode } from "./approvalMode";
 import { ModeIcon } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
@@ -89,29 +88,18 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
 
 /** الوضع الافتراضي للموافقات في الجلسات الجديدة (كل جلسة تقدر تغيّره من مربع الكتابة) */
 function ApprovalDefaultSection() {
-  const [mode, setMode] = useState<ApprovalMode>(defaultApprovalMode);
+  const mode = APPROVAL_MODES[0];
   return (
     <section aria-labelledby="set-approval" className="field">
       <h3 id="set-approval">الموافقات</h3>
       <div className="seg" role="radiogroup" aria-label="الوضع الافتراضي للجلسات الجديدة">
-        {APPROVAL_MODES.map((m) => (
-          <label key={m.id} className={mode === m.id ? "on" : ""} title={m.hint}>
-            <input
-              type="radio"
-              name="approval-mode"
-              checked={mode === m.id}
-              onChange={() => {
-                setDefaultApprovalMode(m.id);
-                setMode(m.id);
-              }}
-            />
-            <ModeIcon mode={m.id} size={14} />
-            {m.label}
-          </label>
-        ))}
+        <label className="on" title={mode.hint}>
+          <input type="radio" name="approval-mode" checked readOnly />
+          <ModeIcon mode={mode.id} size={14} />
+          {mode.label}
+        </label>
       </div>
-      <p className="muted small-text">{APPROVAL_MODES.find((m) => m.id === mode)?.hint}. ينطبق على الجلسات الجديدة، وتقدر تغيّره لكل جلسة من مربع الكتابة.</p>
-      {mode === "full" && <p className="note">الجلسات الجديدة بتبدأ بالوصول الكامل بدون نافذة تأكيد. الخطر (برا المجلد، الحذف، git push، .git) يسأل دائماً.</p>}
+      <p className="muted small-text">تبدأ الجلسات الجديدة بوضع «يسأل دائماً». اختر وضعًا آخر من قائمة الموافقات في المحادثة.</p>
     </section>
   );
 }
@@ -253,12 +241,12 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
       ) : (
         <ul className="trust-entries">
           {entries.map((e) => (
-            <li key={e.root} className="box">
+            <li key={`${e.engine ?? "claude-code"}:${e.root}`} className="box">
               <div className="row">
                 <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
                   {e.root}
                 </bdi>
-                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.missing ? "المجلد ما عاد موجوداً" : e.decision === "trusted" ? "موثوق" : "بدون إعدادات المشروع"}</span>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.engine === "opencode" ? "OpenCode" : "Claude"} · {e.missing ? "المجلد ما عاد موجوداً" : e.decision === "trusted" ? "موثوق" : "بدون إعدادات المشروع"}</span>
               </div>
               {e.decision === "trusted" && e.mcp.length > 0 && (
                 <ul className="mcp-list">
@@ -269,11 +257,11 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
               )}
               <div className="modal-actions">
                 {!e.missing && (
-                  <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "set-trust", root: e.root, decision: e.decision === "trusted" ? "untrusted" : "trusted" })}>
+                  <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "set-trust", root: e.root, engine: e.engine, decision: e.decision === "trusted" ? "untrusted" : "trusted" })}>
                     {e.decision === "trusted" ? "إلغاء الثقة" : "أثق بهذا المجلد"}
                   </button>
                 )}
-                <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "forget-trust", root: e.root })}>
+                <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "forget-trust", root: e.root, engine: e.engine })}>
                   انسَ القرار
                 </button>
               </div>

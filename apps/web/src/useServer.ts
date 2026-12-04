@@ -63,7 +63,7 @@ export type FeedItem =
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
-  | { kind: "error"; key: string; text: string }
+  | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
   | { kind: "notice"; key: string; text: string; action?: "restart-engine" };
 
@@ -144,13 +144,21 @@ export function reducer(state: State, action: Action): State {
     case "history": {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
-      for (const ev of e.events) replay = reducer(replay, { type: "event", event: ev });
+      for (const ev of e.events) {
+        // Older session logs predate the presentation marker. The plan length error is generated locally.
+        const event = ev.type === "error" && ev.message !== "الخطة طويلة جداً. اطلب خطة أقصر."
+          ? { ...ev, engineFailure: true as const }
+          : ev;
+        replay = reducer(replay, { type: "event", event });
+      }
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: replay.feeds[e.sessionId] ?? [] }, loaded: { ...state.loaded, [e.sessionId]: true } };
     }
     case "session-deleted":
       return remove(state, e.sessionId);
     case "assistant-text":
-      return push(state, e.sessionId, { kind: "assistant", key: key(), text: e.text });
+      return push(state, e.sessionId, e.errorCode
+        ? { kind: "error", key: key(), text: e.text, engineFailure: true, errorCode: e.errorCode }
+        : { kind: "assistant", key: key(), text: e.text });
     case "tool-use":
       // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
       if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;
@@ -184,7 +192,9 @@ export function reducer(state: State, action: Action): State {
       return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}), ...(e.durationMs !== undefined ? { durationMs: e.durationMs } : {}) });
     }
     case "error":
-      return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
+      return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message,
+        ...(e.engineFailure ? { engineFailure: true, errorCode: e.errorCode } : {}),
+      }) : state;
     case "sync": {
       // الجلسات التي تعرفها الواجهة وما رجعت من الخادم: الخادم أُعيد تشغيله وضاعت
       const alive = new Set(e.sessionIds);
@@ -232,7 +242,7 @@ export function reducer(state: State, action: Action): State {
 export function useServer() {
   const [state, dispatch] = useReducer(reducer, undefined, emptyState);
   const [connected, setConnected] = useState(false);
-  const [lastError, setLastError] = useState<string | null>(null);
+  const [lastError, setLastError] = useState<{ message: string; engineFailure?: true } | null>(null);
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
@@ -315,7 +325,7 @@ export function useServer() {
         if (Object.keys(deletingRef.current).length) {
           unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
           setDeleting({});
-          setLastError(DELETE_UNCONFIRMED_MESSAGE);
+          setLastError({ message: DELETE_UNCONFIRMED_MESSAGE });
         }
         if (!stopped) retry = setTimeout(connect, 1500);
       };
@@ -325,12 +335,12 @@ export function useServer() {
         if (terminalStore.handle(event)) return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
-        if (event.type === "error" && !event.sessionId) setLastError(event.message);
+        if (event.type === "error" && !event.sessionId) setLastError(event);
         // الحذف ما تم (خطأ أو طلب تأكيد): ترجع الجلسة للقائمة. وبعد الحذف ما عاد فيه شي ننتظره
         if ((event.type === "error" || event.type === "workspace-confirm" || event.type === "session-deleted") && event.sessionId) {
           const id = event.sessionId;
           // خطأ الحذف يظهر في الشريط العلوي (خطأ رسالة عادية يظهر في المحادثة بس)
-          if (event.type === "error" && deletingRef.current[id]) setLastError(event.message);
+          if (event.type === "error" && deletingRef.current[id]) setLastError(event);
           setDeleting((d) => (d[id] ? without(d, id) : d));
         }
         if (event.type === "dir-listing") return setDirListing(event);
@@ -456,7 +466,8 @@ export function useServer() {
   const deleteSession = useCallback(
     (sessionId: string, confirmFiles?: number) => {
       if (lostRef.current[sessionId]) return dispatch({ type: "forget", sessionId });
-      if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) })) return setLastError("غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال.");
+      if (!send({ type: "delete-session", sessionId, ...(confirmFiles !== undefined ? { confirmFiles } : {}) }))
+        return setLastError({ message: "غير متصل بالخادم؛ ما انحذفت الجلسة. جرّب بعد ما يرجع الاتصال." });
       setDeleting((d) => ({ ...d, [sessionId]: true }));
     },
     [send],

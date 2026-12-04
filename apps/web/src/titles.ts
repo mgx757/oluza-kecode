@@ -7,6 +7,29 @@ const KEY = "kecode.titles";
 const MAX_TITLES = 500;
 const MAX_LEN = 48;
 
+export type ListEntryPreference = { name?: string; pinned?: boolean };
+export type ListPreferences = Record<string, ListEntryPreference>;
+
+export function useListPreferences(key: string) {
+  const [entries, setEntries] = useState<ListPreferences>(() => {
+    try {
+      const value: unknown = JSON.parse(lsGet(key) ?? "{}");
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        return Object.fromEntries(Object.entries(value).flatMap(([id, entry]) => {
+          if (!entry || typeof entry !== "object") return [];
+          return [[id, { ...(typeof entry.name === "string" && entry.name.trim() ? { name: entry.name } : {}), ...(entry.pinned === true ? { pinned: true } : {}) }]];
+        }));
+      }
+    } catch { /* An unreadable preference can be recreated. */ }
+    return {};
+  });
+  useEffect(() => lsSet(key, JSON.stringify(entries)), [key, entries]);
+  const update = (id: string, change: Partial<ListEntryPreference>) => {
+    setEntries((current) => ({ ...current, [id]: { ...current[id], ...change } }));
+  };
+  return [entries, update] as const;
+}
+
 /** عنوان الجلسة من أول رسالة للمستخدم: أول سطر، مقصوص */
 export function deriveTitle(text: string): string {
   const line = text.trim().split(/\r?\n/)[0]?.trim() ?? "";

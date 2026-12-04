@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
@@ -9,12 +9,13 @@ import { EngineModelPicker } from "./EngineModelPicker";
 import { ApprovalModePill } from "./ApprovalModeUi";
 import { EffortSelector } from "./EffortSelector";
 import { modelAction } from "./enginePicker";
-import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconFolderOpen, IconMic, IconMoon, IconPaperclip, IconPlus, IconSend, IconSlash, IconStop, IconSun } from "./icons";
+import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
 import { lsGet } from "./sessionUi";
-import { folderName, projectKey, visibleProjects, type Project } from "./sidebarModel";
+import { folderName, projectKey, visibleProjects } from "./sidebarModel";
 import { composerText as tx } from "./composerLocale";
 import { useVoiceDraft } from "./useVoiceDraft";
-import type { Theme } from "./theme";
+import { EngineErrorMessage } from "./EngineErrorMessage";
+import type { ListPreferences } from "./titles";
 
 const formatSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -67,8 +68,6 @@ export function Composer(props: {
   offline?: boolean;
   cwd: string;
   branch?: string;
-  theme?: Theme;
-  onToggleTheme?: () => void;
   /** محادثة سريعة بلا مشروع: زر المجلد يعرض «محادثة سريعة» ويفتح اختيار مشروع */
   scratch?: boolean;
   engine: Engine;
@@ -77,6 +76,7 @@ export function Composer(props: {
   onStop: () => void;
   onPickFolder: () => void;
   sessions?: SessionInfo[];
+  projectPreferences?: ListPreferences;
   onSelectSession?: (id: string) => void;
   draft?: ComposerDraft;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
@@ -85,6 +85,7 @@ export function Composer(props: {
   /** نموذج الجلسة (بدون قيمة = الافتراضي) */
   model?: string;
   models: ModelChoice[];
+  onLoadModels?: () => void;
   /** يطبّق من الرسالة الجاية (default = الافتراضي) */
   onPickModel: (model: string) => void;
   effort?: ReasoningEffort | null;
@@ -104,11 +105,28 @@ export function Composer(props: {
   onPickApprovalMode?: (mode: ApprovalMode) => void;
 }) {
   const [projectsOpen, setProjectsOpen] = useState(false);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [hiddenProjects, setHiddenProjects] = useState<Record<string, string[]>>({});
   const projectRef = useRef<HTMLDivElement>(null);
   const projectButton = useRef<HTMLButtonElement>(null);
+  const projectMenu = useRef<HTMLDivElement>(null);
   const projectMenuId = useId();
+  const selectedProject = props.scratch ? null : projectKey(props.cwd);
+  const projects = useMemo(() => {
+    const list = visibleProjects(props.sessions ?? [], hiddenProjects).map((project) => ({
+      ...project,
+      name: props.projectPreferences?.[project.key]?.name ?? project.name,
+    })).sort((a, b) => Number(!!props.projectPreferences?.[b.key]?.pinned) - Number(!!props.projectPreferences?.[a.key]?.pinned));
+    const selected = list.findIndex((project) => project.key === selectedProject);
+    if (selected > 0) list.unshift(...list.splice(selected, 1));
+    return list;
+  }, [props.sessions, props.projectPreferences, hiddenProjects, selectedProject]);
   useDismiss(projectRef, projectsOpen, () => setProjectsOpen(false));
+  useEffect(() => {
+    if (!projectsOpen) return;
+    const menu = projectMenu.current;
+    const selected = menu?.querySelector<HTMLButtonElement>('[aria-checked="true"]');
+    (selected ?? menu?.querySelector("button"))?.focus();
+  }, [projectsOpen]);
   const toggleProjects = () => {
     if (!projectsOpen) {
       let hidden: Record<string, string[]> = {};
@@ -118,7 +136,7 @@ export function Composer(props: {
       } catch {
         // Ignore a damaged preference.
       }
-      setProjects(visibleProjects(props.sessions ?? [], hidden));
+      setHiddenProjects(hidden);
     }
     setProjectsOpen((open) => !open);
   };
@@ -131,16 +149,17 @@ export function Composer(props: {
   const setFiles: React.Dispatch<React.SetStateAction<Pending[]>> = (value) =>
     updateDraft((current) => ({ ...current, files: typeof value === "function" ? value(current.files) : value }));
   const setSending = (sending: boolean) => updateDraft((current) => ({ ...current, sending }));
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | { message: string; context?: string } | null>(null);
   const [modelOpen, setModelOpen] = useState(false);
+  useEffect(() => {
+    if (modelOpen && !props.disabled && !props.offline) props.onLoadModels?.();
+  }, [modelOpen, props.engine, props.disabled, props.offline]); // eslint-disable-line react-hooks/exhaustive-deps
   const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const attachmentsRef = useRef<HTMLDivElement>(null);
   const attachmentMenuId = useId();
   useDismiss(attachmentsRef, attachmentsOpen, () => setAttachmentsOpen(false));
-  /** قائمة الأوامر: فتحها الزر، أو كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
-  const [cmdBtn, setCmdBtn] = useState(false);
-  const [cmdFilter, setCmdFilter] = useState("");
+  /** قائمة الأوامر: كتابة / أول المربع (Esc يقفلها لين يتغير النص) */
   const [cmdDismissed, setCmdDismissed] = useState(false);
   const [cmdActiveName, setCmdActiveName] = useState<string | null>(null);
   const [cmdLoading, setCmdLoading] = useState(false);
@@ -148,7 +167,6 @@ export function Composer(props: {
   const cmdId = useId();
   const composerRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const cmdSearch = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const sendBlocked = sending || props.disabled || props.offline || (props.planMode && props.busy);
@@ -163,15 +181,14 @@ export function Composer(props: {
   const current = props.model || DEFAULT_MODEL;
 
   const slashQuery = menuQuery(text);
-  const cmdOpen = !props.disabled && !sending && !cmdDismissed && (cmdBtn || slashQuery !== null);
+  const cmdOpen = !props.disabled && !sending && !cmdDismissed && slashQuery !== null;
   const providerCommands = props.planMode ? [] : props.commands;
-  const { items: cmdItems, best } = cmdOpen ? searchMenu(buildMenu(providerCommands ?? []), cmdBtn ? cmdFilter : slashQuery ?? "") : { items: [], best: 0 };
+  const { items: cmdItems, best } = cmdOpen ? searchMenu(buildMenu(providerCommands ?? []), slashQuery ?? "") : { items: [], best: 0 };
   const commandPrefix = text.match(/^\/([A-Za-z0-9_:.-]+) /);
   const commandBadge = commandPrefix && providerCommands?.some((command) => command.name.toLowerCase() === commandPrefix[1].toLowerCase() && command.argumentHint) ? commandPrefix[0] : "";
   const savedIndex = cmdItems.findIndex((command) => command.name === cmdActiveName);
   const cmdActive = savedIndex < 0 ? best : savedIndex;
   const closeCommands = () => {
-    setCmdBtn(false);
     setCmdDismissed(true);
     setCmdActiveName(null);
   };
@@ -182,13 +199,10 @@ export function Composer(props: {
     setCmdLoading(true);
     setCmdError(null);
     props.loadCommands()
-      .catch((err: Error) => { if (currentRequest) setCmdError(`تعذّر جلب أوامر ${engineLabel}: ${err.message}`); })
+      .catch((err: Error) => { if (currentRequest) setCmdError(err.message || ""); })
       .finally(() => { if (currentRequest) setCmdLoading(false); });
     return () => { currentRequest = false; };
-  }, [cmdOpen, props.planMode]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (cmdOpen && cmdBtn) cmdSearch.current?.focus();
-  }, [cmdOpen, cmdBtn]);
+  }, [cmdOpen, props.planMode, props.engine]); // eslint-disable-line react-hooks/exhaustive-deps
   useDismiss(composerRef, cmdOpen, closeCommands);
 
   /** أمر Kecode: /model يفتح اختيار النموذج (أو «قريباً»)، والباقي ينفّذه الأب */
@@ -263,7 +277,7 @@ export function Composer(props: {
         try {
           route = routeSlash(raw, await props.loadCommands());
         } catch (err) {
-          return setNotice(`ما قدرنا نتأكد من الأمر (تعذّر جلب قائمة ${engineLabel}): ${(err as Error).message}`);
+          return setNotice({ message: (err as Error).message, context: tx("تعذّر تحميل قائمة الأوامر.", "Couldn’t load the command list.") });
         }
       }
       if (route.kind === "kecode") {
@@ -284,7 +298,9 @@ export function Composer(props: {
         await props.onSend(raw.trim() || "شوف الملفات المرفقة.", attachments);
       } catch (err) {
         // ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد: النص والمرفقات يبقون
-        return setNotice((err as Error).message);
+        return setNotice(err instanceof Error && "engineFailure" in err && err.engineFailure === true
+          ? { message: err.message }
+          : (err as Error).message);
       }
       setText("");
       setFiles([]);
@@ -307,7 +323,8 @@ export function Composer(props: {
   };
 
   const showStop = props.busy && !props.disabled;
-  const workspaceLabel = props.scratch ? tx("بلا مشروع", "No workspace") : folderName(props.cwd);
+  const workspaceLabel = selectedProject === null ? tx("بلا مشروع", "No workspace")
+    : props.projectPreferences?.[selectedProject]?.name ?? folderName(props.cwd);
 
   return (
     <section
@@ -342,18 +359,27 @@ export function Composer(props: {
               <IconChevron size={14} />
             </button>
             {projectsOpen && (
-              <div id={projectMenuId} className="composer-popover composer-workspaces" role="menu" aria-label={tx("المشاريع", "Workspaces")}>
+              <div ref={projectMenu} id={projectMenuId} className="composer-popover composer-workspaces" role="menu" aria-label={tx("المشاريع", "Workspaces")} onKeyDown={(event) => {
+                if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+                const options = [...event.currentTarget.querySelectorAll("button")];
+                const index = options.indexOf(document.activeElement as HTMLButtonElement);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+                  : (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+                event.preventDefault();
+                options[next]?.focus();
+              }}>
                 <div className="composer-menu-title">{tx("المشاريع", "Workspaces")}</div>
                 <div className="composer-menu-list">
                   {projects.map((project) => {
-                    const selected = !props.scratch && project.key === projectKey(props.cwd);
+                    const selected = project.key === selectedProject;
                     return <button key={project.key} type="button" role="menuitemradio" aria-checked={selected} className="composer-menu-item" title={project.dir} onClick={() => {
                       setProjectsOpen(false);
                       projectButton.current?.focus();
                       if (!selected && project.sessions[0]) props.onSelectSession?.(project.sessions[0].id);
                     }}>
-                      <span className="composer-menu-text"><bdi>{project.name}</bdi><small dir="ltr">{project.dir}</small></span>
-                      {selected && <IconCheck size={14} />}
+                      <IconFolder size={16} />
+                      <span className="composer-menu-text"><bdi>{project.name}</bdi><small><bdi dir="ltr">{project.dir}</bdi></small></span>
+                      <span className="menu-check" aria-hidden="true">{selected && <IconCheck size={16} />}</span>
                     </button>;
                   })}
                   {!projects.length && <p className="composer-menu-title">{tx("لا توجد مشاريع في القائمة", "No recent workspaces")}</p>}
@@ -361,21 +387,15 @@ export function Composer(props: {
                 <button type="button" role="menuitem" className="composer-menu-item composer-menu-section" onClick={() => {
                   setProjectsOpen(false);
                   props.onPickFolder();
-                }}><IconFolderOpen size={16} />{tx("استعراض المجلدات…", "Browse local folders…")}</button>
+                }}>{tx("فتح مجلد آخر…", "Open another folder…")}</button>
               </div>
             )}
           </div>
-          <button type="button" className="composer-context-icon" onClick={props.onPickFolder} title={tx("استعراض المجلدات", "Browse local folders")} aria-label={tx("استعراض المجلدات", "Browse local folders")}>
-            <IconFolderOpen size={16} />
-          </button>
           {props.branch && !props.scratch && <>
             <span className="composer-context-divider" aria-hidden="true" />
             <span className="composer-branch" title={tx("فرع Git الحالي", "Active Git branch")}><IconBranch size={13} /><bdi dir="ltr">{props.branch}</bdi></span>
           </>}
         </div>
-        {props.onToggleTheme && <button type="button" className="composer-context-icon" onClick={props.onToggleTheme} title={tx("تبديل المظهر", "Switch theme")} aria-label={tx("تبديل المظهر", "Switch theme")}>
-          {props.theme === "light" ? <IconMoon size={16} /> : <IconSun size={16} />}
-        </button>}
       </header>
 
       <div className="composer-input">
@@ -399,46 +419,49 @@ export function Composer(props: {
             }}><IconClose size={12} /></button>
           </span>
         </div>}
-        <textarea
-          ref={inputRef}
-          data-command-ui
-          aria-label={tx("رسالتك", "Command prompt")}
-          value={text.slice(commandBadge.length)}
-          onChange={(e) => {
-            const value = commandBadge + e.target.value;
-            if (menuQuery(value) !== slashQuery) setCmdActiveName(null);
-            setText(value);
-            setCmdDismissed(false);
-          }}
-          onBlur={(e) => { if (cmdOpen && !composerRef.current?.contains(e.relatedTarget)) closeCommands(); }}
-          onPaste={(e) => {
-            if (!e.clipboardData.files.length) return;
-            e.preventDefault();
-            addFiles(e.clipboardData.files);
-          }}
-          disabled={props.disabled}
-          readOnly={sending}
-          placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : tx("ماذا تريد أن تبني؟", "What would you like to build?")}
-          dir={text.slice(commandBadge.length).trim() ? "auto" : undefined}
-          rows={1}
-          role="combobox"
-          aria-haspopup="listbox"
-          aria-autocomplete="list"
-          aria-expanded={cmdOpen && !cmdBtn}
-          aria-controls={cmdOpen && !cmdBtn ? cmdId : undefined}
-          aria-activedescendant={cmdOpen && !cmdBtn && cmdItems.length ? commandOptionId(cmdId, cmdActive) : undefined}
-          onKeyDown={(e) => {
-            if (cmdOpen) handleCommandKeys(e);
-            if (!e.defaultPrevented && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        <div className="composer-textarea">
+          <textarea
+            ref={inputRef}
+            data-command-ui
+            aria-label={tx("رسالتك", "Command prompt")}
+            value={text.slice(commandBadge.length)}
+            onChange={(e) => {
+              const value = commandBadge + e.target.value;
+              if (menuQuery(value) !== slashQuery) setCmdActiveName(null);
+              setText(value);
+              setCmdDismissed(false);
+            }}
+            onBlur={(e) => { if (cmdOpen && !composerRef.current?.contains(e.relatedTarget)) closeCommands(); }}
+            onPaste={(e) => {
+              if (!e.clipboardData.files.length) return;
               e.preventDefault();
-              void submit();
-            }
-          }}
-        />
+              addFiles(e.clipboardData.files);
+            }}
+            disabled={props.disabled}
+            readOnly={sending}
+            placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : " "}
+            dir={text.slice(commandBadge.length).trim() ? "auto" : undefined}
+            rows={1}
+            role="combobox"
+            aria-haspopup="listbox"
+            aria-autocomplete="list"
+            aria-expanded={cmdOpen}
+            aria-controls={cmdOpen ? cmdId : undefined}
+            aria-activedescendant={cmdOpen && cmdItems.length ? commandOptionId(cmdId, cmdActive) : undefined}
+            onKeyDown={(e) => {
+              if (cmdOpen) handleCommandKeys(e);
+              if (!e.defaultPrevented && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          {!text && !props.disabled && <span className="composer-prompt-caret" aria-hidden="true" />}
+        </div>
       </div>
 
       {notice && <div className="composer-status composer-status-error" role="alert">
-        <span>{notice}</span>
+        {typeof notice === "string" ? <span>{notice}</span> : <EngineErrorMessage message={notice.message} engine={props.engine} context={notice.context} />}
         <button type="button" className="composer-dismiss" aria-label={tx("إغلاق التنبيه", "Dismiss status")} onClick={() => setNotice(null)}><IconClose size={13} /></button>
       </div>}
       {voice.active && <div className="composer-status" role="status">{tx("الإملاء الصوتي قيد التشغيل…", "Voice dictation is active…")}</div>}
@@ -457,37 +480,17 @@ export function Composer(props: {
               }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </div>}
           </div>
-          <button
-            type="button"
-            className="composer-tool"
-            data-command-ui
-            aria-label={tx("الأوامر", "Slash commands")}
-            aria-haspopup="listbox"
-            aria-expanded={cmdOpen}
-            aria-controls={cmdOpen ? cmdId : undefined}
-            title={tx("الأوامر · أو اكتب /", "Slash commands (/)")}
-            disabled={!canAttach}
-            onClick={() => {
-              if (cmdOpen && cmdBtn) {
-                closeCommands();
-                inputRef.current?.focus();
-              } else {
-                setCmdFilter(slashQuery ?? "");
-                setCmdDismissed(false);
-                setCmdBtn(true);
-              }
-            }}
-          >
-            <IconSlash size={17} />
-          </button>
-        </div>
-        <div className="composer-toolbar-end">
-          <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} />
-          {props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />}
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             <IconBrain size={16} />
           </button>}
+        </div>
+        <div className="composer-toolbar-center">
+          <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
+            props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
+          } />
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
+        </div>
+        <div className="composer-toolbar-end">
           <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             inputRef.current?.focus();
@@ -501,22 +504,7 @@ export function Composer(props: {
         </div>
       </div>
 
-      {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engineLabel={engineLabel} loading={!props.planMode && cmdLoading} error={props.planMode ? null : cmdError} onPick={choose} onHover={(index) => setCmdActiveName(cmdItems[index].name)} filter={cmdBtn && <input
-        ref={cmdSearch}
-        className="composer-search"
-        type="text"
-        role="combobox"
-        aria-label={tx("تصفية الأوامر", "Filter slash commands")}
-        aria-expanded="true"
-        aria-autocomplete="list"
-        aria-controls={cmdId}
-        aria-activedescendant={cmdItems.length ? commandOptionId(cmdId, cmdActive) : undefined}
-        placeholder={tx("تصفية الأوامر…", "Filter commands…")}
-        value={cmdFilter}
-        onChange={(e) => { setCmdFilter(e.target.value); setCmdActiveName(null); }}
-        onBlur={(e) => { if (!composerRef.current?.contains(e.relatedTarget)) closeCommands(); }}
-        onKeyDown={handleCommandKeys}
-      />} />}
+      {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engine={props.engine} engineLabel={engineLabel} loading={!props.planMode && cmdLoading} error={props.planMode ? null : cmdError} onPick={choose} onHover={(index) => setCmdActiveName(cmdItems[index].name)} />}
       <input ref={fileRef} type="file" multiple hidden onChange={(e) => {
         addFiles(e.target.files);
         e.target.value = "";

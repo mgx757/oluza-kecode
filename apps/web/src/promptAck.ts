@@ -47,7 +47,10 @@ export class PromptTracker {
       this.settle(event.clientId);
       return true;
     }
-    if (event.type === "error" && event.clientId) return this.settle(event.clientId, new Error(event.message));
+    if (event.type === "error" && event.clientId) {
+      const error = new Error(event.message);
+      return this.settle(event.clientId, event.engineFailure ? Object.assign(error, { engineFailure: true }) : error);
+    }
     return false;
   }
 

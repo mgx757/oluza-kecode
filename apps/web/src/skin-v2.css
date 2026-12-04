@@ -132,19 +132,6 @@
   letter-spacing: .045em;
 }
 
-:root[data-skin="v2"] .sb-actions {
-  padding: 16px 12px 9px;
-}
-
-:root[data-skin="v2"] .sb-top {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
-}
-
-:root[data-skin="v2"] .sb-top-btns .icon-btn.small {
-  width: 29px;
-}
-
 :root[data-skin="v2"] .sb-search {
   border: 1px solid var(--control-line);
   border-radius: 6px;
@@ -355,11 +342,6 @@
   background: var(--hover);
 }
 
-:root[data-skin="v2"] .usage-pop {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-}
-
 :root[data-skin="v2"] .chat-col {
   gap: 22px;
   max-width: calc(var(--chat-width) + 2 * var(--chat-gutter));
@@ -368,7 +350,8 @@
 }
 
 :root[data-skin="v2"] .session-empty {
-  margin-block-start: clamp(16px, 15vh, 120px);
+  margin-block: auto;
+  min-height: min(48vh, 400px);
 }
 
 :root[data-skin="v2"] .session-empty::before,
@@ -391,6 +374,12 @@
   font-size: clamp(21px, 3vw, 30px);
   line-height: 1.55;
   font-weight: 600;
+}
+
+:root[data-skin="v2"] .session-empty span {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
 }
 
 :root[data-skin="v2"] .msg.user {
@@ -741,11 +730,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-:root[data-skin="v2"] .eng-ico img.eng-on-dark,
-:root[data-skin="v2"] .eng-ico img.eng-on-light {
-  transform: scale(1.85);
 }
 
 :root[data-skin="v2"] .welcome-sec .engine-card-title strong {
@@ -1301,6 +1285,14 @@
 
 :root[data-skin="v2"] .sb-tree:hover::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+
+:root[data-skin="v2"] .sb-tree {
+  scrollbar-width: none;
+}
+
+:root[data-skin="v2"] .sb-tree::-webkit-scrollbar {
+  display: none;
 }
 
 /* Section labels: small and muted. */

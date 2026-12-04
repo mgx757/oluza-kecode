@@ -92,6 +92,21 @@ const alive = (pid: number) => {
 };
 
 describe("Codex Reasoning Effort", () => {
+  it("lists the available account models and switches on the next turn", async () => {
+    const t = setup({ flags: ["--effort-models"] });
+    await t.session.loadModels();
+    expect(t.of("models").at(-1)?.models.map((model) => model.value)).toEqual(["default", "gpt-6.1-sol", "other-model"]);
+    expect(() => t.session.setModel("missing-model")).toThrow("Model unavailable");
+    t.session.setModel("other-model");
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")[0].params.model).toBe("other-model");
+    t.session.setModel("default");
+    await t.session.send("hello");
+    await t.idleAfterTurn(2);
+    expect(t.requests("turn/start")[1].params.model).toBe("gpt-6.1-sol");
+    expect(t.requests("thread/start")).toHaveLength(1);
+  });
   it("uses the effective model catalog and changes effort on new turns in the same process", async () => {
     const t = setup({ flags: ["--effort-models"] });
     await t.session.loadEffortOptions();
@@ -195,7 +210,7 @@ describe("CodexAdapter: دور كامل", () => {
       expect(init.params.capabilities).toEqual({ experimentalApi: false, requestAttestation: false });
       const [start] = t.requests("thread/start");
       // صندوق workspace-write وموافقة على كل شي، وبدون تغيير النموذج
-      expect(start.params).toEqual({ cwd: project, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+      expect(start.params).toEqual({ cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write" });
       expect(t.requests("account/read")[0].params).toEqual({ refreshToken: false });
       expect(t.fake()[0].apiKeyEnv).toEqual([]);
     } finally {
@@ -368,7 +383,7 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     await t.session.send("scenario:text");
     await t.idleAfterTurn();
     expect(t.requests("thread/start")).toEqual([]);
-    expect(t.requests("thread/resume")[0].params).toEqual({ threadId: "01a13ef0-0000-7000-8000-resume00001", cwd: project, approvalPolicy: "untrusted", sandbox: "workspace-write" });
+    expect(t.requests("thread/resume")[0].params).toEqual({ threadId: "01a13ef0-0000-7000-8000-resume00001", cwd: project, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: "workspace-write" });
     // مجاميع الـ thread القديمة (90000) خط أساس، وما يُحسب إلا الدور الجديد
     expect(t.of("turn-done")[0].usage.inputTokens).toBeLessThan(90000);
   });
@@ -399,6 +414,8 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     await t.idleAfterTurn();
     expect(t.decisions()).toEqual(["cancel"]);
     expect(t.requests("turn/steer")).toEqual([]);
+    expect(t.requests("turn/interrupt")).toHaveLength(1);
+    expect(t.of("approval-resolved")).toEqual([expect.objectContaining({ cancelled: true, approved: false })]);
   });
 
   it("إغلاق الجلسة يقتل العملية بمعرّفها", async () => {
@@ -428,6 +445,34 @@ describe("CodexAdapter: الدخول والإصدار ووضع الأمان", ()
   it("مسجّل بمفتاح API: يرفض", () => failsWith(["--api-key"], API_KEY_MESSAGE));
   it("إصدار أقدم من المدعوم: يرفض", () => failsWith(["--old"], "أقل إصدار مدعوم"));
   it("codex ما طبّق وضع الأمان: يوقف", () => failsWith(["--bad-policy"], POLICY_MESSAGE));
+  it("Codex refuses an automated approvals reviewer", () => failsWith(["--bad-reviewer"], POLICY_MESSAGE));
+
+  it("refuses to open a working thread if the native delegation flags are ineffective", async () => {
+    const t = setup({ flags: ["--enabled-subagents"] });
+    await t.session.send("scenario:text");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("thread/start")).toEqual([]);
+    expect(t.requests("turn/start")).toEqual([]);
+  });
+
+  it("refuses to send prompts when resume returns a child thread", async () => {
+    const t = setup({ flags: ["--resume-child"], resumeId: "subagent-thread" });
+    await t.session.send("scenario:text");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("thread/resume")).toHaveLength(1);
+    expect(t.requests("turn/start")).toEqual([]);
+  });
+
+  it("declines foreign and stale approvals without mixing child events into the root feed", async () => {
+    const t = setup();
+    await t.session.send("scenario:foreign:approval");
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline", "decline"]);
+    expect(t.of("tool-request")).toEqual([]);
+    expect(t.of("tool-use")).toEqual([]);
+    expect(t.of("assistant-text")).toHaveLength(1);
+    expect(JSON.stringify(t.of("assistant-text"))).toContain("Denied requests: decline, decline");
+  });
 });
 
 describe("السجل", () => {

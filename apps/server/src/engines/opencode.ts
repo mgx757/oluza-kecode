@@ -1,15 +1,16 @@
-import { mkdirSync } from "node:fs";
+import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
 import { commandName, commandText } from "./command-metadata.js";
+import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { applyUnifiedDiff } from "../edit.js";
 import { clip } from "../log.js";
 import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
-import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
+import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, versionMessage, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
 import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo, UsageLimits } from "./opencode-protocol.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
-import { compareVersions, MIN_OPENCODE_VERSION } from "./versions.js";
+import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
  * محوّل OpenCode عبر `opencode serve` (V2 HttpApi + بث SSE). عملية وحدة لكل جلسة Kecode، تشتغل مع أول رسالة
@@ -23,9 +24,8 @@ import { compareVersions, MIN_OPENCODE_VERSION } from "./versions.js";
  *  - ما نطلب ولا نخزّن ولا نعرض مفاتيح المزوّدين، وما نستدعي /api/credential (يرجّع توكنات خام).
  */
 
-export const NOT_INSTALLED_MESSAGE = "OpenCode غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @opencode/cli ثم أرسل رسالتك من جديد.";
+export const NOT_INSTALLED_MESSAGE = `OpenCode غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @opencode/cli@${MIN_OPENCODE_VERSION} ثم أرسل رسالتك من جديد.`;
 export const POLICY_MESSAGE = "OpenCode ما طبّق قواعد الموافقة المطلوبة على الجلسة (كل تعديل وأمر يطلب موافقة)، فأوقفته احتياطاً.";
-export const versionMessage = (v: string) => `إصدار OpenCode المثبّت (${v}) أقدم من أقل إصدار مدعوم (${MIN_OPENCODE_VERSION}). حدّثه بالأمر: opencode upgrade`;
 export const crashMessage = (detail: string) =>
   `توقفت عملية OpenCode بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد ومتابعة نفس المحادثة.`;
 
@@ -76,7 +76,11 @@ export class OpenCodeAdapter implements EngineAdapter {
   protected generation = 0;
   protected ready = false;
   private launching = false;
+  private startup: AbortController | null = null;
+  private startingServer: Promise<RunningServer> | null = null;
+  private shutdown = Promise.resolve();
   private events: AbortController | null = null;
+  private streamTimeout: ReturnType<typeof setTimeout> | undefined;
   /** جلسة OpenCode (ses_…)؛ تبقى بعد موت العملية حتى نستأنفها في التشغيل الجاي */
   protected sessionId: string | undefined;
   private lastReportedId: string | undefined;
@@ -85,6 +89,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   private queued: string[] = [];
   private queuedFiles: { uri: string; name: string }[] = [];
   private stopping = false;
+  private submission = Promise.resolve();
+  private turnNumber = 0;
   /** طلبات موافقة وأسئلة معلّقة عند المستخدم؛ تنلغي لو OpenCode حلّها بنفسه أو ماتت العملية */
   private pending = new Map<string, AbortController>();
   /** طلبات رددنا عليها: permission.replied لها ما يلغي شي */
@@ -125,11 +131,12 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   send(text: string, attachments: SavedAttachment[]) {
+    if (this.stopping) return;
     // /أمر-من-OpenCode [نص]: ينرسل لـ POST …/command (المرفقات معه كملفات)
     const cmd = text.trim().match(/^\/([^\s/]+)(?:\s+([\s\S]*))?$/);
     if (cmd && this.ready && this.commandNames.has(cmd[1])) {
       const { files } = buildPrompt("", attachments, false);
-      return void this.prompt(cmd[2]?.trim() ?? "", files, cmd[1]);
+      return this.submit(cmd[2]?.trim() ?? "", files, cmd[1]);
     }
     const { body, files } = buildPrompt(text, attachments, this.options.planMode === true);
     if (!this.ready || !this.server) {
@@ -138,29 +145,41 @@ export class OpenCodeAdapter implements EngineAdapter {
       if (!this.server && !this.launching) void this.launch();
       return;
     }
-    void this.prompt(body, files);
+    this.submit(body, files);
   }
 
   async interrupt() {
+    if (this.stopping) return;
     this.stopping = true;
+    this.abortPending();
+    const gen = this.generation;
+    await this.submission;
+    if (gen !== this.generation) return;
     const { client, sessionId } = this;
     if (client && sessionId && this.busy) {
       try {
-        await client.request("POST", `/api/session/${sessionId}/interrupt`);
-        this.log.info("طُلب إيقاف دور OpenCode");
+        const turn = this.turnNumber;
+        await client.request("POST", `/api/session/${sessionId}/interrupt`, { timeoutMs: 5000 });
+        const current = () => gen === this.generation && this.busy && turn === this.turnNumber;
+        for (let attempt = 0; current() && attempt < 20; attempt++) {
+          const active = await client.request<{ data: SessionInfo[] }>("GET", "/api/session/active", { timeoutMs: 1000 });
+          if (!current()) return;
+          if (!active.data.some((session) => session.id === sessionId)) return this.finishTurn("interrupted");
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        if (current()) throw new Error("OpenCode did not confirm interruption");
       } catch (err) {
-        this.log.warn("تعذّر إيقاف دور OpenCode", { err });
+        if (gen === this.generation && this.stopping) this.fail("تعذّر تأكيد إيقاف OpenCode. أُغلقت عملية الجلسة.", err);
       }
-      // الموافقات المعلّقة تنقفل كـ «أُلغي» حتى لو OpenCode ما بلّغ عنها
-      this.abortPending();
       return;
     }
     // ما بدأ الدور بعد (العملية تشتغل): نلغي الرسائل المنتظرة
     if (this.queued.length) {
       this.queued = [];
       this.queuedFiles = [];
+      await this.teardown();
       this.host.onTurnDone({ isError: false });
-    }
+    } else this.stopping = false;
   }
 
   close(): Promise<void> {
@@ -186,7 +205,11 @@ export class OpenCodeAdapter implements EngineAdapter {
   protected async launch() {
     const gen = ++this.generation;
     this.launching = true;
+    const startup = new AbortController();
+    this.startup = startup;
     try {
+      await this.shutdown;
+      if (gen !== this.generation) return;
       let spec: OpenCodeLaunchSpec | null;
       try {
         spec = this.launchSpec();
@@ -196,31 +219,58 @@ export class OpenCodeAdapter implements EngineAdapter {
       }
       if (!spec) return this.fail(NOT_INSTALLED_MESSAGE);
       mkdirSync(this.options.uploadsDir, { recursive: true });
-      const trusted = this.options.projectTrusted?.() === true;
       let server: RunningServer;
       try {
-        server = await startServer({ spec, cwd: this.options.cwd, rules: this.rules, trusted, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+        server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
         if (err instanceof ServerStartError && err.notFound) return this.fail(NOT_INSTALLED_MESSAGE, err);
         return this.fail(`تعذّر تشغيل OpenCode: ${(err as Error).message}`, err);
       }
-      if (gen !== this.generation) return void server.kill();
+      if (gen !== this.generation) return await server.kill();
+      this.startingServer = null;
       this.server = server;
       server.child.once("exit", (code, signal) => this.onExit(gen, signal ? `الإشارة ${signal}` : `الكود ${code}`));
-      this.log.info(this.sessionId ? "شُغّلت عملية OpenCode لاستئناف جلسة سابقة" : "شُغّلت عملية OpenCode", { data: { pid: server.child.pid, version: server.version, trusted, engineSessionId: this.sessionId } });
-      if (compareVersions(server.version, MIN_OPENCODE_VERSION) < 0) return this.fail(versionMessage(server.version));
+      this.log.info("شُغّلت عملية OpenCode", { data: { pid: server.child.pid, version: server.version, engineSessionId: this.sessionId } });
+      if (server.version !== MIN_OPENCODE_VERSION) return this.fail(versionMessage(server.version));
 
       // نشترك قبل إنشاء الجلسة حتى ما يفوتنا أول حدث
       const events = new AbortController();
       this.events = events;
-      server.client.subscribe(
+      const streamReady = new Promise<void>((resolve) => server.client.subscribe(
         {
           onEvent: (e) => gen === this.generation && this.onEvent(e),
-          onReconnect: () => gen === this.generation && void this.resync(gen),
+          onReady: () => {
+            if (gen !== this.generation) return;
+            clearTimeout(this.streamTimeout);
+            this.streamTimeout = undefined;
+            resolve();
+          },
+          onReconnect: () => {
+            if (gen !== this.generation) return;
+            clearTimeout(this.streamTimeout);
+            this.streamTimeout = undefined;
+            void this.resync(gen);
+          },
+          onDown: () => {
+            if (gen !== this.generation || this.streamTimeout) return;
+            this.streamTimeout = setTimeout(() => this.fail("انقطع بث OpenCode وتعذّرت استعادته. أُغلقت عملية الجلسة."), 15_000);
+          },
         },
         events.signal,
-      );
+      ));
+      const streamDeadline = AbortSignal.any([startup.signal, AbortSignal.timeout(10_000)]);
+      await new Promise<void>((resolve, reject) => {
+        const abort = () => reject(streamDeadline.reason);
+        streamDeadline.addEventListener("abort", abort, { once: true });
+        if (streamDeadline.aborted) abort();
+        void streamReady.then(() => {
+          streamDeadline.removeEventListener("abort", abort);
+          resolve();
+        });
+      });
+      if (gen !== this.generation) return;
 
       const info = await this.ensureSession(server.client);
       if (gen !== this.generation) return;
@@ -229,17 +279,20 @@ export class OpenCodeAdapter implements EngineAdapter {
         return this.fail(POLICY_MESSAGE);
       }
       this.reportSessionId(info.id);
-      this.ready = true;
       await this.afterReady(gen);
       if (gen !== this.generation) return;
+      this.ready = true;
       const body = this.queued.splice(0).join("\n\n");
       const files = this.queuedFiles.splice(0);
-      if (body) await this.prompt(body, files);
+      if (body) this.submit(body, files);
     } catch (err) {
       if (gen !== this.generation) return;
       this.fail(`تعذّر تشغيل OpenCode: ${(err as Error).message}`, err);
     } finally {
-      if (gen === this.generation) this.launching = false;
+      if (gen === this.generation) {
+        this.launching = false;
+        this.startup = null;
+      }
     }
   }
 
@@ -397,8 +450,15 @@ export class OpenCodeAdapter implements EngineAdapter {
     const directory = this.options.cwd;
     if (this.sessionId) {
       try {
-        await client.request("PATCH", `/api/session/${this.sessionId}`, { body: { permissions: this.rules } });
-        return (await client.request<{ data: SessionInfo }>("GET", `/api/session/${this.sessionId}`)).data;
+        const endpoint = `/api/session/${encodeURIComponent(this.sessionId)}`;
+        const existing = (await client.request<{ data: SessionInfo }>("GET", endpoint)).data;
+        if (existing.parentID != null) throw new Error(SUBAGENT_POLICY_DENIED);
+        if (existing.id !== this.sessionId || !sameDirectory(existing.location?.directory, directory)) throw new Error(POLICY_MESSAGE);
+        await client.request("PATCH", endpoint, { body: { permissions: this.rules } });
+        const updated = (await client.request<{ data: SessionInfo }>("GET", endpoint)).data;
+        if (updated.parentID != null) throw new Error(SUBAGENT_POLICY_DENIED);
+        if (updated.id !== existing.id || !sameDirectory(updated.location?.directory, directory)) throw new Error(POLICY_MESSAGE);
+        return updated;
       } catch (err) {
         if (!(err instanceof OpenCodeHttpError && err.status === 404)) throw err;
         this.sessionId = undefined;
@@ -407,7 +467,10 @@ export class OpenCodeAdapter implements EngineAdapter {
       }
     }
     const body: Record<string, unknown> = { location: { directory }, permissions: this.rules, ...this.createExtras() };
-    return (await client.request<{ data: SessionInfo }>("POST", "/api/session", { body })).data;
+    const info = (await client.request<{ data: SessionInfo }>("POST", "/api/session", { body })).data;
+    if (info?.parentID != null) throw new Error(SUBAGENT_POLICY_DENIED);
+    if (!/^ses_[\w-]+$/.test(info?.id) || !sameDirectory(info.location?.directory, directory)) throw new Error(POLICY_MESSAGE);
+    return info;
   }
 
   /** جلسة OpenCode السابقة ما عادت موجودة */
@@ -418,7 +481,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** فشل يوقف الجلسة: رسالة عربية للمستخدم، ونقتل العملية، والحالة error */
   protected fail(message: string, err?: unknown) {
     this.log.error("فشل تشغيل OpenCode", { err, data: { message: clip(message, 300) } });
-    void this.teardown();
+    void this.teardown().catch((error) => this.log.error("تعذّر تأكيد إغلاق OpenCode", { err: error }));
     this.queued = [];
     this.queuedFiles = [];
     this.host.onError(message);
@@ -428,7 +491,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   private onExit(gen: number, detail: string) {
     if (gen !== this.generation) return;
     this.log.error("توقفت عملية OpenCode بشكل غير متوقع", { data: { detail, pending: this.pending.size } });
-    void this.teardown(false);
+    void this.teardown(false).catch((err) => this.log.warn("تعذّر تنظيف OpenCode بعد التوقف", { err }));
     this.queued = [];
     this.queuedFiles = [];
     this.host.onError(crashMessage(detail));
@@ -438,6 +501,10 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** يقتل العملية بشجرتها ويصفّر حالة التشغيل؛ معرّف الجلسة يبقى للاستئناف */
   protected async teardown(kill = true): Promise<void> {
     this.generation++;
+    this.startup?.abort();
+    this.startup = null;
+    const startingServer = this.startingServer;
+    this.startingServer = null;
     const server = this.server;
     this.server = null;
     this.ready = false;
@@ -446,16 +513,21 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.stopping = false;
     this.events?.abort();
     this.events = null;
+    clearTimeout(this.streamTimeout);
+    this.streamTimeout = undefined;
+    this.submission = Promise.resolve();
+    this.seenEvents.clear();
     this.tools.clear();
     this.deltas.clear();
     this.turnText = "";
     this.abortPending();
     this.answered.clear();
     this.onTeardown();
-    if (kill && server) {
-      await server.kill();
+    if (startingServer) this.shutdown = startingServer.then((started) => started.kill(), () => {});
+    if (kill && server) this.shutdown = server.kill().then(() => {
       this.log.info("أُنهيت عملية OpenCode وأبناؤها", { data: { pid: server.child.pid } });
-    }
+    });
+    await this.shutdown;
   }
 
   protected onTeardown() {}
@@ -474,6 +546,13 @@ export class OpenCodeAdapter implements EngineAdapter {
 
   // ------------------------------------------------------------------ الأدوار
 
+  private submit(text: string, files: { uri: string; name: string }[], command?: string) {
+    const gen = this.generation;
+    this.submission = this.submission.then(async () => {
+      if (gen === this.generation && !this.stopping) await this.prompt(text, files, command);
+    });
+  }
+
   private async prompt(text: string, files: { uri: string; name: string }[], command?: string) {
     const { client, sessionId } = this;
     if (!client || !sessionId) return;
@@ -481,6 +560,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     const starting = !this.busy;
     if (starting) {
       this.busy = true;
+      this.turnNumber++;
       this.stopping = false;
       this.lastError = null;
       this.turnText = "";
@@ -488,16 +568,17 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
     try {
       if (starting) await this.beforePrompt(client, sessionId);
+      if (gen !== this.generation || this.stopping) return;
+      const instructions = starting && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
+      if (instructions) text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
       // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
-      if (command) await client.request("POST", `/api/session/${sessionId}/command`, { body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });
-      else await client.request("POST", `/api/session/${sessionId}/prompt`, { body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
+      if (command) await client.request("POST", `/api/session/${sessionId}/command`, { timeoutMs: 5000, body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });
+      else await client.request("POST", `/api/session/${sessionId}/prompt`, { timeoutMs: 5000, body: { text, ...(files.length ? { files } : {}), delivery: "steer" } });
     } catch (err) {
       if (gen !== this.generation) return;
       this.log.error("تعذّر إرسال الرسالة لـ OpenCode", { err });
-      if (starting) {
-        this.busy = false;
-        this.host.onTurnDone({ isError: true, errorMessage: `تعذّر بدء الدور في OpenCode: ${clip((err as Error).message, 300)}` });
-      }
+      // A timed-out request may have reached the engine. Close it before a retry can submit another turn.
+      this.fail(`تعذّر إرسال الرسالة إلى OpenCode: ${clip((err as Error).message, 300)}`, err);
     }
   }
 
@@ -520,7 +601,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       this.log.warn("فشل دور OpenCode", { data: { type: error?.type, message: raw } });
     } else this.log.info("انتهى دور OpenCode", { data: { kind } });
     this.turnText = "";
-    this.host.onTurnDone({ plan, isError: failed, errorMessage, ...this.turnResultExtras() });
+    this.host.onTurnDone({ plan, isError: failed, errorMessage, ...(failed && error?.type ? { errorCode: error.type } : {}), ...this.turnResultExtras() });
   }
 
   /** الاستخدام تراكمياً منذ start() (يبقى بعد موت العملية) ونموذج الدور */
@@ -586,22 +667,32 @@ export class OpenCodeAdapter implements EngineAdapter {
   /** بعد رجوع بث الأحداث: طلبات الإذن والأسئلة اللي ممكن فاتتنا، ونهاية دور فاتت */
   private async resync(gen: number) {
     const { client, sessionId } = this;
-    if (!client || !sessionId) return;
     this.log.info("رجع بث أحداث OpenCode؛ نعيد المزامنة");
+    if (!client || !sessionId || !this.busy || this.stopping) return;
+    const turn = this.turnNumber;
+    const current = () => gen === this.generation && turn === this.turnNumber && this.busy && !this.stopping;
     try {
-      const perms = await client.request<{ data: PermissionRequest[] }>("GET", `/api/session/${sessionId}/permission`);
-      if (gen !== this.generation) return;
+      await this.submission;
+      if (!current()) return;
+      const existing = [...this.pending];
+      const [perms, forms] = await Promise.all([
+        client.request<{ data: PermissionRequest[] }>("GET", `/api/session/${sessionId}/permission`),
+        client.request<{ data: FormInfo[] }>("GET", `/api/session/${sessionId}/form`),
+      ]);
+      if (!current()) return;
+      const outstanding = new Set([...perms.data, ...forms.data].filter((request) => request.sessionID === sessionId).map((request) => request.id));
+      for (const [id, controller] of existing) {
+        if (this.pending.get(id) === controller && !outstanding.has(id) && !this.answered.has(id)) controller.abort();
+      }
       for (const p of perms.data) if (!this.pending.has(p.id) && !this.answered.has(p.id)) void this.onPermission(p);
-      const forms = await client.request<{ data: FormInfo[] }>("GET", `/api/session/${sessionId}/form`);
-      if (gen !== this.generation) return;
       for (const f of forms.data ?? []) if (!this.pending.has(f.id) && !this.answered.has(f.id)) void this.onForm(f);
       if (this.busy) {
         const active = await client.request<{ data: SessionInfo[] }>("GET", "/api/session/active");
-        if (gen !== this.generation) return;
-        if (!active.data?.some((s) => s.id === sessionId)) this.finishTurn("succeeded");
+        if (!current()) return;
+        if (!active.data.some((s) => s.id === sessionId)) this.finishTurn("failed", { message: "انقطع البث وتعذّر التحقق من نتيجة الدور." });
       }
     } catch (err) {
-      this.log.warn("تعذّرت إعادة المزامنة مع OpenCode", { err });
+      if (current()) this.fail("تعذّرت إعادة المزامنة مع OpenCode. أُغلقت عملية الجلسة.", err);
     }
   }
 
@@ -613,6 +704,10 @@ export class OpenCodeAdapter implements EngineAdapter {
     }
     const d = e.data ?? {};
     const sid = typeof d.sessionID === "string" ? d.sessionID : undefined;
+    if ((e.type === "session.created" || e.type === "session.forked") && this.sessionId && d.parentID === this.sessionId) {
+      this.log.warn("أبلغ OpenCode عن جلسة فرعية غير متوقعة", { data: { engineSessionId: this.sessionId, subagentId: sid } });
+      return this.fail(SUBAGENT_POLICY_DENIED);
+    }
     if (e.type === "form.created") {
       const form = d.form as FormInfo | undefined;
       if (form && form.sessionID === this.sessionId) void this.onForm(form);
@@ -688,7 +783,7 @@ export class OpenCodeAdapter implements EngineAdapter {
   // ------------------------------------------------------------------ طلبات الموافقة
 
   private async onPermission(p: PermissionRequest) {
-    if (!p?.id || this.pending.has(p.id) || this.answered.has(p.id)) return;
+    if (!this.busy || this.stopping || p?.sessionID !== this.sessionId || !/^per_[\w-]+$/.test(p?.id) || this.pending.has(p.id) || this.answered.has(p.id)) return;
     const gen = this.generation;
     const ac = new AbortController();
     this.pending.set(p.id, ac);
@@ -700,37 +795,42 @@ export class OpenCodeAdapter implements EngineAdapter {
         return void (await this.reply(p, "reject", "Kecode could not show this request to the user."));
       }
       const decision = await this.host.requestApproval(req);
-      if (gen !== this.generation || ac.signal.aborted) return;
+      if (gen !== this.generation || this.stopping || ac.signal.aborted) return;
       if (decision.approved) await this.reply(p, "once");
       else await this.reply(p, "reject", this.stopping ? undefined : decision.reason ? `The user rejected this. Reason: ${decision.reason}` : undefined);
+    } catch (err) {
+      if (gen === this.generation && !ac.signal.aborted) this.fail("تعذّر عرض طلب موافقة OpenCode.", err);
     } finally {
-      this.pending.delete(p.id);
+      if (this.pending.get(p.id) === ac) this.pending.delete(p.id);
     }
   }
 
   private async reply(p: PermissionRequest, decision: "once" | "reject", message?: string) {
     const client = this.client;
     if (!client) return;
+    const gen = this.generation;
     this.answered.add(p.id);
     try {
       await client.request("POST", `/api/session/${p.sessionID}/permission/${p.id}/reply`, { body: { decision, ...(message ? { message } : {}) } });
     } catch (err) {
       // 404: OpenCode حلّه بنفسه (رفض طلب ثاني في نفس الخطوة يلغي الباقي)
       if (err instanceof OpenCodeHttpError && err.status === 404) return this.log.debug("طلب إذن انحل قبل ردنا", { data: { action: p.action } });
-      this.log.warn("تعذّر الرد على طلب إذن OpenCode", { err });
+      if (gen === this.generation && !this.stopping) this.fail("تعذّر تأكيد رد الموافقة في OpenCode. أُغلقت عملية الجلسة.", err);
     }
   }
 
   /** طلب إذن OpenCode ← طلب موافقة Kecode (نفس بطاقات Claude وCodex) */
   private toApproval(p: PermissionRequest, signal: AbortSignal): ApprovalRequest | null {
+    if (!Array.isArray(p.resources) || !p.resources.every((resource) => typeof resource === "string")) return null;
     const cwd = this.options.cwd;
     const first = p.resources?.[0] ?? "";
     const callId = p.source?.id;
-    const tool = (name: string, input: Record<string, unknown>): ApprovalRequest => ({ kind: "tool", tool: name, input, ...(callId ? { callId } : {}), signal });
+    const origin = { sessionId: p.sessionID };
+    const tool = (name: string, input: Record<string, unknown>): ApprovalRequest => ({ kind: "tool", tool: name, input, ...(callId ? { callId } : {}), signal, origin });
     switch (p.action) {
       case "edit": {
         const files = editProposals(p.metadata);
-        return files.length ? { kind: "edit", files, signal } : null;
+        return files.length ? { kind: "edit", files, signal, origin } : null;
       }
       case "shell":
         return tool("Shell", { command: p.resources.join(" && ") || first, cwd, description: `المجلد: ${cwd}` });
@@ -746,14 +846,14 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "grep":
         return tool(p.action === "glob" ? "Glob" : "Grep", { pattern: first });
       default:
-        return tool(`OpenCode:${p.action}`, { resources: p.resources });
+        return null;
     }
   }
 
   // ------------------------------------------------------------------ الأسئلة (forms)
 
   private async onForm(form: FormInfo) {
-    if (!form?.id || this.pending.has(form.id) || this.answered.has(form.id)) return;
+    if (!this.busy || this.stopping || form?.sessionID !== this.sessionId || !/^frm_[\w-]+$/.test(form?.id) || this.pending.has(form.id) || this.answered.has(form.id)) return;
     const gen = this.generation;
     const questions = formQuestions(form);
     const client = this.client;
@@ -766,8 +866,11 @@ export class OpenCodeAdapter implements EngineAdapter {
     const ac = new AbortController();
     this.pending.set(form.id, ac);
     try {
-      const decision = await this.host.requestApproval({ kind: "tool", tool: ASK_TOOL, input: { questions: questions.map((q) => q.ask) }, signal: ac.signal });
-      if (gen !== this.generation || ac.signal.aborted) return;
+      const decision = await this.host.requestApproval({
+        kind: "tool", tool: ASK_TOOL, input: { questions: questions.map((q) => q.ask) },
+        signal: ac.signal, origin: { sessionId: form.sessionID },
+      });
+      if (gen !== this.generation || this.stopping || ac.signal.aborted) return;
       this.answered.add(form.id);
       const answers = decision.approved ? (decision.input.answers as Record<string, string> | undefined) : undefined;
       if (!answers) return void (await client.request("DELETE", `/api/session/${form.sessionID}/form/${form.id}`).catch(() => {}));
@@ -776,12 +879,37 @@ export class OpenCodeAdapter implements EngineAdapter {
     } catch (err) {
       this.log.warn("تعذّر الرد على سؤال OpenCode", { err });
     } finally {
-      this.pending.delete(form.id);
+      if (this.pending.get(form.id) === ac) this.pending.delete(form.id);
     }
   }
 }
 
 // ------------------------------------------------------------------ مساعدات
+
+function sameDirectory(a: string | undefined, b: string): boolean {
+  if (typeof a !== "string" || !path.isAbsolute(a)) return false;
+  try {
+    return path.relative(realpathSync.native(a), realpathSync.native(b)) === "";
+  } catch {
+    return false;
+  }
+}
+
+function workspaceInstructions(cwd: string): string {
+  const file = path.join(realpathSync.native(cwd), "AGENTS.md");
+  const before = lstatSync(file, { throwIfNoEntry: false });
+  if (!before?.isFile() || before.size > 64 * 1024) return "";
+  const fd = openSync(file, "r");
+  try {
+    const after = fstatSync(fd);
+    if (!after.isFile() || after.dev !== before.dev || after.ino !== before.ino) return "";
+    const buffer = Buffer.alloc(64 * 1024 + 1);
+    const bytes = readSync(fd, buffer, 0, buffer.length, 0);
+    return bytes < buffer.length ? buffer.toString("utf8", 0, bytes).trim() : "";
+  } finally {
+    closeSync(fd);
+  }
+}
 
 /** variants اختياري في الرد الحقيقي (النموذج الافتراضي ممكن يجي بدونه) */
 const variantIds = (m: ModelInfo) => (Array.isArray(m.variants) ? m.variants.map((v) => v.id).filter((v): v is string => typeof v === "string") : []);
