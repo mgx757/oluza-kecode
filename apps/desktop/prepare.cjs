@@ -32,7 +32,12 @@ for (const [name, pinned] of Object.entries(dependencies)) {
 
 fs.mkdirSync(runtime, { recursive: true });
 for (const file of ["package.json", "pnpm-lock.yaml"]) fs.copyFileSync(path.join(lockedRuntime, file), path.join(runtime, file));
-run("pnpm", ["--dir", ".desktop-build/runtime", "install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--node-linker=hoisted", "--ignore-workspace", "--prefer-offline"]);
+const install = ["--dir", ".desktop-build/runtime", "install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--node-linker=hoisted", "--ignore-workspace"];
+try {
+  run("pnpm", [...install, "--offline"]);
+} catch {
+  run("pnpm", [...install, "--prefer-offline", "--fetch-retries=1"]);
+}
 run(process.execPath, ["apps/web/node_modules/vite/bin/vite.js", "build", "apps/web", "--config", "apps/web/vite.config.ts"]);
 run(process.execPath, [
   "apps/server/node_modules/esbuild/bin/esbuild",
