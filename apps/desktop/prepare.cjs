@@ -5,6 +5,17 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const stage = path.join(root, ".desktop-build");
 const runtime = path.join(stage, "runtime");
+const lockedRuntime = path.join(__dirname, "runtime");
+const { version } = require(path.join(root, "package.json"));
+const { dependencies } = require(path.join(lockedRuntime, "package.json"));
+const signed = process.argv.includes("--signed");
+const certificateSha1 = process.env.KECODE_SIGN_CERT_SHA1?.trim();
+
+if (signed && process.platform !== "win32") throw new Error("Signed Windows installers must be built on Windows.");
+if (signed && !process.env.WIN_CSC_LINK?.trim() && !process.env.CSC_LINK?.trim() && !certificateSha1) {
+  throw new Error("No Windows signing certificate configured. Set WIN_CSC_LINK or KECODE_SIGN_CERT_SHA1. For local testing, use desktop:build:unsigned.");
+}
+if (signed && certificateSha1 && !/^[\da-f]{40}$/i.test(certificateSha1)) throw new Error("KECODE_SIGN_CERT_SHA1 must be a 40-character certificate thumbprint.");
 
 function run(command, args) {
   const env = { ...process.env };
@@ -14,27 +25,14 @@ function run(command, args) {
   if (result.status !== 0) throw new Error(`${command} failed with exit code ${result.status}`);
 }
 
-fs.mkdirSync(runtime, { recursive: true });
-const dependencies = require(path.join(root, "apps", "server", "package.json")).dependencies;
-const runtimeDependencies = Object.fromEntries(
-  Object.keys(dependencies).filter((name) => name !== "@kecode/shared").map((name) => {
-    const installed = path.join(root, "apps", "server", "node_modules", name, "package.json");
-    return [name, JSON.parse(fs.readFileSync(installed, "utf8")).version];
-  }),
-);
-const manifest = JSON.stringify({ name: "kecode-runtime", version: "0.1.0", private: true, dependencies: runtimeDependencies }, null, 2);
-const runtimeManifest = path.join(runtime, "package.json");
-const installedManifest = path.join(runtime, ".installed-manifest");
-if (!fs.existsSync(installedManifest) || fs.readFileSync(installedManifest, "utf8") !== manifest || !fs.existsSync(path.join(runtime, "node_modules"))) {
-  fs.writeFileSync(runtimeManifest, manifest);
-  const install = ["--dir", ".desktop-build/runtime", "install", "--prod", "--ignore-scripts", "--node-linker=hoisted", "--ignore-workspace"];
-  try {
-    run("pnpm", [...install, "--offline"]);
-  } catch {
-    run("pnpm", [...install, "--prefer-offline", "--fetch-retries=1"]);
-  }
-  fs.writeFileSync(installedManifest, manifest);
+for (const [name, pinned] of Object.entries(dependencies)) {
+  const installed = require(path.join(root, "apps", "server", "node_modules", name, "package.json")).version;
+  if (installed !== pinned) throw new Error(`Desktop runtime pins ${name} to ${pinned}, but the server uses ${installed}. Update and test both lockfiles together.`);
 }
+
+fs.mkdirSync(runtime, { recursive: true });
+for (const file of ["package.json", "pnpm-lock.yaml"]) fs.copyFileSync(path.join(lockedRuntime, file), path.join(runtime, file));
+run("pnpm", ["--dir", ".desktop-build/runtime", "install", "--prod", "--frozen-lockfile", "--ignore-scripts", "--node-linker=hoisted", "--ignore-workspace", "--prefer-offline"]);
 run(process.execPath, ["apps/web/node_modules/vite/bin/vite.js", "build", "apps/web", "--config", "apps/web/vite.config.ts"]);
 run(process.execPath, [
   "apps/server/node_modules/esbuild/bin/esbuild",
@@ -43,10 +41,7 @@ run(process.execPath, [
   "--platform=node",
   "--format=esm",
   "--target=node20",
-  "--external:@anthropic-ai/claude-agent-sdk",
-  "--external:ws",
-  "--external:node-pty",
-  "--external:@napi-rs/keyring",
+  ...Object.keys(dependencies).map((name) => `--external:${name}`),
   "--outfile=.desktop-build/runtime/desktop-server.mjs",
 ]);
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
@@ -54,7 +49,7 @@ for (const file of ["main.cjs", "preload.cjs"]) fs.copyFileSync(path.join(__dirn
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "kecode-desktop",
-  version: "0.1.0",
+  version,
   productName: "Kecode",
   main: "main.cjs",
   private: true,
@@ -62,7 +57,8 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     appId: "com.oluza.kecode",
     productName: "Kecode",
     electronVersion: require("electron/package.json").version,
-    directories: { output: "../.desktop-release" },
+    directories: { output: signed ? "../.desktop-release/signed" : "../.desktop-release/unsigned" },
+    forceCodeSigning: signed,
     asar: true,
     npmRebuild: false,
     files: ["main.cjs", "preload.cjs", "icon.ico", "web/**/*"],
@@ -70,7 +66,12 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
       { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "package.json"] },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
     ],
-    win: { target: ["nsis"], icon: "icon.ico", signExecutable: false },
-    nsis: { oneClick: false, allowToChangeInstallationDirectory: true },
+    win: {
+      target: ["nsis"],
+      icon: "icon.ico",
+      signExecutable: signed,
+      ...(signed ? { signtoolOptions: { signingHashAlgorithms: ["sha256"], ...(certificateSha1 ? { certificateSha1 } : {}) } } : {}),
+    },
+    nsis: { artifactName: "Kecode-Setup.${ext}", oneClick: false, allowToChangeInstallationDirectory: true },
   },
 }, null, 2));

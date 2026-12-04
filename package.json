@@ -11,7 +11,8 @@
     "dev:web": "pnpm --filter @kecode/web dev",
     "desktop:prepare": "node apps/desktop/prepare.cjs",
     "desktop:dev": "node apps/desktop/prepare.cjs && electron .desktop-build",
-    "desktop:build": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis",
+    "desktop:build": "node apps/desktop/prepare.cjs --signed && electron-builder --projectDir .desktop-build --win nsis --publish never && powershell -NoProfile -File apps/desktop/verify-installer.ps1",
+    "desktop:build:unsigned": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis --publish never",
     "test": "pnpm -r --if-present test",
     "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts"
   },
@@ -25,7 +26,7 @@
     ]
   },
   "devDependencies": {
-    "electron": "^45.6.0",
-    "electron-builder": "^26.18.0"
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
   }
 }
