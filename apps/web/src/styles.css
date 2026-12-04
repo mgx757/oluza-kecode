@@ -740,3 +740,9 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .task-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
 .task-add { display: flex; gap: 4px; align-items: center; }
 .task-add input { flex: 1; min-width: 0; }
+
+/* ملخص الدور (من تغييرات الدور ورسالة الوكيل الأخيرة) */
+.turn-summary { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; }
+.turn-summary-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.turn-summary-said { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.turn-summary-file { display: flex; align-items: center; gap: 8px; padding: 2px 8px; }

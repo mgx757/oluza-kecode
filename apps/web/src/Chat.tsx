@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
@@ -13,6 +13,7 @@ import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
 import { ReviewCard } from "./Review";
+import { TurnSummaryCard, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
 
@@ -752,6 +753,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
+  const summaries = useMemo(() => turnSummaries(props.feed), [props.feed]);
   const lastTurnKey = useMemo(() => {
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i]!;
@@ -779,8 +781,10 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const feedBlock = (b: Block) => {
     if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
     if (b.kind === "turn") {
+      const summary = summaries.get(b.item.key);
       return (
-        <div key={b.item.key} className="turn-actions">
+        <Fragment key={b.item.key}>
+        <div className="turn-actions">
           {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
           {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
           {b.reply && props.onRemember && (
@@ -800,6 +804,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           ) : null}
           {b.item.key === lastTurnKey && props.lastTurnExtra}
         </div>
+        {summary && <TurnSummaryCard summary={summary} cwd={props.cwd} />}
+        </Fragment>
       );
     }
     if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} />;

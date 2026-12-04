@@ -13,9 +13,9 @@ const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const filesWord = (n: number) => (n === 1 ? tx("ملف", "file") : tx("ملفات", "files"));
 
 const STATUS_LETTERS: Record<ChangedFile["status"], [string, string]> = { added: ["ج", "A"], modified: ["ع", "M"], deleted: ["ح", "D"] };
-const statusLetter = (s: ChangedFile["status"]) => tx(...STATUS_LETTERS[s]);
+export const statusLetter = (s: ChangedFile["status"]) => tx(...STATUS_LETTERS[s]);
 const STATUS_NAMES: Record<ChangedFile["status"], [string, string]> = { added: ["جديد", "Added"], modified: ["معدّل", "Modified"], deleted: ["محذوف", "Deleted"] };
-const statusName = (s: ChangedFile["status"]) => tx(...STATUS_NAMES[s]);
+export const statusName = (s: ChangedFile["status"]) => tx(...STATUS_NAMES[s]);
 
 /** «ملفات تنسخ للنسخة»: اقتراح لمشروع بدون إعداد، أو الملفات المضبوطة مع رابط تعديل */
 function CopySection(props: { copy: CopyInfo; copyNow: boolean; onCopyNow: (v: boolean) => void; onSave: (patterns: string[]) => void }) {
