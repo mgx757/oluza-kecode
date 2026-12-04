@@ -20,6 +20,7 @@ export interface ChangesInfo {
 export type WorkspaceConfirm = Extract<ServerEvent, { type: "workspace-confirm" }>;
 export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>;
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
+export type RewindConfirm = Extract<ServerEvent, { type: "rewind-confirm" }>;
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 /** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
@@ -49,7 +50,7 @@ async function fetchToken(): Promise<string> {
 
 export type FeedItem =
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
-  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
+  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string }
   | { kind: "assistant"; key: string; text: string }
   /** تفكير النموذج: ينعرض مطوياً */
   | { kind: "thinking"; key: string; text: string }
@@ -140,7 +141,7 @@ export function reducer(state: State, action: Action): State {
       if (state.lost[e.session.id]) return state;
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
-      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })) });
+      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}) });
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
@@ -224,6 +225,7 @@ export function reducer(state: State, action: Action): State {
     case "workspace-confirm":
     case "workspace-result":
     case "shell-undo-confirm":
+    case "rewind-confirm":
     case "models":
     case "prompt-ack":
     case "commands":
@@ -264,6 +266,7 @@ export function useServer() {
   const [result, setResult] = useState<WorkspaceResult | null>(null);
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
+  const [rewindConfirm, setRewindConfirm] = useState<RewindConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
@@ -379,6 +382,7 @@ export function useServer() {
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
+        if (event.type === "rewind-confirm") return setRewindConfirm(event);
         if (event.type === "models") return event.models.length ? setModelsByEngine((m) => ({ ...m, [event.engine]: event.models })) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
@@ -496,6 +500,8 @@ export function useServer() {
     models,
     modelsByEngine,
     clearUndoConfirm: () => setUndoConfirm(null),
+    rewindConfirm,
+    clearRewindConfirm: () => setRewindConfirm(null),
     send,
     sendPrompt,
     loadHistory,

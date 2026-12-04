@@ -570,3 +570,61 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     expect(opencodePlan({ workspace: { id: "w", name: "Team", usageURL: "u" }, budgets: [{ id: "b", limit: 50, spent: 10, resetsAt: 0 }] }).limits[0].utilization).toBe(20);
   });
 });
+describe("نقاط الرجوع لكل رسالة", () => {
+  function initRepo() {
+    git(project, "init", "-q", "-b", "main");
+    for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
+    git(project, "add", "-A");
+    git(project, "commit", "-q", "-m", "init");
+  }
+
+  it("كل رسالة في مجلد git تحمل نقطة رجوع، والرجوع يرجّع المعدّل ويحذف الجديد بعد تأكيد", async () => {
+    initRepo();
+    const t = setup({ git: true, approvalMode: "full" });
+    await t.session.send("edit:a.txt=changed ;; edit:new.txt=fresh");
+    await t.idleAfterTurn();
+    const cp = t.of("user-text")[0].checkpoint;
+    expect(cp?.id).toBeTruthy();
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("changed");
+
+    const files = await t.session.rewindPreview(cp!.id);
+    expect([...files].sort()).toEqual(["a.txt", "new.txt"]);
+    // تأكيد ناقص (ملف ما شافه المستخدم): ما يرجّع شي ويرد القائمة من جديد
+    expect([...(await t.session.rewindFiles(cp!.id, ["a.txt"]))!].sort()).toEqual(["a.txt", "new.txt"]);
+    expect(existsSync(path.join(project, "new.txt"))).toBe(true);
+
+    expect(await t.session.rewindFiles(cp!.id, files)).toBeNull();
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
+    expect(existsSync(path.join(project, "new.txt"))).toBe(false);
+    expect(t.of("notice").at(-1)?.text).toContain("رجّعت 2 ملفات");
+    // المستودع ما تغيّر: لا commit ولا index
+    expect(git(project, "status", "--porcelain")).toBe("");
+  });
+
+  it("الرسالة الثانية ترجع لحالتها هي، والرجوع وقت دور شغّال مرفوض", async () => {
+    initRepo();
+    const t = setup({ git: true, approvalMode: "full" });
+    await t.session.send("edit:a.txt=one");
+    await t.idleAfterTurn();
+    await t.session.send("edit:a.txt=two");
+    await t.idleAfterTurn(2);
+    const second = t.of("user-text")[1].checkpoint!;
+    expect(await t.session.rewindFiles(second.id, ["a.txt"])).toBeNull();
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("one");
+
+    await t.session.send("hang");
+    await waitFor(() => t.status() === "running", "بداية الدور");
+    await expect(t.session.rewindPreview(second.id)).rejects.toThrow("أوقف الدور الحالي");
+    await t.session.interrupt();
+  });
+
+  it("مجلد بدون git: الرسالة بدون نقطة رجوع، ومعرّف مجهول يرفض", async () => {
+    const t = setup();
+    await t.session.send("say:x");
+    await t.idleAfterTurn();
+    expect(t.of("user-text")[0].checkpoint).toBeUndefined();
+    initRepo();
+    const g = setup({ git: true });
+    await expect(g.session.rewindPreview("missing")).rejects.toThrow("ما لقيت نقطة الرجوع");
+  });
+});

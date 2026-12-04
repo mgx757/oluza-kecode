@@ -282,6 +282,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .engine-error-details > code { display: inline-block; margin-block-start: 2px; font-family: var(--mono); }
 .msg.notice { background: var(--raised); color: var(--signal); border-radius: 12px; padding: 8px 16px; font-size: 13px; line-height: 22px; white-space: pre-wrap; }
 .msg-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* زر «رجّع الملفات» تحت رسالة المستخدم: يظهر عند المرور أو التركيز */
+.msg.user { position: relative; }
+.msg-rewind { position: absolute; inset-block-end: -10px; inset-inline-start: -10px; opacity: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; transition: opacity 120ms; }
+.msg.user:hover .msg-rewind, .msg-rewind:focus-visible { opacity: 1; }
+@media (hover: none) { .msg-rewind { opacity: 1; } }
 .rich p { margin: 0 0 16px; white-space: pre-wrap; }
 .rich p:last-child { margin-bottom: 0; }
 .code-block { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 22px; overflow-x: auto; margin: 4px 0 12px; text-align: left; }

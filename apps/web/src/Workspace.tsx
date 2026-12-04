@@ -5,7 +5,8 @@ import { STATE_LABEL } from "./EngineUi";
 import { IconChevron, IconChevronStart, IconClose, IconRetry, IconTerminal, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { activeWorktree, num } from "./sessionUi";
-import type { ChangesInfo, EnginesInfo, FeedItem, UndoConfirm } from "./useServer";
+import type { ChangesInfo, EnginesInfo, FeedItem, RewindConfirm, UndoConfirm } from "./useServer";
+import { composerText as tx } from "./composerLocale";
 
 const baseName = (p: string) => p.split(/[\\/]/).filter(Boolean).pop() ?? p;
 const filesWord = (n: number) => (n === 1 ? "ملف" : "ملفات");
@@ -610,6 +611,52 @@ export function UndoDialog(props: { confirm: UndoConfirm; onConfirm: () => void;
         <button type="button" className="btn danger" onClick={props.onConfirm}>
           {changed.length ? "تراجع وامسح التغييرات الجديدة" : "تراجع"}
         </button>
+      </footer>
+    </Modal>
+  );
+}
+
+/** تأكيد «رجّع الملفات لما قبل الرسالة»: الملفات اللي بتتغير، وتنبيه إن المحادثة نفسها ما ترجع */
+export function RewindDialog(props: { confirm: RewindConfirm; onConfirm: () => void; onClose: () => void }) {
+  const { files } = props.confirm;
+  return (
+    <Modal title={tx("رجوع الملفات لما قبل الرسالة", "Restore files to before this message")} onClose={props.onClose}>
+      <div className="modal-body">
+        {files.length ? (
+          <p>
+            {tx(
+              `ترجيع ${num(files.length)} ${filesWord(files.length)} في مجلد الجلسة لحالتها لحظة إرسال الرسالة: المعدّل والمحذوف يرجع، والجديد ينحذف. أي تعديل صار بعدها على هذي الملفات (منك أو من الوكيل) بيضيع.`,
+              `Restore ${files.length} ${files.length === 1 ? "file" : "files"} in the session folder to how they were when the message was sent: modified and deleted files come back, new files are removed. Any later change to these files, yours or the agent’s, is lost.`,
+            )}
+          </p>
+        ) : (
+          <p>{tx("ما تغيّر أي ملف من بعد هذي الرسالة.", "No files have changed since this message.")}</p>
+        )}
+        <p className="note">
+          {tx(
+            "المحادثة ما ترجع: الوكيل يتذكر اللي سواه. الملفات المتجاهلة في .gitignore وأي شي برا مجلد الجلسة (والأوامر اللي أثرها برا الملفات) ما يرجع.",
+            "The conversation is not rewound: the agent still remembers what it did. Files ignored by .gitignore, anything outside the session folder, and effects of commands beyond files are not restored.",
+          )}
+        </p>
+        {files.length > 0 && (
+          <ul className="undo-list">
+            {files.map((f) => (
+              <li key={f}>
+                <bdi dir="ltr" className="mono">{f}</bdi>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="btn" onClick={props.onClose}>
+          {tx("إلغاء", "Cancel")}
+        </button>
+        {files.length > 0 && (
+          <button type="button" className="btn danger" onClick={props.onConfirm}>
+            {tx("رجّع الملفات", "Restore files")}
+          </button>
+        )}
       </footer>
     </Modal>
   );

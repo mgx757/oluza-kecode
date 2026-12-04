@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { buildBlocks, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
-import { EngineIcon, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
+import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
 import { RichText } from "./RichText";
@@ -622,7 +622,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; send: Send }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send }) {
   const { item, sessionId, send } = props;
   const worktree = !!props.worktree;
   switch (item.kind) {
@@ -641,6 +641,18 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
               ))}
             </div>
           ) : null}
+          {item.checkpoint && (
+            <button
+              type="button"
+              className="msg-rewind icon-btn small"
+              disabled={props.running}
+              title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")}
+              aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")}
+              onClick={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })}
+            >
+              <IconRetry size={14} />
+            </button>
+          )}
         </div>
       );
     case "assistant":
@@ -761,6 +773,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
             worktree={props.worktree}
             nav={navs[b.item.key]}
             shellMode={shells[b.item.key]}
+            running={props.running}
             send={props.send}
           />
         );

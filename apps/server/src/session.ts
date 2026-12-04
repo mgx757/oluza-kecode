@@ -214,6 +214,8 @@ export class Session {
   /** لقطات بطاقات التغييرات في هذا التشغيل (بمعرّف البطاقة)؛ بعد إعادة التشغيل نقرأها من السجل */
   private shellTrees = new Map<string, { before: string; after: string }>();
   private undone = new Set<string>();
+  /** نقاط الرجوع لكل رسالة (معرّف ← tree)؛ بعد إعادة التشغيل تنقرأ من السجل */
+  private checkpoints = new Map<string, string>();
   private repo: Promise<RepoLocation | null> | null = null;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   private workspaceOp: WorkspaceOp | null = null;
@@ -649,6 +651,8 @@ export class Session {
     this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
     const saved = await this.saveAttachments(attachments);
+    // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
+    const checkpoint = await this.takeCheckpoint();
     // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
     const late = this.unusable ?? (execute ? null : this.workspaceOpBlock);
     if (this.closed) throw new Error("انتهت الجلسة.");
@@ -661,7 +665,7 @@ export class Session {
     this.planInterrupted = false;
     // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
     const files = saved.map(({ name, path }) => ({ name, path }));
-    this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}) });
+    this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
     // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
     this.turnStartedAt ??= Date.now();
     this.setStatus("running");
@@ -1181,6 +1185,96 @@ export class Session {
       this.publish({ type: "shell-undone", sessionId: this.id, id, ok: false, message: `تعذّر التراجع: ${(err as Error).message}` });
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------- نقاط الرجوع (لكل رسالة)
+
+  /** لقطة الملفات لحظة إرسال الرسالة؛ ما تمنع الإرسال: لو تعذّرت (أو بطيئة) ترسل الرسالة بدون نقطة رجوع */
+  private async takeCheckpoint(): Promise<{ id: string; tree: string } | undefined> {
+    // التخطيط للقراءة فقط، وما فيه شي يحتاج رجوع
+    if (!this.workspace.git || this.planning || this.workspace.missing) return undefined;
+    const started = Date.now();
+    try {
+      const tree = await takeSnapshot(this.cwd);
+      const id = randomUUID();
+      this.checkpoints.set(id, tree);
+      this.log.debug("نقطة رجوع للرسالة", { data: { ms: Date.now() - started } });
+      return { id, tree };
+    } catch (err) {
+      const slow = err instanceof SnapshotTimeout;
+      this.log.warn(slow ? "لقطة نقطة الرجوع تجاوزت المهلة؛ الرسالة بدون نقطة رجوع" : "تعذّرت لقطة نقطة الرجوع؛ الرسالة بدون نقطة رجوع", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
+      return undefined;
+    }
+  }
+
+  /** لقطة نقطة الرجوع (من الذاكرة أو من السجل بعد إعادة التشغيل) */
+  private checkpointTree(id: string): string {
+    let tree = this.checkpoints.get(id);
+    if (!tree) {
+      for (const e of this.store?.readEvents(this.id) ?? []) {
+        if (e.type === "user-text" && e.checkpoint?.id === id) {
+          tree = e.checkpoint.tree;
+          break;
+        }
+      }
+    }
+    if (!tree) throw new Error("ما لقيت نقطة الرجوع لهذي الرسالة.");
+    this.checkpoints.set(id, tree);
+    return tree;
+  }
+
+  /** الرجوع يكتب في ملفات المجلد: ما يصير والوكيل شغّال أو المجلد مشغول بعملية ثانية */
+  private guardRewind() {
+    if (this.planning || this.changingMode) throw new Error(PLAN_READ_ONLY);
+    const blocked = this.unusable ?? this.workspaceOpBlock;
+    if (blocked) throw new Error(blocked);
+    if (this.busy || this.inFlight || this.waiters.size) throw new Error("أوقف الدور الحالي أول، وبعدها رجّع الملفات.");
+  }
+
+  /** الملفات اللي تغيّرت بين نقطة الرجوع والحين (من مجلد الجلسة)، ومعها اللي يلزم للترجيع */
+  private async rewindState(id: string) {
+    const tree = this.checkpointTree(id);
+    const loc = await this.repoLocation();
+    if (!loc) throw new Error("مجلد الجلسة ما عاد مستودع git.");
+    try {
+      const now = await takeSnapshot(this.cwd, 30_000);
+      const changes = await diffTrees(loc, tree, now);
+      return { tree, now, loc, files: changes.map((c) => c.path) };
+    } catch (err) {
+      throw new Error(`تعذّر حساب الملفات اللي تغيّرت من بعد الرسالة: ${(err as Error).message}`);
+    }
+  }
+
+  /** يجهّز تأكيد «رجّع الملفات» بدون ما يغيّر شي */
+  async rewindPreview(id: string): Promise<string[]> {
+    this.guardRewind();
+    return this.track(async () => (await this.rewindState(id)).files);
+  }
+
+  /**
+   * يرجّع ملفات مجلد الجلسة لحالتها لحظة إرسال الرسالة: المعدّل والمحذوف يرجع، والجديد ينحذف.
+   * acknowledged = الملفات اللي شافها المستخدم في التأكيد؛ لو تغيّر ملف ثاني من بعدها ما نرجّع
+   * ونرد قائمة جديدة (null = تم الترجيع). المحادثة نفسها ما ترجع: المحرّك يتذكر اللي صار.
+   */
+  async rewindFiles(id: string, acknowledged: string[]): Promise<string[] | null> {
+    this.guardRewind();
+    const root = trustRoot(this.cwd);
+    if (undoInProgress.has(root)) throw new Error("جاري التراجع عن تغييرات أمر في هذا المجلد.");
+    undoInProgress.add(root);
+    try {
+      return await this.track(async () => {
+        const { tree, now, loc, files } = await this.rewindState(id);
+        if (files.some((f) => !acknowledged.includes(f))) return files;
+        const n = await restoreChanges(loc, tree, now);
+        this.log.info("رجوع الملفات لما قبل رسالة", { data: { files: n } });
+        this.publish({ type: "notice", sessionId: this.id, text: n
+          ? `رجّعت ${n} ${n === 1 ? "ملف" : "ملفات"} لحالتها قبل الرسالة. المحادثة ما ترجع: الوكيل يتذكر اللي صار، فقل له لو تبيه يتجاهله.`
+          : "الملفات أصلاً على حالتها قبل الرسالة؛ ما تغيّر شي." });
+        return null;
+      });
+    } finally {
+      undoInProgress.delete(root);
+    }
   }
 
   // ---------------------------------------------------------------- تثبيت الحزم

@@ -31,7 +31,7 @@ import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
-import { ChangesPanel, DeleteSessionDialog, MergeDialog, StartDialog, UndoDialog } from "./Workspace";
+import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDialog, UndoDialog } from "./Workspace";
 
 const PANEL_KEY = "kecode.panel";
 
@@ -443,6 +443,19 @@ export function App() {
             // الخادم يتأكد مرة ثانية: لو تغيّر ملف جديد بعد هذا التأكيد يرجّع تأكيداً جديداً بدل ما يتراجع
             send({ type: "undo-shell", sessionId: undoConfirm.sessionId, id: undoConfirm.id, acknowledged: undoConfirm.changed });
             server.clearUndoConfirm();
+          }}
+        />
+      )}
+
+      {server.rewindConfirm && (
+        <RewindDialog
+          confirm={server.rewindConfirm}
+          onClose={server.clearRewindConfirm}
+          onConfirm={() => {
+            const c = server.rewindConfirm!;
+            // الخادم يحسب الملفات من جديد: لو تغيّر ملف ما هو في القائمة يرجّع تأكيداً جديداً بدل ما يرجّع
+            send({ type: "rewind-files", sessionId: c.sessionId, checkpoint: c.checkpoint, files: c.files });
+            server.clearRewindConfirm();
           }}
         />
       )}

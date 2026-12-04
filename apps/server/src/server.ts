@@ -678,6 +678,14 @@ export async function startServer({
         if (preview) reply({ type: "shell-undo-confirm", sessionId: s.id, id, ...preview });
         return;
       }
+      case "rewind-files": {
+        const id = String(cmd.checkpoint ?? "");
+        // بدون files: تأكيد فقط (الملفات اللي بتتغير)؛ معها: نرجّع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
+        const ack = Array.isArray(cmd.files) ? cmd.files.filter((x): x is string => typeof x === "string") : undefined;
+        const files = ack === undefined ? await s.rewindPreview(id) : await s.rewindFiles(id, ack);
+        if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
+        return;
+      }
       case "install-packages":
         // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
         return s.installPackages();

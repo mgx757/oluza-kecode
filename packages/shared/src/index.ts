@@ -608,7 +608,16 @@ export type ServerEvent =
   /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
-  | { type: "user-text"; sessionId: string; text: string; files?: FileRef[] }
+  | {
+      type: "user-text";
+      sessionId: string;
+      text: string;
+      files?: FileRef[];
+      /** نقطة رجوع: لقطة git لملفات مجلد الجلسة لحظة إرسال الرسالة (قبل ما يبدأ دورها)؛ تغيب لو المجلد مو git أو تعذّرت */
+      checkpoint?: { id: string; tree: string };
+    }
+  /** تأكيد «رجّع الملفات لما قبل هذي الرسالة» (للطالب فقط): الملفات اللي بتتغير، والواجهة تعيد الأمر معها بعد موافقة المستخدم */
+  | { type: "rewind-confirm"; sessionId: string; checkpoint: string; files: string[] }
   /**
    * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
@@ -764,6 +773,12 @@ export type ClientCommand =
    * مع acknowledged (الملفات اللي شافها المستخدم في التأكيد): يتراجع، ولو تغيّر ملف ثاني من بعدها يرد تأكيد جديد.
    */
   | { type: "undo-shell"; sessionId: string; id: string; acknowledged?: string[] }
+  /**
+   * يرجّع ملفات مجلد الجلسة لحالتها قبل رسالة المستخدم (checkpoint = معرّف نقطة الرجوع في user-text).
+   * بدون files: ما يغيّر شي، يرد rewind-confirm بالملفات اللي بتتغير. مع files (اللي شافها المستخدم):
+   * يرجّعها، ولو تغيّر ملف ثاني من بعد التأكيد يرد تأكيداً جديداً.
+   */
+  | { type: "rewind-files"; sessionId: string; checkpoint: string; files?: string[] }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
