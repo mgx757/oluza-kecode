@@ -538,6 +538,16 @@ export interface CheckRun {
   message?: string;
 }
 
+/** نطاق «راجع بمحرّك ثاني»: آخر دور فيه تغييرات، أو كل تغييرات الجلسة */
+export type ReviewScope = "turn" | "session";
+
+/** مراجعة شغّالة الحين على الجلسة */
+export interface ReviewRunning {
+  engine: Engine;
+  scope: ReviewScope;
+  startedAt: number;
+}
+
 /** الفحوص شغّالة الحين: الأمر الحالي وترتيبه */
 export interface ChecksRunning {
   current: string;
@@ -563,6 +573,8 @@ export interface SessionInfo {
   install?: InstallInfo;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
+  /** مراجعة بمحرّك ثاني شغّالة */
+  review?: ReviewRunning;
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
@@ -652,6 +664,11 @@ export type ServerEvent =
   | { type: "shell-undo-confirm"; sessionId: string; id: string; files: string[]; changed: string[] }
   /** نتيجة زر «تثبيت الحزم»: المخرجات مقطوعة (آخر جزء منها) */
   | { type: "install-result"; sessionId: string; command: string; ok: boolean; code?: number; output: string; message?: string }
+  /**
+   * نتيجة «راجع بمحرّك ثاني» (id للبطاقة): text = ملاحظات المراجِع، files = عدد الملفات اللي انراجعت،
+   * ok = false لو تعذّرت المراجعة (error السبب) أو أُلغيت (cancelled)
+   */
+  | { type: "review-result"; sessionId: string; id: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
   /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
   | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
   /**
@@ -823,6 +840,9 @@ export type ClientCommand =
   | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean }
   | { type: "run-checks"; sessionId: string }
   | { type: "stop-checks"; sessionId: string }
+  /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
+  | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
+  | { type: "cancel-review"; sessionId: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -928,7 +948,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -943,6 +963,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "shell-undone",
   "install-result",
   "checks-result",
+  "review-result",
   "approval-resolved",
   "turn-done",
   "error",

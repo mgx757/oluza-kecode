@@ -17,6 +17,7 @@ import {
   type AskQuestion,
   type Attachment,
   type CheckRun,
+  type ReviewScope,
   type ChangedFile,
   type Engine,
   type EngineCommand,
@@ -35,6 +36,7 @@ import {
 import { isScratchPath } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
 import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
+import { buildDiff, changesFromHistory, changesFromWorkspace, reviewPrompt, runReview, ReviewCancelled } from "./review.js";
 import { CHECK_ARG, ChecksError, parseCheck, readChecks, suggestChecks, turnChangedFiles } from "./checks.js";
 import { createAdapter } from "./engines/index.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
@@ -191,6 +193,8 @@ export class Session {
   private installProc: RunningProc | null = null;
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   private checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
+  /** مراجعة بمحرّك ثاني شغّالة */
+  private reviewRun: { engine: Engine; scope: ReviewScope; startedAt: number; abort: AbortController } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   private releasers: (() => Promise<void>)[] = [];
   private projectLaunchFn: ProjectLaunchFn | undefined;
@@ -428,6 +432,7 @@ export class Session {
       workspace: { ...this.workspace, ...(this.sharers().length ? { sharedBy: this.sharers().length } : {}) },
       ...(install ? { install } : {}),
       ...(this.checksRun ? { checks: { current: this.checksRun.current, index: this.checksRun.index, total: this.checksRun.total } } : {}),
+      ...(this.reviewRun ? { review: { engine: this.reviewRun.engine, scope: this.reviewRun.scope, startedAt: this.reviewRun.startedAt } } : {}),
       engine: this.engine,
       ...(this.model ? { model: this.model } : {}),
       effort: this.effort,
@@ -1007,6 +1012,7 @@ export class Session {
     }
     this.installProc?.stop();
     this.stopChecks();
+    this.reviewRun?.abort.abort();
     const closing = this.adapter.close(opts);
     this.cancelAll("انتهت الجلسة.");
     // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
@@ -1145,6 +1151,59 @@ export class Session {
     if (this.closed) return;
     this.publish({ type: "checks-result", sessionId: this.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), durationMs: Date.now() - started });
     this.emitLive({ type: "session", session: this.info() });
+  }
+
+  // ---------------------------------------------------------------- مراجعة بمحرّك ثاني
+
+  /**
+   * «راجع بمحرّك ثاني»: محرّك غير محرّك الجلسة يقرأ تغييراتها (آخر دور أو كل الجلسة) بوضع قراءة فقط ويكتب ملاحظاته.
+   * adapter = محوّل جديد للمحرّك المراجِع (الخادم يبنيه بعد ما يتأكد إنه جاهز). النتيجة بطاقة review-result في السجل.
+   */
+  async review(engine: Engine, adapter: EngineAdapter, range: unknown, lang: unknown = "ar"): Promise<void> {
+    if (range !== "turn" && range !== "session") throw new Error("نطاق المراجعة غير معروف.");
+    if (engine === this.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
+    if (this.reviewRun) throw new Error("فيه مراجعة شغّالة الحين.");
+    if (this.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها راجع التغييرات.");
+    const blocked = this.unusable;
+    if (blocked) throw new Error(blocked);
+    const events = this.store?.readEvents(this.id) ?? [];
+    const files =
+      range === "session" && this.hasActiveWorktree ? changesFromWorkspace((await workspaceChanges(this.workspace, this.cwd)).files)
+      : changesFromHistory(events, range);
+    if (!files.length) throw new Error(range === "turn" ? "ما لقيت تغييرات في آخر دور تنراجع." : "ما فيه تغييرات في الجلسة تنراجع.");
+    const { diff, omitted } = buildDiff(files);
+    const goal = [...events].reverse().find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
+    const author = ENGINES.find((e) => e.id === this.engine)?.label ?? this.engine;
+    const prompt = reviewPrompt({ diff, omitted, scope: range, ...(goal ? { goal: goal.slice(0, 2000) } : {}), author, lang: lang === "en" ? "en" : "ar" });
+    const run = { engine, scope: range as ReviewScope, startedAt: Date.now(), abort: new AbortController() };
+    this.reviewRun = run;
+    const log = scope(engineSource(engine), { sessionId: this.id, engine });
+    this.log.info("بدأت مراجعة بمحرّك ثاني", { data: { engine, scope: range, files: files.length, diffChars: diff.length, omitted: omitted.length } });
+    this.emitLive({ type: "session", session: this.info() });
+    let text = "";
+    let error: string | undefined;
+    let cancelled = false;
+    try {
+      text = await runReview(adapter, { cwd: this.cwd, uploadsDir: this.uploadsDir, prompt, log, signal: run.abort.signal });
+      if (!text) error = "المراجِع ما رجّع رد.";
+    } catch (err) {
+      cancelled = err instanceof ReviewCancelled;
+      error = (err as Error).message;
+    } finally {
+      this.reviewRun = null;
+    }
+    this.log[error ? "warn" : "info"]("انتهت المراجعة", { data: { engine, ok: !error, cancelled, chars: text.length, ms: Date.now() - run.startedAt } });
+    if (this.closed) return;
+    this.publish({
+      type: "review-result", sessionId: this.id, id: randomUUID(), engine, scope: run.scope, ok: !error, text, files: files.length,
+      ...(error ? { error } : {}), ...(cancelled ? { cancelled: true as const } : {}), durationMs: Date.now() - run.startedAt,
+    });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** يلغي المراجعة الشغّالة (المحرّك المراجِع ينقفل) */
+  cancelReview() {
+    this.reviewRun?.abort.abort();
   }
 
   /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */

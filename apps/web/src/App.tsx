@@ -5,6 +5,7 @@ import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
 import { ChecksBar, ChecksDialog, checksBlock } from "./Checks";
+import { ReviewBar, ReviewDialog, reviewEngines } from "./Review";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -84,6 +85,8 @@ export function App() {
   const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
   /** نافذة إعداد الفحوص لجلسة */
   const [checksOpen, setChecksOpen] = useState<string | null>(null);
+  /** نافذة «راجع بمحرّك ثاني» لجلسة */
+  const [reviewOpen, setReviewOpen] = useState<string | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
   useEffect(() => {
     if (!usageOpen || !connected) return;
@@ -352,6 +355,7 @@ export function App() {
             onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
             onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
             onOpenChecks={() => setChecksOpen(active.id)}
+            onOpenReview={() => setReviewOpen(active.id)}
             onOpenSettings={() => setSettingsOpen(true)}
             models={modelsFor(active.engine, modelsByEngine)}
             onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
@@ -502,6 +506,16 @@ export function App() {
         />
       )}
 
+      {reviewOpen && sessions[reviewOpen] && (
+        <ReviewDialog
+          sessionId={reviewOpen}
+          engines={reviewEngines(sessions[reviewOpen]!.engine, engines?.statuses)}
+          worktree={activeWorktree(sessions[reviewOpen]!)}
+          send={send}
+          onClose={() => setReviewOpen(null)}
+        />
+      )}
+
       {checksOpen && sessions[checksOpen] && (
         <ChecksDialog sessionId={checksOpen} config={server.checksConfig[checksOpen]} connected={connected} runBlock={checksBlock(sessions[checksOpen]!)} send={send} onClose={() => setChecksOpen(null)} />
       )}
@@ -613,6 +627,8 @@ export function SessionView(props: {
   onOpenMemory?: (draft?: string) => void;
   /** نافذة إعداد فحوص المشروع */
   onOpenChecks?: () => void;
+  /** نافذة «راجع بمحرّك ثاني» */
+  onOpenReview?: () => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
@@ -757,6 +773,15 @@ export function SessionView(props: {
               <ActionLock.Provider value={lock}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
+                    <span className="turn-tools">
+                    {props.onOpenReview && (
+                      <ReviewBar
+                        running={session.review}
+                        disabled={busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null}
+                        onOpen={props.onOpenReview}
+                        onCancel={() => send({ type: "cancel-review", sessionId: session.id })}
+                      />
+                    )}
                     <ChecksBar
                       running={session.checks}
                       busy={busy || !!session.planMode}
@@ -764,6 +789,7 @@ export function SessionView(props: {
                       onStop={() => send({ type: "stop-checks", sessionId: session.id })}
                       onSettings={props.onOpenChecks}
                     />
+                    </span>
                   ) : undefined}
                 />
               </ActionLock.Provider>

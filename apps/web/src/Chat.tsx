@@ -12,6 +12,7 @@ import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
+import { ReviewCard } from "./Review";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
 
@@ -696,6 +697,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <InstallCard item={item} />;
     case "checks":
       return <ChecksCard item={item} sessionId={sessionId} running={props.running} send={send} />;
+    case "review":
+      return <ReviewCard item={item} sessionId={sessionId} running={props.running} send={send} />;
     case "shell":
       if (props.shellMode === "hidden") return null;
       return <ShellCard item={item} compact={props.shellMode === "compact"} onUndo={() => send({ type: "undo-shell", sessionId, id: item.key.replace(/^shell-/, "") })} />;

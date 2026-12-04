@@ -704,7 +704,8 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .memory-meta > span { margin-inline-end: auto; }
 
 /* فحوص المشروع */
-.checks-bar { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; }
+.turn-tools { display: inline-flex; align-items: center; gap: 6px; margin-inline-start: auto; flex-wrap: wrap; }
+.checks-bar { display: inline-flex; align-items: center; gap: 4px; }
 .checks-list { list-style: none; margin: 0; padding: 8px 12px; display: grid; gap: 4px; }
 .checks-list summary { cursor: pointer; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .checks-list li.ok .checks-mark { color: var(--oluza); }
@@ -714,3 +715,11 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .checks-dialog p { margin: 0; }
 .checks-input { width: 100%; box-sizing: border-box; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }
 .checks-auto { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+
+/* مراجعة بمحرّك ثاني */
+.review-body { padding: 8px 14px; font-size: 14px; overflow-wrap: anywhere; }
+.modal.review-dialog { width: min(560px, 100%); }
+.review-dialog p { margin: 0; }
+.review-choices { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 8px; margin: 0; }
+.review-choices legend { padding: 0 6px; font-size: 13px; color: var(--muted); }
+.review-choices label { display: flex; align-items: center; gap: 8px; cursor: pointer; }

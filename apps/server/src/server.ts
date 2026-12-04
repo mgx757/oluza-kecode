@@ -688,6 +688,20 @@ export async function startServer({
         if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
         return;
       }
+      case "review-changes": {
+        const engine = cmd.engine;
+        if (!ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
+        if (engine === s.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
+        await checkEngineReady(engine);
+        if (engine === "claude-code") {
+          const endpoint = await auth.endpointProblem(s.cwd);
+          if (endpoint) throw markEngineFailure(new Error(endpoint));
+        }
+        // ينتظر نهاية المراجعة؛ النتيجة تُبث كحدث review-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
+        return s.review(engine, createAdapter(engine), cmd.scope, cmd.lang);
+      }
+      case "cancel-review":
+        return s.cancelReview();
       case "get-checks":
         return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
       case "set-checks":
