@@ -16,7 +16,7 @@ import {
 import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
-import { killProcessTree, killSnapshot, snapshotTree, trackProcess, trackReap } from "../procs.js";
+import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
@@ -91,16 +91,16 @@ export const CLOSE_GRACE_MS = 2000;
 /** ينتظر خروج العملية حتى الموعد (Date.now())؛ لو ما خرجت يقتل شجرتها وينتظر القتل. يرجع true لو خرجت بهدوء */
 async function waitOrKill(exited: Promise<void>, until: number, pid: number): Promise<boolean> {
   // ويندوز: لقطة الأحفاد قبل ما تخرج (أدوات Bash وخوادم MCP)، لأن خروج Claude بهدوء ما يقتلهم
-  const snapshot = snapshotTree(pid);
+  const tree = watchTreeForClose(pid);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const quiet = await Promise.race([
     exited.then(() => true),
     new Promise<boolean>((r) => (timer = setTimeout(() => r(false), Math.max(0, until - Date.now())))),
   ]);
   clearTimeout(timer);
-  if (!quiet) await killProcessTree(pid);
-  // اللي بقي من اللقطة يتنظّف في الخلفية (قراءة جدول العمليات تاخذ ثانية)؛ الجلسة تنتظره بـ settleReaps قبل حذف مجلدها
-  trackReap(snapshot.then((entries) => killSnapshot(entries)));
+  if (!quiet) await tree.kill();
+  // اللي بقي من اللقطة (واليتامى) يتنظّف في الخلفية (قراءة جدول العمليات تاخذ ثانية)؛ الجلسة تنتظره بـ settleReaps قبل حذف مجلدها
+  tree.sweep();
   return quiet;
 }
 

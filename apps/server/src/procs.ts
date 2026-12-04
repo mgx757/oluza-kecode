@@ -276,6 +276,23 @@ export async function killSnapshot(entries: readonly ProcEntry[], deps: TreeKill
   return targets;
 }
 
+/**
+ * لإغلاق ينتظر خروج العملية بنفسها (Claude): لقطة الأحفاد تبدأ الحين، وkill (لو ما خرجت) يقتل الشجرة الحية
+ * بـ taskkill /T بدون قراءة جدول ثانية (الإغلاق له موعد مشترك)، وsweep ينظّف من اللقطة في الخلفية
+ * (settleReaps ينتظره). منظّف الخروج العادي ما يشتغل لهذي العملية: sweep يغطيه.
+ */
+export function watchTreeForClose(pid: number): { kill: () => Promise<void>; sweep: () => void } {
+  if (process.platform !== "win32") return { kill: () => killProcessTree(pid), sweep: () => {} };
+  const startedAt = knownStart(pid);
+  if (mine.has(pid)) treeKilled.add(pid);
+  const snapshot = snapshotTree(pid);
+  return {
+    kill: () => taskkill([pid]),
+    // الجذر نفسه في القائمة بوقت بدئه: يتاماه (أبوهم مات) ينلقون حتى لو بدأوا بعد اللقطة
+    sweep: () => trackReap(snapshot.then((entries) => killSnapshot(startedAt === undefined ? entries : [{ pid, ppid: 0, startedAt }, ...entries]))),
+  };
+}
+
 /** يقتل العملية وأبناءها وينتظر النهاية: على ويندوز الجذر وكل أحفاده من جدول العمليات (حتى اليتامى)، ومجموعة العملية (-pid) على غيره */
 export function killProcessTree(pid: number, deps: TreeKillDeps = {}): Promise<void> {
   if (process.platform === "win32" || deps.list) {
