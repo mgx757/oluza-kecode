@@ -4,10 +4,15 @@ import { describe, expect, it, vi } from "vitest";
 import { ALLOWED_PARENT_ORIGINS, FRAME_ANCESTORS_CSP, frameAncestorsCsp, parseExtraParentOrigin } from "@kecode/shared";
 import { allowedParentOrigin, attentionMessage, parseCwdParam, postAttention } from "../src/embed";
 
+/** تشغيل Vite الحقيقي وأول طلب ممكن يطولون كثير لما الجهاز مشغول بباقي الاختبارات؛ المهلة سخية والنتيجة ما تتأثر */
+const LIVE_TIMEOUT_MS = 90_000;
+
 async function liveFrameAncestors() {
   const server = await createServer({
     configFile: fileURLToPath(new URL("../vite.config.ts", import.meta.url)),
-    server: { port: 0, strictPort: false },
+    // بدون مراقبة ملفات ولا HMR: أخف وأسرع تحت ضغط تشغيل كل الاختبارات مع بعض (وما نحتاجها لقراءة ترويسة)
+    server: { port: 0, strictPort: false, watch: null, hmr: false, ws: false },
+    logLevel: "silent",
     // This tests the HTTP response, without starting a dependency optimizer or sharing its cache.
     optimizeDeps: { noDiscovery: true, include: [] },
   });
@@ -31,7 +36,7 @@ describe("ترويسة frame-ancestors", () => {
 
   it("خادم Vite الفعلي يرسلها على الصفحة الرئيسية", async () => {
     expect(await liveFrameAncestors()).toBe(FRAME_ANCESTORS_CSP);
-  }, 15_000);
+  }, LIVE_TIMEOUT_MS);
 });
 
 describe("أصل الأب الإضافي للتطوير", () => {
@@ -63,7 +68,7 @@ describe("أصل الأب الإضافي للتطوير", () => {
     } finally {
       vi.unstubAllEnvs();
     }
-  }, 15_000);
+  }, LIVE_TIMEOUT_MS);
 });
 
 describe("parseCwdParam", () => {
