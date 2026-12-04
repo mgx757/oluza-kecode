@@ -109,15 +109,12 @@ describe("اختصارات بطاقة الخطر", () => {
     expect(k("KeyN", false)).toBe("reject");
   });
 
-  it("البطاقة: الخطر يعلن N فقط ويعرضه في التلميح، والعادية وخارج المشروع Y وN", () => {
+  it("البطاقة: الخطر يعلن N فقط، والعادية وخارج المشروع Y وN", () => {
     const danger = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
     expect(danger).toContain('aria-keyshortcuts="N"');
-    expect(danger).toContain("<kbd>N</kbd>");
-    expect(danger).not.toContain("<kbd>Y</kbd>");
     for (const item of [req("r2", "PowerShell", { command: "npm test" }), req("r3", "Read", { file_path: `${OUT}\\a.ts` })]) {
       const html = render([item]);
       expect(html).toContain('aria-keyshortcuts="Y N"');
-      expect(html).toContain("<kbd>Y</kbd>");
     }
   });
 });
@@ -128,8 +125,7 @@ describe("بطاقة خارج المشروع", () => {
     expect(html).toContain('class="risk-badge outside"');
     expect(html).toContain("خارج المشروع");
     expect(html).toContain(`${OUT}\\a.ts`);
-    expect(html).toContain('class="btn primary"');
-    expect(html).not.toContain("btn danger-solid");
+    expect(html.indexOf("approval-action approve")).toBeLessThan(html.indexOf("approval-action reject"));
     expect(html).not.toContain('class="risk-badge"');
     expect(html).toContain('aria-keyshortcuts="Y N"');
   });
@@ -137,7 +133,7 @@ describe("بطاقة خارج المشروع", () => {
   it("الخطر يبقى أحمر والرفض هو الأساسي", () => {
     const html = render([req("r1", "PowerShell", { command: "Remove-Item -Recurse build" })]);
     expect(html).toContain('class="risk-badge"');
-    expect(html).toContain("btn danger-solid");
+    expect(html.indexOf("approval-action reject")).toBeLessThan(html.indexOf("approval-action approve"));
     expect(html).not.toContain("risk-badge outside");
   });
 });
@@ -168,9 +164,10 @@ describe("تجميع طلبات القراءة", () => {
     expect(html).toContain('id="card-g1"');
     expect(html).not.toContain('id="card-g2"');
     expect(html.match(/class="reads-row/g)).toHaveLength(2);
-    expect(html).toContain("موافقة على الكل");
-    expect(html).toContain(">رفض…<");
-    expect(html).toContain('class="btn primary"');
+    expect(html).toContain('aria-label="موافقة على كل الطلبات المتاحة"');
+    expect(html).toContain('aria-label="رفض كل الطلبات المتاحة"');
+    expect(html.match(/approval-action approve/g)).toHaveLength(3);
+    expect(html.match(/approval-action reject/g)).toHaveLength(3);
     expect(html).toContain("خارج المشروع");
     expect(html).toContain('aria-keyshortcuts="Y N"');
   });
@@ -179,10 +176,10 @@ describe("تجميع طلبات القراءة", () => {
     expect(readGroups([grep("a")]).size).toBe(0);
     const done = render([grep("a", "approved"), grep("b", "approved")]);
     expect(done).toContain("تمت الموافقة");
-    expect(done).not.toContain("موافقة على الكل");
+    expect(done).not.toContain("approval-action");
     const mixed = render([grep("a", "approved"), grep("b")]);
     expect(mixed).toContain("1 من 2 تنتظر");
-    expect(mixed).toContain("موافقة على الكل (1)");
+    expect(mixed.match(/approval-action approve/g)).toHaveLength(2);
   });
 
   it("المجموعة تنحسب طلباً واحداً في «التالي»", () => {

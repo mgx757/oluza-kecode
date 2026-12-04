@@ -91,6 +91,91 @@ const alive = (pid: number) => {
   }
 };
 
+describe("Codex Reasoning Effort", () => {
+  it("uses the effective model catalog and changes effort on new turns in the same process", async () => {
+    const t = setup({ flags: ["--effort-models"] });
+    await t.session.loadEffortOptions();
+    expect(t.session.info().effortOptions).toEqual(["low", "high", "ultra"]);
+    expect(() => t.session.setEffort("medium")).toThrow();
+    expect(() => t.session.setEffort("not-a-level")).toThrow();
+    for (const [index, effort] of (["ultra", "high", null] as const).entries()) {
+      t.session.setEffort(effort);
+      await t.session.send("scenario:text");
+      await t.idleAfterTurn(index + 1);
+    }
+    expect(t.pids()).toHaveLength(1);
+    expect(t.requests("turn/start").map((m) => m.params.effort)).toEqual(["ultra", "high", "low"]);
+    expect(t.requests("thread/start")[0].params).toMatchObject({ model: "gpt-6.1-sol", sandbox: "workspace-write", approvalPolicy: "untrusted" });
+  });
+
+  it("preserves Plan Mode and its approval policy with an explicit effort", async () => {
+    const t = setup({ flags: ["--effort-models"], resumeId: "resume-plan" });
+    await t.session.setApprovalMode("full");
+    await t.session.setPlanMode(true);
+    await t.session.loadEffortOptions();
+    t.session.setEffort("high");
+    await t.session.send("scenario:command:write");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")[0].params).toMatchObject({
+      collaborationMode: { mode: "plan", settings: { reasoning_effort: "high" } },
+      environments: [], sandboxPolicy: { type: "readOnly", networkAccess: false }, approvalPolicy: "untrusted",
+    });
+    expect(t.requests("turn/start")[0].params.effort).toBeUndefined();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
+    expect(t.session.info().approvalMode).toBe("full");
+  });
+});
+
+describe("Codex Plan Mode", () => {
+  it("starts a native planning turn with command execution and each configured MCP disabled", async () => {
+    const t = setup();
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan");
+    await t.idleAfterTurn();
+    expect(t.requests("initialize")[0].params.capabilities.experimentalApi).toBe(true);
+    expect(t.requests("thread/start")[0].params).toMatchObject({ sandbox: "read-only", approvalPolicy: "untrusted", environments: [], config: { mcp_servers: { approved: { enabled: false } } } });
+    expect(t.requests("turn/start")[0].params).toMatchObject({ environments: [], collaborationMode: { mode: "plan" }, sandboxPolicy: { type: "readOnly", networkAccess: false } });
+    expect(t.session.info().pendingPlan?.text).toBe("A native proposal");
+    await t.session.executePlan(t.session.info().pendingPlan!.id);
+    await t.idleAfterTurn(2);
+    expect(t.requests("thread/resume")[0].params).toMatchObject({ sandbox: "workspace-write", approvalPolicy: "untrusted" });
+  });
+
+  it.each(["--no-plan", "--ignore-sandbox", "--active-mcp", "--managed-hooks"])("fails closed on capability mismatch %s", async (flag) => {
+    const t = setup({ flags: [flag], resumeId: "resume-plan" });
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan");
+    await waitFor(() => t.status() === "error");
+    expect(t.requests("turn/start")).toHaveLength(0);
+    expect(t.session.planMode).toBe(true);
+  });
+
+  it.each(["command:write", "edit:ok"])("declines provider requests under full approvals: %s", async (scenario) => {
+    const t = setup({ resumeId: "resume-plan" });
+    await t.session.setApprovalMode("full");
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:" + scenario);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.of("edit-request")).toHaveLength(0);
+    expect(t.of("tool-request")).toHaveLength(0);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\nline3\n");
+  });
+
+  it("answers native clarification and supplies selected text without shell access", async () => {
+    const t = setup();
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:plan:question", [{ name: "notes.txt", mime: "text/plain", dataBase64: Buffer.from("project notes").toString("base64") }]);
+    await waitFor(() => t.of("question-request").length === 1);
+    const question = t.of("question-request")[0];
+    t.session.answer(question.id, { "Which scope?": "Local" });
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")[0].params.input[0].text).toContain("project notes");
+    expect(t.of("assistant-text").at(-1)?.text).toBe("Local");
+  });
+});
+
 describe("CodexAdapter: دور كامل", () => {
   it("نص وأداة ونهاية الدور، بالتوكنز وبدون تكلفة، وبوضع الأمان المطلوب", async () => {
     process.env.OPENAI_API_KEY = "sk-test-should-not-pass-0000000000";
@@ -173,6 +258,19 @@ describe("CodexAdapter: موافقة الأوامر", () => {
     // codex استجاب للسبب
     expect(t.of("assistant-text").at(-1)?.text).toContain("استخدم git log بدلاً منه");
     expect(t.of("approval-resolved")[0]).toMatchObject({ approved: false });
+  });
+
+  it("declines a rejected command without steering when no reason was provided", async () => {
+    const t = setup();
+    const file = path.join(project, "a.txt");
+    const before = readFileSync(file, "utf8");
+    await t.session.send("scenario:command:write");
+    await waitFor(() => t.of("tool-request").length === 1);
+    t.session.reject(t.of("tool-request")[0].request.id);
+    await t.idleAfterTurn();
+    expect(t.decisions()).toEqual(["decline"]);
+    expect(t.requests("turn/steer")).toEqual([]);
+    expect(readFileSync(file, "utf8")).toBe(before);
   });
 });
 
@@ -351,6 +449,7 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
     const t = setup();
     const list = await t.session.loadCommands();
     expect(list.map((c) => c.name)).toEqual(["compact", "oluza-remap"]);
+    expect(list[1]).toEqual({ name: "oluza-remap", description: "خريطة مختصرة", skill: { provider: "codex", source: "user" } });
     expect(list[1].description).toBe("خريطة مختصرة");
     expect(t.requests("skills/list")[0].params).toEqual({ cwds: [project] });
     // ما انرسلت أي رسالة للنموذج

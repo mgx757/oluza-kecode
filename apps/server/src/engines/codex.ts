@@ -1,15 +1,21 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
-import type { EngineCommand } from "@kecode/shared";
+import { ASK_TOOL, isReasoningEffort, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
-import { trackProcess } from "../procs.js";
+import { killProcessTree, trackProcess } from "../procs.js";
+import { CODEX_PLAN_POLICY_ERROR, codexPlanArgs, codexPlanConfig, verifyPlanMcp } from "./codex-plan.js";
+import type { CollaborationMode } from "./codex-protocol/CollaborationMode.js";
+import type { ToolRequestUserInputParams } from "./codex-protocol/v2/ToolRequestUserInputParams.js";
+import type { ToolRequestUserInputResponse } from "./codex-protocol/v2/ToolRequestUserInputResponse.js";
 import { codexLaunchSpec, RpcConnection, type LaunchSpec } from "./codex-rpc.js";
 import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
 import type { RequestId } from "./codex-protocol/RequestId.js";
 import type { InitializeParams } from "./codex-protocol/InitializeParams.js";
 import type { InitializeResponse } from "./codex-protocol/InitializeResponse.js";
+import type { ModelListResponse } from "./codex-protocol/v2/ModelListResponse.js";
+import type { Model } from "./codex-protocol/v2/Model.js";
 import type { CommandExecutionApprovalDecision } from "./codex-protocol/v2/CommandExecutionApprovalDecision.js";
 import type { CommandExecutionRequestApprovalParams } from "./codex-protocol/v2/CommandExecutionRequestApprovalParams.js";
 import type { ErrorNotification } from "./codex-protocol/v2/ErrorNotification.js";
@@ -25,6 +31,7 @@ import type { ServerRequestResolvedNotification } from "./codex-protocol/v2/Serv
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.js";
 import type { SkillsListParams } from "./codex-protocol/v2/SkillsListParams.js";
 import type { SkillsListResponse } from "./codex-protocol/v2/SkillsListResponse.js";
+import type { SkillMetadata } from "./codex-protocol/v2/SkillMetadata.js";
 import type { ThreadCompactStartParams } from "./codex-protocol/v2/ThreadCompactStartParams.js";
 import type { ThreadResumeParams } from "./codex-protocol/v2/ThreadResumeParams.js";
 import type { ThreadResumeResponse } from "./codex-protocol/v2/ThreadResumeResponse.js";
@@ -39,7 +46,13 @@ import type { TurnStartParams } from "./codex-protocol/v2/TurnStartParams.js";
 import type { TurnStartResponse } from "./codex-protocol/v2/TurnStartResponse.js";
 import type { TurnSteerParams } from "./codex-protocol/v2/TurnSteerParams.js";
 import type { UserInput } from "./codex-protocol/v2/UserInput.js";
+import type { AccountRateLimitsUpdatedNotification } from "./codex-protocol/v2/AccountRateLimitsUpdatedNotification.js";
+import type { GetAccountRateLimitsParams } from "./codex-protocol/v2/GetAccountRateLimitsParams.js";
+import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccountRateLimitsResponse.js";
+import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.js";
+import type { RateLimitWindow } from "./codex-protocol/v2/RateLimitWindow.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { commandName, commandText } from "./command-metadata.js";
 
 /**
  * محوّل Codex عبر `codex app-server`: نفس البروتوكول اللي تستخدمه إضافة Codex الرسمية في VS Code
@@ -78,7 +91,6 @@ const IGNORED = new Set([
   "hook/started",
   "hook/completed",
   "account/updated",
-  "account/rateLimits/updated",
   "mcpServer/startupStatus/updated",
   "skills/changed",
   "remoteControl/status/changed",
@@ -137,6 +149,10 @@ export class CodexAdapter implements EngineAdapter {
   private lastReportedId: string | undefined;
   /** الدور الشغّال الحين (من رد turn/start أو حدث turn/started) */
   private turnId: string | null = null;
+  private collaboration?: CollaborationMode;
+  private modelId?: string;
+  private modelCatalog?: Model[];
+  private proposedPlan?: string;
   /** أرسلنا turn/start وما وصل الرد */
   private turnStarting = false;
   /** أدوار بدأناها في هذا التشغيل؛ أحداث استخدام أدوار ثانية (مثل المستعادة عند الاستئناف) تُعتبر خط الأساس */
@@ -160,6 +176,8 @@ export class CodexAdapter implements EngineAdapter {
   private current = zeroUsage();
   /** ما تجمّع من تشغيلات سابقة (بعد موت العملية) حتى يبقى الاستخدام تراكمياً منذ start() */
   private carried = zeroUsage();
+  /** آخر حدود معروفة (من account/rateLimits/read، وتندمج فيها تحديثات account/rateLimits/updated) */
+  private rateLimits: { byId: Map<string, RateLimitSnapshot> } | null = null;
 
   constructor(opts: CodexAdapterOptions = {}) {
     this.launchSpec = opts.launchSpec ?? (() => codexLaunchSpec());
@@ -174,6 +192,52 @@ export class CodexAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
     this.threadId = options.resumeId;
+  }
+
+  setEffort(effort: ReasoningEffort | null) {
+    this.options.effort = effort;
+  }
+
+  private get effectiveModel() {
+    return this.modelCatalog?.find((model) => model.model === this.modelId || model.id === this.modelId);
+  }
+
+  effortOptions() {
+    if (!this.modelCatalog || !this.modelId) return undefined;
+    return this.effectiveModel?.supportedReasoningEfforts?.map((level) => level.reasoningEffort).filter(isReasoningEffort) ?? [];
+  }
+
+  async loadEffortOptions() {
+    if (!(await this.awaitReady()) || !this.rpc) throw new Error("Codex مو جاهز.");
+    if (this.modelCatalog) return;
+    const rpc = this.rpc;
+    const models = await this.listModels(rpc);
+    if (rpc !== this.rpc) return;
+    this.modelCatalog = models;
+    this.host.onEffortOptionsChanged?.();
+  }
+
+  private async listModels(rpc: RpcConnection) {
+    const catalog = await rpc.request<ModelListResponse>("model/list", { limit: 100, includeHidden: false });
+    return catalog.data.filter((model) => !model.hidden);
+  }
+
+  private turnEffort() {
+    const selected = this.options.effort;
+    const levels = this.effortOptions();
+    if (selected === undefined || !levels?.length) return undefined;
+    if (selected && levels.includes(selected)) return selected;
+    const defaultEffort = this.effectiveModel?.defaultReasoningEffort;
+    return isReasoningEffort(defaultEffort) && levels.includes(defaultEffort) ? defaultEffort : undefined;
+  }
+
+  async setPlanMode(enabled: boolean) {
+    const child = this.proc;
+    this.teardown(false);
+    if (child?.pid && child.exitCode === null && child.signalCode === null) await killProcessTree(child.pid);
+    this.queued = [];
+    this.skills.clear();
+    this.options.planMode = enabled;
   }
 
   send(text: string, attachments: SavedAttachment[]) {
@@ -219,15 +283,53 @@ export class CodexAdapter implements EngineAdapter {
       this.skills.clear();
       for (const entry of res.data) {
         for (const s of entry.skills) {
-          if (!s.enabled || this.skills.has(s.name) || s.name === CodexAdapter.COMPACT.name) continue;
+          const name = commandName(s?.name);
+          if (!name || s.enabled !== true || name !== s.name
+            || typeof s.path !== "string" || !s.path || this.skills.has(s.name) || s.name === CodexAdapter.COMPACT.name) continue;
           this.skills.set(s.name, s.path);
-          out.push({ name: s.name, description: s.interface?.shortDescription ?? s.shortDescription ?? s.description });
+          out.push({
+            name: s.name,
+            description: commandText(s.interface?.shortDescription ?? s.shortDescription ?? s.description),
+            skill: { provider: "codex", source: codexSkillSource(s) },
+          });
         }
       }
     } catch (err) {
       this.log.warn("تعذّر جلب سكلز Codex", { err });
     }
     return out;
+  }
+
+  /**
+   * حدود خطة ChatGPT كما يبلّغ عنها Codex (account/rateLimits/read): كل نافذة باسمها وطولها ونسبة استخدامها ووقت تجددها.
+   * فشل القراءة يرجّع آخر قيم معروفة لو عندنا، وإلا يرمي.
+   */
+  async planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> {
+    if (!(await this.awaitReady()) || !this.rpc) {
+      if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
+      throw new Error("Codex مو جاهز.");
+    }
+    try {
+      const res = await this.rpc.request<GetAccountRateLimitsResponse>("account/rateLimits/read", { excludeResetCreditDetails: true } satisfies GetAccountRateLimitsParams);
+      const byId = new Map<string, RateLimitSnapshot>();
+      const multi = res.rateLimitsByLimitId ? Object.entries(res.rateLimitsByLimitId).filter((e): e is [string, RateLimitSnapshot] => !!e[1]) : [];
+      if (multi.length) for (const [k, v] of multi) byId.set(k, v);
+      else byId.set(res.rateLimits.limitId ?? "codex", res.rateLimits);
+      this.rateLimits = { byId };
+      return codexPlan([...byId.values()]);
+    } catch (err) {
+      if (this.rateLimits) return codexPlan([...this.rateLimits.byId.values()]);
+      throw err;
+    }
+  }
+
+  /** تحديث جزئي: القيم الموجودة تندمج فوق آخر لقطة لنفس الحد؛ الفارغة ما تمسح المعروف */
+  private onRateLimits({ rateLimits: u }: AccountRateLimitsUpdatedNotification) {
+    const key = u.limitId ?? "codex";
+    const byId = this.rateLimits?.byId ?? new Map<string, RateLimitSnapshot>();
+    const prev = byId.get(key);
+    byId.set(key, prev ? { ...prev, ...Object.fromEntries(Object.entries(u).filter(([, v]) => v !== null && v !== undefined)) } : u);
+    this.rateLimits = { byId };
   }
 
   /** /compact: Codex يبدأ دوراً لحاله لتلخيص الـ thread؛ نبلّغ Session بنهايته مثل أي دور */
@@ -295,9 +397,11 @@ export class CodexAdapter implements EngineAdapter {
 
     mkdirSync(this.options.uploadsDir, { recursive: true });
     // stdio كله pipe ومحدد صراحةً: ما نورث stdin (stdin الغريب في ويندوز يجمّد العمليات)، وبدون shell
-    const child = spawn(spec.file, spec.args, {
+    const planning = this.options.planMode === true;
+    if (planning && spec.verbatim) return this.fail(CODEX_PLAN_POLICY_ERROR);
+    const child = spawn(spec.file, planning ? [...spec.args, ...codexPlanArgs] : spec.args, {
       cwd: this.options.cwd,
-      env: safeEnv(),
+      env: { ...safeEnv(), ...(process.versions.electron && spec.file === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       windowsVerbatimArguments: spec.verbatim,
@@ -329,7 +433,7 @@ export class CodexAdapter implements EngineAdapter {
     try {
       const init = await rpc.request<InitializeResponse>("initialize", {
         clientInfo: { name: "kecode", title: "Kecode", version: this.clientVersion },
-        capabilities: { experimentalApi: false, requestAttestation: false },
+        capabilities: { experimentalApi: planning || !!this.threadId, requestAttestation: false },
       } satisfies InitializeParams);
       const version = init.userAgent.match(/\/(\d+\.\d+\.\d+)/)?.[1];
       if (version && compareVersions(version, MIN_CODEX_VERSION) < 0) {
@@ -343,7 +447,20 @@ export class CodexAdapter implements EngineAdapter {
       if (acc.account.type !== "chatgpt") throw new UserFacingError(API_KEY_MESSAGE);
       this.log.info("Codex جاهز", { data: { version, auth: "chatgpt", plan: acc.account.planType } });
 
-      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: "workspace-write" } as const;
+      // Use the account's advertised default instead of a machine-wide model that may
+      // belong to a different Codex client or be unavailable to this account.
+      let model: string | undefined;
+      try {
+        const models = await this.listModels(rpc);
+        if (gen !== this.generation) return;
+        this.modelCatalog = models;
+        model = models.find((entry) => entry.isDefault)?.model;
+      } catch (err) {
+        this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
+      }
+      const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
+        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd), approvalsReviewer: "user" as const } : {}),
+      } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
         try {
@@ -357,15 +474,27 @@ export class CodexAdapter implements EngineAdapter {
           this.host.onResumeFailed(reason);
         }
       }
-      res ??= await rpc.request<ThreadStartResponse>("thread/start", policy satisfies ThreadStartParams);
+      res ??= await rpc.request<ThreadStartResponse>("thread/start", { ...policy satisfies ThreadStartParams, ...(planning ? { environments: [] } : {}) });
       if (gen !== this.generation) return;
       const sandbox = res.sandbox.type;
       if (res.approvalPolicy !== "untrusted" || (sandbox !== "workspaceWrite" && sandbox !== "readOnly")) {
         this.log.error("Codex رجّع وضع أمان غير المطلوب", { data: { approvalPolicy: JSON.stringify(res.approvalPolicy), sandbox } });
         throw new UserFacingError(POLICY_MESSAGE);
       }
+      this.collaboration = undefined;
+      if (planning) {
+        if (res.sandbox.type !== "readOnly" || res.sandbox.networkAccess !== false || res.approvalsReviewer !== "user" || !res.model)
+          throw new UserFacingError(CODEX_PLAN_POLICY_ERROR);
+        await verifyPlanMcp(rpc, res.thread.id);
+        if (gen !== this.generation) return;
+        this.collaboration = { mode: "plan", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
+      } else if ("collaborationMode" in res && res.collaborationMode?.mode === "plan") {
+        this.collaboration = { mode: "default", settings: { model: res.model, reasoning_effort: res.reasoningEffort, developer_instructions: null } };
+      }
+      this.modelId = res.model;
       this.reportThreadId(res.thread.id);
       this.ready = true;
+      this.host.onEffortOptionsChanged?.();
       const pending = this.queued.splice(0);
       if (pending.length) await this.startTurn(pending.flat());
     } catch (err) {
@@ -395,7 +524,7 @@ export class CodexAdapter implements EngineAdapter {
   }
 
   /** يقتل العملية بشجرتها ويصفّر حالة التشغيل؛ معرّف الـ thread يبقى للاستئناف */
-  private teardown() {
+  private teardown(kill = true) {
     this.generation++;
     const { proc, rpc } = this;
     this.proc = null;
@@ -404,6 +533,10 @@ export class CodexAdapter implements EngineAdapter {
     this.turnId = null;
     this.turnStarting = false;
     this.stopping = false;
+    this.proposedPlan = undefined;
+    this.collaboration = undefined;
+    this.modelId = undefined;
+    this.modelCatalog = undefined;
     this.ourTurns.clear();
     this.compacting = false;
     this.fileChanges.clear();
@@ -414,7 +547,7 @@ export class CodexAdapter implements EngineAdapter {
     for (const ac of this.approvals.values()) ac.abort();
     this.approvals.clear();
     rpc?.close("توقفت عملية Codex");
-    if (proc?.pid && proc.exitCode === null && proc.signalCode === null) {
+    if (kill && proc?.pid && proc.exitCode === null && proc.signalCode === null) {
       killTree(proc.pid);
       this.log.info("أُنهيت عملية Codex وأبناؤها", { data: { pid: proc.pid } });
     }
@@ -437,7 +570,15 @@ export class CodexAdapter implements EngineAdapter {
     this.stopping = false;
     this.lastError = null;
     try {
-      const res = await rpc.request<TurnStartResponse>("turn/start", { threadId, input } satisfies TurnStartParams);
+      this.proposedPlan = undefined;
+      const effort = this.turnEffort();
+      const reasoning = this.collaboration
+        ? { collaborationMode: { ...this.collaboration, settings: { ...this.collaboration.settings, reasoning_effort: effort ?? this.collaboration.settings.reasoning_effort } } }
+        : effort === undefined ? {} : { effort };
+      const params = { threadId, input, ...reasoning,
+        ...(this.options.planMode ? { environments: [], sandboxPolicy: { type: "readOnly" as const, networkAccess: false }, approvalPolicy: "untrusted" as const } : {}),
+      } satisfies TurnStartParams;
+      const res = await rpc.request<TurnStartResponse>("turn/start", params);
       if (gen !== this.generation) return;
       this.ourTurns.add(res.turn.id);
       if (res.turn.status === "inProgress") this.turnId ??= res.turn.id;
@@ -494,7 +635,8 @@ export class CodexAdapter implements EngineAdapter {
       errorMessage = unauthorized ? `${NEEDS_LOGIN_MESSAGE} (${raw})` : `انتهى الدور بخطأ من Codex: ${raw}`;
       this.log.warn("فشل دور Codex", { data: { codexError: raw } });
     }
-    this.host.onTurnDone({ usage: sumUsage(this.carried, this.current), isError: failed, errorMessage });
+    this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage });
+    this.proposedPlan = undefined;
   }
 
   // ------------------------------------------------------------------ الأحداث
@@ -514,8 +656,11 @@ export class CodexAdapter implements EngineAdapter {
         return this.onTurnCompleted(params as TurnCompletedNotification);
       case "item/started":
         return this.onItemStarted((params as ItemStartedNotification).item);
-      case "item/completed":
-        return this.onItemCompleted((params as ItemCompletedNotification).item);
+      case "item/completed": {
+        const p = params as ItemCompletedNotification;
+        if (p.item.type === "plan" && this.options.planMode && p.threadId === this.threadId && p.turnId === this.turnId) this.proposedPlan = p.item.text;
+        return this.onItemCompleted(p.item);
+      }
       case "item/fileChange/patchUpdated": {
         const p = params as FileChangePatchUpdatedNotification;
         this.fileChanges.set(p.itemId, p.changes);
@@ -523,6 +668,8 @@ export class CodexAdapter implements EngineAdapter {
       }
       case "thread/tokenUsage/updated":
         return this.onUsage(params as ThreadTokenUsageUpdatedNotification);
+      case "account/rateLimits/updated":
+        return this.onRateLimits(params as AccountRateLimitsUpdatedNotification);
       case "serverRequest/resolved": {
         // codex حلّ الطلب بنفسه (مثلاً انتهى الدور أو انقطع): نقفل البطاقة كـ "أُلغي"
         const { requestId } = params as ServerRequestResolvedNotification;
@@ -592,11 +739,33 @@ export class CodexAdapter implements EngineAdapter {
   // ------------------------------------------------------------------ طلبات الموافقة
 
   private onRequest(id: RequestId, method: string, params: unknown) {
+    if (this.options.planMode) {
+      if (method === "item/tool/requestUserInput") return void this.planQuestion(id, params as ToolRequestUserInputParams);
+      if (method === "item/commandExecution/requestApproval" || method === "item/fileChange/requestApproval")
+        return this.rpc?.respond(id, { decision: "decline" });
+      return this.rpc?.respondError(id, -32601, CODEX_PLAN_POLICY_ERROR);
+    }
     if (method === "item/commandExecution/requestApproval") return void this.onCommandApproval(id, params as CommandExecutionRequestApprovalParams);
     if (method === "item/fileChange/requestApproval") return void this.onFileApproval(id, params as FileChangeRequestApprovalParams);
     // أي طلب ثاني (أسئلة للمستخدم، صلاحيات إضافية، MCP…) ما ندعمه: نرد بخطأ حتى ما يعلق codex بانتظارنا
     this.log.debug("طلب غير مدعوم من Codex؛ رددت بخطأ", { data: { method } });
     this.rpc?.respondError(id, -32601, `Kecode does not support ${method}`);
+  }
+
+  private async planQuestion(id: RequestId, p: ToolRequestUserInputParams) {
+    const rpc = this.rpc;
+    if (!p.isBlocking || p.threadId !== this.threadId || p.turnId !== this.turnId || !p.questions?.length || p.questions.some((q) => q.isSecret || !q.options?.length))
+      return rpc?.respondError(id, -32602, "Unsupported planning question");
+    const ac = new AbortController();
+    this.approvals.set(String(id), ac);
+    try {
+      const decision = await this.host.requestApproval({ kind: "tool", tool: ASK_TOOL, input: { questions: p.questions }, signal: ac.signal });
+      if (ac.signal.aborted || rpc !== this.rpc) return;
+      const answers = decision.approved ? decision.input.answers as Record<string, string> | undefined : undefined;
+      rpc?.respond(id, { answers: answers ? Object.fromEntries(p.questions.map((q) => [q.id, { answers: [answers[q.question]] }])) : {} } satisfies ToolRequestUserInputResponse);
+    } finally {
+      this.approvals.delete(String(id));
+    }
   }
 
   private async onCommandApproval(id: RequestId, p: CommandExecutionRequestApprovalParams) {
@@ -633,7 +802,7 @@ export class CodexAdapter implements EngineAdapter {
   /**
    * يعرض الطلب على المستخدم عبر Session وينتظر قراره، ثم يرد على codex.
    * الموافقة accept فقط (مو acceptForSession: كل طلب يرجع للمستخدم).
-   * الرفض: بروتوكول codex ما فيه رسالة مع decline، فنرسل السبب كرسالة مستخدم داخل نفس الدور (turn/steer)
+   * الرفض: بروتوكول codex ما فيه رسالة مع decline، فنرسل السبب إن وُجد كرسالة مستخدم داخل نفس الدور (turn/steer)
    * قبل الرفض مباشرة، فيقرأه النموذج مع نتيجة الرفض. وبعد زر الإيقاف نرد cancel بدون سبب.
    */
   private async ask<D extends string | object>(id: RequestId, turnId: string, what: string, build: (signal: AbortSignal) => ApprovalRequest) {
@@ -648,10 +817,12 @@ export class CodexAdapter implements EngineAdapter {
     const rpc = this.rpc!;
     if (decision.approved) return rpc.respond(id, { decision: "accept" as D });
     if (this.stopping) return rpc.respond(id, { decision: "cancel" as D });
-    const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
-    const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
-    if (this.turnId === turnId) await this.steer(input);
-    else this.queued.push(input);
+    if (decision.reason) {
+      const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
+      const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
+      if (this.turnId === turnId) await this.steer(input);
+      else this.queued.push(input);
+    }
     if (gen !== this.generation) return;
     rpc.respond(id, { decision: "decline" as D });
   }
@@ -661,6 +832,41 @@ export class CodexAdapter implements EngineAdapter {
     const rel = path.relative(this.options.cwd, p);
     return rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : p;
   }
+}
+
+function codexSkillSource(skill: SkillMetadata): SkillSource {
+  if (typeof skill.pluginId === "string" && skill.pluginId) return "plugin";
+  switch (skill.scope) {
+    case "repo": return "project";
+    case "user": return "user";
+    case "admin": return "managed";
+    case "system": return "system";
+    default: return "unknown";
+  }
+}
+
+/** اسم نافذة الحد من طولها (كما يسميها Codex: نافذة الخمس ساعات والأسبوعية) */
+export function codexWindowLabel(mins: number | null | undefined): string {
+  if (!mins || mins <= 0) return "نافذة الاستخدام";
+  if (mins === 10080) return "كل 7 أيام";
+  if (mins % 1440 === 0) return `كل ${mins / 1440} ${mins / 1440 === 1 ? "يوم" : "أيام"}`;
+  if (mins % 60 === 0) return `كل ${mins / 60} ${mins / 60 === 1 ? "ساعة" : mins / 60 <= 10 ? "ساعات" : "ساعة"}`;
+  return `كل ${mins} دقيقة`;
+}
+
+/** لقطات حدود Codex ← حدود الخطة كما تعرضها الواجهة (resetsAt عند Codex ثواني يونكس) */
+export function codexPlan(snapshots: RateLimitSnapshot[]): { subscription: string | null; limits: PlanLimit[] } {
+  const limits: PlanLimit[] = [];
+  const named = snapshots.length > 1;
+  for (const snap of snapshots) {
+    for (const w of [snap.primary, snap.secondary].filter((x): x is RateLimitWindow => !!x)) {
+      const suffix = named && (snap.limitName ?? snap.limitId) ? ` (${snap.limitName ?? snap.limitId})` : "";
+      const reset = typeof w.resetsAt === "number" ? new Date(w.resetsAt < 1e12 ? w.resetsAt * 1000 : w.resetsAt).toISOString() : null;
+      limits.push({ label: codexWindowLabel(w.windowDurationMins) + suffix, utilization: typeof w.usedPercent === "number" ? w.usedPercent : null, resetsAt: reset, windowMins: w.windowDurationMins });
+    }
+  }
+  const subscription = snapshots.find((s) => s.planType)?.planType ?? null;
+  return { subscription: subscription ? String(subscription) : null, limits };
 }
 
 /** نص الرسالة مع المرفقات: الصور كـ localImage، والباقي مسارات يقرأها Codex بنفسه */
@@ -679,7 +885,7 @@ function buildInput(text: string, attachments: SavedAttachment[], skills: Map<st
   const images = attachments.filter((a) => a.mime.startsWith("image/"));
   const others = attachments.filter((a) => !a.mime.startsWith("image/"));
   let body = text;
-  if (others.length) body += `\n\nأرفق المستخدم هذه الملفات (اقرأها):\n${others.map((a) => `- ${a.path}`).join("\n")}`;
+  if (others.length) body += `\n\nأرفق المستخدم هذه الملفات (اقرأها):\n${others.map((a) => a.text === undefined ? `- ${a.path}` : `- ${a.name}\n${a.text}`).join("\n")}`;
   return [{ type: "text", text: body, text_elements: [] }, ...images.map((a): UserInput => ({ type: "localImage", path: a.path }))];
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, modelLabel, type ChangedFile, type ClientCommand, type CopyInfo, type Engine, type FolderInfo, type GitStatus, type Isolation, type ModelChoice, type SessionInfo } from "@kecode/shared";
 import { DiffStats, DiffView, diffCounts } from "./DiffView";
 import { STATE_LABEL } from "./EngineUi";
@@ -127,7 +127,7 @@ function engineChoice(e: (typeof ENGINES)[number], engines: EnginesInfo | null) 
   // محرّك بروتوكوله تجريبي (Codex) ما يُختار إلا لما الفحص يقول جاهز
   const selectable = !blocked && (!e.requiresReady || st?.state === "ready");
   if (!st) return { selectable, sub: "جاري الفحص…" };
-  return { selectable, sub: st.state === "ready" ? `جاهز · ${e.reportsCost ? "بالدولار" : "ضمن اشتراكك"}` : STATE_LABEL[st.state] };
+  return { selectable, sub: st.state === "ready" ? `متصل · ${e.reportsCost ? "بالدولار" : "ضمن اشتراكك"}` : STATE_LABEL[st.state] };
 }
 
 /** نافذة بدء الجلسة: المجلد والمحرّك، ونسخة مستقلة (الافتراضي) أو العمل مباشرة في المجلد */
@@ -146,8 +146,14 @@ export function StartDialog(props: {
   models: ModelChoice[];
   onPickModel: (m: string) => void;
   onClose: () => void;
+  /** يركّز زر «بدء الجلسة» لما تجهز المعلومات (للفتح من ?cwd=) */
+  focusStart?: boolean;
 }) {
   const { info } = props;
+  const startBtn = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (props.focusStart && info) startBtn.current?.focus();
+  }, [props.focusStart, info]);
   const engineModels = !!ENGINES.find((e) => e.id === props.engine)?.models;
   const modelOptions = props.models.some((m) => m.value === props.model) ? props.models : [{ value: props.model, label: modelLabel(props.model, props.models) }, ...props.models];
   const [isolation, setIsolation] = useState<Isolation>("worktree");
@@ -269,6 +275,7 @@ export function StartDialog(props: {
           إلغاء
         </button>
         <button
+          ref={startBtn}
           type="button"
           className="btn primary"
           disabled={!info}
@@ -455,7 +462,7 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
   // نسخة مستقلة ولسا نحسب التعديلات: ما نسمح بحذف قبل ما نعرف وش بيضيع
   const checking = worktree && props.loading && props.count === undefined;
   return (
-    <Modal title="حذف الجلسة" onClose={props.onClose}>
+    <Modal title={props.session.workspace?.scratch ? "حذف المحادثة" : "حذف الجلسة"} onClose={props.onClose}>
       <div className="modal-body">
         {pending ? (
           <>
@@ -483,7 +490,7 @@ export function DeleteSessionDialog(props: { session: SessionInfo; title: string
         ) : (
           <>
             <p>تحذف هذي الجلسة «{props.title}»؟</p>
-            <p className="muted">{checking ? "جاري فحص التعديلات اللي ما اندمجت…" : worktree ? "بنوقف الوكيل، وتنحذف نسختها وفرعها وسجلها ومرفقاتها. المجلد الأصلي ما يتأثر." : "بنوقف الوكيل، وينحذف سجل الجلسة ومرفقاتها. ملفات المشروع ما تتأثر."}</p>
+            <p className="muted">{checking ? "جاري فحص التعديلات اللي ما اندمجت…" : worktree ? "بنوقف الوكيل، وتنحذف نسختها وفرعها وسجلها ومرفقاتها. المجلد الأصلي ما يتأثر." : props.session.workspace?.scratch ? "بنوقف الوكيل، وينحذف سجل المحادثة ومرفقاتها ومجلدها المؤقت وأي ملف أنشأه الوكيل فيه." : "بنوقف الوكيل، وينحذف سجل الجلسة ومرفقاتها. ملفات المشروع ما تتأثر."}</p>
           </>
         )}
       </div>

@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ModelChoice, ServerEvent } from "@kecode/shared";
+import type { ModelChoice, ReasoningEffort, ServerEvent } from "@kecode/shared";
+import path from "node:path";
 import type { EngineHost, TurnResult } from "../src/engines/types.js";
 import { scope } from "../src/log.js";
 import { normalizeModel, Session } from "../src/session.js";
+import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 // SDK وهمي: كل رسالة توصل ترد بنتيجة من sdk.results (modelUsage تراكمي مثل SDK الحقيقي).
@@ -12,6 +14,7 @@ const sdk = vi.hoisted(() => ({
   trace: [] as string[],
   results: [] as Record<string, unknown>[],
   supported: 0,
+  applyEffort: null as (() => Promise<void>) | null,
 }));
 
 vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
@@ -31,6 +34,7 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
         await new Promise((r) => setTimeout(r, 5));
         sdk.trace.push(`setModel:${m ?? "default"}`);
       },
+      applyFlagSettings: async () => sdk.applyEffort?.(),
       supportedModels: async () => {
         sdk.supported++;
         return [
@@ -127,6 +131,28 @@ describe("ClaudeAdapter: النموذج", () => {
     expect(sdk.trace).toEqual(["prompt:مرحبا"]);
     a.close();
   });
+
+  it("can stop a prompt queued behind a runtime effort update", async () => {
+    sdk.trace.length = 0;
+    const { h, turns } = host();
+    const a = new ClaudeAdapter();
+    a.start({ cwd: process.cwd(), uploadsDir: process.cwd(), log: scope("engine:claude") }, h);
+    let release!: () => void;
+    sdk.applyEffort = () => new Promise<void>((resolve) => { release = resolve; });
+    try {
+      a.setEffort(null);
+      a.send("cancelled", []);
+      await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+      await a.interrupt();
+      release();
+      expect(turns).toHaveLength(1);
+      a.send("next", []);
+      await vi.waitFor(() => expect(sdk.trace).toEqual(["prompt:next"]));
+    } finally {
+      sdk.applyEffort = null;
+      a.close();
+    }
+  });
 });
 
 describe("Session: النموذج", () => {
@@ -174,5 +200,44 @@ describe("Session: النموذج", () => {
     expect(normalizeModel("claude-opus-4-7")).toBe("claude-opus-4-7");
     expect(normalizeModel("sonnet[1m]")).toBe("sonnet[1m]");
     expect(() => normalizeModel("../x")).toThrow();
+  });
+});
+
+describe("Session Reasoning Effort", () => {
+  function adapter(levels: ReasoningEffort[] | undefined) {
+    return Object.assign(new FakeAdapter(), {
+      setEffort: vi.fn(),
+      effortOptions: () => levels,
+    });
+  }
+
+  it("validates all changes against the current model and persists the chosen effort", async () => {
+    const store = new SessionStore(path.join(process.env.KECODE_DATA_DIR!, "effort-test"));
+    const a = adapter(["low", "high"]);
+    const session = new Session(process.cwd(), () => {}, "claude-code", a, { store, planMode: true, approvalMode: "partial" });
+    for (const value of [undefined, "HIGH", "medium", [], 1, {}, "constructor"]) expect(() => session.setEffort(value)).toThrow();
+    expect(a.setEffort).not.toHaveBeenCalled();
+    session.setEffort("high");
+    await session.send("Plan");
+    expect(() => session.setEffort("low")).toThrow();
+    await session.close();
+
+    const restoredAdapter = adapter(["low", "high"]);
+    const restored = new Session(process.cwd(), () => {}, "claude-code", restoredAdapter, { store, restore: store.listMeta()[0] });
+    expect(restoredAdapter.options.effort).toBe("high");
+    expect(restored.info()).toMatchObject({ effort: "high", planMode: true, approvalMode: "partial" });
+    restored.setEffort(null);
+    expect(store.listMeta()[0].effort).toBeNull();
+    await restored.close();
+  });
+
+  it("clears an effort after changing to a model that lacks it", () => {
+    const a = adapter(undefined);
+    a.effortOptions = () => a.models.at(-1) === "other" ? ["low"] : ["low", "high"];
+    const session = new Session(process.cwd(), () => {}, "claude-code", a, { model: "opus" });
+    session.setEffort("high");
+    session.setModel("other");
+    expect(session.info()).toMatchObject({ model: "other", effort: null, effortOptions: ["low"] });
+    expect(a.setEffort.mock.calls).toEqual([["high"], [null]]);
   });
 });

@@ -115,7 +115,11 @@ export interface EngineCommand {
   /** مثل "<file>" أو "[low|high]" */
   argumentHint?: string;
   aliases?: string[];
+  /** Display provenance only. Command execution still uses the advertised name. */
+  skill?: { provider: "claude-code" | "codex"; source: SkillSource };
 }
+
+export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
 export type KecodeCommandName = "clear" | "model" | "usage" | "settings" | "help";
@@ -138,10 +142,39 @@ export interface UsageWindow {
 
 /** حد من حدود خطة الاشتراك (نسبة الاستخدام ووقت التصفير) */
 export interface PlanLimit {
+  /** اسم النافذة كما يسميها المحرّك (مثل «كل 5 ساعات» و«كل 7 أيام») */
   label: string;
   /** 0-100 */
   utilization: number | null;
   resetsAt: string | null;
+  /** طول النافذة بالدقائق لو المحرّك يعطيه */
+  windowMins?: number | null;
+}
+
+/**
+ * حدود خطة محرّك واحد في صفحة الاستهلاك.
+ * ok = رجّعها المحرّك (أو آخر قيمة معروفة: stale)؛ unavailable = ما فيه جلسة لهذا المحرّك أو ما يعطي حدوداً؛ error = فشل الطلب
+ */
+export interface EnginePlan {
+  engine: Engine;
+  state: "ok" | "unavailable" | "error";
+  subscription?: string | null;
+  limits: PlanLimit[];
+  /** السطر اللي ينعرض بدل الأشرطة لما الحالة مو ok (أو تنبيه إن القيم قديمة) */
+  message?: string;
+  /** وقت جلب الحدود (ملي ثانية) */
+  at?: number;
+  /** القيم من آخر جلب ناجح، مو من هذا الطلب */
+  stale?: boolean;
+}
+
+/** استهلاك مشروع واحد (من سجلات جلساته الموجودة) */
+export interface ProjectUsage {
+  /** المجلد الأصلي للمشروع (محادثات سريعة = "") */
+  dir: string;
+  sessions: number;
+  today: UsageWindow;
+  week: UsageWindow;
 }
 
 export interface ModelChoice {
@@ -151,6 +184,14 @@ export interface ModelChoice {
   description?: string;
   /** المعرّف الكامل اللي تشير له القيمة (مثل claude-sonnet-5)، لربط اسم النموذج في التكلفة بالاسم المعروض */
   resolved?: string;
+  supportedEfforts?: ReasoningEffort[];
+}
+
+export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "ultra"] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+export function isReasoningEffort(value: unknown): value is ReasoningEffort {
+  return (REASONING_EFFORTS as readonly unknown[]).includes(value);
 }
 
 /** «الافتراضي» = ما نحدد نموذجاً ويستخدم المحرّك افتراضيه */
@@ -288,6 +329,8 @@ export interface WorkspaceInfo {
   state?: "active" | "merged";
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
+  /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
+  scratch?: boolean;
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
@@ -316,6 +359,67 @@ export interface FolderInfo {
   dirtyFiles?: number;
   /** إعداد «ملفات تنسخ للنسخة» لهذا المشروع (فقط لو git وفيه commit) */
   copy?: CopyInfo;
+  /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
+  trust?: ProjectTrustInfo;
+}
+
+/** قرار الثقة بمجلد: موثوق (تنحمّل سكلزه ووكلاؤه وأوامره) أو بدون إعدادات المشروع */
+export type TrustDecision = "trusted" | "untrusted";
+
+/**
+ * حالة خادم MCP من .mcp.json: approved/declined = وافق أو رفض المستخدم على أمره الحالي بالضبط،
+ * changed = وافق قبل لكن أمره تغيّر (يحتاج موافقة جديدة)، new = ما انسأل عنه
+ */
+export type McpServerState = "approved" | "declined" | "changed" | "new";
+
+/** خادم MCP في .mcp.json حق المشروع كما يُعرض للموافقة (بدون قيم env: ممكن تكون أسرار) */
+export interface ProjectMcpServer {
+  name: string;
+  /** stdio (يشغّل أمراً على جهازك) أو http/sse (يتصل بعنوان) */
+  kind: string;
+  /** stdio: الأمر مع وسائطه كما ينكتب في الطرفية */
+  command?: string;
+  /** http/sse: العنوان */
+  url?: string;
+  /** أسماء متغيرات البيئة اللي يمررها (بدون قيمها) */
+  envKeys?: string[];
+  state: McpServerState;
+}
+
+/** ما بينحمّل من مجلد المشروع لو وثقت فيه */
+export interface ProjectTrustInfo {
+  /** المجلد اللي ينحفظ له القرار: جذر المستودع، أو المجلد نفسه لو مو git */
+  root: string;
+  /** null = ما انسأل المستخدم بعد */
+  decision: TrustDecision | null;
+  skills: number;
+  agents: number;
+  commands: number;
+  mcp: ProjectMcpServer[];
+  /** عدد مفاتيح الـ frontmatter اللي بتنحذف لأنها تعطي صلاحيات أو تشغّل أوامر (مثل allowed-tools وhooks) */
+  strippedKeys: number;
+  /** سكلز أكبر من الحد فما بتنحمّل */
+  oversize: string[];
+  /** سبب تعذّر قراءة .mcp.json (ملف تالف مثلاً) */
+  mcpError?: string;
+}
+
+/** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
+export interface TrustEntry {
+  root: string;
+  decision: TrustDecision;
+  decidedAt: number;
+  /** خوادم .mcp.json الحالية في المجلد مع حالتها */
+  mcp: ProjectMcpServer[];
+  /** المجلد ما عاد موجوداً */
+  missing?: boolean;
+}
+
+/** نافذة الثقة لازم تطلع قبل بدء الجلسة: ما انسأل وفيه شي ينحمّل، أو موثوق وفيه خادم MCP جديد أو تغيّر أمره */
+export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
+  if (!t) return false;
+  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
+  return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
 }
 
 /** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
@@ -349,6 +453,14 @@ export interface InstallInfo {
   running?: boolean;
 }
 
+export interface PendingPlan {
+  id: string;
+  text: string;
+}
+
+export const MAX_PLAN_CHARS = 64_000;
+export const PLAN_READ_ONLY = "وضع التخطيط للقراءة فقط.";
+
 export interface SessionInfo {
   id: string;
   /** المجلد اللي يشتغل فيه المحرّك فعلياً (مسار الـ worktree، أو المجلد نفسه في direct) */
@@ -359,6 +471,10 @@ export interface SessionInfo {
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
+  /** null requests the model's default effort. Older sessions omit the preference. */
+  effort?: ReasoningEffort | null;
+  /** Undefined until the provider resolves capabilities for the session's model. */
+  effortOptions?: readonly ReasoningEffort[];
   status: SessionStatus;
   usage: UsageTotals;
   /** بالملي ثانية */
@@ -371,9 +487,32 @@ export interface SessionInfo {
   workspaceOp?: WorkspaceOp;
   /** ملفها الوصفي كان تالفاً فأُعيد بناؤها من سجلها (علامة «مستعادة» في الواجهة) */
   restored?: boolean;
+  /** وضع الموافقات؛ بدون قيمة = ask */
+  approvalMode?: ApprovalMode;
+  planMode?: boolean;
+  pendingPlan?: PendingPlan;
+  /** بداية الدور الشغّال (ملي ثانية، من الخادم)؛ يُمسح لما ينتهي. مؤقّت الدور يحسب منه فيبقى صحيحاً بعد إعادة تحميل الصفحة */
+  turnStartedAt?: number;
 }
 
 export type WorkspaceOp = "merging" | "deleting";
+
+/**
+ * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
+ * ask = كل تعديل وأمر يحتاج موافقتك؛ partial = القراءة والبحث وتعديل الملفات داخل مجلد الجلسة تلقائياً؛
+ * full = كل شي تلقائياً إلا الخطر (برا المجلد، حذف، git push، تعديل .git…)
+ */
+export type ApprovalMode = "ask" | "partial" | "full";
+
+export const APPROVAL_MODES: readonly { id: ApprovalMode; label: string; hint: string }[] = [
+  { id: "ask", label: "يسأل دائماً", hint: "كل تعديل وأمر يحتاج موافقتك" },
+  { id: "partial", label: "وصول جزئي", hint: "القراءة والبحث وتعديل الملفات داخل مجلد الجلسة بدون سؤال؛ الأوامر وما برا المجلد يسأل" },
+  { id: "full", label: "وصول كامل", hint: "كل شي بدون سؤال، إلا الخطر: برا المجلد، الحذف، git push، تعديل .git" },
+];
+
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
+
+export const isApprovalMode = (v: unknown): v is ApprovalMode => v === "ask" || v === "partial" || v === "full";
 
 /** مرفق كما يُحفظ في سجل الجلسة: الاسم والمسار فقط، والملف نفسه يبقى في مجلد المرفقات */
 export interface FileRef {
@@ -422,21 +561,31 @@ export type ServerEvent =
    * cancelled = أُلغي الطلب من جهة المحرّك أو بانتهاء الجلسة، لا أن المستخدم رفضه؛ restart = أُلغي لأن الخادم أُعيد تشغيله.
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string> }
+  /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات (partial أو full) */
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
-  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[] }
+  /** durationMs = مدة الدور من بدايته لنهايته (تنحفظ في السجل، فالأدوار القديمة تعرضها) */
+  | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[]; durationMs?: number }
   /** قائمة نماذج المحرّك كما يرجعها (تُرسل لما تنعرف أول مرة، ولكل اتصال جديد) */
   | { type: "models"; engine: Engine; models: ModelChoice[] }
   /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */
   | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
+  /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
+  | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
   | { type: "error"; sessionId?: string; message: string; clientId?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
   | { type: "prompt-ack"; sessionId: string; clientId: string }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
-  | { type: "notice"; sessionId: string; text: string }
+  | {
+      type: "notice";
+      sessionId: string;
+      text: string;
+      /** restart-engine: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع وعملية المحرّك شغّالة بالقديمة) */
+      action?: "restart-engine";
+    }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
   | { type: "history"; sessionId: string; events: HistoryEvent[] }
   /** انحذفت الجلسة وملفاتها */
@@ -456,6 +605,16 @@ export type ServerEvent =
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
   /** رد على inspect-folder (للطالب فقط) */
   | { type: "folder-info"; info: FolderInfo }
+  /** رد على pick-folder-native: path = المجلد المختار، null بدون error = ألغى المستخدم، وerror = ما اشتغلت النافذة (الواجهة ترجع لمتصفح المجلدات الداخلي) */
+  | { type: "native-folder"; path: string | null; error?: string }
+  /** تقدّم الاستنساخ: النسبة الكلية (تقريبية) والمرحلة وآخر سطر من git (بدون معلومات دخول) */
+  | { type: "clone-progress"; cloneId: string; percent: number | null; phase: string; line: string }
+  /** انتهى الاستنساخ؛ path = مجلد المستودع الجديد (غير موثوق: الواجهة تعرض نافذة الثقة قبل أول جلسة) */
+  | { type: "clone-done"; cloneId: string; path: string }
+  /** فشل أو انلغى؛ المجلد نصف المستنسخ انحذف */
+  | { type: "clone-failed"; cloneId: string; error: string; cancelled?: true }
+  /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
+  | { type: "trust-list"; entries: TrustEntry[]; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /**
@@ -484,11 +643,51 @@ export type ClientCommand =
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
    */
-  | { type: "start-session"; cwd: string; engine?: Engine; isolation?: Isolation; copyFiles?: string[]; /** بدون قيمة أو default = الافتراضي */ model?: string }
+  | {
+      type: "start-session";
+      /** يُتجاهل مع scratch */
+      cwd: string;
+      /** محادثة سريعة بلا مشروع: الخادم ينشئ لها مجلداً فاضياً داخل مجلد البيانات ويتجاهل cwd والعزل والثقة */
+      scratch?: boolean;
+      engine?: Engine;
+      isolation?: Isolation;
+      copyFiles?: string[];
+      /** بدون قيمة أو default = الافتراضي */
+      model?: string;
+      /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
+      trust?: { decision: TrustDecision; mcp?: Record<string, boolean> };
+      /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
+      approvalMode?: ApprovalMode;
+      planMode?: boolean;
+    }
+  /** قائمة المجلدات الموثوقة؛ الرد trust-list */
+  | { type: "list-trust" }
+  /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
+  | { type: "set-trust"; root: string; decision: TrustDecision; mcp?: Record<string, boolean> }
+  /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
+  | { type: "forget-trust"; root: string }
+  /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
+  | { type: "restart-engine"; sessionId: string }
+  /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
+  | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
+  | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
+  | { type: "execute-plan" | "cancel-plan"; sessionId: string; planId: string }
+  | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
+  | { type: "get-effort-options"; sessionId: string }
+  | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
   | { type: "get-commands"; sessionId: string }
+  /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */
+  | { type: "get-usage-page" }
+  /**
+   * استنساخ مستودع git إلى parent/name (الرابط https أو ssh فقط، والمجلد غير موجود أو فاضي).
+   * الردود للطالب فقط: clone-progress ثم clone-done أو clone-failed. cloneId من الواجهة يربط الردود بالنافذة
+   */
+  | { type: "clone-repo"; cloneId: string; url: string; parent: string; name: string; branch?: string }
+  /** يوقف استنساخاً شغّالاً ويحذف المجلد نصف المستنسخ */
+  | { type: "cancel-clone"; cloneId: string }
   /** يطلب الاستهلاك اليوم والأسبوع وحدود الخطة؛ الرد usage-report */
   | { type: "get-usage"; sessionId: string }
   /** /clear: جلسة جديدة بنفس المجلد وبنفس النسخة لو الجلسة نسخة مستقلة؛ القديمة تبقى */
@@ -515,6 +714,8 @@ export type ClientCommand =
   | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
+  /** نافذة اختيار مجلد أصلية من النظام (ويندوز فقط)؛ initial = مجلد تبدأ منه لو لسا موجود. الرد native-folder */
+  | { type: "pick-folder-native"; initial?: string }
   | { type: "approve"; sessionId: string; id: string }
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   /**
@@ -770,6 +971,91 @@ export function commandRisks(command: string, cwd: string): CommandRisk[] {
   return risks;
 }
 
+/** نص الأمر في طلب أداة (Bash/PowerShell/Shell)، أو null لو الأداة مو أمر */
+export const requestCommand = (r: { id?: string; input: Record<string, unknown> }): string | null => (typeof r.input.command === "string" ? r.input.command : null);
+
+/** المسار المستهدف في مدخلات أداة ملفات (Read/Grep/Glob/LS/NotebookEdit…) */
+export function requestPath(r: { id?: string; input: Record<string, unknown> }): string | null {
+  for (const k of ["file_path", "notebook_path", "path"] as const) {
+    const p = r.input[k];
+    if (typeof p === "string" && p) return p;
+  }
+  return null;
+}
+
+/**
+ * مخاطر طلب أداة: مخاطر الأمر، ومسار ملف برا مجلد الجلسة.
+ * أداة قراءة (Read/Grep/Glob/LS) على مسار برا = «خارج المشروع» (تنبيه)، وأي أداة ثانية تكتب برا = خطر.
+ */
+export function requestRisks(r: { id?: string; tool: string; input: Record<string, unknown> }, cwd: string): CommandRisk[] {
+  const command = requestCommand(r);
+  const risks = command ? commandRisks(command, cwd) : [];
+  const p = requestPath(r);
+  if (p && cwd && !isInside(p, cwd) && !risks.some((x) => x.kind === "outside")) {
+    const read = (READ_REQUEST_TOOLS as readonly string[]).includes(r.tool);
+    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار برا مجلد الجلسة: ${p}`, path: p });
+  }
+  return risks;
+}
+
+// ---------------------------------------------------------------- الموافقة التلقائية (وضع الموافقات)
+
+/** أدوات الشبكة (Claude)؛ في الوصول الجزئي تسأل دائماً */
+export const NETWORK_TOOLS = ["WebFetch", "WebSearch"] as const;
+
+/** مسار داخل .git (مو .gitignore ولا .github) */
+const touchesGitDir = (p: string) => /(^|\/)\.git(\/|$)/.test(normalizePath(p));
+/** الأمر يذكر مجلد .git كمسار */
+const GIT_DIR_IN_COMMAND = /(^|[\s"'=\\/])\.git([\\/\s"']|$)/;
+/** git push بأي شكل (مع أو بدون force، ومع خيارات قبله مثل git -C dir push)؛ واسع عن قصد: يسأل أكثر ولا أقل */
+const GIT_PUSH = /\bgit\b[^;&|\n]*\spush\b/i;
+
+/** ما يحتاجه قرار الموافقة التلقائية من الطلب */
+export type AutoApprovalRequest =
+  | { kind: "tool"; tool: string; input: Record<string, unknown> }
+  /** تعديل ملفات (Claude: Edit/Write/MultiEdit، Codex: تغيير ملفات)؛ raw = تعذّر حساب التغيير، delete = يحذف ملفاً */
+  | { kind: "edit"; files: { filePath: string; movePath?: string; raw?: boolean; delete?: boolean }[] };
+
+/**
+ * هل يوافق الخادم تلقائياً على الطلب في هذا الوضع؟ (false = يسأل المستخدم كالعادة)
+ * - ask: لا شي.
+ * - partial: القراءة والبحث داخل المجلد، وتعديل ملفات داخل المجلد. الأوامر والشبكة وما برا المجلد وأي خطر = يسأل.
+ * - full: كل شي إلا الخطر: أي مسار برا المجلد، الحذف والكتابة فوق ملفات وgit الهدّام (commandRisks)، git push، و.git.
+ * أسئلة الوكيل (AskUserQuestion) والتغيير اللي ما قدرنا نحسبه (raw) يسألان دائماً.
+ */
+export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalRequest, cwd: string): boolean {
+  if (!mode || mode === "ask" || !cwd) return false;
+  if (req.kind === "edit") {
+    if (!req.files.length) return false;
+    return req.files.every((f) => {
+      const paths = [f.filePath, ...(f.movePath ? [f.movePath] : [])];
+      if (f.raw || paths.some((p) => !isInside(p, cwd) || touchesGitDir(p))) return false;
+      // حذف ملف = تغيير هدّام: في الوصول الكامل يسأل، وفي الجزئي كذلك
+      return !f.delete;
+    });
+  }
+  const { tool, input } = req;
+  if (tool === ASK_TOOL) return false;
+  if ((EDIT_TOOLS as readonly string[]).includes(tool) || tool === "NotebookEdit") {
+    const p = requestPath(req);
+    return !!p && isInside(p, cwd) && !touchesGitDir(p);
+  }
+  const path = requestPath(req);
+  const command = requestCommand(req);
+  // Codex يرسل مجلد التنفيذ مع الأمر
+  const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
+  if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
+  if (execDir && !isInside(execDir, cwd)) return false;
+  const isRead = (READ_REQUEST_TOOLS as readonly string[]).includes(tool);
+  if (mode === "partial") return isRead;
+  // full
+  if (command !== null) {
+    if (commandRisks(command, cwd).length) return false;
+    if (GIT_PUSH.test(command) || GIT_DIR_IN_COMMAND.test(command)) return false;
+  }
+  return true;
+}
+
 /** فرع جلسة Kecode: kecode/ ثم معرّف قصير (حروف hex صغيرة فقط) */
 export const SESSION_BRANCH = /^kecode\/[0-9a-f]{8}$/;
 
@@ -795,4 +1081,158 @@ export function createRateLimiter(max: number, windowMs: number, now: () => numb
       return true;
     },
   };
+}
+
+/** الأصول المسموح لها تضمين الواجهة في iframe واستقبال رسائل الانتباه (OLUZA Shell على Tauri/ويندوز) */
+export const ALLOWED_PARENT_ORIGINS = ["http://tauri.localhost", "https://tauri.localhost"] as const;
+
+/** أصل أب إضافي للتطوير (KECODE_EXTRA_PARENT_ORIGIN): فقط http://127.0.0.1:<منفذ> أو http://localhost:<منفذ> بالضبط؛ أي قيمة ثانية تُتجاهل */
+export function parseExtraParentOrigin(value: string | undefined | null): string | null {
+  const v = value?.trim();
+  if (!v) return null;
+  const m = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d{1,5})$/.exec(v);
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > 65535) return null;
+  return v;
+}
+
+/** الأصول المسموحة مع الأصل الإضافي (إن وُجد وصحّ) */
+export function allowedParentOrigins(extra?: string | null): string[] {
+  const e = parseExtraParentOrigin(extra);
+  return e && !(ALLOWED_PARENT_ORIGINS as readonly string[]).includes(e) ? [...ALLOWED_PARENT_ORIGINS, e] : [...ALLOWED_PARENT_ORIGINS];
+}
+
+/** ترويسة CSP ضد التضمين من مواقع أخرى (clickjacking): نفس الأصل + الأصول المسموحة فقط */
+export const frameAncestorsCsp = (extra?: string | null): string => `frame-ancestors 'self' ${allowedParentOrigins(extra).join(" ")}`;
+export const FRAME_ANCESTORS_CSP = frameAncestorsCsp();
+
+/** ترويسات الأمان اللي يقدّمها Vite (dev وpreview) */
+export const securityHeaders = (extra?: string | null): Record<string, string> => ({ "Content-Security-Policy": frameAncestorsCsp(extra) });
+export const SECURITY_HEADERS: Record<string, string> = securityHeaders();
+
+/** رسالة انتباه من الواجهة للإطار الأب: أعداد فقط، بدون أسماء ملفات أو مسارات أو محتوى */
+export interface AttentionMessage {
+  type: "kecode:attention";
+  pending: number;
+  working: boolean;
+}
+
+/* ===== الاستنساخ من Git ===== */
+
+/** أطول رابط مستودع نقبله */
+const MAX_REPO_URL = 2048;
+
+/**
+ * يتحقق من رابط مستودع للاستنساخ: https:// أو ssh (ssh:// أو git@host:owner/repo).
+ * يرفض file:// وext:: والمسارات المحلية وأي شي يبدأ بشرطة (يُقرأ كخيار لـ git) أو فيه مسافات ورموز تحكم.
+ * يرجّع الرابط بعد قص المسافات، أو رسالة الخطأ بالعربي.
+ */
+export function validateRepoUrl(raw: string): { ok: true; url: string } | { ok: false; error: string } {
+  const url = String(raw ?? "").trim();
+  const bad = (error: string) => ({ ok: false as const, error });
+  if (!url) return bad("اكتب رابط المستودع.");
+  if (url.length > MAX_REPO_URL) return bad("رابط المستودع طويل جداً.");
+  if (url.startsWith("-")) return bad("رابط المستودع ما يبدأ بشرطة.");
+  if (/[\s\x00-\x1f\x7f]/.test(url)) return bad("رابط المستودع فيه مسافات أو رموز غير مسموحة.");
+  if (/^ext::/i.test(url) || url.includes("::")) return bad("هذا النوع من الروابط غير مسموح (ext::).");
+  if (/^file:/i.test(url)) return bad("الاستنساخ من ملفات محلية (file://) غير مسموح.");
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(url)?.[1]?.toLowerCase();
+  if (scheme) {
+    if (scheme !== "https" && scheme !== "ssh") return bad("الروابط المسموحة: https:// أو ssh (git@… أو ssh://).");
+    let u: URL;
+    try {
+      u = new URL(url);
+    } catch {
+      return bad("رابط المستودع غير صالح.");
+    }
+    if (!u.hostname || u.hostname.startsWith("-")) return bad("رابط المستودع ما فيه اسم خادم صالح.");
+    if (u.pathname.replace(/\/+/g, "") === "") return bad("رابط المستودع ما فيه مسار المستودع.");
+    return { ok: true, url };
+  }
+  // صيغة scp لـ ssh: user@host:path (بدون //)، والمستخدم والخادم بحروف آمنة فقط
+  const scp = /^([A-Za-z0-9._~-]+)@([A-Za-z0-9.-]+):(.+)$/.exec(url);
+  if (scp) {
+    const [, user, host, repo] = scp;
+    if (user.startsWith("-") || host.startsWith("-") || host.startsWith(".")) return bad("رابط المستودع غير صالح.");
+    if (repo.startsWith("-") || repo.startsWith("//")) return bad("رابط المستودع غير صالح.");
+    return { ok: true, url };
+  }
+  return bad("الروابط المسموحة: https://… أو git@host:owner/repo.git أو ssh://…");
+}
+
+/** يشيل user:password@ (أو أي معلومات دخول) من الرابط قبل ما يُكتب في سجل أو يُعرض. صيغة scp (git@host:) تبقى لأنها اسم مستخدم بلا سر */
+export function redactRepoUrl(url: string): string {
+  return String(url).replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/@\s]*@/i, "$1");
+}
+
+/** يشيل معلومات الدخول من أي رابط داخل نص (مثل سطر خطأ من git) */
+export function redactUrlsInText(text: string): string {
+  return String(text).replace(/([a-z][a-z0-9+.-]*:\/\/)[^/@\s'"]*@/gi, "$1");
+}
+
+/** اسم المجلد المقترح من رابط المستودع: آخر جزء بدون .git */
+export function repoNameFromUrl(url: string): string {
+  const v = validateRepoUrl(url);
+  if (!v.ok) return "";
+  // المسار فقط (بعد الخادم)، حتى ما يطلع اسم الخادم لما يكون الرابط ناقص
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\/[^/]*(.*)$/i.exec(v.url);
+  const repoPath = scheme ? scheme[1] : v.url.slice(v.url.indexOf(":") + 1);
+  const s = repoPath.replace(/[?#].*$/, "").replace(/[\\/]+$/, "");
+  const last = s.split(/[/:\\]/).pop() ?? "";
+  const name = last.replace(/\.git$/i, "");
+  return checkCloneFolderName(name) ? "" : name;
+}
+
+const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+
+/** اسم مجلد الاستنساخ: اسم واحد بلا فواصل مسار ولا رموز يرفضها ويندوز. null = صالح، وإلا السبب */
+export function checkCloneFolderName(name: string): string | null {
+  const n = String(name ?? "");
+  if (!n.trim()) return "اكتب اسم المجلد.";
+  if (n !== n.trim()) return "اسم المجلد ما يبدأ ولا ينتهي بمسافة.";
+  if (n.length > 200) return "اسم المجلد طويل جداً.";
+  if (n === "." || n === "..") return "اسم المجلد غير صالح.";
+  if (n.startsWith("-")) return "اسم المجلد ما يبدأ بشرطة.";
+  if (/[<>:"/\\|?*\x00-\x1f]/.test(n)) return "اسم المجلد فيه رموز غير مسموحة (مثل / \\ : * ? \" < > |).";
+  if (/[. ]$/.test(n)) return "اسم المجلد ما ينتهي بنقطة أو مسافة.";
+  if (WIN_RESERVED.test(n)) return "هذا الاسم محجوز في ويندوز.";
+  return null;
+}
+
+/** اسم فرع اختياري للاستنساخ: نفس قيود أسماء فروع git، ولا يبدأ بشرطة. null = صالح أو فارغ */
+export function checkCloneBranch(branch: string | undefined): string | null {
+  const b = String(branch ?? "").trim();
+  if (!b) return null;
+  if (b.startsWith("-") || b.startsWith("/") || b.endsWith("/") || b.endsWith(".lock") || b.includes("..") || b.includes("@{") || /[\x00-\x20\x7f~^:?*[\\]/.test(b)) {
+    return "اسم الفرع غير صالح.";
+  }
+  return null;
+}
+
+/** مرحلة الاستنساخ ونسبتها الكلية (تقريبية: الاستلام أغلب الوقت) */
+export interface CloneProgress {
+  /** 0–100، أو null لو ما عندنا نسبة بعد */
+  percent: number | null;
+  /** اسم المرحلة بالعربي */
+  phase: string;
+}
+
+const CLONE_PHASES: { re: RegExp; label: string; from: number; to: number }[] = [
+  { re: /^remote: (Enumerating|Counting) objects/i, label: "يجهّز الخادم الملفات", from: 0, to: 4 },
+  { re: /^remote: Compressing objects/i, label: "يضغط الخادم الملفات", from: 4, to: 8 },
+  { re: /^Receiving objects/i, label: "يستلم الملفات", from: 8, to: 85 },
+  { re: /^Resolving deltas/i, label: "يرتّب التغييرات", from: 85, to: 95 },
+  { re: /^(Updating files|Checking out files)/i, label: "يجهّز ملفات العمل", from: 95, to: 100 },
+];
+
+/** يقرأ سطر تقدّم من git clone --progress («Receiving objects:  45% (…)») */
+export function parseCloneProgress(line: string): CloneProgress | null {
+  const l = line.trim();
+  for (const p of CLONE_PHASES) {
+    if (!p.re.test(l)) continue;
+    const m = /(\d{1,3})%/.exec(l);
+    const pct = m ? Math.min(100, Number(m[1])) : null;
+    return { phase: p.label, percent: pct === null ? null : Math.round(p.from + ((p.to - p.from) * pct) / 100) };
+  }
+  if (/^Cloning into/i.test(l)) return { phase: "يبدأ الاستنساخ", percent: 0 };
+  return null;
 }

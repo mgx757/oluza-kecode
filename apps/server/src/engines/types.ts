@@ -1,10 +1,12 @@
-import type { Engine, EngineCommand, ModelChoice, PlanLimit } from "@kecode/shared";
+import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
 export interface SavedAttachment {
   name: string;
   mime: string;
+  /** User-selected text supplied inline to a planning turn without filesystem tools. */
+  text?: string;
   /** المسار الكامل للملف المحفوظ */
   path: string;
 }
@@ -58,10 +60,10 @@ export type ApprovalRequest =
       signal: AbortSignal;
     };
 
-/** قرار المستخدم. الرفض يحمل سبباً يعود للوكيل ليعدّل مساره */
+/** قرار المستخدم. لو أعطى سبباً للرفض يرجع للوكيل. */
 export type ApprovalDecision =
   | { approved: true; /** المدخلات النهائية للأداة (يقدر المستخدم يعدّلها مستقبلاً) */ input: Record<string, unknown> }
-  | { approved: false; reason: string };
+  | { approved: false; reason?: string };
 
 /**
  * استخدام الجلسة كما يبلّغ عنه المحرّك، تراكمياً منذ start() على هذا المحوّل
@@ -78,6 +80,8 @@ export interface EngineUsage {
 
 /** نتيجة دور واحد؛ Session يحسب منها تكلفة الدور ويحدّث مجاميع الجلسة */
 export interface TurnResult {
+  /** Completed proposal only, never a progress checklist or interrupted response. */
+  plan?: string;
   /** غير موجود = المحرّك ما بلّغ عن استخدام لهذا الدور، فتبقى المجاميع كما هي */
   usage?: EngineUsage;
   /** الدور انتهى بخطأ من المحرّك (لا تنهار الجلسة، فقط يُبلَّغ المستخدم) */
@@ -122,11 +126,13 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
+  onEffortOptionsChanged?(): void;
   /** تغيّرت أوامر المحرّك أثناء الجلسة (سكل جديد، أو لما توصل رسالة init بقائمة أدق) */
   onCommands?(commands: EngineCommand[]): void;
 }
 
 export interface EngineStartOptions {
+  planMode?: boolean;
   /** مجلد المشروع الذي يعمل المحرّك داخله */
   cwd: string;
   /** مجلد المرفقات (خارج المشروع)؛ يلزم السماح للمحرّك بقراءته */
@@ -140,6 +146,22 @@ export interface EngineStartOptions {
   resumeId?: string;
   /** النموذج المختار عند التشغيل؛ بدون قيمة = افتراضي المحرّك */
   model?: string;
+  effort?: ReasoningEffort | null;
+  /**
+   * إعدادات المشروع (مجلد موثوق): تُستدعى عند كل تشغيل لعملية المحرّك، فتغيّر الثقة يطبّق من التشغيل الجاي.
+   * null = بدون إعدادات المشروع. المحرّكات اللي ما تدعمها تتجاهلها
+   */
+  project?: () => ProjectLaunch | null;
+}
+
+/** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */
+export interface ProjectLaunch {
+  /** المجلد النظيف: .claude/{skills,agents,commands} منقّاة، بدون أي settings.json ولا .mcp.json */
+  configRoot: string;
+  /** خوادم .mcp.json الموافَق عليها بأمرها الحالي (بصيغة mcpServers في SDK) */
+  mcpServers: Record<string, Record<string, unknown>>;
+  /** CLAUDE.md اللي يحمّلها Claude بنفسه مع "project": نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه */
+  claudeMdExcludes: string[];
 }
 
 /**
@@ -148,6 +170,8 @@ export interface EngineStartOptions {
  * المحوّل يملك العملية، ويبلّغ عن طيحانها عبر host.onError ثم host.onEnded.
  */
 export interface EngineAdapter {
+  /** Discard the previous process and its tool configuration before changing modes. */
+  setPlanMode?(enabled: boolean): Promise<void>;
   readonly id: Engine;
   /** المحرّك يبلّغ عن التكلفة؛ إذا false تبقى التكلفة غير متوفرة في الواجهة بدل ما تظهر 0 */
   readonly reportsCost: boolean;
@@ -179,11 +203,22 @@ export interface EngineAdapter {
    * غير موجود = المحرّك ما يدعم تغيير النموذج بعد.
    */
   setModel?(model: string | undefined): void;
+  /** Changes apply before the next new turn. */
+  setEffort?(effort: ReasoningEffort | null): void;
+  effortOptions?(): readonly ReasoningEffort[] | undefined;
+  loadEffortOptions?(): Promise<void>;
   /**
    * أوامر المحرّك وسكلزه الصالحة للإرسال كنص من الواجهة (بدون أوامر الطرفية). قد تشغّل عملية المحرّك الخاملة
    * إن ما اشتغلت (بدون ما ترسل شي للنموذج). غير موجودة = المحرّك ما يعطي قائمة.
    */
   commands?(): Promise<EngineCommand[]>;
+  /** عملية المحرّك شغّالة الحين (تغيّر إعدادات المشروع ما يطبّق عليها إلا بإعادة التشغيل) */
+  engineRunning?(): boolean;
+  /**
+   * يقفل عملية المحرّك الحالية بدون إنهاء الجلسة: الرسالة الجاية تشغّل عملية جديدة (بالإعدادات الجديدة)
+   * وتستأنف نفس المحادثة. الجلسة ما تناديها والدور شغّال
+   */
+  restart?(): Promise<void>;
   /** حدود خطة الاشتراك (null = ما تنطبق، مثل مفتاح API). غير موجودة = المحرّك ما يعطيها */
   planUsage?(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null>;
 }

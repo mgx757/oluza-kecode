@@ -1,46 +1,79 @@
-import { KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName } from "@kecode/shared";
+import { ENGINES, KECODE_COMMANDS, terminalOnlyMessage, type EngineCommand, type KecodeCommandName, type SkillSource } from "@kecode/shared";
 
 export type { KecodeCommandName };
 // نفس رسالة الخادم (يرفض هذي الأوامر بعد)
 export { terminalOnlyMessage };
 
-/** kecode = ينفّذها Kecode بنفسه، engine = تنرسل للوكيل كنص */
-export type CommandGroup = "kecode" | "engine";
+export const COMMAND_GROUPS = ["kecode", "engine", "skill"] as const;
+export type CommandGroup = (typeof COMMAND_GROUPS)[number];
 
-export interface MenuCommand {
+export interface MenuCommand extends EngineCommand {
   group: CommandGroup;
-  /** بدون / */
-  name: string;
-  description: string;
-  argumentHint?: string;
-  aliases?: string[];
 }
 
-/** قائمة القائمة المنسدلة: أوامر Kecode أولاً ثم أوامر المحرّك وسكلزه */
+const SOURCE_NAMES = new Map<SkillSource, string>([
+  ["project", "المشروع"], ["user", "المستخدم"], ["plugin", "إضافة"], ["managed", "المؤسسة"],
+  ["system", "مدمجة"], ["mcp", "MCP"], ["unknown", "مصدر غير محدد"],
+]);
+
+export function skillLabels(skill: NonNullable<MenuCommand["skill"]>) {
+  return {
+    provider: ENGINES.find((e) => e.id === skill.provider)?.label ?? "المحرّك",
+    source: SOURCE_NAMES.get(skill.source) ?? "مصدر غير محدد",
+  };
+}
+
+/** A slash name renders once. Keep provider ordering for otherwise equal skills. */
 export function buildMenu(engine: readonly EngineCommand[]): MenuCommand[] {
   const own = KECODE_COMMANDS.map((c): MenuCommand => ({ group: "kecode", name: c.name, description: c.description, ...(c.aliases ? { aliases: [...c.aliases] } : {}) }));
-  return [...own, ...engine.map((c): MenuCommand => ({ group: "engine", name: c.name, description: c.description, ...(c.argumentHint ? { argumentHint: c.argumentHint } : {}), ...(c.aliases ? { aliases: c.aliases } : {}) }))];
+  const picked = new Map<string, MenuCommand>(own.map((c) => [c.name, c]));
+  for (const command of engine) {
+    const key = command.name.toLowerCase();
+    if (kecodeCommand(key)) continue;
+    const previous = picked.get(key);
+    if (!previous || (previous.group === "skill" && !command.skill))
+      picked.set(key, { ...command, group: command.skill ? "skill" : "engine" });
+  }
+  const commands = [...picked.values()];
+  const claimed = new Set(picked.keys());
+  return COMMAND_GROUPS.flatMap((group) => commands.filter((c) => c.group === group).map((c) => {
+    const aliases = c.aliases?.filter((alias) => {
+      const key = alias.toLowerCase();
+      if (claimed.has(key)) return false;
+      claimed.add(key);
+      return true;
+    });
+    return { ...c, aliases };
+  }));
 }
 
-/** ترتيب التطابق: بداية الاسم، ثم جزء من الاسم، ثم مرادف، ثم الوصف؛ -1 = ما يطابق */
-function rank(c: MenuCommand, q: string): number {
-  const name = c.name.toLowerCase();
-  if (name.startsWith(q)) return 0;
-  if (name.includes(q)) return 1;
-  if (c.aliases?.some((a) => a.toLowerCase().startsWith(q))) return 2;
-  if (c.description.toLowerCase().includes(q)) return 3;
+const normalizeSearch = (text: string) => text.normalize("NFKC").toLowerCase()
+  .replace(/[\u0640\u064b-\u065f\u0670]/g, "").replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي");
+
+function rank(c: MenuCommand, exact: string, query: string): number {
+  if (c.name.toLowerCase() === exact) return 0;
+  if (c.aliases?.some((a) => a.toLowerCase() === exact)) return 1;
+  const name = normalizeSearch(c.name);
+  const aliases = c.aliases?.map(normalizeSearch) ?? [];
+  if (name.startsWith(query)) return 2;
+  if (aliases.some((a) => a.startsWith(query))) return 3;
+  if (name.includes(query) || aliases.some((a) => a.includes(query))) return 4;
+  const labels = c.skill && skillLabels(c.skill);
+  const metadata = labels ? `${labels.provider} ${labels.source} ${c.skill?.source}` : "";
+  const haystack = normalizeSearch(`${name} ${aliases.join(" ")} ${c.description} ${metadata}`);
+  if (query.split(/\s+/).every((word) => haystack.includes(word))) return 5;
   return -1;
 }
 
-/** تصفية بالنص بعد الـ / (الفاضي يرجّع الكل)؛ الترتيب الأصلي يبقى داخل نفس درجة التطابق */
-export function filterMenu(items: readonly MenuCommand[], query: string): MenuCommand[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...items];
-  return items
-    .map((c, i) => ({ c, i, r: rank(c, q) }))
-    .filter((x) => x.r >= 0)
-    .sort((a, b) => a.r - b.r || a.i - b.i)
-    .map((x) => x.c);
+/** Keep sections together while focusing the strongest match across all sections. */
+export function searchMenu(items: readonly MenuCommand[], query: string): { items: MenuCommand[]; best: number } {
+  const exact = query.trim().toLowerCase();
+  const normalized = normalizeSearch(exact);
+  if (!normalized) return { items: [...items], best: 0 };
+  const matches = items.map((c) => ({ c, rank: rank(c, exact, normalized) }))
+    .filter((m) => m.rank >= 0).sort((a, b) => a.rank - b.rank);
+  const grouped = COMMAND_GROUPS.flatMap((group) => matches.filter(({ c }) => c.group === group).map(({ c }) => c));
+  return { items: grouped, best: matches.length ? grouped.indexOf(matches[0].c) : 0 };
 }
 
 /** النص بعد الـ / لو المربع يبدأ بـ / وما فيه مسافة ولا / ثانية بعد (القائمة تنفتح وتتفلتر؛ المسار مثل /usr/bin ما يفتحها)؛ غير كذا null */
@@ -81,24 +114,39 @@ export function routeSlash(text: string, engine: readonly EngineCommand[] | unde
   return engine.some((c) => c.name.toLowerCase() === n || c.aliases?.some((a) => a.toLowerCase() === n)) ? { kind: "engine" } : { kind: "blocked", name: cmd.name };
 }
 
-export type MenuKeyAction = "next" | "prev" | "choose" | "close";
+export type MenuNavigation = "next" | "prev" | "first" | "last" | "page-next" | "page-prev";
+export type MenuKeyAction = MenuNavigation | "choose" | "close";
 
 /**
  * وش يسوي المفتاح والقائمة مفتوحة: الأسهم تتنقل، Enter أو Tab يختار، Esc يقفل. null = المفتاح يكمل لمربع الكتابة
  * (Shift+Enter سطر جديد، وEnter أثناء كتابة IME ما يختار، والقائمة الفاضية ما تلتقط غير Esc)
  */
-export function menuKeyAction(e: { key: string; shiftKey?: boolean; composing?: boolean }, count: number): MenuKeyAction | null {
+export function menuKeyAction(e: { key: string; shiftKey?: boolean; composing?: boolean; modified?: boolean }, count: number): MenuKeyAction | null {
+  if (e.composing || e.modified) return null;
   if (e.key === "Escape") return "close";
-  if (!count) return null;
+  if (!count || e.shiftKey) return null;
   if (e.key === "ArrowDown") return "next";
   if (e.key === "ArrowUp") return "prev";
-  if (e.key === "Tab" && !e.composing) return "choose";
-  if (e.key === "Enter" && !e.shiftKey && !e.composing) return "choose";
+  if (e.key === "Home") return "first";
+  if (e.key === "End") return "last";
+  if (e.key === "PageDown") return "page-next";
+  if (e.key === "PageUp") return "page-prev";
+  if (e.key === "Tab" || e.key === "Enter") return "choose";
   return null;
 }
 
 /** العنصر الحالي بعد خطوة (يلفّ من الآخر للأول والعكس) */
-export const stepActive = (active: number, count: number, dir: "next" | "prev") => (count ? (dir === "next" ? (active + 1) % count : (active - 1 + count) % count) : 0);
+export function stepActive(active: number, count: number, action: MenuNavigation) {
+  if (!count) return 0;
+  switch (action) {
+    case "first": return 0;
+    case "last": return count - 1;
+    case "next": return (active + 1) % count;
+    case "prev": return (active - 1 + count) % count;
+    case "page-next": return Math.min(count - 1, active + 5);
+    case "page-prev": return Math.max(0, active - 5);
+  }
+}
 
 /** الأمر ياخذ معطيات (فيه argument-hint): الاختيار يكتبه في المربع بدل ما يرسله مباشرة */
-export const takesArgs = (c: MenuCommand) => c.group === "engine" && !!c.argumentHint;
+export const takesArgs = (c: MenuCommand) => c.group !== "kecode" && !!c.argumentHint;

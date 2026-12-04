@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
 import { Session } from "../src/session.js";
+import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
-function setup(reportsCost = true) {
+function setup(reportsCost = true, store?: SessionStore) {
   const events: ServerEvent[] = [];
   const adapter = new FakeAdapter(reportsCost);
-  const session = new Session(process.cwd(), (e) => events.push(e), "claude-code", adapter);
+  const session = new Session(process.cwd(), (e) => events.push(e), "claude-code", adapter, { store });
   const ofType = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
   const requestBash = (signal = new AbortController().signal) => adapter.host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "ls" }, signal });
   return { events, adapter, session, ofType, requestBash };
@@ -36,6 +37,20 @@ describe("الموافقات", () => {
     expect(await p).toEqual({ approved: false, reason: "لا، استخدم مسار ثاني" });
     expect(ofType("approval-resolved")[0]).toMatchObject({ approved: false });
     expect(ofType("approval-resolved")[0].cancelled).toBeUndefined();
+  });
+
+  it.each([undefined, "   ", { invalid: true }])("records one denial without a usable reason (%j)", async (reason) => {
+    const { session, ofType, requestBash } = setup(true, new SessionStore());
+    const decision = requestBash();
+    const { id } = ofType("tool-request")[0].request;
+    session.reject(id, reason);
+    await session.approve(id);
+    session.reject(id, "duplicate");
+    expect(await decision).toEqual({ approved: false });
+    const resolved = { type: "approval-resolved", sessionId: session.id, id, approved: false };
+    expect(ofType("approval-resolved")).toEqual([resolved]);
+    expect(session.history().filter((e) => e.type === "approval-resolved")).toEqual([resolved]);
+    await session.close();
   });
 
   it("محرّك يطيح بموافقات معلّقة: الحالة error وتبقى، والموافقات تنلغي", async () => {

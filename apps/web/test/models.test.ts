@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, FALLBACK_MODELS, modelLabel, type ModelChoice } from "@kecode/shared";
-import { Composer, ModelMenu } from "../src/Composer";
+import { Composer } from "../src/Composer";
+import { EffortOptions, EffortSelector } from "../src/EffortSelector";
+import { ModelColumn } from "../src/EngineModelPicker";
 import { parseModelCommand, resolveModel } from "../src/models";
 import { emptyState, reducer } from "../src/useServer";
 import { StartDialog } from "../src/Workspace";
@@ -69,8 +71,6 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
       loadCommands: async () => [],
       onKecodeCommand: () => {},
       engines: null,
-      checking: false,
-      onRecheck: () => {},
       model,
       models: LIST,
       onPickModel: () => {},
@@ -78,19 +78,20 @@ const composer = (engine: "claude-code" | "codex", model?: string) =>
   );
 
 describe("واجهة اختيار النموذج", () => {
-  it("زر النموذج في مربع الكتابة يعرض الحالي، ويختفي مع Codex", () => {
-    expect(composer("claude-code", "opus")).toMatch(/<span>Opus<\/span>/);
-    expect(composer("claude-code")).toContain("<span>Default (recommended)</span>");
-    expect(composer("codex", "opus")).not.toContain("<span>Opus</span>");
-    expect(composer("codex")).not.toContain("/model");
+  it("يفصل بين المحرّك والنموذج ويعرض اختيار النموذج للمحرّكات التي تدعمه", () => {
+    expect(composer("claude-code", "opus")).toContain('aria-label="المحرّك: Claude"');
+    expect(composer("claude-code", "opus")).toContain('aria-label="النموذج: Opus"');
+    expect(composer("claude-code")).toContain('aria-label="النموذج: Default (recommended)"');
+    expect(composer("codex", "opus")).toContain('aria-label="المحرّك: Codex"');
+    expect(composer("codex", "opus")).not.toContain('aria-label="النموذج:');
   });
 
   it("القائمة: علامة على الحالي، ونموذج محفوظ برا القائمة يظهر أولها", () => {
-    const html = renderToStaticMarkup(createElement(ModelMenu, { models: LIST, current: "opus", onPick: () => {} }));
+    const html = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "opus", onPick: () => {} }));
     expect(html.match(/aria-checked="true"/g)).toHaveLength(1);
     expect(html).toMatch(/aria-checked="true"[^>]*>.*?Opus/);
     expect(html).toContain("الأقوى");
-    const custom = renderToStaticMarkup(createElement(ModelMenu, { models: LIST, current: "claude-sonnet-4-5", onPick: () => {} }));
+    const custom = renderToStaticMarkup(createElement(ModelColumn, { models: LIST, current: "claude-sonnet-4-5", onPick: () => {} }));
     expect(custom.indexOf("Sonnet 4.5")).toBeLessThan(custom.indexOf("Opus"));
   });
 
@@ -117,5 +118,23 @@ describe("واجهة اختيار النموذج", () => {
     expect(html).toMatch(/<option value="haiku" selected="">Haiku<\/option>/);
     expect(html.indexOf("المحرّك")).toBeLessThan(html.indexOf('id="ns-model"'));
     expect(dialog("codex")).not.toContain('id="ns-model"');
+  });
+});
+
+describe("Reasoning Effort selector", () => {
+  it("renders only the current model's levels and the default option", () => {
+    const html = renderToStaticMarkup(createElement(EffortOptions, { levels: ["low", "ultra"], value: "ultra", onPick: () => {}, disabled: false }));
+    expect(html.match(/role="menuitemradio"/g)).toHaveLength(3);
+    expect(html).toContain("افتراضي");
+    expect(html).toContain("منخفض");
+    expect(html).toMatch(/aria-checked="true"[^>]*><span>فائق/);
+    expect(html).not.toContain("مرتفع");
+  });
+
+  it("hides unsupported selectors, keeps discovery available, and locks while disconnected", () => {
+    const props = { onLoad: () => {}, onPick: () => {}, disabled: false };
+    expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, levels: [] }))).toBe("");
+    expect(renderToStaticMarkup(createElement(EffortSelector, props))).toContain("الاستدلال");
+    expect(renderToStaticMarkup(createElement(EffortSelector, { ...props, disabled: true, levels: ["high"], value: "high" }))).toMatch(/<button[^>]*aria-label="مستوى الاستدلال · مرتفع"[^>]*disabled=""/);
   });
 });

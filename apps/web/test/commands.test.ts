@@ -1,15 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { KECODE_COMMANDS, type EngineCommand } from "@kecode/shared";
 import { CommandMenu } from "../src/CommandMenu";
 import { Composer } from "../src/Composer";
 import { HelpDialog } from "../src/CommandDialogs";
-import { buildMenu, filterMenu, kecodeCommand, menuKeyAction, menuQuery, parseSlash, routeSlash, stepActive, takesArgs, terminalOnlyMessage } from "../src/commands";
+import { buildMenu, kecodeCommand, menuKeyAction, menuQuery, parseSlash, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage } from "../src/commands";
 
 const engine: EngineCommand[] = [
   { name: "compact", description: "Clear conversation history but keep a summary in context", argumentHint: "<optional custom summarization instructions>" },
-  { name: "oluza-remap", description: "خريطة المشروع" },
+  { name: "oluza-remap", description: "خريطة وإعدادات المشروع", skill: { provider: "claude-code", source: "project" } },
   { name: "code-review", description: "Review the diff", argumentHint: "[low|medium|high]", aliases: ["review"] },
 ];
 
@@ -17,7 +17,8 @@ describe("قائمة الأوامر", () => {
   it("أوامر Kecode أولاً (clear وmodel وusage وsettings وhelp)، ثم أوامر المحرّك وسكلزه", () => {
     const menu = buildMenu(engine);
     expect(menu.filter((c) => c.group === "kecode").map((c) => c.name)).toEqual(["clear", "model", "usage", "settings", "help"]);
-    expect(menu.filter((c) => c.group === "engine").map((c) => c.name)).toEqual(["compact", "oluza-remap", "code-review"]);
+    expect(menu.filter((c) => c.group === "engine").map((c) => c.name)).toEqual(["compact", "code-review"]);
+    expect(menu.filter((c) => c.group === "skill").map((c) => c.name)).toEqual(["oluza-remap"]);
     expect(menu.findIndex((c) => c.group === "engine")).toBe(KECODE_COMMANDS.length);
     expect(menu.find((c) => c.name === "compact")?.argumentHint).toBe("<optional custom summarization instructions>");
   });
@@ -26,20 +27,28 @@ describe("قائمة الأوامر", () => {
     expect(buildMenu([]).every((c) => c.group === "kecode")).toBe(true);
   });
 
-  it("التصفية: بداية الاسم أولاً، ثم جزء منه، ثم المرادف، ثم الوصف؛ الفاضي يرجّع الكل", () => {
+  it("keeps sections together and selects the strongest name or alias match", () => {
     const menu = buildMenu(engine);
-    expect(filterMenu(menu, "")).toHaveLength(menu.length);
-    // compact وcode-review يبدأون بـ co، وusage عن طريق مرادفه cost
-    expect(filterMenu(menu, "co").map((c) => c.name)).toEqual(["compact", "code-review", "usage"]);
-    // جزء من الاسم
-    expect(filterMenu(menu, "remap").map((c) => c.name)).toEqual(["oluza-remap"]);
-    // مرادف
-    expect(filterMenu(menu, "rev").map((c) => c.name)[0]).toBe("code-review");
-    // الوصف
-    expect(filterMenu(menu, "خريطة").map((c) => c.name)).toEqual(["oluza-remap"]);
-    expect(filterMenu(menu, "zzzz")).toEqual([]);
-    // الاسم أولاً، وبعده اللي وصفه يذكر clear
-    expect(filterMenu(menu, "  CLEAR ").map((c) => c.name)).toEqual(["clear", "compact"]);
+    const names = (query: string) => searchMenu(menu, query).items.map((c) => c.name);
+    expect(names("")).toHaveLength(menu.length);
+    expect(names("co")).toEqual(["usage", "compact", "code-review"]);
+    expect(searchMenu(menu, "co").best).toBe(1);
+    expect(names("remap")).toEqual(["oluza-remap"]);
+    expect(names("rev")[0]).toBe("code-review");
+    expect(names("اعدادات")).toEqual(["settings", "oluza-remap"]);
+    expect(names("خَريطة")).toEqual(["oluza-remap"]);
+    expect(names("Claude project")).toEqual(["oluza-remap"]);
+    expect(names("zzzz")).toEqual([]);
+    expect(names("  CLEAR ")).toEqual(["clear", "compact"]);
+  });
+
+  it("deduplicates canonical names and aliases while keeping provider dispatch precedence", () => {
+    const skills: EngineCommand = { name: "COMPACT", description: "shadowed", skill: { provider: "claude-code", source: "user" } };
+    const list = buildMenu([skills, ...engine, engine[1], { name: "new", description: "shadowed" }, { name: "next", description: "next", aliases: ["NEW", "review", "NEXT", "later", "LATER"] }]);
+    expect(list.filter((c) => c.name.toLowerCase() === "compact")).toEqual([expect.objectContaining({ name: "compact", group: "engine" })]);
+    expect(list.filter((c) => c.group === "skill")).toHaveLength(1);
+    expect(list.find((c) => c.name === "next")?.aliases).toEqual(["later"]);
+    expect(routeSlash("/new", [skills, ...engine])).toMatchObject({ kind: "kecode", name: "clear" });
   });
 });
 
@@ -114,11 +123,18 @@ describe("لوحة المفاتيح", () => {
     expect(menuKeyAction({ key: "Enter" }, 3)).toBe("choose");
     expect(menuKeyAction({ key: "Tab" }, 3)).toBe("choose");
     expect(menuKeyAction({ key: "Escape" }, 3)).toBe("close");
+    expect(menuKeyAction({ key: "Home" }, 3)).toBe("first");
+    expect(menuKeyAction({ key: "End" }, 3)).toBe("last");
+    expect(menuKeyAction({ key: "PageUp" }, 3)).toBe("page-prev");
+    expect(menuKeyAction({ key: "PageDown" }, 3)).toBe("page-next");
   });
 
   it("Shift+Enter سطر جديد، وIME ما يختار، وحرف عادي يكمل للمربع", () => {
     expect(menuKeyAction({ key: "Enter", shiftKey: true }, 3)).toBeNull();
     expect(menuKeyAction({ key: "Enter", composing: true }, 3)).toBeNull();
+    expect(menuKeyAction({ key: "Escape", composing: true }, 3)).toBeNull();
+    expect(menuKeyAction({ key: "Tab", shiftKey: true }, 3)).toBeNull();
+    expect(menuKeyAction({ key: "Home", modified: true }, 3)).toBeNull();
     expect(menuKeyAction({ key: "a" }, 3)).toBeNull();
   });
 
@@ -133,6 +149,9 @@ describe("لوحة المفاتيح", () => {
     expect(stepActive(2, 3, "next")).toBe(0);
     expect(stepActive(0, 3, "prev")).toBe(2);
     expect(stepActive(0, 0, "next")).toBe(0);
+    expect(stepActive(2, 12, "page-next")).toBe(7);
+    expect(stepActive(2, 12, "page-prev")).toBe(0);
+    expect(stepActive(2, 12, "last")).toBe(11);
   });
 });
 
@@ -141,16 +160,19 @@ describe("عرض القائمة", () => {
   const render = (active = 0, extra: Partial<Parameters<typeof CommandMenu>[0]> = {}) =>
     renderToStaticMarkup(createElement(CommandMenu, { id: "m", items, active, engineLabel: "Claude Code", loading: false, onPick: () => {}, onHover: () => {}, ...extra }));
 
-  it("مجموعتان بعنوانهما، والاسم LTR، والـ argument-hint، والوصف", () => {
+  it("renders three named sections, LTR commands, and the skill provider and source", () => {
     const html = render();
     expect(html).toContain('role="listbox"');
     expect(html).toContain("أوامر Kecode");
-    expect(html).toContain("أوامر وسكلز Claude Code");
+    expect(html).toContain("أوامر Claude Code");
+    expect(html).toContain("المهارات");
+    expect(html.match(/role="group"/g)).toHaveLength(3);
+    expect(html).toContain('<span class="cmd-source"><bdi>Claude</bdi> · <bdi>المشروع</bdi></span>');
     expect(html).toMatch(/<bdi dir="ltr" class="cmd-name mono">\/compact<\/bdi>/);
     expect(html).toContain("&lt;optional custom summarization instructions&gt;");
-    expect(html).toContain("خريطة المشروع");
+    expect(html).toContain("خريطة وإعدادات المشروع");
     // العنوان مرة وحدة لكل مجموعة
-    expect(html.match(/أوامر وسكلز Claude Code/g)).toHaveLength(1);
+    expect(html.match(/أوامر Claude Code/g)).toHaveLength(1);
     expect(html.match(/أوامر Kecode/g)).toHaveLength(1);
   });
 
@@ -158,6 +180,17 @@ describe("عرض القائمة", () => {
     const html = render(2);
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     expect(html).toMatch(/id="m-opt-2"[^>]*aria-selected="true"/);
+  });
+
+  it("renders skill descriptions as text and uses a fixed label for unrecognized sources", () => {
+    const html = render(0, { items: buildMenu([{
+      name: "external-skill",
+      description: "<img src=x onerror=alert(1)>",
+      skill: { provider: "codex", source: "unknown" },
+    }]) });
+    expect(html).toContain("&lt;img");
+    expect(html).not.toContain("<img");
+    expect(html).toContain("<bdi>Codex</bdi> · <bdi>مصدر غير محدد</bdi>");
   });
 
   it("جاري الجلب وفشله وعدم وجود نتائج", () => {
@@ -179,8 +212,6 @@ describe("زر الأوامر في مربع الكتابة", () => {
         onPickFolder: () => {},
         onPickEngine: () => {},
         engines: null,
-        checking: false,
-        onRecheck: () => {},
         models: [],
         onPickModel: () => {},
         loadCommands: async () => [],
@@ -189,11 +220,12 @@ describe("زر الأوامر في مربع الكتابة", () => {
       }),
     );
 
-  it("زر «الأوامر» جنب زر الإرسال (قبله)، والقائمة مقفلة افتراضياً", () => {
+  it("يضع زر الأوامر مع الإرفاق قبالة أدوات الإرسال، والقائمة مقفلة افتراضياً", () => {
     const html = composer();
     expect(html).toContain('aria-label="الأوامر"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="listbox"');
+    expect(html.indexOf('aria-label="إرفاق ملفات"')).toBeLessThan(html.indexOf('aria-label="الأوامر"'));
     expect(html.indexOf('aria-label="الأوامر"')).toBeLessThan(html.indexOf('aria-label="إرسال"'));
   });
 
@@ -204,6 +236,35 @@ describe("زر الأوامر في مربع الكتابة", () => {
   it("المربع combobox مرتبط بالقائمة", () => {
     expect(composer()).toMatch(/<textarea[^>]*role="combobox"[^>]*aria-haspopup="listbox"/);
   });
+
+  it("يعرض سياق الجلسة والمسودة الفعلية في أجزاء المربع", () => {
+    const html = composer({ branch: "kecode/actual-branch", commands: engine, draft: { text: "/compact keep this", files: [{ id: "1", file: new File(["x"], "notes.txt") }], sending: false } });
+    expect(html).toMatch(/<header class="composer-context">.*kecode\/actual-branch.*<\/header>/);
+    expect(html).toContain("notes.txt");
+    expect(html).toMatch(/class="composer-command-badge">.*?\/compact/);
+    expect(html).toMatch(/<textarea[^>]*>keep this<\/textarea>/);
+    expect(html).toContain('aria-label="الإملاء الصوتي"');
+  });
+
+  it("يتبع اتجاه المستند ويعرض تسميات إنجليزية في مستند إنجليزي", () => {
+    vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr" } });
+    try {
+      const html = composer({ onToggleTheme: () => {}, theme: "light" });
+      expect(html).toContain('aria-label="Switch theme"');
+      expect(html).toContain('aria-label="Slash commands"');
+      expect(html).toMatch(/<textarea[^>]*placeholder="What would you like to build\?"/);
+      expect(html).not.toMatch(/<textarea[^>]*dir="rtl"/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("Plan Mode keeps cached external commands out of the menu", () => {
+    const html = composer({ planMode: true, commands: engine, draft: { text: "/", files: [], sending: false } });
+    expect(html).toContain("/clear");
+    expect(html).not.toContain("/oluza-remap");
+    expect(html).not.toContain("/compact");
+  });
 });
 
 describe("/help", () => {
@@ -211,7 +272,8 @@ describe("/help", () => {
     const html = renderToStaticMarkup(createElement(HelpDialog, { items: buildMenu(engine), engineLabel: "Claude Code", loading: false, onClose: () => {} }));
     for (const c of buildMenu(engine)) expect(html).toContain(`/${c.name}`);
     expect(html).toContain("أوامر Kecode");
-    expect(html).toContain("أوامر وسكلز Claude Code");
+    expect(html).toContain("أوامر Claude Code");
+    expect(html).toContain("المهارات");
     expect(html).toContain("/review");
     expect(html).toContain("جلسة جديدة بنفس المجلد");
   });

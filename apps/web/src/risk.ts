@@ -1,32 +1,8 @@
-import { commandRisks, isInside, READ_REQUEST_TOOLS, riskLevel, type CommandRisk, type PendingTool } from "@kecode/shared";
+import { requestCommand, requestPath, requestRisks, riskLevel, type PendingTool } from "@kecode/shared";
 import { inTerminal } from "./keys";
 
-/** نص الأمر في طلب أداة (Bash/PowerShell/Shell)، أو null لو الأداة مو أمر */
-export const requestCommand = (r: PendingTool): string | null => (typeof r.input.command === "string" ? r.input.command : null);
-
-/** المسار المستهدف في مدخلات أداة ملفات (Read/Grep/Glob/LS/NotebookEdit…) */
-export function requestPath(r: PendingTool): string | null {
-  for (const k of ["file_path", "notebook_path", "path"] as const) {
-    const p = r.input[k];
-    if (typeof p === "string" && p) return p;
-  }
-  return null;
-}
-
-/**
- * مخاطر طلب أداة: مخاطر الأمر، ومسار ملف برا مجلد الجلسة.
- * أداة قراءة (Read/Grep/Glob/LS) على مسار برا = «خارج المشروع» (تنبيه)، وأي أداة ثانية تكتب برا = خطر.
- */
-export function requestRisks(r: PendingTool, cwd: string): CommandRisk[] {
-  const command = requestCommand(r);
-  const risks = command ? commandRisks(command, cwd) : [];
-  const p = requestPath(r);
-  if (p && cwd && !isInside(p, cwd) && !risks.some((x) => x.kind === "outside")) {
-    const read = (READ_REQUEST_TOOLS as readonly string[]).includes(r.tool);
-    risks.push({ kind: "outside", level: read ? "outside" : "danger", label: `مسار برا مجلد الجلسة: ${p}`, path: p });
-  }
-  return risks;
-}
+// requestCommand وrequestPath وrequestRisks انتقلت لـ shared (الخادم يحتاجها لوضع الموافقات)
+export { requestCommand, requestPath, requestRisks };
 
 /**
  * «موافقة على الكل» تشمل كل المعلّق إلا الخطر (حذف، كتابة فوق، git هدّام، كتابة برا المجلد):
@@ -37,7 +13,7 @@ export function splitBulk<T extends { kind: string; request?: PendingTool }>(pen
   return { risky, bulk: pending.filter((p) => !risky.includes(p)) };
 }
 
-/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض مع سبب. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
+/** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
 export function cardShortcut(e: {
   code: string;
   ctrlKey: boolean;

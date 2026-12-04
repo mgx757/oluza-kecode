@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { terminalOnlyMessage } from "@kecode/shared";
 import { scope } from "../src/log.js";
 import type { EngineHost } from "../src/engines/types.js";
-import { planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
+import { claudeSkillSources, planLimits, toEngineCommands, type RawCommand } from "../src/engines/claude-commands.js";
 import { aggregateTurns } from "../src/usage.js";
 import type { TurnRecord } from "../src/store.js";
 
@@ -75,6 +75,34 @@ describe("toEngineCommands", () => {
     const list = toEngineCommands([raw("statusline"), raw("rename"), raw("rename"), raw("fast")], ["rename"]);
     expect(list.map((c) => c.name)).toEqual(["fast"]);
   });
+
+  it("keeps the native collision winner and treats skill metadata as display data", () => {
+    const sources = claudeSkillSources([
+      { name: "compact", source: "userSettings" },
+      { name: "scoped", source: "projectSettings" },
+      { name: "unknown", source: "constructor" },
+      { name: "conflict", source: "projectSettings" },
+      { name: "conflict", source: "plugin" },
+      { name: "../../file", source: "userSettings" },
+    ]);
+    const list = toEngineCommands([
+      raw("compact", { description: "Shadow" }),
+      raw("compact", { description: "Native", builtin: true }),
+      raw("scoped", { description: "Review\u202e\n changes", aliases: ["./x/y", "RENAME", "model", "approved-alias"] }),
+      raw("unknown", { description: "x".repeat(600) }),
+      raw("conflict"),
+      raw("../../file"),
+      raw("rename"),
+    ], ["/Rename"], sources);
+    expect(list.map((c) => c.name)).toEqual(["compact", "scoped", "unknown", "conflict"]);
+    expect(list[0]).toEqual({ name: "compact", description: "Native" });
+    expect(list[1]).toEqual({
+      name: "scoped", description: "Review changes", aliases: ["approved-alias"],
+      skill: { provider: "claude-code", source: "project" },
+    });
+    expect(list[2].description).toHaveLength(300);
+    expect(list.slice(2).map((c) => c.skill?.source)).toEqual(["unknown", "unknown"]);
+  });
 });
 
 describe("planLimits", () => {
@@ -86,9 +114,9 @@ describe("planLimits", () => {
       model_scoped: [{ display_name: "Fable", utilization: 40, resets_at: "2026-10-20T00:00:00Z" }],
     });
     expect(limits).toEqual([
-      { label: "كل 5 ساعات", utilization: 12.5, resetsAt: "2026-10-17T15:00:00Z" },
-      { label: "كل 7 أيام", utilization: null, resetsAt: null },
-      { label: "كل 7 أيام (Fable)", utilization: 40, resetsAt: "2026-10-20T00:00:00Z" },
+      { label: "كل 5 ساعات", utilization: 12.5, resetsAt: "2026-10-17T15:00:00Z", windowMins: 300 },
+      { label: "كل 7 أيام", utilization: null, resetsAt: null, windowMins: 10080 },
+      { label: "كل 7 أيام (Fable)", utilization: 40, resetsAt: "2026-10-20T00:00:00Z", windowMins: 10080 },
     ]);
     expect(planLimits(null)).toEqual([]);
   });
@@ -199,7 +227,7 @@ describe("ClaudeAdapter: الأوامر", () => {
     const a = adapter(host());
     expect(await a.planUsage()).toBeNull();
     sdk.usage = async () => ({ subscription_type: "max", rate_limits_available: true, rate_limits: { five_hour: { utilization: 30, resets_at: "2026-10-17T20:00:00Z" } } });
-    expect(await a.planUsage()).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 30, resetsAt: "2026-10-17T20:00:00Z" }] });
+    expect(await a.planUsage()).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 30, resetsAt: "2026-10-17T20:00:00Z", windowMins: 300 }] });
     sdk.usage = null;
     await a.close();
   });

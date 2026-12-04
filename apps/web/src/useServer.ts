@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, EngineStatus, type FolderInfo, type GitStatus, type TrustEntry, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, PromptTracker, sendIfOpen } from "./promptAck";
 
@@ -22,10 +22,17 @@ export type WorkspaceResult = Extract<ServerEvent, { type: "workspace-result" }>
 export type UndoConfirm = Extract<ServerEvent, { type: "shell-undo-confirm" }>;
 /** رد /usage: اليوم والأسبوع (كل الجلسات) وحدود الخطة لو متوفرة */
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
+/** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
+export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
+/** حالة استنساخ واحد (بمعرّف النافذة) */
+export type CloneState =
+  | { state: "running"; percent: number | null; phase: string; line: string }
+  | { state: "done"; path: string }
+  | { state: "failed"; error: string; cancelled?: boolean };
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
-const WS_URL = import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
+const WS_URL = (typeof window !== "undefined" ? (window as { kecode?: { wsUrl?: string } }).kecode?.wsUrl : undefined) ?? import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
 
 /**
  * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
@@ -45,8 +52,9 @@ export type FeedItem =
   | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[] }
   | { kind: "assistant"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
-  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision }
-  | { kind: "request"; key: string; request: PendingTool; state: Decision }
+  /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
+  | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
+  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
@@ -54,9 +62,10 @@ export type FeedItem =
   /** نتيجة «تثبيت الحزم» (المخرجات مقطوعة) */
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
-  | { kind: "turn"; key: string; costUsd?: number; models?: string[] }
+  | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string }
-  | { kind: "notice"; key: string; text: string };
+  /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
+  | { kind: "notice"; key: string; text: string; action?: "restart-engine" };
 
 /** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
 export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
@@ -75,7 +84,10 @@ export const LOST_MESSAGE = "انقطعت الجلسة بسبب إعادة تش�
 export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loaded: {} });
 
 /** forget = إزالة جلسة منقطعة من الواجهة فقط (ما لها وجود في الخادم أصلاً) */
-export type Action = { type: "event"; event: ServerEvent } | { type: "forget"; sessionId: string };
+export type Action =
+  | { type: "event"; event: ServerEvent }
+  | { type: "forget"; sessionId: string }
+  | { type: "approval-submitted"; sessionId: string; id: string };
 
 let seq = 0;
 const key = () => `k${++seq}`;
@@ -111,6 +123,14 @@ function remove(state: State, id: string): State {
 
 export function reducer(state: State, action: Action): State {
   if (action.type === "forget") return remove(state, action.sessionId);
+  if (action.type === "approval-submitted") {
+    const feed = state.feeds[action.sessionId];
+    if (!feed) return state;
+    return { ...state, feeds: { ...state.feeds, [action.sessionId]: feed.map((it) =>
+      (it.kind === "edit" || it.kind === "request") && it.key === action.id && it.state === "pending"
+        ? { ...it, submitted: true } : it,
+    ) } };
+  }
 
   const e = action.event;
   switch (e.type) {
@@ -120,7 +140,7 @@ export function reducer(state: State, action: Action): State {
     case "user-text":
       return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })) });
     case "notice":
-      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text });
+      return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
       // نبني المحادثة من السجل المحفوظ بنفس المنطق، بدون لمس بيانات الجلسة (التكلفة الحالية تجي من حدث session)
       let replay = emptyState();
@@ -153,7 +173,7 @@ export function reducer(state: State, action: Action): State {
     case "approval-resolved": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
         isDecisionItem(it) && it.key === e.id
-          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}) }
+          ? { ...it, state: (e.restart ? "restart" : e.cancelled ? "cancelled" : e.approved ? "approved" : "rejected") as Decision, ...(it.kind === "question" && e.answers ? { answers: e.answers } : {}), ...(it.kind !== "question" ? { submitted: undefined, ...(e.auto ? { auto: true as const } : {}) } : {}) }
           : it,
       );
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -161,7 +181,7 @@ export function reducer(state: State, action: Action): State {
     case "turn-done": {
       const s = state.sessions[e.sessionId];
       const next = s ? { ...state, sessions: { ...state.sessions, [e.sessionId]: { ...s, usage: e.usage } } } : state;
-      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}) });
+      return push(next, e.sessionId, { kind: "turn", key: key(), costUsd: e.turnCostUsd, ...(e.models?.length ? { models: e.models } : {}), ...(e.durationMs !== undefined ? { durationMs: e.durationMs } : {}) });
     }
     case "error":
       return e.sessionId ? push(state, e.sessionId, { kind: "error", key: key(), text: e.message }) : state;
@@ -184,6 +204,8 @@ export function reducer(state: State, action: Action): State {
     case "dir-listing":
     case "engines-status":
     case "folder-info":
+    case "native-folder":
+    case "trust-list":
     case "workspace-changes":
     case "workspace-confirm":
     case "workspace-result":
@@ -192,6 +214,10 @@ export function reducer(state: State, action: Action): State {
     case "prompt-ack":
     case "commands":
     case "usage-report":
+    case "usage-page":
+    case "clone-progress":
+    case "clone-done":
+    case "clone-failed":
     case "claude-auth":
     case "claude-key-test":
     // الطرفيات خارج الـ reducer (terminalStore)
@@ -211,6 +237,10 @@ export function useServer() {
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
   const [checking, setChecking] = useState(false);
   const [folderInfo, setFolderInfo] = useState<FolderInfo | null>(null);
+  /** آخر رد على نافذة اختيار المجلد الأصلية (at يميّز الردود المتتالية) */
+  const [nativeFolder, setNativeFolder] = useState<{ path: string | null; error?: string; at: number } | null>(null);
+  /** قرارات الثقة المحفوظة (قسم «المجلدات الموثوقة» في الإعدادات)؛ null = ما وصلت بعد */
+  const [trustList, setTrustList] = useState<{ entries: TrustEntry[]; error?: string } | null>(null);
   const [changes, setChanges] = useState<Record<string, ChangesInfo>>({});
   /** جلسات طلبنا حذفها وننتظر الخادم: تختفي من القائمة فوراً وترجع لو فشل الحذف أو طلب تأكيداً */
   const [deleting, setDeleting] = useState<Record<string, true>>({});
@@ -221,11 +251,14 @@ export function useServer() {
   /** تأكيد التراجع عن أمر shell (فيه الملفات اللي تغيّرت بعد الأمر) */
   const [undoConfirm, setUndoConfirm] = useState<UndoConfirm | null>(null);
   /** اسم مستخدم النظام (من رسالة sync الأولى) */
-  const [username, setUsername] = useState<string | undefined>();
   /** أوامر المحرّك وسكلزه لكل جلسة (تتجدد كل ما انفتحت القائمة، ويدفعها المحرّك لو تغيّرت) */
   const [commands, setCommands] = useState<Record<string, EngineCommand[]>>({});
   /** آخر تقرير /usage لكل جلسة */
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
+  /** آخر رد لصفحة الاستهلاك؛ pending = طلبنا تحديثاً ولسا ما وصل الرد الكامل */
+  const [usagePage, setUsagePage] = useState<UsagePageData | null>(null);
+  /** الاستنساخات اللي طلبناها (بمعرّف كل نافذة) */
+  const [clones, setClones] = useState<Record<string, CloneState>>({});
   /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
@@ -235,6 +268,8 @@ export function useServer() {
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [models, setModels] = useState<ModelChoice[]>(FALLBACK_MODELS);
   const wsRef = useRef<WebSocket | null>(null);
+  // The ref rejects repeats even before React paints the disabled state.
+  const submittedApprovals = useRef(new Set<string>());
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
   const deletingRef = useRef(deleting);
@@ -302,6 +337,8 @@ export function useServer() {
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
+        if (event.type === "native-folder") return setNativeFolder({ path: event.path, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
@@ -311,6 +348,16 @@ export function useServer() {
           return;
         }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
+        if (event.type === "usage-page") return setUsagePage(event);
+        if (event.type === "clone-progress")
+          return setClones((c) => {
+            const prev = c[event.cloneId];
+            // سطر بلا نسبة (تحذير مثلاً) يحدّث السطر ويخلي آخر نسبة ومرحلة
+            const keep = prev?.state === "running" ? prev : { percent: null, phase: "" };
+            return { ...c, [event.cloneId]: { state: "running", percent: event.percent ?? keep.percent, phase: event.phase || keep.phase, line: event.line } };
+          });
+        if (event.type === "clone-done") return setClones((c) => ({ ...c, [event.cloneId]: { state: "done", path: event.path } }));
+        if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
@@ -319,7 +366,7 @@ export function useServer() {
         if (event.type === "models") return event.engine === "claude-code" && event.models.length ? setModels(event.models) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
-          if (event.username) setUsername(event.username);
+          submittedApprovals.current.clear();
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
           dispatch({ type: "event", event });
@@ -342,10 +389,19 @@ export function useServer() {
   const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
     if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
+    const decision = cmd.type === "approve" || cmd.type === "reject" ? cmd : null;
+    const approvalKey = decision && JSON.stringify([decision.sessionId, decision.id]);
+    if (approvalKey && submittedApprovals.current.has(approvalKey)) return false;
     if (!sendIfOpen(wsRef.current, cmd)) return false;
+    if (decision && approvalKey) {
+      submittedApprovals.current.add(approvalKey);
+      dispatch({ type: "approval-submitted", sessionId: decision.sessionId, id: decision.id });
+    }
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
+    if (cmd.type === "clone-repo") setClones((c) => ({ ...c, [cmd.cloneId]: { state: "running", percent: null, phase: "يبدأ الاستنساخ", line: "" } }));
+    if (cmd.type === "get-usage-page") setUsagePage((p) => (p ? { ...p, pending: true } : p));
     return true;
   }, []);
 
@@ -412,13 +468,14 @@ export function useServer() {
     engines,
     checking,
     folderInfo,
+    nativeFolder,
+    trustList,
     changes,
     confirm,
     clearConfirm: () => setConfirm(null),
     result,
     clearResult: () => setResult(null),
     undoConfirm,
-    username,
     models,
     clearUndoConfirm: () => setUndoConfirm(null),
     send,
@@ -429,6 +486,8 @@ export function useServer() {
     commands,
     fetchCommands,
     usage,
+    usagePage,
+    clones,
     claudeAuth,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

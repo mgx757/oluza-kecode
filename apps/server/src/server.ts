@@ -1,23 +1,27 @@
-import { existsSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
+import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
+import { CloneManager, GIT_MISSING } from "./clone.js";
 import { listDir } from "./dirs.js";
+import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
 import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
-import { normalizeModel, Session } from "./session.js";
+import { forgetTrust, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
+import { normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
-import { aggregateTurns } from "./usage.js";
+import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
 
 const log = scope("server");
@@ -40,6 +44,8 @@ export interface ServerOptions {
   token?: string;
   /** إذا انمرر يُكتب الرمز في هذا الملف (لوضع التطوير) ويُحذف عند stop() */
   tokenFile?: string;
+  /** أصل واجهة سطح المكتب الموثوق، إن وُجد. */
+  desktopOrigin?: string;
   /** حد الرسالة الواحدة بالبايت؛ الافتراضي يناسب حد المرفقات، ويُغيَّر في الاختبارات فقط */
   maxPayload?: number;
   /** مجلد حفظ الجلسات؛ الافتراضي sessions داخل مجلد البيانات (KECODE_DATA_DIR) */
@@ -50,6 +56,8 @@ export interface ServerOptions {
   spawnPty?: SpawnPty;
   /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
   claudeAuth?: ClaudeAuth;
+  /** نافذة اختيار المجلد الأصلية؛ تُستبدل في الاختبارات حتى ما تنفتح نافذة حقيقية */
+  nativePicker?: NativePicker;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -104,11 +112,13 @@ export async function startServer({
   checkGit = realCheckGit,
   token = generateToken(),
   tokenFile,
+  desktopOrigin,
   maxPayload = MAX_MESSAGE_BYTES,
   sessionsDir,
   createAdapter: buildAdapter = realCreateAdapter,
   spawnPty,
   claudeAuth,
+  nativePicker = createNativePicker(),
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -116,8 +126,49 @@ export async function startServer({
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
   const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
+  /** آخر حدود خطة ناجحة لكل محرّك (تنعرض كقيم قديمة لو ما فيه جلسة حيّة أو فشل التحديث) */
+  const planCache = new Map<Engine, EnginePlan>();
+  /** حدود خطة محرّك من أحدث جلسة حيّة له؛ بدونها آخر قيم معروفة، وإلا سطر واحد يشرح */
+  const enginePlan = async (engine: Engine): Promise<EnginePlan> => {
+    const label = ENGINES.find((e) => e.id === engine)?.label ?? engine;
+    const cached = planCache.get(engine);
+    const live = [...sessions.values()].filter((s) => s.engine === engine && s.canReportPlan).sort((a, b) => b.info().lastActivity - a.info().lastActivity);
+    if (!live.length) {
+      return cached ? { ...cached, stale: true, message: `ما فيه جلسة ${label} مفتوحة الحين؛ هذي آخر قيم معروفة.` } : { engine, state: "unavailable", limits: [], message: `افتح جلسة ${label} لعرض حدود خطتها.` };
+    }
+    try {
+      const plan = await live[0].planUsage();
+      if (!plan) return { engine, state: "unavailable", limits: [], message: `${label} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).` };
+      const out: EnginePlan = { engine, state: "ok", subscription: plan.subscription, limits: plan.limits, at: Date.now() };
+      planCache.set(engine, out);
+      return out;
+    } catch (err) {
+      const why = clip((err as Error).message, 200);
+      log.warn("تعذّر جلب حدود الخطة", { data: { engine, reason: why } });
+      return cached ? { ...cached, stale: true, message: `تعذّر التحديث (${why})؛ هذي آخر قيم معروفة.` } : { engine, state: "error", limits: [], message: `تعذّر جلب حدود ${label}: ${why}` };
+    }
+  };
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
+  /** إعدادات المشروع الموثوق: لـ Claude بس (Codex ما يقرأ سكلز Claude ولا .mcp.json) */
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch"> => (engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : {});
+  const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+  /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
+  const notifyTrust = (root: string) => {
+    for (const s of sessions.values()) if (s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
+  };
+  /** مجلد في قائمة قرارات الثقة، أو مجلد موجود: ما نكتب قرار لمسار عشوائي */
+  const checkTrustRoot = (raw: unknown): string => {
+    const root = path.resolve(String(raw ?? ""));
+    if (listTrust().some((e) => sameRoot(e.root, root))) return root;
+    if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`المجلد غير موجود: ${root}`);
+    return trustRoot(root);
+  };
+  const mcpChoices = (raw: unknown): Record<string, boolean> => {
+    if (raw === undefined || raw === null) return {};
+    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("قرارات خوادم MCP غير صالحة.");
+    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
+  };
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
   const refreshSharers = (worktreePath: string | undefined) => {
     if (!worktreePath) return;
@@ -133,6 +184,8 @@ export async function startServer({
   };
   let connSeq = 0;
   const clients = new Set<WebSocket>();
+  /** الاستنساخات الشغّالة (كل واحد يخص الاتصال اللي طلبه) */
+  const clones = new CloneManager();
 
   const broadcast = (event: ServerEvent) => {
     const data = JSON.stringify(event);
@@ -180,7 +233,7 @@ export async function startServer({
   const saved = store.listMeta();
   for (const meta of saved) {
     try {
-      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings });
+      const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings, ...projectOpts(meta.engine) });
       addSession(s);
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
@@ -207,7 +260,7 @@ export async function startServer({
         wsLog.warn("رُفض اتصال", { data: { reason, origin: extra?.origin, remote: req.socket.remoteAddress } });
         return false;
       };
-      if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
+      if (origin && origin !== desktopOrigin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
       if (given === null) return reject("رمز ناقص");
       if (!tokensEqual(given, token)) return reject("رمز غلط");
@@ -223,6 +276,8 @@ export async function startServer({
     wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
     // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
     const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
+    /** استنساخات هذا الاتصال: تنلغى لو انقطع (ما فيه أحد يستلم نتيجتها) */
+    const myClones = new Set<string>();
     let uiDropped = 0;
     // أخطاء البروتوكول (مثل تجاوز maxPayload) تقطع الاتصال داخل ws؛ بدون مستمع تتحول لاستثناء غير معالج
     ws.on("error", (err) => {
@@ -277,7 +332,27 @@ export async function startServer({
         });
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>;
+      if (cmd.type === "clone-repo" || cmd.type === "cancel-clone") {
+        const id = String(cmd.cloneId ?? "");
+        if (cmd.type === "cancel-clone") {
+          if (myClones.has(id)) clones.cancel(id);
+          return;
+        }
+        const fail = (error: string) => reply({ type: "clone-failed", cloneId: id, error });
+        void (async () => {
+          const problem = await currentGitProblem();
+          if (problem) return fail(enginesEvent?.git && !enginesEvent.git.installed ? GIT_MISSING : problem);
+          clones.start(id, { url: String(cmd.url ?? ""), parent: String(cmd.parent ?? ""), name: String(cmd.name ?? ""), ...(typeof cmd.branch === "string" ? { branch: cmd.branch } : {}) }, (e) => {
+            if (e.type === "progress") return reply({ type: "clone-progress", cloneId: id, percent: e.percent, phase: e.phase, line: e.line });
+            myClones.delete(id);
+            if (e.type === "done") return reply({ type: "clone-done", cloneId: id, path: e.path });
+            reply({ type: "clone-failed", cloneId: id, error: e.error, ...(e.cancelled ? { cancelled: true as const } : {}) });
+          });
+          myClones.add(id);
+        })().catch((err: unknown) => fail((err as Error).message));
+        return;
+      }
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -287,6 +362,7 @@ export async function startServer({
     });
     ws.on("close", (code) => {
       clients.delete(ws);
+      clones.cancelAll(myClones);
       wsLog.info("انقطع اتصال", { data: { conn, code, clients: clients.size } });
     });
   });
@@ -341,12 +417,21 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);
       if (listing.error) log.warn("تعذّر سرد مجلد", { data: { path: listing.path, error: listing.error } });
       return reply(listing);
+    }
+
+    if (cmd.type === "pick-folder-native") {
+      const problem = checkPickFolder(cmd as Record<string, unknown>);
+      if (problem) throw new Error(problem);
+      // نرد على الطالب فقط. الفشل (غير ويندوز، أو تعذّر النافذة) يرجع كـ error والواجهة تفتح متصفح المجلدات الداخلي
+      const r = await nativePicker(cmd.initial).catch((e: unknown) => ({ path: null, error: (e as Error).message }) as NativePick);
+      if (r.error) log.warn("تعذّرت نافذة اختيار المجلد الأصلية", { data: { reason: clip(r.error, 200) } });
+      return reply({ type: "native-folder", path: r.path, ...(r.error ? { error: r.error } : {}) });
     }
 
     if (cmd.type === "check-engines") {
@@ -356,7 +441,34 @@ export async function startServer({
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));
       if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-      return reply({ type: "folder-info", info: await inspectFolder(dir, await currentGitProblem()) });
+      return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await currentGitProblem())), trust: inspectProject(dir) } });
+    }
+
+    if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
+
+    if (cmd.type === "get-usage-page") {
+      // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
+      const all = [...sessions.values()];
+      const logs = all.map((s) => ({ s, turns: s.turnLog() }));
+      const { today, week } = aggregateTurns(logs.map((x) => x.turns));
+      const projects = aggregateByProject(logs.map(({ s, turns }) => ({ dir: s.info().workspace.scratch ? "" : s.info().workspace.originalDir, turns })));
+      const engines = ENGINES.filter((e) => e.available).map((e) => e.id);
+      const base = { type: "usage-page" as const, today, week, projects };
+      reply({ ...base, plans: engines.flatMap((e) => (planCache.has(e) ? [{ ...planCache.get(e)!, stale: true }] : [])), at: Date.now(), pending: true });
+      const plans = await Promise.all(engines.map(enginePlan));
+      return reply({ ...base, plans, at: Date.now() });
+    }
+
+    if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
+      const root = checkTrustRoot(cmd.root);
+      if (cmd.type === "forget-trust") forgetTrust(root);
+      else {
+        if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
+        // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
+        writeTrust(root, cmd.decision, mcpChoices(cmd.mcp), root);
+      }
+      notifyTrust(root);
+      return reply({ type: "trust-list", entries: listTrust() });
     }
 
     if (cmd.type === "set-project-config") {
@@ -391,7 +503,11 @@ export async function startServer({
       // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
       const info = ENGINES.find((e) => e.id === engine);
       if (info?.requiresReady && status?.state !== "ready") throw new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`);
-      const dir = path.resolve(cmd.cwd);
+      const scratch = cmd.scratch === true;
+      // المحادثة السريعة: مجلد فاضي خاص بها داخل مجلد البيانات (ما نلمس أي مشروع)
+      const scratchId = scratch ? randomUUID() : null;
+      const dir = scratchId ? path.join(scratchDir(), scratchId.slice(0, 8)) : path.resolve(cmd.cwd);
+      if (scratchId) mkdirSync(dir, { recursive: true });
       if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
       // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
       if (engine === "claude-code") {
@@ -399,16 +515,27 @@ export async function startServer({
         if (endpoint) throw new Error(endpoint);
       }
       if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
+      if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
+      if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
       // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
       const model = info?.models ? normalizeModel(cmd.model) : undefined;
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
+      // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
+      if (!scratch && cmd.trust !== undefined && engine === "claude-code") {
+        const decision = cmd.trust?.decision;
+        if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
+        const root = trustRoot(dir);
+        const before = readTrust(root)?.decision ?? null;
+        writeTrust(root, decision, mcpChoices(cmd.trust.mcp), dir);
+        if (before !== null) notifyTrust(root);
+      }
       const problem = await currentGitProblem();
       const folder = await inspectFolder(dir, problem);
       // الافتراضي: نسخة مستقلة لو المجلد مستودع git
-      const isolation = cmd.isolation ?? (folder.git ? "worktree" : "direct");
+      const isolation = scratch ? "direct" : (cmd.isolation ?? (folder.git ? "worktree" : "direct"));
       if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
-      const id = randomUUID();
+      const id = scratchId ?? randomUUID();
       let cwd = dir;
       let workspace: WorkspaceInfo;
       let notice: string | undefined;
@@ -426,9 +553,11 @@ export async function startServer({
         log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
       } else {
         // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
-        workspace = { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
+        workspace = scratch
+          ? { mode: "direct", originalDir: dir, git: false, scratch: true }
+          : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
       }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, siblings });
+      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
       return;
@@ -450,6 +579,22 @@ export async function startServer({
         return s.answer(cmd.id, cmd.answers);
       case "set-model":
         return s.setModel(cmd.model);
+      case "get-effort-options":
+        await s.loadEffortOptions();
+        if (sessions.get(s.id) === s) reply({ type: "session", session: s.info() });
+        return;
+      case "set-effort":
+        return s.setEffort(cmd.effort);
+      case "set-approval-mode":
+        return s.setApprovalMode(cmd.mode);
+      case "set-plan-mode":
+        return s.setPlanMode(cmd.enabled);
+      case "edit-plan":
+        return s.editPlan(cmd.planId, cmd.text);
+      case "cancel-plan":
+        return s.cancelPlan(cmd.planId);
+      case "execute-plan":
+        return s.executePlan(cmd.planId);
       case "get-commands":
         try {
           return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
@@ -474,7 +619,7 @@ export async function startServer({
         // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
         const workspace = s.workspaceForClear();
         const adapter = createAdapter(s.engine);
-        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, siblings, notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
+        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, effort: s.currentEffort, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
         addSession(fresh);
         broadcast({ type: "session", session: fresh.info() });
         refreshSharers(workspace.worktreePath);
@@ -482,6 +627,8 @@ export async function startServer({
       }
       case "interrupt":
         return void s.interrupt();
+      case "restart-engine":
+        return s.restartEngine();
       case "load-history":
         // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
         return reply({ type: "history", sessionId: s.id, events: s.history() });
@@ -548,6 +695,7 @@ export async function startServer({
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
       const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
       sessions.clear();
+      clones.cancelAll();
       for (const ws of clients) ws.terminate();
       clients.clear();
       wss.close();

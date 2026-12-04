@@ -1,0 +1,1525 @@
+/* The experimental skin inherits the classic layout, fonts and interaction semantics. */
+:root[data-skin="v2"] {
+  --surface: #10151b;
+  --canvas-inset: #0c1015;
+  --panel: #171d25;
+  --raised: #1e2630;
+  --hover: #28323e;
+  --line: #333f4c;
+  --line-strong: #536373;
+  --control-line: #708192;
+  --ink: #edf2f6;
+  --muted: #adb9c6;
+  --oluza: #2ee6c8;
+  --mark-arrow: #f3f6fa;
+  --on-oluza: #062a25;
+  --soft: #173a38;
+  --signal: #ffcb7e;
+  --danger: #ff918c;
+  --on-danger: #3b1115;
+  --add-bg: #143732;
+  --del-bg: #40252b;
+  --clear: transparent;
+  --scrim: rgb(5 9 14 / 72%);
+  --glass: color-mix(in srgb, var(--raised) 95%, var(--clear));
+  --shadow-ink: rgb(0 4 9 / 32%);
+  --edge: rgb(241 247 255 / 5%);
+  --shadow-sm: 0 2px 6px var(--shadow-ink), inset 0 1px var(--edge);
+  --shadow: 0 16px 48px -12px var(--shadow-ink), 0 4px 16px var(--shadow-ink), inset 0 1px var(--edge);
+  --speed: 160ms;
+}
+
+:root[data-skin="v2"][data-theme="light"] {
+  --surface: #f4f6f8;
+  --canvas-inset: #edf1f3;
+  --panel: #fbfcfd;
+  --raised: #ffffff;
+  --hover: #edf1f4;
+  --line: #cdd6de;
+  --line-strong: #8795a3;
+  --control-line: #7b8997;
+  --ink: #192630;
+  --muted: #52626f;
+  --oluza: #007a6a;
+  --mark-arrow: #1a2631;
+  --on-oluza: #ffffff;
+  --soft: #e2f3ef;
+  --signal: #844a04;
+  --danger: #ae303b;
+  --on-danger: #ffffff;
+  --add-bg: #e3f4ec;
+  --del-bg: #fae7ea;
+  --scrim: rgb(29 42 55 / 33%);
+  --shadow-ink: rgb(33 54 72 / 12%);
+  --edge: rgb(255 255 255 / 76%);
+}
+
+:root[data-skin="v2"] body {
+  accent-color: var(--oluza);
+}
+
+:root[data-skin="v2"] :where(button, .seg label, .choice, .sb-session, .sb-project-head) {
+  transition: background-color var(--speed), border-color var(--speed), color var(--speed), box-shadow var(--speed);
+}
+
+:root[data-skin="v2"] :focus-visible {
+  outline: 2px solid var(--oluza);
+  outline-offset: 2px;
+}
+
+:root[data-skin="v2"] .btn {
+  border-radius: 6px;
+  background-color: var(--raised);
+  font-weight: 500;
+}
+
+:root[data-skin="v2"] .btn:hover:enabled {
+  background-color: var(--hover);
+  border-color: var(--line-strong);
+}
+
+:root[data-skin="v2"] .btn.primary {
+  background-color: var(--oluza);
+  color: var(--on-oluza);
+  font-weight: 600;
+}
+
+:root[data-skin="v2"] .btn.primary:hover:enabled {
+  background-color: var(--oluza);
+  border-color: var(--oluza);
+  filter: none;
+  box-shadow: 0 0 0 3px var(--soft);
+}
+
+:root[data-skin="v2"] .btn.danger-solid,
+:root[data-skin="v2"] .btn.danger-solid:hover:enabled {
+  background-color: var(--danger);
+  color: var(--on-danger);
+}
+
+/* Project tree and application chrome */
+:root[data-skin="v2"] .sidebar {
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .sb-identity {
+  min-height: 60px;
+  padding-inline: 18px 12px;
+  gap: 12px;
+  box-shadow: inset 0 1px var(--edge);
+}
+
+:root[data-skin="v2"] .sb-identity > svg {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-skin="v2"] .brand .brand-name {
+  font-size: 22px;
+  line-height: 24px;
+  letter-spacing: -.045em;
+}
+
+:root[data-skin="v2"] .brand-by {
+  font-size: 11px;
+  line-height: 15px;
+  letter-spacing: .045em;
+}
+
+:root[data-skin="v2"] .sb-actions {
+  padding: 16px 12px 9px;
+}
+
+:root[data-skin="v2"] .sb-top {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+:root[data-skin="v2"] .sb-top-btns .icon-btn.small {
+  width: 29px;
+}
+
+:root[data-skin="v2"] .sb-search {
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  background: var(--surface);
+  transition: border-color var(--speed), box-shadow var(--speed);
+}
+
+:root[data-skin="v2"] .sb-search:focus-within {
+  border-color: var(--oluza);
+  box-shadow: 0 0 0 2px var(--soft);
+}
+
+:root[data-skin="v2"] .sb-search input:focus-visible {
+  outline: none;
+}
+
+:root[data-skin="v2"] .sb-search:has(input:focus-visible) {
+  outline: 2px solid var(--oluza);
+  outline-offset: -1px;
+}
+
+:root[data-skin="v2"] :is(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+:root[data-skin="v2"] .sb-kbd {
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .sb-tree {
+  padding-inline: 8px;
+}
+
+:root[data-skin="v2"] .sb-sec-head {
+  background: var(--panel);
+  padding-block: 9px 5px;
+}
+
+:root[data-skin="v2"] .sb-sec-toggle {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+:root[data-skin="v2"] .sb-sec + .sb-sec {
+  margin-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+:root[data-skin="v2"] .sb-count {
+  height: 18px;
+  padding-inline: 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  line-height: 16px;
+}
+
+:root[data-skin="v2"] .sb-project-head {
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .sb-project-toggle {
+  min-height: 38px;
+}
+
+:root[data-skin="v2"] .sb-pname {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: -.015em;
+}
+
+:root[data-skin="v2"] .sb-pfolder {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .sb-session {
+  position: relative;
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] :is(.sb-project-head, .sb-session):hover {
+  background: var(--hover);
+}
+
+:root[data-skin="v2"] .sb-session.active,
+:root[data-skin="v2"] .sb-session.active:hover {
+  background: var(--soft);
+  border-color: var(--soft);
+}
+
+:root[data-skin="v2"] .sb-session.active::before {
+  position: absolute;
+  content: "";
+  inset-inline-start: 0;
+  inset-block: 8px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--oluza);
+  pointer-events: none;
+}
+
+:root[data-skin="v2"] .sb-sessions {
+  padding-block: 2px;
+  gap: 3px;
+}
+
+:root[data-skin="v2"] .sb-s-title {
+  font-size: 14px;
+}
+
+/* Keep the fixed-position session menu anchored to the viewport. */
+:root[data-skin="v2"] .sb-s-menu {
+  inset-block: 0;
+  display: flex;
+  align-items: center;
+  transform: none;
+}
+
+:root[data-skin="v2"] .sb-session-main {
+  min-height: 36px;
+}
+
+:root[data-skin="v2"] .sb-day-label {
+  font-size: 12px;
+  opacity: 1;
+}
+
+:root[data-skin="v2"] .sb-foot {
+  background: var(--panel);
+  padding-inline: 14px;
+}
+
+:root[data-skin="v2"] .sb-empty-card {
+  border-style: solid;
+  border-radius: 10px;
+  padding: 16px;
+  gap: 6px;
+  background: var(--surface);
+}
+
+:root[data-skin="v2"] :is(.popover, .menu, .about-card) {
+  border-color: var(--line-strong);
+  background: var(--glass);
+  border-radius: 10px;
+  backdrop-filter: blur(14px);
+  box-shadow: var(--shadow);
+  transition: opacity var(--speed), translate var(--speed);
+}
+
+:root[data-skin="v2"] :is(.menu-row, .menu-item) {
+  border-radius: 6px;
+}
+
+@starting-style {
+  :root[data-skin="v2"] :is(.popover, .menu, .about-card) {
+    opacity: 0;
+    translate: 0 3px;
+  }
+}
+
+:root[data-skin="v2"] :is(.topbar, .panel) {
+  background: var(--panel);
+}
+
+@media (max-width: 760px) {
+  :root[data-skin="v2"] .sb-actions { padding-block: 5px; }
+  :root[data-skin="v2"] .sb-identity { min-height: 44px; height: 44px; }
+  :root[data-skin="v2"] .sb-identity > svg { width: 32px; height: 32px; padding: 4px; }
+  :root[data-skin="v2"] .sb-foot { padding-block: 4px; }
+}
+
+/* Conversation */
+:root[data-skin="v2"] .chat {
+  --chat-width: 47rem;
+  --chat-gutter: clamp(14px, 3vw, 36px);
+  --signal-wash: color-mix(in srgb, var(--signal) 8%, var(--raised));
+  --signal-line: color-mix(in srgb, var(--signal) 48%, var(--line));
+}
+
+:root[data-skin="v2"] .chat-tools {
+  position: relative;
+  inset: auto;
+  flex: none;
+  align-self: flex-end;
+  gap: 2px;
+  margin-block: 12px 0;
+  margin-inline: 16px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--glass);
+  box-shadow: var(--shadow-sm);
+}
+
+:root[data-skin="v2"] .chat-tools .icon-btn {
+  background: var(--clear);
+}
+
+:root[data-skin="v2"] .chat-tools .icon-btn:is(.on, :hover:not(:disabled)) {
+  background: var(--hover);
+}
+
+:root[data-skin="v2"] .usage-pop {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+:root[data-skin="v2"] .chat-col {
+  gap: 22px;
+  max-width: calc(var(--chat-width) + 2 * var(--chat-gutter));
+  padding: 24px var(--chat-gutter) 16px;
+  line-height: 1.85;
+}
+
+:root[data-skin="v2"] .session-empty {
+  margin-block-start: clamp(16px, 15vh, 120px);
+}
+
+:root[data-skin="v2"] .session-empty::before,
+:root[data-skin="v2"] .msg.assistant::before {
+  content: "";
+  display: block;
+  flex: none;
+  background: url("/favicon.svg") center / cover;
+}
+
+:root[data-skin="v2"] .session-empty::before {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 18px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 5px var(--surface), 0 0 0 6px var(--line);
+}
+
+:root[data-skin="v2"] .session-empty strong {
+  font-size: clamp(21px, 3vw, 30px);
+  line-height: 1.55;
+  font-weight: 600;
+}
+
+:root[data-skin="v2"] .msg.user {
+  max-width: min(85%, 62ch);
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  border-end-end-radius: 4px;
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .msg.assistant {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+
+:root[data-skin="v2"] .msg.assistant::before {
+  inline-size: 26px;
+  block-size: 26px;
+  margin-block-start: 3px;
+  border-radius: 6px;
+  outline: 1px solid var(--line);
+}
+
+:root[data-skin="v2"] .rich p {
+  max-inline-size: 68ch;
+  margin-block-end: 12px;
+}
+
+:root[data-skin="v2"] .rich p:last-child {
+  margin-block-end: 0;
+}
+
+:root[data-skin="v2"] .code-block {
+  background: var(--canvas-inset);
+  padding: 12px 16px;
+  border-radius: 10px;
+  line-height: 1.8;
+  tab-size: 2;
+}
+
+:root[data-skin="v2"] .code-block[data-lang]::before {
+  content: attr(data-lang);
+  display: block;
+  margin: -12px -16px 10px;
+  padding: 4px 16px;
+  border-block-end: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--muted);
+  font: 500 12px/1.6 var(--mono);
+}
+
+:root[data-skin="v2"] .inline-code {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.85em;
+}
+
+:root[data-skin="v2"] .turn-actions {
+  margin-block-start: -16px;
+  padding-inline-start: 36px;
+}
+
+:root[data-skin="v2"] .msg:is(.notice, .error) {
+  border-radius: 8px;
+  border-inline-start: 3px solid;
+  padding: 10px 14px;
+}
+
+:root[data-skin="v2"] .msg.notice {
+  background: var(--signal-wash);
+}
+
+:root[data-skin="v2"] .tools {
+  align-items: flex-start;
+  gap: 6px;
+}
+
+:root[data-skin="v2"] .tools-toggle {
+  gap: 10px;
+  height: auto;
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  padding: 2px 10px;
+  font-size: 13px;
+}
+
+:root[data-skin="v2"] .tools-toggle:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+:root[data-skin="v2"] .tools-list {
+  max-width: 100%;
+  border-inline-start: 2px solid var(--line-strong);
+  margin-inline-start: 6px;
+  padding-block: 3px;
+}
+
+:root[data-skin="v2"] .shell {
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+:root[data-skin="v2"] .shell-cmd {
+  max-width: 100%;
+  background: var(--canvas-inset);
+  border: 1px solid var(--line);
+}
+
+:root[data-skin="v2"] :is(.edit-card, .install-card-box) {
+  background: var(--raised);
+  border-radius: 10px;
+}
+
+:root[data-skin="v2"] .edit-card {
+  line-height: 1.65;
+}
+
+:root[data-skin="v2"] .edit-card.pending {
+  border-color: var(--signal-line);
+  border-inline-start: 3px solid var(--signal);
+}
+
+:root[data-skin="v2"] .edit-card.danger.pending {
+  border-color: var(--danger);
+}
+
+:root[data-skin="v2"] :is(.edit-card, .reads-row):is(.rejected, .cancelled, .restart),
+:root[data-skin="v2"] .shell.undone {
+  opacity: 1;
+}
+
+:root[data-skin="v2"] .edit-card[tabindex]:focus-visible:not([data-auto-focus]) {
+  outline: 2px solid var(--oluza);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+:root[data-skin="v2"] .edit-head {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: 44px;
+  padding: 7px 12px;
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .approval-card .edit-head {
+  min-height: 38px;
+  padding: 5px 10px;
+}
+
+:root[data-skin="v2"] .edit-path {
+  max-width: 100%;
+  font-weight: 600;
+}
+
+:root[data-skin="v2"] .edit-state {
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--canvas-inset);
+  line-height: 1.65;
+}
+
+:root[data-skin="v2"] .edit-state.pending {
+  background: var(--signal-wash);
+}
+
+:root[data-skin="v2"] .edit-state.approved {
+  background: var(--add-bg);
+}
+
+:root[data-skin="v2"] :is(.edit-state.rejected, .risk-badge:not(.outside), .risk-list) {
+  background: var(--del-bg);
+}
+
+:root[data-skin="v2"] .risk-badge {
+  border-radius: 5px;
+}
+
+:root[data-skin="v2"] .risk-list {
+  list-style-position: inside;
+  padding-inline: 14px;
+}
+
+:root[data-skin="v2"] .risk-badge.outside {
+  background: var(--signal-wash);
+}
+
+:root[data-skin="v2"] .edit-foot {
+  padding: 10px 12px;
+  background: var(--raised);
+}
+
+:root[data-skin="v2"] .edit-foot .btn {
+  height: 34px;
+}
+
+:root[data-skin="v2"] .edit-foot input {
+  min-width: min(10rem, 100%);
+}
+
+:root[data-skin="v2"] .edit-file-head {
+  flex-wrap: wrap;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+
+:root[data-skin="v2"] :is(.diff-body, .tool-input, .q-block) {
+  background: var(--canvas-inset);
+}
+
+:root[data-skin="v2"] .diff-body {
+  line-height: 24px;
+  padding-block: 8px;
+}
+
+:root[data-skin="v2"] .diff-row {
+  width: max-content;
+  grid-template-columns: 3.5ch 2.5ch max-content;
+  padding-inline: 8px 16px;
+  tab-size: 2;
+}
+
+:root[data-skin="v2"] .diff-row .ln {
+  padding-inline-end: 7px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-skin="v2"] .diff-row .sign {
+  border-inline-start: 1px solid var(--line);
+  text-align: center;
+}
+
+:root[data-skin="v2"] .diff-row code {
+  padding: 0;
+}
+
+:root[data-skin="v2"] .diff-stats {
+  font-weight: 500;
+}
+
+:root[data-skin="v2"] .reads-head[aria-expanded="true"] {
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .q-block {
+  padding: 10px 14px 14px;
+}
+
+:root[data-skin="v2"] .q-legend {
+  padding-block-start: 8px;
+}
+
+:root[data-skin="v2"] .q-option {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--raised);
+}
+
+:root[data-skin="v2"] .q-option.on {
+  background: var(--soft);
+}
+
+:root[data-skin="v2"] .q-option input {
+  accent-color: var(--oluza);
+}
+
+:root[data-skin="v2"] .q-block:disabled .q-option:not(.on) {
+  opacity: 1;
+  color: var(--muted);
+}
+
+:root[data-skin="v2"] .attach-chip {
+  background: var(--panel);
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .bulk {
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border: 1px solid var(--signal-line);
+  border-radius: 8px;
+  background: var(--signal-wash);
+}
+
+:root[data-skin="v2"] .pending-approval-bar { padding-block: 3px; }
+
+@media (max-width: 760px) {
+  :root[data-skin="v2"] .chat-col {
+    gap: 16px;
+    padding-block: 16px 8px;
+  }
+
+  :root[data-skin="v2"] .chat-tools {
+    margin-block-start: 6px;
+  }
+
+  :root[data-skin="v2"] .msg.assistant {
+    grid-template-columns: 22px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  :root[data-skin="v2"] .msg.assistant::before {
+    inline-size: 22px;
+    block-size: 22px;
+  }
+
+  :root[data-skin="v2"] .turn-actions {
+    margin-block-start: -12px;
+    padding-inline-start: 30px;
+  }
+
+}
+
+/* Welcome. The app icon sits on a layered socket above an etched routing grid. */
+:root[data-skin="v2"] .welcome {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(24px, 5vh, 58px) clamp(16px, 3.4vw, 60px) 48px;
+}
+
+:root[data-skin="v2"] .welcome::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--oluza) 32%, var(--clear)) 1px, var(--clear) 2px),
+    linear-gradient(color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--oluza) 8%, var(--clear)) 1px, var(--clear) 1px);
+  background-size: 72px 72px, 24px 24px, 24px 24px;
+  mask-image: radial-gradient(ellipse at 35% 45%, var(--ink), var(--clear) 80%);
+}
+
+:root[data-skin="v2"] .engine-card-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+:root[data-skin="v2"] .eng-ico img.eng-on-dark,
+:root[data-skin="v2"] .eng-ico img.eng-on-light {
+  transform: scale(1.85);
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card-title strong {
+  font: 600 21px/1.4 var(--font-brand);
+  letter-spacing: -.035em;
+}
+
+:root[data-skin="v2"] .welcome-in {
+  max-inline-size: 1016px;
+  min-inline-size: 0;
+  gap: clamp(24px, 3.8vh, 40px);
+  container: welcome / inline-size;
+}
+
+:root[data-skin="v2"] .welcome-hero {
+  --art-center: 21%;
+  --chip-size: clamp(100px, 15cqi, 146px);
+  --socket-size: calc(var(--chip-size) * 1.28);
+  --grid-size: calc(var(--chip-size) * 2.8);
+  --chip-plane: rotate(-22deg) skewX(12deg) scaleY(.88);
+  --trace: color-mix(in srgb, var(--oluza) 32%, var(--line));
+  --trace-faint: color-mix(in srgb, var(--oluza) 14%, var(--clear));
+  --via: color-mix(in srgb, var(--oluza) 65%, var(--line-strong));
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  align-items: flex-start;
+  justify-content: center;
+  min-block-size: clamp(270px, 35cqi, 328px);
+  padding: clamp(28px, 4.8cqi, 52px);
+  padding-inline-end: 42%;
+  gap: 14px;
+  text-align: start;
+  background: var(--clear);
+  border: 1px solid var(--clear);
+  border-radius: 16px;
+}
+
+:root[data-skin="v2"] .welcome-hero::before,
+:root[data-skin="v2"] .welcome-hero::after,
+:root[data-skin="v2"] .welcome-hero > svg {
+  position: absolute;
+  pointer-events: none;
+}
+
+:root[data-skin="v2"] .welcome-hero::before {
+  content: "";
+  inline-size: var(--grid-size);
+  block-size: var(--grid-size);
+  inset-inline-end: calc(var(--art-center) - var(--grid-size) / 2);
+  inset-block-start: 50%;
+  transform: translateY(-50%) var(--chip-plane);
+  background-image:
+    radial-gradient(circle, var(--via) 2px, var(--clear) 3px),
+    linear-gradient(var(--trace), var(--trace)),
+    linear-gradient(90deg, var(--trace), var(--trace)),
+    linear-gradient(0deg, var(--trace-faint) 1px, var(--clear) 1px),
+    linear-gradient(90deg, var(--trace-faint) 1px, var(--clear) 1px);
+  background-position: center;
+  background-size: 72px 72px, 100% 1px, 1px 100%, 18px 18px, 18px 18px;
+  background-repeat: repeat, no-repeat, no-repeat, repeat, repeat;
+  mask-image: radial-gradient(ellipse, var(--ink) 35%, var(--clear) 72%);
+}
+
+:root[data-skin="v2"] .welcome-hero::after {
+  content: "";
+  inline-size: var(--socket-size);
+  block-size: var(--socket-size);
+  inset-inline-end: calc(var(--art-center) - var(--socket-size) / 2);
+  inset-block-start: calc(50% + 8px);
+  border-radius: 22%;
+  transform: translateY(-50%) var(--chip-plane);
+  border: 1px solid var(--trace);
+  outline: 1px dashed var(--trace);
+  outline-offset: 9px;
+  background: var(--raised);
+  box-shadow: 0 3px var(--line), 0 7px var(--canvas-inset), 0 8px var(--trace);
+}
+
+:root[data-skin="v2"] .welcome-hero > svg {
+  z-index: 1;
+  inline-size: var(--chip-size);
+  block-size: var(--chip-size);
+  inset-inline-end: calc(var(--art-center) - var(--chip-size) / 2);
+  inset-block-start: 50%;
+  transform: translateY(-55%) var(--chip-plane);
+  filter: drop-shadow(0 1px 0 var(--line-strong)) drop-shadow(0 5px 0 var(--canvas-inset)) drop-shadow(0 1px 0 var(--trace));
+}
+
+:root[data-skin="v2"] .welcome-hero h1 {
+  font-size: clamp(30px, 4.7cqi, 50px);
+  font-weight: 600;
+  line-height: 1.36;
+  text-wrap: balance;
+}
+
+:root[data-skin="v2"] .welcome-hero h1 .brand-name {
+  letter-spacing: -.055em;
+}
+
+:root[data-skin="v2"] .welcome-hero p {
+  max-inline-size: 43ch;
+  font-size: clamp(15px, 1.75cqi, 18px);
+  line-height: 1.8;
+  text-wrap: pretty;
+}
+
+:root[data-skin="v2"] .welcome-hero p.hint {
+  font-size: 13px;
+}
+
+:root[data-skin="v2"] .welcome-actions {
+  justify-content: flex-start;
+}
+
+:root[data-skin="v2"] .welcome-hero .btn.large {
+  height: 44px;
+  padding-inline: 18px;
+  font-size: 14px;
+}
+
+:root[data-skin="v2"] .welcome-sec {
+  gap: 14px;
+}
+
+:root[data-skin="v2"] .welcome-sec h2 {
+  font-size: 19px;
+  line-height: 1.5;
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card {
+  padding: 18px;
+  gap: 7px;
+  background: var(--panel);
+  border-radius: 10px;
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card > strong {
+  font: 600 21px/1.4 var(--font-brand);
+  letter-spacing: -.035em;
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card > .mono {
+  align-self: flex-start;
+  font-size: 12px;
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-card.soon {
+  background: var(--surface);
+  border-color: var(--line-strong);
+}
+
+:root[data-skin="v2"] .welcome-sec .engine-hint {
+  padding: 9px 12px;
+  background: var(--canvas-inset);
+  overflow-wrap: anywhere;
+}
+
+:root[data-skin="v2"] .welcome-sec .cmd-row {
+  flex-wrap: wrap;
+}
+
+:root[data-skin="v2"] .welcome-sec .recent {
+  background: var(--panel);
+  border-radius: 10px;
+}
+
+:root[data-skin="v2"] .welcome-sec .recent li {
+  padding: 12px 16px;
+  transition: background-color 140ms ease;
+}
+
+:root[data-skin="v2"] .welcome-sec .recent li:focus-within,
+:root[data-skin="v2"] .welcome-sec .recent li:hover {
+  background: var(--hover);
+}
+
+:root[data-skin="v2"] .welcome-sec .recent li > svg {
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--raised);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-skin="v2"] .welcome-hero::before {
+    animation: kecode-pulse 4s ease-in-out;
+  }
+}
+
+@container welcome (max-width: 610px) {
+  :root[data-skin="v2"] .welcome-hero {
+    --art-center: 66px;
+    --chip-size: 58px;
+    padding: 24px;
+    min-block-size: auto;
+  }
+
+  :root[data-skin="v2"] .welcome-hero h1 {
+    min-block-size: 75px;
+    align-content: center;
+    padding-inline-end: 86px;
+  }
+
+  :root[data-skin="v2"] .welcome-hero::before,
+  :root[data-skin="v2"] .welcome-hero > svg {
+    inset-block-start: 59px;
+  }
+
+  :root[data-skin="v2"] .welcome-hero::after {
+    inset-block-start: 64px;
+  }
+}
+
+@container welcome (max-width: 370px) {
+  :root[data-skin="v2"] .welcome-hero {
+    --art-center: 51px;
+    --chip-size: 46px;
+    padding: 18px;
+    gap: 10px;
+  }
+
+  :root[data-skin="v2"] .welcome-hero h1 {
+    max-inline-size: 100%;
+    min-block-size: 72px;
+    padding-inline-end: 68px;
+    font-size: 25px;
+  }
+
+  :root[data-skin="v2"] .welcome-sec .recent li {
+    gap: 8px;
+    padding-inline: 10px;
+  }
+}
+
+/* Settings and dialogs */
+:root[data-skin="v2"] .modal-backdrop {
+  backdrop-filter: blur(4px);
+  transition: opacity 140ms ease;
+}
+
+:root[data-skin="v2"] .modal {
+  border-color: var(--line-strong);
+  border-radius: 16px;
+  background: var(--panel);
+  transition: translate var(--speed) ease;
+}
+
+:root[data-skin="v2"] .modal-backdrop[data-closing] {
+  opacity: 0;
+}
+
+:root[data-skin="v2"] .modal-backdrop[data-closing] .modal {
+  translate: 0 4px;
+}
+
+@starting-style {
+  :root[data-skin="v2"] .modal-backdrop { opacity: 0; }
+  :root[data-skin="v2"] .modal { translate: 0 4px; }
+}
+
+:root[data-skin="v2"] .modal-head {
+  gap: 12px;
+  padding-block: 12px;
+  background: var(--raised);
+  box-shadow: inset 0 1px var(--edge);
+}
+
+:root[data-skin="v2"] .modal-head::before {
+  content: "";
+  width: 4px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--oluza);
+}
+
+:root[data-skin="v2"] .modal-head .icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .modal-foot {
+  background: var(--panel);
+}
+
+:root[data-skin="v2"] .settings .modal-body {
+  gap: 20px;
+}
+
+:root[data-skin="v2"] .settings .field {
+  gap: 8px;
+}
+
+:root[data-skin="v2"] .settings .field + .field {
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--line);
+}
+
+:root[data-skin="v2"] .settings :is(h3, legend) {
+  font-size: 16px;
+  line-height: 1.65;
+  font-weight: 600;
+}
+
+:root[data-skin="v2"] .settings legend {
+  padding: 0;
+  margin-block-end: 8px;
+}
+
+:root[data-skin="v2"] .seg {
+  max-inline-size: 100%;
+  border-radius: 8px;
+  background: var(--canvas-inset);
+}
+
+:root[data-skin="v2"] .seg label {
+  padding: 5px clamp(8px, 2vw, 16px);
+  text-align: center;
+  line-height: 1.6;
+}
+
+:root[data-skin="v2"] .seg label.on {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-sm);
+}
+
+:root[data-skin="v2"] .seg label:has(:focus-visible) {
+  outline: 2px solid var(--oluza);
+  outline-offset: 1px;
+}
+
+:root[data-skin="v2"] :is(.input, .textarea, .q-other, .edit-foot input) {
+  border-color: var(--control-line);
+  background: var(--canvas-inset);
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .choice {
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+:root[data-skin="v2"] .choice.on {
+  background: var(--soft);
+}
+
+:root[data-skin="v2"] :is(.box, .modal .engine-card, .total-cost) {
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+:root[data-skin="v2"] .note {
+  border-inline-start: 2px solid var(--signal);
+  background: var(--canvas-inset);
+}
+
+:root[data-skin="v2"] .note.info {
+  border-color: var(--line-strong);
+}
+
+:root[data-skin="v2"] .main {
+  min-block-size: 0;
+}
+
+@media (max-width: 560px) {
+  :root[data-skin="v2"] .modal-body,
+  :root[data-skin="v2"] .modal-head,
+  :root[data-skin="v2"] .modal-foot { padding-inline: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="v2"] *,
+  :root[data-skin="v2"] *::before,
+  :root[data-skin="v2"] *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ==========================================================================
+   Glass system (v2 only). Containers get the frosted look; repeated rows
+   (sessions, diff rows, messages) never get backdrop-filter. Code and diff
+   blocks stay solid. Three ways back to solid surfaces: no backdrop-filter
+   support, prefers-reduced-transparency, or Settings › «تقليل الشفافية»
+   (data-glass="off" on the root).
+   ========================================================================== */
+:root[data-skin="v2"] {
+  --glass-bg: rgb(23 29 37 / 64%);
+  --glass-bg-strong: rgb(27 34 43 / 84%);
+  --glass-border: rgb(237 242 246 / 11%);
+  --glass-blur: blur(20px) saturate(150%);
+  --glass-highlight: inset 0 1px rgb(255 255 255 / 7%);
+  --glass-shadow: 0 18px 48px -16px rgb(0 4 9 / 55%), 0 2px 8px rgb(0 4 9 / 22%);
+  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 4%), rgb(255 255 255 / 0%) 60%);
+  --glass-backdrop:
+    radial-gradient(38rem 28rem at 12% 8%, rgb(46 230 200 / 15%), transparent 70%),
+    radial-gradient(44rem 34rem at 88% 92%, rgb(46 108 230 / 17%), transparent 70%),
+    radial-gradient(30rem 22rem at 70% 18%, rgb(30 80 160 / 12%), transparent 72%);
+}
+
+:root[data-skin="v2"][data-theme="light"] {
+  --glass-bg: rgb(255 255 255 / 62%);
+  --glass-bg-strong: rgb(255 255 255 / 86%);
+  --glass-border: rgb(25 38 48 / 12%);
+  --glass-highlight: inset 0 1px rgb(255 255 255 / 85%);
+  --glass-shadow: 0 18px 44px -18px rgb(33 54 72 / 26%), 0 2px 8px rgb(33 54 72 / 8%);
+  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%) 60%);
+  --glass-backdrop:
+    radial-gradient(38rem 28rem at 12% 8%, rgb(0 160 138 / 13%), transparent 70%),
+    radial-gradient(44rem 34rem at 88% 92%, rgb(40 96 210 / 12%), transparent 70%),
+    radial-gradient(30rem 22rem at 70% 18%, rgb(60 120 220 / 8%), transparent 72%);
+}
+
+/* Solid fallbacks: same tokens, opaque values, no blur. */
+:root[data-skin="v2"][data-glass="off"] {
+  --glass-bg: var(--panel);
+  --glass-bg-strong: var(--raised);
+  --glass-border: var(--line);
+  --glass-blur: none;
+  --glass-highlight: inset 0 1px var(--edge);
+  --glass-tint: none;
+  --glass-backdrop: none;
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-skin="v2"] {
+    --glass-bg: var(--panel);
+    --glass-bg-strong: var(--raised);
+    --glass-border: var(--line);
+    --glass-blur: none;
+    --glass-tint: none;
+    --glass-backdrop: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-skin="v2"] {
+    --glass-bg: var(--panel);
+    --glass-bg-strong: var(--raised);
+    --glass-border: var(--line);
+    --glass-blur: none;
+    --glass-tint: none;
+    --glass-backdrop: none;
+  }
+}
+
+/* The static layered backdrop the glass shows through. */
+:root[data-skin="v2"] body {
+  background: var(--glass-backdrop), var(--surface);
+  background-attachment: fixed;
+}
+
+/* Containers. */
+:root[data-skin="v2"] .sidebar {
+  background: var(--glass-tint), var(--glass-bg);
+  border-inline-end-color: var(--glass-border);
+  box-shadow: var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.sb-foot, .sb-sec-head, .sb-kbd, .sb-count) {
+  background: transparent;
+}
+
+/* Sticky section headers: the sidebar's own glass, so no darker band shows in either theme. */
+:root[data-skin="v2"] .sb-sec-head {
+  background: var(--glass-bg);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.popover, .menu, .about-card) {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] .modal {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg-strong);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+:root[data-skin="v2"] :is(.modal-head, .modal-foot) {
+  background: transparent;
+}
+
+:root[data-skin="v2"] .modal-head {
+  border-block-end-color: var(--glass-border);
+}
+
+:root[data-skin="v2"] .chat-tools {
+  border-color: var(--glass-border);
+  background: var(--glass-tint), var(--glass-bg);
+  box-shadow: var(--glass-shadow), var(--glass-highlight);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+
+/* Approval card headers: a frosted strip without backdrop-filter (cards repeat). */
+:root[data-skin="v2"] .edit-head {
+  background: var(--glass-tint), color-mix(in srgb, var(--panel) 82%, var(--oluza) 3%);
+  box-shadow: var(--glass-highlight);
+}
+
+/* Readability: diff and code blocks stay solid. */
+:root[data-skin="v2"] :is(.diff-body, .tool-input, .code-block, .shell-cmd) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ==========================================================================
+   Sidebar rhythm: 4px grid, 34px rows, 16px icons, clear hierarchy.
+   ========================================================================== */
+:root[data-skin="v2"] .sb-tree {
+  gap: 4px;
+  padding: 0 4px 12px 8px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+  transition: scrollbar-color var(--speed);
+}
+
+:root[data-skin="v2"] .sb-tree:is(:hover, :focus-within) {
+  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
+}
+
+:root[data-skin="v2"] .sb-tree::-webkit-scrollbar {
+  width: 8px;
+}
+
+:root[data-skin="v2"] .sb-tree::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  background-clip: padding-box;
+}
+
+:root[data-skin="v2"] .sb-tree:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+
+/* Section labels: small and muted. */
+:root[data-skin="v2"] .sb-sec-head {
+  padding: 8px 0 4px;
+}
+
+:root[data-skin="v2"] .sb-sec-toggle {
+  height: 24px;
+  gap: 4px;
+  padding-inline: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+:root[data-skin="v2"] .sb-sec + .sb-sec {
+  margin-block-start: 12px;
+  padding-block-start: 4px;
+  border-block-start-color: var(--glass-border);
+}
+
+:root[data-skin="v2"] .sb-sec-body {
+  gap: 0;
+}
+
+:root[data-skin="v2"] .sb-count {
+  height: 16px;
+  min-width: 16px;
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+/* Project rows: medium weight. */
+:root[data-skin="v2"] .sb-project-head {
+  gap: 0;
+  border-radius: 6px;
+}
+
+:root[data-skin="v2"] .sb-project-toggle {
+  min-height: 34px;
+  height: 34px;
+  gap: 8px;
+  padding-inline: 8px;
+}
+
+:root[data-skin="v2"] .sb-chev {
+  width: 16px;
+  justify-content: center;
+}
+
+:root[data-skin="v2"] .sb-pfolder {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-skin="v2"] .sb-pname {
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+
+:root[data-skin="v2"] .sb-p-add {
+  width: 28px;
+  height: 28px;
+}
+
+/* Session rows: regular weight, one height, one icon size. */
+:root[data-skin="v2"] .sb-sessions {
+  gap: 0;
+  margin-block: 0 4px;
+  margin-inline-start: 15px;
+  padding-block: 0;
+  padding-inline-start: 4px;
+  border-inline-start-color: var(--glass-border);
+}
+
+:root[data-skin="v2"] .sb-sessions.flat {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+}
+
+:root[data-skin="v2"] .sb-session-main {
+  min-height: 34px;
+  height: 34px;
+  gap: 8px;
+  padding-inline: 8px;
+}
+
+:root[data-skin="v2"] .sb-s-ico,
+:root[data-skin="v2"] .sb-s-ico .eng-ico {
+  width: 16px;
+  height: 16px;
+}
+
+:root[data-skin="v2"] .sb-s-title,
+:root[data-skin="v2"] .sb-session.active .sb-s-title {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+}
+
+/* Hover: a soft tint only. Active: glass highlight + 2px brand bar. */
+:root[data-skin="v2"] :is(.sb-project-head, .sb-session):hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+:root[data-skin="v2"] .sb-session.active,
+:root[data-skin="v2"] .sb-session.active:hover {
+  border-color: transparent;
+  background: var(--glass-tint), color-mix(in srgb, var(--oluza) 11%, var(--glass-bg-strong));
+  box-shadow: var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--oluza) 20%, transparent);
+}
+
+:root[data-skin="v2"] .sb-session.active::before,
+:root[data-skin="v2"] .sb-sessions.flat .sb-session.active::before {
+  inset-inline-start: 0;
+  inset-block: 8px;
+  width: 2px;
+  border-radius: 2px;
+}
+
+:root[data-skin="v2"] .sb-session.active .sb-s-more {
+  background: transparent;
+}
+
+:root[data-skin="v2"] .sb-session.active .eng-dot {
+  border-color: var(--panel);
+}
+
+:root[data-skin="v2"] .sb-more {
+  height: 28px;
+  padding-inline: 8px;
+}
+
+:root[data-skin="v2"] .sb-day + .sb-day {
+  margin-block-start: 4px;
+}
+
+:root[data-skin="v2"] .sb-day-label {
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* Empty states: one line, one action. */
+:root[data-skin="v2"] .sb-empty-card {
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 4px;
+  padding: 12px;
+  border: 1px dashed var(--glass-border);
+  background: transparent;
+}
+
+:root[data-skin="v2"] .sb-empty-card .btn {
+  gap: 4px;
+}
+
+/* Usage page cards sit on the glass modal: a soft inset surface, never transparent text backgrounds. */
+:root[data-skin="v2"] .plan-card {
+  border-color: var(--glass-border);
+  background: color-mix(in srgb, var(--surface) 70%, var(--clear));
+  box-shadow: var(--glass-highlight);
+}
+
+:root[data-skin="v2"] .plan-bar {
+  border-color: var(--glass-border);
+  background: var(--canvas-inset);
+}
+
+/* ==========================================================================
+   Round 3 components. Bare layout is unscoped so the classic skin still
+   lays them out; the look is scoped to v2.
+   ========================================================================== */
+
+/* Clone dialog */
+.modal.clone-dialog { width: min(600px, 100%); }
+.clone-dialog .modal-body { display: flex; flex-direction: column; gap: 16px; }
+.clone-row { display: flex; gap: 8px; align-items: center; }
+.clone-row .input { flex: 1; min-width: 0; }
+.clone-row .btn { flex: none; gap: 6px; }
+.clone-two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.clone-progress { display: flex; flex-direction: column; gap: 6px; }
+.clone-progress-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.clone-progress .plan-bar { display: block; height: 8px; }
+.clone-line { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+.plan-bar.indeterminate > i { animation: clone-indeterminate 1.4s ease-in-out infinite; }
+@keyframes clone-indeterminate {
+  0% { margin-inline-start: 0; }
+  50% { margin-inline-start: 70%; }
+  100% { margin-inline-start: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-bar.indeterminate > i { animation: none; }
+}
+@media (max-width: 560px) {
+  .clone-two { grid-template-columns: 1fr; }
+}
+
+:root[data-skin="v2"] .clone-progress {
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+}
+
+/* New-project menu (open folder / clone) */
+.new-project-menu { position: relative; display: inline-flex; }
+.new-project-pop { position: fixed; z-index: 40; min-width: 220px; padding: 4px; }
+.new-project-pop .menu-row { gap: 8px; }

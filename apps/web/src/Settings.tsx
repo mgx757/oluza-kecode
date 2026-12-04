@@ -1,9 +1,13 @@
-import { useState } from "react";
-import { ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { useEffect, useState } from "react";
+import { APPROVAL_MODES, ENGINES, type ApprovalMode, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
+import { McpServerRow } from "./TrustDialog";
+import { defaultApprovalMode, setDefaultApprovalMode } from "./approvalMode";
+import { ModeIcon } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { COST_SUBSCRIPTION, totalCost, usd, usdFull } from "./cost";
 import { Modal } from "./Modal";
+import { activeSkin, glassOff, selectSkin, setGlassOff } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -79,6 +83,35 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
           {note}
         </p>
       )}
+    </section>
+  );
+}
+
+/** الوضع الافتراضي للموافقات في الجلسات الجديدة (كل جلسة تقدر تغيّره من مربع الكتابة) */
+function ApprovalDefaultSection() {
+  const [mode, setMode] = useState<ApprovalMode>(defaultApprovalMode);
+  return (
+    <section aria-labelledby="set-approval" className="field">
+      <h3 id="set-approval">الموافقات</h3>
+      <div className="seg" role="radiogroup" aria-label="الوضع الافتراضي للجلسات الجديدة">
+        {APPROVAL_MODES.map((m) => (
+          <label key={m.id} className={mode === m.id ? "on" : ""} title={m.hint}>
+            <input
+              type="radio"
+              name="approval-mode"
+              checked={mode === m.id}
+              onChange={() => {
+                setDefaultApprovalMode(m.id);
+                setMode(m.id);
+              }}
+            />
+            <ModeIcon mode={m.id} size={14} />
+            {m.label}
+          </label>
+        ))}
+      </div>
+      <p className="muted small-text">{APPROVAL_MODES.find((m) => m.id === mode)?.hint}. ينطبق على الجلسات الجديدة، وتقدر تغيّره لكل جلسة من مربع الكتابة.</p>
+      {mode === "full" && <p className="note">الجلسات الجديدة بتبدأ بالوصول الكامل بدون نافذة تأكيد. الخطر (برا المجلد، الحذف، git push، .git) يسأل دائماً.</p>}
     </section>
   );
 }
@@ -198,7 +231,61 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المحرّكات، وإجمالي التكلفة */
+/**
+ * المجلدات اللي انحفظ لها قرار ثقة: تغيير القرار، والموافقة على خوادم MCP لكل خادم لحاله، و«انسَ القرار»
+ * (أول جلسة جاية تسأل من جديد). التغيير يطبّق من التشغيل الجاي لـ Claude في الجلسات المفتوحة
+ */
+function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+  const { send, connected } = props;
+  useEffect(() => {
+    if (connected) send({ type: "list-trust" });
+  }, [connected]); // eslint-disable-line react-hooks/exhaustive-deps
+  const entries = props.list?.entries ?? [];
+  return (
+    <section aria-labelledby="set-trust" className="field">
+      <h3 id="set-trust">المجلدات الموثوقة</h3>
+      <p className="muted small-text">مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP اللي وافقت عليها. إعدادات المشروع نفسها (قواعد السماح وhooks) ما تنحمّل أبداً.</p>
+      {props.list?.error && <p className="form-error">{props.list.error}</p>}
+      {!props.list ? (
+        <p className="muted small-text">جاري التحميل…</p>
+      ) : !entries.length ? (
+        <p className="muted small-text">ما فيه قرارات محفوظة بعد. نافذة الثقة تطلع أول مرة تفتح جلسة على مجلد فيه إعدادات لـ Claude.</p>
+      ) : (
+        <ul className="trust-entries">
+          {entries.map((e) => (
+            <li key={e.root} className="box">
+              <div className="row">
+                <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
+                  {e.root}
+                </bdi>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.missing ? "المجلد ما عاد موجوداً" : e.decision === "trusted" ? "موثوق" : "بدون إعدادات المشروع"}</span>
+              </div>
+              {e.decision === "trusted" && e.mcp.length > 0 && (
+                <ul className="mcp-list">
+                  {e.mcp.map((m) => (
+                    <McpServerRow key={m.name} server={m} checked={m.state === "approved"} disabled={!connected} onChange={(v) => send({ type: "set-trust", root: e.root, decision: "trusted", mcp: { [m.name]: v } })} />
+                  ))}
+                </ul>
+              )}
+              <div className="modal-actions">
+                {!e.missing && (
+                  <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "set-trust", root: e.root, decision: e.decision === "trusted" ? "untrusted" : "trusted" })}>
+                    {e.decision === "trusted" ? "إلغاء الثقة" : "أثق بهذا المجلد"}
+                  </button>
+                )}
+                <button type="button" className="btn small" disabled={!connected} onClick={() => send({ type: "forget-trust", root: e.root })}>
+                  انسَ القرار
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** نافذة الإعدادات: المظهر، التنبيهات، Claude، المجلدات الموثوقة، المحرّكات، وإجمالي التكلفة */
 export function SettingsDialog(props: {
   sessions: SessionInfo[];
   engines: EnginesInfo | null;
@@ -213,8 +300,11 @@ export function SettingsDialog(props: {
   onClearKeyTest: () => void;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
+  trustList: { entries: TrustEntry[]; error?: string } | null;
   onClose: () => void;
 }) {
+  const [skin, setSkin] = useState(activeSkin);
+  const [solid, setSolid] = useState(glassOff);
   return (
     <Modal title="الإعدادات" onClose={props.onClose} className="settings">
       <div className="modal-body">
@@ -228,11 +318,47 @@ export function SettingsDialog(props: {
               </label>
             ))}
           </div>
+          <div className="seg skin-choice" role="group" aria-label="شكل الواجهة">
+            {(["classic", "v2"] as const).map((value) => (
+              <label key={value} className={skin === value ? "on" : ""}>
+                <input
+                  type="radio"
+                  name="skin"
+                  checked={skin === value}
+                  onClick={() => {
+                    // A URL preview can already be selected when the user chooses to keep it.
+                    if (skin === value) selectSkin(value);
+                  }}
+                  onChange={() => {
+                    selectSkin(value);
+                    setSkin(value);
+                  }}
+                />
+                {value === "classic" ? "الشكل الكلاسيكي" : "الشكل الجديد (تجريبي)"}
+              </label>
+            ))}
+          </div>
+          <label className="check-row" title={skin === "v2" ? undefined : "الشفافية للشكل الجديد فقط"}>
+            <input
+              type="checkbox"
+              checked={solid}
+              onChange={(e) => {
+                setGlassOff(e.target.checked);
+                setSolid(e.target.checked);
+              }}
+            />
+            تقليل الشفافية
+            <small className="muted"> · أسطح صلبة بدل الزجاج في الشكل الجديد</small>
+          </label>
         </fieldset>
+
+        <ApprovalDefaultSection />
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
 
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+
+        <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
 
         <section aria-labelledby="set-eng" className="field">
           <div className="row">

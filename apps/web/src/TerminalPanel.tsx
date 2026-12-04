@@ -134,7 +134,7 @@ function TerminalView(props: { entry: TerminalEntry; visible: boolean; send: Sen
     ro.observe(el);
     // تبديل الوضع الفاتح/الداكن (data-theme على الجذر)
     const mo = new MutationObserver(() => (term.options.theme = cssTheme()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "class", "style"] });
 
     return () => {
       disposed = true;

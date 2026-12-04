@@ -1,23 +1,38 @@
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
+import path from "node:path";
 import {
   query,
+  resolveSettings,
   type CanUseTool,
+  type McpServerConfig,
   type Query,
+  type Settings,
   type SDKMessage,
   type SDKUserMessage,
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { engineToolName, terminalOnlyMessage, type EngineCommand } from "@kecode/shared";
+import { DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess } from "../procs.js";
-import { planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
+import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
+import { PLAN_TOOLS } from "./planning.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
+
+const PLAN_POLICY_ERROR = "تعذّر تقييد أدوات Claude لوضع التخطيط.";
+const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
+
+function hasManagedMcp(): boolean {
+  const dir = process.platform === "win32" ? path.join(process.env.ProgramFiles ?? "C:\\Program Files", "ClaudeCode")
+    : process.platform === "darwin" ? "/Library/Application Support/ClaudeCode" : "/etc/claude-code";
+  // A machine-wide MCP file takes precedence over strictMcpConfig.
+  return !!statSync(path.join(dir, "managed-mcp.json"), { throwIfNoEntry: false });
+}
 
 /** طابور رسائل المستخدم: نغذّي به query() كمدخل متدفق، فتبقى جلسة واحدة حيّة عبر عدة رسائل */
 class PromptQueue implements AsyncIterable<SDKUserMessage> {
@@ -119,15 +134,20 @@ export class ClaudeAdapter implements EngineAdapter {
   private model: string | undefined;
   /** تغيّر النموذج والعملية شغّالة: يُطبَّق بـ setModel قبل الرسالة الجاية */
   private modelPending = false;
-  /** setModel جارٍ: الرسائل تنتظره حتى ما تروح بالنموذج القديم */
+  private effortPending = false;
+  /** Prompts wait for the session settings queued ahead of them. */
   private gate: Promise<void> | null = null;
+  private promptGeneration = 0;
   /** آخر modelUsage (تراكمي داخل العملية) لكل نموذج: نعرف منه أي نموذج اشتغل في كل دور */
   private lastModelUsage: Record<string, { cost: number; tokens: number }> = {};
   /** آخر قائمة أوامر خام من SDK، وأوامر الطرفية اللي بلّغ عنها init: نعيد بناء القائمة لما يتغير أحدهما */
   private rawCommands: RawCommand[] = [];
+  private skillSources = new Map<string, SkillSource>();
   private terminalOnly: string[] = [];
-  /** قائمة النماذج نجيبها مرة وحدة لكل تشغيل خادم (تحتاج عملية شغّالة) */
-  private static modelsFetched = false;
+  private models?: ModelChoice[];
+  private modelsRequest?: Promise<ModelChoice[]>;
+  /** تدفّق رسائل العملية الحالية (ينتهي لما تنتهي) */
+  private consuming: Promise<void> | undefined;
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
   private authMode: ClaudeLaunch["mode"] | undefined;
   private get log() {
@@ -155,11 +175,22 @@ export class ClaudeAdapter implements EngineAdapter {
     const m = text.trim().match(/^\/([A-Za-z0-9_:.-]+)(?:\s|$)/);
     if (!m) return null;
     const name = m[1].toLowerCase();
+    if (name === "effort") return "غيّر مستوى الاستدلال من القائمة بجانب النموذج.";
     return TERMINAL_ONLY.includes(name) || this.terminalOnly.some((t) => t.replace(/^\//, "").toLowerCase() === name) ? terminalOnlyMessage(engineToolName(this.id)) : null;
   }
 
   /** طريقة المفتاح: سبب يمنع تشغيل عملية جديدة لأن المفتاح ممكن يروح لغير Anthropic؛ العملية الشغّالة انفحصت قبل تشغيلها */
   async preflight(): Promise<string | null> {
+    if (this.options.planMode && !this.q) {
+      try {
+        const { sources } = await resolveSettings({ cwd: this.options.cwd, settingSources: ["user"] });
+        const managed = sources.find((source) => source.source === "managed")?.settings;
+        if (hasManagedMcp() || managed?.policyHelper || Object.keys(managed?.hooks ?? {}).length || Object.keys(managed?.managedMcpServers ?? {}).length) return PLAN_POLICY_ERROR;
+      } catch (err) {
+        this.log.warn("تعذّر فحص إعدادات Claude للتخطيط", { err });
+        return PLAN_POLICY_ERROR;
+      }
+    }
     if (this.q || this.auth?.().mode !== "apiKey" || !this.endpoint) return null;
     return this.endpoint(this.options.cwd);
   }
@@ -175,6 +206,36 @@ export class ClaudeAdapter implements EngineAdapter {
   setModel(model: string | undefined) {
     this.model = model;
     this.modelPending = !!this.q;
+    this.effortPending = this.options.effort !== undefined && !!this.q;
+  }
+
+  setEffort(effort: ReasoningEffort | null) {
+    this.options.effort = effort;
+    this.effortPending = !!this.q;
+  }
+
+  effortOptions() {
+    return this.levelsFor(this.model);
+  }
+
+  private levelsFor(model: string | undefined) {
+    if (!this.models) return undefined;
+    const id = (model ?? DEFAULT_MODEL).toLowerCase();
+    const found = this.models.find((m) => m.value.toLowerCase() === id)
+      ?? this.models.find((m) => m.value !== DEFAULT_MODEL && m.resolved?.toLowerCase() === id);
+    return found?.supportedEfforts ?? [];
+  }
+
+  async loadEffortOptions() {
+    const problem = this.blocked() ?? await this.preflight();
+    if (problem) throw new Error(problem);
+    const q = this.warm();
+    if (q) await this.fetchModels(q);
+  }
+
+  async setPlanMode(enabled: boolean) {
+    await this.restart();
+    this.options.planMode = enabled;
   }
 
   send(text: string, attachments: SavedAttachment[]) {
@@ -184,22 +245,58 @@ export class ClaudeAdapter implements EngineAdapter {
       body = `${text}\n\nأرفق المستخدم هذه الملفات (اقرأها بأداة Read):\n${list}`;
     }
     if (!this.q) this.launch();
-    else if (this.modelPending) {
-      this.modelPending = false;
-      const model = this.model;
-      this.gate = this.q.setModel(model).then(
-        () => this.log.info("تغيّر النموذج", { data: { model: model ?? "default" } }),
-        (err) => this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } }),
-      );
-    }
-    this.unanswered.push(body);
-    if (this.gate) {
-      const queue = this.prompts;
-      this.gate = this.gate.then(() => queue.push(body));
-    } else this.prompts.push(body);
+    const q = this.q;
+    if (!q) return;
+    const enqueue = () => {
+      this.unanswered.push(body);
+      this.prompts.push(body);
+    };
+    const updateModel = this.modelPending;
+    const updateEffort = this.effortPending;
+    if (!this.gate && !updateModel && !updateEffort) return enqueue();
+
+    const model = this.model;
+    const effort = this.options.effort;
+    const promptGeneration = this.promptGeneration;
+    this.modelPending = false;
+    this.effortPending = false;
+    const work = (this.gate ?? Promise.resolve()).then(async () => {
+      if (q !== this.q) return;
+      let modelApplied = true;
+      if (updateModel) {
+        try {
+          await q.setModel(model);
+          this.log.info("تغيّر النموذج", { data: { model: model ?? DEFAULT_MODEL } });
+        } catch (err) {
+          modelApplied = false;
+          this.log.warn("تعذّر تغيير النموذج؛ الرسالة تكمل بالنموذج السابق", { err, data: { model } });
+        }
+      }
+      if (updateEffort) {
+        if (effort && modelApplied) await this.fetchModels(q);
+        if (q !== this.q) return;
+        const supported = effort && effort !== "ultra" && modelApplied && this.levelsFor(model)?.includes(effort);
+        await q.applyFlagSettings({ effortLevel: supported ? effort : null });
+      }
+      if (q === this.q && promptGeneration === this.promptGeneration) enqueue();
+    }).catch((err) => {
+      if (q !== this.q) return;
+      this.effortPending = true;
+      this.log.warn("تعذّر تطبيق مستوى الاستدلال", { err });
+      if (promptGeneration === this.promptGeneration) this.host.onError("تعذّر تطبيق مستوى الاستدلال في Claude.");
+    });
+    this.gate = work;
+    void work.then(() => {
+      if (this.gate === work) this.gate = null;
+    });
   }
 
   async interrupt() {
+    this.promptGeneration++;
+    if (this.gate && !this.unanswered.length) {
+      this.host.onTurnDone({ isError: false });
+      return;
+    }
     await this.q?.interrupt();
   }
 
@@ -209,14 +306,38 @@ export class ClaudeAdapter implements EngineAdapter {
     return this.q;
   }
 
-  /** أوامر Claude وسكلزه (يشمل سكلز المستخدم والمشروع)؛ SDK يردّ قبل أول رسالة */
+  /**
+   * أوامر Claude وسكلزه؛ SDK يردّ قبل أول رسالة. سكلز المستخدم دائماً، وسكلز المشروع وأوامره بس لو المجلد
+   * موثوق (من المجلد النظيف، options.project). بدون ثقة settingSources = ["user"] وما ينحمّل شي من المشروع
+   */
   async commands(): Promise<EngineCommand[]> {
     const problem = await this.preflight();
     if (problem) throw new Error(problem);
     const q = this.warm();
     if (!q || typeof q.supportedCommands !== "function") return [];
-    this.rawCommands = await q.supportedCommands();
-    return toEngineCommands(this.rawCommands, this.terminalOnly);
+    const commands = await q.supportedCommands();
+    if (q !== this.q) return [];
+    await this.updateCommandMetadata(q, commands);
+    return this.commandList();
+  }
+
+  private commandList() {
+    return toEngineCommands(this.rawCommands, this.terminalOnly, this.skillSources);
+  }
+
+  private async updateCommandMetadata(q: Query, commands: RawCommand[]) {
+    this.rawCommands = commands;
+    this.skillSources.clear();
+    if (typeof q.getContextUsage !== "function") return;
+    try {
+      // Summary uses local estimates. It supplies provenance without listing files
+      // ourselves, reloading skills, or calling the token-count API.
+      const context = await q.getContextUsage({ detail: "summary" });
+      if (q === this.q && commands === this.rawCommands)
+        this.skillSources = claudeSkillSources(context.skills?.skillFrontmatter ?? []);
+    } catch (err) {
+      this.log.debug("تعذّر جلب مصادر مهارات Claude", { err });
+    }
   }
 
   /** حدود خطة الاشتراك (API تجريبي في SDK؛ فشله ما يكسر شي). null = ما تنطبق (مفتاح API مثلاً) */
@@ -258,7 +379,7 @@ export class ClaudeAdapter implements EngineAdapter {
   private spawnClaude = (o: SpawnOptions): SpawnedProcess => {
     const child = spawn(o.command, o.args, {
       cwd: o.cwd,
-      env: o.env,
+      env: { ...o.env, ...(process.versions.electron && o.command === process.execPath ? { ELECTRON_RUN_AS_NODE: "1" } : {}) },
       signal: o.signal,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
@@ -281,12 +402,12 @@ export class ClaudeAdapter implements EngineAdapter {
     return child;
   };
 
-  /** كل أداة تحتاج إذن تمر من هنا؛ لا نستخدم أي وضع يسمح بالكل، والقرار دائماً من المستخدم عبر Session */
+  /** Session owns interactive and automatic approval decisions. */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
     const decision = await this.host.requestApproval({ kind: "tool", tool: toolName, input, callId: toolUseID, signal });
     return decision.approved
       ? { behavior: "allow", updatedInput: decision.input }
-      : { behavior: "deny", message: decision.reason };
+      : { behavior: "deny", message: decision.reason ?? "رفض المستخدم هذا الإجراء." };
   };
 
   private launch() {
@@ -301,26 +422,51 @@ export class ClaudeAdapter implements EngineAdapter {
     const resume = this.resumeId;
     this.resuming = !!resume;
     this.modelPending = false;
+    this.effortPending = this.options.effort !== undefined;
     this.lastModelUsage = {};
     const instructions = loadProjectInstructions(this.options.cwd);
+    // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
+    const planning = this.options.planMode;
+    const project = planning ? null : this.options.project?.() ?? null;
+    const keyMode = auth?.mode === "apiKey" && !!auth.key;
+    const settings: Settings = {
+      ...(keyMode ? claudeKeySettings() : {}),
+      ...(planning ? {
+        disableAllHooks: true,
+        disableSkillShellExecution: true,
+        disableBundledSkills: true,
+        disableClaudeAiConnectors: true,
+        syncClaudeAiPlugins: false,
+      } : {}),
+      // الأوامر المضمّنة (!) في السكلز والأوامر تشتغل بدون بطاقة (تجربة فعلية)، وCLAUDE.md نقرأه بأنفسنا
+      ...(project ? { disableSkillShellExecution: true, claudeMdExcludes: project.claudeMdExcludes } : {}),
+    };
     this.q = query({
       prompt: this.prompts,
       options: {
         cwd: this.options.cwd,
         ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
-        permissionMode: "default",
+        permissionMode: planning ? "plan" : "default",
+        ...(planning ? {
+          tools: [...PLAN_TOOLS],
+          verbatimPrompts: true,
+          strictMcpConfig: true,
+          mcpServers: {},
+          plugins: [],
+          extraArgs: { "safe-mode": null, "disable-slash-commands": null },
+          planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. Kecode stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
+        } : {}),
         canUseTool: this.canUseTool,
         spawnClaudeCodeProcess: this.spawnClaude,
-        ...(auth?.mode === "apiKey" && auth.key
-          ? { env: claudeKeyEnv(process.env, auth.key), settings: claudeKeySettings() }
-          : auth?.mode === "claudeLogin"
-            ? { env: claudeLoginEnv(process.env) }
-            : {}),
-        // إعدادات المستخدم فقط: "project" و"local" يحمّلان .claude/settings*.json حق المستودع،
-        // وقواعد allow وhooks فيها تتجاوز canUseTool (بطاقة الموافقة) وتشغّل أوامر بدون إذن
-        settingSources: ["user"],
-        // بدون "project" ما يتحمّل CLAUDE.md، فنقرأه بأنفسنا ونضيفه (append) على تعليمات Claude Code الأساسية
+        ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
+        ...(Object.keys(settings).length ? { settings } : {}),
+        // ما نقرأ .claude/settings*.json حق المستودع أبداً: قواعد allow وhooks فيه تتجاوز canUseTool (بطاقة الموافقة).
+        // مجلد موثوق: "project" بس مع projectConfigRoot = المجلد النظيف (سكلز ووكلاء وأوامر منقّاة، بدون إعدادات ولا .mcp.json)
+        settingSources: project ? ["user", "project"] : ["user"],
+        ...(project ? { projectConfigRoot: project.configRoot, mcpServers: project.mcpServers as Record<string, McpServerConfig> } : {}),
+        // CLAUDE.md نقرأه بأنفسنا (الاستيراد بـ @ محصور داخل المجلد) ونضيفه (append) على تعليمات Claude Code الأساسية؛
+        // مع "project" نستبعد نسخة Claude بـ claudeMdExcludes حتى ينحمّل مرة وحدة
         systemPrompt: { type: "preset", preset: "claude_code", ...(instructions ? { append: instructions } : {}) },
         // الخيار الرسمي في SDK: يحمّل محادثة الجلسة المحددة بنفس المعرّف (forkSession غير مفعّل)
         ...(resume ? { resume } : {}),
@@ -328,9 +474,26 @@ export class ClaudeAdapter implements EngineAdapter {
         stderr: (data) => this.log.stderr(data, undefined, stderrLevel),
       },
     });
-    if (resume) this.log.info("شُغّلت عملية Claude الجانبية لاستئناف جلسة سابقة", { data: { engineSessionId: resume } });
-    else this.log.info("شُغّلت عملية Claude الجانبية");
-    void this.consume(this.q);
+    if (resume) this.log.info("شُغّلت عملية Claude الجانبية لاستئناف جلسة سابقة", { data: { engineSessionId: resume, project: !!project } });
+    else this.log.info("شُغّلت عملية Claude الجانبية", { data: { project: !!project } });
+    this.consuming = this.consume(this.q);
+  }
+
+  engineRunning(): boolean {
+    return !!this.q;
+  }
+
+  /** يقفل العملية الحالية بهدوء والجلسة تبقى: الرسالة الجاية تشغّل عملية جديدة (بالإعدادات الجديدة) وتستأنف المحادثة */
+  async restart(): Promise<void> {
+    const q = this.q;
+    if (!q) return;
+    const { pid, exited, consuming } = this;
+    this.prompts.close();
+    q.close();
+    if (pid && exited) await waitOrKill(exited, Date.now() + CLOSE_GRACE_MS, pid);
+    // ننتظر نهاية التدفّق (يجهّز طابوراً جديداً ويصفّر q) قبل ما نقبل رسالة
+    await consuming;
+    this.log.info("أُعيد تشغيل عملية Claude؛ الرسالة الجاية تشتغل بالإعدادات الجديدة");
   }
 
   private async consume(q: Query) {
@@ -351,6 +514,10 @@ export class ClaudeAdapter implements EngineAdapter {
       // الطابور القديم انتهى مع الاستعلام؛ نجهّز طابوراً جديداً حتى تعمل الرسالة التالية
       this.prompts = new PromptQueue();
       this.gate = null;
+      this.models = undefined;
+      this.modelsRequest = undefined;
+      this.rawCommands = [];
+      this.skillSources.clear();
       if (resumeFailed) {
         q.close();
         this.restartFresh(resumeFailed);
@@ -369,24 +536,27 @@ export class ClaudeAdapter implements EngineAdapter {
     const pending = this.unanswered;
     this.unanswered = [];
     if (!pending.length) return;
-    this.launch();
-    for (const body of pending) {
-      this.unanswered.push(body);
-      this.prompts.push(body);
-    }
+    for (const body of pending) this.send(body, []);
   }
 
   /** يرجع سبب فشل الاستئناف إذا كانت هذه الرسالة رد "ما لقيت الجلسة"، وإلا null */
   private handle(msg: SDKMessage): string | null {
     // سكل جديد انكتشف أثناء الجلسة: القائمة الجديدة تحل محل القديمة
     if (msg.type === "system" && msg.subtype === "commands_changed") {
-      this.rawCommands = msg.commands;
-      this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+      const q = this.q;
+      if (q) void this.updateCommandMetadata(q, msg.commands).then(() => {
+        if (q === this.q && this.rawCommands === msg.commands) this.host.onCommands?.(this.commandList());
+      });
       return null;
     }
 
     if (msg.type === "system" && msg.subtype === "init") {
       this.resuming = false;
+      if (this.options.planMode && (msg.permissionMode !== "plan" || msg.tools.some((name) => !PLAN_TOOLS.includes(name)) || msg.mcp_servers.length)) {
+        this.host.onError(PLAN_POLICY_ERROR);
+        this.q?.close();
+        return null;
+      }
       // مصدر المصادقة فقط (اسم المصدر، بدون أي قيمة سرية)
       const source = (msg as { apiKeySource?: string }).apiKeySource ?? "unknown";
       if (this.authMode) this.log.info("مصدر مصادقة Claude", { data: { mode: this.authMode, apiKeySource: source } });
@@ -402,10 +572,10 @@ export class ClaudeAdapter implements EngineAdapter {
       const terminal = msg.terminal_slash_commands ?? [];
       if (terminal.length && terminal.join() !== this.terminalOnly.join()) {
         this.terminalOnly = terminal;
-        if (this.rawCommands.length) this.host.onCommands?.(toEngineCommands(this.rawCommands, this.terminalOnly));
+        if (this.rawCommands.length) this.host.onCommands?.(this.commandList());
       }
       this.reportSessionId(msg.session_id);
-      this.fetchModels();
+      if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err }));
       return null;
     }
 
@@ -413,7 +583,8 @@ export class ClaudeAdapter implements EngineAdapter {
       this.reportSessionId(msg.session_id);
       for (const block of msg.message.content) {
         if (block.type === "text" && block.text.trim()) {
-          this.host.onText(block.text);
+          const text = this.options.planMode ? block.text.replace(PROPOSED_PLAN, "").trimEnd() : block.text;
+          if (text) this.host.onText(text);
         } else if (block.type === "tool_use") {
           this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
         }
@@ -458,26 +629,38 @@ export class ClaudeAdapter implements EngineAdapter {
       if (!perModel.length) usage.costUsd = msg.total_cost_usd;
       // القيم تراكمية داخل العملية الواحدة؛ نضيف عليها ما قبلها من عمليات
       this.current = usage;
-      this.host.onTurnDone({ usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
+      const plan = this.options.planMode && msg.subtype === "success" && !msg.is_error
+        ? msg.result.match(PROPOSED_PLAN)?.[1]?.trim()
+        : undefined;
+      this.host.onTurnDone({ plan, usage: sumUsage(this.carried, this.current), isError: !!msg.is_error, ...(ran.length ? { models: [...new Set(ran)] } : {}) });
     }
     return null;
   }
 
-  /** قائمة النماذج من SDK (تحتاج عملية شغّالة)؛ مرة وحدة لكل تشغيل خادم، والفشل ما يأثر على الجلسة */
-  private fetchModels() {
-    const q = this.q;
-    if (ClaudeAdapter.modelsFetched || !q || typeof q.supportedModels !== "function") return;
-    ClaudeAdapter.modelsFetched = true;
-    q.supportedModels().then(
-      (list) => {
-        const models = list.filter((m) => m.value).map((m) => ({ value: m.value, label: m.displayName || m.value, ...(m.description ? { description: m.description } : {}), ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}) }));
+  /** Capabilities are scoped to the running process and its account/configuration. */
+  private fetchModels(q: Query): Promise<ModelChoice[]> {
+    if (this.models) return Promise.resolve(this.models);
+    if (this.modelsRequest) return this.modelsRequest;
+    if (typeof q.supportedModels !== "function") return Promise.resolve([]);
+    this.modelsRequest = q.supportedModels().then((list) => {
+      const models: ModelChoice[] = list.filter((m) => m.value).map((m) => ({
+        value: m.value,
+        label: m.displayName || m.value,
+        ...(m.description ? { description: m.description } : {}),
+        ...(m.resolvedModel ? { resolved: m.resolvedModel } : {}),
+        ...(m.supportedEffortLevels && m.supportsEffort !== false
+          ? { supportedEfforts: m.supportedEffortLevels.filter(isReasoningEffort) } : {}),
+      }));
+      if (q === this.q) {
+        this.models = models;
         if (models.length) this.host.onModels?.(models);
-      },
-      (err) => {
-        ClaudeAdapter.modelsFetched = false;
-        this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err });
-      },
-    );
+        this.host.onEffortOptionsChanged?.();
+      }
+      return models;
+    }).finally(() => {
+      if (q === this.q) this.modelsRequest = undefined;
+    });
+    return this.modelsRequest;
   }
 
   private reportSessionId(id: string | undefined) {
