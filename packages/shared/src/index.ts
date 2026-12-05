@@ -421,6 +421,8 @@ export interface FolderInfo {
   dirtyFiles?: number;
   /** إعداد «ملفات تنسخ للنسخة» لهذا المشروع (فقط لو git وفيه commit) */
   copy?: CopyInfo;
+  /** إعداد فحص ما قبل الدمج للمستودع */
+  mergeGuard?: MergeGuardInfo;
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
   openCodeTrust?: ProjectTrustInfo;
@@ -491,6 +493,56 @@ export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
 }
 
 /** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
+/**
+ * فحص ما قبل «حفظ ودمج» (إعداد المشروع): يوقف الدمج للمراجعة لو الـ commit بيضم شي مشبوه.
+ * generatedDirs: أنماط اسم مجلد (جزء واحد من المسار، * و ?) تنطبق على الملفات الجديدة غير المتتبَّعة فقط.
+ * sensitive: أنماط اسم ملف (* و ?)؛ النمط اللي يبدأ بـ ! استثناء (مثل !.env.example).
+ */
+export interface MergeGuardSettings {
+  maxUntracked: number;
+  maxFileMB: number;
+  maxTotalMB: number;
+  generatedDirs: string[];
+  sensitive: string[];
+}
+
+export const DEFAULT_MERGE_GUARD: MergeGuardSettings = {
+  maxUntracked: 200,
+  maxFileMB: 5,
+  maxTotalMB: 50,
+  generatedDirs: ["node_modules*", "dist", "build", "out", ".venv", "venv", "__pycache__", ".next", "target", "coverage"],
+  sensitive: [".env", ".env.*", "!.env.example", "*.pem", "*.key", "id_rsa*"],
+};
+
+/** حدود الإعداد (القيم برا الحدود ترفض) */
+export const MERGE_GUARD_LIMITS = { maxUntracked: [1, 1_000_000], maxFileMB: [1, 10_000], maxTotalMB: [1, 100_000], patterns: 50, patternLength: 100 } as const;
+
+/** إعداد الفحص كما يظهر في إعدادات المشروع */
+export interface MergeGuardInfo {
+  settings: MergeGuardSettings;
+  /** للمشروع إعداد محفوظ (غير كذا الافتراضي) */
+  custom: boolean;
+  /** سبب رفض آخر حفظ */
+  error?: string;
+}
+
+export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size";
+
+/** بطاقة مراجعة الدمج: اللي بيدخل الـ commit لو كمّلنا */
+export interface MergeReview {
+  /** بصمة قائمة الملفات المعروضة؛ ترجع مع الأمر، و«ادمج كما هي» ما تنفّذ إلا لو طابقت الحالة الحالية */
+  fingerprint: string;
+  reasons: MergeReviewReason[];
+  settings: MergeGuardSettings;
+  counts: { files: number; untracked: number; bytes: number; generated: number; sensitive: number; large: number };
+  /** أكبر 20 مسار، مجمّعة حسب المجلد ("" = جذر النسخة) */
+  largest: { dir: string; files: { path: string; bytes: number }[] }[];
+  /** ملفات جديدة غير متتبَّعة يستبعدها «استبعد المشبوهة» (عينة) */
+  suspicious: { path: string; why: "generated" | "sensitive" | "large" }[];
+  /** ملفات حساسة متتبَّعة أصلاً وفيها تعديل: الاستبعاد ما يشملها، وتنشال من التتبع يدوياً */
+  trackedSensitive: string[];
+}
+
 export interface CopyInfo {
   /** للمشروع إعداد محفوظ (حتى لو قائمته فاضية) */
   configured: boolean;
@@ -796,7 +848,8 @@ export type ServerEvent =
    */
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
-  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[] }
+  /** review: الدمج توقف قبل الـ commit للمراجعة (الواجهة تعرض البطاقة وتعيد الأمر مع review) */
+  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; review?: MergeReview }
   /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
@@ -869,8 +922,11 @@ export type ClientCommand =
   | { type: "get-usage"; sessionId: string }
   /** /clear: جلسة جديدة بنفس المجلد وبنفس النسخة لو الجلسة نسخة مستقلة؛ القديمة تبقى */
   | { type: "clear-session"; sessionId: string }
-  /** يحفظ أنماط الملفات اللي تنسخ للنسخة لمشروع المجلد؛ الرد folder-info (فيه copy.error لو رُفضت الأنماط) */
-  | { type: "set-project-config"; path: string; copyFiles: string[] }
+  /**
+   * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
+   * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
+   */
+  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
@@ -903,7 +959,11 @@ export type ClientCommand =
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
-  | { type: "merge-workspace"; sessionId: string; message: string }
+  /**
+   * review: رد على بطاقة المراجعة. exclude = يستبعد المشبوهة (info/exclude الخاص بالنسخة) ويعيد الفحص؛
+   * asis = يدمج كما هي، بشرط إن fingerprint يطابق الحالة الحالية (غير كذا بطاقة جديدة)
+   */
+  | { type: "merge-workspace"; sessionId: string; message: string; review?: { action: "exclude" | "asis"; fingerprint: string } }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
    * بدون acknowledged: الخادم ما يتراجع، يرد shell-undo-confirm بالملفات اللي تغيّرت بعد الأمر.
@@ -1557,6 +1617,10 @@ const CATALOG: readonly Entry[] = [
   ["حُفظت التغييرات ودُمجت في الفرع {0} ({1} commit).", "Changes were committed and merged into {0} ({1} commit(s))."],
   ["ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite an untracked file of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete that file yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["ما تم الدمج: الدمج بيكتب فوق ملفات غير متتبَّعة عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذي الملفات أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite untracked files of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete those files yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
+  ["توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: some suspicious files would go into the commit. Nothing changed in the copy or the original folder."],
+  ["تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.", "The copy’s files changed since the last review, so nothing was merged. Check the new list."],
+  ["استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.", "The new suspicious files were excluded, but something still needs review before merging."],
+  ["المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.", "There are too many suspicious paths to exclude automatically; exclude them yourself (delete them from the copy or add them to .gitignore) or merge as is."],
   ["ما انحذف الفرع {0}: {1}", "Branch {0} wasn’t deleted: {1}"],
   ["تعذّر حذف مجلد النسخة ({0}): ملف مفتوح في برنامج ثاني؟ أغلقه وجرّب مرة ثانية.", "Couldn’t delete the copy folder ({0}): is a file open in another program? Close it and try again."],
   ["تعذّر إلغاء تسجيل النسخة: {0}", "Couldn’t unregister the copy: {0}"],
@@ -1746,6 +1810,13 @@ const CATALOG: readonly Entry[] = [
   ["«{0}»: النمط لازم يكون ملفاً مو مجلداً.", "“{0}”: the pattern must be a file, not a folder."],
   ["قائمة الأنماط غير صالحة.", "Invalid list of patterns."],
   ["الحد الأقصى {0} نمط.", "At most {0} patterns."],
+  ["«{0}»: اكتب اسماً بدون / (النمط يطابق اسم مجلد أو ملف في أي مكان).", "“{0}”: enter a name without / (the pattern matches a folder or file name anywhere)."],
+  ["النفي (!) غير مدعوم في أنماط المجلدات.", "Negation (!) isn’t supported in folder patterns."],
+  ["«{0}»: نمط غير صالح.", "“{0}”: invalid pattern."],
+  ["إعداد فحص الدمج غير صالح.", "The merge check settings aren’t valid."],
+  ["حد الملفات الجديدة لازم يكون رقماً صحيحاً من {0} إلى {1}.", "The new-files limit must be a whole number from {0} to {1}."],
+  ["حد حجم الملف لازم يكون رقماً صحيحاً من {0} إلى {1}.", "The file-size limit must be a whole number from {0} to {1}."],
+  ["حد الحجم الكلي لازم يكون رقماً صحيحاً من {0} إلى {1}.", "The total-size limit must be a whole number from {0} to {1}."],
 
   // ── المحرّكات ──
   ["Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.", "Kecode connects to Claude with an API key. Enter the key in Settings."],

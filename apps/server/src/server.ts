@@ -15,7 +15,7 @@ import { CloneManager, GIT_MISSING } from "./clone.js";
 import { listDir } from "./dirs.js";
 import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
-import { ProjectConfigError, describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
+import { ProjectConfigError, describeCopy, readProjectConfig, writeMergeGuard, writeProjectConfig } from "./projects.js";
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
 import { ChecksError, writeChecks } from "./checks.js";
@@ -27,7 +27,7 @@ import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
-import { MergeRefused, createWorktree, inspectFolder } from "./workspace.js";
+import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -99,6 +99,14 @@ const MAX_RETRIES = 20;
 export const SHUTDOWN_GRACE_MS = 2000;
 
 /** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
+/** رد بطاقة مراجعة الدمج من الواجهة؛ أي شكل ثاني = بدون رد (الدمج يفحص من جديد) */
+function reviewReply(v: unknown): MergeReviewReply | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const { action, fingerprint } = v as { action?: unknown; fingerprint?: unknown };
+  if ((action !== "exclude" && action !== "asis") || typeof fingerprint !== "string" || !/^[0-9a-f]{1,64}$/.test(fingerprint)) return undefined;
+  return { action, fingerprint };
+}
+
 function osUsername(): { username?: string } {
   try {
     const username = os.userInfo().username;
@@ -503,16 +511,22 @@ export async function startServer({
       const loc = await locateRepo(dir).catch(() => null);
       if (!loc) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
       let error: string | undefined;
-      try {
-        writeProjectConfig(loc.top, cmd.copyFiles);
-      } catch (err) {
-        // النمط المرفوض (.. أو مسار مطلق...) يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
-        if (!(err instanceof ProjectConfigError)) throw err;
-        error = err.message;
-        log.warn("رُفض إعداد المشروع", { data: { reason: err.message } });
-      }
+      let guardError: string | undefined;
+      // النمط أو الحد المرفوض يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
+      const attempt = (fn: () => void): string | undefined => {
+        try {
+          fn();
+        } catch (err) {
+          if (!(err instanceof ProjectConfigError)) throw err;
+          log.warn("رُفض إعداد المشروع", { data: { reason: err.message } });
+          return err.message;
+        }
+      };
+      if (cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
+      if (cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
       const info = await inspectFolder(dir, await currentGitProblem());
       if (error && info.copy) info.copy.error = error;
+      if (guardError && info.mergeGuard) info.mergeGuard.error = guardError;
       return reply({ type: "folder-info", info });
     }
 
@@ -681,12 +695,13 @@ export async function startServer({
         }
       case "merge-workspace":
         try {
-          const r = await s.merge(String(cmd.message ?? ""));
+          const r = await s.merge(String(cmd.message ?? ""), reviewReply(cmd.review));
           return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
         } catch (err) {
-          // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها
+          // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها؛ المراجعة تنعرض كبطاقة
           const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}) });
+          const review = err instanceof MergeNeedsReview ? err.review : undefined;
+          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}), ...(review ? { review } : {}) });
         }
       case "undo-shell": {
         const id = String(cmd.id ?? "");

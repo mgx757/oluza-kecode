@@ -1,9 +1,10 @@
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { ChangedFile, FolderInfo, WorkspaceInfo } from "@kecode/shared";
+import type { ChangedFile, FolderInfo, MergeReview, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
-import { copyConfiguredFiles, copyInfo, type CopyResult } from "./projects.js";
+import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
+import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
 import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation } from "./snapshot.js";
 
 /**
@@ -98,7 +99,7 @@ export async function inspectFolder(dir: string, gitProblem?: string): Promise<F
   }
   if (!loc) return { path: dir, git: false, reason: "المجلد مو مستودع git." };
   if (!(await headCommit(dir))) return { path: dir, git: false, reason: "المستودع ما فيه أي commit بعد، فما نقدر ننشئ نسخة منه." };
-  return { path: dir, git: true, branch: await currentBranch(dir), dirtyFiles: await dirtyCount(loc.top), copy: await copyInfo(loc.top) };
+  return { path: dir, git: true, branch: await currentBranch(dir), dirtyFiles: await dirtyCount(loc.top), copy: await copyInfo(loc.top), mergeGuard: readMergeGuard(loc.top) };
 }
 
 /** اسم مجلد آمن من اسم المستودع (يظهر للمحرّك كاسم المشروع) */
@@ -176,8 +177,10 @@ export async function unmergedCount(ws: WorkspaceInfo): Promise<number> {
  * «حفظ ودمج». بالترتيب، ونوقف عند أول شرط ما تحقق بدون ما نغيّر المجلد الأصلي:
  *   1. المجلد الأصلي على نفس الفرع اللي بدأت منه الجلسة، وبدون تعديلات على ملفات متتبَّعة (ولا staged)؛
  *      الملفات غير المتتبَّعة ما توقف الدمج، إلا لو الدمج بيكتب فوق واحد منها (نرفض ونعرض أسماءها)
- *   2. commit في النسخة لكل التغييرات (لو فيه) برسالة المستخدم
- *   3. merge في المجلد الأصلي؛ لو فشل وفيه دمج معلّق: merge --abort ونتأكد إن HEAD وحالة الملفات رجعت زي ما كانت
+ *   2. فحص اللي بيدخل الـ commit (mergeGuard.ts، بدون لمس index): لو فيه مشبوه نوقف بـ MergeNeedsReview،
+ *      والمستخدم يرد بـ review: exclude (يستبعد المشبوهة ونعيد الفحص) أو asis (بشرط إن البصمة ما تغيّرت)
+ *   3. commit في النسخة لكل التغييرات (لو فيه) برسالة المستخدم، بدون المستبعدة
+ *   4. merge في المجلد الأصلي؛ لو فشل وفيه دمج معلّق: merge --abort ونتأكد إن HEAD وحالة الملفات رجعت زي ما كانت
  * حذف النسخة بعد النجاح خطوة منفصلة (removeMergedWorktree) بعد ما يتوقف المحرّك.
  */
 /** الدمج انرفض قبل ما يغيّر شي؛ files = أسماء الملفات اللي منعته (للعرض) */
@@ -190,7 +193,23 @@ export class MergeRefused extends WorkspaceError {
   }
 }
 
-export async function mergeWorktree(ws: WorkspaceInfo, message: string): Promise<{ merged: boolean; message: string; commits: number }> {
+/** الدمج توقف قبل الـ commit عشان المستخدم يراجع اللي بيدخله؛ ما تغيّر شي */
+export class MergeNeedsReview extends WorkspaceError {
+  constructor(
+    message: string,
+    readonly review: MergeReview,
+  ) {
+    super(message);
+  }
+}
+
+export const REVIEW_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+export const REVIEW_STALE_MESSAGE = "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.";
+export const REVIEW_AFTER_EXCLUDE_MESSAGE = "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.";
+
+export type MergeReviewReply = { action: "exclude" | "asis"; fingerprint: string };
+
+export async function mergeWorktree(ws: WorkspaceInfo, message: string, reply?: MergeReviewReply): Promise<{ merged: boolean; message: string; commits: number }> {
   const { worktreePath, branch, originalDir } = checked(ws);
   const msg = message.replace(/\r\n/g, "\n").trim();
   if (!msg) throw new WorkspaceError("اكتب رسالة للـ commit.");
@@ -214,8 +233,26 @@ ${listLines(tracked)}`,
     );
   }
 
-  // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)
-  await git(["add", "-A"], { cwd: worktreePath, timeoutMs: LONG_MS });
+  // فحص اللي بيدخل الـ commit قبل add -A (قراءة فقط)
+  const guard = readMergeGuard(top).settings;
+  const dirs = await trackedDirs(worktreePath);
+  let excludes = await readExcludes(worktreePath);
+  if (reply?.action === "exclude") {
+    const { excludable } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs);
+    if (excludable.length) {
+      const next = await addExcludes(worktreePath, excludable);
+      if (!next) throw new WorkspaceError("المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.");
+      excludes = next;
+    }
+  }
+  const { review } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs);
+  if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
+    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : REVIEW_MESSAGE;
+    throw new MergeNeedsReview(why, review);
+  }
+
+  // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)؛ المستبعد يبقى غير متتبَّع في النسخة
+  await git(["add", "-A", ...(excludes.length ? ["--", ".", ...excludes.map(excludeSpec)] : [])], { cwd: worktreePath, timeoutMs: LONG_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 });
   if (staged.code === 1) await git(["commit", "-q", "-m", msg], { cwd: worktreePath, timeoutMs: LONG_MS });
   else if (staged.code !== 0) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");

@@ -49,7 +49,7 @@ import { checkAnswers, parseQuestions } from "./questions.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type GhRunner, type PrTarget } from "./pr.js";
-import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing } from "./workspace.js";
+import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing, type MergeReviewReply } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
 import { memoryPrompt, memoryScope, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
@@ -1370,7 +1370,7 @@ export class Session {
     })();
   }
 
-  async merge(message: string): Promise<{ ok: boolean; message: string }> {
+  async merge(message: string, review?: MergeReviewReply): Promise<{ ok: boolean; message: string }> {
     this.guardWorkspaceOp();
     const others = this.sharers().length;
     if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
@@ -1380,7 +1380,7 @@ export class Session {
       // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
       // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
       await this.releaseWorkspace();
-      const r = await mergeWorktree(this.workspace, message);
+      const r = await mergeWorktree(this.workspace, message, review);
       this.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: this.workspace.branch, into: this.workspace.baseBranch } });
       if (!r.merged) return { ok: false, message: r.message };
       // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, constants, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_COPY_PATTERNS, type CopyInfo } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, MAX_COPY_PATTERNS, MERGE_GUARD_LIMITS, type CopyInfo, type MergeGuardInfo, type MergeGuardSettings } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { git, splitZ } from "./git.js";
 import { scope } from "./log.js";
@@ -9,7 +9,7 @@ import { scope } from "./log.js";
 /**
  * إعداد المشروع («ملفات تنسخ للنسخة»):
  *   المكان: <مجلد البيانات>/projects/<بصمة مسار المستودع>.json  (ممنوع داخل المستودع نفسه)
- *   الشكل:  { v: 1, repo: "<جذر المستودع>", copyFiles: ["<نمط>", ...], updatedAt }
+ *   الشكل:  { v: 1, repo: "<جذر المستودع>", copyFiles?: ["<نمط>", ...], mergeGuard?: {...}, updatedAt }
  *
  * نسخة الجلسة تبدأ من آخر commit، فالملفات المتجاهلة (.env) ما تنتقل. الإعداد يحدد أي ملفات
  * نسخها من المجلد الأصلي للنسخة عند إنشائها. الافتراضي فاضي: ما ننسخ شي بدون موافقة صريحة،
@@ -142,20 +142,117 @@ export function readProjectConfig(top: string): ProjectConfig | null {
   }
 }
 
-/** يحفظ أنماط النسخ للمستودع (كتابة لملف مؤقت ثم rename)؛ يرمي ProjectConfigError لو رُفض نمط */
-export function writeProjectConfig(top: string, copyFiles: unknown): ProjectConfig {
-  const patterns = normalizePatterns(copyFiles);
+/** محتوى ملف الإعداد كما هو (للحفاظ على الحقول الثانية عند الحفظ)، أو {} */
+function readRaw(file: string): Record<string, unknown> {
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return raw && typeof raw === "object" && !Array.isArray(raw) && (raw as { v?: unknown }).v === 1 ? (raw as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** يكتب حقلاً واحداً من الإعداد ويخلي الباقي (كتابة لملف مؤقت ثم rename)؛ undefined يشيل الحقل */
+function writeField(top: string, key: "copyFiles" | "mergeGuard", value: unknown) {
   const file = configFile(top);
   mkdirSync(path.dirname(file), { recursive: true });
+  const next: Record<string, unknown> = { ...readRaw(file), v: 1, repo: path.resolve(top), updatedAt: Date.now() };
+  if (value === undefined) delete next[key];
+  else next[key] = value;
   const tmp = `${file}.${process.pid}.tmp`;
   try {
-    writeFileSync(tmp, JSON.stringify({ v: 1, repo: path.resolve(top), copyFiles: patterns, updatedAt: Date.now() }, null, 2));
+    writeFileSync(tmp, JSON.stringify(next, null, 2));
     renameSync(tmp, file);
   } finally {
     rmSync(tmp, { force: true });
   }
+}
+
+/** يحفظ أنماط النسخ للمستودع؛ يرمي ProjectConfigError لو رُفض نمط */
+export function writeProjectConfig(top: string, copyFiles: unknown): ProjectConfig {
+  const patterns = normalizePatterns(copyFiles);
+  writeField(top, "copyFiles", patterns);
   log.info("حُفظ إعداد المشروع", { data: { patterns: patterns.length } });
   return { copyFiles: patterns };
+}
+
+// ---------------------------------------------------------------- فحص ما قبل الدمج
+
+/** نمط اسم واحد (مجلد أو ملف): * و ? فقط، وبدون / */
+function normalizeNamePattern(raw: unknown, allowNegation: boolean): string {
+  if (typeof raw !== "string") throw new ProjectConfigError("النمط لازم يكون نص.");
+  const p = raw.trim();
+  if (!p || p === "!") throw new ProjectConfigError("النمط فاضي.");
+  if (p.length > MERGE_GUARD_LIMITS.patternLength) throw new ProjectConfigError(`النمط أطول من ${MERGE_GUARD_LIMITS.patternLength} حرف.`);
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f]/.test(p)) throw new ProjectConfigError("النمط فيه رموز تحكم.");
+  if (/[/\\]/.test(p)) throw new ProjectConfigError(`«${p}»: اكتب اسماً بدون / (النمط يطابق اسم مجلد أو ملف في أي مكان).`);
+  if (p.startsWith("!") && !allowNegation) throw new ProjectConfigError("النفي (!) غير مدعوم في أنماط المجلدات.");
+  if (/^!?\.{1,2}$/.test(p)) throw new ProjectConfigError(`«${p}»: نمط غير صالح.`);
+  return p;
+}
+
+function namePatterns(list: unknown, allowNegation: boolean): string[] {
+  if (!Array.isArray(list)) throw new ProjectConfigError("قائمة الأنماط غير صالحة.");
+  const out: string[] = [];
+  for (const raw of list) {
+    const p = normalizeNamePattern(raw, allowNegation);
+    if (!out.includes(p)) out.push(p);
+  }
+  if (out.length > MERGE_GUARD_LIMITS.patterns) throw new ProjectConfigError(`الحد الأقصى ${MERGE_GUARD_LIMITS.patterns} نمط.`);
+  return out;
+}
+
+function boundedInt(v: unknown, [min, max]: readonly [number, number], label: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < min || v > max) throw new ProjectConfigError(`${label} لازم يكون رقماً صحيحاً من ${min} إلى ${max}.`);
+  return v;
+}
+
+/** يتحقق من إعداد الفحص؛ يرمي ProjectConfigError بالسبب */
+export function normalizeMergeGuard(raw: unknown): MergeGuardSettings {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new ProjectConfigError("إعداد فحص الدمج غير صالح.");
+  const r = raw as Record<string, unknown>;
+  return {
+    maxUntracked: boundedInt(r.maxUntracked, MERGE_GUARD_LIMITS.maxUntracked, "حد الملفات الجديدة"),
+    maxFileMB: boundedInt(r.maxFileMB, MERGE_GUARD_LIMITS.maxFileMB, "حد حجم الملف"),
+    maxTotalMB: boundedInt(r.maxTotalMB, MERGE_GUARD_LIMITS.maxTotalMB, "حد الحجم الكلي"),
+    generatedDirs: namePatterns(r.generatedDirs, false),
+    sensitive: namePatterns(r.sensitive, true),
+  };
+}
+
+/** إعداد الفحص للمستودع: المحفوظ، أو الافتراضي لو ما فيه أو تالف */
+export function readMergeGuard(top: string): MergeGuardInfo {
+  const fallback = (): MergeGuardInfo => ({ settings: structuredClone(DEFAULT_MERGE_GUARD), custom: false });
+  let file: string;
+  try {
+    file = configFile(top);
+  } catch {
+    return fallback();
+  }
+  if (!existsSync(file)) return fallback();
+  const raw = readRaw(file).mergeGuard;
+  if (raw === undefined) return fallback();
+  try {
+    return { settings: normalizeMergeGuard(raw), custom: true };
+  } catch (err) {
+    // ملف الإعداد ممكن يتعدّل يدوياً: الغلط يرجّعنا للافتراضي (الأحوط)، مو يطفّي الفحص
+    log.warn("إعداد فحص الدمج غير صالح؛ نستخدم الافتراضي", { data: { reason: (err as Error).message } });
+    return fallback();
+  }
+}
+
+/** يحفظ إعداد الفحص (null = يرجع للافتراضي)؛ يرمي ProjectConfigError لو رُفض */
+export function writeMergeGuard(top: string, raw: unknown): MergeGuardInfo {
+  if (raw === null) {
+    writeField(top, "mergeGuard", undefined);
+    log.info("رجع فحص الدمج للافتراضي");
+    return { settings: structuredClone(DEFAULT_MERGE_GUARD), custom: false };
+  }
+  const settings = normalizeMergeGuard(raw);
+  writeField(top, "mergeGuard", settings);
+  log.info("حُفظ إعداد فحص الدمج", { data: { maxUntracked: settings.maxUntracked, maxFileMB: settings.maxFileMB, maxTotalMB: settings.maxTotalMB } });
+  return { settings, custom: true };
 }
 
 // ---------------------------------------------------------------- إيجاد الملفات
