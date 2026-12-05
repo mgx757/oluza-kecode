@@ -135,18 +135,29 @@ describe("aggregateTurns", () => {
     ];
     const b: TurnRecord[] = [{ ts: at(0, 10), costUsd: 0.5, usage: usage(100) }];
     const { today, week } = aggregateTurns([a, b], now);
-    expect(today).toEqual({ turns: 2, tokens: 1000 + 100, costUsd: 2.5 });
-    expect(week).toEqual({ turns: 3, tokens: 500 + 1000 + 100, costUsd: 3.5 });
+    expect(today).toEqual({ turns: 2, tokens: 1000 + 100, cacheReadTokens: 0, costUsd: 2.5 });
+    expect(week).toEqual({ turns: 3, tokens: 500 + 1000 + 100, cacheReadTokens: 0, costUsd: 3.5 });
+  });
+
+  it("قراءات الكاش منفصلة عن التوكنات، وكتابة الكاش داخلها", () => {
+    const u = (input: number, output: number, read: number, write: number) => ({ inputTokens: input, outputTokens: output, cacheReadTokens: read, cacheCreationTokens: write });
+    const turns: TurnRecord[] = [
+      { ts: at(0, 9), usage: u(10, 50, 0, 25_000) },
+      { ts: at(0, 10), usage: u(15, 120, 25_000, 25_400) },
+      { ts: at(0, 11), usage: u(20, 200, 50_400, 25_900) },
+    ];
+    const { today } = aggregateTurns([turns], now);
+    expect(today).toEqual({ turns: 3, tokens: 20 + 200 + 25_900, cacheReadTokens: 50_400 });
   });
 
   it("محرّك بدون تكلفة (Codex): التكلفة غير معرّفة مو صفر", () => {
     const { today } = aggregateTurns([[{ ts: at(0, 8), usage: usage(300) }]], now);
-    expect(today).toEqual({ turns: 1, tokens: 300 });
+    expect(today).toEqual({ turns: 1, tokens: 300, cacheReadTokens: 0 });
     expect(today).not.toHaveProperty("costUsd");
   });
 
   it("بدون جلسات: أصفار", () => {
-    expect(aggregateTurns([], now)).toEqual({ today: { turns: 0, tokens: 0 }, week: { turns: 0, tokens: 0 } });
+    expect(aggregateTurns([], now)).toEqual({ today: { turns: 0, tokens: 0, cacheReadTokens: 0 }, week: { turns: 0, tokens: 0, cacheReadTokens: 0 } });
   });
 });
 
