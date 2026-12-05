@@ -21,6 +21,7 @@ import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
+import { MergeReviewCard, ProjectSettingsDialog, type MergeReviewAction } from "./MergeReview";
 import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
@@ -67,6 +68,10 @@ export function App() {
   const [deleteAskedAt, setDeleteAskedAt] = useState(0);
   /** «حفظ ودمج أولاً» من نافذة الحذف */
   const [mergeFor, setMergeFor] = useState<SessionInfo | null>(null);
+  /** رسالة آخر «حفظ ودمج» لكل جلسة: بطاقة المراجعة تعيد الأمر بنفس الرسالة */
+  const mergeMessages = useRef<Record<string, string>>({});
+  /** إعدادات المشروع (المجلد الأصلي) */
+  const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
   const [directStart, setDirectStart] = useState<{ dir: string; cloned?: boolean } | null>(null);
   /** نافذة «استنساخ من Git…» */
@@ -339,6 +344,15 @@ export function App() {
             changes={changes[active.id]}
             result={result?.sessionId === active.id ? result : null}
             onClearResult={server.clearResult}
+            onReviewMerge={
+              mergeMessages.current[active.id] !== undefined
+                ? (action, fingerprint) => {
+                    server.clearResult();
+                    send({ type: "merge-workspace", sessionId: active.id, message: mergeMessages.current[active.id]!, review: { action, fingerprint } });
+                  }
+                : undefined
+            }
+            onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor(active.workspace!.originalDir) : undefined}
             showChanges={showChanges}
             onShowChanges={setShowChanges}
             onRequestMerge={() => requestMerge(active)}
@@ -515,11 +529,14 @@ export function App() {
           onClose={() => setMergeFor(null)}
           onMerge={(message) => {
             server.clearResult();
+            mergeMessages.current[mergeFor.id] = message;
             send({ type: "merge-workspace", sessionId: mergeFor.id, message });
             setMergeFor(null);
           }}
         />
       )}
+
+      {projectSettingsFor && <ProjectSettingsDialog dir={projectSettingsFor} info={folderInfo} connected={connected} send={send} onClose={() => setProjectSettingsFor(null)} />}
 
       {reviewOpen && sessions[reviewOpen] && (
         <ReviewDialog
@@ -632,6 +649,10 @@ export function SessionView(props: {
   changes?: ChangesInfo;
   result?: WorkspaceResult | null;
   onClearResult?: () => void;
+  /** رد بطاقة مراجعة الدمج (undefined = ما نعرف رسالة الدمج، فالبطاقة تنعرض بدون أزرار الدمج) */
+  onReviewMerge?: (action: MergeReviewAction, fingerprint: string) => void;
+  /** يفتح إعدادات المشروع (فيها فحص ما قبل الدمج) */
+  onOpenProjectSettings?: () => void;
   /** لوحة التغييرات (الحالة عند الأب لأن زر إظهارها في قائمة الجلسة) */
   showChanges: boolean;
   onShowChanges: (v: boolean) => void;
@@ -759,7 +780,16 @@ export function SessionView(props: {
           {lock}
         </p>
       )}
-      {props.result && (
+      {props.result?.review ? (
+        <MergeReviewCard
+          message={props.result.message}
+          review={props.result.review}
+          disabled={props.onReviewMerge ? mergeBlock : tx("افتح «حفظ ودمج» مرة ثانية للمتابعة.", "Open “Save and merge” again to continue.")}
+          onAction={(action, fingerprint) => props.onReviewMerge?.(action, fingerprint)}
+          onCancel={() => props.onClearResult?.()}
+          onOpenSettings={props.onOpenProjectSettings}
+        />
+      ) : props.result && (
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
           <span>{serverText(props.result.message)}</span>
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={props.onClearResult}>

@@ -1,0 +1,138 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_MERGE_GUARD, toEnglish, type FolderInfo, type MergeReview } from "@kecode/shared";
+import { formatBytes, MergeReviewCard, parseGuardDraft, ProjectSettingsDialog } from "../src/MergeReview";
+
+const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
+afterEach(() => vi.unstubAllGlobals());
+
+const review: MergeReview = {
+  fingerprint: "abc123",
+  reasons: ["count", "generated", "sensitive", "file-size", "total-size"],
+  settings: DEFAULT_MERGE_GUARD,
+  counts: { files: 1203, untracked: 1150, bytes: 80 * 1024 * 1024, generated: 1100, sensitive: 2, large: 1 },
+  largest: [
+    { dir: "assets", files: [{ path: "assets/video.mp4", bytes: 6 * 1024 * 1024 }, { path: "assets/b.png", bytes: 2048 }] },
+    { dir: "", files: [{ path: "dump.sql", bytes: 1024 * 1024 }] },
+  ],
+  suspicious: [
+    { path: "node_modules_broken", why: "generated" },
+    { path: ".env.local", why: "sensitive" },
+    { path: "assets/video.mp4", why: "large" },
+  ],
+  trackedSensitive: [".env"],
+};
+const MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+const base = { message: MESSAGE, review, onAction: () => {}, onCancel: () => {} };
+
+describe("بطاقة مراجعة الدمج", () => {
+  it("تعرض الأعداد وكل سبب، والمشبوهة، وأكبر الملفات مجمّعة حسب المجلد، والأزرار الثلاثة", () => {
+    stubLang("ar");
+    const html = renderToStaticMarkup(createElement(MergeReviewCard, { ...base, onOpenSettings: () => {} }));
+    for (const t of ["الدمج يحتاج مراجعة", "1,203", "1,150 ملفات جديدة غير متتبَّعة (الحد 200)", "1,100 ملفات داخل مجلدات مولّدة", "أكبر من 5MB", "الحجم الكلي 80.0 MB (الحد 50MB)", "node_modules_broken", "مجلد مولّد", "assets/", "video.mp4", "6.0 MB", "(جذر النسخة)", "dump.sql", "استبعد المشبوهة وادمج", "ادمج كما هي", "إلغاء", "الإعدادات", "ما نلمس .gitignore"]) expect(html).toContain(t);
+    expect(html).toContain(MESSAGE);
+  });
+
+  it("الحساسة المتتبَّعة في قسم مستقل يوضّح إن «استبعد» ما يشملها وإن الحل إزالتها من التتبع", () => {
+    stubLang("ar");
+    const html = renderToStaticMarkup(createElement(MergeReviewCard, base));
+    expect(html).toMatch(/class="merge-review-block tracked"[\s\S]*\.env[\s\S]*«استبعد» ما يشمل هذي[\s\S]*git rm --cached/);
+    stubLang("en");
+    const en = renderToStaticMarkup(createElement(MergeReviewCard, base));
+    expect(en).toContain("“Exclude” doesn&#x27;t cover these");
+    // رسالة الخادم تنعرض بلغة الواجهة
+    expect(en).toContain("The merge stopped before committing for review");
+  });
+
+  it("بدون مشبوهة جديدة: زر الاستبعاد معطّل؛ وبدون رسالة الدمج: الأزرار معطّلة مع السبب، والإلغاء شغّال", () => {
+    stubLang("en");
+    const onlyTracked = { ...review, reasons: ["sensitive" as const], suspicious: [] };
+    const html = renderToStaticMarkup(createElement(MergeReviewCard, { ...base, review: onlyTracked }));
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Exclude suspicious and merge/);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Merge as is/);
+    expect(html).not.toContain("Settings");
+    const blocked = renderToStaticMarkup(createElement(MergeReviewCard, { ...base, disabled: "Open “Save and merge” again to continue." }));
+    expect(blocked).toContain("Open “Save and merge” again to continue.");
+    expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>Merge as is/);
+    expect(blocked).not.toMatch(/<button[^>]*disabled=""[^>]*>Cancel/);
+  });
+
+  it("الأزرار ترجع الإجراء مع بصمة القائمة المعروضة", () => {
+    stubLang("en");
+    const onAction = vi.fn();
+    const onCancel = vi.fn();
+    const tree = MergeReviewCard({ ...base, onAction, onCancel });
+    const buttons: { props: { children: unknown; onClick: () => void } }[] = [];
+    const walk = (n: unknown) => {
+      if (!n || typeof n !== "object") return;
+      if (Array.isArray(n)) return n.forEach(walk);
+      const el = n as { type?: unknown; props?: { children?: unknown; onClick?: () => void } };
+      if (el.type === "button" && el.props?.onClick) buttons.push(el as never);
+      walk(el.props?.children);
+    };
+    walk(tree);
+    const byText = (t: string) => buttons.find((b) => JSON.stringify(b.props.children).includes(t))!;
+    byText("Exclude suspicious").props.onClick();
+    byText("Merge as is").props.onClick();
+    expect(onAction.mock.calls).toEqual([
+      ["exclude", "abc123"],
+      ["asis", "abc123"],
+    ]);
+    byText("Cancel").props.onClick();
+    expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("إعدادات المشروع: فحص ما قبل الدمج", () => {
+  const info: FolderInfo = { path: "D:\\work\\app", git: true, mergeGuard: { settings: { ...DEFAULT_MERGE_GUARD, maxUntracked: 50 }, custom: true } };
+  const props = { dir: "D:\\work\\app", connected: true, send: () => true, onClose: () => {} };
+
+  it("تعرض الحدود والأنماط المحفوظة، وزر الرجوع للافتراضي لإعداد معدّل", () => {
+    stubLang("en");
+    const html = renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info }));
+    for (const t of ["Project settings", "Pre-merge check", 'value="50"', 'value="5"', 'value="50"', "node_modules*", "!.env.example", "Restore defaults", "Save"]) expect(html).toContain(t);
+  });
+
+  it("قبل وصول معلومات المجلد (أو لمجلد ثاني): جاري التحميل والحفظ معطّل", () => {
+    stubLang("en");
+    for (const i of [null, { ...info, path: "D:\\other" }]) {
+      const html = renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info: i }));
+      expect(html).toContain("Loading…");
+      expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Save/);
+    }
+  });
+
+  it("سبب رفض الحفظ يظهر بلغة الواجهة", () => {
+    stubLang("en");
+    const bad = { ...info, mergeGuard: { ...info.mergeGuard!, error: "حد حجم الملف لازم يكون رقماً صحيحاً من 1 إلى 10000." } };
+    expect(renderToStaticMarkup(createElement(ProjectSettingsDialog, { ...props, info: bad }))).toContain("The file-size limit must be a whole number from 1 to 10000.");
+  });
+
+  it("تحويل النموذج: أرقام صحيحة فقط، وسطر لكل نمط", () => {
+    const d = { maxUntracked: "10", maxFileMB: "5", maxTotalMB: "50", generatedDirs: "dist\n\n  build \n", sensitive: ".env\n!.env.example" };
+    expect(parseGuardDraft(d)).toEqual({ maxUntracked: 10, maxFileMB: 5, maxTotalMB: 50, generatedDirs: ["dist", "build"], sensitive: [".env", "!.env.example"] });
+    for (const bad of ["0", "1.5", "", "-3", "x"]) expect(parseGuardDraft({ ...d, maxFileMB: bad })).toBeNull();
+  });
+});
+
+describe("رسائل فحص الدمج", () => {
+  it("كلها لها ترجمة", () => {
+    for (const m of [
+      MESSAGE,
+      "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.",
+      "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.",
+      "المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.",
+      "«a/b»: اكتب اسماً بدون / (النمط يطابق اسم مجلد أو ملف في أي مكان).",
+      "النفي (!) غير مدعوم في أنماط المجلدات.",
+      "حد الملفات الجديدة لازم يكون رقماً صحيحاً من 1 إلى 1000000.",
+    ])
+      expect(toEnglish(m)).not.toMatch(/[\u0600-\u06FF]/);
+  });
+
+  it("الأحجام", () => {
+    expect(formatBytes(512)).toBe("512 B");
+    expect(formatBytes(1536)).toBe("1.5 KB");
+    expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+  });
+});

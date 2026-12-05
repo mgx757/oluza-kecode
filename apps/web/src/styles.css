@@ -254,6 +254,20 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ws-result span { white-space: pre-line; overflow-wrap: anywhere; }
 .ws-result.ok { background: var(--add-bg); color: var(--oluza); }
 .ws-result.bad { background: var(--del-bg); color: var(--danger); }
+.merge-review { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px; font-size: 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--danger) 6%, var(--bg)); max-height: 60vh; overflow-y: auto; }
+.merge-review p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.merge-review-head { display: flex; align-items: center; gap: 8px; color: var(--danger); }
+.merge-review-head strong { flex: 1; }
+.merge-review-reasons { margin: 0; padding-inline-start: 20px; }
+.merge-review-block { display: flex; flex-direction: column; gap: 4px; }
+.merge-review-block.tracked { padding: 8px 12px; border-inline-start: 3px solid var(--danger); background: var(--surface); border-radius: 8px; }
+.merge-review-block summary { cursor: pointer; }
+.merge-review-groups { margin: 4px 0 0; padding: 6px 12px; list-style: none; background: var(--surface); border-radius: 8px; font-size: 13px; }
+.merge-review-groups ul { margin: 0 0 4px; padding-inline-start: 16px; list-style: none; }
+.merge-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.merge-review-foot .link-btn { margin-inline-start: auto; align-self: center; }
+.guard-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.guard-num { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 
 /* ===== المحادثة ===== */
 .chat { position: relative; flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; min-height: 0; height: 100%; }
