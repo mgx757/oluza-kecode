@@ -785,3 +785,16 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .queue-edit { display: flex; flex-direction: column; gap: 6px; }
 .queue-edit textarea { width: 100%; resize: vertical; font: inherit; }
 .queue-edit-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+
+/* ── إشعار التحديث: نقطة على أيقونة الإعدادات، وسطر فوق أسفل القائمة، ولوحة الإصدار ── */
+.icon-btn.has-dot { position: relative; }
+.icon-btn.has-dot::after { content: ""; position: absolute; inset-block-start: 8px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--oluza); box-shadow: 0 0 0 2px var(--surface); }
+.sb-update { display: flex; align-items: center; gap: 8px; margin: 0 12px 6px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--ink); font-size: 13px; text-align: start; cursor: pointer; flex: none; }
+.sb-update:hover { background: color-mix(in srgb, var(--oluza) 10%, transparent); }
+.sb-update-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--oluza); flex: none; }
+.update-versions { margin: 0 0 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; font-size: 14px; }
+.update-versions dt { color: var(--muted); }
+.update-versions dd { margin: 0; }
+.release-notes { margin: 0; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 13px; line-height: 20px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
+.update-sha { gap: 8px; align-items: center; }
+.update-sha code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; direction: ltr; text-align: start; }

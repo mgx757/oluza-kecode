@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -12,6 +12,7 @@ import { activeSkin, glassOff, selectSkin, setGlassOff } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
+import { UpdatesSection } from "./Updates";
 
 /** إجمالي تكلفة الجلسات؛ كل الجلسات بدون تكلفة ومحرّكاتها تعمل بالاشتراك: «ضمن اشتراكك» بدل «غير متوفر» */
 export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
@@ -292,6 +293,9 @@ export function SettingsDialog(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
   trustList: { entries: TrustEntry[]; error?: string } | null;
+  /** حالة التحديثات؛ null = ما وصلت من الخادم بعد */
+  updates?: UpdateInfo | null;
+  onOpenUpdate?: () => void;
   onClose: () => void;
 }) {
   const [skin, setSkin] = useState(activeSkin);
@@ -369,6 +373,8 @@ export function SettingsDialog(props: {
           </div>
           <EngineCards engines={props.engines} inSettings />
         </section>
+
+        <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 
         <section aria-labelledby="set-cost" className="field">
           <h3 id="set-cost">{tx("التكلفة", "Cost")}</h3>

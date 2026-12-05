@@ -25,6 +25,8 @@ import { MergeReviewCard, ProjectSettingsDialog, type MergeReviewAction } from "
 import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
 import { Sidebar } from "./Sidebar";
+import { UpdatePanel } from "./Updates";
+import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { isScratch, projectDir, projectKey } from "./sidebarModel";
@@ -87,6 +89,11 @@ export function App() {
     lsSet(PANEL_KEY, v ? "1" : "0");
   };
   const [settingsOpen, setSettingsOpen] = useState(false);
+  /** لوحة الإصدار الجديد: تنفتح بضغطة من المستخدم بس، ما تقاطع العمل */
+  const [updateOpen, setUpdateOpen] = useState(false);
+  /** «ذكّرني لاحقاً» لإصدار: الإشعار يختفي لين إعادة التشغيل */
+  const [remindLater, setRemindLaterState] = useState(remindLaterVersion);
+  const updateVersion = notifyVersion(server.updates, remindLater);
   /** صفحة الاستهلاك؛ sessionId = فُتحت بـ /usage من جلسة (صف الجلسة ومشروعها) */
   const [usageOpen, setUsageOpen] = useState<{ sessionId?: string } | null>(null);
   /** نافذة ذاكرة المشروع لجلسة؛ draft = نص من «تذكّر هذا» */
@@ -311,6 +318,8 @@ export function App() {
         onSessionPreference={updateSessionPreference}
         onProjectPreference={updateProjectPreference}
         onOpenSettings={() => setSettingsOpen(true)}
+        updateVersion={updateVersion}
+        onOpenUpdate={() => setUpdateOpen(true)}
         onOpenUsage={() => setUsageOpen({})}
       />
 
@@ -605,7 +614,22 @@ export function App() {
           connected={connected}
           send={send}
           trustList={server.trustList}
+          updates={server.updates}
+          onOpenUpdate={() => setUpdateOpen(true)}
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {updateOpen && server.updates?.latest && (
+        <UpdatePanel
+          info={server.updates}
+          engines={engines?.statuses}
+          send={send}
+          onRemindLater={(version) => {
+            setRemindLater(version);
+            setRemindLaterState(version);
+          }}
+          onClose={() => setUpdateOpen(false)}
         />
       )}
 

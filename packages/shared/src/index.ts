@@ -1681,6 +1681,15 @@ const CATALOG: readonly Entry[] = [
   ["تعذّر فحص git.", "Couldn’t check git."],
   ["git غير متوفر.", "git isn’t available."],
 
+  // ── التحقق من التحديثات (apps/server/src/updates.ts) ──
+  ["انتهت مهلة الاتصال بـ GitHub.", "The connection to GitHub timed out."],
+  ["ما فيه اتصال بالإنترنت أو GitHub ما يرد.", "No internet connection, or GitHub isn’t responding."],
+  ["وصلنا حد طلبات GitHub مؤقتاً؛ بنعيد المحاولة لاحقاً.", "Hit GitHub’s request limit for now; we’ll try again later."],
+  ["رد غير متوقع من GitHub ({0}).", "Unexpected response from GitHub ({0})."],
+  ["رد GitHub غير صالح.", "Invalid response from GitHub."],
+  ["تعذّر التحقق من التحديثات.", "Couldn’t check for updates."],
+  ["رقم الإصدار غير صالح.", "Invalid version number."],
+
   // ── نسخة الجلسة والدمج ──
   ["المجلد مو مستودع git.", "The folder isn’t a git repository."],
   ["المستودع ما فيه أي commit بعد، فما نقدر ننشئ نسخة منه.", "The repository has no commits yet, so a copy can’t be made from it."],

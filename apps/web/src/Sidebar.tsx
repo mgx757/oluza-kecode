@@ -259,6 +259,10 @@ export function Sidebar(props: {
   onSessionPreference: (id: string, change: ListEntryPreference) => void;
   onProjectPreference: (key: string, change: ListEntryPreference) => void;
   onOpenSettings: () => void;
+  /** رقم إصدار Kecode الجديد لو فيه (نقطة على الإعدادات وسطر في أسفل القائمة)؛ null = ما فيه */
+  updateVersion?: string | null;
+  /** يفتح لوحة الإصدار الجديد */
+  onOpenUpdate?: () => void;
   /** صفحة الاستهلاك */
   onOpenUsage?: () => void;
 }) {
@@ -431,6 +435,8 @@ export function Sidebar(props: {
     onRename: (session) => setRename({ kind: "session", id: session.id, name: props.titleOf(session) }),
   };
 
+  const settingsLabel = props.updateVersion ? tx(`الإعدادات (إصدار جديد ${props.updateVersion})`, `Settings (new version ${props.updateVersion})`) : tx("الإعدادات", "Settings");
+
   const about = aboutOpen && (
     <div ref={aboutRef} role="dialog" aria-label={tx("حول Kecode", "About Kecode")} className={`about-card ${collapsed ? "rail" : ""}`}>
       <div className="row">
@@ -491,7 +497,7 @@ export function Sidebar(props: {
           </button>
           {about}
         </div>
-        <button type="button" className="icon-btn" aria-label={tx("الإعدادات", "Settings")} onClick={props.onOpenSettings}>
+        <button type="button" className={`icon-btn${props.updateVersion ? " has-dot" : ""}`} aria-label={settingsLabel} title={settingsLabel} onClick={props.onOpenSettings}>
           <IconSettings size={20} />
         </button>
       </aside>
@@ -695,6 +701,12 @@ export function Sidebar(props: {
         )}
       </nav>
 
+      {props.updateVersion && props.onOpenUpdate && (
+        <button type="button" className="sb-update" onClick={props.onOpenUpdate}>
+          <span className="sb-update-dot" aria-hidden="true" />
+          {tx("إصدار جديد", "New version")} <bdi dir="ltr">{props.updateVersion}</bdi>
+        </button>
+      )}
       <div className="sb-foot" ref={aboutRef}>
         {about}
         {props.onOpenUsage && (
@@ -705,7 +717,7 @@ export function Sidebar(props: {
         <button type="button" className="icon-btn" aria-label={tx("حول Kecode", "About Kecode")} title={tx("حول Kecode", "About Kecode")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
           <IconInfo size={20} />
         </button>
-        <button type="button" className="icon-btn" aria-label={tx("الإعدادات", "Settings")} title={tx("الإعدادات", "Settings")} onClick={props.onOpenSettings}>
+        <button type="button" className={`icon-btn${props.updateVersion ? " has-dot" : ""}`} aria-label={settingsLabel} title={settingsLabel} onClick={props.onOpenSettings}>
           <IconSettings size={20} />
         </button>
       </div>

@@ -1,0 +1,141 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ClientCommand, ServerEvent, UpdateInfo } from "@kecode/shared";
+import { Sidebar } from "../src/Sidebar";
+import { UpdatePanel, UpdatesSection } from "../src/Updates";
+import { notifyVersion, openReleasePage, outdatedEngines } from "../src/updateModel";
+import { emptyState, reducer } from "../src/useServer";
+
+const PAGE = "https://github.com/saleh0x1/kecode-releases/releases/tag/v0.3.0";
+const SHA = "c".repeat(64);
+
+const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
+  current: "0.2.0",
+  autoCheck: true,
+  checking: false,
+  checkedAt: Date.UTC(2026, 11, 10, 9, 0),
+  latest: { version: "0.3.0", publishedAt: "2026-12-10T08:00:00Z", notes: "### جديد\n- شي <img src=x onerror=alert(1)>", url: PAGE, sha256: SHA },
+  available: true,
+  skipped: [],
+  ...over,
+});
+
+/** نافذة وهمية: window.open وجسر preload اختياري */
+const fakeWindow = (bridge?: (url: string) => Promise<boolean>) => {
+  const open = vi.fn();
+  return { win: { open, ...(bridge ? { kecode: { openReleasePage: bridge } } : {}) } as unknown as Window, open };
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("فتح صفحة الإصدار", () => {
+  it("رابط من دومين آخر أو مستودع ثاني: ما ينفتح شي، لا عبر Electron ولا window.open", async () => {
+    const bridge = vi.fn(async () => true);
+    const { win, open } = fakeWindow(bridge);
+    for (const url of ["https://evil.example/saleh0x1/kecode-releases/releases", "https://github.com/saleh0x1/oluza-kecode/releases", "http://github.com/saleh0x1/kecode-releases", "javascript:alert(1)"]) {
+      expect(await openReleasePage(url, win)).toBe(false);
+    }
+    expect(bridge).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("في Electron: عبر preload، والنتيجة من العملية الرئيسية", async () => {
+    const bridge = vi.fn(async () => true);
+    const { win, open } = fakeWindow(bridge);
+    expect(await openReleasePage(PAGE, win)).toBe(true);
+    expect(bridge).toHaveBeenCalledWith(PAGE);
+    expect(open).not.toHaveBeenCalled();
+    // العملية الرئيسية رفضت أو فشل الاستدعاء
+    expect(await openReleasePage(PAGE, fakeWindow(async () => false).win)).toBe(false);
+    expect(await openReleasePage(PAGE, fakeWindow(() => Promise.reject(new Error("x"))).win)).toBe(false);
+  });
+
+  it("في المتصفح بدون preload: window.open بدون opener", async () => {
+    const { win, open } = fakeWindow();
+    expect(await openReleasePage(PAGE, win)).toBe(true);
+    expect(open).toHaveBeenCalledWith(PAGE, "_blank", "noopener,noreferrer");
+  });
+});
+
+describe("متى نشعر بالإصدار", () => {
+  it("بس لما available، و«ذكّرني لاحقاً» يخفيه لنفس الرقم فقط", () => {
+    expect(notifyVersion(info(), null)).toBe("0.3.0");
+    expect(notifyVersion(info({ available: false }), null)).toBeNull();
+    expect(notifyVersion(info(), "0.3.0")).toBeNull();
+    expect(notifyVersion(info(), "0.2.9")).toBe("0.3.0");
+    expect(notifyVersion(null, null)).toBeNull();
+  });
+
+  it("الـ reducer ما يتأثر بحدث updates (الحالة خارج الجلسات)", () => {
+    const s = emptyState();
+    expect(reducer(s, { type: "event", event: { type: "updates", info: info() } satisfies ServerEvent })).toBe(s);
+  });
+});
+
+describe("لوحة الإصدار الجديد", () => {
+  const render = (i = info(), engines = undefined as Parameters<typeof UpdatePanel>[0]["engines"]) =>
+    renderToStaticMarkup(createElement(UpdatePanel, { info: i, engines, send: () => true, onRemindLater: () => {}, onClose: () => {} }));
+
+  it("الإصدارين، والتاريخ، والملاحظات نصاً (HTML مهرّب)، وSHA256 مع نسخ، والأزرار الثلاثة", () => {
+    const html = render();
+    expect(html).toContain("0.2.0");
+    expect(html).toContain("0.3.0");
+    expect(html).toContain("2026");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).not.toContain("<img");
+    expect(html).toContain(SHA);
+    expect(html).toContain("نسخ");
+    for (const label of ["تنزيل", "ذكّرني لاحقًا", "تخطَّ هذا الإصدار"]) expect(html).toContain(label);
+  });
+
+  it("بدون SHA ما يظهر قسمه؛ والمحرّك الأقدم من الحد الأدنى يظهر في سطر", () => {
+    const i = info();
+    delete i.latest!.sha256;
+    expect(render(i)).not.toContain("SHA256");
+    const html = render(info(), [{ engine: "codex", state: "unsupported", version: "0.130.0" }, { engine: "claude-code", state: "ready", version: "2.0.0" }]);
+    expect(html).toContain("أقدم من أقل إصدار مدعوم");
+    expect(html).toContain("Codex");
+    expect(html).toContain("0.130.0");
+    expect(html).not.toContain("2.0.0");
+  });
+
+  it("outdatedEngines: من حالة unsupported بس", () => {
+    expect(outdatedEngines([{ engine: "opencode", state: "unsupported", version: "2.4.3" }, { engine: "codex", state: "not-installed" }])).toEqual([{ label: "OpenCode", version: "2.4.3" }]);
+    expect(outdatedEngines(undefined)).toEqual([]);
+  });
+});
+
+describe("قسم التحديثات في الإعدادات", () => {
+  const render = (i: UpdateInfo | null, connected = true) =>
+    renderToStaticMarkup(createElement(UpdatesSection, { info: i, connected, send: (_c: ClientCommand) => true, onOpenPanel: () => {} }));
+
+  it("التحقق التلقائي، و«تحقق الآن»، وآخر وقت تحقق، والإصدار الجديد", () => {
+    const html = render(info());
+    expect(html).toContain("تحقق الآن");
+    expect(html).toMatch(/type="checkbox" checked=""/);
+    expect(html).toContain("آخر تحقق");
+    expect(html).toContain("إصدار جديد 0.3.0");
+  });
+
+  it("مطفي: المربع غير محدد؛ وأثناء التحقق الزر معطّل؛ والخطأ ينعرض نصاً", () => {
+    expect(render(info({ autoCheck: false }))).not.toMatch(/type="checkbox" checked=""/);
+    expect(render(info({ checking: true }))).toMatch(/disabled="">جارٍ التحقق…/);
+    expect(render(info({ error: "ما فيه اتصال بالإنترنت أو GitHub ما يرد." }))).toContain("ما فيه اتصال بالإنترنت");
+    expect(render(info({ checkedAt: undefined, available: false, latest: undefined }))).toContain("ما صار تحقق بعد");
+  });
+});
+
+describe("الشريط الجانبي", () => {
+  const props = { sessions: [], activeId: null, lost: {}, connected: true, titleOf: () => "t", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, sessionPreferences: {}, projectPreferences: {}, onSessionPreference: () => {}, onProjectPreference: () => {}, onOpenSettings: () => {} };
+
+  it("نقطة على الإعدادات وسطر «إصدار جديد X.Y.Z» لما فيه إصدار، وولا شي بدونه", () => {
+    const html = renderToStaticMarkup(createElement(Sidebar, { ...props, updateVersion: "0.3.0", onOpenUpdate: () => {} }));
+    expect(html).toContain("has-dot");
+    expect(html).toContain("sb-update");
+    expect(html).toContain("0.3.0");
+    const none = renderToStaticMarkup(createElement(Sidebar, { ...props, updateVersion: null, onOpenUpdate: () => {} }));
+    expect(none).not.toContain("has-dot");
+    expect(none).not.toContain("sb-update");
+  });
+});
