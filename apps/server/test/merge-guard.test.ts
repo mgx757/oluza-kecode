@@ -169,6 +169,39 @@ describe("فحص ما قبل الدمج", () => {
     expect(sh(repo, "status", "--porcelain")).toContain("node_modules_broken/");
   });
 
+  it("الاستبعاد بـ pathspec يحافظ على core.excludesFile العام: الملف المتجاهل عاماً ما يدخل الـ commit", async () => {
+    // إعداد git عام مؤقت. gitEnv يشيل كل GIT_* الموروثة (فـ GIT_CONFIG_GLOBAL ما يوصل)، فنوجّه HOME وXDG_CONFIG_HOME
+    // لمجلد مؤقت فيه .gitconfig: git يقرأ إعداده العام من هناك
+    const home = mkdtempSync(path.join(os.tmpdir(), "kecode-mg-home-"));
+    extra.push(home);
+    const ignoreFile = path.join(home, "global-ignore").replace(/\\/g, "/");
+    writeFileSync(ignoreFile, "*.log\nscratch/\n");
+    writeFileSync(path.join(home, ".gitconfig"), `[core]\n\texcludesFile = ${ignoreFile}\n`);
+    const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME };
+    process.env.HOME = home;
+    process.env.XDG_CONFIG_HOME = path.join(home, ".config");
+    try {
+      const { ws, wt } = await copy();
+      put(wt, "debug.log", "noise\n");
+      put(wt, "scratch/tmp.txt", "tmp\n");
+      put(wt, "node_modules_broken/a.js", "x\n");
+      put(wt, "src/ok.ts", "ok\n");
+      const { review } = await reviewOf(mergeWorktree(ws, "عام"));
+      // التجاهل العام فعّال أثناء الفحص: الملفات المتجاهلة ما انحسبت
+      expect(review.counts.untracked).toBe(2);
+      const r = await mergeWorktree(ws, "عام", { action: "exclude", fingerprint: review.fingerprint });
+      expect(r.merged).toBe(true);
+      expect(committed()).toEqual(["src/ok.ts"]);
+      // ولا انلمس ملف التجاهل العام
+      expect(readFileSync(ignoreFile, "utf8")).toBe("*.log\nscratch/\n");
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
   it("ملف حساس متتبَّع أصلاً فيه تعديل: قسم مستقل، والاستبعاد ما يشمله", async () => {
     rmSync(repo, { recursive: true, force: true });
     repo = makeRepo({ ".env": "OLD=1\n" });
