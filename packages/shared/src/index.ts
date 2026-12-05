@@ -319,6 +319,32 @@ export interface GitStatus {
 /** أقل إصدار git ندعمه (git worktree remove ومسارات --git-path) */
 export const MIN_GIT_VERSION = "2.20.0";
 
+/** أجزاء إصدار x.y.z ولاحقته التجريبية (مثل beta.1 في 1.2.0-beta.1)؛ null لو ما فيه رقم إصدار */
+function parseVersion(v: string): { nums: number[]; pre: string } | null {
+  const m = v.match(/(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?/);
+  return m ? { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ?? "" } : null;
+}
+
+/**
+ * يقارن إصدارين x.y.z: سالب لو a أقدم. يقبل نصاً حوله كلام (مثل «codex-cli 0.162.1»)،
+ * والإصدار التجريبي أقدم من نفس الرقم بدون لاحقة (1.0.0-beta.1 < 1.0.0)، ولاحقتين تتقارنان أبجدياً.
+ */
+export function compareVersions(a: string, b: string): number {
+  const x = parseVersion(a), y = parseVersion(b);
+  for (let i = 0; i < 3; i++) {
+    const d = (x?.nums[i] ?? 0) - (y?.nums[i] ?? 0);
+    if (d) return d;
+  }
+  const [p, q] = [x?.pre ?? "", y?.pre ?? ""];
+  if (p === q) return 0;
+  if (!p) return 1;
+  if (!q) return -1;
+  return p < q ? -1 : 1;
+}
+
+/** إصدار تجريبي (فيه لاحقة بعد x.y.z مثل -beta أو -rc) */
+export const isPrereleaseVersion = (v: string) => !!parseVersion(v)?.pre;
+
 /** ملف يرفعه المستخدم مع رسالته؛ المحتوى base64 لأن القناة JSON */
 export interface Attachment {
   name: string;
