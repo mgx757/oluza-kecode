@@ -390,6 +390,24 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     expect(t.starts()[0].env).toMatchObject({ disableProject: "1", disableClaude: "1" });
     expect(t.requests("POST", /\/prompt$/)[0].body.text.includes("WORKSPACE_INSTRUCTIONS")).toBe(trusted);
   });
+
+  it("AGENTS.md once per session, and again only after the file changes", async () => {
+    writeFileSync(path.join(project, "AGENTS.md"), "RULES_V1");
+    const t = setup({ trusted: true });
+    await t.session.send("say:a");
+    await t.idleAfterTurn();
+    await t.session.send("say:b");
+    await t.idleAfterTurn(2);
+    writeFileSync(path.join(project, "AGENTS.md"), "RULES_V2");
+    await t.session.send("say:c");
+    await t.idleAfterTurn(3);
+    const prompts = t.requests("POST", /\/prompt$/).map((r) => r.body.text as string);
+    expect(prompts).toHaveLength(3);
+    expect(prompts[0]).toContain("RULES_V1");
+    expect(prompts[1]).not.toContain("[Workspace instructions from AGENTS.md]");
+    expect(prompts[2]).toContain("RULES_V2");
+    expect(prompts[2]).not.toContain("RULES_V1");
+  });
 });
 
 describe("OpenCodeAdapter: الإيقاف والاستئناف والتنظيف", () => {

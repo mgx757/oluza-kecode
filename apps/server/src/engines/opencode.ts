@@ -80,6 +80,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   private startingServer: Promise<RunningServer> | null = null;
   /** جلسة OpenCode اللي انرسلت لها ذاكرة المشروع */
   private memorySentTo: string | null = null;
+  /** آخر تعليمات AGENTS.md انرسلت ولأي جلسة: ما نكررها مع كل دور، ونعيدها لو تغيّر الملف أو الجلسة */
+  private instructionsSent: { sessionId: string; text: string } | null = null;
   private shutdown = Promise.resolve();
   private events: AbortController | null = null;
   private streamTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -572,7 +574,11 @@ export class OpenCodeAdapter implements EngineAdapter {
       if (starting) await this.beforePrompt(client, sessionId);
       if (gen !== this.generation || this.stopping) return;
       const instructions = starting && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
-      if (instructions) text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
+      const sent = this.instructionsSent;
+      if (instructions && (sent?.sessionId !== sessionId || sent.text !== instructions)) {
+        this.instructionsSent = { sessionId, text: instructions };
+        text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
+      }
       // ذاكرة المشروع من Kecode: مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
       if (starting && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
