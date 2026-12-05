@@ -178,7 +178,10 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
 export interface UsageWindow {
   /** غير معرّف = المحرّك ما يبلّغ عن التكلفة */
   costUsd?: number;
+  /** توكنات جديدة: إدخال + إخراج + كتابة الكاش. قراءات الكاش مو داخلها (تتكرر مع كل دور وتضخّم الرقم) */
   tokens: number;
+  /** قراءات الكاش، منفصلة عن tokens */
+  cacheReadTokens: number;
   turns: number;
 }
 

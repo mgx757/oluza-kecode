@@ -67,8 +67,8 @@ describe("النشاط لكل مشروع", () => {
     expect(out.map((p) => p.dir)).toEqual(["D:\b", "D:\a", ""]);
     const a = out[1];
     expect(a.sessions).toBe(2);
-    expect(a.week).toEqual({ tokens: 180, turns: 3, costUsd: 0.85 });
-    expect(a.today).toEqual({ tokens: 130, turns: 2, costUsd: 0.6 });
+    expect(a.week).toEqual({ tokens: 180, cacheReadTokens: 0, turns: 3, costUsd: 0.85 });
+    expect(a.today).toEqual({ tokens: 130, cacheReadTokens: 0, turns: 2, costUsd: 0.6 });
     expect(out[0].week.costUsd).toBeUndefined();
   });
 });

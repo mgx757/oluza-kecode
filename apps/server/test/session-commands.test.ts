@@ -174,8 +174,8 @@ describe("get-usage", () => {
     c.send({ type: "get-usage", sessionId: s.id });
     await waitFor(() => c.of("usage-report").length >= n + 2, "ردّا الاستهلاك");
     const [first, second] = c.of("usage-report").slice(n);
-    expect(first.today).toEqual({ turns: 1, tokens: 500, costUsd: 0.25 });
-    expect(first.week).toEqual({ turns: 1, tokens: 500, costUsd: 0.25 });
+    expect(first.today).toEqual({ turns: 1, tokens: 500, cacheReadTokens: 0, costUsd: 0.25 });
+    expect(first.week).toEqual({ turns: 1, tokens: 500, cacheReadTokens: 0, costUsd: 0.25 });
     expect(first.plan).toBeUndefined();
     expect(second.plan).toEqual({ subscription: "max", limits: [{ label: "كل 5 ساعات", utilization: 20, resetsAt: null }] });
   });
@@ -185,7 +185,7 @@ describe("get-usage", () => {
     const c = await connect(h);
     const s = await startIn(c, repo, "direct");
     const r = await c.ask({ type: "get-usage", sessionId: s.id }, "usage-report");
-    expect(r.today).toEqual({ turns: 0, tokens: 0 });
+    expect(r.today).toEqual({ turns: 0, tokens: 0, cacheReadTokens: 0 });
     await new Promise((res) => setTimeout(res, 150));
     expect(c.of("usage-report")).toHaveLength(1);
   });

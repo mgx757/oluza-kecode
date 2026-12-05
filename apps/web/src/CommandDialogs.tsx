@@ -163,25 +163,28 @@ export function UsagePage(props: {
   const engines = ENGINES.filter((e) => e.available)
     .map((e) => e.id)
     .sort((a, b) => (engineOrder.indexOf(a) + 1 || 99) - (engineOrder.indexOf(b) + 1 || 99));
-  const tokens = (u: SessionInfo["usage"]) => u.inputTokens + u.outputTokens + u.cacheReadTokens + u.cacheCreationTokens;
+  // توكنات جديدة بدون قراءات الكاش: القراءات تعيد نفس السياق مع كل دور فتضخّم الرقم، فتنعرض لحالها
+  const tokens = (u: SessionInfo["usage"]) => u.inputTokens + u.outputTokens + u.cacheCreationTokens;
+  const cacheReadTitle = (n: number) => tx(`قراءة من الكاش: ${num(n)}`, `Cache reads: ${num(n)}`);
   const s = props.session;
   const sameProject = s ? props.sessions.filter((x) => projectKey(projectDir(x)) === projectKey(projectDir(s))) : [];
   const project = totalCost(sameProject);
-  const rows: { label: string; extra?: string; tokens: string; turns: string; cost: string; title?: string }[] = [
+  const rows: { label: string; extra?: string; tokens: string; tokensTitle?: string; turns: string; cost: string; title?: string }[] = [
     ...(s
       ? [
-          { label: tx("هذي الجلسة", "This session"), tokens: num(tokens(s.usage)), turns: "", cost: costLabel(s.usage.costUsd, s.engine), title: usdFull(s.usage.costUsd) },
+          { label: tx("هذي الجلسة", "This session"), tokens: num(tokens(s.usage)), tokensTitle: cacheReadTitle(s.usage.cacheReadTokens), turns: "", cost: costLabel(s.usage.costUsd, s.engine), title: usdFull(s.usage.costUsd) },
           {
             label: tx(`المشروع «${folderName(projectDir(s))}»`, `Project “${folderName(projectDir(s))}”`),
             extra: tx(`${num(sameProject.length)} ${sameProject.length === 1 ? "جلسة" : "جلسات"}`, `${sameProject.length} ${sameProject.length === 1 ? "session" : "sessions"}`),
             tokens: num(sameProject.reduce((n, x) => n + tokens(x.usage), 0)),
+            tokensTitle: cacheReadTitle(sameProject.reduce((n, x) => n + x.usage.cacheReadTokens, 0)),
             turns: "",
             cost: project.total === undefined ? costLabel(undefined, s.engine) : usd(project.total),
           },
         ]
       : []),
-    { label: tx("اليوم", "Today"), extra: tx("كل المشاريع", "All projects"), tokens: r ? num(r.today.tokens) : "…", turns: r ? num(r.today.turns) : "…", cost: r ? cost(r.today.costUsd) : "…" },
-    { label: tx("آخر 7 أيام", "Last 7 days"), extra: tx("كل المشاريع", "All projects"), tokens: r ? num(r.week.tokens) : "…", turns: r ? num(r.week.turns) : "…", cost: r ? cost(r.week.costUsd) : "…" },
+    { label: tx("اليوم", "Today"), extra: tx("كل المشاريع", "All projects"), tokens: r ? num(r.today.tokens) : "…", tokensTitle: r ? cacheReadTitle(r.today.cacheReadTokens) : undefined, turns: r ? num(r.today.turns) : "…", cost: r ? cost(r.today.costUsd) : "…" },
+    { label: tx("آخر 7 أيام", "Last 7 days"), extra: tx("كل المشاريع", "All projects"), tokens: r ? num(r.week.tokens) : "…", tokensTitle: r ? cacheReadTitle(r.week.cacheReadTokens) : undefined, turns: r ? num(r.week.turns) : "…", cost: r ? cost(r.week.costUsd) : "…" },
   ];
 
   return (
@@ -232,7 +235,7 @@ export function UsagePage(props: {
                     {row.label}
                     {row.extra && <small className="muted"> · {row.extra}</small>}
                   </th>
-                  <td className="num">
+                  <td className="num" title={row.tokensTitle}>
                     <bdi dir="ltr">{row.tokens}</bdi>
                   </td>
                   <td className="num">
@@ -272,10 +275,10 @@ export function UsagePage(props: {
                       {p.dir ? <bdi dir="ltr">{folderName(p.dir)}</bdi> : tx("محادثات سريعة", "Quick chats")}
                       <small className="muted"> · {tx(`${num(p.sessions)} ${p.sessions === 1 ? "جلسة" : "جلسات"}`, `${p.sessions} ${p.sessions === 1 ? "session" : "sessions"}`)}</small>
                     </th>
-                    <td className="num" title={turnsLabel(p.today.turns)}>
+                    <td className="num" title={`${turnsLabel(p.today.turns)} · ${cacheReadTitle(p.today.cacheReadTokens)}`}>
                       <bdi dir="ltr">{num(p.today.tokens)}</bdi>
                     </td>
-                    <td className="num" title={turnsLabel(p.week.turns)}>
+                    <td className="num" title={`${turnsLabel(p.week.turns)} · ${cacheReadTitle(p.week.cacheReadTokens)}`}>
                       <bdi dir="ltr">{num(p.week.tokens)}</bdi>
                     </td>
                     <td className="num">
@@ -287,7 +290,7 @@ export function UsagePage(props: {
             </table>
           </section>
         )}
-        <p className="muted small-text">{tx("النشاط من الجلسات الموجودة حالياً؛ الجلسات المحذوفة ما تُحسب. Codex ما يبلّغ عن التكلفة بالدولار (اشتراك).", "Activity comes from current sessions; deleted sessions aren't counted. Codex doesn't report cost in USD (subscription).")}</p>
+        <p className="muted small-text">{tx("النشاط من الجلسات الموجودة حالياً؛ الجلسات المحذوفة ما تُحسب. التوكنات = الإدخال والإخراج وكتابة الكاش؛ قراءات الكاش تنعرض لحالها عند تمرير المؤشر على الرقم. Codex ما يبلّغ عن التكلفة بالدولار (اشتراك).", "Activity comes from current sessions; deleted sessions aren't counted. Tokens = input, output and cache writes; cache reads show separately when you hover the number. Codex doesn't report cost in USD (subscription).")}</p>
       </div>
     </Modal>
   );
