@@ -32,6 +32,8 @@ export interface InstallPlan extends InstallInfo {
   args: string[];
   /** مجلد التشغيل المطلق (داخل النسخة) */
   absDir: string;
+  /** اسم ملف الـ lock اللي لقيناه (لمقارنة البصمة مع الأصل قبل الربط) */
+  lockFile: string;
 }
 
 /** يدوّر على ملف lock في مجلد الجلسة ثم جذر النسخة؛ null لو ما في */
@@ -49,7 +51,7 @@ export function detectInstall(worktreeRoot: string, cwd: string): InstallPlan | 
       if (lock.manager === "pnpm" && !existsSync(path.join(path.resolve(worktreeRoot), "pnpm-workspace.yaml"))) args = [...args, "--ignore-workspace"];
       // yarn الحديث (berry) يسمّي الخيار --immutable
       if (lock.manager === "yarn" && existsSync(path.join(dir, ".yarnrc.yml"))) args = ["install", "--immutable"];
-      return { manager: lock.manager, command: [lock.manager, ...args].join(" "), dir: rel || ".", args, absDir: dir };
+      return { manager: lock.manager, command: [lock.manager, ...args].join(" "), dir: rel || ".", args, absDir: dir, lockFile: lock.file };
     }
   }
   return null;

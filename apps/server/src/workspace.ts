@@ -1,4 +1,5 @@
 import { existsSync, rmSync } from "node:fs";
+import { unlinkDepsLinks } from "./deps.js";
 import path from "node:path";
 import type { ChangedFile, FolderInfo, MergeReview, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
@@ -320,6 +321,9 @@ export async function removeMergedWorktree(ws: WorkspaceInfo): Promise<string | 
  * اللي يقبل نسخة مجلدها انحذف بدون force.
  */
 async function removeWorktree(top: string, worktreePath: string, holder: string) {
+  // روابط node_modules (من «اربط من المشروع الأصلي»): نفصلها أولاً فما يقدر أي حذف بعدها يدخل فيها ويحذف حزم المشروع الأصلي.
+  // rmSync نفسه ما يتبع الروابط (الاختبار يتأكد بـ junction حقيقي)، وgit worktree remove ينشغّل بعد ما ينحذف المجلد؛ هذا احتياط
+  if (existsSync(worktreePath)) unlinkDepsLinks(worktreePath);
   // في ويندوز عملية المحرّك (اللي مجلدها الحالي هو النسخة) تمسك المجلد لحظات بعد قتلها؛
   // نعيد المحاولة بانتظار غير حاجب (rmSync بإعادة محاولات متزامنة يوقف الخادم كله وهو ينتظر)
   for (let attempt = 0; ; attempt++) {

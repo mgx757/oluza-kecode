@@ -654,6 +654,22 @@ export interface InstallInfo {
   dir: string;
   /** التثبيت شغّال الحين */
   running?: boolean;
+  /** حالة node_modules في النسخة وبطاقة «الحزم غير مثبّتة» */
+  deps?: DepsInfo;
+}
+
+/** اختيار المستخدم في بطاقة الحزم (ينحفظ لكل مشروع لو اختار «تذكّر») */
+export type DepsChoice = "link" | "install" | "ignore";
+
+export interface DepsInfo {
+  /** missing = ما فيه node_modules (أو رابط مكسور)، installed = مجلد حقيقي، linked = رابط للمشروع الأصلي */
+  state: "missing" | "installed" | "linked";
+  /** «اربط من المشروع الأصلي» متاح (الأصل فيه node_modules وملف الـ lock مطابق، ومو pnpm) */
+  canLink: boolean;
+  /** ليش الربط غير متاح */
+  linkReason?: string;
+  /** البطاقة تنعرض في الجلسة (الحزم ناقصة والمستخدم ما تجاهلها) */
+  prompt: boolean;
 }
 
 /** أوامر فحص المشروع (زر «شغّل الفحوص»): ما تنشغّل إلا بطلب المستخدم، أو بعد كل دور غيّر ملفات لو فعّل auto */
@@ -1013,7 +1029,10 @@ export type ClientCommand =
    */
   | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
-  | { type: "install-packages"; sessionId: string }
+  | { type: "install-packages"; sessionId: string; remember?: boolean }
+  /** بطاقة الحزم: «اربط من المشروع الأصلي» و«تجاهل»؛ remember = تذكّر الاختيار لهذا المشروع */
+  | { type: "link-deps"; sessionId: string; remember?: boolean }
+  | { type: "dismiss-deps"; sessionId: string; remember?: boolean }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
   /** فحوص المشروع: الإعداد (عرض وحفظ)، والتشغيل والإيقاف */

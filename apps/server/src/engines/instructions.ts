@@ -179,3 +179,13 @@ export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS
   }
   return `# Project instructions\n\nThe following project instructions override default behavior. Follow them.\n\n${body}`;
 }
+
+/**
+ * سطر لتعليمات الوكيل عن حزم نسخة الجلسة (node_modules): ينضاف مع ذاكرة المشروع عند تشغيل المحرّك.
+ * غير مثبّتة = لا يحاول التثبيت بنفسه (ينفشل داخل العزل بـ spawn EPERM ويطلب موافقة على تثبيت برا العزل)، بل يطلب زر التثبيت من المستخدم.
+ */
+export function dependencyNote(state: "missing" | "installed" | "linked"): string {
+  if (state === "linked") return "# Packages\n\nThis session works in a git worktree copy. Its node_modules is linked to the original project's node_modules (shared, same Node version required): packages are available. Do not delete or reinstall node_modules.";
+  if (state === "installed") return "# Packages\n\nThis session works in a git worktree copy. Its packages (node_modules) are installed.";
+  return "# Packages\n\nThis session works in a git worktree copy and its packages (node_modules) are NOT installed. Do not try to install them yourself (npm/pnpm/yarn/bun install fails inside the sandbox). If you need them, ask the user to press the \"Install packages\" (تثبيت الحزم) button in the session.";
+}
