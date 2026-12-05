@@ -9,6 +9,8 @@ export default defineConfig({
     env: {
       KECODE_DATA_DIR: mkdtempSync(path.join(os.tmpdir(), "kecode-test-")),
       KECODE_LOG_CONSOLE: "0",
+      // لا تحقق تلقائي من التحديثات (طلبات حقيقية لـ GitHub) في خوادم الاختبار
+      KECODE_UPDATE_CHECK: "0",
     },
     setupFiles: ["test/setup.ts"],
     // اختبارات git وworktree تأخذ 1-3 ثواني لحالها على ويندوز، وتتضاعف لما تشتغل ملفات الاختبار بالتوازي؛ 5 ثواني الافتراضية تقطّعها عشوائياً

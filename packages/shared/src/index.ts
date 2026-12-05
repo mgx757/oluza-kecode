@@ -345,6 +345,63 @@ export function compareVersions(a: string, b: string): number {
 /** إصدار تجريبي (فيه لاحقة بعد x.y.z مثل -beta أو -rc) */
 export const isPrereleaseVersion = (v: string) => !!parseVersion(v)?.pre;
 
+/**
+ * المستودع العام اللي ينشر فيه CI إصدارات Kecode (مستودع الكود خاص). منه يقرأ الخادم releases/latest،
+ * وروابط صفحة الإصدار مسموحة عليه فقط.
+ */
+export const RELEASES_REPO = "saleh0x1/kecode-releases";
+
+/**
+ * رابط يُفتح من لوحة التحديث: https على github.com وداخل RELEASES_REPO فقط (بدون منفذ ولا اسم مستخدم).
+ * الخادم يتحقق قبل ما يحفظ الرابط، والواجهة تتحقق قبل الفتح، وElectron يتحقق مرة ثالثة (apps/desktop/release-url.cjs).
+ */
+export function isAllowedReleaseUrl(raw: unknown): boolean {
+  if (typeof raw !== "string" || raw.length > 500) return false;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== "https:" || u.hostname !== "github.com" || u.port || u.username || u.password) return false;
+  const prefix = `/${RELEASES_REPO}`;
+  return u.pathname === prefix || u.pathname.startsWith(`${prefix}/`);
+}
+
+/** إصدار منشور من Kecode (آخر إصدار نهائي في RELEASES_REPO) */
+export interface UpdateRelease {
+  /** الرقم بدون v */
+  version: string;
+  /** تاريخ النشر ISO */
+  publishedAt: string;
+  /** ملاحظات الإصدار نصاً كما كُتبت في CHANGELOG.md؛ الواجهة تعرضها نصاً عادياً (بدون HTML) */
+  notes: string;
+  /** صفحة الإصدار على GitHub (isAllowedReleaseUrl) */
+  url: string;
+  /** SHA256 لملف Kecode-Setup.exe لو عرفناه */
+  sha256?: string;
+}
+
+/** حالة التحقق من التحديثات (رد get-updates، وتُبث لكل النوافذ بعد أي تغيير) */
+export interface UpdateInfo {
+  /** إصدار Kecode الشغّال */
+  current: string;
+  /** التحقق التلقائي (بعد 30 ثانية من التشغيل ثم كل 6 ساعات) */
+  autoCheck: boolean;
+  /** فيه تحقق شغّال الحين */
+  checking: boolean;
+  /** آخر تحقق نجح (ملي ثانية) */
+  checkedAt?: number;
+  /** آخر إصدار نهائي معروف، ولو كان أقدم أو نفس الحالي */
+  latest?: UpdateRelease;
+  /** latest أحدث من الحالي وما تخطّاه المستخدم */
+  available: boolean;
+  /** إصدارات اختار المستخدم «تخطَّ هذا الإصدار» لها */
+  skipped: string[];
+  /** سبب فشل آخر تحقق، بالعربي (يُعرض في الإعدادات فقط) */
+  error?: string;
+}
+
 /** ملف يرفعه المستخدم مع رسالته؛ المحتوى base64 لأن القناة JSON */
 export interface Attachment {
   name: string;
@@ -887,7 +944,9 @@ export type ServerEvent =
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
-  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string };
+  | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
+  /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
+  | { type: "updates"; info: UpdateInfo };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -1031,6 +1090,14 @@ export type ClientCommand =
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
+  /** حالة التحديثات المحفوظة؛ الرد updates */
+  | { type: "get-updates" }
+  /** «تحقق الآن» (يشتغل حتى لو التحقق التلقائي مطفي)؛ الرد updates يُبث للجميع */
+  | { type: "check-updates" }
+  /** «تخطَّ هذا الإصدار»: ما يظهر إشعار لهذا الرقم بالذات؛ الرد updates */
+  | { type: "skip-update"; version: string }
+  /** تشغيل أو إيقاف التحقق التلقائي؛ الرد updates */
+  | { type: "set-update-auto"; enabled: boolean }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
   | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */

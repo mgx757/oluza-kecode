@@ -27,6 +27,7 @@ import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
+import { UpdateChecker } from "./updates.js";
 import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 
 const log = scope("server");
@@ -65,6 +66,10 @@ export interface ServerOptions {
   nativePicker?: NativePicker;
   /** أداة gh لطلبات الدمج؛ تُستبدل في الاختبارات بـ gh وهمي */
   gh?: GhRunner;
+  /** إصدار Kecode الشغّال (يقارن به فحص التحديثات)؛ Electron يمرّر app.getVersion() */
+  appVersion?: string;
+  /** فاحص التحديثات؛ يُستبدل في الاختبارات بفاحص بـ fetch وهمي */
+  updates?: UpdateChecker;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -135,6 +140,8 @@ export async function startServer({
   claudeAuth,
   nativePicker = createNativePicker(),
   gh = runGh,
+  appVersion = "0.0.0",
+  updates = new UpdateChecker({ currentVersion: appVersion }),
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -208,6 +215,8 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
   };
+  // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
+  const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
@@ -310,6 +319,7 @@ export async function startServer({
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -469,6 +479,12 @@ export async function startServer({
     if (cmd.type === "check-engines") {
       return broadcast(await runEngineCheck());
     }
+
+    // التحديثات: الردود تنبث لكل النوافذ عبر onChange، وget-updates يرد على الطالب بس
+    if (cmd.type === "get-updates") return reply({ type: "updates", info: updates.info() });
+    if (cmd.type === "check-updates") return void (await updates.check());
+    if (cmd.type === "skip-update") return void updates.skip(cmd.version);
+    if (cmd.type === "set-update-auto") return void updates.setAuto(cmd.enabled === true);
 
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));
@@ -850,13 +866,17 @@ export async function startServer({
   }
 
   const actualPort = (http.address() as AddressInfo).port;
-  log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid } });
+  log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid, version: appVersion } });
+  // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
+  if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
 
   let stopping: Promise<void> | null = null;
   const stop = () =>
     (stopping ??= new Promise<void>((resolve) => {
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
+      updates.stop();
+      offUpdates();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
       const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));

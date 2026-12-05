@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defaultTokenFile } from "./auth.js";
 import { getLogger, scope } from "./log.js";
 import { cleanupStaleProcesses, killTrackedProcesses, once } from "./procs.js";
@@ -21,7 +22,9 @@ try {
   await cleanupStaleProcesses().catch((err) => log.warn("تعذّر تنظيف عمليات التشغيل السابق", { err }));
   // في التشغيل المستقل (pnpm dev) نكتب الرمز في ملف خاص بالمستخدم لتقرأه واجهة Vite؛ ما نطبع الرمز نفسه
   const tokenFile = defaultTokenFile();
-  const server = await startServer({ port: PORT, host: HOST, tokenFile });
+  // الإصدار من package.json حق الخادم (يتحدّث مع باقي الحزم)؛ نفس المسار من src/ ومن dist/
+  const { version: appVersion } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+  const server = await startServer({ port: PORT, host: HOST, tokenFile, appVersion });
   console.log(`Kecode: رمز الاتصال محفوظ في ${tokenFile}`);
 
   // الإغلاق مرة وحدة مهما تكررت الإشارات: نوقف الخادم (يقفل الجلسات)، ثم نقتل أي عملية محرّك بقيت وننتظر taskkill
