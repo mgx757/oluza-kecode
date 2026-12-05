@@ -287,7 +287,28 @@ export interface ClaudeAuthInfo {
   keyHint?: string;
   /** مخزن كلمات المرور في النظام ما اشتغل (السبب بالعربي) */
   storeError?: string;
+  /** الحساب المسجّل في Claude Code حالياً (من claude auth status)؛ غير معرّف = ما انفحص بعد أو تعذّر */
+  account?: ClaudeAccount;
+  /** حالة تسجيل الدخول من داخل Kecode */
+  login?: ClaudeLoginState;
 }
+
+/** حساب Claude Code المسجّل (للعرض فقط) */
+export interface ClaudeAccount {
+  loggedIn: boolean;
+  email?: string;
+  orgName?: string;
+  subscriptionType?: string;
+  authMethod?: string;
+}
+
+/** تسجيل الدخول إلى Claude من داخل Kecode (claude auth login) */
+export type ClaudeLoginState =
+  | { state: "idle" }
+  | { state: "waiting"; url?: string }
+  | { state: "done" }
+  | { state: "cancelled" }
+  | { state: "failed"; message: string };
 
 /** نتيجة «اختبار المفتاح» */
 export type ClaudeKeyTest = "valid" | "invalid" | "unreachable";
@@ -1114,6 +1135,12 @@ export type ClientCommand =
   | { type: "delete-claude-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
+  /** يبدأ تسجيل الدخول إلى Claude Code (يفتح المتصفح)؛ الحالة ترجع في claude-auth */
+  | { type: "claude-login-start" }
+  /** الرمز اللي يعطيه المتصفح لو ما رجع لـ Kecode تلقائياً */
+  | { type: "claude-login-code"; code: string }
+  | { type: "claude-login-cancel" }
+  | { type: "claude-logout" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
 

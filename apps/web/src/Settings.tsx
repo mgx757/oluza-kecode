@@ -206,7 +206,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           </div>
         </>
       ) : (
-        <p className="muted small-text">{tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}</p>
+        <ClaudeLoginPanel info={info} offline={offline} run={run} />
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -220,6 +220,73 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
       )}
       <p className="muted small-text">{tx("المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.", "The key is stored in your system's password store and only leaves your device to reach Anthropic.")}</p>
     </section>
+  );
+}
+
+/** تسجيل الدخول إلى Claude Code من داخل Kecode (claude auth login في الخادم): بدون طرفية */
+function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offline: boolean; run: (cmd: ClientCommand) => boolean }) {
+  const [code, setCode] = useState("");
+  const account = info.account;
+  const login = info.login;
+  const waiting = login?.state === "waiting";
+  const who = account?.loggedIn ? [account.email, account.orgName && account.orgName !== account.email ? account.orgName : undefined].filter(Boolean).join(" · ") : "";
+  return (
+    <>
+      <p className="muted small-text">
+        {account?.loggedIn
+          ? who
+            ? <>{tx("مسجّل في Claude باسم:", "Signed in to Claude as:")} <bdi dir="ltr" className="mono">{who}</bdi></>
+            : tx("مسجّل في Claude.", "Signed in to Claude.")
+          : account
+            ? tx("Claude غير مسجّل على هذا الجهاز. سجّل الدخول من هنا.", "Claude isn't signed in on this device. Sign in here.")
+            : tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}
+      </p>
+      <div className="row">
+        {waiting ? (
+          <button type="button" className="btn small" disabled={offline} onClick={() => run({ type: "claude-login-cancel" })}>
+            {tx("إلغاء تسجيل الدخول", "Cancel sign-in")}
+          </button>
+        ) : (
+          <button type="button" className="btn small primary" disabled={offline} onClick={() => run({ type: "claude-login-start" })}>
+            {account?.loggedIn ? tx("تسجيل الدخول بحساب آخر", "Sign in with another account") : tx("تسجيل الدخول إلى Claude", "Sign in to Claude")}
+          </button>
+        )}
+        {account?.loggedIn && !waiting && (
+          <button type="button" className="btn small danger" disabled={offline} onClick={() => run({ type: "claude-logout" })}>
+            {tx("تسجيل الخروج", "Sign out")}
+          </button>
+        )}
+      </div>
+      {waiting && (
+        <>
+          <p className="muted small-text" role="status">
+            {tx("انفتح المتصفح لتسجيل الدخول. اختر حسابك الشخصي (Pro أو Max) ثم ارجع هنا.", "Your browser opened to sign in. Choose your personal account (Pro or Max), then come back here.")}{" "}
+            {login.url && (
+              <a href={login.url} target="_blank" rel="noreferrer">
+                {tx("ما انفتح؟ افتح الرابط", "Didn't open? Open the link")}
+              </a>
+            )}
+          </p>
+          <form
+            className="row key-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (code.trim() && run({ type: "claude-login-code", code: code.trim() })) setCode("");
+            }}
+          >
+            <label htmlFor="set-claude-code" className="sr-only">
+              {tx("رمز تسجيل الدخول", "Sign-in code")}
+            </label>
+            <input id="set-claude-code" className="input mono grow" autoComplete="off" spellCheck={false} dir="ltr" placeholder={tx("لو أعطاك المتصفح رمزاً الصقه هنا", "If the browser shows a code, paste it here")} value={code} onChange={(e) => setCode(e.target.value)} />
+            <button type="submit" className="btn small" disabled={offline || !code.trim()}>
+              {tx("إرسال الرمز", "Submit code")}
+            </button>
+          </form>
+        </>
+      )}
+      {login?.state === "done" && <p className="small-text accent" role="status">{tx("تم تسجيل الدخول. الرسائل الجاية تستخدم هذا الحساب.", "Signed in. New messages will use this account.")}</p>}
+      {login?.state === "failed" && <p className="form-error" role="alert">{login.message}</p>}
+    </>
   );
 }
 

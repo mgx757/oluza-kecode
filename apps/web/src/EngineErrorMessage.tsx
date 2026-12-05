@@ -19,8 +19,8 @@ const messages = {
     "Authentication failed. Sign in again or check your API key, depending on your connection method.",
   ],
   subscription_access_disabled: [
-    "حساب Claude المسجّل في Claude Code تابع لمنظمة عطّلت استخدام الاشتراك فيه. سجّل الدخول بحساب آخر (claude ثم /login في الطرفية)، أو أدخل مفتاح API من الإعدادات.",
-    "The Claude account signed in to Claude Code belongs to an organization that disabled subscription access. Sign in with another account (run claude, then /login), or add an API key in Settings.",
+    "حساب Claude المسجّل تابع لمنظمة عطّلت استخدام الاشتراك في Claude. افتح الإعدادات واضغط «تسجيل الدخول بحساب آخر»، أو استخدم مفتاح API.",
+    "The signed-in Claude account belongs to an organization that disabled subscription access for Claude. Open Settings and choose “Sign in with another account”, or use an API key.",
   ],
   insufficient_permissions: [
     "الصلاحيات الحالية غير كافية لهذا الطلب. تحقّق من الصلاحيات اللازمة لتنفيذه.",
