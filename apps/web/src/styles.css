@@ -600,6 +600,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .welcome-sec { display: flex; flex-direction: column; gap: 12px; }
 .welcome-sec h2 { font-size: 16px; font-weight: 600; }
+.welcome-setup { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 12px; text-align: start; }
+.welcome-setup .grow { flex: 1; font-size: 13px; }
+.engine-login { display: grid; gap: 6px; }
+.engine-login a { color: var(--oluza); }
+.modal.engine-setup { width: min(760px, 94vw); }
+.modal.engine-setup > * + * { margin-top: 12px; }
 .recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-radius: 16px; border: 1px solid var(--line); background: var(--raised); overflow: hidden; }
 .recent li { display: flex; align-items: center; gap: 12px; padding: 14px 16px; }
 .recent li + li { border-top: 1px solid var(--line); }

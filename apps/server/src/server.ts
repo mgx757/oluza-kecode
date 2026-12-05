@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type LoginEngine, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
-import { ClaudeLogin, type SpawnCli } from "./claudeLogin.js";
+import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
 import { CloneManager, GIT_MISSING } from "./clone.js";
 import { listDir } from "./dirs.js";
@@ -40,8 +40,9 @@ const checkLog = scope("check");
 const UI_MAX_MESSAGE = 500;
 const UI_MAX_STACK = 2000;
 
-const CLAUDE_AUTH_COMMANDS = new Set<string>(["set-claude-auth", "save-claude-key", "delete-claude-key", "test-claude-key", "claude-login-start", "claude-login-code", "claude-login-cancel", "claude-logout"] satisfies ClaudeAuthCommand["type"][]);
-type ClaudeAuthCommand = Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "claude-login-start" | "claude-login-code" | "claude-login-cancel" | "claude-logout" }>;
+const LOGIN_ENGINES: LoginEngine[] = ["claude-code", "codex"];
+const CLAUDE_AUTH_COMMANDS = new Set<string>(["set-claude-auth", "save-claude-key", "delete-claude-key", "test-claude-key", "engine-login-start", "engine-login-code", "engine-login-cancel", "claude-logout"] satisfies ClaudeAuthCommand["type"][]);
+type ClaudeAuthCommand = Extract<ClientCommand, { type: "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "engine-login-start" | "engine-login-code" | "engine-login-cancel" | "claude-logout" }>;
 
 export interface ServerOptions {
   port: number;
@@ -66,8 +67,8 @@ export interface ServerOptions {
   spawnPty?: SpawnPty;
   /** طريقة الاتصال بـ Claude ومفتاحه؛ تُستبدل في الاختبارات بمخزن في الذاكرة بدل مخزن كلمات المرور الحقيقي */
   claudeAuth?: ClaudeAuth;
-  /** يشغّل أوامر Claude Code لتسجيل الدخول وحالته؛ يُستبدل في الاختبارات */
-  claudeCli?: SpawnCli;
+  /** يشغّل أوامر تسجيل دخول المحرّكات وحالتها؛ يُستبدل في الاختبارات */
+  engineCli?: SpawnCli;
   /** نافذة اختيار المجلد الأصلية؛ تُستبدل في الاختبارات حتى ما تنفتح نافذة حقيقية */
   nativePicker?: NativePicker;
   /** أداة gh لطلبات الدمج؛ تُستبدل في الاختبارات بـ gh وهمي */
@@ -144,7 +145,7 @@ export async function startServer({
   createAdapter: buildAdapter = realCreateAdapter,
   spawnPty,
   claudeAuth,
-  claudeCli,
+  engineCli,
   nativePicker = createNativePicker(),
   gh = runGh,
   appVersion = "0.0.0",
@@ -245,15 +246,20 @@ export async function startServer({
         return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
       })
       .finally(() => (inflight = null)));
-  /** حساب Claude Code المسجّل وتسجيل الدخول من داخل Kecode (للعرض في الإعدادات) */
+  /** حساب Claude المسجّل (للعرض في الإعدادات) */
   let claudeAccount: ClaudeAccount | undefined;
-  const claudeLogin = new ClaudeLogin(() => broadcast({ type: "claude-auth", info: authInfo() }), ...(claudeCli ? [claudeCli] : []));
-  const authInfo = (): ClaudeAuthInfo => {
-    const login = claudeLogin.current();
-    return { ...auth.info(), ...(claudeAccount ? { account: claudeAccount } : {}), ...(login.state !== "idle" ? { login } : {}) };
+  const authInfo = (): ClaudeAuthInfo => ({ ...auth.info(), ...(claudeAccount ? { account: claudeAccount } : {}) });
+  /** تسجيل دخول المحرّكات من داخل Kecode (زر «تجهيز المحركات» والإعدادات) */
+  const logins = new Map<LoginEngine, EngineLogin>(
+    LOGIN_ENGINES.map((engine) => [engine, new EngineLogin(engine, (login) => broadcast({ type: "engine-login", engine, login }), ...(engineCli ? [engineCli] : []))]),
+  );
+  const loginFor = (engine: unknown) => {
+    const l = logins.get(engine as LoginEngine);
+    if (!l) throw new Error("ما نقدر نسجّل دخول هذا المحرّك من Kecode.");
+    return l;
   };
   const refreshClaudeAccount = async () => {
-    const a = await claudeLogin.account();
+    const a = await readClaudeAccount(...(engineCli ? [engineCli] : []));
     if (a) claudeAccount = a;
     broadcast({ type: "claude-auth", info: authInfo() });
   };
@@ -340,6 +346,7 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
+    for (const l of logins.values()) if (l.current().state !== "idle") ws.send(JSON.stringify({ type: "engine-login", engine: l.engine, login: l.current() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -426,18 +433,20 @@ export async function startServer({
 
   async function handleClaudeAuth(cmd: ClaudeAuthCommand, reply: (e: ServerEvent) => void) {
     switch (cmd.type) {
-      case "claude-login-start":
+      case "engine-login-start": {
+        const login = loginFor(cmd.engine);
         // نجح: الجلسات الجاية تستخدم الحساب الجديد؛ نحدّث الحساب المعروض وفحص المحرّكات
-        return claudeLogin.start(() => {
-          void refreshClaudeAccount();
+        return login.start(() => {
+          if (login.engine === "claude-code") void refreshClaudeAccount();
           void runEngineCheck().then(broadcast, (err: unknown) => log.warn("تعذّر إعادة فحص المحرّكات بعد تسجيل الدخول", { err }));
         });
-      case "claude-login-code":
-        return claudeLogin.submitCode(cmd.code);
-      case "claude-login-cancel":
-        return claudeLogin.cancel();
+      }
+      case "engine-login-code":
+        return loginFor(cmd.engine).submitCode(cmd.code);
+      case "engine-login-cancel":
+        return loginFor(cmd.engine).cancel();
       case "claude-logout":
-        await claudeLogin.logout();
+        await claudeLogout(...(engineCli ? [engineCli] : []));
         await refreshClaudeAccount();
         return void runEngineCheck().then(broadcast, (err: unknown) => log.warn("تعذّر إعادة فحص المحرّكات بعد تسجيل الخروج", { err }));
       case "set-claude-auth":
@@ -912,7 +921,7 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
-      claudeLogin.cancel();
+      for (const l of logins.values()) l.cancel();
       offUpdates();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;

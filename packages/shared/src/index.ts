@@ -289,8 +289,6 @@ export interface ClaudeAuthInfo {
   storeError?: string;
   /** الحساب المسجّل في Claude Code حالياً (من claude auth status)؛ غير معرّف = ما انفحص بعد أو تعذّر */
   account?: ClaudeAccount;
-  /** حالة تسجيل الدخول من داخل Kecode */
-  login?: ClaudeLoginState;
 }
 
 /** حساب Claude Code المسجّل (للعرض فقط) */
@@ -302,8 +300,11 @@ export interface ClaudeAccount {
   authMethod?: string;
 }
 
-/** تسجيل الدخول إلى Claude من داخل Kecode (claude auth login) */
-export type ClaudeLoginState =
+/** المحرّكات اللي يقدر Kecode يسجّل دخولها بنفسه (claude auth login و codex login) */
+export type LoginEngine = "claude-code" | "codex";
+
+/** تسجيل دخول محرّك من داخل Kecode */
+export type EngineLoginState =
   | { state: "idle" }
   | { state: "waiting"; url?: string }
   | { state: "done" }
@@ -968,6 +969,8 @@ export type ServerEvent =
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
+  /** حالة تسجيل دخول محرّك من داخل Kecode (عند الاتصال ومع كل تغيّر) */
+  | { type: "engine-login"; engine: LoginEngine; login: EngineLoginState }
   /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
   | { type: "updates"; info: UpdateInfo };
 
@@ -1135,11 +1138,11 @@ export type ClientCommand =
   | { type: "delete-claude-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
-  /** يبدأ تسجيل الدخول إلى Claude Code (يفتح المتصفح)؛ الحالة ترجع في claude-auth */
-  | { type: "claude-login-start" }
+  /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
+  | { type: "engine-login-start"; engine: LoginEngine }
   /** الرمز اللي يعطيه المتصفح لو ما رجع لـ Kecode تلقائياً */
-  | { type: "claude-login-code"; code: string }
-  | { type: "claude-login-cancel" }
+  | { type: "engine-login-code"; engine: LoginEngine; code: string }
+  | { type: "engine-login-cancel"; engine: LoginEngine }
   | { type: "claude-logout" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };

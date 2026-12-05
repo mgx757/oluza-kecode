@@ -409,6 +409,7 @@ export function App() {
             onQuickChat={() => startQuickChat()}
             onRecheck={() => send({ type: "check-engines" })}
             onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
+            setup={{ logins: server.logins, send, connected }}
           />
         )}
       </main>
@@ -609,6 +610,7 @@ export function App() {
           onAlerts={setAlerts}
           onRecheck={() => send({ type: "check-engines" })}
           claudeAuth={server.claudeAuth}
+          logins={server.logins}
           keyTest={server.keyTest}
           onClearKeyTest={server.clearKeyTest}
           connected={connected}

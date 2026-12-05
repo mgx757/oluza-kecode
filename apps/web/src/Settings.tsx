@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type EngineLoginState, type LoginEngine, type SessionInfo, type TrustEntry, type UpdateInfo } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
-import { EngineCards } from "./EngineUi";
+import { EngineCards, EngineLoginControls } from "./EngineUi";
 import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from "./cost";
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
@@ -120,7 +120,7 @@ const SCRUB_NOTE_EN = "In this mode, secret variables are hidden from commands t
  * قسم Claude: طريقة الاتصال (تسجيل الدخول أو مفتاح API)، ومفتاح API.
  * المفتاح يروح للخادم مرة وحدة عند الحفظ وينمسح من الحقل؛ الواجهة ما تخزّنه ولا يرجع لها (آخر 4 أحرف بس)
  */
-export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestState; onClearKeyTest: () => void; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+export function ClaudeSection(props: { auth: ClaudeAuthState; login?: EngineLoginState; keyTest: KeyTestState; onClearKeyTest: () => void; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
   const [key, setKey] = useState("");
   const [sentAt, setSentAt] = useState(0);
   // ننتظر نتيجة اختبار طلبناه: تنتهي أول ما توصل النتيجة
@@ -206,7 +206,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           </div>
         </>
       ) : (
-        <ClaudeLoginPanel info={info} offline={offline} run={run} />
+        <ClaudeLoginPanel info={info} login={props.login} offline={offline} run={run} />
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -223,12 +223,9 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
-/** تسجيل الدخول إلى Claude Code من داخل Kecode (claude auth login في الخادم): بدون طرفية */
-function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offline: boolean; run: (cmd: ClientCommand) => boolean }) {
-  const [code, setCode] = useState("");
+/** حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج من داخل Kecode */
+function ClaudeLoginPanel({ info, login, offline, run }: { info: ClaudeAuthInfo; login?: EngineLoginState; offline: boolean; run: (cmd: ClientCommand) => boolean }) {
   const account = info.account;
-  const login = info.login;
-  const waiting = login?.state === "waiting";
   const who = account?.loggedIn ? [account.email, account.orgName && account.orgName !== account.email ? account.orgName : undefined].filter(Boolean).join(" · ") : "";
   return (
     <>
@@ -241,51 +238,14 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
             ? tx("Claude غير مسجّل على هذا الجهاز. سجّل الدخول من هنا.", "Claude isn't signed in on this device. Sign in here.")
             : tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}
       </p>
-      <div className="row">
-        {waiting ? (
-          <button type="button" className="btn small" disabled={offline} onClick={() => run({ type: "claude-login-cancel" })}>
-            {tx("إلغاء تسجيل الدخول", "Cancel sign-in")}
-          </button>
-        ) : (
-          <button type="button" className="btn small primary" disabled={offline} onClick={() => run({ type: "claude-login-start" })}>
-            {account?.loggedIn ? tx("تسجيل الدخول بحساب آخر", "Sign in with another account") : tx("تسجيل الدخول إلى Claude", "Sign in to Claude")}
-          </button>
-        )}
-        {account?.loggedIn && !waiting && (
+      <EngineLoginControls engine="claude-code" login={login} send={run} connected={!offline} signedIn={!!account?.loggedIn} />
+      {account?.loggedIn && login?.state !== "waiting" && (
+        <div className="row">
           <button type="button" className="btn small danger" disabled={offline} onClick={() => run({ type: "claude-logout" })}>
             {tx("تسجيل الخروج", "Sign out")}
           </button>
-        )}
-      </div>
-      {waiting && (
-        <>
-          <p className="muted small-text" role="status">
-            {tx("انفتح المتصفح لتسجيل الدخول. اختر حسابك الشخصي (Pro أو Max) ثم ارجع هنا.", "Your browser opened to sign in. Choose your personal account (Pro or Max), then come back here.")}{" "}
-            {login.url && (
-              <a href={login.url} target="_blank" rel="noreferrer">
-                {tx("ما انفتح؟ افتح الرابط", "Didn't open? Open the link")}
-              </a>
-            )}
-          </p>
-          <form
-            className="row key-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (code.trim() && run({ type: "claude-login-code", code: code.trim() })) setCode("");
-            }}
-          >
-            <label htmlFor="set-claude-code" className="sr-only">
-              {tx("رمز تسجيل الدخول", "Sign-in code")}
-            </label>
-            <input id="set-claude-code" className="input mono grow" autoComplete="off" spellCheck={false} dir="ltr" placeholder={tx("لو أعطاك المتصفح رمزاً الصقه هنا", "If the browser shows a code, paste it here")} value={code} onChange={(e) => setCode(e.target.value)} />
-            <button type="submit" className="btn small" disabled={offline || !code.trim()}>
-              {tx("إرسال الرمز", "Submit code")}
-            </button>
-          </form>
-        </>
+        </div>
       )}
-      {login?.state === "done" && <p className="small-text accent" role="status">{tx("تم تسجيل الدخول. الرسائل الجاية تستخدم هذا الحساب.", "Signed in. New messages will use this account.")}</p>}
-      {login?.state === "failed" && <p className="form-error" role="alert">{login.message}</p>}
     </>
   );
 }
@@ -355,6 +315,7 @@ export function SettingsDialog(props: {
   onAlerts: (a: AlertSettings) => void;
   onRecheck: () => void;
   claudeAuth: ClaudeAuthState;
+  logins?: Partial<Record<LoginEngine, EngineLoginState>>;
   keyTest: KeyTestState;
   onClearKeyTest: () => void;
   connected: boolean;
@@ -427,7 +388,7 @@ export function SettingsDialog(props: {
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
 
-        <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+        <ClaudeSection auth={props.claudeAuth} login={props.logins?.["claude-code"]} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
 
         <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
 

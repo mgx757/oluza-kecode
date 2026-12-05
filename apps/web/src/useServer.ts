@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type EngineLoginState, type LoginEngine, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
@@ -270,6 +270,7 @@ export function reducer(state: State, action: Action): State {
     case "clone-failed":
     case "claude-auth":
     case "claude-key-test":
+    case "engine-login":
     case "updates":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
@@ -325,6 +326,7 @@ export function useServer() {
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
+  const [logins, setLogins] = useState<Partial<Record<LoginEngine, EngineLoginState>>>({});
   const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
   /** طلبات get-commands اللي تنتظر ردها */
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
@@ -425,6 +427,7 @@ export function useServer() {
         if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "updates") return setUpdates(event.info);
+        if (event.type === "engine-login") return setLogins((l) => ({ ...l, [event.engine]: event.login }));
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
@@ -589,6 +592,7 @@ export function useServer() {
     claudeAuth,
     keyTest,
     clearKeyTest: () => setKeyTest(null),
+    logins,
     updates,
   };
 }
