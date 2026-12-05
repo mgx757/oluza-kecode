@@ -11,7 +11,7 @@ export const CODEX_PLAN_POLICY_ERROR = "تعذّر تفعيل التخطيط ا�
 const disabledFeatures = [
   "shell_tool", "unified_exec", "shell_snapshot", "hooks", "apps", "plugins",
   "code_mode", "code_mode_host", "computer_use",
-  "browser_use", "in_app_browser", "image_generation", "goals", "artifact",
+  "browser_use", "in_app_browser", "image_generation", "view_image", "goals", "artifact",
   "skill_mcp_dependency_install", "remote_plugin", "tool_suggest",
 ];
 const multiAgentFeatures = ["multi_agent", "multi_agent_v2"];
