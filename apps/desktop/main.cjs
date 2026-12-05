@@ -1,7 +1,8 @@
-const { app, BrowserWindow, dialog, Menu, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } = require("electron");
 const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
+const { isAllowedReleaseUrl } = require("./release-url.cjs");
 
 let window;
 let backend;
@@ -45,13 +46,20 @@ function serveFrontend(backendPort) {
   });
 }
 
+// «تنزيل» في لوحة التحديث: يفتح صفحة الإصدار في المتصفح الخارجي. نقبل من نافذتنا فقط، والرابط على مستودع الإصدارات فقط
+ipcMain.handle("kecode:open-release-page", async (event, url) => {
+  if (!window || event.sender !== window.webContents || !isAllowedReleaseUrl(url)) return false;
+  await shell.openExternal(url);
+  return true;
+});
+
 async function start() {
   // Keep packaged data separate from a simultaneously running development server.
   process.env.KECODE_DATA_DIR ??= path.join(app.getPath("userData"), "data");
   Menu.setApplicationMenu(null);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "runtime");
   const { startServer } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
-  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app" });
+  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion() });
   serveFrontend(backend.port);
   const origin = "kecode://app";
   window = new BrowserWindow({

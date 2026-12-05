@@ -50,7 +50,7 @@ run(process.execPath, [
   "--outfile=.desktop-build/runtime/desktop-server.mjs",
 ]);
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
-for (const file of ["main.cjs", "preload.cjs"]) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
+for (const file of ["main.cjs", "preload.cjs", "release-url.cjs"]) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "kecode-desktop",
@@ -66,7 +66,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     forceCodeSigning: signed,
     asar: true,
     npmRebuild: false,
-    files: ["main.cjs", "preload.cjs", "icon.ico", "web/**/*"],
+    files: ["main.cjs", "preload.cjs", "release-url.cjs", "icon.ico", "web/**/*"],
     extraResources: [
       { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "package.json"] },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
