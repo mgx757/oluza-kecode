@@ -29,6 +29,9 @@ import { applyClaudeAuth, startServer, type ServerHandle } from "../src/server.j
 import type { PtyProcess, PtySpawnOptions } from "../src/terminal.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
+/** حساب Claude المعروض يوصل بعد فحص claude auth status (بشكل غير متزامن)؛ ما يخص هذي الاختبارات */
+const withoutAccount = <T extends { account?: unknown }>({ account: _account, ...rest }: T) => rest;
+
 // مفتاح وهمي بصيغة صحيحة؛ ما فيه أي مفتاح حقيقي في الاختبارات
 const KEY = "sk-ant-api03-TESTKEY" + "x".repeat(40) + "Q9z7";
 
@@ -152,7 +155,7 @@ describe("مفتاح API لـ Claude", () => {
   it("طريقة المفتاح بدون مفتاح: الحالة «يحتاج مفتاح API» وبدء الجلسة ينرفض", async () => {
     const { h } = await boot({ mode: "apiKey" });
     const c = await connect(h);
-    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "apiKey", keySaved: false });
+    expect(withoutAccount(c.of("claude-auth").at(-1)!.info)).toEqual({ mode: "apiKey", keySaved: false });
     expect(c.claude()).toMatchObject({ state: "needs-api-key", auth: "apiKey" });
     // Codex ما يتأثر
     expect(c.of("engines-status").at(-1)!.statuses.find((s) => s.engine === "codex")!.state).toBe("ready");
@@ -165,7 +168,7 @@ describe("مفتاح API لـ Claude", () => {
     const c = await connect(h);
     const saved = await c.ask({ type: "save-claude-key", key: KEY }, "claude-auth");
     expect(saved.error).toBeUndefined();
-    expect(saved.info).toEqual({ mode: "apiKey", keySaved: true, keyHint: KEY.slice(-4) });
+    expect(withoutAccount(saved.info)).toEqual({ mode: "apiKey", keySaved: true, keyHint: KEY.slice(-4) });
     expect(store.value).toBe(KEY);
     await waitFor(() => c.claude().state === "ready", "جاهز بعد الحفظ");
 
@@ -218,7 +221,7 @@ describe("تسجيل دخول Claude Code (claudeLogin)", () => {
   it("هو الافتراضي بدون أي متغيّر بيئة: نفس فحص تسجيل الدخول الحالي، مع أمر الدخول", async () => {
     const { h, file } = await boot();
     const c = await connect(h);
-    expect(c.of("claude-auth").at(-1)!.info).toEqual({ mode: "claudeLogin", keySaved: false });
+    expect(withoutAccount(c.of("claude-auth").at(-1)!.info)).toEqual({ mode: "claudeLogin", keySaved: false });
     // الحالة من فحص الأداة نفسه (هنا يحتاج تسجيل دخول)، والمفتاح ما له دخل
     expect(c.claude()).toMatchObject({ state: "needs-login", auth: "claudeLogin", loginCommand: "claude auth login", version: "2.1.300" });
     // ما انكتب ملف: الافتراضي ما يحتاج حفظ

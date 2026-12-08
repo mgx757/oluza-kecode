@@ -18,6 +18,10 @@ const messages = {
     "تعذّرت المصادقة. سجّل الدخول مجددًا أو تحقّق من مفتاح API، حسب طريقة الاتصال.",
     "Authentication failed. Sign in again or check your API key, depending on your connection method.",
   ],
+  subscription_access_disabled: [
+    "حساب Claude المسجّل تابع لمنظمة عطّلت استخدام الاشتراك في Claude. افتح الإعدادات واضغط «تسجيل الدخول بحساب آخر»، أو استخدم مفتاح API.",
+    "The signed-in Claude account belongs to an organization that disabled subscription access for Claude. Open Settings and choose “Sign in with another account”, or use an API key.",
+  ],
   insufficient_permissions: [
     "الصلاحيات الحالية غير كافية لهذا الطلب. تحقّق من الصلاحيات اللازمة لتنفيذه.",
     "This request requires additional permissions. Check the permissions for this action.",
