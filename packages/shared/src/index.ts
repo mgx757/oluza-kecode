@@ -1022,14 +1022,21 @@ export type ServerEvent =
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
   /** review: الدمج توقف قبل الـ commit للمراجعة (الواجهة تعرض البطاقة وتعيد الأمر مع review) */
   | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; review?: MergeReview }
-  /** انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة */
-  | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string }
+  /**
+   * انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة.
+   * setup: طرفية تثبيت أو دخول أو تحديث محرّك (sessionId = ENGINE_SETUP_SCOPE، مو مربوطة بجلسة)؛ command = الأمر اللي اشتغل فعلاً
+   */
+  | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string; setup?: { engine: Engine; action: EngineSetupAction; command: string } }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
   | { type: "terminal-output"; terminalId: string; data: string }
   /** انتهت الصدفة؛ code = كود الخروج (null لو انقتلت بدون كود) */
   | { type: "terminal-exit"; terminalId: string; code: number | null }
   /** رفض أمر طرفية (للطالب فقط) */
   | { type: "terminal-error"; message: string; sessionId?: string; terminalId?: string }
+  /** رفض طلب engine-setup (للطالب فقط) */
+  | { type: "engine-setup-error"; engine?: string; action?: string; message: string }
+  /** انتهت طرفية إعداد المحرّك وانعاد الفحص (يُبث للجميع)؛ state = حالة المحرّك بعد إعادة الفحص */
+  | { type: "engine-setup-done"; engine: Engine; action: EngineSetupAction; terminalId: string; code: number | null; state?: EngineState }
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
@@ -1180,6 +1187,12 @@ export type ClientCommand =
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /**
+   * يشغّل أمر التثبيت أو الدخول أو التحديث لمحرّك معروف في طرفية مستقلة بعد تأكيد المستخدم.
+   * الواجهة ما ترسل نص أمر أبداً: الخادم ياخذه من مواصفات المحرّك عنده (check.ts). أي حقل ثاني يرفض.
+   * الرد terminal-opened (فيه setup)، وبعد الخروج engine-setup-done؛ الرفض engine-setup-error
+   */
+  | { type: "engine-setup"; engine: Engine; action: EngineSetupAction }
+  /**
    * يضيف وكيل ACP (بدون id) أو يعدّله. env: القيمة null = يبقى القديم (القيم ما ترجع للواجهة)، والمتغير الغائب ينحذف.
    * confirm = acpConfirmText للأمر والوسائط وأسماء المتغيرات بعد ما وافق المستخدم صراحة؛ يلزم عند الإضافة
    * وعند أي تغيير في الأمر أو الوسائط أو متغيرات البيئة. الرد acp-agents يُبث للجميع.
@@ -1211,6 +1224,21 @@ export type ClientCommand =
   | { type: "test-claude-key" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+
+/** إجراءات إعداد المحرّك من الواجهة */
+export const ENGINE_SETUP_ACTIONS = ["install", "login", "update"] as const;
+export type EngineSetupAction = (typeof ENGINE_SETUP_ACTIONS)[number];
+/** «جلسة» طرفيات إعداد المحرّكات: مو جلسة حقيقية، فطرفياتها ما تطلع في لوحة أي جلسة */
+export const ENGINE_SETUP_SCOPE = "engine-setup";
+
+/** يتحقق من شكل engine-setup؛ يرجع سبب الرفض بالعربي أو null. المحرّك نفسه يتحقق منه الخادم من مواصفاته */
+export function checkEngineSetupCommand(cmd: Record<string, unknown>): string | null {
+  const extra = Object.keys(cmd).filter((k) => k !== "type" && k !== "engine" && k !== "action");
+  if (extra.length) return "طلب الإعداد فيه حقول غير مقبولة؛ الواجهة ما ترسل أمراً ولا مساراً.";
+  if (typeof cmd.engine !== "string" || !cmd.engine || cmd.engine.length > 100) return "محرّك غير معروف.";
+  if (!(ENGINE_SETUP_ACTIONS as readonly unknown[]).includes(cmd.action)) return "إجراء إعداد غير معروف.";
+  return null;
+}
 
 /** أقصى عدد طرفيات مفتوحة لكل جلسة */
 export const MAX_TERMINALS_PER_SESSION = 4;
@@ -2081,6 +2109,14 @@ const CATALOG: readonly Entry[] = [
   ["مدخلات الطرفية غير صالحة.", "Invalid terminal input."],
   ["المدخلات أكبر من الحد المسموح للرسالة الواحدة.", "The input is larger than one message allows."],
   ["أمر طرفية غير معروف.", "Unknown terminal command."],
+  ["طلب الإعداد فيه حقول غير مقبولة؛ الواجهة ما ترسل أمراً ولا مساراً.", "The setup request has fields that aren’t accepted; the UI doesn’t send a command or a path."],
+  ["محرّك غير معروف.", "Unknown engine."],
+  ["إجراء إعداد غير معروف.", "Unknown setup action."],
+  ["الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من Kecode.", "Agents added from Settings have no install or sign-in from Kecode."],
+  ["ما فيه أمر تثبيت لهذا المحرّك.", "This engine has no install command."],
+  ["ما فيه أمر تسجيل دخول لهذا المحرّك.", "This engine has no sign-in command."],
+  ["ما فيه أمر تحديث لهذا المحرّك.", "This engine has no update command."],
+  ["فيه أمر إعداد شغّال لهذا المحرّك؛ انتظره يخلص.", "A setup command is already running for this engine; wait for it to finish."],
   ["هذا الأمر يحتاج طرفية {0} نفسها.", "This command needs the {0} terminal itself."],
   ["ما فيه جلسة {0} مفتوحة الحين؛ هذي آخر قيم معروفة.", "No {0} session is open right now; these are the last known values."],
   ["افتح جلسة {0} لعرض حدود خطتها.", "Open a {0} session to see its plan limits."],

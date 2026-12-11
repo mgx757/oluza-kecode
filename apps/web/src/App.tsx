@@ -41,6 +41,7 @@ import { preferredEngine } from "./enginePicker";
 import { composerText as tx, serverText } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
+import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDialog, UndoDialog } from "./Workspace";
 
 const PANEL_KEY = "kecode.panel";
@@ -671,6 +672,9 @@ export function App() {
           setPicker(null);
         }}
       />
+
+      {/* تأكيد «تثبيت/تسجيل الدخول/تحديث» وطرفيته المستقلة؛ آخر شي حتى يطلع فوق الإعدادات */}
+      <EngineSetupDialog send={send} />
     </div>
   );
 }

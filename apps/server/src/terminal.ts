@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { MAX_TERMINALS_PER_SESSION, type ServerEvent } from "@kecode/shared";
+import { MAX_TERMINALS_PER_SESSION, type Engine, type EngineSetupAction, type ServerEvent } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { scope } from "./log.js";
 import { killProcessTree, trackProcess } from "./procs.js";
@@ -57,6 +57,16 @@ export function defaultShell(platform: NodeJS.Platform = process.platform, env: 
 }
 
 /**
+ * صدفة تشغّل أمر إعداد محرّك واحد (تثبيت/دخول/تحديث) وتخرج بكوده. الأمر نفسه من مواصفات المحرّك (check.ts)
+ * وصيغته صيغة صدفة النظام (irm … | iex على ويندوز، curl … | bash على غيره)، فيمر كوسيط واحد بدون أي تركيب.
+ * -NoProfile: ملف profile المستخدم ما يدخل في تشغيل ما وافق عليه.
+ */
+export function setupShell(command: string, platform: NodeJS.Platform = process.platform, resolve = resolveCommand): { file: string; args: string[] } {
+  if (platform === "win32") return { file: resolve("pwsh", platform) ?? "powershell.exe", args: ["-NoLogo", "-NoProfile", "-Command", command] };
+  return { file: "/bin/sh", args: ["-c", command] };
+}
+
+/**
  * بيئة الصدفة: نفس بيئة الخادم، بدون متغيرات Kecode (KECODE_ وVITE_KECODE_)، وبدون أي متغيّر قيمته رمز الاتصال،
  * وبدون متغيرات npm/pnpm الموروثة لو الخادم شغّال من pnpm (تخرّب أوامر pnpm داخل الطرفية).
  */
@@ -84,9 +94,28 @@ interface Terminal {
   pending: string;
   timer: NodeJS.Timeout | null;
   exited: Promise<number | null>;
+  /** يحسم exited (الخروج الحقيقي، أو مهلة القتل) */
+  resolveExit: (code: number | null) => void;
   closing: boolean;
   /** حدث الخروج انبث (مرة وحدة) */
   ended: boolean;
+  setup?: TerminalSetup;
+}
+
+/** طرفية إعداد محرّك: ما ينفتح فيها صدفة تفاعلية، بل أمر واحد معروف */
+export interface TerminalSetup {
+  engine: Engine;
+  action: EngineSetupAction;
+  /** الأمر كما في مواصفات المحرّك (يوصل للواجهة كما هو) */
+  command: string;
+}
+
+export interface TerminalOpenExtra {
+  /** بدل الصدفة الافتراضية */
+  shell?: { file: string; args: string[] };
+  setup?: TerminalSetup;
+  /** بعد خروج الصدفة (لحالها أو بالقتل)، مرة وحدة */
+  onExit?: (code: number | null) => void;
 }
 
 export interface TerminalManagerOptions {
@@ -112,14 +141,20 @@ export class TerminalManager {
     return n;
   }
 
+  /** فيه طرفية إعداد شغّالة لهذا المحرّك؟ */
+  setupRunning(engine: Engine): boolean {
+    for (const t of this.terminals.values()) if (t.setup?.engine === engine && !t.ended) return true;
+    return false;
+  }
+
   ids(): string[] {
     return [...this.terminals.keys()];
   }
 
   /** يفتح طرفية في cwd (مجلد عمل الجلسة، يحدده المستدعي من الجلسة) */
-  open(sessionId: string, cwd: string, cols: number, rows: number): { terminalId: string; shell: string } {
+  open(sessionId: string, cwd: string, cols: number, rows: number, extra: TerminalOpenExtra = {}): { terminalId: string; shell: string } {
     if (this.count(sessionId) >= MAX_TERMINALS_PER_SESSION) throw new Error(`وصلت للحد الأقصى: ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة. اقفل وحدة قبل ما تفتح ثانية.`);
-    const shell = (this.opts.shell ?? defaultShell)();
+    const shell = extra.shell ?? (this.opts.shell ?? defaultShell)();
     const id = randomUUID();
     let pty: PtyProcess;
     try {
@@ -130,7 +165,8 @@ export class TerminalManager {
     }
     const name = path.basename(shell.file).replace(/\.exe$/i, "");
     let resolveExit!: (code: number | null) => void;
-    const t: Terminal = { id, sessionId, shell: name, pty, buffer: [], bufferBytes: 0, pending: "", timer: null, exited: new Promise((r) => (resolveExit = r)), closing: false, ended: false };
+    const exited = new Promise<number | null>((r) => (resolveExit = r));
+    const t: Terminal = { id, sessionId, shell: name, pty, buffer: [], bufferBytes: 0, pending: "", timer: null, exited, resolveExit, closing: false, ended: false, ...(extra.setup ? { setup: extra.setup } : {}) };
     this.terminals.set(id, t);
     // سجل العمليات: لو الخادم طاح، التشغيل التالي يقتل الصدفة وأبناءها
     trackProcess({ pid: pty.pid, once: (_e, cb) => t.exited.then(cb) }, shell.file);
@@ -140,6 +176,7 @@ export class TerminalManager {
       t.pending += data;
       t.timer ??= setTimeout(() => this.flush(t), TERMINAL_FLUSH_MS);
     });
+    if (extra.onExit) void t.exited.then(extra.onExit);
     pty.onExit(({ exitCode }) => {
       const code = Number.isInteger(exitCode) ? exitCode : null;
       resolveExit(code);
@@ -159,7 +196,7 @@ export class TerminalManager {
       this.opts.emit({ type: "terminal-exit", terminalId: id, code });
     });
     log.info("انفتحت طرفية", { sessionId, data: { terminalId: id, shell: name, pid: pty.pid, cols, rows } });
-    this.opts.emit({ type: "terminal-opened", terminalId: id, sessionId, shell: name });
+    this.opts.emit({ type: "terminal-opened", terminalId: id, sessionId, shell: name, ...(t.setup ? { setup: t.setup } : {}) });
     return { terminalId: id, shell: name };
   }
 
@@ -188,7 +225,7 @@ export class TerminalManager {
   replay(send: (e: ServerEvent) => void) {
     for (const t of this.terminals.values()) {
       if (t.closing) continue;
-      send({ type: "terminal-opened", terminalId: t.id, sessionId: t.sessionId, shell: t.shell });
+      send({ type: "terminal-opened", terminalId: t.id, sessionId: t.sessionId, shell: t.shell, ...(t.setup ? { setup: t.setup } : {}) });
       if (t.buffer.length) send({ type: "terminal-output", terminalId: t.id, data: t.buffer.join("") });
     }
   }
@@ -236,6 +273,7 @@ export class TerminalManager {
       if (t.ended) return;
       t.ended = true;
       this.terminals.delete(id);
+      t.resolveExit(null);
       log.warn("الطرفية ما أبلغت عن خروجها بعد القتل", { sessionId: t.sessionId, data: { terminalId: id, pid: t.pty.pid } });
       this.opts.emit({ type: "terminal-exit", terminalId: id, code: null });
     }

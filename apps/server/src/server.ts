@@ -5,9 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, engineCaps, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
-import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
+import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem, setupCommand } from "./engines/check.js";
+import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
@@ -26,7 +27,7 @@ import { memoryScope } from "./projectMemory.js";
 import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { SessionStore } from "./store.js";
-import { TerminalManager, type SpawnPty } from "./terminal.js";
+import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { UpdateChecker } from "./updates.js";
 import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
@@ -35,6 +36,7 @@ const log = scope("server");
 const wsLog = scope("ws");
 const uiLog = scope("ui");
 const checkLog = scope("check");
+const setupLog = scope("terminal");
 
 /** حدود نص أخطاء الواجهة المكتوبة في السجل */
 const UI_MAX_MESSAGE = 500;
@@ -408,6 +410,19 @@ export async function startServer({
         });
         return;
       }
+      if (cmd.type === "engine-setup") {
+        try {
+          startEngineSetup(cmd as unknown as Record<string, unknown>);
+        } catch (err) {
+          // سبب الرفض للطالب بس؛ ما فيه أي نص من الواجهة غير المحرّك والإجراء (مقصوصين)
+          const c = cmd as unknown as Record<string, unknown>;
+          const engine = typeof c.engine === "string" ? clip(c.engine, 100) : undefined;
+          const action = typeof c.action === "string" ? clip(c.action, 20) : undefined;
+          setupLog.warn("رُفض طلب إعداد محرّك", { data: { engine, action, reason: clip((err as Error).message, 200) } });
+          reply({ type: "engine-setup-error", ...(engine ? { engine } : {}), ...(action ? { action } : {}), message: (err as Error).message });
+        }
+        return;
+      }
       if (cmd.type === "clone-repo" || cmd.type === "cancel-clone") {
         const id = String(cmd.cloneId ?? "");
         if (cmd.type === "cancel-clone") {
@@ -428,7 +443,7 @@ export async function startServer({
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
       handle(command, reply).catch((err) => {
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -493,6 +508,48 @@ export async function startServer({
     }
   }
 
+  /**
+   * «تثبيت» أو «تسجيل الدخول» أو «تحديث» من إدارة المحرّكات، بعد تأكيد المستخدم في الواجهة.
+   * الأمر من مواصفات المحرّك في الخادم (setupCommand) وما يجي من الواجهة أبداً؛ الوكلاء المضافين ما لهم إعداد.
+   * يشتغل في طرفية مستقلة (مو مربوطة بجلسة) في مجلد المستخدم، بنفس تنظيف بيئة الطرفيات.
+   * السجل: سطر واحد بالمحرّك والإجراء ووقت البدء وكود الخروج، بدون المخرجات (ممكن تحوي بيانات حساب).
+   * بعد الخروج: إعادة فحص المحرّكات وحدث engine-setup-done. ما يشتغل بعده أي شي تلقائياً.
+   */
+  function startEngineSetup(raw: Record<string, unknown>) {
+    const problem = checkEngineSetupCommand(raw);
+    if (problem) throw new Error(problem);
+    const engine = raw.engine as Engine;
+    const action = raw.action as EngineSetupAction;
+    if (acpAgent(engine)?.custom || agents.list().some((a) => a.id === engine)) throw new Error("الوكلاء المضافين من الإعدادات ما لهم تثبيت ولا تسجيل دخول من Kecode.");
+    if (!ENGINES.some((e) => e.id === engine)) throw new Error("محرّك غير معروف.");
+    const command = setupCommand(engine, action);
+    if (!command) throw new Error(action === "install" ? "ما فيه أمر تثبيت لهذا المحرّك." : action === "login" ? "ما فيه أمر تسجيل دخول لهذا المحرّك." : "ما فيه أمر تحديث لهذا المحرّك.");
+    if (terminals.setupRunning(engine)) throw new Error("فيه أمر إعداد شغّال لهذا المحرّك؛ انتظره يخلص.");
+    const startedAt = new Date().toISOString();
+    let terminalId = "";
+    const opened = terminals.open(ENGINE_SETUP_SCOPE, os.homedir(), 100, 30, {
+      shell: setupShell(command),
+      setup: { engine, action, command },
+      onExit: (code) => {
+        setupLog.info("انتهى أمر إعداد المحرّك", { engine, data: { action, startedAt, code } });
+        // إيقاف الخادم يقتل الطرفية: ما نفحص وهو يطفي
+        if (stopping) return;
+        void (async () => {
+          // فحص شغّال بدأ قبل الخروج نتيجته قديمة: ننتظره ثم نفحص من جديد
+          await inflight?.catch(() => null);
+          const ev = await runEngineCheck().catch((err: unknown) => {
+            checkLog.error("فشل إعادة الفحص بعد إعداد المحرّك", { engine, err });
+            return null;
+          });
+          if (ev) broadcast(ev);
+          const state = ev?.statuses.find((x) => x.engine === engine)?.state;
+          broadcast({ type: "engine-setup-done", engine, action, terminalId, code, ...(state ? { state } : {}) });
+        })();
+      },
+    });
+    terminalId = opened.terminalId;
+  }
+
   async function checkEngineReady(engine: Engine) {
     // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
     await initialCheck;
@@ -509,7 +566,7 @@ export async function startServer({
     return info;
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
     if (cmd.type === "list-dir") {
       // نرد على اللي طلب فقط، ما نبث لكل النوافذ
       const listing = await listDir(cmd.path);

@@ -4,6 +4,9 @@ import { EngineIcon } from "./icons";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 import { EngineErrorMessage, engineErrorText } from "./EngineErrorMessage";
+import { engineSetupStore, setupActionFor } from "./engineSetupStore";
+
+const SETUP_BUTTON = { install: ["تثبيت", "Install"], login: ["تسجيل الدخول", "Sign in"], update: ["تحديث", "Update"] } as const;
 
 const STATE_LABELS: Record<EngineState, [string, string]> = {
   ready: ["متصل", "Connected"],
@@ -69,6 +72,8 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
       {ENGINES.map((e) => {
         const st = engines?.statuses.find((x) => x.engine === e.id);
         const hint = st ? hintFor(st) : null;
+        // «تثبيت» أو «تسجيل الدخول» أو «تحديث» حسب الحالة: يفتح التأكيد بس (EngineSetupDialog)
+        const setup = st && e.available ? setupActionFor(st) : null;
         const soon = !e.available;
         const ready = st?.state === "ready";
         return (
@@ -96,6 +101,11 @@ export function EngineCards({ engines, inSettings }: { engines: EnginesInfo | nu
                     <code dir="ltr">{hint.command}</code>
                     <CopyButton text={hint.command} />
                   </div>
+                )}
+                {setup && (
+                  <button type="button" className="btn small primary engine-setup-btn" data-action={setup.action} onClick={() => engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })}>
+                    {tx(SETUP_BUTTON[setup.action][0], SETUP_BUTTON[setup.action][1])}
+                  </button>
                 )}
                 {hint.settings && !inSettings && <OpenSettingsButton />}
               </div>

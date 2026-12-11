@@ -1,7 +1,7 @@
 import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from "@kecode/shared";
+import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus, type GitStatus } from "@kecode/shared";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
@@ -225,6 +225,18 @@ const SPECS: EngineSpec[] = [
     loginCommand: "agy acp --login",
   },
 ];
+
+/**
+ * أمر التثبيت أو الدخول أو التحديث لمحرّك معروف، من مواصفاته هنا فقط (نفس الأوامر اللي تطلع في حالة الفحص).
+ * null = المحرّك مو من المعروفين (الوكلاء المضافين من الإعدادات ما لهم مواصفات هنا) أو ما له أمر لهذا الإجراء.
+ * هذا المصدر الوحيد لأمر «تثبيت/تسجيل الدخول/تحديث» من الواجهة: الواجهة ترسل المحرّك والإجراء بس.
+ */
+export function setupCommand(engine: string, action: EngineSetupAction, platform: NodeJS.Platform = process.platform): string | null {
+  const spec = SPECS.find((s) => s.engine === engine);
+  if (!spec) return null;
+  const command = action === "install" ? spec.installCommand(platform) : action === "login" ? spec.loginCommand : spec.updateCommand;
+  return command?.trim() ? command : null;
+}
 
 /** يستخرج رقم الإصدار من أول سطر يحويه */
 function parseVersion(text: string): string | undefined {

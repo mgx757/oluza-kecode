@@ -45,7 +45,7 @@ function cssTheme(): ITheme {
 const clampSize = (n: number, r: { min: number; max: number }) => Math.min(r.max, Math.max(r.min, Math.floor(n)));
 
 /** طرفية وحدة: تنرسم من المخرجات المحفوظة أول ما تنركّب، وبعدها كل دفعة تنكتب مباشرة */
-function TerminalView(props: { entry: TerminalEntry; visible: boolean; send: Send }) {
+export function TerminalView(props: { entry: TerminalEntry; visible: boolean; send: Send }) {
   const host = useRef<HTMLDivElement>(null);
   const fitRef = useRef<(() => void) | null>(null);
   const focusRef = useRef<(() => void) | null>(null);
