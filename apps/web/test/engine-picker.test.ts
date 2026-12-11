@@ -6,9 +6,9 @@ const info = (...states: [string, string][]): EnginesInfo => ({ statuses: states
 
 describe("منتقي المحرّك والنموذج", () => {
   it("يظهر الجاهز فقط ويُخفى غيره، بترتيب المحرّكات", () => {
-    const e = info(["claude-code", "ready"], ["codex", "not-installed"], ["cursor", "ready"]);
-    // cursor غير متاح (available=false) فما يظهر حتى لو جاهز
-    expect(pickerEngines(e, "claude-code")).toEqual(["claude-code"]);
+    const e = info(["claude-code", "ready"], ["codex", "not-installed"], ["cursor", "ready"], ["gemini", "not-installed"]);
+    // وكلاء ACP (cursor وgemini) متاحين ويظهرون لما يكونون جاهزين، وغير الجاهز ينخفي
+    expect(pickerEngines(e, "claude-code")).toEqual(["claude-code", "cursor"]);
     expect(pickerEngines(info(["claude-code", "ready"], ["codex", "ready"]), "claude-code")).toEqual(["claude-code", "codex"]);
   });
 

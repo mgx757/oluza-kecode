@@ -1,5 +1,7 @@
 import { ENGINES, type Engine } from "@kecode/shared";
 import type { ClaudeLaunch } from "../claudeAuth.js";
+import { AcpAdapter } from "./acp.js";
+import { acpAgent } from "./acp-agents.js";
 import { ClaudeAdapter } from "./claude.js";
 import { CodexAdapter } from "./codex.js";
 import { OpenCodeAdapter } from "./opencode.js";
@@ -22,5 +24,8 @@ export function createAdapter(engine: Engine, deps: AdapterDeps = {}): EngineAda
   if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth, deps.claudeEndpoint);
   if (engine === "codex" && info.available) return new CodexAdapter();
   if (engine === "opencode" && info.available) return new OpenCodeAdapter();
+  // أي وكيل ACP (Cursor، Gemini CLI، …) بنفس المحوّل
+  const acp = acpAgent(engine);
+  if (acp && info.available) return new AcpAdapter(acp);
   throw new Error(`المحرّك ${info.label} غير مدعوم بعد`);
 }

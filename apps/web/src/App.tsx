@@ -719,7 +719,8 @@ export function SessionView(props: {
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
   const offline = !props.connected;
-  const supportsEffort = session.engine === "claude-code" || session.engine === "codex" || session.engine === "opencode";
+  // وكلاء ACP: المستويات من الوكيل نفسه بعد تشغيله، فالاختيار يظهر بس لو أعلن عنها
+  const supportsEffort = session.engine === "claude-code" || session.engine === "codex" || session.engine === "opencode" || !!session.effortOptions?.length;
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const worktree = activeWorktree(session) && !props.lost;

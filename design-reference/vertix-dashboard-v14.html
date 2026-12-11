@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f7f9">
+  <title>Vertix — Dashboard V14</title>
+  <style>
+    :root {
+      --page: #f8f7f9;
+      --surface: #ffffff;
+      --surface-soft: #faf9fc;
+      --surface-soft2: #f5f3f8;
+      --ink: #151318;
+      --muted: #96929c;
+      --line: #f1eff3;
+      --orange: #f05a37;
+      --orange-dark: #e34a25;
+      --good: #209d80;
+      --bad: #dd607c;
+      --shadow: 0 15px 45px rgba(38, 20, 53, .028);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--page); color: var(--ink); font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    svg { width: 18px; height: 18px; flex-shrink: 0; display: block; }
+    .app { min-height: 100vh; overflow: hidden; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 112px; padding: 25px 49px 20px; }
+    .brand { display: inline-flex; align-items: center; text-decoration: none; color: var(--ink); font-size: 17px; font-weight: 800; letter-spacing: -.65px; min-width: 186px; gap: 11px; }
+    .brand-mark { width: 41px; height: 41px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(140deg, #ff845e 0%, #f15a37 60%, #c83921 100%); color: white; box-shadow: inset -2px -3px 7px rgba(109, 26, 7, .18), 0 6px 18px rgba(238, 88, 52, .13); font-size: 28px; font-weight: 800; font-style: italic; font-family: Georgia, serif; line-height: 1; transform: rotate(-7deg); }
+    .brand-name { transform: translateY(1px); }
+    .top-nav { display:flex; align-items:center; padding: 5px; gap: 2px; background: var(--surface); border-radius: 50px; box-shadow: 0 2px 23px rgba(80,70,100,.017); }
+    .top-nav button { background: transparent; border: 0; color: #615d66; padding: 13px 19px; border-radius: 30px; font-size: 13px; font-weight: 620; transition: .18s ease; white-space: nowrap; }
+    .top-nav button:hover { background: var(--surface-soft2); color: var(--ink); }
+    .top-nav button.active { background: #181619; color: white; box-shadow: 0 4px 12px rgba(10,7,12,.11); }
+    .top-actions { min-width: 315px; display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+    .action-group { display: flex; gap: 0; align-items:center; background:var(--surface); border-radius: 35px; padding: 3px 7px; }
+    .icon-button { position:relative; display: grid; place-items:center; width: 42px; height: 42px; padding: 0; color: #424047; background: transparent; border: 0; border-radius: 50%; transition: background .15s; }
+    .icon-button:hover { background: var(--surface-soft2); }
+    .dot { position:absolute; top: 11px; right: 11px; width: 6px; height: 6px; background: #ee654c; border-radius: 50%; border: 1px solid white; }
+    .user-pill { display:flex; align-items:center; gap: 10px; border:0; border-radius:40px; padding: 5px 11px 5px 5px; background: var(--surface); white-space:nowrap; text-align:left; min-width: 176px; }
+    .avatar { height: 37px; width:37px; border-radius: 50%; background: #efe0d9; color: #332726; display:grid; place-items:center; overflow:hidden; font-size:22px; }
+    .user-text { display:flex; flex-direction:column; gap:3px; }
+    .user-text strong { font-size: 12px; letter-spacing: -.14px; }
+    .user-text small { color: #b8b3bb; font-size: 9px; }
+    .chevron { color:#aaa5ad; width:14px; height:14px; margin-left:auto; }
+    .layout { display:flex; width:100%; }
+    .sidebar { width:106px; flex: 0 0 106px; display:flex; flex-direction:column; align-items:center; padding: 14px 0 38px; min-height: calc(100vh - 112px); }
+    .theme-buttons { background:var(--surface); border-radius: 28px; padding: 8px 5px; display:flex; flex-direction:column; align-items:center; gap: 1px; }
+    .side-button { width:40px; height:43px; border:0; border-radius: 15px; background:transparent; display:grid; place-items:center; color:#79747f; transition:.18s ease; position:relative; }
+    .side-button svg { width:18px; height:18px; }
+    .side-button:hover { background:#f7f5f8; color:#161316; }
+    .side-button.active { background:#151416; color:#fff; box-shadow:0 6px 16px rgba(0,0,0,.1); }
+    .side-button.theme-selected { color:#d96c43; }
+    .sidebar-main { display:flex; flex-direction:column; gap:10px; margin-top: 53px; align-items:center; }
+    .sidebar-bottom { display:flex; flex-direction:column; gap:9px; align-items:center; margin-top:auto; }
+    .tooltip-target::after { content:attr(data-tip); position:absolute; left:calc(100% + 12px); top:50%; transform:translate(-5px,-50%); border-radius:8px; background:#17161b; color:white; font-size:11px; font-weight:600; padding:8px 10px; box-shadow:0 8px 15px #00000014; pointer-events:none; opacity:0; white-space:nowrap; z-index:30; transition:.16s ease; }
+    .tooltip-target:hover::after { transform:translate(0,-50%); opacity:1; }
+    .content { flex:1; min-width:0; padding: 17px 50px 55px 8px; max-width: 1800px; margin:auto; }
+    .intro { margin-bottom: 37px; }
+    .intro h1 { font-size: 36px; font-weight: 660; margin:0 0 11px; letter-spacing: -1.65px; line-height:1.1; }
+    .intro p { margin:0; color:#96919c; font-size:13px; letter-spacing:.08px; }
+    .top-grid { display:grid; grid-template-columns:1.1fr 1.08fr 1.14fr; gap: 18px; align-items:stretch; }
+    .panel { background:var(--surface); border-radius:22px; box-shadow:var(--shadow); min-width:0; }
+    .balance-panel { padding:25px 22px 20px; display:flex; flex-direction:column; min-height:405px; }
+    .balance-head { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:27px; }
+    .section-label { font-size:15px; font-weight:620; letter-spacing:-.25px; }
+    .currency-picker { border:0; background:transparent; font-size:12px; font-weight:620; display:flex; align-items:center; gap:7px; padding:4px; }
+    .flag { width:21px; height:21px; border-radius:50%; background: #fff0e8; display:inline-grid; place-items:center; font-size:17px; overflow:hidden; }
+    .currency-picker svg { width:13px; height:13px; color:#7d7882; }
+    .currency-menu { position:absolute; background:var(--surface); right:0; top:33px; min-width:120px; padding:6px; border-radius:12px; box-shadow:0 10px 30px #00000013; z-index:10; display:none; }
+    .currency-menu.open { display:block; }
+    .currency-menu button { display:block; width:100%; background:transparent; border:0; text-align:left; padding:9px 10px; border-radius:8px; font-size:12px; }
+    .currency-menu button:hover { background:var(--surface-soft2); }
+    .balance-number { font-size:34px; font-weight:760; letter-spacing:-1.65px; line-height:1; margin-bottom:15px; white-space:nowrap; }
+    .balance-trend { display:flex; align-items:center; gap:9px; font-size:11px; color:#b6b2bb; }
+    .trend-up { color:#188d76; background:#e9f6f1; border-radius:5px; padding:4px 7px; font-size:10px; font-weight:700; }
+    .balance-actions { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:26px; }
+    .pill-button { border:0; border-radius:40px; display:flex; align-items:center; justify-content:center; gap:10px; min-height:43px; font-size:13px; font-weight:650; transition:transform .16s, filter .16s; }
+    .pill-button:hover { transform:translateY(-2px); filter:brightness(.97); }
+    .pill-button svg { width:16px; height:16px; }
+    .pill-button.dark { background:#19171b; color:#fff; }
+    .pill-button.light { background:#f8f7fa; color:#343039; }
+    .wallet-box { background: #fcfbfd; margin-top: 22px; padding:16px 11px 12px; border-radius:14px; flex:1; }
+    .wallet-heading { display:flex; align-items:center; gap:8px; padding:0 3px; margin-bottom:13px; }
+    .wallet-heading strong { font-size:11px; font-weight:700; }
+    .wallet-heading span { font-size:9px; color:#aaa5ad; }
+    .wallet-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+    .wallet-card { min-width:0; background:var(--surface); border-radius:11px; padding:15px 9px 12px; overflow:hidden; }
+    .wallet-card .wallet-currency { display:flex; gap:5px; align-items:center; font-size:11px; font-weight:750; margin-bottom:10px; white-space:nowrap; }
+    .wallet-card .wallet-currency span { font-size:16px; }
+    .wallet-card .wallet-value { font-size:13px; font-weight:750; letter-spacing:-.25px; white-space:nowrap; }
+    .wallet-card .wallet-caption { display:block; font-size:8px; color:#b7b2bc; margin-top:7px; white-space:nowrap; }
+    .mini-track { margin-top:16px; height:3px; background:#f1eef1; border-radius:50px; position:relative; }
+    .mini-track:before { content:''; display:block; width:35%; height:100%; background:#f28c94; border-radius:inherit; }
+    .wallet-card:nth-child(2) .mini-track:before { background:#e3e0e6; width:25%; }
+    .wallet-card:nth-child(3) .mini-track:before { background:#ec748b; width:48%; }
+    .stats-panel { padding:16px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,1fr); gap:13px; min-height:405px; }
+    .stat-card { border:0; border-radius:18px; background:#f9f8fb; padding:18px 17px 15px; display:flex; flex-direction:column; justify-content:space-between; text-align:left; min-width:0; transition:transform .2s, box-shadow .2s; }
+    .stat-card:hover { transform:translateY(-3px); box-shadow:0 10px 18px #00000009; }
+    .stat-card.highlight { color:white; background:linear-gradient(137deg,#ff9a78 0%,#f2653e 49%,#ef4824 100%); box-shadow:inset 0 0 0 1px #ee725c30; }
+    .stat-head { display:flex; align-items:start; justify-content:space-between; gap:5px; font-size:12px; font-weight:600; color:#55505c; }
+    .highlight .stat-head { color:#ffe0d3; }
+    .stat-icon { background:#ffffff7d; display:grid; place-items:center; width:29px; height:29px; border-radius:50%; }
+    .stat-icon svg { width:15px; height:15px; }
+    .stat-value { font-size:30px; font-weight:750; letter-spacing:-.9px; line-height:1.2; }
+    .stat-change { font-size:10px; color:#a6a0ad; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    .stat-change .up { color:#169c77; font-weight:700; }
+    .stat-change .down { color:#dc607a; font-weight:700; }
+    .highlight .stat-change { color:#ffd5c6; }
+    .highlight .stat-change .up { color:white; background:#ffffff20; padding:4px 7px; border-radius:4px; }
+    .chart-panel { padding:25px 20px 20px; min-height:405px; display:flex; flex-direction:column; }
+    .chart-title { font-size:17px; font-weight:710; margin:0 0 7px; letter-spacing:-.5px; }
+    .chart-subtitle { margin:0; color:#aaa4af; font-size:10px; }
+    .chart-inner { background:#fcfbfd; border-radius:15px; margin-top:20px; padding:17px 13px 10px; flex:1; }
+    .chart-toolbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+    .chart-toolbar strong { font-size:12px; }
+    .legend { display:flex; gap:12px; align-items:center; font-size:10px; color:#5d5862; }
+    .legend span { display:flex; align-items:center; gap:5px; }
+    .legend i { width:9px; height:9px; border-radius:2px; display:inline-block; background:var(--orange); }
+    .legend span:last-child i { background:#18161a; }
+    .chart-area { height:218px; display:grid; grid-template-columns:28px minmax(0,1fr); align-items:stretch; gap:7px; padding-bottom:10px; }
+    .axis-labels { display:flex; flex-direction:column; justify-content:space-between; padding:4px 0 29px; color:#b5afb9; font-size:9px; }
+    .bars-container { display:flex; gap:7px; align-items:stretch; justify-content:space-between; border-bottom:1px solid #efedf1; padding:6px 2px 0; }
+    .bar-pair { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; height:100%; position:relative; padding-bottom:25px; gap:3px; }
+    .bars { width:100%; max-width:37px; height:174px; display:flex; flex-direction:column; justify-content:flex-end; gap:3px; }
+    .bar { width:100%; min-height:4px; border-radius:6px; transition:opacity .2s, transform .2s; }
+    .bar.profit { background:linear-gradient(150deg,#fa9776,#ed5631); box-shadow:inset 0 0 0 1px #df683e36; }
+    .bar.loss { background:linear-gradient(180deg,#282329,#121115); }
+    .bar-pair:hover .bar { opacity:.78; transform:scaleX(.91); }
+    .bar-month { position:absolute; bottom:2px; font-size:9px; color:#aaa3ae; }
+    .bottom-grid { display:grid; grid-template-columns:1.1fr 2.27fr; align-items:start; gap:18px; margin-top:21px; }
+    .spending-panel { padding:24px 23px 23px; min-height:164px; }
+    .spending-panel h2, .activity-panel h2 { font-size:15px; font-weight:700; margin:0; letter-spacing:-.3px; }
+    .progress-track { width:100%; height:11px; margin:26px 0 15px; background:#f3f1f4; border-radius:30px; overflow:hidden; }
+    .progress-fill { width:26.33%; height:100%; border-radius:30px; background:linear-gradient(90deg,#eb6c57,#eb5935); box-shadow:inset 0 -2px 3px #c8432699; }
+    .spending-numbers { display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:700; }
+    .spending-numbers small { color:#bcb5c0; font-weight:400; }
+    .activity-panel { min-height:320px; padding:24px 22px 12px; overflow:hidden; }
+    .activity-head { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:22px; }
+    .activity-tools { display:flex; align-items:center; gap:22px; }
+    .search-inline { display:flex; align-items:center; gap:8px; }
+    .search-inline svg { width:16px; height:16px; color:#9f9aa4; }
+    .search-inline input { outline:none; background:transparent; border:0; color:var(--ink); width:120px; font-size:12px; }
+    .search-inline input::placeholder { color:#a39da8; }
+    .filter-button { display:flex; align-items:center; gap:7px; padding:5px 0 5px 9px; border:0; background:transparent; font-size:11px; font-weight:650; }
+    .filter-button svg { width:15px; height:15px; color:#aaa3ad; }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; white-space:nowrap; font-size:11px; }
+    thead { background:#fbfafc; color:#9c96a2; }
+    th { font-size:11px; font-weight:600; text-align:left; padding:16px 14px; }
+    td { padding:16px 14px; border-bottom:1px solid #f6f4f7; font-weight:550; }
+    .order-id { color:#77727e; font-weight:700; }
+    .activity-name { display:flex; align-items:center; gap:10px; }
+    .activity-icon { display:grid; place-items:center; height:24px; width:24px; background:#deecff; color:#227bc6; border-radius:6px; font-size:13px; }
+    .activity-icon.purple { background:#f1e9ff; color:#9b6dd2; }
+    .activity-icon.orange { background:#ffe7d6; color:#e57631; }
+    .status { display:inline-flex; align-items:center; gap:7px; }
+    .status::before { content:''; width:6px; height:6px; border-radius:50%; background:#36b388; }
+    .status.pending::before { background:#e9ab4d; }
+    .status.cancelled::before { background:#e57f86; }
+    .empty-table { padding:25px; color:#aaa; text-align:center; display:none; }
+    .filler-panel { padding:28px; display:none; }
+    .filler-panel h2 { margin:0 0 8px; }
+    .filler-panel p { color:var(--muted); }
+    .popover { position:fixed; z-index:40; top:87px; right:48px; width:min(340px,calc(100vw - 24px)); padding:17px; border-radius:18px; background:var(--surface); box-shadow:0 18px 70px #15111b23; border:1px solid var(--line); display:none; }
+    .popover.open { display:block; }
+    .popover-title { font-size:14px; margin:0 0 12px; }
+    .popover p { font-size:12px; color:#77717d; line-height:1.6; }
+    .popover button { border:0; background:var(--surface-soft2); border-radius:9px; padding:9px 13px; }
+    .search-modal { position:fixed; z-index:100; inset:0; display:none; align-items:flex-start; justify-content:center; padding:19vh 18px 18px; background:#17131b66; backdrop-filter:blur(4px); }
+    .search-modal.open { display:flex; }
+    .search-box { background:var(--surface); border-radius:20px; padding:23px; width: min(510px, 100%); box-shadow:0 20px 80px #0003; }
+    .search-box input { width:100%; outline:0; border:1px solid #e9e5eb; background:var(--surface-soft); padding:14px 16px; border-radius:12px; color:var(--ink); }
+    .search-box p { color:var(--muted); font-size:11px; margin:12px 0 0; }
+    .dialog-overlay { position:fixed; z-index:90; inset:0; background:#13101975; display:none; justify-content:center; align-items:center; padding:16px; backdrop-filter:blur(3px); }
+    .dialog-overlay.open { display:flex; }
+    .dialog { background:var(--surface); color:var(--ink); border-radius:24px; width:min(425px,100%); padding:27px; box-shadow:0 22px 90px #0003; }
+    .dialog-top { display:flex; align-items:center; justify-content:space-between; }
+    .dialog h2 { font-size:22px; margin:0; }
+    .dialog p { color:var(--muted); font-size:12px; line-height:1.6; }
+    .dialog label { display:block; margin:17px 0 8px; font-size:12px; font-weight:700; }
+    .dialog input, .dialog select { width:100%; border:1px solid var(--line); background:var(--surface-soft); padding:13px; border-radius:11px; color:var(--ink); outline:none; }
+    .dialog .submit { width:100%; background:#181619; color:white; border:0; border-radius:30px; padding:14px; margin-top:22px; }
+    .toast { position:fixed; bottom:25px; right:25px; background:#1c191f; color:white; font-size:12px; border-radius:12px; padding:14px 20px; box-shadow:0 10px 40px #0002; z-index:110; transform:translateY(90px); opacity:0; transition:transform .25s, opacity .25s; pointer-events:none; }
+    .toast.show { transform:translateY(0); opacity:1; }
+    .hide { display:none!important; }
+    body.dark {
+      --page:#141316; --surface:#211f23; --surface-soft:#27252b; --surface-soft2:#302c32;
+      --ink:#f6f2f7; --muted:#9f99a4; --line:#322e35; --shadow:0 12px 36px #00000012;
+    }
+    body.dark .top-nav button { color:#b4aeb9; }
+    body.dark .top-nav button.active, body.dark .side-button.active, body.dark .pill-button.dark { background:#f4f1f5; color:#181619; }
+    body.dark .stat-head, body.dark .legend, body.dark .icon-button, body.dark .wallet-currency { color:#cfc8d2; }
+    body.dark .highlight .stat-head { color:#ffe0d3; }
+    body.dark .side-button:hover { background:#302c32; }
+    body.dark thead { background:#28252c; }
+    body.dark .wallet-box, body.dark .chart-inner { background:#252328; }
+    body.dark .bar.loss { background:linear-gradient(#a49aa7,#77707b); }
+    body.dark .highlight .stat-value { color:#fff; }
+    @media (max-width:1360px) {
+      .topbar { padding-left:35px; padding-right:35px; }
+      .top-actions { min-width:264px; gap:8px; }
+      .brand { min-width:133px; }
+      .top-nav button { padding:12px 14px; }
+      .content { padding-right:33px; }
+      .top-grid { gap:13px; }
+      .balance-panel { padding:23px 16px 17px; }
+      .balance-number { font-size:30px; }
+      .wallet-card { padding:13px 6px 10px; }
+      .wallet-card .wallet-value { font-size:11px; }
+      .stats-panel { gap:9px; padding:12px; }
+      .stat-card { padding:16px 12px; }
+      .stat-value { font-size:27px; }
+      .chart-panel { padding:23px 13px 13px; }
+    }
+    @media (max-width:1080px) {
+      .topbar { flex-wrap:wrap; min-height:auto; row-gap:17px; }
+      .top-nav { order:3; width:100%; justify-content:center; }
+      .top-nav button { flex:1; }
+      .sidebar { min-height:calc(100vh - 160px); }
+      .top-grid { grid-template-columns: 1fr 1fr; }
+      .chart-panel { grid-column:1 / -1; }
+      .chart-area { max-width:650px; align-self:stretch; width:100%; margin:0 auto; }
+      .bottom-grid { grid-template-columns:1fr; }
+      .spending-panel { min-height:145px; }
+      .content { padding-top:25px; }
+    }
+    @media (max-width:700px) {
+      .topbar { padding:18px 16px 8px; gap:12px; }
+      .brand { min-width:auto; font-size:16px; }
+      .brand-mark { width:35px; height:35px; font-size:23px; }
+      .top-actions { min-width:unset; gap:4px; }
+      .action-group { padding:1px; }
+      .icon-button { width:32px; height:36px; }
+      .icon-button svg { width:16px; height:16px; }
+      .user-pill { min-width:unset; padding:3px; }
+      .avatar { width:33px; height:33px; }
+      .user-text, .user-pill > .chevron { display:none; }
+      .top-nav { justify-content:flex-start; overflow-x:auto; border-radius:15px; padding:4px; }
+      .top-nav button { padding:10px 13px; font-size:11px; flex:initial; }
+      .layout { display:block; }
+      .sidebar { width:auto; min-height:0; padding:10px 14px; height:62px; flex-direction:row; justify-content:space-between; position:sticky; top:0; z-index:15; background:var(--page); }
+      .theme-buttons { flex-direction:row; padding:2px; }
+      .side-button { width:35px; height:35px; border-radius:10px; }
+      .sidebar-main { flex-direction:row; margin:0; gap:2px; overflow:auto; }
+      .sidebar-main .side-button:nth-child(n+5) { display:none; }
+      .sidebar-bottom { display:none; }
+      .tooltip-target::after { display:none; }
+      .content { padding:18px 14px 35px; }
+      .intro { margin-bottom:21px; }
+      .intro h1 { font-size:27px; letter-spacing:-1px; }
+      .intro p { font-size:11px; }
+      .top-grid { grid-template-columns:1fr; gap:14px; }
+      .balance-panel, .stats-panel, .chart-panel { min-height:auto; }
+      .balance-panel { padding:22px 18px 16px; }
+      .balance-number { font-size:34px; }
+      .wallet-card .wallet-value { font-size:12px; }
+      .stats-panel { grid-template-rows:repeat(2,165px); }
+      .chart-panel { grid-column:auto; }
+      .chart-area { height:205px; }
+      .bottom-grid { margin-top:14px; gap:14px; }
+      .activity-panel { padding:20px 13px 13px; }
+      .activity-tools { gap:10px; }
+      .search-inline input { width:65px; }
+      .popover { right:10px; top:70px; }
+    }
+    @media (max-width:375px) {
+      .wallet-card .wallet-value { font-size:10px; }
+      .wallet-card .wallet-currency { font-size:10px; }
+      .balance-number { font-size:28px; }
+      .top-nav button { padding:10px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Inline SVG sprite: the dashboard works without icon libraries or CDNs. -->
+  <svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m16.2 16.2 4.3 4.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.4 9.4a5.6 5.6 0 0 1 11.2 0v3.1c0 1.1.4 2.1 1.2 2.9l1 1.1H4.2l1-1.1a4.2 4.2 0 0 0 1.2-2.9V9.4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none"/><path d="M10 20h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M12 11v5M12 7.4h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v2m0 16v2M4.9 4.9l1.5 1.5m11.2 11.2 1.5 1.5M2 12h2m16 0h2M4.9 19.1l1.5-1.5M17.6 6.4l1.5-1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.2 15.6A8.4 8.4 0 0 1 8.4 3.8 8.4 8.4 0 1 0 20.2 15.6Z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><rect x="13" y="4" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><rect x="4" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><rect x="13" y="13" width="7" height="7" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+    <symbol id="i-briefcase" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 8V5.3C8 4.6 8.6 4 9.3 4h5.4c.7 0 1.3.6 1.3 1.3V8M3 13h18" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 6.5V5a2 2 0 0 1 2-2h12M4 6h15a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 1-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 12h5v5h-5a2.5 2.5 0 0 1 0-5Z" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M14 3v6h5M8 13h7M8 17h7" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M2.8 20c0-4 2.6-6 6.2-6s6.2 2 6.2 6M17 5.5a3.2 3.2 0 0 1 0 6.2m1 3c2.2.6 3.3 2.3 3.3 5.3" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="m12 2.8 9 4.8v8.8l-9 4.8-9-4.8V7.6l9-4.8Z" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="m3 7.6 9 5 9-5M12 12.6v8.6" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="m10 2-.7 2.3-2 1.2-2.4-.6-2.3 4 1.8 1.7v2.3l-1.8 1.7 2.3 4 2.4-.6 2 1.2.7 2.3h4l.7-2.3 2-1.2 2.4.6 2.3-4-1.8-1.7v-2.3l1.8-1.7-2.3-4-2.4.6-2-1.2L14 2h-4Z" stroke="currentColor" stroke-width="1.6" fill="none"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.6" fill="none"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M11 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5M14 8l4 4-4 4M18 12H9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-transfer" viewBox="0 0 24 24"><path d="M4 7h16m-5-3 5 3-5 3M20 17H4m5-3-5 3 5 3" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-receive" viewBox="0 0 24 24"><path d="M4 7h16m-5-3 5 3-5 3M20 17H4m5-3-5 3 5 3" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m6 18 12-12M8 6h10v10" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2" stroke="currentColor" stroke-width="1.8" fill="none"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="1.8" fill="none"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8L3 5Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="topbar">
+      <a class="brand" href="#overview" aria-label="Vertix home"><span class="brand-mark">V</span><span class="brand-name">Vertix</span></a>
+      <nav class="top-nav" aria-label="Main navigation">
+        <button class="active" data-page="Overview">Overview</button>
+        <button data-page="Activity">Activity</button>
+        <button data-page="Manage">Manage</button>
+        <button data-page="Program">Program</button>
+        <button data-page="Account">Account</button>
+        <button data-page="Reports">Reports</button>
+      </nav>
+      <div class="top-actions">
+        <div class="action-group">
+          <button class="icon-button" id="openSearch" aria-label="Search"><svg><use href="#i-search"/></svg></button>
+          <button class="icon-button" id="openNotifications" aria-label="Notifications"><svg><use href="#i-bell"/></svg><i class="dot"></i></button>
+          <button class="icon-button" id="openInfo" aria-label="Information"><svg><use href="#i-info"/></svg></button>
+        </div>
+        <button class="user-pill" id="openProfile"><span class="avatar">👨🏻</span><span class="user-text"><strong>Code XR</strong><small>hello@vertix.studio</small></span><svg class="chevron"><use href="#i-chevron"/></svg></button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" aria-label="Quick navigation">
+        <div class="theme-buttons">
+          <button class="side-button theme-selected tooltip-target" id="lightTheme" data-tip="Light theme" aria-label="Light theme"><svg><use href="#i-sun"/></svg></button>
+          <button class="side-button tooltip-target" id="darkTheme" data-tip="Dark theme" aria-label="Dark theme"><svg><use href="#i-moon"/></svg></button>
+        </div>
+        <div class="sidebar-main">
+          <button class="side-button active tooltip-target" data-tip="Dashboard" data-sidebar="Dashboard"><svg><use href="#i-grid"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Projects" data-sidebar="Projects"><svg><use href="#i-briefcase"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Wallet" data-sidebar="Wallet"><svg><use href="#i-wallet"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Documents" data-sidebar="Documents"><svg><use href="#i-file"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Team" data-sidebar="Team"><svg><use href="#i-users"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Products" data-sidebar="Products"><svg><use href="#i-box"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Settings" data-sidebar="Settings"><svg><use href="#i-settings"/></svg></button>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="side-button tooltip-target" data-tip="Help & support" id="openHelp"><svg><use href="#i-info"/></svg></button>
+          <button class="side-button tooltip-target" data-tip="Sign out" id="signOut"><svg><use href="#i-logout"/></svg></button>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section class="intro"><h1 id="pageHeading">Good morning, Code XR</h1><p id="pageSubtitle">Stay on top of your tasks, monitor progress, and track status.</p></section>
+
+        <div id="overviewContent">
+          <section class="top-grid">
+            <article class="panel balance-panel">
+              <div class="balance-head">
+                <span class="section-label">Total Balance</span>
+                <div style="position:relative">
+                  <button class="currency-picker" id="currencyButton"><span class="flag" id="currencyFlag">🇺🇸</span><span id="currencyLabel">USD</span><svg><use href="#i-chevron"/></svg></button>
+                  <div class="currency-menu" id="currencyMenu"><button data-currency="USD">🇺🇸 &nbsp; USD</button><button data-currency="EUR">🇪🇺 &nbsp; EUR</button><button data-currency="GBP">🇬🇧 &nbsp; GBP</button></div>
+                </div>
+              </div>
+              <div class="balance-number" id="balanceValue">$607,064.10</div>
+              <div class="balance-trend"><span class="trend-up">↗ 8%</span><span>from last month</span></div>
+              <div class="balance-actions">
+                <button class="pill-button dark" data-dialog="Transfer"><svg><use href="#i-transfer"/></svg>Transfer</button>
+                <button class="pill-button light" data-dialog="Request"><svg><use href="#i-receive"/></svg>Request</button>
+              </div>
+              <div class="wallet-box">
+                <div class="wallet-heading"><strong>Wallets</strong><span>3 active accounts</span></div>
+                <div class="wallet-cards">
+                  <div class="wallet-card"><div class="wallet-currency"><span>🇺🇸</span> USD</div><div class="wallet-value">$16,232.54</div><small class="wallet-caption">United States Dollar</small><div class="mini-track"></div></div>
+                  <div class="wallet-card"><div class="wallet-currency"><span>🇪🇺</span> EUR</div><div class="wallet-value">€10,748.54</div><small class="wallet-caption">Euro</small><div class="mini-track"></div></div>
+                  <div class="wallet-card"><div class="wallet-currency"><span>🇬🇧</span> GBP</div><div class="wallet-value">£6,872.94</div><small class="wallet-caption">British Pound Sterling</small><div class="mini-track"></div></div>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel stats-panel" aria-label="Financial overview statistics">
+              <button class="stat-card highlight" data-stat="Total Earning"><span class="stat-head">Total Earning <span class="stat-icon"><svg><use href="#i-briefcase"/></svg></span></span><strong class="stat-value">$831</strong><span class="stat-change"><span class="up">↗ 7.2%</span> This month</span></button>
+              <button class="stat-card" data-stat="Total Spending"><span class="stat-head">Total Spending <span class="stat-icon"><svg><use href="#i-lock"/></svg></span></span><strong class="stat-value">$558</strong><span class="stat-change"><span class="down">↗ 5.5%</span> This month</span></button>
+              <button class="stat-card" data-stat="Total Income"><span class="stat-head">Total Income <span class="stat-icon"><svg><use href="#i-wallet"/></svg></span></span><strong class="stat-value">$743</strong><span class="stat-change"><span class="up">↗ 8%</span> This month</span></button>
+              <button class="stat-card" data-stat="Total Revenue"><span class="stat-head">Total Revenue <span class="stat-icon"><svg><use href="#i-lock"/></svg></span></span><strong class="stat-value">$503</strong><span class="stat-change"><span class="up">↗ 4%</span> This month</span></button>
+            </article>
+
+            <article class="panel chart-panel">
+              <h2 class="chart-title">Total Income</h2>
+              <p class="chart-subtitle">View your income at a certain period of time.</p>
+              <div class="chart-inner">
+                <div class="chart-toolbar"><strong>Profit and Loss</strong><div class="legend"><span><i></i>Profit</span><span><i></i>Loss</span></div></div>
+                <div class="chart-area">
+                  <div class="axis-labels"><span>50k</span><span>40k</span><span>30k</span><span>20k</span><span>10k</span><span>0</span></div>
+                  <div class="bars-container" id="chartBars">
+                    <div class="bar-pair" title="Jan: Profit 26k · Loss 31k"><div class="bars"><div class="bar profit" style="height:30%"></div><div class="bar loss" style="height:43%"></div></div><span class="bar-month">Jan</span></div>
+                    <div class="bar-pair" title="Feb: Profit 32k · Loss 22k"><div class="bars"><div class="bar profit" style="height:36%"></div><div class="bar loss" style="height:30%"></div></div><span class="bar-month">Feb</span></div>
+                    <div class="bar-pair" title="Mar: Profit 24k · Loss 16k"><div class="bars"><div class="bar profit" style="height:27%"></div><div class="bar loss" style="height:24%"></div></div><span class="bar-month">Mar</span></div>
+                    <div class="bar-pair" title="Apr: Profit 25k · Loss 25k"><div class="bars"><div class="bar profit" style="height:29%"></div><div class="bar loss" style="height:36%"></div></div><span class="bar-month">Apr</span></div>
+                    <div class="bar-pair" title="May: Profit 21k · Loss 19k"><div class="bars"><div class="bar profit" style="height:25%"></div><div class="bar loss" style="height:28%"></div></div><span class="bar-month">May</span></div>
+                    <div class="bar-pair" title="Jun: Profit 5k · Loss 31k"><div class="bars"><div class="bar profit" style="height:9%"></div><div class="bar loss" style="height:45%"></div></div><span class="bar-month">Jun</span></div>
+                    <div class="bar-pair" title="Jul: Profit 0k · Loss 18k"><div class="bars"><div class="bar profit" style="height:0%"></div><div class="bar loss" style="height:27%"></div></div><span class="bar-month">Jul</span></div>
+                    <div class="bar-pair" title="Aug: Profit 0k · Loss 9k"><div class="bars"><div class="bar profit" style="height:0%"></div><div class="bar loss" style="height:13%"></div></div><span class="bar-month">Aug</span></div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </section>
+
+          <section class="bottom-grid">
+            <article class="panel spending-panel"><h2>Monthly Spending Limit</h2><div class="progress-track"><div class="progress-fill"></div></div><div class="spending-numbers"><span>$1,448.28 <small>spent</small></span><span>$5,500.00</span></div></article>
+            <article class="panel activity-panel">
+              <div class="activity-head"><h2>Recent Activities</h2><div class="activity-tools"><label class="search-inline"><svg><use href="#i-search"/></svg><input id="activitySearch" aria-label="Search activities" placeholder="Search"></label><button class="filter-button" id="activityFilter">Filter <svg><use href="#i-filter"/></svg></button></div></div>
+              <div class="table-wrap"><table><thead><tr><th>Order ID</th><th>Activity</th><th>Price</th><th>Status</th><th>Date</th></tr></thead><tbody id="activityRows">
+                <tr data-status="Completed"><td class="order-id">INV_000078</td><td><span class="activity-name"><span class="activity-icon">▣</span>Mobile App Purchase</span></td><td>$25,500</td><td><span class="status">Completed</span></td><td>17 Apr, 2026 03:45 PM</td></tr>
+                <tr data-status="Completed"><td class="order-id">INV_000077</td><td><span class="activity-name"><span class="activity-icon purple">◆</span>Website Subscription</span></td><td>$4,200</td><td><span class="status">Completed</span></td><td>16 Apr, 2026 11:20 AM</td></tr>
+                <tr data-status="Pending"><td class="order-id">INV_000076</td><td><span class="activity-name"><span class="activity-icon orange">◈</span>Software License</span></td><td>$1,800</td><td><span class="status pending">Pending</span></td><td>15 Apr, 2026 09:10 AM</td></tr>
+                <tr data-status="Completed"><td class="order-id">INV_000075</td><td><span class="activity-name"><span class="activity-icon">▣</span>Platform Integration</span></td><td>$7,350</td><td><span class="status">Completed</span></td><td>12 Apr, 2026 02:30 PM</td></tr>
+              </tbody></table><div id="emptyTable" class="empty-table">No matching activities found.</div></div>
+            </article>
+          </section>
+        </div>
+        <section id="otherContent" class="panel filler-panel"><h2 id="otherTitle">Activity</h2><p id="otherText">This is a visual demo of the Vertix dashboard. Select Overview to return to the original layout.</p></section>
+      </main>
+    </div>
+  </div>
+
+  <div class="popover" id="popover"><h3 class="popover-title" id="popoverTitle">Notifications</h3><p id="popoverText">You're all caught up.</p><button id="closePopover">Close</button></div>
+  <div class="search-modal" id="searchModal" role="dialog" aria-modal="true" aria-label="Search"><div class="search-box"><input id="globalSearch" type="search" placeholder="Search transactions, wallets, activities..."><p>Tip: type an activity name and press Enter to filter the activities table. Press Escape to close.</p></div></div>
+  <div class="dialog-overlay" id="dialogOverlay" role="dialog" aria-modal="true" aria-labelledby="dialogTitle"><form class="dialog" id="dialogForm"><div class="dialog-top"><h2 id="dialogTitle">Transfer money</h2><button type="button" class="icon-button" id="closeDialog" aria-label="Close dialog"><svg><use href="#i-close"/></svg></button></div><p id="dialogDescription">Create a demo transaction using your Vertix wallet.</p><label for="dialogAmount">Amount (USD)</label><input id="dialogAmount" type="number" min="1" step="0.01" placeholder="0.00" required><label for="dialogRecipient">Recipient or email</label><input id="dialogRecipient" type="text" placeholder="name@example.com" required><button class="submit" type="submit" id="dialogSubmit">Continue</button></form></div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    const $ = sel => document.querySelector(sel);
+    const $$ = sel => Array.from(document.querySelectorAll(sel));
+    let toastTimer;
+    function notify(message) {
+      $('#toast').textContent = message;
+      $('#toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3100);
+    }
+    function showPage(page) {
+      $$('.top-nav button').forEach(b => b.classList.toggle('active', b.dataset.page === page));
+      $('#overviewContent').classList.toggle('hide', page !== 'Overview');
+      $('#otherContent').style.display = page === 'Overview' ? 'none' : 'block';
+      $('#pageHeading').textContent = page === 'Overview' ? 'Good morning, Code XR' : page;
+      $('#pageSubtitle').textContent = page === 'Overview' ? 'Stay on top of your tasks, monitor progress, and track status.' : 'Manage and track your ' + page.toLowerCase() + ' in one place.';
+      $('#otherTitle').textContent = page;
+    }
+    $$('.top-nav button').forEach(b => b.addEventListener('click', () => showPage(b.dataset.page)));
+    $$('.sidebar-main button').forEach(b => b.addEventListener('click', () => {
+      $$('.sidebar-main button').forEach(el => el.classList.remove('active'));
+      b.classList.add('active');
+      const map = { Dashboard:'Overview', Projects:'Manage', Wallet:'Account', Documents:'Reports', Team:'Manage', Products:'Program', Settings:'Account' };
+      showPage(map[b.dataset.sidebar] || 'Overview');
+      if (b.dataset.sidebar !== 'Dashboard') $('#otherTitle').textContent = b.dataset.sidebar;
+    }));
+    function setTheme(theme) {
+      document.body.classList.toggle('dark', theme === 'dark');
+      $('#lightTheme').classList.toggle('theme-selected', theme === 'light');
+      $('#darkTheme').classList.toggle('theme-selected', theme === 'dark');
+    }
+    $('#lightTheme').addEventListener('click', () => setTheme('light'));
+    $('#darkTheme').addEventListener('click', () => setTheme('dark'));
+    const currencies = { USD:{flag:'🇺🇸',amount:'$607,064.10'}, EUR:{flag:'🇪🇺',amount:'€557,569.08'}, GBP:{flag:'🇬🇧',amount:'£479,581.74'} };
+    $('#currencyButton').addEventListener('click', e => { e.stopPropagation(); $('#currencyMenu').classList.toggle('open'); });
+    $$('#currencyMenu button').forEach(b => b.addEventListener('click', () => {
+      const val = b.dataset.currency; $('#currencyLabel').textContent = val;
+      $('#currencyFlag').textContent = currencies[val].flag;
+      $('#balanceValue').textContent = currencies[val].amount;
+      $('#currencyMenu').classList.remove('open');
+    }));
+    const pop = $('#popover');
+    function togglePop(title, body) { const wasOpen = pop.classList.contains('open') && $('#popoverTitle').textContent === title; $('#popoverTitle').textContent=title; $('#popoverText').textContent=body; pop.classList.toggle('open', !wasOpen); }
+    $('#openNotifications').addEventListener('click', () => togglePop('Notifications', 'You have one new update. Your monthly report is ready to review.'));
+    $('#openInfo').addEventListener('click', () => togglePop('About Vertix', 'Dashboard V14 — a standalone interactive HTML reproduction of the reference design.'));
+    $('#openProfile').addEventListener('click', () => togglePop('Code XR', 'Profile: hello@vertix.studio · Personal workspace.'));
+    $('#openHelp').addEventListener('click', () => togglePop('Help & support', 'Explore the dashboard, switch themes, search activities, or try the demo transaction buttons.'));
+    $('#signOut').addEventListener('click', () => notify('Demo only — no account session to sign out of.'));
+    $('#closePopover').addEventListener('click', () => pop.classList.remove('open'));
+    $('#openSearch').addEventListener('click', () => { $('#searchModal').classList.add('open'); $('#globalSearch').focus(); });
+    $('#searchModal').addEventListener('click', e => { if(e.target.id==='searchModal') $('#searchModal').classList.remove('open'); });
+    $('#globalSearch').addEventListener('keydown', e => { if(e.key === 'Enter') { e.preventDefault(); showPage('Overview'); $('#activitySearch').value = e.target.value; filterActivities(); $('#searchModal').classList.remove('open'); $('#activitySearch').scrollIntoView({behavior:'smooth',block:'center'}); } });
+    let filterMode = 'All';
+    function filterActivities(){
+      const term=$('#activitySearch').value.trim().toLowerCase(); let visible=0;
+      $$('#activityRows tr').forEach(row=>{ const yes = row.textContent.toLowerCase().includes(term) && (filterMode==='All' || row.dataset.status===filterMode); row.style.display=yes?'':'none'; if(yes)visible++; });
+      $('#emptyTable').style.display = visible?'none':'block';
+    }
+    $('#activitySearch').addEventListener('input',filterActivities);
+    $('#activityFilter').addEventListener('click',()=>{filterMode = filterMode==='All' ? 'Completed' : filterMode==='Completed' ? 'Pending' : 'All'; $('#activityFilter').firstChild.textContent = (filterMode==='All' ? 'Filter' : filterMode) + ' '; filterActivities();});
+    let dialogMode = 'Transfer';
+    $$('[data-dialog]').forEach(b=>b.addEventListener('click',()=>{ dialogMode=b.dataset.dialog; $('#dialogTitle').textContent=dialogMode==='Transfer'?'Transfer money':'Request money'; $('#dialogDescription').textContent=dialogMode==='Transfer'?'Enter details to preview a wallet transfer.':'Enter details to preview a payment request.'; $('#dialogSubmit').textContent=dialogMode==='Transfer'?'Preview transfer':'Preview request'; $('#dialogForm').reset(); $('#dialogOverlay').classList.add('open'); $('#dialogAmount').focus(); }));
+    $('#closeDialog').addEventListener('click',()=>$('#dialogOverlay').classList.remove('open'));
+    $('#dialogOverlay').addEventListener('click',e=>{if(e.target.id==='dialogOverlay')$('#dialogOverlay').classList.remove('open')});
+    $('#dialogForm').addEventListener('submit',e=>{e.preventDefault(); const amount=Number($('#dialogAmount').value).toLocaleString('en-US',{style:'currency',currency:'USD'}); const person=$('#dialogRecipient').value.trim(); $('#dialogOverlay').classList.remove('open'); notify('Demo: '+dialogMode.toLowerCase()+' preview for '+amount+' · '+person+' (not submitted)'); });
+    $$('[data-stat]').forEach(b=>b.addEventListener('click',()=>notify(b.dataset.stat + ' · This month (demo data)')));
+    document.addEventListener('click',e=>{if(!e.target.closest('#currencyButton')&&!e.target.closest('#currencyMenu'))$('#currencyMenu').classList.remove('open');if(!e.target.closest('.popover')&&!e.target.closest('#openNotifications')&&!e.target.closest('#openInfo')&&!e.target.closest('#openProfile')&&!e.target.closest('#openHelp')) pop.classList.remove('open');});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){ $('#dialogOverlay').classList.remove('open');$('#searchModal').classList.remove('open');$('#currencyMenu').classList.remove('open');pop.classList.remove('open'); }});
+  </script>
+</body>
+</html>

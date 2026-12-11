@@ -12,12 +12,14 @@
     "gen:codex-protocol": "node scripts/gen-codex-protocol.mjs"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@anthropic-ai/claude-agent-sdk": "^0.3.299",
     "@kecode/shared": "workspace:*",
     "@napi-rs/keyring": "2.1.2",
     "diff": "8.0.4",
     "node-pty": "1.1.0",
-    "ws": "8.23.0"
+    "ws": "8.23.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

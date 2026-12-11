@@ -1,0 +1,329 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { emptyUsage, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { AcpAdapter, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
+import { acpAgent, acpEnvironment, acpLaunchSpec } from "../src/engines/acp-agents.js";
+import { editProposal, permissionOutcome, safeModeFor, toCommands } from "../src/engines/acp-map.js";
+import { Logger, setLogger } from "../src/log.js";
+import { Session } from "../src/session.js";
+
+// كل الاختبارات على وكيل ACP وهمي (fake-acp.mjs) مبني بالمكتبة الرسمية؛ ما فيه Cursor ولا Gemini حقيقي
+const FAKE = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-acp", "fake-acp.mjs");
+const CURSOR = acpAgent("cursor")!;
+
+let project: string;
+let tmp: string;
+let logDir: string;
+const sessions: Session[] = [];
+
+beforeEach(() => {
+  project = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-proj-"));
+  tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-tmp-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-log-"));
+  writeFileSync(path.join(project, "a.txt"), "hello\nworld\n");
+  writeFileSync(path.join(tmp, "outside.txt"), "secret\nline2\n");
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  await Promise.all(sessions.splice(0).map((s) => s.close()));
+  setLogger(null);
+  for (const d of [project, tmp, logDir]) await removeLater(d);
+});
+
+/** ويندوز يقفل المجلد لحظات بعد موت العملية: نعيد المحاولة بدل ما يفشل الاختبار في التنظيف */
+async function removeLater(dir: string) {
+  for (let i = 0; ; i++) {
+    try {
+      return rmSync(dir, { recursive: true, force: true });
+    } catch (err) {
+      if (i >= 30) throw err;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+}
+
+async function waitFor(cond: () => boolean, what = "الشرط", ms = 10_000) {
+  const until = Date.now() + ms;
+  while (!cond() && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+  if (!cond()) throw new Error(`ما تحقق: ${what}`);
+}
+
+type FakeLine = Record<string, any>;
+
+function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: ApprovalMode; model?: string } = {}) {
+  // المشروع داخل tmp حتى يكون ../outside.txt برا مجلد الجلسة
+  const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
+  const adapter = new AcpAdapter(CURSOR, { launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...(opts.flags ?? [])] }), extraEnv: { ANTHROPIC_API_KEY: "should-not-pass" } });
+  const events: ServerEvent[] = [];
+  const restore = opts.resumeId
+    ? { v: 1, id: randomUUID(), engine: "cursor" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("ask" as const) }
+    : undefined;
+  const session = new Session(project, (e) => events.push(e), "cursor", adapter, { restore, approvalMode: opts.approvalMode, ...(opts.model ? { model: opts.model } : {}) });
+  sessions.push(session);
+  const of = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
+  const fake = (): FakeLine[] => (existsSync(fakeLog) ? readFileSync(fakeLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+  const reqs = (name: string) => fake().filter((l) => l.req === name);
+  const status = () => session.info().status;
+  const idleAfterTurn = (n = 1) => waitFor(() => of("turn-done").length >= n && status() === "idle", `انتهاء الدور ${n}`);
+  const text = () => of("assistant-text").map((e) => e.text).join("\n");
+  return { adapter, session, events, of, fake, reqs, status, idleAfterTurn, text };
+}
+
+describe("ACP: التشغيل والرد", () => {
+  it("initialize بقدرات fs بدون terminal، والنص يتجمّع رسالة وحدة، والتفكير والأوامر توصل", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    const [init] = t.reqs("initialize");
+    expect(init.params.protocolVersion).toBe(1);
+    expect(init.params.clientCapabilities).toMatchObject({ fs: { readTextFile: true, writeTextFile: true }, terminal: false });
+    expect(t.reqs("session/new")[0].params).toMatchObject({ cwd: project, mcpServers: [] });
+    expect(t.of("assistant-text").map((e) => e.text)).toEqual(["Hi there"]);
+    expect(t.of("assistant-thinking").map((e) => e.text)).toEqual(["thinking..."]);
+    expect(await t.adapter.commands()).toEqual([{ name: "review", description: "Review code" }]);
+    // مفاتيح المزوّدين الثانيين ومتغيرات Kecode ما توصل للوكيل
+    const start = t.fake().find((l) => l.env)!;
+    expect(start.env).toEqual({ kecodeVars: [], anthropicKey: false });
+  });
+
+  it("النماذج من إعدادات الجلسة، واختيار نموذج ومستوى تفكير ينطبق قبل الدور الجاي", async () => {
+    const t = setup({ model: "smart" });
+    await t.session.send("hi");
+    await t.idleAfterTurn();
+    const models = t.of("models").at(-1)!;
+    expect(models.models.map((m) => m.value)).toEqual(["fast", "smart"]);
+    expect(t.reqs("session/set_config_option").map((r) => r.params)).toContainEqual(expect.objectContaining({ configId: "model", value: "smart" }));
+    expect(t.adapter.effortOptions()).toEqual(["low", "high"]);
+    t.session.setEffort("high");
+    await t.session.send("again");
+    await t.idleAfterTurn(2);
+    expect(t.reqs("session/set_config_option").map((r) => r.params)).toContainEqual(expect.objectContaining({ configId: "effort", value: "high" }));
+    expect(t.of("turn-done").at(-1)!.models).toEqual(["smart"]);
+  });
+});
+
+describe("ACP: الموافقات والملفات", () => {
+  it("تعديل بـ diff: بطاقة بالمحتوى قبل وبعد، والموافقة allow_once (أبداً always)، والكتابة عن طريقنا تمر بدون سؤال ثاني", async () => {
+    const t = setup();
+    await t.session.send("edit");
+    await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
+    expect(t.of("edit-request")[0].edit).toMatchObject({ filePath: "a.txt", before: "hello\nworld\n", after: "hello\nkecode\n" });
+    await t.session.approve(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "selected", optionId: "yes" });
+    expect(t.fake().find((l) => l.write)!.write.ok).toBe(true);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\n");
+    expect(t.of("edit-request")).toHaveLength(1);
+    expect(t.text()).toContain("edited");
+  });
+
+  it("diff بالجزء المتغيّر بس (oldText داخل الملف) يتحوّل لمحتوى الملف كاملاً", async () => {
+    const t = setup();
+    await t.session.send("edit-fragment");
+    await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
+    expect(t.of("edit-request")[0].edit).toMatchObject({ before: "hello\nworld\n", after: "hello\nkecode\n" });
+    await t.session.approve(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nkecode\n");
+  });
+
+  it("رفض بسبب: الرد reject_once، والملف ما يتغيّر، والسبب يوصل مع الرسالة الجاية", async () => {
+    const t = setup();
+    await t.session.send("edit");
+    await waitFor(() => t.of("edit-request").length === 1, "بطاقة التعديل");
+    t.session.reject(t.of("edit-request")[0].edit.id, "لا تلمس الملف");
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "selected", optionId: "no" });
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
+    await t.session.send("next");
+    await t.idleAfterTurn(2);
+    const prompt = t.reqs("session/prompt").at(-1)!.params.prompt[0].text as string;
+    expect(prompt).toContain("لا تلمس الملف");
+    expect(prompt.trim().endsWith("next")).toBe(true);
+  });
+
+  it("كتابة بدون طلب إذن قبلها: Kecode يسأل، والرفض يمنعها", async () => {
+    const t = setup();
+    await t.session.send("sneaky");
+    await waitFor(() => t.of("edit-request").length === 1, "بطاقة الكتابة");
+    expect(t.of("edit-request")[0].edit).toMatchObject({ filePath: "b.txt", before: "", after: "sneaky\n" });
+    t.session.reject(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    expect(existsSync(path.join(project, "b.txt"))).toBe(false);
+    expect(t.fake().find((l) => l.write)!.write.ok).toBe(false);
+  });
+
+  it("كتابة بدون طلب إذن قبلها: بعد الموافقة تنكتب", async () => {
+    const t = setup();
+    await t.session.send("sneaky");
+    await waitFor(() => t.of("edit-request").length === 1, "بطاقة الكتابة");
+    await t.session.approve(t.of("edit-request")[0].edit.id);
+    await t.idleAfterTurn();
+    expect(readFileSync(path.join(project, "b.txt"), "utf8")).toBe("sneaky\n");
+  });
+
+  it("كتابة برا مجلد الجلسة ترفض بدون بطاقة", async () => {
+    const t = setup();
+    await t.session.send("outside");
+    await t.idleAfterTurn();
+    expect(t.of("edit-request")).toHaveLength(0);
+    expect(t.fake().find((l) => l.write)!.write.ok).toBe(false);
+    expect(existsSync(path.join(project, "..", "evil.txt"))).toBe(false);
+  });
+
+  it("القراءة: داخل المجلد بـ line/limit، وبرا المجلد ترفض", async () => {
+    const t = setup();
+    await t.session.send("read");
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.read)!.read).toMatchObject({ ok: true, content: "world" });
+    const outside = path.join(project, "..", "outside.txt");
+    writeFileSync(outside, "secret\n");
+    try {
+      await t.session.send("read-outside");
+      await t.idleAfterTurn(2);
+      expect(t.fake().filter((l) => l.read)[1].read.ok).toBe(false);
+    } finally {
+      rmSync(outside, { force: true });
+    }
+  });
+
+  it("أمر shell: بطاقة Shell بالأمر، والموافقة allow_once", async () => {
+    const t = setup();
+    await t.session.send("shell");
+    await waitFor(() => t.of("tool-request").length === 1, "بطاقة الأمر");
+    expect(t.of("tool-request")[0].request).toMatchObject({ tool: "Shell", input: { command: "echo hi" } });
+    await t.session.approve(t.of("tool-request")[0].request.id);
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "selected", optionId: "yes" });
+    expect(t.of("tool-use").map((e) => e.tool)).toContain("Shell");
+  });
+
+  it("الإيقاف: session/cancel، والطلب المعلّق يرد cancelled، والدور ينتهي", async () => {
+    const t = setup();
+    await t.session.send("wait");
+    await waitFor(() => t.of("tool-request").length === 1, "بطاقة الأمر");
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.reqs("session/cancel")).toHaveLength(1);
+    expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "cancelled" });
+  });
+});
+
+describe("ACP: الأمان والأخطاء", () => {
+  it("وضع yolo يتبدّل لوضع آمن قبل أول رسالة", async () => {
+    const t = setup({ flags: ["yolo"] });
+    await t.session.send("hi");
+    await t.idleAfterTurn();
+    expect(t.reqs("session/set_mode").map((r) => r.params.modeId)).toEqual(["default"]);
+  });
+
+  it("وضع yolo بدون بديل آمن: الجلسة توقف", async () => {
+    const t = setup({ flags: ["yolo-only"] });
+    await t.session.send("hi");
+    await waitFor(() => t.status() === "error", "حالة error");
+    expect(t.of("error").at(-1)!.message).toContain(acpUnsafeMode(CURSOR));
+    expect(t.reqs("session/prompt")).toHaveLength(0);
+  });
+
+  it("auth_required: رسالة فيها أمر تسجيل الدخول", async () => {
+    const t = setup({ flags: ["auth"] });
+    await t.session.send("hi");
+    await waitFor(() => t.status() === "error", "حالة error");
+    expect(t.of("error").at(-1)!.message).toContain(acpNeedsLogin(CURSOR));
+  });
+
+  it("خطأ من الوكيل في الدور: الدور ينتهي بخطأ والجلسة تكمل", async () => {
+    const t = setup();
+    await t.session.send("boom");
+    await t.idleAfterTurn();
+    expect(t.of("error").at(-1)!.message).toContain("model exploded");
+    expect(t.status()).toBe("idle");
+    await t.session.send("hello");
+    await t.idleAfterTurn(2);
+    expect(t.text()).toContain("Hi there");
+  });
+
+  it("طيحان العملية: رسالة واضحة، والرسالة الجاية تشغّلها من جديد وتستأنف نفس الجلسة", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    const first = t.reqs("session/new")[0];
+    expect(first).toBeTruthy();
+    await t.session.send("crash");
+    await waitFor(() => t.of("error").length > 0, "رسالة الطيحان");
+    expect(t.of("error").at(-1)!.message).toContain("توقفت عملية Cursor");
+    await t.session.send("hello");
+    await waitFor(() => t.reqs("session/load").length === 1, "استئناف الجلسة");
+    expect(t.reqs("session/load")[0].params.sessionId).toBe(t.reqs("session/prompt")[0].params.sessionId);
+    await waitFor(() => t.text().includes("Hi there"), "رد بعد الاستئناف");
+  });
+
+  it("الاستئناف بـ session/load: المحادثة القديمة ما تنعرض مرة ثانية", async () => {
+    const t = setup({ resumeId: "sess-old" });
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.reqs("session/load")[0].params).toMatchObject({ sessionId: "sess-old", cwd: project });
+    expect(t.reqs("session/new")).toHaveLength(0);
+    expect(t.text()).not.toContain("OLD REPLAY TEXT");
+    expect(t.reqs("session/prompt")[0].params.sessionId).toBe("sess-old");
+  });
+
+  it("وكيل ما يدعم الاستئناف: جلسة جديدة وسطر توضيحي", async () => {
+    const t = setup({ resumeId: "sess-old", flags: ["noload"] });
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.reqs("session/new")).toHaveLength(1);
+    expect(t.text()).toContain("Hi there");
+  });
+});
+
+describe("ACP: التحويلات", () => {
+  it("permissionOutcome: allow_once بس، وبدونه cancelled (أبداً allow_always)", () => {
+    const always = [{ optionId: "a", name: "Always", kind: "allow_always" as const }];
+    expect(permissionOutcome(always, true)).toEqual({ outcome: "cancelled" });
+    expect(permissionOutcome([{ optionId: "r", name: "No", kind: "reject_always" as const }], false)).toEqual({ outcome: "selected", optionId: "r" });
+  });
+
+  it("editProposal: ملف جديد، ومحتوى كامل، وجزء متكرر يطلع خام", () => {
+    expect(editProposal({ path: "n.txt", newText: "x" }, null)).toEqual({ filePath: "n.txt", change: "content", after: "x" });
+    expect(editProposal({ path: "a", oldText: "a\n", newText: "b\n" }, "a\n")).toEqual({ filePath: "a", change: "content", after: "b\n" });
+    expect(editProposal({ path: "a", oldText: "x", newText: "y" }, "x x")).toMatchObject({ change: "patch" });
+  });
+
+  it("safeModeFor: يلقى بديل آمن لـ yolo، والوضع العادي ما يحتاج شي", () => {
+    expect(safeModeFor({ currentModeId: "yolo", availableModes: [{ id: "yolo", name: "YOLO" }, { id: "default", name: "Default" }] })).toEqual({ needed: true, modeId: "default" });
+    expect(safeModeFor({ currentModeId: "default", availableModes: [{ id: "default", name: "Default" }] })).toEqual({ needed: false });
+    expect(safeModeFor({ currentModeId: "bypassPermissions", availableModes: [{ id: "bypassPermissions", name: "Bypass" }] })).toEqual({ needed: true, modeId: undefined });
+  });
+
+  it("toCommands: أسماء غير صالحة تنشال", () => {
+    expect(toCommands([{ name: "ok", description: "d" }, { name: "../x", description: "d" }])).toEqual([{ name: "ok", description: "d" }]);
+  });
+
+  it("acpLaunchSpec على ويندوز: ملف .cmd يمر عبر cmd.exe بوسائط ثابتة", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-acp-bin-"));
+    const oldPath = process.env.PATH;
+    const oldExt = process.env.PATHEXT;
+    try {
+      writeFileSync(path.join(dir, "gemini.cmd"), "@echo off\n");
+      process.env.PATH = dir;
+      process.env.PATHEXT = ".cmd";
+      const spec = acpLaunchSpec(acpAgent("gemini")!, "win32");
+      expect(spec?.verbatim).toBe(true);
+      expect(spec?.args.at(-1)).toMatch(/gemini\.cmd" --acp$/);
+    } finally {
+      process.env.PATH = oldPath;
+      process.env.PATHEXT = oldExt;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("acpEnvironment: يشيل مفاتيح المزوّدين الثانيين ومتغيرات Kecode، ويخلي مفتاح الوكيل نفسه", () => {
+    const env = acpEnvironment(acpAgent("gemini")!, { PATH: "/bin", OPENAI_API_KEY: "x", GEMINI_API_KEY: "g", KECODE_DATA_DIR: "/d" });
+    expect(env).toEqual({ PATH: "/bin", GEMINI_API_KEY: "g" });
+  });
+});

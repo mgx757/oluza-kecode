@@ -18,7 +18,7 @@ const find = (list: Awaited<ReturnType<typeof checkEngines>>, engine: string) =>
 describe("checkEngines", () => {
   it("غير مثبّت: كل المحرّكات not-installed مع أوامر التثبيت", async () => {
     const r = await checkEngines(fake({}), "win32");
-    expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed", "not-installed"]);
+    expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed", "not-installed", "not-installed"]);
     expect(find(r, "claude-code").installCommand).toContain("install.ps1");
     expect(find(r, "cursor").installCommand).toContain("win32=true");
     expect(find(r, "opencode").installCommand).toBe(`npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`);
@@ -80,9 +80,16 @@ describe("checkEngines", () => {
     expect(compareVersions("0.162.10", "0.162.9")).toBeGreaterThan(0);
   });
 
-  it("cursor: يجرّب agent ثم cursor-agent، والدخول غير معروف", async () => {
+  it("cursor: يجرّب agent ثم cursor-agent، والمثبّت جاهز (الدخول يتحقق منه الوكيل عبر ACP)", async () => {
     const r = await checkEngines(fake({ "cursor-agent --version": done(0, "2025.10.1") }));
-    expect(find(r, "cursor")).toMatchObject({ state: "unknown", version: "2025.10.1" });
+    expect(find(r, "cursor")).toMatchObject({ state: "ready", version: "2025.10.1", loginCommand: "agent login" });
+  });
+
+  it("gemini: المثبّت جاهز، وغير المثبّت معه أمر التثبيت", async () => {
+    const r = await checkEngines(fake({ "gemini --version": done(0, "0.66.0\n") }));
+    expect(find(r, "gemini")).toMatchObject({ state: "ready", version: "0.66.0" });
+    const none = await checkEngines(fake({}));
+    expect(find(none, "gemini")).toMatchObject({ state: "not-installed", installCommand: "npm install -g @google/gemini-cli" });
   });
 
   it("انتهاء المهلة: error برسالة، وبقية المحرّكات ما تتأثر", async () => {

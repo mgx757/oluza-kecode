@@ -187,13 +187,18 @@ const SPECS: EngineSpec[] = [
   {
     engine: "cursor",
     commands: ["agent", "cursor-agent"],
-    // المصدر: https://cursor.com/docs/cli/reference/parameters : «agent status» موجود، لكن كود الخروج
-    // وصيغة المخرجات غير موثّقين، فلا توجد طريقة رسمية موثوقة لاستنتاج الحالة آلياً
-    async login() {
-      return { state: "unknown", message: "لا توجد طريقة رسمية موثّقة لمعرفة تسجيل الدخول آلياً؛ شغّل agent status في الطرفية." };
-    },
+    // يشتغل عبر ACP (agent acp). «agent status» كود خروجه وصيغة مخرجاته غير موثّقين، فما نفحص الدخول هنا:
+    // المثبّت = جاهز، ولو ما سجّل دخول يرد الوكيل بـ auth_required وتظهر رسالة فيها أمر الدخول (acp.ts)
     installCommand: (p) => (WIN_INSTALL(p) ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash"),
     loginCommand: "agent login",
+  },
+  {
+    engine: "gemini",
+    commands: ["gemini"],
+    // يشتغل عبر ACP (gemini --acp، https://geminicli.com/docs/cli/acp-mode/). ما فيه أمر رسمي لفحص الدخول بدون تفاعل:
+    // نفس Cursor، الدخول يتحقق منه الوكيل نفسه عند أول رسالة
+    installCommand: () => "npm install -g @google/gemini-cli",
+    loginCommand: "gemini",
   },
 ];
 

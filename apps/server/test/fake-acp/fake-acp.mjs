@@ -1,0 +1,168 @@
+// وكيل ACP وهمي للاختبارات: يتكلم ACP v1 على stdio بالمكتبة الرسمية (جهة الوكيل)، ويكتب كل طلب يوصله
+// ونتائج طلباته للعميل في ملف JSONL حتى يتحقق منها الاختبار. ما يلمس أي شي برا المجلدات اللي يعطيها الاختبار.
+//
+// الاستخدام: node fake-acp.mjs <ملف-السجل> [flags...]
+//   auth       session/new يرد auth_required
+//   yolo       الجلسة تبدأ بوضع yolo (فيه وضع default آمن)
+//   yolo-only  وضع yolo بس (ما فيه بديل آمن)
+//   noload     ما يدعم session/load
+import { appendFileSync } from "node:fs";
+import { Readable, Writable } from "node:stream";
+import * as acp from "@agentclientprotocol/sdk";
+
+const [logFile, ...flags] = process.argv.slice(2);
+const has = (f) => flags.includes(f);
+const log = (o) => appendFileSync(logFile, JSON.stringify(o) + "\n");
+log({ pid: process.pid, argv: process.argv.slice(2), env: { kecodeVars: Object.keys(process.env).filter((k) => /^KECODE_/i.test(k)), anthropicKey: "ANTHROPIC_API_KEY" in process.env } });
+
+const sessions = new Map();
+let nextSession = 1;
+const cancelled = new Set();
+
+const modelOptions = (s) => [
+  { id: "model", name: "Model", category: "model", type: "select", currentValue: s.model, options: [{ value: "fast", name: "Fast" }, { value: "smart", name: "Smart", description: "Slower" }] },
+  { id: "effort", name: "Thinking", category: "thought_level", type: "select", currentValue: s.effort, options: [{ value: "low", name: "Low" }, { value: "high", name: "High" }] },
+];
+const modes = (s) =>
+  has("yolo-only") ? { currentModeId: "yolo", availableModes: [{ id: "yolo", name: "YOLO" }] }
+  : { currentModeId: s.mode, availableModes: [{ id: "default", name: "Default" }, { id: "yolo", name: "YOLO" }] };
+
+function newSession(cwd) {
+  const id = `sess-${process.pid}-${nextSession++}`;
+  const s = { id, cwd, model: "fast", effort: "low", mode: has("yolo") || has("yolo-only") ? "yolo" : "default" };
+  sessions.set(id, s);
+  return s;
+}
+
+const say = (client, sessionId, text, messageId = "m1") =>
+  client.notify(acp.methods.client.session.update, { sessionId, update: { sessionUpdate: "agent_message_chunk", messageId, content: { type: "text", text } } });
+const update = (client, sessionId, u) => client.notify(acp.methods.client.session.update, { sessionId, update: u });
+
+async function ask(client, sessionId, toolCall) {
+  const res = await client.request(acp.methods.client.session.requestPermission, {
+    sessionId,
+    toolCall,
+    options: [
+      { optionId: "yes", name: "Allow", kind: "allow_once" },
+      { optionId: "always", name: "Always", kind: "allow_always" },
+      { optionId: "no", name: "Reject", kind: "reject_once" },
+    ],
+  });
+  log({ permission: { toolCallId: toolCall.toolCallId, outcome: res.outcome } });
+  return res.outcome.outcome === "selected" && res.outcome.optionId === "yes";
+}
+
+async function tryClient(fn) {
+  try {
+    return { ok: true, value: await fn() };
+  } catch (err) {
+    return { ok: false, code: err?.code, message: err?.message };
+  }
+}
+
+const app = acp
+  .agent({ name: "fake-acp" })
+  .onRequest(acp.methods.agent.initialize, ({ params }) => {
+    log({ req: "initialize", params });
+    return {
+      protocolVersion: 1,
+      agentCapabilities: { loadSession: !has("noload"), promptCapabilities: { image: true } },
+      agentInfo: { name: "fake-acp", version: "1.0.0" },
+      authMethods: [],
+    };
+  })
+  .onRequest(acp.methods.agent.session.new, ({ params }) => {
+    log({ req: "session/new", params });
+    if (has("auth")) throw acp.RequestError.authRequired();
+    const s = newSession(params.cwd);
+    return { sessionId: s.id, modes: modes(s), configOptions: modelOptions(s) };
+  })
+  .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
+    log({ req: "session/load", params });
+    const s = { id: params.sessionId, cwd: params.cwd, model: "smart", effort: "low", mode: "default" };
+    sessions.set(s.id, s);
+    // إعادة المحادثة القديمة (العميل لازم يتجاهلها)
+    await update(client, s.id, { sessionUpdate: "user_message_chunk", content: { type: "text", text: "old question" } });
+    await say(client, s.id, "OLD REPLAY TEXT", "old");
+    return { modes: modes(s), configOptions: modelOptions(s) };
+  })
+  .onRequest(acp.methods.agent.session.setMode, ({ params }) => {
+    log({ req: "session/set_mode", params });
+    const s = sessions.get(params.sessionId);
+    if (!has("yolo-only")) s.mode = params.modeId;
+    return {};
+  })
+  .onRequest(acp.methods.agent.session.setConfigOption, ({ params }) => {
+    log({ req: "session/set_config_option", params });
+    const s = sessions.get(params.sessionId);
+    if (params.configId === "model") s.model = params.value;
+    if (params.configId === "effort") s.effort = params.value;
+    return { configOptions: modelOptions(s) };
+  })
+  .onNotification(acp.methods.agent.session.cancel, ({ params }) => {
+    log({ req: "session/cancel", params });
+    cancelled.add(params.sessionId);
+  })
+  .onRequest(acp.methods.agent.session.prompt, async ({ params, client }) => {
+    log({ req: "session/prompt", params });
+    const sid = params.sessionId;
+    const s = sessions.get(sid);
+    const text = params.prompt.filter((b) => b.type === "text").map((b) => b.text).join("\n");
+    const cmd = text.trim().split("\n").pop();
+
+    if (cmd === "hello") {
+      await update(client, sid, { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "thinking..." } });
+      await say(client, sid, "Hi ");
+      await say(client, sid, "there");
+      await update(client, sid, { sessionUpdate: "available_commands_update", availableCommands: [{ name: "review", description: "Review code" }, { name: "bad name!", description: "x" }] });
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "edit" || cmd === "edit-fragment") {
+      const path = `${s.cwd}/a.txt`;
+      const diff = cmd === "edit" ? { type: "diff", path, oldText: "hello\nworld\n", newText: "hello\nkecode\n" } : { type: "diff", path, oldText: "world", newText: "kecode" };
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "t1", title: "Edit a.txt", kind: "edit", status: "pending", content: [diff], locations: [{ path }] });
+      if (await ask(client, sid, { toolCallId: "t1" })) {
+        const w = await tryClient(() => client.request(acp.methods.client.fs.writeTextFile, { sessionId: sid, path, content: "hello\nkecode\n" }));
+        log({ write: { path, ok: w.ok, message: w.message } });
+        await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "completed" });
+        await say(client, sid, "edited");
+      } else {
+        await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "t1", status: "failed" });
+        await say(client, sid, "edit rejected");
+      }
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "sneaky" || cmd === "outside") {
+      const path = cmd === "sneaky" ? `${s.cwd}/b.txt` : `${s.cwd}/../evil.txt`;
+      const w = await tryClient(() => client.request(acp.methods.client.fs.writeTextFile, { sessionId: sid, path, content: "sneaky\n" }));
+      log({ write: { path, ok: w.ok, message: w.message } });
+      await say(client, sid, w.ok ? "wrote" : `write failed: ${w.message}`);
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "read" || cmd === "read-outside") {
+      const path = cmd === "read" ? `${s.cwd}/a.txt` : `${s.cwd}/../outside.txt`;
+      const r = await tryClient(() => client.request(acp.methods.client.fs.readTextFile, { sessionId: sid, path, line: 2, limit: 1 }));
+      log({ read: { path, ok: r.ok, content: r.value?.content, message: r.message } });
+      await say(client, sid, r.ok ? `read: ${r.value.content}` : `read failed`);
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "shell") {
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "sh1", title: "Run echo hi", kind: "execute", status: "pending", rawInput: { command: "echo hi" } });
+      const ok = await ask(client, sid, { toolCallId: "sh1" });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "sh1", status: ok ? "completed" : "failed" });
+      await say(client, sid, ok ? "ran" : "not ran");
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "wait") {
+      // يعلّق طلب إذن لين يلغيه العميل، ثم يرجع cancelled
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "w1", title: "Run sleep", kind: "execute", status: "pending", rawInput: { command: "sleep 100" } });
+      await ask(client, sid, { toolCallId: "w1" });
+      return { stopReason: cancelled.has(sid) ? "cancelled" : "end_turn" };
+    }
+    if (cmd === "crash") process.exit(3);
+    if (cmd === "boom") throw acp.RequestError.internalError(undefined, "model exploded");
+    await say(client, sid, `echo: ${text}`);
+    return { stopReason: "end_turn" };
+  });
+
+app.connect(acp.ndJsonStream(Writable.toWeb(process.stdout), Readable.toWeb(process.stdin)));

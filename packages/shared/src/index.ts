@@ -112,7 +112,7 @@ export function classifyEngineError(message: string, code?: string): EngineError
 }
 
 /** المحرّك اللي يشغّل الجلسة */
-export type Engine = "claude-code" | "codex" | "opencode" | "cursor";
+export type Engine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini";
 
 export interface EngineInfo {
   id: Engine;
@@ -134,7 +134,9 @@ export const ENGINES: EngineInfo[] = [
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true },
-  { id: "cursor", label: "Cursor", available: false, reportsCost: false },
+  // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
+  { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true },
+  { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true },
 ];
 
 /** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */
