@@ -12,7 +12,7 @@ import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { trackProcess } from "../procs.js";
 import { killTree } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
-import { acpEnvironment, acpLaunchSpec, type AcpAgentSpec } from "./acp-agents.js";
+import { acpEnvironment, acpLaunchSpec, foundProjectConfig, projectConfigNotice, type AcpAgentSpec } from "./acp-agents.js";
 import {
   blockText,
   effortState,
@@ -59,6 +59,15 @@ const INIT_TIMEOUT_MS = 30_000;
 const SESSION_TIMEOUT_MS = 60_000;
 const CANCEL_TIMEOUT_MS = 10_000;
 
+/**
+ * وضع التخطيط: القفل الفعلي من Session (أي طلب إذن غير القراءة ينرفض تلقائياً، وكتابة fs تنرفض)،
+ * وهذي التعليمات تخلي الوكيل يرجّع الخطة في كتلة نقدر نلقاها. لو الوكيل عنده وضع تخطيط نختاره كمان.
+ */
+const PLAN_INSTRUCTIONS =
+  "[Kecode plan mode] You are read-only: editing files, running commands and web access are denied by the client. Use read tools to investigate and ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block at the end of your final message.";
+const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
+const PLAN_MODE = /^(plan|planning|ask|architect|read[\s_-]?only)$/i;
+
 export interface AcpAdapterOptions {
   /** كيف نشغّل الوكيل؛ يُستبدل في الاختبارات بوكيل وهمي */
   launchSpec?: () => LaunchSpec | null;
@@ -104,6 +113,8 @@ export class AcpAdapter implements EngineAdapter {
   private rejectionNotes: string[] = [];
 
   private text = "";
+  /** كل نص الدور (لاستخراج الخطة في وضع التخطيط) */
+  private turnText = "";
   private thinking = "";
   private messageId: string | null | undefined;
 
@@ -192,6 +203,15 @@ export class AcpAdapter implements EngineAdapter {
     await this.teardown();
   }
 
+  async setPlanMode(enabled: boolean) {
+    await this.teardown();
+    this.options.planMode = enabled;
+  }
+
+  private get planning() {
+    return this.options.planMode === true;
+  }
+
   setModel(model: string | undefined) {
     this.model = model;
     this.settingsDirty = true;
@@ -218,6 +238,7 @@ export class AcpAdapter implements EngineAdapter {
     this.busy = true;
     this.stopping = false;
     this.text = "";
+    this.turnText = "";
     this.thinking = "";
     this.messageId = undefined;
     // false = فشل التشغيل (fail بلّغ المستخدم) أو أوقفه المستخدم (interrupt أنهى الدور)
@@ -228,7 +249,7 @@ export class AcpAdapter implements EngineAdapter {
     const turnGen = this.generation;
     try {
       if (this.settingsDirty) await this.applySettings(turnGen);
-      let body = text;
+      let body = this.planning ? `${PLAN_INSTRUCTIONS}\n\n${text}` : text;
       if (this.rejectionNotes.length) {
         const notes = this.rejectionNotes.splice(0).map((r) => `- ${r}`).join("\n");
         body = `[Kecode] The user rejected earlier requests with these reasons:\n${notes}\n\n${body}`;
@@ -284,7 +305,9 @@ export class AcpAdapter implements EngineAdapter {
     }
     this.log.info(`انتهى دور ${this.spec.label}`, { data: { reason } });
     const models = modelState(this.config);
-    this.host.onTurnDone({ isError, ...(errorMessage ? { errorMessage } : {}), ...(isError && reason !== "error" ? { errorCode: reason } : {}), ...(models ? { models: [models.current] } : {}) });
+    const plan = this.planning && reason === "end_turn" ? this.turnText.match(PROPOSED_PLAN)?.[1]?.trim() || undefined : undefined;
+    this.turnText = "";
+    this.host.onTurnDone({ ...(plan ? { plan } : {}), isError, ...(errorMessage ? { errorMessage } : {}), ...(isError && reason !== "error" ? { errorCode: reason } : {}), ...(models ? { models: [models.current] } : {}) });
   }
 
   // ------------------------------------------------------------------ التشغيل والجلسة
@@ -309,6 +332,12 @@ export class AcpAdapter implements EngineAdapter {
     if (!spec) return this.fail(acpNotInstalled(this.spec)), false;
 
     mkdirSync(this.options.uploadsDir, { recursive: true });
+    // إعدادات المشروع اللي يقرأها الوكيل بنفسه: تنبيه بدون منع (قرار المنتج)، مرة لكل جلسة
+    const config = foundProjectConfig(this.spec, this.options.cwd);
+    if (config.length) {
+      this.log.warn("المشروع فيه إعدادات يقرأها الوكيل بنفسه", { data: { files: config.join(", ") } });
+      this.host.onNotice?.(projectConfigNotice(this.spec, config));
+    }
     // stdio كله pipe ومحدد صراحةً، بدون shell. خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها
     const child = spawn(spec.file, spec.args, {
       cwd: this.options.cwd,
@@ -370,6 +399,7 @@ export class AcpAdapter implements EngineAdapter {
       await this.openSession(gen);
       if (gen !== this.generation) return false;
       if (!(await this.enforceSafeMode(gen))) return false;
+      if (this.planning) await this.choosePlanMode(gen);
       this.publishModels();
       this.settingsDirty = this.settingsDirty || this.model !== undefined || (this.effort !== undefined && this.effort !== null);
       return true;
@@ -462,6 +492,22 @@ export class AcpAdapter implements EngineAdapter {
     } catch (err) {
       if (gen !== this.generation) return false;
       return this.fail(acpUnsafeMode(this.spec), err), false;
+    }
+  }
+
+  /** وضع التخطيط عند الوكيل لو عنده (إضافة فوق قفل Session، مو بديل عنه)؛ فشله ما يوقف شي */
+  private async choosePlanMode(gen: number) {
+    const agent = this.agent;
+    const sessionId = this.sessionId;
+    if (!agent || !sessionId) return;
+    try {
+      const mode = this.modes?.availableModes.find((m) => PLAN_MODE.test(m.id) || PLAN_MODE.test(m.name));
+      if (mode && mode.id !== this.modes?.currentModeId) {
+        await agent.request(acp.methods.agent.session.setMode, { sessionId, modeId: mode.id });
+        if (gen === this.generation && this.modes) this.modes = { ...this.modes, currentModeId: mode.id };
+      }
+    } catch (err) {
+      this.log.warn("تعذّر اختيار وضع التخطيط عند الوكيل؛ Kecode يقفل الكتابة بنفسه", { err });
     }
   }
 
@@ -625,7 +671,11 @@ export class AcpAdapter implements EngineAdapter {
   private flushText() {
     const text = this.text;
     this.text = "";
-    if (text.trim()) this.host.onText(text);
+    if (!text) return;
+    this.turnText = this.turnText ? `${this.turnText}\n\n${text}` : text;
+    // الخطة تطلع بطاقة من Session، فما نكررها كنص
+    const shown = this.planning ? text.replace(PROPOSED_PLAN, "").trimEnd() : text;
+    if (shown.trim()) this.host.onText(shown);
   }
 
   private flushThinking() {

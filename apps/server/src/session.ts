@@ -1689,6 +1689,12 @@ export class Session {
         this.emitLive({ type: "commands", sessionId: this.id, commands });
       },
 
+      onNotice: (text) => {
+        if (!active() || this.projectNotices.has(text)) return;
+        this.projectNotices.add(text);
+        this.publish({ type: "notice", sessionId: this.id, text });
+      },
+
       onResumeFailed: (reason) => {
         if (!active()) return;
         this.log.warn("تعذّر استئناف جلسة المحرّك؛ بدأت جلسة جديدة في نفس المجلد", { data: { reason: clip(reason, 200) } });

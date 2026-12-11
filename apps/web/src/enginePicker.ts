@@ -1,12 +1,31 @@
-import { ENGINES, type Engine } from "@kecode/shared";
+import { ENGINES, type Engine, type EngineStatus } from "@kecode/shared";
 import type { EnginesInfo } from "./useServer";
 
+/** محرّك في قائمة المحرّكات مع حالته؛ selectable = يقدر المستخدم يختاره الحين */
+export interface PickerEntry {
+  id: Engine;
+  /** غير موجودة = الفحص ما رجع بعد */
+  status?: EngineStatus;
+  ready: boolean;
+  selectable: boolean;
+}
+
 /**
- * المحرّكات اللي تظهر في عمود المحرّكات: الجاهزة فقط (حسب الفحص)، بترتيب ENGINES.
- * المحرّك الحالي يبقى دائماً حتى لو تعطّل، عشان العمود الثاني (نماذجه) وتمييز الحالي يظلّون منطقيين.
+ * كل المحرّكات المتاحة في Kecode مع حالتها: اللي تنختار أولاً (الشغّالة والحالي) ثم الباقي، كلها بترتيب ENGINES.
+ * غير الشغّال يظهر معطّلاً بسببه بدل ما يختفي، والمحرّك الحالي يقدر ينختار دائماً حتى لو تعطّل.
  */
+export function pickerEntries(engines: EnginesInfo | null, current: Engine): PickerEntry[] {
+  const entries = ENGINES.filter((e) => e.available || e.id === current).map((e): PickerEntry => {
+    const status = engines?.statuses.find((s) => s.engine === e.id);
+    const ready = status?.state === "ready";
+    return { id: e.id, status, ready, selectable: ready || e.id === current };
+  });
+  return [...entries.filter((e) => e.selectable), ...entries.filter((e) => !e.selectable)];
+}
+
+/** المحرّكات اللي تنختار (الشغّالة والحالي)، بنفس ترتيب القائمة */
 export function pickerEngines(engines: EnginesInfo | null, current: Engine): Engine[] {
-  return ENGINES.filter((e) => e.id === current || (e.available && engines?.statuses.find((s) => s.engine === e.id)?.state === "ready")).map((e) => e.id);
+  return pickerEntries(engines, current).filter((e) => e.selectable).map((e) => e.id);
 }
 
 /** الخطوة التالية داخل عمود (بدون لفّ): -1 للأعلى، +1 للأسفل */

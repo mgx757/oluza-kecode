@@ -127,6 +127,8 @@ export interface EngineHost {
    * وأعاد إرسال الرسالة المعلّقة. Session يكتب سطراً توضيحياً في السجل: ذاكرة المحرّك ضاعت لكن السجل باقٍ.
    */
   onResumeFailed(reason: string): void;
+  /** سطر تنبيه في المحادثة (مو كلام الوكيل)، مثل إعدادات مشروع يقرأها المحرّك بنفسه. نفس النص ما يتكرر في الجلسة */
+  onNotice?(text: string): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
   onEffortOptionsChanged?(): void;

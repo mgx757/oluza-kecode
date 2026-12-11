@@ -186,11 +186,12 @@ const SPECS: EngineSpec[] = [
   },
   {
     engine: "cursor",
-    commands: ["agent", "cursor-agent"],
+    // cursor-agent أولاً: أمر agent ممكن يكون Grok CLI على نفس الجهاز (نفس الاسم)
+    commands: ["cursor-agent", "agent"],
     // يشتغل عبر ACP (agent acp). «agent status» كود خروجه وصيغة مخرجاته غير موثّقين، فما نفحص الدخول هنا:
     // المثبّت = جاهز، ولو ما سجّل دخول يرد الوكيل بـ auth_required وتظهر رسالة فيها أمر الدخول (acp.ts)
     installCommand: (p) => (WIN_INSTALL(p) ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash"),
-    loginCommand: "agent login",
+    loginCommand: "cursor-agent login",
   },
   {
     engine: "gemini",
@@ -199,6 +200,22 @@ const SPECS: EngineSpec[] = [
     // نفس Cursor، الدخول يتحقق منه الوكيل نفسه عند أول رسالة
     installCommand: () => "npm install -g @google/gemini-cli",
     loginCommand: "gemini",
+  },
+  {
+    engine: "grok",
+    commands: ["grok"],
+    // يشتغل عبر ACP (grok agent stdio، https://docs.x.ai/build/cli/reference). Cursor صار Grok Build (نوفمبر 2026).
+    // مثبّت Grok يضيف أمر agent كمان، فـ Cursor يفضّل cursor-agent. الدخول يتحقق منه الوكيل عند أول رسالة
+    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash"),
+    loginCommand: "grok login",
+  },
+  {
+    engine: "antigravity",
+    commands: ["agy"],
+    // يشتغل عبر ACP (agy acp، https://antigravity.google/docs/cli/acp). مثبّت ويندوز يحطه في %LOCALAPPDATA%\agy\bin
+    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق Kecode. الدخول يتحقق منه الوكيل عند أول رسالة
+    installCommand: (p) => (WIN_INSTALL(p) ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"),
+    loginCommand: "agy acp --login",
   },
 ];
 

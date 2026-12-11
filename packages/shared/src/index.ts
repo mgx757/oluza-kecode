@@ -112,7 +112,7 @@ export function classifyEngineError(message: string, code?: string): EngineError
 }
 
 /** المحرّك اللي يشغّل الجلسة */
-export type Engine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini";
+export type Engine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity";
 
 export interface EngineInfo {
   id: Engine;
@@ -137,6 +137,8 @@ export const ENGINES: EngineInfo[] = [
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
   { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true },
   { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true },
+  { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true },
+  { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true },
 ];
 
 /** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */

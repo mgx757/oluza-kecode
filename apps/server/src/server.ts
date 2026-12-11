@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -223,6 +223,11 @@ export async function startServer({
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
+    // المحرّك رفض لأنه يحتاج تسجيل دخول (وكلاء ACP ما لهم فحص دخول قبل التشغيل): حالته تصير «يحتاج تسجيل دخول» لين إعادة الفحص
+    if (event.type === "error" && event.engineFailure && event.sessionId && classifyEngineError(event.message) === "authentication_required") {
+      const engine = sessions.get(event.sessionId)?.engine;
+      if (engine && engine !== "claude-code") markNeedsLogin(engine, event.message);
+    }
   };
 
   // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
@@ -230,11 +235,24 @@ export async function startServer({
   let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
   /** نتيجة الفحص الخام؛ حالة Claude تنحسب منها حسب طريقة الاتصال، وتتحدّث لما يتغيّر المفتاح أو الطريقة بدون فحص جديد */
   let rawStatuses: EngineStatus[] = [];
+  /** محرّكات رفضت التشغيل لأنها تحتاج دخول بعد آخر فحص؛ إعادة الفحص تمسحها (المستخدم سجّل دخول وضغط إعادة الفحص) */
+  const loginFailures = new Map<Engine, string>();
+  const withLoginFailures = (statuses: EngineStatus[]) =>
+    statuses.map((s) => (s.state === "ready" && loginFailures.has(s.engine) ? { ...s, state: "needs-login" as const, message: loginFailures.get(s.engine) } : s));
+  const markNeedsLogin = (engine: Engine, message: string) => {
+    if (loginFailures.get(engine) === message) return;
+    loginFailures.set(engine, message);
+    checkLog.warn("المحرّك يحتاج تسجيل دخول؛ حالته «يحتاج تسجيل دخول» لين إعادة الفحص", { engine });
+    if (!enginesEvent) return;
+    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
+    broadcast(enginesEvent);
+  };
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   const runEngineCheck = () =>
     (inflight ??= Promise.all([checkEngines(), checkGit()])
       .then(([statuses, git]) => {
         rawStatuses = statuses;
+        loginFailures.clear();
         return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
       })
       .finally(() => (inflight = null)));
@@ -242,7 +260,7 @@ export async function startServer({
   const refreshClaudeStatus = () => {
     broadcast({ type: "claude-auth", info: auth.info() });
     if (!enginesEvent) return;
-    enginesEvent = { ...enginesEvent, statuses: applyClaudeAuth(rawStatuses, auth) };
+    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
     broadcast(enginesEvent);
   };
   const currentGitProblem = async () => {

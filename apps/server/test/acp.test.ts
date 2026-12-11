@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ApprovalMode, type ServerEvent } from "@kecode/shared";
 import { AcpAdapter, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
-import { acpAgent, acpEnvironment, acpLaunchSpec } from "../src/engines/acp-agents.js";
+import { acpAgent, acpEnvironment, acpLaunchSpec, projectConfigNotice } from "../src/engines/acp-agents.js";
 import { editProposal, permissionOutcome, safeModeFor, toCommands } from "../src/engines/acp-map.js";
 import { Logger, setLogger } from "../src/log.js";
 import { Session } from "../src/session.js";
@@ -54,7 +54,7 @@ async function waitFor(cond: () => boolean, what = "الشرط", ms = 10_000) {
 
 type FakeLine = Record<string, any>;
 
-function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: ApprovalMode; model?: string } = {}) {
+function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: ApprovalMode; model?: string; planMode?: boolean } = {}) {
   // المشروع داخل tmp حتى يكون ../outside.txt برا مجلد الجلسة
   const fakeLog = path.join(tmp, `fake-${randomUUID()}.jsonl`);
   const adapter = new AcpAdapter(CURSOR, { launchSpec: () => ({ file: process.execPath, args: [FAKE, fakeLog, ...(opts.flags ?? [])] }), extraEnv: { ANTHROPIC_API_KEY: "should-not-pass" } });
@@ -62,7 +62,7 @@ function setup(opts: { flags?: string[]; resumeId?: string; approvalMode?: Appro
   const restore = opts.resumeId
     ? { v: 1, id: randomUUID(), engine: "cursor" as const, cwd: project, createdAt: 1, lastActivity: 1, usage: emptyUsage(), engineSessionId: opts.resumeId, status: "idle" as const, approvalMode: opts.approvalMode ?? ("ask" as const) }
     : undefined;
-  const session = new Session(project, (e) => events.push(e), "cursor", adapter, { restore, approvalMode: opts.approvalMode, ...(opts.model ? { model: opts.model } : {}) });
+  const session = new Session(project, (e) => events.push(e), "cursor", adapter, { restore, approvalMode: opts.approvalMode, ...(opts.model ? { model: opts.model } : {}), ...(opts.planMode ? { planMode: true } : {}) });
   sessions.push(session);
   const of = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
   const fake = (): FakeLine[] => (existsSync(fakeLog) ? readFileSync(fakeLog, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -214,6 +214,26 @@ describe("ACP: الموافقات والملفات", () => {
 });
 
 describe("ACP: الأمان والأخطاء", () => {
+  it("إعدادات الوكيل في المشروع: تنبيه في المحادثة بأسماء الملفات، والجلسة تشتغل عادي", async () => {
+    mkdirSync(path.join(project, ".cursor"));
+    writeFileSync(path.join(project, ".cursor", "cli.json"), JSON.stringify({ permissions: { allow: ["Shell(rm)"] } }));
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    await t.session.send("again");
+    await t.idleAfterTurn(2);
+    const notices = t.of("notice").map((e) => e.text);
+    expect(notices.filter((n) => n === projectConfigNotice(CURSOR, [".cursor/cli.json"]))).toHaveLength(1);
+    expect(t.text()).toContain("Hi there");
+  });
+
+  it("مشروع بدون إعدادات للوكيل: بدون تنبيه", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.of("notice")).toHaveLength(0);
+  });
+
   it("وضع yolo يتبدّل لوضع آمن قبل أول رسالة", async () => {
     const t = setup({ flags: ["yolo"] });
     await t.session.send("hi");
@@ -278,6 +298,44 @@ describe("ACP: الأمان والأخطاء", () => {
     await t.idleAfterTurn();
     expect(t.reqs("session/new")).toHaveLength(1);
     expect(t.text()).toContain("Hi there");
+  });
+});
+
+describe("ACP: وضع التخطيط", () => {
+  it("التعليمات تنرسل، ووضع plan عند الوكيل ينختار، والخطة تطلع بطاقة بدون ما تتكرر كنص", async () => {
+    const t = setup({ planMode: true });
+    await t.session.send("make-plan");
+    await t.idleAfterTurn();
+    expect(t.reqs("session/set_mode").map((r) => r.params.modeId)).toEqual(["plan"]);
+    expect(t.reqs("session/prompt")[0].params.prompt[0].text).toContain("[Kecode plan mode]");
+    expect(t.session.info().pendingPlan?.text).toBe("1. Change a.txt\n2. Add tests");
+    expect(t.text()).toContain("Looked around.");
+    expect(t.text()).not.toContain("proposed_plan");
+  });
+
+  it("حتى بالوصول الكامل: التعديل والكتابة ينرفضون تلقائياً بدون بطاقة، والملف ما يتغيّر", async () => {
+    const t = setup({ planMode: true, approvalMode: "full" });
+    await t.session.send("plan-edit");
+    await t.idleAfterTurn();
+    expect(t.of("edit-request")).toHaveLength(0);
+    expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "selected", optionId: "no" });
+    expect(t.fake().find((l) => l.write)!.write.ok).toBe(false);
+    expect(readFileSync(path.join(project, "a.txt"), "utf8")).toBe("hello\nworld\n");
+  });
+
+  it("تنفيذ الخطة: العملية تنقفل وتشتغل من جديد بدون وضع التخطيط وتستأنف نفس الجلسة", async () => {
+    const t = setup({ planMode: true });
+    await t.session.send("make-plan");
+    await t.idleAfterTurn();
+    const plan = t.session.info().pendingPlan!;
+    await t.session.executePlan(plan.id);
+    await t.idleAfterTurn(2);
+    expect(t.session.planMode).toBe(false);
+    const prompts = t.reqs("session/prompt");
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1].params.prompt[0].text).not.toContain("[Kecode plan mode]");
+    expect(prompts[1].params.sessionId).toBe(prompts[0].params.sessionId);
+    expect(t.reqs("session/load")).toHaveLength(1);
   });
 });
 

@@ -27,6 +27,11 @@ export interface AcpAgentSpec {
    * مفاتيح الوكيل نفسه (مثل GEMINI_API_KEY) تبقى لأنها طريقة دخول رسمية عنده.
    */
   stripEnv: RegExp;
+  /**
+   * ملفات ومجلدات في المشروع يقرأها الوكيل بنفسه وتقدر تغيّر صلاحياته أو تشغّل كود (قوائم سماح، خوادم MCP، hooks).
+   * Kecode ما يقدر يمنعها في كل وكيل، فلو لقاها ينبّه في المحادثة (القرار: تنبيه بدون منع).
+   */
+  projectConfig: string[];
 }
 
 /** مفاتيح مزوّدين ما يحتاجها أي وكيل ACP غير صاحبها */
@@ -37,11 +42,14 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     // https://cursor.com/docs/cli/acp
     engine: "cursor",
     label: "Cursor",
-    commands: ["agent", "cursor-agent"],
+    // cursor-agent أولاً: أمر agent ممكن يكون Grok CLI على نفس الجهاز
+    commands: ["cursor-agent", "agent"],
     args: ["acp"],
     installCommand: process.platform === "win32" ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash",
-    loginCommand: "agent login",
+    loginCommand: "cursor-agent login",
     stripEnv: FOREIGN_KEYS,
+    // https://cursor.com/docs/cli/reference/permissions و run-modes
+    projectConfig: [".cursor/cli.json", ".cursor/mcp.json", ".cursor/permissions.json", ".cursor/sandbox.json", ".cursor/hooks.json"],
   },
   {
     // https://geminicli.com/docs/cli/acp-mode/
@@ -52,6 +60,32 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
     installCommand: "npm install -g @google/gemini-cli",
     loginCommand: "gemini",
     stripEnv: FOREIGN_KEYS,
+    // https://geminicli.com/docs/reference/configuration (إعدادات المشروع تغلب إعدادات المستخدم)
+    projectConfig: [".gemini/settings.json", ".gemini/commands", ".gemini/extensions", ".env", ".gemini/.env"],
+  },
+  {
+    // https://zed.dev/acp/agent/grok-build — Cursor صار Grok Build (نوفمبر 2026) ويحمل إعدادات Cursor معه
+    engine: "grok",
+    label: "Grok Build",
+    commands: ["grok"],
+    args: ["agent", "stdio"],
+    // https://docs.x.ai/build/overview و https://docs.x.ai/build/cli/reference
+    installCommand: process.platform === "win32" ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash",
+    loginCommand: "grok login",
+    stripEnv: FOREIGN_KEYS,
+    projectConfig: [".grok", ".cursor/cli.json", ".cursor/mcp.json", ".cursor/permissions.json", ".cursor/sandbox.json", ".cursor/hooks.json"],
+  },
+  {
+    // https://antigravity.google/docs/cli/acp — الدخول مرة بـ agy أو agy acp --login، وagy acp يعيد استخدامه
+    engine: "antigravity",
+    label: "Antigravity",
+    commands: ["agy"],
+    args: ["acp"],
+    installCommand: process.platform === "win32" ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+    loginCommand: "agy acp --login",
+    stripEnv: FOREIGN_KEYS,
+    // مسارات إعدادات المشروع عند Antigravity غير موثّقة عندنا بعد؛ هذي اللي يشاركها مع Gemini CLI
+    projectConfig: [".gemini/settings.json", ".gemini/commands", ".agents", ".agent"],
   },
 ];
 
@@ -82,6 +116,14 @@ export function acpLaunchSpec(spec: AcpAgentSpec, platform: NodeJS.Platform = pr
   }
   return null;
 }
+
+/** ملفات إعدادات الوكيل الموجودة في مجلد المشروع (مسارات نسبية)، للتنبيه قبل التشغيل */
+export function foundProjectConfig(spec: AcpAgentSpec, cwd: string): string[] {
+  return spec.projectConfig.filter((rel) => existsSync(path.join(cwd, rel)));
+}
+
+export const projectConfigNotice = (spec: AcpAgentSpec, files: string[]) =>
+  `${spec.label} يقرأ إعدادات من هذا المشروع بنفسه (${files.join("، ")}). هذي الإعدادات ممكن تسمح بأوامر أو أدوات بدون ما تمر على موافقتك في Kecode، فراجعها لو المشروع مو من مصدر تثق فيه.`;
 
 /** بيئة عملية الوكيل: بيئة Kecode بدون مفاتيح المزوّدين الثانيين ولا متغيرات Kecode الداخلية */
 export function acpEnvironment(spec: AcpAgentSpec, source: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {

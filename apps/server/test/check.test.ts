@@ -18,7 +18,7 @@ const find = (list: Awaited<ReturnType<typeof checkEngines>>, engine: string) =>
 describe("checkEngines", () => {
   it("غير مثبّت: كل المحرّكات not-installed مع أوامر التثبيت", async () => {
     const r = await checkEngines(fake({}), "win32");
-    expect(r.map((s) => s.state)).toEqual(["not-installed", "not-installed", "not-installed", "not-installed", "not-installed"]);
+    expect(r.map((s) => s.state)).toEqual(Array(7).fill("not-installed"));
     expect(find(r, "claude-code").installCommand).toContain("install.ps1");
     expect(find(r, "cursor").installCommand).toContain("win32=true");
     expect(find(r, "opencode").installCommand).toBe(`npm install -g @opencode/cli@${MIN_OPENCODE_VERSION}`);
@@ -80,9 +80,19 @@ describe("checkEngines", () => {
     expect(compareVersions("0.162.10", "0.162.9")).toBeGreaterThan(0);
   });
 
-  it("cursor: يجرّب agent ثم cursor-agent، والمثبّت جاهز (الدخول يتحقق منه الوكيل عبر ACP)", async () => {
-    const r = await checkEngines(fake({ "cursor-agent --version": done(0, "2025.10.1") }));
-    expect(find(r, "cursor")).toMatchObject({ state: "ready", version: "2025.10.1", loginCommand: "agent login" });
+  it("cursor: يجرّب cursor-agent قبل agent (agent ممكن يكون Grok)، والمثبّت جاهز", async () => {
+    const r = await checkEngines(fake({ "cursor-agent --version": done(0, "2025.10.1"), "agent --version": done(0, "grok 9.9.9") }));
+    expect(find(r, "cursor")).toMatchObject({ state: "ready", version: "2025.10.1", loginCommand: "cursor-agent login" });
+  });
+
+  it("antigravity: agy مثبّت = جاهز، ودخوله agy acp --login", async () => {
+    const r = await checkEngines(fake({ "agy --version": done(0, "agy 1.5.1") }), "win32");
+    expect(find(r, "antigravity")).toMatchObject({ state: "ready", version: "1.5.1", loginCommand: "agy acp --login", installCommand: "irm https://antigravity.google/cli/install.ps1 | iex" });
+  });
+
+  it("grok: المثبّت جاهز، وأمر التثبيت الرسمي حسب النظام", async () => {
+    const r = await checkEngines(fake({ "grok --version": done(0, "grok 0.1.7567") }), "win32");
+    expect(find(r, "grok")).toMatchObject({ state: "ready", version: "0.1.7567", installCommand: "irm https://x.ai/cli/install.ps1 | iex" });
   });
 
   it("gemini: المثبّت جاهز، وغير المثبّت معه أمر التثبيت", async () => {

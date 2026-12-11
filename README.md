@@ -90,11 +90,13 @@ packages/
 - طلب تعديل بعدة ملفات يظهر كبطاقة وحدة، والموافقة أو الرفض يشمل كل الملفات (Codex يطلبها كوحدة). سبب الرفض يوصل لـ Codex كرسالة منك داخل نفس الدور.
 - التكلفة «ضمن اشتراكك» (Codex باشتراك ChatGPT ما يعطي دولار)، والتوكنات تظهر.
 
-## وكلاء ACP (Cursor وGemini CLI)
+## وكلاء ACP (Grok Build وAntigravity وGemini CLI وCursor)
 
 Kecode يتكلم [Agent Client Protocol](https://agentclientprotocol.com) (ACP v1) بمحوّل واحد (`apps/server/src/engines/acp.ts`) بالمكتبة الرسمية `@agentclientprotocol/sdk`. أي وكيل يدعم ACP ينضاف بسطر في `acp-agents.ts` ومعرّف في `ENGINES` وفحص في `check.ts`، بدون محوّل جديد.
 
-- **Cursor:** `agent acp` (ثبّت Cursor CLI وسجّل دخول بـ `agent login`).
+- **Grok Build:** `grok agent stdio` (ثبّته بـ `irm https://x.ai/cli/install.ps1 | iex` في ويندوز، وسجّل دخول بـ `grok login`). Cursor صار Grok Build (نوفمبر 2026).
+- **Cursor CLI:** `cursor-agent acp` (سجّل دخول بـ `cursor-agent login`). نجرّب `cursor-agent` قبل `agent` لأن مثبّت Grok يضيف أمراً اسمه `agent` كمان.
+- **Antigravity CLI:** `agy acp` (ثبّته بـ `irm https://antigravity.google/cli/install.ps1 | iex` وسجّل دخول بـ `agy acp --login`). مثبّت ويندوز يحطه في `%LOCALAPPDATA%\agy\bin` وأحياناً ما يضيفه للـ PATH: أضفه وأعد تشغيل Kecode.
 - **Gemini CLI:** `gemini --acp` (ثبّته بـ `npm install -g @google/gemini-cli` وسجّل دخول بتشغيل `gemini` مرة).
 
 الفحص يعتبر الوكيل المثبّت «جاهز»؛ لو ما سجّلت دخول يرد الوكيل بـ `auth_required` وتظهر رسالة فيها أمر الدخول.
@@ -104,12 +106,14 @@ Kecode يتكلم [Agent Client Protocol](https://agentclientprotocol.com) (ACP 
 - Kecode يعلن `fs.writeTextFile`: الوكيل اللي يكتب عن طريقه ما يكتب إلا محتوى وافقت عليه (المطابق لتعديل انوافق عليه يمر، وغيره يطلب بطاقة جديدة)، وداخل مجلد الجلسة بس وبدون روابط رمزية. القراءة عن طريقه داخل مجلد الجلسة ومجلد المرفقات بس. ما يعلن `terminal`.
 - وضع الجلسة اللي يتجاوز الموافقات (yolo وأخواتها) يتبدّل لوضع آمن قبل أول رسالة، ولو ما فيه بديل تتوقف الجلسة.
 - مفاتيح المزوّدين الثانيين (Anthropic وOpenAI) ومتغيرات `KECODE_*` ما توصل لعملية الوكيل؛ مفتاح الوكيل نفسه (مثل `GEMINI_API_KEY`) يوصل.
+- **إعدادات الوكيل في المشروع** (مثل `.gemini/settings.json` و`.cursor/cli.json` و`.cursor/mcp.json`): الوكيل يقراها بنفسه وممكن تسمح بأوامر بدون موافقة. Kecode ما يمنعها، لكن لما يلقاها يكتب سطر تنبيه في المحادثة بأسماء الملفات (مرة لكل جلسة).
+
+وضع التخطيط: Kecode يقفل كل شي غير القراءة بنفسه (أي طلب إذن غير القراءة وأي كتابة عن طريقه تنرفض تلقائياً حتى بالوصول الكامل)، ويختار وضع التخطيط عند الوكيل لو عنده. الخطة ترجع في `<proposed_plan>` وتطلع بطاقة؛ تنفيذها يقفل العملية ويشغّلها من جديد بدون التخطيط وبنفس الجلسة.
 
 الحدود الحالية:
-- ما فيه وضع تخطيط آمن لوكلاء ACP بعد.
 - سبب الرفض ما يقدر البروتوكول يوصله مع الرد، فينرسل مع رسالتك الجاية.
-- الوكيل يقرأ إعدادات مشروعه بنفسه (مثل `.gemini/settings.json`)، وKecode ما يطبّق عليها قرار الثقة بالمجلد بعد.
 - الاستئناف بعد إعادة التشغيل يحتاج وكيلاً يدعم `session/resume` أو `session/load`، وإلا تبدأ جلسة جديدة بسطر توضيحي.
+- أوامر الوكيل الخاصة (مثل أسئلة Cursor `cursor/ask_question`) ترجع «غير مدعوم» حالياً.
 
 ## الأمان
 - الخادم يستمع على `127.0.0.1` فقط، ويرفض اتصالات WebSocket من أي موقع غير localhost.

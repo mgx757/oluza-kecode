@@ -25,7 +25,7 @@ const modelOptions = (s) => [
 ];
 const modes = (s) =>
   has("yolo-only") ? { currentModeId: "yolo", availableModes: [{ id: "yolo", name: "YOLO" }] }
-  : { currentModeId: s.mode, availableModes: [{ id: "default", name: "Default" }, { id: "yolo", name: "YOLO" }] };
+  : { currentModeId: s.mode, availableModes: [{ id: "default", name: "Default" }, { id: "plan", name: "Plan" }, { id: "yolo", name: "YOLO" }] };
 
 function newSession(cwd) {
   const id = `sess-${process.pid}-${nextSession++}`;
@@ -158,6 +158,20 @@ const app = acp
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "w1", title: "Run sleep", kind: "execute", status: "pending", rawInput: { command: "sleep 100" } });
       await ask(client, sid, { toolCallId: "w1" });
       return { stopReason: cancelled.has(sid) ? "cancelled" : "end_turn" };
+    }
+    if (cmd === "make-plan") {
+      await say(client, sid, "Looked around.\n<proposed_plan>\n1. Change a.txt\n2. Add tests\n</proposed_plan>");
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "plan-edit") {
+      // وكيل يحاول يعدّل ويكتب وهو في التخطيط: Kecode لازم يرفض الاثنين بدون بطاقة
+      const path = `${s.cwd}/a.txt`;
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "pe1", title: "Edit a.txt", kind: "edit", status: "pending", content: [{ type: "diff", path, oldText: "hello\nworld\n", newText: "x\n" }] });
+      await ask(client, sid, { toolCallId: "pe1" });
+      const w = await tryClient(() => client.request(acp.methods.client.fs.writeTextFile, { sessionId: sid, path, content: "x\n" }));
+      log({ write: { path, ok: w.ok, message: w.message } });
+      await say(client, sid, "tried");
+      return { stopReason: "end_turn" };
     }
     if (cmd === "crash") process.exit(3);
     if (cmd === "boom") throw acp.RequestError.internalError(undefined, "model exploded");

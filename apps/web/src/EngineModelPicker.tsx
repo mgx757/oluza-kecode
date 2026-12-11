@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
-import { engineAction, pickerEngines, stepIndex } from "./enginePicker";
+import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
+import { CopyButton, hintFor, openSettings, stateLabel } from "./EngineUi";
 import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
@@ -64,7 +65,8 @@ export function EngineModelPicker(props: {
   const selectedModel = localModelLabel(props.model, modelLabel(props.model, props.models));
   const modelTitle = props.modelSupported ? tx(`النموذج: ${selectedModel}`, `Model: ${selectedModel}`)
     : tx("اختيار النموذج غير متاح لهذا المحرّك", "Model selection is unavailable for this engine");
-  const list = pickerEngines(props.engines, props.engine);
+  const list = pickerEntries(props.engines, props.engine);
+  const readyCount = list.filter((e) => e.ready).length;
   return (
     <>
       <div className="composer-anchor composer-engine" ref={agentRef}>
@@ -77,11 +79,36 @@ export function EngineModelPicker(props: {
           <IconChevron size={14} />
         </button>
         {agentOpen && !props.engineDisabled && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
-          <div className="composer-menu-title">{tx("المحرّك", "Agent runtime")}</div>
-          <div className="composer-menu-list">
-            {list.map((id) => {
+          <div className="composer-menu-title">
+            {tx("المحرّك", "Agent runtime")}
+            <small className="muted engine-count">{tx(`${readyCount} شغّال من ${list.length}`, `${readyCount} of ${list.length} ready`)}</small>
+          </div>
+          <div className="composer-menu-list engine-menu-list">
+            {list.map(({ id, status, ready, selectable }) => {
               const name = ENGINES.find((e) => e.id === id)?.label ?? id;
               const on = id === props.engine;
+              const stateText = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
+              if (!selectable) {
+                // طافي: يظهر بسببه والأمر اللي يشغّله، بدون ما ينختار (عنصر مو زر عشان زر النسخ يشتغل داخله)
+                const hint = status ? hintFor(status) : null;
+                return (
+                  <div key={id} role="menuitem" aria-disabled="true" className="composer-menu-item engine-off" title={`${name} · ${stateText}`}>
+                    <span className="composer-menu-label">
+                      <EngineIcon engine={id} size={16} dot={status ? "err" : null} />
+                      <bdi>{name}</bdi>
+                    </span>
+                    <span className="engine-off-detail">
+                      <span className="engine-state-chip off">{stateText}</span>
+                      {hint?.command && (
+                        <span className="cmd-row engine-off-cmd">
+                          <code dir="ltr" title={hint.command}>{hint.command}</code>
+                          <CopyButton text={hint.command} />
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                );
+              }
               return (
                 <button
                   key={id}
@@ -100,11 +127,20 @@ export function EngineModelPicker(props: {
                   }}
                 >
                   <span className="composer-menu-label"><EngineIcon engine={id} size={16} /><bdi>{name}</bdi></span>
-                  {on && <IconCheck size={14} />}
+                  <span className="engine-on-detail">
+                    <span className={`engine-state-chip ${ready ? "on" : "off"}`}>{stateText}</span>
+                    {on && <IconCheck size={14} />}
+                  </span>
                 </button>
               );
             })}
           </div>
+          <button type="button" className="composer-menu-item engine-manage" onClick={() => {
+            setAgentOpen(false);
+            openSettings();
+          }}>
+            {tx("إدارة المحرّكات وإعادة الفحص", "Manage engines and recheck")}
+          </button>
         </div>}
       </div>
       <div className="composer-anchor composer-model" ref={modelRef}>

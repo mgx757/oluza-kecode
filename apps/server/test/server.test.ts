@@ -208,3 +208,34 @@ describe("رمز الاتصال", () => {
     }
   });
 });
+
+describe("حالة المحرّك بعد فشل الدخول", () => {
+  it("وكيل ACP يرد auth_required: حالته تصير «يحتاج تسجيل دخول» لكل النوافذ، وإعادة الفحص ترجّعها", async () => {
+    const { AcpAdapter } = await import("../src/engines/acp.js");
+    const { acpAgent } = await import("../src/engines/acp-agents.js");
+    const { fileURLToPath } = await import("node:url");
+    const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-acp", "fake-acp.mjs");
+    const fakeLog = path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-acp-srv-")), "fake.jsonl");
+    const h = await startServer({
+      port: 0,
+      host: "127.0.0.1",
+      checkEngines: async () => [{ engine: "grok", state: "ready", version: "1.0.106", loginCommand: "grok login" }],
+      createAdapter: (engine) => new AcpAdapter(acpAgent(engine)!, { launchSpec: () => ({ file: process.execPath, args: [fake, fakeLog, "auth"] }) }),
+    });
+    const ws = open(h.port, h.token);
+    const got: ServerEvent[] = [];
+    ws.on("message", (m) => got.push(JSON.parse(m.toString())));
+    await new Promise((r) => ws.once("open", r));
+    ws.send(JSON.stringify({ type: "start-session", cwd: tempProject(), engine: "grok", isolation: "direct" }));
+    await waitFor(() => got.some((e) => e.type === "session"));
+    const sessionId = got.find((e): e is Extract<ServerEvent, { type: "session" }> => e.type === "session")!.session.id;
+    ws.send(JSON.stringify({ type: "prompt", sessionId, text: "hi" }));
+    const grokState = () =>
+      got.filter((e): e is Extract<ServerEvent, { type: "engines-status" }> => e.type === "engines-status").at(-1)?.statuses.find((s) => s.engine === "grok")?.state;
+    await waitFor(() => grokState() === "needs-login");
+    ws.send(JSON.stringify({ type: "check-engines" }));
+    await waitFor(() => grokState() === "ready");
+    ws.close();
+    await h.stop();
+  });
+});
