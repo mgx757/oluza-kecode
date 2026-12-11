@@ -6,6 +6,7 @@
 //   yolo       الجلسة تبدأ بوضع yolo (فيه وضع default آمن)
 //   yolo-only  وضع yolo بس (ما فيه بديل آمن)
 //   noload     ما يدعم session/load
+//   crash-init يطلع (exit 3) أول ما يوصله initialize
 import { appendFileSync } from "node:fs";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
@@ -64,6 +65,7 @@ const app = acp
   .agent({ name: "fake-acp" })
   .onRequest(acp.methods.agent.initialize, ({ params }) => {
     log({ req: "initialize", params });
+    if (has("crash-init")) process.exit(3);
     return {
       protocolVersion: 1,
       agentCapabilities: { loadSession: !has("noload"), promptCapabilities: { image: true } },

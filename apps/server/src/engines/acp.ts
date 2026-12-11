@@ -45,6 +45,11 @@ import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } f
  *  - وضع الجلسة اللي يتجاوز الموافقات (yolo وأخواتها) نبدّله لوضع آمن، وإذا ما قدرنا نوقف الجلسة.
  */
 
+/** انتظار خروج عملية الوكيل بعد انقطاع الاتصال قبل ما نعتبر الخطأ خطأ دور عادي */
+const EXIT_GRACE_MS = 500;
+/** أخطاء مكتبة ACP لما ينقفل الاتصال */
+const CONNECTION_CLOSED = /connection (closed|ended|lost)|stream (closed|ended)|ACP connection|EPIPE|ECONNRESET/i;
+
 export const acpNotInstalled = (spec: AcpAgentSpec) => {
   if (spec.custom) {
     const r = customLaunch(spec);
@@ -295,8 +300,27 @@ export class AcpAdapter implements EngineAdapter {
       const message = errorMessage(err);
       this.log.warn(`فشل دور ${this.spec.label}`, { err });
       if (isAuthError(err)) return this.fail(acpNeedsLogin(this.spec), err);
+      // الطلب انرفض لأن العملية طاحت: onExit هو اللي يبلّغ (رسالة وحدة)، مو خطأ دور عام قبله
+      if (await this.processGone(err, turnGen)) return;
+      if (turnGen !== this.generation) return;
       this.finishTurn("error", message);
     }
+  }
+
+  /**
+   * الطلب فشل: هل السبب إن عملية الوكيل طلعت أو بتطلع؟ الاتصال ينقفل أحياناً قبل حدث exit، فلو العملية طلعت أو الخطأ
+   * انقطاع اتصال ننتظر خروجها لحد 500ms. true = onExit بلّغ المستخدم (وتغيّر الجيل)، فما نبلّغ خطأ ثاني.
+   */
+  private async processGone(err: unknown, gen: number): Promise<boolean> {
+    const child = this.child;
+    if (!child || gen !== this.generation) return gen !== this.generation;
+    const exiting = child.exitCode !== null || child.signalCode !== null;
+    if (!exiting && !CONNECTION_CLOSED.test(errorMessage(err))) return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([this.exited, new Promise<void>((r) => (timer = setTimeout(r, EXIT_GRACE_MS)))]);
+    clearTimeout(timer);
+    // الـ exit listener اللي يستدعي onExit يشتغل قبل ما يكمل هذا الانتظار، فتغيّر الجيل يعني إنه بلّغ
+    return gen !== this.generation;
   }
 
   private imageData(a: SavedAttachment): string | undefined {
@@ -432,6 +456,9 @@ export class AcpAdapter implements EngineAdapter {
     } catch (err) {
       if (gen !== this.generation) return false;
       if (isAuthError(err)) return this.fail(acpNeedsLogin(this.spec), err), false;
+      // الوكيل طاح وقت التشغيل: onExit يبلّغ بالطيحان بدل «تعذّر تشغيل»
+      if (await this.processGone(err, gen)) return false;
+      if (gen !== this.generation) return false;
       return this.fail(`تعذّر تشغيل ${this.spec.label}: ${clip(errorMessage(err), 300)}`, err), false;
     }
   }

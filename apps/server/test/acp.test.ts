@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ApprovalMode, type ServerEvent } from "@kecode/shared";
-import { AcpAdapter, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
+import { AcpAdapter, acpCrash, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, projectConfigNotice } from "../src/engines/acp-agents.js";
 import { editProposal, permissionOutcome, safeModeFor, toCommands } from "../src/engines/acp-map.js";
 import { Logger, setLogger } from "../src/log.js";
@@ -280,6 +280,31 @@ describe("ACP: الأمان والأخطاء", () => {
     await waitFor(() => t.reqs("session/load").length === 1, "استئناف الجلسة");
     expect(t.reqs("session/load")[0].params.sessionId).toBe(t.reqs("session/prompt")[0].params.sessionId);
     await waitFor(() => t.text().includes("Hi there"), "رد بعد الاستئناف");
+  });
+
+  it("طيحان وسط الدور: رسالة خطأ وحدة بس (acpCrash)، بدون خطأ دور عام قبلها أو بعدها", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    await t.session.send("crash");
+    await waitFor(() => t.of("error").length > 0, "رسالة الطيحان");
+    // نعطي الخطأ الثاني (لو فيه) وقتاً يطلع: المهلة أطول من انتظار الخروج (500ms)
+    await new Promise((r) => setTimeout(r, 900));
+    const errors = t.of("error").map((e) => e.message);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(acpCrash(CURSOR, "كود 3"));
+    expect(errors.some((m) => m.includes("انتهى الدور بخطأ"))).toBe(false);
+    expect(t.of("turn-done").filter((e) => (e as { error?: unknown }).error).length).toBe(0);
+  });
+
+  it("طيحان وقت التشغيل (قبل initialize): رسالة طيحان وحدة، مو «تعذّر تشغيل»", async () => {
+    const t = setup({ flags: ["crash-init"] });
+    await t.session.send("hello");
+    await waitFor(() => t.of("error").length > 0, "رسالة الطيحان");
+    await new Promise((r) => setTimeout(r, 900));
+    const errors = t.of("error").map((e) => e.message);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(acpCrash(CURSOR, "كود 3"));
   });
 
   it("الاستئناف بـ session/load: المحادثة القديمة ما تنعرض مرة ثانية", async () => {
