@@ -798,3 +798,13 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .release-notes { margin: 0; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; font-size: 13px; line-height: 20px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); }
 .update-sha { gap: 8px; align-items: center; }
 .update-sha code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 12px; direction: ltr; text-align: start; }
+
+/* وكلاء ACP المضافة (الإعدادات) */
+.acp-agent-form, .acp-agent-confirm { display: flex; flex-direction: column; gap: 10px; }
+.acp-agent-form .stack { display: flex; flex-direction: column; gap: 4px; border: 0; padding: 0; margin: 0; }
+.acp-agent-form .stack .row { gap: 6px; }
+.acp-agent-form textarea { resize: vertical; min-height: 60px; }
+.acp-launch { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.acp-launch dt { color: var(--muted); }
+.acp-launch dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.acp-launch ol { margin: 0; padding-inline-start: 20px; text-align: left; }

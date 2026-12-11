@@ -4,6 +4,7 @@ import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
+import { AcpAgentsSection, type AcpAgentsState } from "./AcpAgents";
 import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from "./cost";
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
@@ -293,6 +294,8 @@ export function SettingsDialog(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean;
   trustList: { entries: TrustEntry[]; error?: string } | null;
+  /** وكلاء ACP المضافين؛ null = ما وصلت من الخادم بعد */
+  acpAgents?: AcpAgentsState | null;
   /** حالة التحديثات؛ null = ما وصلت من الخادم بعد */
   updates?: UpdateInfo | null;
   onOpenUpdate?: () => void;
@@ -373,6 +376,8 @@ export function SettingsDialog(props: {
           </div>
           <EngineCards engines={props.engines} inSettings />
         </section>
+
+        <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 

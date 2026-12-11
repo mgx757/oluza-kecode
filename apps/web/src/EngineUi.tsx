@@ -34,7 +34,8 @@ export function OpenSettingsButton() {
 export function hintFor(s: EngineStatus): { title: string; command?: string; settings?: boolean } | null {
   if (s.state === "ready" || s.state === "error") return null;
   if (s.state === "needs-api-key") return { title: tx("أدخل مفتاح API في الإعدادات.", "Add an API key in Settings."), settings: true };
-  if (s.state === "not-installed") return { title: engineErrorText("missing_dependency"), command: s.installCommand };
+  // وكيل ACP مضاف ما له أمر تثبيت: سبب الفحص نفسه (مثل «ما لقينا الأمر …»)
+  if (s.state === "not-installed") return { title: !s.installCommand && s.message ? s.message : engineErrorText("missing_dependency"), command: s.installCommand || undefined };
   if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };
   if (s.state === "unsupported") return { title: engineErrorText("unsupported_version"), command: s.installCommand };
   return { title: tx("تعذّر تحديد حالة المحرّك.", "The engine status could not be determined."), command: s.loginCommand };

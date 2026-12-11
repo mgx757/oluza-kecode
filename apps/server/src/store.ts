@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, HISTORY_EVENT_TYPES, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -137,7 +137,7 @@ function isMeta(x: unknown): x is SessionMeta {
     typeof m.id === "string" &&
     SESSION_ID.test(m.id) &&
     typeof m.cwd === "string" &&
-    ENGINES.some((e) => e.id === m.engine) &&
+    isKnownEngine(m.engine) &&
     typeof m.createdAt === "number" &&
     typeof m.lastActivity === "number" &&
     !!m.usage &&
@@ -207,7 +207,7 @@ export class SessionStore {
     let base: Partial<SessionMeta> | null = backup;
     if (!base) {
       const p = parsed as Partial<SessionMeta> | null;
-      if (p && typeof p === "object" && typeof p.cwd === "string" && ENGINES.some((e) => e.id === p.engine)) base = p;
+      if (p && typeof p === "object" && typeof p.cwd === "string" && isKnownEngine(p.engine)) base = p;
     }
     if (!base || !base.cwd || !base.engine) {
       log.warn("ملف جلسة تالف؛ تجاهلته", { sessionId: id, err, data: { file: `${id}.json`, why, recoverable: false } });

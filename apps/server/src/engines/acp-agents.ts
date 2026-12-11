@@ -1,6 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import type { Engine } from "@kecode/shared";
+import { ACP_FOREIGN_ENV, type Engine, type EngineState } from "@kecode/shared";
 import { resolveCommand } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
 
@@ -9,6 +9,7 @@ import type { LaunchSpec } from "./codex-rpc.js";
  * عملية جانبية تتكلم JSON-RPC على stdio، وKecode هو "العميل" (client) في البروتوكول.
  *
  * إضافة وكيل جديد = سطر هنا + معرّف في ENGINES (packages/shared) + فحص في check.ts. ما يحتاج محوّل جديد.
+ * والمستخدم يقدر يضيف وكيلاً من الإعدادات بدون تعديل الكود (acp-custom.ts).
  * أوامر التشغيل من توثيق كل وكيل الرسمي (الرابط جنب كل واحد).
  */
 export interface AcpAgentSpec {
@@ -32,10 +33,16 @@ export interface AcpAgentSpec {
    * Kecode ما يقدر يمنعها في كل وكيل، فلو لقاها ينبّه في المحادثة (القرار: تنبيه بدون منع).
    */
   projectConfig: string[];
+  /** وكيل أضافه المستخدم من الإعدادات (acp-custom.ts): أمره وسائطه كما كتبها، بدون shell أبداً */
+  custom?: true;
+  /** متغيرات بيئة إضافية للوكيل المضاف (أسماؤها انفحصت: ما فيها مفاتيح مزوّدين ثانيين ولا KECODE_) */
+  env?: Record<string, string>;
+  /** الملف المحفوظ تغيّر من برا Kecode بعد آخر تأكيد: ما يشتغل لين يأكده المستخدم من جديد */
+  unconfirmed?: true;
 }
 
 /** مفاتيح مزوّدين ما يحتاجها أي وكيل ACP غير صاحبها */
-const FOREIGN_KEYS = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$/i;
+export const FOREIGN_KEYS = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$/i;
 
 export const ACP_AGENTS: readonly AcpAgentSpec[] = [
   {
@@ -89,7 +96,13 @@ export const ACP_AGENTS: readonly AcpAgentSpec[] = [
   },
 ];
 
-export const acpAgent = (engine: Engine): AcpAgentSpec | undefined => ACP_AGENTS.find((a) => a.engine === engine);
+/** الوكلاء المضافين من الإعدادات؛ acp-custom.ts يحدّثها عند التحميل وبعد كل تعديل */
+let customAgents: readonly AcpAgentSpec[] = [];
+export const setCustomAcpSpecs = (specs: readonly AcpAgentSpec[]) => void (customAgents = specs);
+
+export const acpAgent = (engine: Engine): AcpAgentSpec | undefined => ACP_AGENTS.find((a) => a.engine === engine) ?? customAgents.find((a) => a.engine === engine);
+/** كل الوكلاء: المعروفين ثم المضافين */
+export const allAcpAgents = (): AcpAgentSpec[] => [...ACP_AGENTS, ...customAgents];
 export const isAcpEngine = (engine: Engine): boolean => !!acpAgent(engine);
 
 /** وسيط ثابت آمن لتمريره لـ cmd.exe بدون تنصيص */
@@ -100,6 +113,10 @@ const SAFE_ARG = /^[\w.:-]+$/;
  * فنمرّرها لـ cmd.exe بوسائط ثابتة من هذا الملف (نفس أسلوب check.ts وcodex-rpc.ts).
  */
 export function acpLaunchSpec(spec: AcpAgentSpec, platform: NodeJS.Platform = process.platform): LaunchSpec | null {
+  if (spec.custom) {
+    const r = customLaunch(spec, platform);
+    return "file" in r ? r : null;
+  }
   if (!spec.args.every((a) => SAFE_ARG.test(a))) return null;
   for (const command of spec.commands) {
     const resolved = resolveCommand(command, platform);
@@ -117,6 +134,66 @@ export function acpLaunchSpec(spec: AcpAgentSpec, platform: NodeJS.Platform = pr
   return null;
 }
 
+const BATCH = /\.(cmd|bat)$/i;
+const POWERSHELL = /\.ps1$/i;
+
+/** مسار ملف دفعي يدخل بين علامتي تنصيص في سطر cmd.exe: التنصيص و% يفسّرهم cmd حتى داخل التنصيص */
+const SAFE_BATCH_PATH = /^[^"%\r\n\0]+$/;
+
+const BATCH_ARGS_HELP = "اكتب مسار ملف تنفيذي (.exe)، أو node ومسار ملف .js كأول وسيط، فالوسائط توصل كما هي بدون cmd.exe.";
+
+/**
+ * قاعدة ملفات .cmd و.bat للوكلاء المضافين: تشتغل عن طريق cmd.exe (/d /s /c) بوسائط حرفية، فكل وسيط لازم يطابق
+ * ^[\w.:-]+$ (نفس قاعدة الوكلاء المعروفين)، لأن cmd.exe يفسّر & و| و% و^ والمسافات وعلامات التنصيص.
+ * ملفات .ps1 ترفض دايماً. يرجع سبب الرفض بالعربي، أو null لو سليم. أي وسيط أو أمر ما ينطبق عليه شي (مو ملف دفعي) سليم.
+ */
+export function scriptProblem(label: string, command: string, args: readonly string[]): string | null {
+  if (POWERSHELL.test(command)) return `${label}: ملفات PowerShell (.ps1) ما تنقبل كأمر وكيل. ${BATCH_ARGS_HELP}`;
+  if (!BATCH.test(command)) return null;
+  const bad = args.findIndex((a) => !SAFE_ARG.test(a));
+  if (bad < 0) return null;
+  return `${label}: الأمر ${path.basename(command)} ملف .cmd أو .bat فيشتغل عن طريق cmd.exe، وcmd.exe يفسّر الرموز مثل & و% والمسافات وعلامات التنصيص. لذلك كل وسيط معه لازم يكون حروفاً وأرقاماً و _ و . و : و - فقط، والوسيط ${bad + 1} ما ينطبق عليه. ${BATCH_ARGS_HELP}`;
+}
+
+/**
+ * تشغيل وكيل مضاف: الأمر مسار مطلق لملف موجود أو اسم في PATH.
+ * - ملف تنفيذي عادي: spawn مباشر بدون shell والوسائط تنمرّر كما هي.
+ * - .cmd و.bat (ويندوز): عن طريق cmd.exe بنفس طريقة acpLaunchSpec (/d /s /c ووسائط حرفية)، بشرط وسائط آمنة (scriptProblem).
+ * - .ps1: مرفوض.
+ * يرجع سبباً بالعربي مع الحالة لما ما يقدر يشغّله.
+ */
+export function customLaunch(spec: AcpAgentSpec, platform: NodeJS.Platform = process.platform): LaunchSpec | { state: EngineState; message: string } {
+  const command = spec.commands[0] ?? "";
+  if (spec.unconfirmed) return { state: "error", message: `إعدادات ${spec.label} تغيّرت من برا Kecode بعد آخر تأكيد. افتحها في إدارة المحرّكات وأكّد الأمر من جديد.` };
+  const refuse = (message: string) => ({ state: "error" as const, message });
+  const win = platform === "win32";
+  if (win) {
+    const problem = scriptProblem(spec.label, command, spec.args);
+    if (problem) return refuse(problem);
+  }
+  let resolved: string | null;
+  if (path.isAbsolute(command)) {
+    let file = false;
+    try {
+      file = statSync(command).isFile();
+    } catch {
+      file = false;
+    }
+    resolved = file ? command : null;
+  } else resolved = resolveCommand(command, platform);
+  if (!resolved || !existsSync(resolved)) return { state: "not-installed", message: `ما لقينا الأمر ${command}. تأكد إنه مثبّت وموجود في PATH حق Kecode، أو اكتب مساره الكامل.` };
+  if (win) {
+    // الأمر اسم في PATH وطلع ملفاً دفعياً أو PowerShell (مثل gemini.cmd من npm)
+    const problem = scriptProblem(spec.label, resolved, spec.args);
+    if (problem) return refuse(problem);
+    if (BATCH.test(resolved)) {
+      if (!SAFE_BATCH_PATH.test(resolved)) return refuse(`${spec.label}: مسار الملف ${path.basename(resolved)} فيه رموز (" أو %) ما تنمرّر لـ cmd.exe بأمان. انقل الملف لمسار بدونها.`);
+      return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${path.normalize(resolved)}" ${spec.args.join(" ")}`.trimEnd()], verbatim: true };
+    }
+  }
+  return { file: resolved, args: [...spec.args] };
+}
+
 /** ملفات إعدادات الوكيل الموجودة في مجلد المشروع (مسارات نسبية)، للتنبيه قبل التشغيل */
 export function foundProjectConfig(spec: AcpAgentSpec, cwd: string): string[] {
   return spec.projectConfig.filter((rel) => existsSync(path.join(cwd, rel)));
@@ -130,6 +207,13 @@ export function acpEnvironment(spec: AcpAgentSpec, source: NodeJS.ProcessEnv = p
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(source)) {
     if (spec.stripEnv.test(k) || /^KECODE_/i.test(k)) continue;
+    env[k] = v;
+  }
+  // متغيرات الوكيل المضاف فوق بيئة Kecode، بنفس القاعدة: ما فيها مفتاح مزوّد ثاني ولا متغير Kecode
+  for (const [k, v] of Object.entries(spec.env ?? {})) {
+    if (spec.stripEnv.test(k) || ACP_FOREIGN_ENV.test(k)) continue;
+    // ويندوز ما يفرّق بين حالة الأحرف في أسماء المتغيرات: نشيل النسخة القديمة بأي حالة
+    if (process.platform === "win32") for (const old of Object.keys(env)) if (old.toLowerCase() === k.toLowerCase()) delete env[old];
     env[k] = v;
   }
   return env;

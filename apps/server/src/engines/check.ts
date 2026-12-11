@@ -6,6 +6,7 @@ import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import { probeAcpLogin, type AcpProbe } from "./acp-probe.js";
+import { allAcpAgents, customLaunch, type AcpAgentSpec } from "./acp-agents.js";
 
 const log = scope("check");
 
@@ -267,6 +268,30 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
   }
 }
 
+/**
+ * وكيل مضاف من الإعدادات: ما نعرف له أمر إصدار ولا تثبيت، فالفحص = الأمر موجود ويشتغل بدون shell،
+ * ثم نفس فحص الدخول بجلسة ACP فاضية مثل الوكلاء المعروفين.
+ */
+async function checkCustom(spec: AcpAgentSpec, platform: NodeJS.Platform, probe: AcpProbe): Promise<EngineStatus> {
+  try {
+    const launch = customLaunch(spec, platform);
+    if ("message" in launch) return { engine: spec.engine, state: launch.state, message: launch.message };
+    return { engine: spec.engine, ...(await probe(spec.engine)) };
+  } catch (err) {
+    log.error("فشل فحص المحرّك", { engine: spec.engine, err });
+    return { engine: spec.engine, state: "error", message: (err as Error).message };
+  }
+}
+
+/** يفحص وكيلاً مضافاً واحداً (بعد إضافته أو تعديله)؛ null لو ما عاد موجوداً. لا يرمي أبداً */
+export async function checkCustomEngine(engine: Engine, platform: NodeJS.Platform = process.platform, probe: AcpProbe = probeAcpLogin): Promise<EngineStatus | null> {
+  const spec = allAcpAgents().find((a) => a.custom && a.engine === engine);
+  if (!spec) return null;
+  const status = await checkCustom(spec, platform, probe);
+  logResult(status);
+  return status;
+}
+
 /** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة. المثبّت وغير الجاهز تحذير (يطلع في pnpm logs --warn) */
 function logResult(s: EngineStatus) {
   const data = { state: s.state, version: s.version };
@@ -305,7 +330,8 @@ export const gitProblem = (s: GitStatus | null | undefined): string | undefined 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = probeAcpLogin): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
-  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform, probe)));
+  const custom = allAcpAgents().filter((a) => a.custom);
+  const statuses = await Promise.all([...SPECS.map((s) => checkOne(s, run, platform, probe)), ...custom.map((a) => checkCustom(a, platform, probe))]);
   statuses.forEach(logResult);
   return statuses;
 }

@@ -418,6 +418,18 @@ export class Session {
     else this.publish({ type: "notice", sessionId: this.id, text: TRUST_CHANGED_IDLE_NOTICE });
   }
 
+  /**
+   * وكيل ACP مضاف تعدّل أمره أو انحذف من الإعدادات: العملية الشغّالة (لو فيه) لسا بالأمر القديم،
+   * فنكتب سطراً بزر إعادة التشغيل بدل ما نقطع دوراً شغّالاً. الرسالة الجاية بعد إعادة التشغيل تستخدم التعريف الجديد.
+   */
+  agentChanged(removed: boolean) {
+    if (this.closed || this.unusable || !this.adapter.engineRunning?.()) return;
+    const text = removed
+      ? "انحذف هذا الوكيل من إدارة المحرّكات، والعملية الشغّالة لسا بأمره القديم. أعد التشغيل لإيقافها."
+      : "تغيّر أمر تشغيل هذا الوكيل، والعملية الشغّالة لسا بالأمر القديم. أعد التشغيل لتطبيق الجديد.";
+    this.publish({ type: "notice", sessionId: this.id, text, action: "restart-engine" });
+  }
+
   /** «إعادة التشغيل الآن»: تقفل عملية المحرّك، والرسالة الجاية تشغّل عملية جديدة وتستأنف نفس المحادثة */
   async restartEngine() {
     if (this.closed) throw new Error("انتهت الجلسة.");

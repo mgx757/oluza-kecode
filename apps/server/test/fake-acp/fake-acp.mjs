@@ -13,7 +13,7 @@ import * as acp from "@agentclientprotocol/sdk";
 const [logFile, ...flags] = process.argv.slice(2);
 const has = (f) => flags.includes(f);
 const log = (o) => appendFileSync(logFile, JSON.stringify(o) + "\n");
-log({ pid: process.pid, argv: process.argv.slice(2), env: { kecodeVars: Object.keys(process.env).filter((k) => /^KECODE_/i.test(k)), anthropicKey: "ANTHROPIC_API_KEY" in process.env } });
+log({ pid: process.pid, argv: process.argv.slice(2), env: { kecodeVars: Object.keys(process.env).filter((k) => /^KECODE_/i.test(k)), anthropicKey: "ANTHROPIC_API_KEY" in process.env, openaiKey: "OPENAI_API_KEY" in process.env, extraVar: process.env.FAKE_ACP_VAR ?? null } });
 
 const sessions = new Map();
 let nextSession = 1;

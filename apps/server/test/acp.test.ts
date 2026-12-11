@@ -87,7 +87,7 @@ describe("ACP: التشغيل والرد", () => {
     expect(await t.adapter.commands()).toEqual([{ name: "review", description: "Review code" }]);
     // مفاتيح المزوّدين الثانيين ومتغيرات Kecode ما توصل للوكيل
     const start = t.fake().find((l) => l.env)!;
-    expect(start.env).toEqual({ kecodeVars: [], anthropicKey: false });
+    expect(start.env).toEqual({ kecodeVars: [], anthropicKey: false, openaiKey: false, extraVar: null });
   });
 
   it("النماذج من إعدادات الجلسة، واختيار نموذج ومستوى تفكير ينطبق قبل الدور الجاي", async () => {

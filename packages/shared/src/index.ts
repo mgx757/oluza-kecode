@@ -111,8 +111,42 @@ export function classifyEngineError(message: string, code?: string): EngineError
     ?? ENGINE_ERROR_PATTERNS.find(([kind, pattern]) => code && (code === kind || pattern.test(code)))?.[0];
 }
 
+/** المحرّكات المعروفة في الكود */
+export type BuiltinEngine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity";
+/** وكيل ACP أضافه المستخدم من الإعدادات (محفوظ في مجلد بيانات Kecode)؛ معرّفه يبدأ بـ acp- */
+export type CustomAcpEngine = `acp-${string}`;
 /** المحرّك اللي يشغّل الجلسة */
-export type Engine = "claude-code" | "codex" | "opencode" | "cursor" | "gemini" | "grok" | "antigravity";
+export type Engine = BuiltinEngine | CustomAcpEngine;
+
+/** معرّف وكيل ACP مضاف: acp- ثم حروف إنجليزية صغيرة وأرقام وشرطات (يدخل في أسماء السجلات والملفات) */
+export const CUSTOM_ACP_ID = /^acp-[a-z0-9][a-z0-9-]{0,39}$/;
+export const isCustomAcpEngine = (id: unknown): id is CustomAcpEngine => typeof id === "string" && CUSTOM_ACP_ID.test(id);
+
+/** حدود وكيل ACP المضاف */
+export const CUSTOM_ACP_LIMITS = { label: 40, command: 1024, args: 32, arg: 4096, env: 32, envValue: 8192 } as const;
+
+/** اسم متغير بيئة مقبول لوكيل مضاف */
+export const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+/** متغيرات ما توصل لأي وكيل ACP: مفاتيح المزوّدين الثانيين ومتغيرات Kecode الداخلية (نفس قاعدة acpEnvironment) */
+export const ACP_FOREIGN_ENV = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY|AZURE_OPENAI_API_KEY)$|^KECODE_/i;
+
+/** وكيل ACP مضاف كما يوصل للواجهة: قيم متغيرات البيئة ما تطلع من الخادم، أسماؤها بس */
+export interface CustomAcpAgentInfo {
+  id: CustomAcpEngine;
+  label: string;
+  command: string;
+  args: string[];
+  envKeys: string[];
+  /** الملف المحفوظ تغيّر من برا Kecode بعد آخر تأكيد: ما يشتغل لين يتأكد من جديد */
+  needsConfirm?: true;
+}
+
+/**
+ * نص التأكيد لأمر تشغيل وكيل مضاف: الواجهة تعرضه للمستخدم وترسله بعد موافقته الصريحة، والخادم ما يحفظ
+ * إضافة ولا تغييراً في الأمر أو الوسائط أو متغيرات البيئة إلا لو طابق الأمر المرسل بالضبط.
+ */
+export const acpConfirmText = (a: { command: string; args: readonly string[]; envKeys: readonly string[] }) =>
+  JSON.stringify({ command: a.command, args: [...a.args], env: [...a.envKeys].sort() });
 
 export interface EngineInfo {
   id: Engine;
@@ -165,6 +199,29 @@ export const ENGINES: EngineInfo[] = [
   { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
 ];
+
+/** وصف وكيل ACP مضاف في قائمة المحرّكات: نفس قدرات وكلاء ACP المعروفين */
+export const customAcpEngineInfo = (a: Pick<CustomAcpAgentInfo, "id" | "label">): EngineInfo => ({
+  id: a.id,
+  label: a.label,
+  available: true,
+  reportsCost: false,
+  requiresReady: true,
+  models: true,
+  caps: { planMode: true, effort: "dynamic" },
+});
+
+/**
+ * يحدّث وكلاء ACP المضافين داخل ENGINES نفسها (الخادم عند التحميل والتعديل، والواجهة عند حدث acp-agents)،
+ * فكل مكان يقرأ ENGINES أو engineCaps يشوفهم بدون تعديل. المحرّكات المعروفة ما تتغير.
+ */
+export function setCustomEngines(agents: readonly Pick<CustomAcpAgentInfo, "id" | "label">[]) {
+  for (let i = ENGINES.length - 1; i >= 0; i--) if (isCustomAcpEngine(ENGINES[i].id)) ENGINES.splice(i, 1);
+  for (const a of agents) if (isCustomAcpEngine(a.id) && !ENGINES.some((e) => e.id === a.id)) ENGINES.push(customAcpEngineInfo(a));
+}
+
+/** محرّك له مكان في القائمة، أو وكيل مضاف (حتى لو انحذف بعدين: جلساته المحفوظة تبقى) */
+export const isKnownEngine = (id: unknown): id is Engine => (typeof id === "string" && ENGINES.some((e) => e.id === id)) || isCustomAcpEngine(id);
 
 /** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */
 export const engineToolName = (id: string) => {
@@ -934,6 +991,8 @@ export type ServerEvent =
     }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
+  /** وكلاء ACP المضافين (عند الاتصال وبعد كل إضافة أو تعديل أو حذف)؛ error = سبب رفض آخر طلب (للطالب بس) */
+  | { type: "acp-agents"; agents: CustomAcpAgentInfo[]; error?: string; savedId?: string }
   /** رد على list-dir؛ parent فارغ يعني أعلى مستوى (قائمة الأقراص في ويندوز) */
   | { type: "dir-listing"; path: string; parent: string | null; entries: DirEntry[]; error?: string }
   /** رد على inspect-folder (للطالب فقط) */
@@ -1120,6 +1179,14 @@ export type ClientCommand =
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
+  /**
+   * يضيف وكيل ACP (بدون id) أو يعدّله. env: القيمة null = يبقى القديم (القيم ما ترجع للواجهة)، والمتغير الغائب ينحذف.
+   * confirm = acpConfirmText للأمر والوسائط وأسماء المتغيرات بعد ما وافق المستخدم صراحة؛ يلزم عند الإضافة
+   * وعند أي تغيير في الأمر أو الوسائط أو متغيرات البيئة. الرد acp-agents يُبث للجميع.
+   */
+  | { type: "acp-agent-save"; id?: string; label: string; command: string; args: string[]; env: Record<string, string | null>; confirm?: string }
+  /** يحذف وكيل ACP مضاف؛ جلساته المحفوظة تبقى بس ما تشتغل */
+  | { type: "acp-agent-delete"; id: string }
   /** حالة التحديثات المحفوظة؛ الرد updates */
   | { type: "get-updates" }
   /** «تحقق الآن» (يشتغل حتى لو التحقق التلقائي مطفي)؛ الرد updates يُبث للجميع */

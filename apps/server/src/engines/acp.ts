@@ -12,7 +12,7 @@ import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { trackProcess } from "../procs.js";
 import { killTree } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
-import { acpEnvironment, acpLaunchSpec, foundProjectConfig, projectConfigNotice, type AcpAgentSpec } from "./acp-agents.js";
+import { acpAgent, acpEnvironment, acpLaunchSpec, customLaunch, foundProjectConfig, projectConfigNotice, type AcpAgentSpec } from "./acp-agents.js";
 import {
   blockText,
   effortState,
@@ -45,8 +45,19 @@ import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } f
  *  - وضع الجلسة اللي يتجاوز الموافقات (yolo وأخواتها) نبدّله لوضع آمن، وإذا ما قدرنا نوقف الجلسة.
  */
 
-export const acpNotInstalled = (spec: AcpAgentSpec) => `${spec.label} غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${spec.installCommand} ثم أرسل رسالتك من جديد.`;
-export const acpNeedsLogin = (spec: AcpAgentSpec) => `${spec.label} يحتاج تسجيل دخول. شغّل في الطرفية: ${spec.loginCommand} وسجّل الدخول، ثم أرسل رسالتك من جديد.`;
+export const acpNotInstalled = (spec: AcpAgentSpec) => {
+  if (spec.custom) {
+    const r = customLaunch(spec);
+    return "message" in r ? `${r.message} ثم أرسل رسالتك من جديد.` : `تعذّر تشغيل ${spec.label}.`;
+  }
+  return `${spec.label} غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${spec.installCommand} ثم أرسل رسالتك من جديد.`;
+};
+/** وكيل مضاف انحذف من الإعدادات وجلسته لسا موجودة */
+export const acpRemoved = (spec: AcpAgentSpec) => `الوكيل ${spec.label} انحذف من إدارة المحرّكات، فجلساته ما تقدر تشتغل. أضفه من جديد أو ابدأ جلسة بمحرّك ثاني.`;
+export const acpNeedsLogin = (spec: AcpAgentSpec) =>
+  spec.loginCommand
+    ? `${spec.label} يحتاج تسجيل دخول. شغّل في الطرفية: ${spec.loginCommand} وسجّل الدخول، ثم أرسل رسالتك من جديد.`
+    : `${spec.label} يحتاج تسجيل دخول (auth_required). سجّل الدخول بطريقة الوكيل نفسه من الطرفية، ثم أرسل رسالتك من جديد.`;
 export const acpCrash = (spec: AcpAgentSpec, detail: string) =>
   `توقفت عملية ${spec.label} بشكل غير متوقع (${detail}). الطلبات المعلّقة انلغت؛ أرسل رسالة جديدة لتشغيلها من جديد.`;
 export const acpUnsafeMode = (spec: AcpAgentSpec) => `${spec.label} في وضع يتجاوز الموافقات وما قدر Kecode يرجّعه لوضع آمن، فأوقفته احتياطاً.`;
@@ -126,16 +137,31 @@ export class AcpAdapter implements EngineAdapter {
   private commandList: EngineCommand[] = [];
 
   constructor(
-    private readonly spec: AcpAgentSpec,
+    private readonly base: AcpAgentSpec,
     opts: AcpAdapterOptions = {},
   ) {
-    this.id = spec.engine;
-    this.launchSpec = opts.launchSpec ?? (() => acpLaunchSpec(spec));
+    this.id = base.engine;
+    // التعريف الحالي وقت التشغيل: الوكيل المضاف ممكن يتعدّل أو ينحذف من الإعدادات بعد ما انفتحت الجلسة
+    this.launchSpec = opts.launchSpec ?? (() => (this.removed ? null : acpLaunchSpec(this.spec)));
     this.extraEnv = opts.extraEnv;
   }
 
   private get log() {
     return this.options.log;
+  }
+
+  /** التعريف الحالي للوكيل (المضاف يتغير من الإعدادات)؛ بعد حذفه يبقى آخر تعريف للرسائل بس */
+  private get spec(): AcpAgentSpec {
+    return acpAgent(this.base.engine) ?? this.base;
+  }
+
+  /** وكيل مضاف انحذف من الإعدادات */
+  private get removed(): boolean {
+    return !!this.base.custom && !acpAgent(this.base.engine);
+  }
+
+  private notRunnable(): string {
+    return this.removed ? acpRemoved(this.spec) : acpNotInstalled(this.spec);
   }
 
   private get agent(): acp.ClientContext | null {
@@ -156,9 +182,9 @@ export class AcpAdapter implements EngineAdapter {
 
   blocked(): string | null {
     try {
-      return this.launchSpec() ? null : acpNotInstalled(this.spec);
+      return this.launchSpec() ? null : this.notRunnable();
     } catch {
-      return acpNotInstalled(this.spec);
+      return this.notRunnable();
     }
   }
 
@@ -329,7 +355,7 @@ export class AcpAdapter implements EngineAdapter {
       this.log.error(`تعذّر تحديد أمر تشغيل ${this.spec.label}`, { err });
       spec = null;
     }
-    if (!spec) return this.fail(acpNotInstalled(this.spec)), false;
+    if (!spec) return this.fail(this.notRunnable()), false;
 
     mkdirSync(this.options.uploadsDir, { recursive: true });
     // إعدادات المشروع اللي يقرأها الوكيل بنفسه: تنبيه بدون منع (قرار المنتج)، مرة لكل جلسة

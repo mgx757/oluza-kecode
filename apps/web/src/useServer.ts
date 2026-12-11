@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
@@ -271,6 +271,7 @@ export function reducer(state: State, action: Action): State {
     case "claude-auth":
     case "claude-key-test":
     case "updates":
+    case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
     case "terminal-output":
@@ -324,6 +325,8 @@ export function useServer() {
   /** حالة التحقق من التحديثات (يرسلها الخادم عند الاتصال وبعد كل تغيير) */
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
+  /** وكلاء ACP المضافين من الإعدادات، وسبب رفض آخر طلب أو معرّف آخر حفظ (للطالب بس) */
+  const [acpAgents, setAcpAgents] = useState<{ agents: CustomAcpAgentInfo[]; error?: string; savedId?: string; at: number } | null>(null);
   /** نتيجة آخر «اختبار المفتاح» */
   const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
   /** طلبات get-commands اللي تنتظر ردها */
@@ -397,6 +400,11 @@ export function useServer() {
           setDeleting((d) => (d[id] ? without(d, id) : d));
         }
         if (event.type === "dir-listing") return setDirListing(event);
+        if (event.type === "acp-agents") {
+          // قائمة المحرّكات المشتركة (ENGINES) تتحدّث قبل الحالة، فكل مكان يقرأها يشوف الوكلاء المضافين
+          setCustomEngines(event.agents);
+          return setAcpAgents({ agents: event.agents, ...(event.error ? { error: event.error } : {}), ...(event.savedId ? { savedId: event.savedId } : {}), at: Date.now() });
+        }
         if (event.type === "engines-status") {
           setChecking(false);
           return setEngines({ statuses: event.statuses, checkedAt: event.checkedAt, git: event.git });
@@ -587,6 +595,7 @@ export function useServer() {
     usagePage,
     clones,
     claudeAuth,
+    acpAgents,
     keyTest,
     clearKeyTest: () => setKeyTest(null),
     updates,

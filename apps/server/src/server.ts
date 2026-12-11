@@ -7,7 +7,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
 import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, engineCaps, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
-import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
+import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
+import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
 import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
 import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
@@ -44,6 +45,10 @@ export interface ServerOptions {
   host: string;
   /** فاحص المحرّكات؛ يُستبدل في الاختبارات حتى لا تشتغل أدوات حقيقية */
   checkEngines?: () => Promise<EngineStatus[]>;
+  /** يفحص وكيل ACP مضاف واحد بعد إضافته أو تعديله؛ يُستبدل في الاختبارات */
+  checkCustomEngine?: (engine: Engine) => Promise<EngineStatus | null>;
+  /** وكلاء ACP المضافين من الإعدادات؛ الافتراضي acp-agents.json في مجلد البيانات */
+  customAgents?: CustomAcpAgents;
   /** فاحص git (مثبّت والإصدار)؛ يُستبدل في الاختبارات */
   checkGit?: () => Promise<GitStatus>;
   /** رمز الاتصال؛ إذا ما انمرر يُولَّد رمز عشوائي جديد (في Electron تمرره العملية الرئيسية للواجهة عبر preload) */
@@ -129,6 +134,8 @@ export async function startServer({
   port,
   host,
   checkEngines = realCheckEngines,
+  checkCustomEngine = realCheckCustomEngine,
+  customAgents,
   checkGit = realCheckGit,
   token = generateToken(),
   tokenFile,
@@ -146,6 +153,8 @@ export async function startServer({
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
   const auth = claudeAuth ?? new ClaudeAuth();
+  // الوكلاء المضافين قبل فحص المحرّكات واستعادة الجلسات: جلساتهم المحفوظة تحتاج تعريفهم
+  const agents = customAgents ?? new CustomAcpAgents().load();
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
   const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
   const sessions = new Map<string, Session>();
@@ -263,6 +272,26 @@ export async function startServer({
     enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
     broadcast(enginesEvent);
   };
+  /** يشيل حالة محرّك من نتيجة الفحص (وكيل مضاف انحذف أو ينفحص من جديد) ويبثها */
+  const dropStatus = (engine: Engine) => {
+    rawStatuses = rawStatuses.filter((s) => s.engine !== engine);
+    loginFailures.delete(engine);
+    if (!enginesEvent) return;
+    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
+    broadcast(enginesEvent);
+  };
+  /** وكيل مضاف انضاف أو تعدّل: «جاري الفحص» له، ثم فحصه وحده (بدون إعادة فحص كل المحرّكات) */
+  const recheckCustom = async (engine: Engine) => {
+    dropStatus(engine);
+    // فحص كامل شغّال بدأ قبل التعديل: ننتظره حتى ما تغطي نتيجته القديمة على هذا الفحص
+    await (inflight ?? initialCheck).catch(() => null);
+    const status = await checkCustomEngine(engine).catch((err: unknown) => ({ engine, state: "error" as const, message: (err as Error).message }));
+    if (!status || !agents.list().some((a) => a.id === engine)) return;
+    rawStatuses = [...rawStatuses.filter((s) => s.engine !== engine), status];
+    if (!enginesEvent) return;
+    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
+    broadcast(enginesEvent);
+  };
   const currentGitProblem = async () => {
     await initialCheck;
     return gitProblem(enginesEvent?.git) ?? (enginesEvent ? undefined : "تعذّر فحص git.");
@@ -338,6 +367,8 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
+    // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
+    ws.send(JSON.stringify({ type: "acp-agents", agents: agents.list() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
     else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
@@ -466,8 +497,9 @@ export async function startServer({
     // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
     await initialCheck;
     const status = enginesEvent?.statuses.find((x) => x.engine === engine);
-    if (status?.state === "not-installed") throw markEngineFailure(new Error(`المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
-    if (status?.state === "needs-login") throw markEngineFailure(new Error(`المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».`));
+    // وكيل ACP مضاف ما له أمر تثبيت ولا دخول معروف: رسالة الفحص نفسها تشرح
+    if (status?.state === "not-installed") throw markEngineFailure(new Error(status.installCommand ? `المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».` : `${status.message ?? "أمر المحرّك غير موجود."} ثم اضغط «إعادة الفحص».`));
+    if (status?.state === "needs-login") throw markEngineFailure(new Error(status.loginCommand ? `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».` : "المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص»."));
     // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
     if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));
     if (status?.state === "unsupported") throw markEngineFailure(new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
@@ -496,6 +528,32 @@ export async function startServer({
 
     if (cmd.type === "check-engines") {
       return broadcast(await runEngineCheck());
+    }
+
+    if (cmd.type === "acp-agent-save" || cmd.type === "acp-agent-delete") {
+      let id: Engine;
+      try {
+        if (cmd.type === "acp-agent-save") {
+          const existed = agents.list().some((a) => a.id === cmd.id);
+          const { agent: saved, launchChanged } = agents.save(cmd);
+          id = saved.id;
+          broadcast({ type: "acp-agents", agents: agents.list() });
+          reply({ type: "acp-agents", agents: agents.list(), savedId: saved.id });
+          if (existed && launchChanged) for (const s of sessions.values()) if (s.engine === id) s.agentChanged(false);
+          if (launchChanged) await recheckCustom(id);
+        } else {
+          id = cmd.id as Engine;
+          if (!agents.remove(cmd.id)) throw new Error("الوكيل غير موجود (يمكن انحذف).");
+          for (const s of sessions.values()) if (s.engine === id) s.agentChanged(true);
+          broadcast({ type: "acp-agents", agents: agents.list() });
+          dropStatus(id);
+        }
+      } catch (err) {
+        // سبب الرفض للطالب بس، بدون قيم المتغيرات (ما تدخل في أي رسالة خطأ)
+        log.warn("رُفض أمر وكيل ACP مضاف", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
+        return reply({ type: "acp-agents", agents: agents.list(), error: (err as Error).message });
+      }
+      return;
     }
 
     // التحديثات: الردود تنبث لكل النوافذ عبر onChange، وget-updates يرد على الطالب بس

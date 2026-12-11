@@ -630,6 +630,7 @@ export function App() {
           connected={connected}
           send={send}
           trustList={server.trustList}
+          acpAgents={server.acpAgents}
           updates={server.updates}
           onOpenUpdate={() => setUpdateOpen(true)}
           onClose={() => setSettingsOpen(false)}
