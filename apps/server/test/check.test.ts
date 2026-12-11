@@ -1,8 +1,16 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { fileURLToPath } from "node:url";
 import { checkEngines, realRunner, runWithTimeout, type RunResult, type Runner } from "../src/engines/check.js";
+import { acpProbe } from "../src/engines/acp-probe.js";
+
+// فحص دخول وكلاء ACP يشغّل الوكيل الحقيقي؛ هنا دايماً «مسجّل» إلا لو الاختبار مرّر فحصاً ثانياً
+vi.mock("../src/engines/acp-probe.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/engines/acp-probe.js")>();
+  return { ...real, probeAcpLogin: async () => ({ state: "ready" as const }) };
+});
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "../src/engines/versions.js";
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
@@ -83,6 +91,30 @@ describe("checkEngines", () => {
   it("cursor: يجرّب cursor-agent قبل agent (agent ممكن يكون Grok)، والمثبّت جاهز", async () => {
     const r = await checkEngines(fake({ "cursor-agent --version": done(0, "2025.10.1"), "agent --version": done(0, "grok 9.9.9") }));
     expect(find(r, "cursor")).toMatchObject({ state: "ready", version: "2025.10.1", loginCommand: "cursor-agent login" });
+  });
+
+  it("وكلاء ACP: الدخول يتأكد بجلسة ACP قبل أول رسالة (يحتاج دخول، أو غير مدعوم، أو جاهز)", async () => {
+    const r = await checkEngines(
+      fake({ "grok --version": done(0, "1.0.106"), "gemini --version": done(0, "0.66.0"), "agy --version": done(0, "1.5.29") }),
+      "win32",
+      async (engine) => (engine === "grok" ? { state: "needs-login" } : engine === "gemini" ? { state: "unsupported", message: "old" } : { state: "ready" }),
+    );
+    expect(find(r, "grok")).toMatchObject({ state: "needs-login", version: "1.0.106", loginCommand: "grok login" });
+    expect(find(r, "gemini")).toMatchObject({ state: "unsupported", message: "old" });
+    expect(find(r, "antigravity")).toMatchObject({ state: "ready" });
+  });
+
+  it("فحص ACP الحقيقي على وكيل وهمي: مسجّل = جاهز، auth_required = يحتاج دخول، والوكيل اللي يطلع فوراً = غير مدعوم", async () => {
+    const fakeAgent = path.join(path.dirname(fileURLToPath(import.meta.url)), "fake-acp", "fake-acp.mjs");
+    const log = path.join(mkdtempSync(path.join(os.tmpdir(), "kecode-probe-test-")), "fake.jsonl");
+    const probe = (...flags: string[]) => acpProbe({ launch: () => ({ file: process.execPath, args: [fakeAgent, log, ...flags] }), timeoutMs: 10_000 });
+    expect(await probe()("grok")).toEqual({ state: "ready" });
+    expect(await probe("auth")("grok")).toEqual({ state: "needs-login" });
+    const exits = acpProbe({ launch: () => ({ file: process.execPath, args: ["-e", "process.exit(2)"] }), timeoutMs: 10_000 });
+    expect(await exits("gemini")).toMatchObject({ state: "unsupported" });
+    // ما ينرسل أي prompt للنموذج أثناء الفحص
+    const lines = readFileSync(log, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l));
+    expect(lines.some((l) => l.req === "session/prompt")).toBe(false);
   });
 
   it("antigravity: agy مثبّت = جاهز، ودخوله agy acp --login", async () => {

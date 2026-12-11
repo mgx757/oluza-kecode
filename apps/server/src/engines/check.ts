@@ -5,6 +5,7 @@ import { MIN_GIT_VERSION, type Engine, type EngineStatus, type GitStatus } from 
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
+import { probeAcpLogin, type AcpProbe } from "./acp-probe.js";
 
 const log = scope("check");
 
@@ -131,6 +132,8 @@ interface EngineSpec {
   commands: string[];
   /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
   login?(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
+  /** وكيل ACP: الدخول يتأكد بجلسة ACP فاضية في مجلد مؤقت (acp-probe.ts)، لأن ما فيه أمر رسمي يفحصه بدون تفاعل */
+  acp?: true;
   installCommand(platform: NodeJS.Platform): string;
   loginCommand: string;
   /** أقل إصدار مدعوم؛ الأقدم منه حالته unsupported (بروتوكول تجريبي يتغير بين الإصدارات) */
@@ -188,16 +191,17 @@ const SPECS: EngineSpec[] = [
     engine: "cursor",
     // cursor-agent أولاً: أمر agent ممكن يكون Grok CLI على نفس الجهاز (نفس الاسم)
     commands: ["cursor-agent", "agent"],
-    // يشتغل عبر ACP (agent acp). «agent status» كود خروجه وصيغة مخرجاته غير موثّقين، فما نفحص الدخول هنا:
-    // المثبّت = جاهز، ولو ما سجّل دخول يرد الوكيل بـ auth_required وتظهر رسالة فيها أمر الدخول (acp.ts)
+    // يشتغل عبر ACP (agent acp). «agent status» كود خروجه وصيغة مخرجاته غير موثّقين، فالدخول يتأكد بجلسة ACP (acp-probe.ts)
+    acp: true,
     installCommand: (p) => (WIN_INSTALL(p) ? "irm 'https://cursor.com/install?win32=true' | iex" : "curl https://cursor.com/install -fsS | bash"),
     loginCommand: "cursor-agent login",
   },
   {
     engine: "gemini",
     commands: ["gemini"],
-    // يشتغل عبر ACP (gemini --acp، https://geminicli.com/docs/cli/acp-mode/). ما فيه أمر رسمي لفحص الدخول بدون تفاعل:
-    // نفس Cursor، الدخول يتحقق منه الوكيل نفسه عند أول رسالة
+    // يشتغل عبر ACP (gemini --acp، https://geminicli.com/docs/cli/acp-mode/). ما فيه أمر رسمي لفحص الدخول بدون تفاعل،
+    // فيتأكد بجلسة ACP مثل Cursor
+    acp: true,
     installCommand: () => "npm install -g @google/gemini-cli",
     loginCommand: "gemini",
   },
@@ -205,7 +209,8 @@ const SPECS: EngineSpec[] = [
     engine: "grok",
     commands: ["grok"],
     // يشتغل عبر ACP (grok agent stdio، https://docs.x.ai/build/cli/reference). Cursor صار Grok Build (نوفمبر 2026).
-    // مثبّت Grok يضيف أمر agent كمان، فـ Cursor يفضّل cursor-agent. الدخول يتحقق منه الوكيل عند أول رسالة
+    // مثبّت Grok يضيف أمر agent كمان، فـ Cursor يفضّل cursor-agent. الدخول يتأكد بجلسة ACP
+    acp: true,
     installCommand: (p) => (WIN_INSTALL(p) ? "irm https://x.ai/cli/install.ps1 | iex" : "curl -fsSL https://x.ai/cli/install.sh | bash"),
     loginCommand: "grok login",
   },
@@ -213,7 +218,8 @@ const SPECS: EngineSpec[] = [
     engine: "antigravity",
     commands: ["agy"],
     // يشتغل عبر ACP (agy acp، https://antigravity.google/docs/cli/acp). مثبّت ويندوز يحطه في %LOCALAPPDATA%\agy\bin
-    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق Kecode. الدخول يتحقق منه الوكيل عند أول رسالة
+    // وما يضيفه للـ PATH دايماً: لازم يكون في PATH حق Kecode. الدخول يتأكد بجلسة ACP
+    acp: true,
     installCommand: (p) => (WIN_INSTALL(p) ? "irm https://antigravity.google/cli/install.ps1 | iex" : "curl -fsSL https://antigravity.google/cli/install.sh | bash"),
     loginCommand: "agy acp --login",
   },
@@ -224,7 +230,7 @@ function parseVersion(text: string): string | undefined {
   return text.match(/\d+\.\d+\.\d+[\w.+-]*/)?.[0];
 }
 
-async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform): Promise<EngineStatus> {
+async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform, probe: AcpProbe): Promise<EngineStatus> {
   const base = {
     engine: spec.engine,
     installCommand: spec.installCommand(platform),
@@ -251,7 +257,7 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
           message: version ? `إصدار غير مدعوم: ${version} أقدم من أقل إصدار مدعوم (${spec.minVersion}).` : `إصدار غير مدعوم: تعذّر معرفة الإصدار (أقل إصدار مدعوم ${spec.minVersion}).`,
         };
       }
-      const login = spec.login ? await spec.login((args) => run(command, args)) : { state: "ready" as const };
+      const login = spec.acp ? await probe(spec.engine) : spec.login ? await spec.login((args) => run(command, args)) : { state: "ready" as const };
       return { ...base, version, ...login };
     }
     return { ...base, state: "not-installed" };
@@ -296,9 +302,9 @@ export async function checkGit(run: Runner = realRunner): Promise<GitStatus> {
 export const gitProblem = (s: GitStatus | null | undefined): string | undefined => (s && (!s.installed || s.message) ? s.message ?? "git غير متوفر." : undefined);
 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
-export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform): Promise<EngineStatus[]> {
+export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = probeAcpLogin): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
-  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform)));
+  const statuses = await Promise.all(SPECS.map((s) => checkOne(s, run, platform, probe)));
   statuses.forEach(logResult);
   return statuses;
 }

@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
-import { CopyButton, hintFor, openSettings, stateLabel } from "./EngineUi";
+import { openSettings, stateLabel } from "./EngineUi";
 import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
@@ -89,21 +89,22 @@ export function EngineModelPicker(props: {
               const on = id === props.engine;
               const stateText = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
               if (!selectable) {
-                // طافي: يظهر بسببه والأمر اللي يشغّله، بدون ما ينختار (عنصر مو زر عشان زر النسخ يشتغل داخله)
-                const hint = status ? hintFor(status) : null;
+                // طافي: اسمه وحالته وزر «إعداد» يفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
                 return (
                   <div key={id} role="menuitem" aria-disabled="true" className="composer-menu-item engine-off" title={`${name} · ${stateText}`}>
                     <span className="composer-menu-label">
-                      <EngineIcon engine={id} size={16} dot={status ? "err" : null} />
+                      <EngineIcon engine={id} size={16} />
                       <bdi>{name}</bdi>
                     </span>
-                    <span className="engine-off-detail">
+                    <span className="engine-on-detail">
                       <span className="engine-state-chip off">{stateText}</span>
-                      {hint?.command && (
-                        <span className="cmd-row engine-off-cmd">
-                          <code dir="ltr" title={hint.command}>{hint.command}</code>
-                          <CopyButton text={hint.command} />
-                        </span>
+                      {status && (
+                        <button type="button" className="engine-setup" data-nav tabIndex={-1} onClick={() => {
+                          setAgentOpen(false);
+                          openSettings("set-eng");
+                        }}>
+                          {tx("إعداد", "Set up")}
+                        </button>
                       )}
                     </span>
                   </div>
@@ -137,7 +138,7 @@ export function EngineModelPicker(props: {
           </div>
           <button type="button" className="composer-menu-item engine-manage" onClick={() => {
             setAgentOpen(false);
-            openSettings();
+            openSettings("set-eng");
           }}>
             {tx("إدارة المحرّكات وإعادة الفحص", "Manage engines and recheck")}
           </button>
