@@ -267,10 +267,11 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
   }
 }
 
-/** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة */
+/** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة. المثبّت وغير الجاهز تحذير (يطلع في pnpm logs --warn) */
 function logResult(s: EngineStatus) {
   const data = { state: s.state, version: s.version };
-  if (s.state === "error" || s.state === "unsupported") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
+  if (s.state === "error" || s.state === "unsupported" || s.state === "unknown") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data: { ...data, message: s.message } });
+  else if (s.state === "needs-login" || s.state === "needs-api-key") log.warn("نتيجة فحص المحرّك", { engine: s.engine, data });
   else log.info("نتيجة فحص المحرّك", { engine: s.engine, data });
 }
 

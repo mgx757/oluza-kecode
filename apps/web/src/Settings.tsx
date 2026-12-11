@@ -250,7 +250,7 @@ function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } |
                 <bdi dir="ltr" className="mono grow trust-root" title={e.root}>
                   {e.root}
                 </bdi>
-                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{e.engine === "opencode" ? "OpenCode" : "Claude"} · {e.missing ? tx("المجلد ما عاد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
+                <span className={`small-text ${e.decision === "trusted" ? "accent" : "muted"}`}>{ENGINES.find((x) => x.id === (e.engine ?? "claude-code"))?.label ?? e.engine} · {e.missing ? tx("المجلد ما عاد موجوداً", "Folder no longer exists") : e.decision === "trusted" ? tx("موثوق", "Trusted") : tx("بدون إعدادات المشروع", "Without project settings")}</span>
               </div>
               {e.decision === "trusted" && e.mcp.length > 0 && (
                 <ul className="mcp-list">

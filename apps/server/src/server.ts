@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
 import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, engineCaps, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem } from "./engines/check.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -527,13 +527,13 @@ export async function startServer({
 
     if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
       const engine = cmd.engine ?? "claude-code";
-      if (engine !== "claude-code" && engine !== "opencode") throw new Error("المحرّك لا يدعم قرار الثقة.");
+      if (!engineCaps(engine).trust) throw new Error("المحرّك لا يدعم قرار الثقة.");
       const root = checkTrustRoot(cmd.root);
       if (cmd.type === "forget-trust") forgetTrust(root, engine);
       else {
         if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
         // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
-        writeTrust(root, cmd.decision, engine === "claude-code" ? mcpChoices(cmd.mcp) : {}, root, engine);
+        writeTrust(root, cmd.decision, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.mcp) : {}, root, engine);
       }
       notifyTrust(root, engine);
       return reply({ type: "trust-list", entries: listTrust() });
@@ -590,14 +590,15 @@ export async function startServer({
       // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
       const adapter = createAdapter(engine);
       // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
-      if (!scratch && cmd.trust !== undefined && (engine === "claude-code" || engine === "opencode")) {
+      const trustKind = engineCaps(engine).trust;
+      if (!scratch && cmd.trust !== undefined && trustKind && (engine === "claude-code" || engine === "opencode")) {
         const decision = cmd.trust?.decision;
         if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
         const root = trustRoot(dir);
-        if (engine === "opencode" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
+        if (trustKind === "project" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
           throw new Error("قرار ثقة OpenCode لا يطابق مجلد المشروع. افتح نافذة بدء الجلسة من جديد.");
         const before = readTrust(root, engine)?.decision ?? null;
-        writeTrust(root, decision, engine === "claude-code" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
+        writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
         if (before !== decision) notifyTrust(root, engine);
       }
       const problem = await currentGitProblem();

@@ -1,5 +1,6 @@
 import { classifyEngineError, ENGINES, type Engine, type EngineErrorKind } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
+import { openSettings } from "./settingsNav";
 
 const messages = {
   model_unavailable: [
@@ -88,8 +89,23 @@ export function engineErrorText(kind: EngineErrorKind): string {
   return tx(...messages[kind]);
 }
 
-export function EngineErrorMessage({ message = "", kind, code, engine, context }: {
+/**
+ * أخطاء يصلحها المستخدم من إدارة المحرّكات: الرسالة تسمّي المحرّك، ومعها زر «إعداد» يفتح القسم.
+ * الأوامر نفسها (التثبيت والدخول) مكانها إدارة المحرّكات، مو المحادثة.
+ */
+const SETUP_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, string]>> = {
+  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. افتح الإعداد لتشوف أمر الدخول، وبعدها أعد الفحص.`, `${n} needs you to sign in. Open setup for the sign-in command, then check again.`],
+  invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من الإعداد.`, `${n} couldn’t authenticate. Sign in again from setup.`],
+  missing_dependency: (n) => [`${n} غير مثبّت على هذا الجهاز. افتح الإعداد لتشوف أمر التثبيت.`, `${n} isn’t installed on this computer. Open setup for the install command.`],
+  unsupported_version: (n) => [`إصدار ${n} المثبّت غير مدعوم. افتح الإعداد لتشوف أمر التحديث.`, `The installed ${n} version isn’t supported. Open setup for the update command.`],
+  engine_not_ready: (n) => [`${n} غير جاهز حاليًا. افتح الإعداد لتشوف حالته.`, `${n} isn’t ready. Open setup to see its status.`],
+  startup_failed: (n) => [`تعذّر تشغيل ${n}. افتح الإعداد وأعد الفحص.`, `${n} couldn’t start. Open setup and check again.`],
+};
+
+export function EngineErrorMessage({ message = "", kind, code, engine, context, inSettings }: {
   message?: string;
+  /** داخل إدارة المحرّكات نفسها: بدون زر «إعداد» */
+  inSettings?: boolean;
   kind?: EngineErrorKind;
   code?: string;
   engine?: Engine;
@@ -98,9 +114,15 @@ export function EngineErrorMessage({ message = "", kind, code, engine, context }
   const category = kind ?? classifyEngineError(message, code) ?? "unexpected_engine_error";
   const info = ENGINES.find((entry) => entry.id === engine);
   const label = info?.toolLabel ?? info?.label;
+  const setup = info && !inSettings ? SETUP_KINDS[category] : undefined;
   return (
     <div className="engine-error-message">
-      <span>{context && `${context} `}{engineErrorText(category)}</span>
+      <span>{context && `${context} `}{setup ? tx(...setup(info!.label)) : engineErrorText(category)}</span>
+      {setup && (
+        <button type="button" className="engine-setup" onClick={() => openSettings("set-eng")}>
+          {tx("إعداد", "Set up")}
+        </button>
+      )}
       <details className="engine-error-details">
         <summary>{tx("التفاصيل", "Technical details")}</summary>
         {/* Details use fixed labels only. Engine output can contain secret values in arbitrary formats. */}

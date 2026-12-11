@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision } from "@kecode/shared";
+import { engineCaps, type McpServerState, type ProjectMcpServer, type ProjectTrustInfo, type TrustDecision } from "@kecode/shared";
 import { IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { composerText as tx, pick } from "./composerLocale";
@@ -42,7 +42,7 @@ const count = (n: number, one: [string, string], many: [string, string]) => (n =
 export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
   const { info } = props;
   const [mcp, setMcp] = useState<Record<string, boolean>>(() => Object.fromEntries(info.mcp.map((m) => [m.name, m.state === "approved"])));
-  if (info.engine === "opencode") {
+  if (engineCaps(info.engine ?? "claude-code").trust === "project") {
     return (
       <Modal title={tx("الثقة بالمجلد في OpenCode", "Folder trust in OpenCode")} onClose={props.onClose} className="trust">
         <div className="modal-body">

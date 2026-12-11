@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { classifyEngineError, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
+import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
@@ -37,6 +37,7 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { EngineErrorMessage } from "./EngineErrorMessage";
+import { preferredEngine } from "./enginePicker";
 import { composerText as tx, serverText } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
@@ -75,7 +76,7 @@ export function App() {
   /** إعدادات المشروع (المجلد الأصلي) */
   const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
-  const [directStart, setDirectStart] = useState<{ dir: string; cloned?: boolean } | null>(null);
+  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean } | null>(null);
   /** نافذة «استنساخ من Git…» */
   const [cloneOpen, setCloneOpen] = useState(false);
   /** نافذة الثقة لمستودع استنسخناه للتو (تطلع دائماً قبل أول جلسة) */
@@ -200,15 +201,21 @@ export function App() {
     return true;
   };
 
+  /** آخر محرّك بدأ فيه المستخدم جلسة (للجلسة السريعة) */
+  const LAST_ENGINE_KEY = "kecode.engine";
+  const rememberEngine = (engine: Engine) => lsSet(LAST_ENGINE_KEY, engine);
+  const quickEngine = () => preferredEngine(engines, lsGet(LAST_ENGINE_KEY));
+
   /** محادثة سريعة: تبدأ فوراً بلا مشروع ولا نافذة بدء (الخادم ينشئ لها مجلداً مؤقتاً) */
-  const startQuickChat = (engine: Engine = "claude-code") => {
+  const startQuickChat = (engine: Engine = quickEngine()) => {
     if (!engineReady(engine)) return;
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+    rememberEngine(engine);
     startedAt.current = Date.now();
     send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel(engine) } : {}) });
   };
 
-  const startSession = (dir: string, engine: Engine = "claude-code") => {
+  const startSession = (dir: string, engine: Engine = quickEngine()) => {
     const d = dir.trim();
     if (!d) return;
     if (!engineReady(engine)) return;
@@ -222,25 +229,31 @@ export function App() {
     send({ type: "inspect-folder", path: d });
   };
 
-  /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: Claude والنموذج الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
+  /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: آخر محرّك شغّال ونموذجه الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
   const startProject = (dir: string, opts: { cloned?: boolean } = {}) => {
     const d = dir.trim();
     if (!d) return;
-    const engine: Engine = "claude-code";
+    const engine = quickEngine();
     if (!engineReady(engine)) return;
     setCwd(d);
     lsSet("kecode.cwd", d);
-    setDirectStart({ dir: d, ...(opts.cloned ? { cloned: true } : {}) });
+    setDirectStart({ dir: d, engine, ...(opts.cloned ? { cloned: true } : {}) });
     send({ type: "inspect-folder", path: d });
   };
   useEffect(() => {
     if (!directStart || !folderInfo) return;
-    const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine: "claude-code", model: lastModel(), approvalMode: defaultApprovalMode() };
+    const engine = directStart.engine;
+    const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+    const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine, ...(withModel ? { model: lastModel(engine) } : {}), approvalMode: defaultApprovalMode() };
     setDirectStart(null);
-    // مستودع مستنسخ للتو غير موثوق: نافذة الثقة قبل أول جلسة حتى لو ما فيه إعدادات Claude، وما نوثقه تلقائياً أبداً
-    const fresh = !!directStart.cloned && !!folderInfo.trust && folderInfo.trust.decision === null;
+    rememberEngine(engine);
+    // نافذة الثقة حسب قدرة المحرّك (محرّك بدون قرار ثقة ما تطلع له)
+    const trustKind = engineCaps(engine).trust;
+    const trust = trustKind === "project" ? folderInfo.openCodeTrust : trustKind === "claude" ? folderInfo.trust : undefined;
+    // مستودع مستنسخ للتو غير موثوق: نافذة الثقة قبل أول جلسة حتى لو ما فيه إعدادات للمحرّك، وما نوثقه تلقائياً أبداً
+    const fresh = !!directStart.cloned && !!trust && trust.decision === null;
     setTrustCloned(fresh);
-    if (folderInfo.trust && (fresh || needsTrustPrompt(folderInfo.trust))) return setTrustPending({ cmd, info: folderInfo.trust });
+    if (trust && (fresh || needsTrustPrompt(trust))) return setTrustPending({ cmd, info: trust });
     startedAt.current = Date.now();
     send(cmd);
   }, [folderInfo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -431,9 +444,12 @@ export function App() {
           onStart={(isolation: Isolation, copyFiles) => {
             const withModel = !!ENGINES.find((e) => e.id === starting.engine)?.models;
             if (withModel) rememberModel(startModel, starting.engine);
+            rememberEngine(starting.engine);
             const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: starting.dir, engine: starting.engine, isolation, approvalMode: defaultApprovalMode(), ...(copyFiles?.length ? { copyFiles } : {}), ...(withModel ? { model: startModel } : {}) };
             setStarting(null);
-            const trust = starting.engine === "opencode" ? folderInfo?.openCodeTrust : starting.engine === "claude-code" ? folderInfo?.trust : undefined;
+            // نافذة الثقة حسب قدرة المحرّك: claude = إعدادات Claude مع MCP، project = إعدادات المشروع (OpenCode)
+            const trustKind = engineCaps(starting.engine).trust;
+            const trust = trustKind === "project" ? folderInfo?.openCodeTrust : trustKind === "claude" ? folderInfo?.trust : undefined;
             if (trust && needsTrustPrompt(trust)) return setTrustPending({ cmd, info: trust });
             startedAt.current = Date.now();
             send(cmd);
@@ -465,7 +481,7 @@ export function App() {
           }}
           onDecide={(decision, mcp) => {
             startedAt.current = Date.now();
-            send({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && trustPending.info.engine !== "opencode" ? { mcp } : {}) } });
+            send({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && engineCaps(trustPending.info.engine ?? "claude-code").trust === "claude" ? { mcp } : {}) } });
             setTrustPending(null);
             setTrustCloned(false);
           }}
@@ -720,7 +736,7 @@ export function SessionView(props: {
   const workspaceOp = workspaceOpLabel(session);
   const offline = !props.connected;
   // وكلاء ACP: المستويات من الوكيل نفسه بعد تشغيله، فالاختيار يظهر بس لو أعلن عنها
-  const supportsEffort = session.engine === "claude-code" || session.engine === "codex" || session.engine === "opencode" || !!session.effortOptions?.length;
+  const supportsEffort = engineCaps(session.engine).effort === "static" || !!session.effortOptions?.length;
   // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
   const lock = workspaceOp ?? (offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const worktree = activeWorktree(session) && !props.lost;
@@ -947,7 +963,7 @@ export function SessionView(props: {
               engines={props.engines}
               model={session.model}
               models={props.models}
-              onLoadModels={session.engine === "codex" ? () => send({ type: "get-models", sessionId: session.id }) : undefined}
+              onLoadModels={engineCaps(session.engine).preloadModels ? () => send({ type: "get-models", sessionId: session.id }) : undefined}
               onPickModel={(model) => send({ type: "set-model", sessionId: session.id, model })}
               effort={session.effort}
               effortOptions={session.effortOptions}
@@ -957,7 +973,7 @@ export function SessionView(props: {
               loadCommands={() => props.fetchCommands(session.id)}
               onKecodeCommand={kecodeCommand}
               approvalMode={sessionMode(session)}
-              planMode={!!session.planMode}
+              planMode={engineCaps(session.engine).planMode ? !!session.planMode : undefined}
               onTogglePlan={session.pendingPlan ? undefined : () => send({ type: "set-plan-mode", sessionId: session.id, enabled: !session.planMode })}
               onPickApprovalMode={props.onSetApprovalMode}
             />

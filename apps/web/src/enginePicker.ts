@@ -38,3 +38,15 @@ export function stepIndex(index: number, count: number, dir: -1 | 1): number {
 export type PickerAction = { kind: "engine"; engine: Engine } | { kind: "model"; model: string } | null;
 export const engineAction = (current: Engine, picked: Engine): PickerAction => (picked === current ? null : { kind: "engine", engine: picked });
 export const modelAction = (currentModel: string, picked: string): PickerAction => (picked === currentModel ? null : { kind: "model", model: picked });
+
+/**
+ * المحرّك اللي تبدأ فيه الجلسة السريعة: آخر محرّك استخدمه المستخدم لو شغّال، وإلا أول محرّك شغّال بترتيب ENGINES،
+ * وإلا Claude (قبل ما يرجع الفحص). كذا ما تفشل الجلسة لأن Claude طالع من الحساب وفيه محرّك ثاني جاهز.
+ */
+export function preferredEngine(engines: EnginesInfo | null, last: string | null): Engine {
+  const ready = (id: string) => engines?.statuses.find((s) => s.engine === id)?.state === "ready";
+  const known = ENGINES.find((e) => e.id === last && e.available);
+  if (!engines) return known?.id ?? "claude-code";
+  if (known && ready(known.id)) return known.id;
+  return ENGINES.find((e) => e.available && ready(e.id))?.id ?? known?.id ?? "claude-code";
+}

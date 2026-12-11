@@ -267,3 +267,4 @@
 .engine-setup:hover { background: color-mix(in srgb, var(--signal) 28%, transparent); }
 .engine-setup:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 .composer-popover .engine-manage { margin-block-start: 4px; border-block-start: 1px solid var(--line, rgba(127,127,127,.2)); border-radius: 0 0 10px 10px; color: var(--muted); font-size: 12px; }
+.engine-error-message .engine-setup { margin-inline-start: 8px; vertical-align: middle; }

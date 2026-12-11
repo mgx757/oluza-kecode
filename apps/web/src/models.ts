@@ -1,10 +1,13 @@
-import { DEFAULT_MODEL, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
+import { DEFAULT_MODEL, engineCaps, FALLBACK_MODELS, MODEL_ID, type Engine, type ModelChoice } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import { composerText as tx } from "./composerLocale";
 
 const LAST_MODEL_KEY = "kecode.model";
 
-/** مفتاح آخر نموذج لكل محرّك: Claude على المفتاح القديم، والباقي kecode.model.<محرّك> (اسم Claude ما ينرسل لـ OpenCode) */
+/**
+ * مفتاح آخر نموذج لكل محرّك: Claude على المفتاح القديم، والباقي kecode.model.<محرّك> (اسم Claude ما ينرسل لـ OpenCode).
+ * الاسم هنا توافق تخزين مع نسخ قديمة، مو قدرة، فيبقى بالاسم.
+ */
 const keyFor = (engine?: Engine) => (!engine || engine === "claude-code" ? LAST_MODEL_KEY : `${LAST_MODEL_KEY}.${engine}`);
 
 /** آخر نموذج اختاره المستخدم لهذا المحرّك (الافتراضي لنافذة «جلسة جديدة») */
@@ -21,7 +24,7 @@ export const DEFAULT_ONLY_MODELS: ModelChoice[] = [{ value: DEFAULT_MODEL, label
 export function modelsFor(engine: Engine, byEngine: Partial<Record<Engine, ModelChoice[]>>): ModelChoice[] {
   const got = byEngine[engine];
   if (got?.length) return got;
-  return engine === "claude-code" ? FALLBACK_MODELS : DEFAULT_ONLY_MODELS;
+  return engineCaps(engine).fallbackModels ? FALLBACK_MODELS : DEFAULT_ONLY_MODELS;
 }
 
 /** القيمة من القائمة لاسم كتبه المستخدم (بالقيمة أو الاسم المعروض أو المعرّف الكامل، بدون حساسية للحروف) */

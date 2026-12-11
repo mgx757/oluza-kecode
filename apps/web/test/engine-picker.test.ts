@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { engineAction, modelAction, pickerEngines, pickerEntries, stepIndex } from "../src/enginePicker";
+import { engineAction, modelAction, pickerEngines, pickerEntries, preferredEngine, stepIndex } from "../src/enginePicker";
+import { ENGINES, engineCaps } from "@kecode/shared";
 import type { EnginesInfo } from "../src/useServer";
 
 const info = (...states: [string, string][]): EnginesInfo => ({ statuses: states.map(([engine, state]) => ({ engine, state })) as unknown as EnginesInfo["statuses"], checkedAt: 0, git: undefined as never });
@@ -47,5 +48,37 @@ describe("منتقي المحرّك والنموذج", () => {
     expect(stepIndex(0, 3, 1)).toBe(1);
     expect(stepIndex(2, 3, 1)).toBe(2);
     expect(stepIndex(0, 0, 1)).toBe(0);
+  });
+
+  it("الجلسة السريعة: آخر محرّك لو شغّال، وإلا أول شغّال، وإلا Claude قبل الفحص", () => {
+    const e = info(["claude-code", "needs-login"], ["codex", "ready"], ["grok", "ready"]);
+    expect(preferredEngine(e, "grok")).toBe("grok");
+    expect(preferredEngine(e, "claude-code")).toBe("codex");
+    expect(preferredEngine(e, null)).toBe("codex");
+    expect(preferredEngine(null, "grok")).toBe("grok");
+    expect(preferredEngine(null, "not-an-engine")).toBe("claude-code");
+  });
+
+  it("كل محرّك يعلن قدراته (ما في محرّك بدون caps)، ووكلاء ACP مستوياتهم من الوكيل", () => {
+    for (const e of ENGINES) expect(typeof e.caps.planMode).toBe("boolean");
+    expect(engineCaps("claude-code")).toMatchObject({ trust: "claude", fallbackModels: true, effort: "static" });
+    expect(engineCaps("opencode").trust).toBe("project");
+    expect(engineCaps("codex").preloadModels).toBe(true);
+    expect(engineCaps("grok")).toEqual({ planMode: true, effort: "dynamic" });
+    expect(engineCaps("unknown")).toEqual({ planMode: false });
+  });
+});
+
+describe("الواجهة تقرأ قدرات المحرّك بدل اسمه", () => {
+  it("ما فيه شرط على اسم محرّك في الواجهة غير الشعارات وتوافق تخزين النماذج", async () => {
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const path = await import("node:path");
+    const dir = path.join(__dirname, "..", "src");
+    // الشعارات هوية المحرّك نفسه، ومفتاح نموذج Claude القديم توافق تخزين
+    const allowed = new Set(["icons.tsx", "models.ts"]);
+    const offenders = readdirSync(dir)
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !allowed.has(f))
+      .filter((f) => /\bengine\s*[!=]==\s*"[a-z-]+"/.test(readFileSync(path.join(dir, f), "utf8")));
+    expect(offenders).toEqual([]);
   });
 });

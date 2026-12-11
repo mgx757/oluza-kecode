@@ -24,6 +24,9 @@ const log = scope("store");
 
 export const sessionsDir = () => path.join(userDataDir(), "sessions");
 
+/** أنواع أحداث كانت تنكتب في سجل الجلسة بنسخ أقدم وانشالت (مو سطور تالفة): تنتجاهل بصمت */
+const RETIRED_EVENT_TYPES = new Set<string>(["command-result"]);
+
 /** حد حجم before+after المحفوظ لكل تعديل؛ فوقه نحفظ ملخصاً بدل المحتوى */
 export const MAX_STORED_EDIT_BYTES = 256 * 1024;
 
@@ -277,10 +280,16 @@ export class SessionStore {
     }
     const lines = text.split("\n");
     const out: { event: HistoryEvent; ts: number }[] = [];
+    let retired = 0;
     lines.forEach((raw, i) => {
       if (!raw.trim()) return;
       try {
         const { ts, ...rest } = JSON.parse(raw) as StoredLine;
+        // أنواع أحداث كتبتها نسخ أقدم من Kecode وانشالت: سطر سليم، بس ما له عرض الحين
+        if (RETIRED_EVENT_TYPES.has(rest.type)) {
+          retired++;
+          return;
+        }
         if (!HISTORY_EVENT_TYPES.includes(rest.type)) throw new Error(`نوع حدث غير معروف`);
         out.push({ event: { ...rest, sessionId: id } as HistoryEvent, ts: typeof ts === "number" ? ts : 0 });
       } catch {
@@ -288,6 +297,7 @@ export class SessionStore {
         log.warn(last ? "سطر أخير تالف في سجل الجلسة؛ تجاهلته" : "سطر تالف في سجل الجلسة؛ تجاهلته", { sessionId: id, data: { line: i + 1, bytes: raw.length } });
       }
     });
+    if (retired) log.debug("أحداث من نسخة أقدم ما لها عرض؛ تجاهلتها", { sessionId: id, data: { count: retired } });
     return out;
   }
 

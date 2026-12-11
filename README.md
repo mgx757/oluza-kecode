@@ -153,7 +153,11 @@ Kecode يتكلم [Agent Client Protocol](https://agentclientprotocol.com) (ACP 
 
 - ملف لكل يوم في `%LOCALAPPDATA%\Kecode\logs\` (أو `KECODE_DATA_DIR\logs`)، بصيغة JSON سطراً سطراً. يبدأ ملف ثانٍ بعد 10 ميقا، وتُحذف السجلات الأقدم من 14 يوم عند التشغيل.
 - المستوى الافتراضي `info`، ويتغير بـ `KECODE_LOG_LEVEL=debug|info|warn|error`. نص رسائل المستخدم وردود المحرّك لا يُكتب إلا في `debug` ومقطوعاً لـ 200 حرف.
-- `pnpm logs` يعرض آخر 100 سطر من سجل اليوم بصيغة مقروءة، و`pnpm logs --errors` للأخطاء فقط.
+- `pnpm logs` يعرض آخر 100 سطر من سجل اليوم بصيغة مقروءة. الخيارات (تتجمّع):
+  - `--errors` للأخطاء فقط، و`--warn` للأخطاء والتحذيرات (منها المحرّكات اللي تحتاج دخول أو تعذّر فحصها).
+  - `--yesterday` لسجل أمس، أو `--day 2026-12-11` ليوم محدد.
+  - `--engine grok` لأسطر محرّك واحد، و`--last 300` لعدد الأسطر.
+  - مثال: `pnpm logs --yesterday --warn --engine grok`.
 
 ## حفظ الجلسات
 

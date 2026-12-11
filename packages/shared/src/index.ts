@@ -127,18 +127,43 @@ export interface EngineInfo {
   requiresReady?: boolean;
   /** يدعم اختيار النموذج وتغييره أثناء الجلسة */
   models?: boolean;
+  /** وش يدعم المحرّك؛ الواجهة والخادم يقرؤونها بدل ما يسألون عن اسمه */
+  caps: EngineCaps;
 }
 
+/**
+ * قدرات المحرّك. أي شرط في الواجهة يعتمد على المحرّك يقرأ من هنا، مو من اسمه،
+ * فإضافة محرّك جديد = سطر في ENGINES بقدراته، بدون تعديل الواجهة.
+ */
+export interface EngineCaps {
+  /** وضع التخطيط الآمن (للقراءة فقط) */
+  planMode: boolean;
+  /** مستويات التفكير: static = معروفة من المحرّك نفسه، dynamic = يعلنها الوكيل بعد ما يشتغل (وكلاء ACP) */
+  effort?: "static" | "dynamic";
+  /** قائمة نماذج احتياطية تنعرض قبل أول تشغيل */
+  fallbackModels?: boolean;
+  /** النماذج تنجلب قبل أول رسالة بطلب get-models */
+  preloadModels?: boolean;
+  /**
+   * نافذة الثقة بالمجلد قبل أول جلسة: claude = إعدادات المشروع مع موافقة على كل خادم MCP،
+   * project = إعدادات المشروع كاملة أو بدونها. بدون قيمة = ما فيه قرار ثقة
+   */
+  trust?: "claude" | "project";
+}
+
+/** قدرات المحرّك؛ محرّك غير معروف = بدون أي قدرة اختيارية */
+export const engineCaps = (id: string): EngineCaps => ENGINES.find((e) => e.id === id)?.caps ?? { planMode: false };
+
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude" } },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
-  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true },
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project" } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
-  { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true },
-  { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true },
-  { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true },
-  { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true },
+  { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
 ];
 
 /** اسم أداة المحرّك في رسائل التثبيت وتسجيل الدخول (Claude Code مثلاً، مو Claude) */
@@ -515,6 +540,7 @@ export interface FolderInfo {
   openCodeTrust?: ProjectTrustInfo;
 }
 
+/** محرّكات لها قرار ثقة بالمجلد (caps.trust) */
 export type TrustEngine = "claude-code" | "opencode";
 
 /** قرار الثقة بمجلد: موثوق (تنحمّل سكلزه ووكلاؤه وأوامره) أو بدون إعدادات المشروع */
