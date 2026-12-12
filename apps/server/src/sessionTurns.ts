@@ -1,0 +1,190 @@
+import { randomUUID } from "node:crypto";
+import {
+  DEFAULT_MODEL,
+  MAX_QUEUED_CHARS,
+  PLAN_READ_ONLY,
+  isReasoningEffort,
+  type Attachment,
+  type ReasoningEffort,
+  type QueuedPrompt,
+  engineCaps,
+} from "@kecode/shared";
+import type { SavedAttachment } from "./engines/types.js";
+import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
+import type { Session } from "./session.js";
+
+export async function send(s: Session, text: string, attachments: Attachment[] = []) {
+  if (s.planning && (s.busy || s.inFlight)) throw new Error("انتظر انتهاء دور التخطيط.");
+  if (s.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
+  return s.track(() => s.submit(text, attachments));
+}
+
+/**
+ * «وجّه الحين»: الرسالة تدخل الدور الشغّال (caps.steer). تنكتب في السجل لحظة ما يأكّد المحرّك استلامها، بعلامة steered.
+ * المحرّك رفضها أو الدور خلص أو ضغط المستخدم إيقاف قبل ما توصل: ترجع أول قائمة الانتظار بمرفقاتها (ما تضيع ولا تتكرر).
+ * الجلسة مو شغّالة: إرسال عادي. ما تلغي موافقة معلّقة، ومسموحة في وضع التخطيط (بنفس قيود رسائله)
+ */
+export async function steer(s: Session, text: string, attachments: Attachment[] = []): Promise<"steered" | "queued" | "sent"> {
+  if (!s.busy && !s.inFlight) {
+    // الدور خلص قبل ما يوصل الطلب: تنرسل على طول، ولو فيه انتظار تروح أوله (تحت) وتنرسل قبله
+    if (!s.queue.length) return s.send(text, attachments).then(() => "sent" as const);
+  }
+  if (s.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
+  if (!text.trim() && !attachments.length) throw new Error("الرسالة فاضية.");
+  if (text.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
+  const blocked = s.unusable ?? s.workspaceOpBlock ?? s.adapter.rejectInput?.(text, attachments.length) ?? null;
+  if (blocked) throw new Error(blocked);
+  const revision = s.interruptRevision;
+  const result = await s.track(async (): Promise<"steered" | "queued"> => {
+    const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+    if (s.closed) throw new Error("انتهت الجلسة.");
+    const steer = s.adapter.steer;
+    let delivered = false;
+    if (steer && engineCaps(s.engine).steer && s.busy && !s.restarting && revision === s.interruptRevision) {
+      try {
+        delivered = await steer.call(s.adapter, text, saved);
+      } catch (err) {
+        s.log.warn("تعذّر توجيه الدور؛ الرسالة ترجع للانتظار", { err });
+      }
+    }
+    if (s.closed) throw new Error("انتهت الجلسة.");
+    if (delivered) {
+      s.log.info("وُجّهت رسالة للدور الشغّال", { data: { chars: text.length, attachments: saved.length } });
+      s.log.content("نص رسالة التوجيه", text);
+      const files = saved.map(({ name, path }) => ({ name, path }));
+      s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), steered: true });
+      return "steered";
+    }
+    s.requeue(text, saved, revision !== s.interruptRevision);
+    return "queued";
+  });
+  s.drainQueue();
+  return result;
+}
+
+/** رسالة توجيه ما وصلت: أول القائمة (كانت تبي تنرسل قبل اللي ينتظرون). بعد إيقاف القائمة توقف مثل الإيقاف العادي */
+export function requeue(s: Session, text: string, saved: SavedAttachment[], stopped: boolean) {
+  const item: QueuedPrompt = { id: randomUUID(), text: text.trim() || "شوف الملفات المرفقة.", createdAt: Date.now() };
+  if (saved.length) item.files = saved.map(({ name, mime, path }) => ({ name, mime, path }));
+  s.queue.unshift(item);
+  if (stopped) s.queuePaused = true;
+  s.log.info("رسالة التوجيه رجعت لقائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length, stopped } });
+  s.queueChanged();
+}
+
+export async function submit(s: Session, text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[]) {
+  // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
+  const localBlock =
+    s.unusable ?? (execute ? null : s.workspaceOpBlock) ?? (s.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
+  const engineBlock = localBlock == null ? s.adapter.blocked?.() : null;
+  const blocked = localBlock ?? engineBlock ?? s.adapter.rejectInput?.(text, preSaved?.length ?? attachments.length) ?? null;
+  if (engineBlock) throw markEngineFailure(new Error(engineBlock));
+  if (blocked) throw new Error(blocked);
+  // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
+  try {
+    const problem = await s.adapter.preflight?.();
+    if (problem) throw new Error(problem);
+  } catch (err) {
+    throw markEngineFailure(err);
+  }
+  // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
+  s.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: preSaved?.length ?? attachments.length } });
+  s.log.content("نص رسالة المستخدم", text);
+  const saved = preSaved ?? await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+  // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
+  const checkpoint = await s.files.takeCheckpoint();
+  // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
+  const late = s.unusable ?? (execute ? null : s.workspaceOpBlock);
+  if (s.closed) throw new Error("انتهت الجلسة.");
+  if (late) throw new Error(late);
+  if (execute) {
+    s.planning = false;
+    s.changingMode = false;
+  }
+  s.pendingPlan = undefined;
+  s.planInterrupted = false;
+  // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
+  const files = saved.map(({ name, path }) => ({ name, path }));
+  s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
+  // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
+  s.turnStartedAt ??= Date.now();
+  s.setStatus("running");
+  try {
+    s.adapter.send(text, saved);
+  } catch (err) {
+    s.turnStartedAt = null;
+    s.setStatus("error");
+    throw markEngineFailure(err);
+  }
+}
+
+export async function interrupt(s: Session) {
+  if (s.planning) s.planInterrupted = true;
+  // الإيقاف ما يمسح القائمة، بس يوقفها: المستخدم يقرر يكمّل أو يمسح
+  if (s.queue.length && !s.queuePaused) {
+    s.queuePaused = true;
+    s.queueChanged();
+  }
+  s.interruptRevision++;
+  s.cancelAll("أوقف المستخدم التنفيذ.");
+  await s.adapter.interrupt();
+}
+
+/** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
+export function setModel(s: Session, model: unknown) {
+  if (s.switchingEngine) throw new Error("جاري تبديل المحرّك.");
+  if (!s.adapter.setModel) throw new Error("تغيير النموذج غير مدعوم لهذا المحرّك بعد.");
+  const next = normalizeModel(model);
+  if (next === s.model) return;
+  try {
+    s.adapter.setModel(next);
+  } catch (err) {
+    throw markEngineFailure(err);
+  }
+  s.model = next;
+  const levels = s.adapter.effortOptions?.();
+  if (levels) s.resetUnsupportedEffort(levels);
+  s.log.info("اختار المستخدم نموذجاً للرسائل الجاية", { data: { model: next ?? DEFAULT_MODEL } });
+  s.saveMeta();
+  s.emitLive({ type: "session", session: s.info() });
+}
+
+export function resetUnsupportedEffort(s: Session, levels: readonly ReasoningEffort[]) {
+  if (!s.effort || levels.includes(s.effort)) return false;
+  s.effort = null;
+  s.adapter.setEffort?.(null);
+  return true;
+}
+
+export async function loadEffortOptions(s: Session) {
+  if (!s.adapter.loadEffortOptions || s.closed || s.unusable || s.workspaceOpBlock || s.restarting) return;
+  if (s.adapter.effortOptions?.() !== undefined) return;
+  try {
+    await withTimeout(s.track(() => s.adapter.loadEffortOptions!()), 30_000, "المحرّك ما رد بمستويات الاستدلال.");
+  } catch (err) {
+    throw markEngineFailure(err);
+  }
+}
+
+export async function loadModels(s: Session) {
+  if (!s.adapter.loadModels || s.closed || s.unusable || s.workspaceOpBlock || s.restarting) return;
+  const { adapter } = s;
+  try {
+    await withTimeout(s.track(() => adapter.loadModels!()), 30_000, "المحرّك ما رد بقائمة النماذج.");
+  } catch (err) {
+    throw markEngineFailure(err);
+  }
+}
+
+export function setEffort(s: Session, value: unknown) {
+  if (!s.adapter.setEffort) throw new Error("تغيير مستوى الاستدلال غير مدعوم.");
+  if (value !== null && !isReasoningEffort(value)) throw new Error("مستوى الاستدلال غير معروف.");
+  if (s.closed || s.unusable || s.workspaceOpBlock || s.restarting || s.busy || s.inFlight)
+    throw new Error("انتظر انتهاء العملية الحالية قبل تغيير مستوى الاستدلال.");
+  if (value !== null && !s.adapter.effortOptions?.()?.includes(value)) throw new Error("مستوى الاستدلال غير متاح للنموذج الحالي.");
+  if (value === s.effort) return;
+  s.adapter.setEffort(value);
+  s.effort = value;
+  s.saveMeta();
+  s.emitLive({ type: "session", session: s.info() });
+}

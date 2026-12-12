@@ -1,0 +1,94 @@
+import { randomUUID } from "node:crypto";
+import { MAX_PLAN_CHARS, isApprovalMode } from "@kecode/shared";
+import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
+import { canAutoApprove } from "./approvalScope.js";
+import { isShell } from "./sessionSupport.js";
+import type { Waiter } from "./sessionTypes.js";
+import type { Session } from "./session.js";
+
+export function checkModeChange(s: Session) {
+  if (s.closed || s.unusable || s.workspaceOpBlock || s.restarting || s.busy || s.waiters.size || s.inFlight || s.installProc)
+    throw new Error("انتظر انتهاء العملية الحالية قبل تغيير الخطة.");
+}
+
+export function publishMode(s: Session) {
+  s.saveMeta();
+  s.emitLive({ type: "session", session: s.info() });
+}
+
+export async function setPlanMode(s: Session, enabled: unknown) {
+  if (typeof enabled !== "boolean" || !s.adapter.setPlanMode) throw new Error("وضع التخطيط غير مدعوم.");
+  s.checkModeChange();
+  if (enabled === s.planning) return;
+  if (s.pendingPlan) throw new Error("نفّذ الخطة أو ألغها أولاً.");
+  s.changingMode = true;
+  try {
+    if (enabled) await Promise.all(s.releasers.map((release) => release()));
+    await s.adapter.setPlanMode(enabled);
+    s.planning = enabled;
+    s.commandsCache = [];
+    s.publishMode();
+  } finally {
+    s.changingMode = false;
+  }
+}
+
+export function requirePlan(s: Session, id: unknown) {
+  s.checkModeChange();
+  if (!s.planning || !s.pendingPlan || s.pendingPlan.id !== id) throw new Error("الخطة تغيّرت أو انتهت.");
+  return s.pendingPlan;
+}
+
+export function editPlan(s: Session, id: unknown, text: unknown) {
+  s.requirePlan(id);
+  if (typeof text !== "string" || !text.trim() || text.length > MAX_PLAN_CHARS) throw new Error("نص الخطة فارغ أو طويل جداً.");
+  s.pendingPlan = { id: randomUUID(), text: text.trim() };
+  s.publishMode();
+}
+
+export function cancelPlan(s: Session, id: unknown) {
+  s.requirePlan(id);
+  s.pendingPlan = undefined;
+  s.publishMode();
+  s.drainQueue();
+}
+
+export async function executePlan(s: Session, id: unknown) {
+  const plan = s.requirePlan(id);
+  if (!s.adapter.setPlanMode) throw new Error("المحرّك ما يدعم تنفيذ الخطة.");
+  s.changingMode = true;
+  try {
+    await s.adapter.setPlanMode(false);
+    await s.submit(`${EXECUTE_PLAN_PREFIX}\n\n${plan.text}`, [], true);
+  } catch (err) {
+    s.changingMode = true;
+    s.planning = true;
+    s.pendingPlan = plan;
+    await s.adapter.setPlanMode(true);
+    s.publishMode();
+    throw err;
+  } finally {
+    s.changingMode = false;
+  }
+}
+
+export async function setApprovalMode(s: Session, mode: unknown) {
+  if (!isApprovalMode(mode)) throw new Error("وضع الموافقات غير معروف.");
+  if (s.closed || mode === s.approvalMode) return;
+  s.approvalMode = mode;
+  s.log.info("تغيّر وضع الموافقات", { data: { mode } });
+  s.saveMeta();
+  s.emitLive({ type: "session", session: s.info() });
+  for (const [id, waiter] of [...s.waiters]) {
+    if (s.canAutoApprove(waiter)) await s.approve(id, true);
+  }
+}
+
+export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
+  if (s.approvalMode === "ask" || !w.auto || w.questions || w.signal.aborted ||
+      s.closed || s.planning || s.restarting || s.unusable || s.workspaceOpBlock) return false;
+  // OpenCode handles ordinary reads in its native workspace policy. An explicit
+  // approval request for a non-shell tool may cover multiple native resources.
+  if (s.approvalMode !== "full" && s.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+  return canAutoApprove(s.approvalMode, w.auto, s.cwd);
+}

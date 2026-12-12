@@ -1,0 +1,219 @@
+import { randomUUID } from "node:crypto";
+import { rmSync } from "node:fs";
+import path from "node:path";
+import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceOp } from "@kecode/shared";
+import { isScratchPath } from "./datadir.js";
+import { clip } from "./log.js";
+import {
+  PrError,
+  cleanPrText,
+  openPr,
+  prTarget,
+  suggestBody,
+  suggestTitle,
+  type GhRunner,
+} from "./pr.js";
+import {
+  discardWorktree,
+  mergeWorktree,
+  removeMergedWorktree,
+  unmergedCount,
+  workspaceChanges,
+  type MergeReviewReply,
+} from "./workspace.js";
+import { cleanConfigDir } from "./projectTrust.js";
+import { memoryPrompt, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
+import type { Session } from "./session.js";
+
+/**
+ * يحذف الجلسة كلها: يوقف الوكيل ويقتل عملياته، ويحذف النسخة (worktree) وفرعها لو موجودة، ثم ملفات الجلسة
+ * (الوصف والسجل والمرفقات). لو في النسخة ملفات ما اندمجت لازم confirmFiles = عددها بالضبط (تأكيد صريح)،
+ * وإلا يرجع needConfirm بالعدد بدون ما يلمس شي. لو تعذّر حذف النسخة تبقى ملفات الجلسة (حتى ما تضيع النسخة يتيمة)
+ * وتُقفل الجلسة، وإعادة الحذف تكمّل.
+ */
+export async function deleteSession(s: Session, confirmFiles?: number): Promise<{ needConfirm: number } | { ok: true }> {
+  if (s.switchingEngine) throw new Error("جاري تبديل المحرّك.");
+  if (s.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
+  if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+  if (confirmFiles === undefined) s.autoSummary();
+  const ws = s.workspace;
+  const hasWorktree = ws.mode === "worktree" && ws.state === "active";
+  let pending = 0;
+  // نسخة يشاركنا فيها جلسة ثانية (بعد /clear): تبقى لها، وما فيه شي بيضيع بحذفنا
+  const shared = hasWorktree && s.sharers().length > 0;
+  // القفل من أول لحظة: رسالة تدخل أثناء عدّ الملفات كانت تشتغل في نسخة بتنحذف
+  s.setWorkspaceOp("deleting");
+  try {
+    if (hasWorktree && !ws.missing && !shared) {
+      pending = await unmergedCount(ws);
+      if (pending > 0 && confirmFiles !== pending) {
+        s.setWorkspaceOp(null);
+        return { needConfirm: pending };
+      }
+    }
+    // الوكيل وعملياته لازم تموت قبل حذف النسخة (عمليته ماسكة مجلدها)
+    await s.close();
+    if (hasWorktree && !shared) {
+      try {
+        await discardWorktree(ws);
+      } catch (err) {
+        // نسخة انحذفت من برا والمستودع الأصلي ما عاد يردّ: ما نمنع حذف الجلسة بسببها
+        if (!ws.missing) throw err;
+        s.log.warn("تعذّر تنظيف نسخة مفقودة؛ نكمل حذف الجلسة", { err });
+      }
+    }
+  } catch (err) {
+    // فشل قبل ما يتوقف الوكيل (مثل عدّ الملفات): الجلسة سليمة وتبقى تشتغل
+    if (!s.closed) {
+      s.setWorkspaceOp(null);
+      throw err;
+    }
+    s.deleteFailed = true;
+    s.workspaceOp = null;
+    // الجلسة مقفلة (closed) فنبث حالتها بأنفسنا حتى ينفك قفل الواجهة
+    s.emit({ type: "session", session: s.info() });
+    s.log.warn("تعذّر حذف الجلسة", { err });
+    throw err;
+  }
+  s.workspaceOp = null;
+  s.store?.remove(s.id);
+  rmSync(s.uploadsDir, { recursive: true, force: true });
+  rmSync(cleanConfigDir(s.id), { recursive: true, force: true });
+  // المحادثة السريعة: مجلدها المؤقت ينحذف معها، إلا لو جلسة ثانية (بعد /clear) لسا تستخدمه
+  if (ws.scratch && isScratchPath(ws.originalDir)) {
+    const same = (o: Session) => o !== s && !o.closed && path.resolve(o.workspace.originalDir) === path.resolve(ws.originalDir);
+    if (!s.siblings(s).some(same)) rmSync(ws.originalDir, { recursive: true, force: true });
+  }
+  s.log.info("حُذفت الجلسة وملفاتها", { data: { worktree: hasWorktree, files: pending, ...(hasWorktree ? { branch: ws.branch } : {}) } });
+  return { ok: true };
+}
+
+export async function merge(s: Session, message: string, review?: MergeReviewReply): Promise<{ ok: boolean; message: string }> {
+  s.guardWorkspaceOp();
+  const others = s.sharers().length;
+  if (others) throw new Error(`هذي النسخة يشتغل عليها ${others === 1 ? "جلسة ثانية" : `${others} جلسات ثانية`} (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.`);
+  s.autoSummary();
+  s.setWorkspaceOp("merging");
+  try {
+    // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
+    // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
+    await s.releaseWorkspace();
+    const r = await mergeWorktree(s.workspace, message, review);
+    s.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: s.workspace.branch, into: s.workspace.baseBranch } });
+    if (!r.merged) return { ok: false, message: r.message };
+    // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
+    await s.adapter.close();
+    const problem = await removeMergedWorktree(s.workspace);
+    if (problem) s.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
+    const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${s.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
+    s.endWorkspace("merged", text);
+    return { ok: true, message: text };
+  } catch (err) {
+    s.log.warn("تعذّر الحفظ والدمج", { err });
+    throw err;
+  } finally {
+    s.setWorkspaceOp(null);
+  }
+}
+
+/** «افتح طلب دمج»: يتأكد من gh والمستودع ويقترح عنواناً ووصفاً، بدون أي تغيير */
+export async function preparePr(s: Session, gh: GhRunner) {
+  s.guardWorkspaceOp();
+  const target = await prTarget(s.workspace, gh);
+  const branch = s.workspace.branch!;
+  const { files } = await workspaceChanges(s.workspace, s.workspace.worktreePath!);
+  const first = s.store?.readEvents(s.id).find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
+  const draftId = randomUUID();
+  s.prDraft = { id: draftId, target };
+  s.log.info("جُهّز طلب دمج بانتظار تأكيد المستخدم", { data: { files: files.length, base: target.base } });
+  return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
+}
+
+/** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
+export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner): Promise<{ url: string; existed: boolean }> {
+  s.guardWorkspaceOp();
+  const draft = s.prDraft;
+  if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.");
+  const text = cleanPrText(title, body);
+  // التجهيز يبقى صالحاً لو فشل الفتح (مثلاً الرفع)، فإعادة المحاولة من نفس النافذة تكفي
+  s.setWorkspaceOp("opening-pr");
+  try {
+    const r = await openPr(s.workspace, draft.target, text, gh);
+    s.log.info(r.existed ? "طلب الدمج مفتوح من قبل لفرع الجلسة" : "فُتح طلب دمج لفرع الجلسة", { data: { commits: r.commits, base: draft.target.base } });
+    s.prDraft = null;
+    s.workspace.pr = { url: r.url };
+    s.saveMeta();
+    s.publish({ type: "notice", sessionId: s.id, text: r.existed ? `طلب الدمج مفتوح من قبل لهذا الفرع: ${r.url}` : `فُتح طلب الدمج (PR): ${r.url}` });
+    return { url: r.url, existed: r.existed };
+  } catch (err) {
+    s.log.warn("تعذّر فتح طلب الدمج", { err });
+    throw err;
+  } finally {
+    s.setWorkspaceOp(null);
+  }
+}
+
+/** نص الذاكرة لتعليمات المحرّك عند تشغيله؛ ملخص الجلسة نفسها ما ينضاف (عندها سياقها) */
+export function memoryText(s: Session): string {
+  try {
+    const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
+    if (text) s.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
+    return text;
+  } catch (err) {
+    s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
+    return "";
+  }
+}
+
+/**
+ * يحدّث ملخص الجلسة في ذاكرة المشروع من سجلها (بعد كل دور، وقبل الدمج والحذف، ومن زر «احفظ الملخص»).
+ * force = المستخدم طلبه: يكتب حتى فوق ملخص عدّله بيده. يرجع المدخلات الجديدة لو تغيّرت
+ */
+export function saveSessionSummary(s: Session, force = false) {
+  if (!s.store) return null;
+  const summary = summarizeHistory(s.store.readEvents(s.id), {
+    engine: s.engine,
+    ...(s.workspace.branch ? { branch: s.workspace.branch } : {}),
+  });
+  if (!summary) return null;
+  const { scope, dir } = s.memory;
+  const entries = saveSummary(scope, dir ?? "", s.id, summary, { force });
+  if (entries) {
+    s.log.info("تحدّث ملخص الجلسة في ذاكرة المشروع", { data: { chars: summary.length } });
+    s.emitLive({ type: "memory", sessionId: s.id, scope, dir, entries });
+  }
+  return entries;
+}
+
+export function autoSummary(s: Session) {
+  try {
+    s.saveSummary();
+  } catch (err) {
+    s.log.warn("تعذّر حفظ ملخص الجلسة", { err });
+  }
+}
+
+/** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
+export function endWorkspace(s: Session, state: "merged", message: string) {
+  s.adapter.close();
+  s.workspace.state = state;
+  s.publish({ type: "notice", sessionId: s.id, text: message });
+  s.saveMeta();
+  s.emitLive({ type: "session", session: s.info() });
+}
+
+export function guardWorkspaceOp(s: Session) {
+  if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
+  if (s.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
+  if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
+  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+  if (!s.hasActiveWorktree) throw new Error(s.unusable ?? "الجلسة ما لها نسخة مستقلة.");
+}
+
+/** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
+/** يعلّم بداية عملية على النسخة أو نهايتها ويبثها، فتقفل الواجهة الإرسال والموافقات طول العملية */
+export function setWorkspaceOp(s: Session, op: WorkspaceOp | null) {
+  s.workspaceOp = op;
+  s.emitLive({ type: "session", session: s.info() });
+  if (!op) s.drainQueue();
+}
