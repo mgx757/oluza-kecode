@@ -1206,7 +1206,7 @@ export type ClientCommand =
    * تفويض مهمة لمحرّك ثاني داخل الجلسة (وكيل فرعي، واحد في المجلد في نفس الوقت). execute: task = المهمة (بدونها = الخطة المعتمدة).
    * review: يراجع تغييرات آخر دور (أو scope) للقراءة فقط. النتيجة delegation-result في السجل
    */
-  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en" }
+  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; /** «نفّذها بـ…» من بطاقة الخطة: معرّف الخطة المعتمدة */ planId?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en" }
   | { type: "cancel-delegation"; sessionId: string }
   /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
   | { type: "queue-add"; sessionId: string; text: string; model?: string }
@@ -2099,6 +2099,23 @@ const CATALOG: readonly Entry[] = [
   ["توقف محرّك المراجعة قبل ما يرد.", "The review engine stopped before replying."],
   ["تجاوزت المراجعة المهلة (10 دقائق) فأوقفتها.", "The review took over 10 minutes, so it was stopped."],
   ["أُلغيت المراجعة.", "The review was cancelled."],
+  // ── التفويض لمحرّك ثاني (وكيل فرعي) ──
+  ["التفويض يكون لمحرّك غير محرّك الجلسة.", "Delegation must go to an engine other than the session’s."],
+  ["فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.", "A delegation is already running. Wait for it to finish or cancel it."],
+  ["الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها فوّض.", "The session is working. Wait for the turn to end, then delegate."],
+  ["انتظر انتهاء العملية الحالية قبل التفويض.", "Wait for the current operation to finish before delegating."],
+  ["جلسة ثانية «{0}» تشتغل الحين في نفس المجلد. انتظرها تخلص، وبعدها فوّض.", "Another session, “{0}”, is working in the same folder. Wait for it to finish, then delegate."],
+  ["فيه تفويض شغّال في نفس المجلد من جلسة ثانية «{0}». انتظر لين يخلص.", "Another session, “{0}”, has a delegation running in the same folder. Wait for it to finish."],
+  ["جلسة «{0}» فوّضت مهمة في نفس المجلد ووكيلها الفرعي شغّال. انتظر لين يخلص.", "The session “{0}” delegated a task in the same folder and its sub-agent is running. Wait for it to finish."],
+  ["نص المهمة أطول من الحد.", "The task text is too long."],
+  ["اكتب المهمة اللي تبي تفوّضها.", "Write the task you want to delegate."],
+  ["نوع التفويض غير معروف.", "Unknown delegation mode."],
+  ["نص المهمة غير صالح.", "The task text is not valid."],
+  ["أُلغي التفويض.", "The delegation was cancelled."],
+  ["تجاوز التفويض المهلة ({0} دقيقة) فأوقفته.", "The delegation took over {0} minutes, so it was stopped."],
+  ["انتهى دور الوكيل الفرعي بخطأ.", "The sub-agent’s turn ended with an error."],
+  ["توقف المحرّك الفرعي قبل ما يرد.", "The sub-agent’s engine stopped before replying."],
+  ["فيه تفويض شغّال الحين. أرسل المرفقات بعد ما يخلص.", "A delegation is running. Send the attachments after it finishes."],
   ["الجلسة تعمل الحين. أوقفها أولاً.", "The session is working. Stop it first."],
 
   // ── المهام والذاكرة وطلب الدمج ──

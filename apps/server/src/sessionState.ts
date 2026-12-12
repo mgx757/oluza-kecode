@@ -22,6 +22,7 @@ export function info(s: Session): SessionInfo {
     ...(install ? { install } : {}),
     ...(s.checksRun ? { checks: { current: s.checksRun.current, index: s.checksRun.index, total: s.checksRun.total } } : {}),
     ...(s.reviewRun ? { review: { engine: s.reviewRun.engine, scope: s.reviewRun.scope, startedAt: s.reviewRun.startedAt } } : {}),
+    ...(s.delegationRun ? { delegation: { id: s.delegationRun.id, engine: s.delegationRun.engine, mode: s.delegationRun.mode, source: s.delegationRun.source, startedAt: s.delegationRun.startedAt } } : {}),
     engine: s.engine,
     ...(s.model ? { model: s.model } : {}),
     effort: s.effort,
@@ -77,10 +78,21 @@ export function history(s: Session): HistoryEvent[] {
     if (e.type === "edit-request") open.add(e.edit.id);
     else if (e.type === "tool-request") open.add(e.request.id);
     else if (e.type === "question-request") open.add(e.id);
+    else if (e.type === "delegation-request") open.add(e.id);
     else if (e.type === "approval-resolved") open.delete(e.id);
   }
   for (const id of open) {
     if (!s.waiters.has(id)) events.push({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true, restart: true });
+  }
+  // تفويض بدأ وما له نتيجة وما هو شغّال الحين: توقف الخادم وهو شغّال («انقطع»)
+  const delegations = new Map<string, Extract<HistoryEvent, { type: "delegation-start" }>>();
+  for (const e of events) {
+    if (e.type === "delegation-start") delegations.set(e.id, e);
+    else if (e.type === "delegation-result") delegations.delete(e.id);
+  }
+  for (const d of delegations.values()) {
+    if (s.delegationRun?.id === d.id) continue;
+    events.push({ type: "delegation-result", sessionId: s.id, id: d.id, engine: d.engine, mode: d.mode, ok: false, text: "", files: [], commands: [], durationMs: 0, interrupted: true });
   }
   s.log.info("حُمّل سجل الجلسة", { data: { events: events.length } });
   return events;
@@ -111,12 +123,18 @@ export function close(s: Session, opts?: CloseOptions): Promise<void> {
   s.installProc?.stop();
   s.stopChecks();
   s.reviewRun?.abort.abort();
+  // التفويض الشغّال ينلغي ومحرّكه الفرعي ينقفل (ننتظره مع المحرّك الأصلي)
+  const sub = s.delegationRun;
+  if (sub) {
+    sub.stop ??= "cancelled";
+    sub.abort.abort();
+  }
   const closing = s.adapter.close(opts);
   s.cancelAll("انتهت الجلسة.");
   // الوعد ينتهي لما تخرج عملية المحرّك أو تنقتل (والطرفيات)؛ فشله ما يفشل الإغلاق
   // بعده ننتظر تنظيف أي أبناء يتامى للمحرّك (ويندوز): لو بقوا يمسكون مجلد النسخة يفشل حذفها بـ EBUSY
   const engine = Promise.resolve(closing).catch((err) => s.log.warn("تعذّر إغلاق المحرّك بشكل نظيف", { err })).then(() => settleReaps());
-  return Promise.all([engine, s.releaseWorkspace()]).then(() => {});
+  return Promise.all([engine, s.releaseWorkspace(), sub?.done]).then(() => {});
 }
 
 /** حدود خطة الاشتراك لو المحرّك يعطيها (null = ما تنطبق) */

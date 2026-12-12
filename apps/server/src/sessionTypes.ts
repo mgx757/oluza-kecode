@@ -1,5 +1,6 @@
 import type { ApprovalMode, AskQuestion, AutoApprovalRequest, Engine, ReasoningEffort, ServerEvent, WorkspaceInfo } from "@kecode/shared";
 import type { ApprovalDecision, ProjectLaunch } from "./engines/types.js";
+import type { DelegationDeps } from "./delegation.js";
 import type { ScopedLogger } from "./log.js";
 import type { Session } from "./session.js";
 import type { SessionMeta, SessionStore } from "./store.js";
@@ -54,6 +55,8 @@ export interface SessionOptions {
    * بدونه ما ينحمّل شي من المشروع
    */
   projectLaunch?: ProjectLaunchFn;
+  /** التفويض لمحرّك ثاني (القفل والتحقق من المحرّكات)؛ بدونه بدون قفل ولا أداة */
+  delegation?: DelegationDeps;
   /** المجلد الأصلي موثوق؟ (OpenCode: بدونها يشتغل بدون إعدادات المشروع وإضافاته وخوادم MCP) */
   projectTrusted?: (originalDir: string) => boolean;
 }

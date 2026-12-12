@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { DelegationLock, folderKey } from "./delegationLock.js";
+import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -14,7 +16,7 @@ import { CloneManager, GIT_MISSING } from "./clone.js";
 import { clip, getLogger, scope } from "./log.js";
 import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
-import { isEngineFailure, Session, type SessionOptions } from "./session.js";
+import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
@@ -159,9 +161,10 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "delegation"> => ({
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
+    delegation,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
   });
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
@@ -203,6 +206,23 @@ export async function startServer({
   };
 
   const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, auth, agents, broadcast });
+
+  /** التفويض لمحرّك ثاني: قفل المجلد على مستوى الخادم، وبناء محوّل المحرّك الفرعي بعد التأكد إنه جاهز */
+  const delegation: DelegationDeps = {
+    lock: new DelegationLock(),
+    prepare: async (engine, cwd) => {
+      const info = await engines.checkEngineReady(engine);
+      if (!info?.available) throw new Error("المحرّك غير متاح.");
+      if (engine === "claude-code") {
+        const endpoint = await auth.endpointProblem(cwd);
+        if (endpoint) throw markEngineFailure(new Error(endpoint));
+      }
+      return createAdapter(engine);
+    },
+    prefs: () => ({ allow: preferences.get().allowAgentDelegation, timeoutMin: preferences.get().delegationTimeoutMin }),
+    busyElsewhere: (s) => [...sessions.values()].find((o) => o !== s && !o.closed && folderKey(o.cwd) === folderKey(s.cwd) && (o.busy || !!o.delegationRun)),
+    readyEngines: () => (engines.enginesEvent?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine),
+  };
 
   // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
   // الجلسة المستعادة حالتها idle، والمحرّك ما يشتغل إلا برسالة جديدة. ما نحذف أي جلسة تلقائياً.

@@ -1,22 +1,15 @@
 import { randomUUID } from "node:crypto";
 import {
-  ENGINES,
   PLAN_READ_ONLY,
   type CheckRun,
   type ReviewScope,
   type ChangedFile,
   type Engine,
-  type HistoryEvent,
+  type PendingPlan,
 } from "@kecode/shared";
 import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
-import {
-  buildDiff,
-  changesFromHistory,
-  changesFromWorkspace,
-  reviewPrompt,
-  runReview,
-  ReviewCancelled,
-} from "./review.js";
+import { cancelDelegation, checkCanDelegate, runDelegation } from "./delegation.js";
+import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import {
   CHECK_ARG,
   ChecksError,
@@ -25,7 +18,6 @@ import {
   suggestChecks,
   turnChangedFiles,
 } from "./checks.js";
-import { engineSource, scope } from "./log.js";
 import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
 import type { Session } from "./session.js";
@@ -99,54 +91,75 @@ export async function runChecks(s: Session, opts: { auto?: boolean } = {}): Prom
 }
 
 /**
- * «راجع بمحرّك ثاني»: محرّك غير محرّك الجلسة يقرأ تغييراتها (آخر دور أو كل الجلسة) بوضع قراءة فقط ويكتب ملاحظاته.
- * adapter = محوّل جديد للمحرّك المراجِع (الخادم يبنيه بعد ما يتأكد إنه جاهز). النتيجة بطاقة review-result في السجل.
+ * «راجع بمحرّك ثاني»: صار تفويض review (للقراءة فقط دائماً). adapter = محوّل جديد للمحرّك المراجِع.
+ * النتيجة delegation-result في السجل، وبطاقات review-result القديمة تبقى تنعرض
  */
-export async function review(s: Session, engine: Engine, adapter: EngineAdapter, range: unknown, lang: unknown = "ar"): Promise<void> {
-  if (range !== "turn" && range !== "session") throw new Error("نطاق المراجعة غير معروف.");
-  if (engine === s.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
-  if (s.reviewRun) throw new Error("فيه مراجعة شغّالة الحين.");
-  if (s.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها راجع التغييرات.");
-  const blocked = s.unusable;
-  if (blocked) throw new Error(blocked);
-  const events = s.store?.readEvents(s.id) ?? [];
-  const files =
-    range === "session" && s.hasActiveWorktree ? changesFromWorkspace((await workspaceChanges(s.workspace, s.cwd)).files)
-    : changesFromHistory(events, range);
-  if (!files.length) throw new Error(range === "turn" ? "ما لقيت تغييرات في آخر دور تنراجع." : "ما فيه تغييرات في الجلسة تنراجع.");
-  const { diff, omitted } = buildDiff(files);
-  const goal = [...events].reverse().find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text")?.text;
-  const author = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
-  const prompt = reviewPrompt({ diff, omitted, scope: range, ...(goal ? { goal: goal.slice(0, 2000) } : {}), author, lang: lang === "en" ? "en" : "ar" });
-  const run = { engine, scope: range as ReviewScope, startedAt: Date.now(), abort: new AbortController() };
-  s.reviewRun = run;
-  const log = scope(engineSource(engine), { sessionId: s.id, engine });
-  s.log.info("بدأت مراجعة بمحرّك ثاني", { data: { engine, scope: range, files: files.length, diffChars: diff.length, omitted: omitted.length } });
-  s.emitLive({ type: "session", session: s.info() });
-  let text = "";
-  let error: string | undefined;
-  let cancelled = false;
-  try {
-    text = await runReview(adapter, { cwd: s.cwd, uploadsDir: s.uploadsDir, prompt, log, signal: run.abort.signal });
-    if (!text) error = "المراجِع ما رجّع رد.";
-  } catch (err) {
-    cancelled = err instanceof ReviewCancelled;
-    error = (err as Error).message;
-  } finally {
-    s.reviewRun = null;
-  }
-  s.log[error ? "warn" : "info"]("انتهت المراجعة", { data: { engine, ok: !error, cancelled, chars: text.length, ms: Date.now() - run.startedAt } });
-  if (s.closed) return;
-  s.publish({
-    type: "review-result", sessionId: s.id, id: randomUUID(), engine, scope: run.scope, ok: !error, text, files: files.length,
-    ...(error ? { error } : {}), ...(cancelled ? { cancelled: true as const } : {}), durationMs: Date.now() - run.startedAt,
-  });
-  s.emitLive({ type: "session", session: s.info() });
+export function review(s: Session, engine: Engine, adapter: EngineAdapter, range: unknown, lang: unknown = "ar"): Promise<void> {
+  if (range !== "turn" && range !== "session") return Promise.reject(new Error("نطاق المراجعة غير معروف."));
+  return delegate(s, engine, adapter, { mode: "review", scope: range, lang });
 }
 
-/** يلغي المراجعة الشغّالة (المحرّك المراجِع ينقفل) */
+/** يلغي المراجعة الشغّالة (تفويض review) */
 export function cancelReview(s: Session) {
-  s.reviewRun?.abort.abort();
+  if (s.delegationRun?.mode === "review") cancelDelegation(s);
+}
+
+/**
+ * تفويض من الواجهة: execute ينفّذ task أو الخطة المعتمدة (planId، والجلسة تطلع من وضع التخطيط مثل «نفّذ»)،
+ * review يراجع التغييرات. يرجع لما يخلص التفويض؛ الرفض قبل البداية يرمي
+ */
+export async function delegate(s: Session, engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown }): Promise<void> {
+  const mode = opts.mode;
+  const lang = opts.lang === "en" ? "en" : "ar";
+  const model = typeof opts.model === "string" && opts.model && opts.model !== "default" ? opts.model : undefined;
+  const close = () => Promise.resolve(adapter.close()).catch(() => {});
+  try {
+    if (mode !== "execute" && mode !== "review") throw new Error("نوع التفويض غير معروف.");
+    if (opts.scope !== undefined && opts.scope !== "turn" && opts.scope !== "session") throw new Error("نطاق المراجعة غير معروف.");
+    if (opts.task !== undefined && typeof opts.task !== "string") throw new Error("نص المهمة غير صالح.");
+    checkCanDelegate(s, engine, false);
+  } catch (err) {
+    await close();
+    throw err;
+  }
+  const scope = opts.scope as ReviewScope | undefined;
+  let task = typeof opts.task === "string" ? opts.task.trim() : "";
+  // «نفّذها بـ…» من بطاقة الخطة: الجلسة تطلع من التخطيط والخطة تصير مهمة الوكيل الفرعي
+  let plan: PendingPlan | undefined;
+  if (mode === "execute" && opts.planId !== undefined) {
+    try {
+      plan = s.requirePlan(opts.planId);
+      if (!s.adapter.setPlanMode) throw new Error("المحرّك ما يدعم تنفيذ الخطة.");
+      s.changingMode = true;
+      await s.adapter.setPlanMode(false);
+      s.planning = false;
+      s.pendingPlan = undefined;
+      s.publishMode();
+    } catch (err) {
+      await close();
+      throw err;
+    } finally {
+      s.changingMode = false;
+    }
+    task = `${EXECUTE_PLAN_PREFIX}\n\n${plan.text}`;
+  }
+  try {
+    await runDelegation(s, { engine, mode, task, source: "ui", adapter, lang, ...(scope ? { scope } : {}), ...(model ? { model } : {}) });
+  } catch (err) {
+    // ما بدأ التفويض: الخطة ترجع مثل ما كانت
+    if (plan && !s.closed && s.adapter.setPlanMode) {
+      s.changingMode = true;
+      try {
+        await s.adapter.setPlanMode(true);
+        s.planning = true;
+        s.pendingPlan = plan;
+        s.publishMode();
+      } finally {
+        s.changingMode = false;
+      }
+    }
+    throw err;
+  }
 }
 
 /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */

@@ -178,6 +178,22 @@ export interface EngineStartOptions {
    * جلسته) ويحط النص قبل رسالة المستخدم. ترجع النص مرة وحدة بس، وبعدها "" (آمن تناديها مع كل رسالة)
    */
   handoff?: () => string;
+  /**
+   * أداة kecode_delegate: تُستدعى عند كل تشغيل لعملية المحرّك (الإعداد العام يطبّق من التشغيل الجاي). null أو غيابها = بدون الأداة.
+   * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
+   */
+  delegate?: () => DelegateTool | null;
+}
+
+/**
+ * أداة kecode_delegate كما يعرضها المحوّل لوكيله: الوكيل يفوّض مهمة لمحرّك ثاني، والجلسة تعرض بطاقة وتشغّل التفويض.
+ * خادم MCP اسمه kecode وأداته delegate (اسمها عند Claude: mcp__kecode__delegate)
+ */
+export interface DelegateTool {
+  /** وصف الأداة للنموذج (المحرّكات الجاهزة الحين) */
+  description: string;
+  /** يشغّل التفويض ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
+  call(args: unknown, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

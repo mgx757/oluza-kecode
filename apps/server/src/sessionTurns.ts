@@ -11,9 +11,15 @@ import {
 } from "@kecode/shared";
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
+import { cancelDelegation } from "./delegation.js";
 import type { Session } from "./session.js";
 
 export async function send(s: Session, text: string, attachments: Attachment[] = []) {
+  // تفويض من الواجهة شغّال: الرسالة تنتظر دورها وتنرسل للمحرّك الأصلي بعد نتيجة التفويض
+  if (s.delegationRun && s.turnStartedAt === null) {
+    if (attachments.length) throw new Error("فيه تفويض شغّال الحين. أرسل المرفقات بعد ما يخلص.");
+    return s.queueAdd(text);
+  }
   if (s.planning && (s.busy || s.inFlight)) throw new Error("انتظر انتهاء دور التخطيط.");
   if (s.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
   return s.track(() => s.submit(text, attachments));
@@ -76,6 +82,9 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
   const localBlock =
     s.unusable ?? (execute ? null : s.workspaceOpBlock) ?? (s.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
+  // جلسة ثانية فوّضت في نفس المجلد: وكيلها الفرعي يكتب فيه الحين
+  const holder = localBlock == null ? s.delegationDeps?.lock.holder(s.cwd) : undefined;
+  if (holder && holder.id !== s.id) throw new Error(`جلسة «${holder.label()}» فوّضت مهمة في نفس المجلد ووكيلها الفرعي شغّال. انتظر لين يخلص.`);
   const engineBlock = localBlock == null ? s.adapter.blocked?.() : null;
   const blocked = localBlock ?? engineBlock ?? s.adapter.rejectInput?.(text, preSaved?.length ?? attachments.length) ?? null;
   if (engineBlock) throw markEngineFailure(new Error(engineBlock));
@@ -126,6 +135,8 @@ export async function interrupt(s: Session) {
     s.queueChanged();
   }
   s.interruptRevision++;
+  // الإيقاف يلغي التفويض الشغّال أولاً (الوكيل الفرعي ثم الأصلي)
+  if (s.delegationRun) cancelDelegation(s);
   s.cancelAll("أوقف المستخدم التنفيذ.");
   await s.adapter.interrupt();
 }

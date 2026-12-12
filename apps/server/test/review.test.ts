@@ -6,7 +6,7 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, type HistoryEvent, type ServerEvent } from "@kecode/shared";
 import type { EngineHost, EngineStartOptions, SavedAttachment } from "../src/engines/types.js";
 import { Logger, scope, setLogger } from "../src/log.js";
-import { REVIEW_READ_ONLY, ReviewCancelled, buildDiff, changesFromHistory, reviewPrompt, runReview } from "../src/review.js";
+import { buildDiff, changesFromHistory, readInside, reviewPrompt } from "../src/review.js";
 import { startServer } from "../src/server.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
@@ -115,41 +115,17 @@ describe("مراجعة بمحرّك ثاني: التغييرات والرسال�
   });
 });
 
-describe("runReview", () => {
-  const run = (adapter: ReviewerAdapter, signal = new AbortController().signal) =>
-    runReview(adapter, { cwd: projectDir, uploadsDir: path.join(dataDir, "uploads"), prompt: "راجع", log: scope("engine:codex"), signal, timeoutMs: 5000 });
-
-  it("وضع التخطيط، القراءة داخل المجلد مسموحة، وأي كتابة أو أمر أو قراءة برا المجلد تنرفض، والرد يرجع والمحوّل ينقفل", async () => {
-    const adapter = new ReviewerAdapter(async (host, self) => {
-      const signal = new AbortController().signal;
-      self.decisions.push(await host.requestApproval({ kind: "tool", tool: "Read", input: { file_path: "src/a.ts" }, signal }));
-      self.decisions.push(await host.requestApproval({ kind: "tool", tool: "Grep", input: { pattern: "x" }, signal }));
-      self.decisions.push(await host.requestApproval({ kind: "tool", tool: "Read", input: { file_path: path.join(os.homedir(), ".ssh", "id_rsa") }, signal }));
-      self.decisions.push(await host.requestApproval({ kind: "tool", tool: "Read", input: { file_path: "../outside.txt" }, signal }));
-      self.decisions.push(await host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "rm -rf ." }, signal }));
-      self.decisions.push(await host.requestApproval({ kind: "edit", files: [], signal }));
-      host.onText("1. a.ts:3 — خطأ في الشرط.");
-      host.onTurnDone({ isError: false });
-    });
-    const text = await run(adapter);
-    expect(text).toBe("1. a.ts:3 — خطأ في الشرط.");
-    expect(adapter.options.planMode).toBe(true);
-    expect(adapter.options.cwd).toBe(projectDir);
-    expect(adapter.sent).toEqual(["راجع"]);
-    expect(adapter.closed).toBe(true);
-    expect(adapter.decisions.map((d) => (d as { approved: boolean }).approved)).toEqual([true, true, false, false, false, false]);
-    expect(adapter.decisions[4]).toEqual({ approved: false, reason: REVIEW_READ_ONLY });
-  });
-
-  it("الخطة بدل النص لو المحرّك رجّع خطة، والخطأ والإلغاء يرفضون ويقفلون المحوّل", async () => {
-    expect(await run(new ReviewerAdapter((host) => host.onTurnDone({ isError: false, plan: "ملاحظات بصيغة خطة" })))).toBe("ملاحظات بصيغة خطة");
-    const failing = new ReviewerAdapter((host) => host.onTurnDone({ isError: true, errorMessage: "rate limited" }));
-    await expect(run(failing)).rejects.toThrow("rate limited");
-    expect(failing.closed).toBe(true);
-    const abort = new AbortController();
-    const hanging = new ReviewerAdapter(() => abort.abort());
-    await expect(run(hanging, abort.signal)).rejects.toBeInstanceOf(ReviewCancelled);
-    expect(hanging.closed).toBe(true);
+describe("قاعدة القراءة في المراجعة", () => {
+  it("القراءة داخل المجلد بس، وأي كتابة أو أمر أو قراءة برا المجلد ما تنقبل", () => {
+    const signal = new AbortController().signal;
+    const req = (tool: string, input: Record<string, unknown>) => ({ kind: "tool" as const, tool, input, signal });
+    expect(readInside(req("Read", { file_path: "src/a.ts" }), projectDir)).toBe(true);
+    expect(readInside(req("Grep", { pattern: "x" }), projectDir)).toBe(true);
+    expect(readInside(req("Read", { file_path: "../outside.txt" }), projectDir)).toBe(false);
+    expect(readInside(req("Read", {}), projectDir)).toBe(false);
+    expect(readInside(req("Write", { file_path: "a" }), projectDir)).toBe(false);
+    expect(readInside(req("Bash", { command: "ls" }), projectDir)).toBe(false);
+    expect(readInside({ kind: "edit", files: [], signal }, projectDir)).toBe(false);
   });
 });
 
@@ -159,7 +135,8 @@ describe("المراجعة في الجلسة", () => {
     const events: ServerEvent[] = [];
     const adapter = new FakeAdapter();
     const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, { store, workspace: { mode: "direct", originalDir: projectDir, git: false } });
-    const results = () => events.filter((e): e is Extract<ServerEvent, { type: "review-result" }> => e.type === "review-result");
+    // المراجعة صارت تفويض review: النتيجة delegation-result
+    const results = () => events.filter((e): e is Extract<ServerEvent, { type: "delegation-result" }> => e.type === "delegation-result");
     return { s, adapter, events, results };
   };
   const approveWrite = async (s: Session, adapter: FakeAdapter, file: string, content: string) => {
@@ -186,16 +163,17 @@ describe("المراجعة في الجلسة", () => {
     expect(prompt).toContain('+{"debug": true}');
     expect(prompt).toContain("The user's request to the agent: أضف ملف الإعداد");
     expect(prompt).toContain("(Claude)");
-    expect(results()[0]).toMatchObject({ engine: "codex", scope: "turn", ok: true, files: 1, text: "config.json: debug مفعّل؛ اطفه قبل النشر." });
-    expect(events.some((e) => e.type === "session" && e.session.review?.engine === "codex")).toBe(true);
-    expect(s.info().review).toBeUndefined();
-    expect(s.history().some((e) => e.type === "review-result")).toBe(true);
+    expect(results()[0]).toMatchObject({ engine: "codex", mode: "review", ok: true, text: "config.json: debug مفعّل؛ اطفه قبل النشر." });
+    expect(reviewer.options.planMode).toBe(true);
+    expect(events.some((e) => e.type === "session" && e.session.delegation?.engine === "codex" && e.session.delegation.mode === "review")).toBe(true);
+    expect(s.info().delegation).toBeUndefined();
+    expect(s.history().some((e) => e.type === "delegation-result")).toBe(true);
     s.close();
   });
 
   it("يرفض نفس المحرّك، وبدون تغييرات رسالة واضحة، وفشل المراجِع بطاقة بسببه", async () => {
     const { s, adapter, results } = setup();
-    await expect(s.review("claude-code", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("بمحرّك غير محرّك الجلسة");
+    await expect(s.review("claude-code", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("لمحرّك غير محرّك الجلسة");
     await expect(s.review("codex", new ReviewerAdapter(() => {}), "session")).rejects.toThrow("ما فيه تغييرات");
     await expect(s.review("codex", new ReviewerAdapter(() => {}), "all")).rejects.toThrow("نطاق المراجعة");
     await s.send("x");
@@ -213,8 +191,8 @@ describe("المراجعة في الجلسة", () => {
     adapter.host.onTurnDone({ isError: false });
     const reviewer = new ReviewerAdapter(() => {});
     const running = s.review("codex", reviewer, "turn");
-    await waitFor(() => !!s.info().review);
-    await expect(s.review("codex", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("مراجعة شغّالة");
+    await waitFor(() => !!s.info().delegation);
+    await expect(s.review("codex", new ReviewerAdapter(() => {}), "turn")).rejects.toThrow("تفويض شغّال");
     s.cancelReview();
     await running;
     expect(results()[0]).toMatchObject({ ok: false, cancelled: true });
@@ -257,8 +235,9 @@ describe("المراجعة عبر الخادم", () => {
       send({ type: "review-changes", sessionId: id, engine: "codex", scope: "session" });
       await waitFor(() => got.filter((e) => e.type === "error").length === 2);
       expect((got.filter((e) => e.type === "error")[1] as { message: string }).message).toContain("ما فيه تغييرات");
+      // المحوّل اللي انبنى للمراجعة المرفوضة ينقفل
       expect(reviewers).toHaveLength(1);
-      expect(reviewers[0]!.closed).toBe(false);
+      expect(reviewers[0]!.closed).toBe(true);
       ws.close();
     } finally {
       await h.stop();

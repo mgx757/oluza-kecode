@@ -1,18 +1,16 @@
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
 import type { ChangedFile, HistoryEvent, ReviewScope } from "@kecode/shared";
-import type { ScopedLogger } from "./log.js";
-import type { ApprovalDecision, ApprovalRequest, EngineAdapter, EngineHost } from "./engines/types.js";
+import type { ApprovalRequest } from "./engines/types.js";
 
 /**
  * «راجع بمحرّك ثاني»: محرّك غير محرّك الجلسة يقرأ تغييراتها (diff) ويكتب ملاحظاته، بوضع التخطيط (قراءة فقط):
  * أي أداة تكتب أو تشغّل أوامر تنرفض تلقائياً، والقراءة (Read وGlob وGrep) مسموحة داخل مجلد الجلسة بس.
- * المراجع جلسة محرّك مؤقتة تنقفل بعد الرد، وما تنحفظ ولا تستأنف. النتيجة بطاقة في سجل الجلسة الأصلية.
+ * يشتغل كتفويض review (delegation.ts)؛ هنا بناء التغييرات والرسالة وقاعدة القراءة.
  */
 
 /** حد نص الـ diff في رسالة المراجعة؛ الملفات اللي بعده تنذكر بأسمائها بس */
 export const MAX_REVIEW_DIFF_CHARS = 60_000;
-export const REVIEW_TIMEOUT_MS = 10 * 60_000;
 export const REVIEW_READ_ONLY = "Kecode review is read-only: only reading files inside the session folder is allowed.";
 
 const READ_TOOLS = new Set(["Read", "Glob", "Grep"]);
@@ -34,8 +32,9 @@ export interface ReviewFile {
 export function changesFromHistory(events: readonly HistoryEvent[], scope: ReviewScope): ReviewFile[] {
   let list = events;
   if (scope === "turn") {
-    // آخر دور فيه تغييرات (الدور الأخير ممكن يكون سؤال بلا تعديل)
-    const starts = events.flatMap((e, i) => (e.type === "user-text" ? [i] : []));
+    // آخر دور فيه تغييرات (الدور الأخير ممكن يكون سؤال بلا تعديل). تفويض تنفيذ لمحرّك ثاني دور بحاله،
+    // وتعديلات الوكيل الفرعي (sub) تدخل في المراجعة مثل تعديلات الجلسة
+    const starts = events.flatMap((e, i) => ((e.type === "user-text" && !(e as { sub?: string }).sub) || (e.type === "delegation-start" && e.mode === "execute") ? [i] : []));
     for (let k = starts.length - 1; k >= 0; k--) {
       const slice = events.slice(starts[k], k + 1 < starts.length ? starts[k + 1] : events.length);
       if (changesFromHistory(slice, "session").length) {
@@ -110,58 +109,11 @@ export function reviewPrompt(opts: { diff: string; omitted: string[]; scope: Rev
 }
 
 /** أداة قراءة داخل المجلد؟ (المسار اللي تطلبه داخل cwd) */
-function readInside(req: ApprovalRequest, cwd: string): boolean {
+export function readInside(req: ApprovalRequest, cwd: string): boolean {
   if (req.kind !== "tool" || !READ_TOOLS.has(req.tool)) return false;
   const raw = req.input.file_path ?? req.input.path;
   if (raw === undefined || raw === null || raw === "") return req.tool !== "Read";
   if (typeof raw !== "string") return false;
   const rel = path.relative(path.resolve(cwd), path.resolve(cwd, raw));
   return !rel.startsWith("..") && !path.isAbsolute(rel);
-}
-
-export class ReviewCancelled extends Error {}
-
-/**
- * يشغّل المراجعة على محوّل جديد: start بوضع التخطيط، رسالة وحدة، ونجمع الرد لين ينتهي الدور. يقفل المحوّل دائماً.
- * signal = إلغاء من المستخدم.
- */
-export async function runReview(adapter: EngineAdapter, opts: { cwd: string; uploadsDir: string; prompt: string; log: ScopedLogger; signal: AbortSignal; timeoutMs?: number; model?: string }): Promise<string> {
-  let text = "";
-  let settle!: { resolve: (s: string) => void; reject: (e: Error) => void };
-  const done = new Promise<string>((resolve, reject) => (settle = { resolve, reject }));
-  // الرفض ممكن يجي قبل ما ننتظر done (إلغاء أثناء send): نعلّمه معالَجاً
-  done.catch(() => {});
-  const host: EngineHost = {
-    onText: (t) => {
-      text += (text && !text.endsWith("\n") ? "\n\n" : "") + t;
-    },
-    onToolUse: () => {},
-    requestApproval: async (req): Promise<ApprovalDecision> => {
-      if (readInside(req, opts.cwd) && req.kind === "tool") return { approved: true, input: req.input };
-      opts.log.info("رفضت المراجعة أداة (قراءة فقط)", { data: { tool: req.kind === "tool" ? req.tool : "edit" } });
-      return { approved: false, reason: REVIEW_READ_ONLY };
-    },
-    onToolDone: () => {},
-    onTurnDone: (r) => {
-      if (r.isError) settle.reject(new Error(r.errorMessage ?? "انتهى دور المراجعة بخطأ."));
-      else settle.resolve((text.trim() || r.plan?.trim() || "").trim());
-    },
-    onError: (message) => settle.reject(new Error(message)),
-    onEnded: () => settle.reject(new Error("توقف محرّك المراجعة قبل ما يرد.")),
-    onEngineSessionId: () => {},
-    onResumeFailed: () => {},
-  };
-  const timer = setTimeout(() => settle.reject(new Error("تجاوزت المراجعة المهلة (10 دقائق) فأوقفتها.")), opts.timeoutMs ?? REVIEW_TIMEOUT_MS);
-  const onAbort = () => settle.reject(new ReviewCancelled("أُلغيت المراجعة."));
-  if (opts.signal.aborted) onAbort();
-  opts.signal.addEventListener("abort", onAbort);
-  try {
-    adapter.start({ cwd: opts.cwd, uploadsDir: opts.uploadsDir, log: opts.log, planMode: true, ...(opts.model ? { model: opts.model } : {}) }, host);
-    await adapter.send(opts.prompt, []);
-    return await done;
-  } finally {
-    clearTimeout(timer);
-    opts.signal.removeEventListener("abort", onAbort);
-    await Promise.resolve(adapter.close()).catch(() => {});
-  }
 }

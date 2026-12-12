@@ -16,17 +16,17 @@ export async function approve(s: Session, id: string, auto = false) {
   s.waiters.delete(id);
   const interruptRevision = s.interruptRevision;
   // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
-  if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await s.files.snapshotBefore(id, w.callId, String(w.input.command ?? ""));
+  if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await s.files.snapshotBefore(id, w.callId, String(w.input.command ?? ""), w.sub);
   if (s.closed || w.signal.aborted || interruptRevision !== s.interruptRevision || s.changingMode || (w.planning() && !PLAN_TOOLS.includes(w.tool))) {
     if (w.callId) s.files.dropShellRun(w.callId);
     w.resolve({ approved: false, reason: PLAN_READ_ONLY });
-    if (!s.closed) s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });
+    if (!s.closed) s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true, ...subTag(w) });
     return;
   }
   if (w.callId && isShell(w.tool)) s.commandCalls.set(w.callId, id);
   w.resolve({ approved: true, input: w.input });
   s.logDecision(w, auto ? "auto-approved" : "approved");
-  s.afterDecision(id, true, undefined, auto);
+  s.afterDecision(id, true, undefined, auto, undefined, w.sub);
 }
 
 export function reject(s: Session, id: string, reason?: unknown) {
@@ -36,7 +36,7 @@ export function reject(s: Session, id: string, reason?: unknown) {
   s.waiters.delete(id);
   w.resolve(note ? { approved: false, reason: note } : { approved: false });
   s.logDecision(w, "rejected");
-  s.afterDecision(id, false, undefined, false, note || undefined);
+  s.afterDecision(id, false, undefined, false, note || undefined, w.sub);
 }
 
 /**
@@ -75,24 +75,30 @@ export function finishAnswer(s: Session, id: string, w: Waiter, answers: Record<
   w.resolve({ approved: true, input: { ...w.input, answers } });
   // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)، ولا محتوى المرفقات: أسماء الملفات وأحجامها بس
   s.logDecision(w, "answered", files);
-  s.afterDecision(id, true, answers);
+  s.afterDecision(id, true, answers, false, undefined, w.sub);
 }
 
 export function logDecision(s: Session, w: Pick<Waiter, "tool" | "file">, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered", files?: { name: string; size: number }[]) {
   s.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision, ...(files?.length ? { files: files.map((f) => `${f.name} (${f.size} B)`).join(", ") } : {}) } });
 }
 
-/** تنهي كل الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى) */
-export function cancelAll(s: Session, reason: string) {
+const subTag = (w: Pick<Waiter, "sub">) => (w.sub ? { sub: w.sub } : {});
+
+/**
+ * تنهي الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى).
+ * only = طلبات وكيل فرعي واحد بس (معرّف التفويض)
+ */
+export function cancelAll(s: Session, reason: string, only?: string) {
   for (const [id, w] of [...s.waiters]) {
+    if (only !== undefined && w.sub !== only) continue;
     s.waiters.delete(id);
     w.resolve({ approved: false, reason });
     s.logDecision(w, "cancelled");
-    s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });
+    s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true, ...subTag(w) });
   }
 }
 
-export function afterDecision(s: Session, id: string, approved: boolean, answers?: Record<string, string>, auto = false, reason?: string) {
-  s.publish({ type: "approval-resolved", sessionId: s.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}), ...(reason ? { reason: clip(reason, 2000) } : {}) });
+export function afterDecision(s: Session, id: string, approved: boolean, answers?: Record<string, string>, auto = false, reason?: string, sub?: string) {
+  s.publish({ type: "approval-resolved", sessionId: s.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}), ...(reason ? { reason: clip(reason, 2000) } : {}), ...(sub ? { sub } : {}) });
   s.setStatus(s.waitingStatus());
 }

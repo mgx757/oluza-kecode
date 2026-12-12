@@ -27,6 +27,8 @@ interface ShellRun {
   command: string;
   before?: string;
   skip?: { note: "slow" | "not-git" | "failed"; message?: string };
+  /** الأمر من وكيل فرعي (معرّف التفويض) */
+  sub?: string;
 }
 
 /** اللي تحتاجه لقطات الملفات من الجلسة (الجلسة تبنيه وتمرّر حالتها الحالية بدوال) */
@@ -92,19 +94,20 @@ export class SessionFiles {
   }
 
   /** لقطة قبل الأمر؛ أي مشكلة تُسجَّل وتتحول لسبب يظهر في البطاقة، وما توقف الأمر */
-  async snapshotBefore(id: string, callId: string, command: string) {
+  async snapshotBefore(id: string, callId: string, command: string, sub?: string) {
     // نفس الاستدعاء ممكن يطلب أكثر من موافقة (مثل أوامر فرعية في Codex): اللقطة الأولى هي الأساس
     if (this.shellRuns.has(callId)) return;
-    if (!this.host.workspace().git) return void this.shellRuns.set(callId, { id, command, skip: { note: "not-git" } });
+    const tag = sub ? { sub } : {};
+    if (!this.host.workspace().git) return void this.shellRuns.set(callId, { id, command, skip: { note: "not-git" }, ...tag });
     const started = Date.now();
     try {
       const before = await takeSnapshot(this.host.cwd);
-      this.shellRuns.set(callId, { id, command, before });
+      this.shellRuns.set(callId, { id, command, before, ...tag });
       this.log.debug("لقطة قبل أمر shell", { data: { ms: Date.now() - started } });
     } catch (err) {
       const slow = err instanceof SnapshotTimeout;
       this.log.warn(slow ? "اللقطة تجاوزت 5 ثواني؛ تجاوزت مقارنة الملفات لهذا الأمر" : "تعذّرت اللقطة قبل أمر shell؛ تجاوزت المقارنة", { err: slow ? undefined : err, data: { ms: Date.now() - started } });
-      this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message } });
+      this.shellRuns.set(callId, { id, command, skip: slow ? { note: "slow" } : { note: "failed", message: (err as Error).message }, ...tag });
     }
   }
 
@@ -113,7 +116,7 @@ export class SessionFiles {
     const run = this.shellRuns.get(callId);
     if (!run) return;
     this.shellRuns.delete(callId);
-    const base = { type: "shell-changes" as const, sessionId: this.host.id, id: run.id, command: clip(run.command, 2000) };
+    const base = { type: "shell-changes" as const, sessionId: this.host.id, id: run.id, command: clip(run.command, 2000), ...(run.sub ? { sub: run.sub } : {}) };
     if (run.skip) return this.host.publish({ ...base, note: run.skip.note, files: [], ...(run.skip.message ? { message: run.skip.message } : {}) });
     const started = Date.now();
     try {

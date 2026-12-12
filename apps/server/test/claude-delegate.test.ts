@@ -1,0 +1,113 @@
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ServerEvent } from "@kecode/shared";
+import type { DelegationDeps } from "../src/delegation.js";
+import { DelegationLock } from "../src/delegationLock.js";
+import { ClaudeAdapter } from "../src/engines/claude.js";
+import type { EngineHost } from "../src/engines/types.js";
+import { Session } from "../src/session.js";
+import { FakeAdapter } from "./fake-adapter.js";
+import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
+
+/** Claude Code الحقيقي (المرفق مع SDK) على خادم Anthropic وهمي: يستدعي mcp__kecode__delegate من خادم SDK داخل العملية */
+let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-delegate-")));
+const saved: Record<string, string | undefined> = {};
+
+beforeAll(async () => {
+  fake = await startFakeAnthropic();
+  const cfg = path.join(root, "cfg");
+  mkdirSync(cfg, { recursive: true });
+  const env = { CLAUDE_CONFIG_DIR: cfg, ANTHROPIC_API_KEY: "sk-ant-api03-fake", ANTHROPIC_BASE_URL: fake.url, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", CLAUDE_CODE_OAUTH_TOKEN: undefined, CLAUDECODE: undefined, ENABLE_TOOL_SEARCH: "false" };
+  for (const [k, v] of Object.entries(env)) {
+    saved[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+}, 30_000);
+
+afterAll(async () => {
+  for (const [k, v] of Object.entries(saved)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  await fake?.stop();
+});
+
+/** محرّك فرعي وهمي يرد بنص وينهي دوره */
+class SubAdapter extends FakeAdapter {
+  override start(options: Parameters<FakeAdapter["start"]>[0], host: EngineHost) {
+    super.start(options, host);
+  }
+  override send(text: string, attachments: Parameters<FakeAdapter["send"]>[1]) {
+    super.send(text, attachments);
+    void Promise.resolve().then(() => {
+      this.host.onText("Codex خلّص المهمة.");
+      this.host.onTurnDone({ isError: false });
+    });
+  }
+}
+
+const call: ScriptedCall = { name: "mcp__kecode__delegate", input: { engine: "codex", task: "write the tests", mode: "execute" } };
+
+async function run(opts: { allow?: boolean; planMode?: boolean; decide?: "approve" | "reject" } = {}) {
+  const dir = path.join(root, `p-${Math.random().toString(36).slice(2)}`);
+  mkdirSync(dir, { recursive: true });
+  fake.reset(opts.planMode ? [] : [call], "انتهى");
+  const events: ServerEvent[] = [];
+  const subs: SubAdapter[] = [];
+  let s!: Session;
+  const deps: DelegationDeps = {
+    lock: new DelegationLock(),
+    prepare: async () => {
+      const a = new SubAdapter();
+      subs.push(a);
+      return a;
+    },
+    prefs: () => ({ allow: opts.allow ?? true, timeoutMin: 5 }),
+    busyElsewhere: () => undefined,
+    readyEngines: () => ["codex"],
+  };
+  const emit = (e: ServerEvent) => {
+    events.push(e);
+    if (e.type === "delegation-request") queueMicrotask(() => void (opts.decide === "reject" ? s.reject(e.id, "لا") : s.approve(e.id)));
+  };
+  s = new Session(dir, emit, "claude-code", new ClaudeAdapter(), { workspace: { mode: "direct", originalDir: dir, git: false }, delegation: deps, planMode: opts.planMode, approvalMode: "full" });
+  await s.send("delegate the tests to codex");
+  for (let i = 0; i < 900 && !events.some((e) => e.type === "turn-done" || e.type === "error"); i++) await new Promise((r) => setTimeout(r, 50));
+  await s.close();
+  const tools = fake.bodies.length ? (JSON.parse(fake.bodies[0]!).tools as { name: string }[]).map((t) => t.name) : [];
+  return { events, subs, tools, bodies: [...fake.bodies] };
+}
+
+describe("Claude الحقيقي: أداة kecode_delegate", () => {
+  it("الأداة تنعرض، والاستدعاء يطلع بطاقة delegation-request (حتى في full)، والنتيجة ترجع لـ Claude كنتيجة الأداة", async () => {
+    const r = await run();
+    expect(r.tools).toContain("mcp__kecode__delegate");
+    expect(r.events.find((e) => e.type === "error")).toBeUndefined();
+    const card = r.events.find((e): e is Extract<ServerEvent, { type: "delegation-request" }> => e.type === "delegation-request");
+    expect(card).toMatchObject({ from: "claude-code", engine: "codex", mode: "execute", task: "write the tests" });
+    expect(r.events.find((e) => e.type === "approval-resolved" && e.id === card!.id)).not.toHaveProperty("auto");
+    expect(r.subs).toHaveLength(1);
+    expect(r.events.find((e) => e.type === "delegation-result")).toMatchObject({ engine: "codex", ok: true });
+    // رسالة النموذج الثانية فيها نتيجة الأداة
+    expect(r.bodies.join("\n")).toContain("kecode_delegation engine=\\\"codex\\\"");
+    expect(r.bodies.join("\n")).toContain("Codex خلّص المهمة.");
+  }, 60_000);
+
+  it("الرفض يرجع لـ Claude نصاً، وما يشتغل أي فرعي", async () => {
+    const r = await run({ decide: "reject" });
+    expect(r.events.some((e) => e.type === "delegation-start")).toBe(false);
+    expect(r.bodies.join("\n")).toContain("The user did not approve the delegation");
+  }, 60_000);
+
+  it("الإعداد مطفّي ووضع التخطيط: الأداة ما تنعرض أصلاً", async () => {
+    const off = await run({ allow: false });
+    expect(off.tools).not.toContain("mcp__kecode__delegate");
+    const plan = await run({ planMode: true });
+    expect(plan.tools.length).toBeGreaterThan(0);
+    expect(plan.tools).not.toContain("mcp__kecode__delegate");
+  }, 90_000);
+});

@@ -2,6 +2,7 @@ import { ENGINES, type Engine, type HistoryEvent } from "@kecode/shared";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { EngineAdapter, ProjectLaunch } from "./engines/types.js";
 import { buildHandoff } from "./handoff.js";
+import { delegateToolFor, takeDelegationContext } from "./delegation.js";
 import {
   markEngineFailure,
   TRUST_CHANGED_RUNNING_NOTICE,
@@ -89,6 +90,13 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
  * ينكتب سطر handoff في السجل بالنص نفسه اللي انرسل. "" = ما فيه نقل (معطّل، أو ما فيه شي ينتقل)
  */
 export function takeHandoff(s: Session): string {
+  const handoff = takeSwitchHandoff(s);
+  // نتيجة تفويض من الواجهة تنتظر: تنضاف بعد نقل السياق (لو فيه) وقبل رسالة المستخدم
+  const delegation = takeDelegationContext(s);
+  return [handoff, delegation].filter(Boolean).join("\n\n");
+}
+
+function takeSwitchHandoff(s: Session): string {
   const p = s.handoffPending;
   if (!p) return "";
   s.handoffPending = null;
@@ -119,6 +127,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     ...(project.projectTrusted ? { projectTrusted: () => s.adapter === adapter && s.projectTrusted() } : {}),
     memory: () => (s.adapter === adapter ? s.memoryText() : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
+    delegate: () => (s.adapter === adapter ? delegateToolFor(s) : null),
   }, s.engineHost(adapter));
 }
 

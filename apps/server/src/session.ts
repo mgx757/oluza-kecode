@@ -57,6 +57,7 @@ import * as queue from "./sessionQueue.js";
 import * as checks from "./sessionChecks.js";
 import * as ws from "./sessionWorkspace.js";
 import * as st from "./sessionState.js";
+import * as dlg from "./delegation.js";
 
 export {
   markEngineFailure,
@@ -159,8 +160,14 @@ export class Session {
   installProc: RunningProc | null = null;
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
-  /** مراجعة بمحرّك ثاني شغّالة */
+  /** مراجعة بمحرّك ثاني شغّالة (المسار القديم؛ المراجعة الحين تفويض review) */
   reviewRun: { engine: Engine; scope: ReviewScope; startedAt: number; abort: AbortController } | null = null;
+  /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
+  delegationRun: dlg.DelegationRun | null = null;
+  /** نتيجة تفويض تنتظر أول رسالة للمحرّك الأصلي (تنضاف قبلها مرة وحدة) */
+  delegationContext: string | null = null;
+  /** من الخادم: القفل والتحقق من المحرّكات والإعدادات؛ بدونه (اختبارات) التفويض بدون قفل */
+  delegationDeps: dlg.DelegationDeps | undefined;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -209,6 +216,7 @@ export class Session {
     this.siblings = options.siblings ?? (() => []);
     this.projectLaunchFn = options.projectLaunch;
     this.projectTrustedFn = options.projectTrusted;
+    this.delegationDeps = options.delegation;
     this.log = scope("session", { sessionId: this.id, engine });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -526,7 +534,7 @@ export class Session {
   logDecision(w: Pick<Waiter, "tool" | "file">, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered", files?: { name: string; size: number }[]) { return appr.logDecision(this, w, decision, files); }
 
   /** تنهي كل الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى) */
-  cancelAll(reason: string) { return appr.cancelAll(this, reason); }
+  cancelAll(reason: string, only?: string) { return appr.cancelAll(this, reason, only); }
 
   interrupt() { return turns.interrupt(this); }
 
@@ -536,7 +544,7 @@ export class Session {
    */
   close(opts?: CloseOptions): Promise<void> { return st.close(this, opts); }
 
-  afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false, reason?: string) { return appr.afterDecision(this, id, approved, answers, auto, reason); }
+  afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false, reason?: string, sub?: string) { return appr.afterDecision(this, id, approved, answers, auto, reason, sub); }
 
   // ---------------------------------------------------------------- لقطات أوامر shell
 
@@ -594,6 +602,20 @@ export class Session {
   /** يلغي المراجعة الشغّالة (المحرّك المراجِع ينقفل) */
   cancelReview() { return checks.cancelReview(this); }
 
+  // ---------------------------------------------------------------- التفويض لمحرّك ثاني
+
+  /**
+   * تفويض من الواجهة: execute ينفّذ task (أو الخطة المعتمدة planId)، review يراجع التغييرات للقراءة فقط.
+   * adapter = محوّل جديد للمحرّك (الخادم يبنيه بعد ما يتأكد إنه جاهز). يرجع لما يخلص التفويض
+   */
+  delegate(engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown }) { return checks.delegate(this, engine, adapter, opts); }
+
+  /** يلغي التفويض الشغّال */
+  cancelDelegation() { return dlg.cancelDelegation(this); }
+
+  /** أداة kecode_delegate من وكيل الجلسة: النتيجة نص يرجع للوكيل */
+  delegateTool(args: unknown, signal: AbortSignal) { return dlg.delegateFromTool(this, args, signal); }
+
   /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */
   stopChecks() { return checks.stopChecks(this); }
 
@@ -630,7 +652,7 @@ export class Session {
 
   /** سبب ما ننتظر عشانه قبل الرسالة الجاية (null = نقدر نرسل) */
   get queueBlocked(): boolean {
-    return this.closed || this.busy || this.inFlight > 0 || this.draining || !!this.workspaceOp || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
+    return this.closed || this.busy || !!this.delegationRun || this.inFlight > 0 || this.draining || !!this.workspaceOp || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
   }
 
   /** يرسل أول رسالة في القائمة لو الجلسة جاهزة؛ فشل الإرسال يرجعها مكانها ويوقف القائمة */

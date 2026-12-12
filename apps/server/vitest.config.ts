@@ -5,7 +5,7 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 // الاختبارات لا تكتب في مجلد بيانات المستخدم الحقيقي ولا تطبع سجلات في الطرفية
 // الاختبارات اللي تشغّل أدوات حقيقية أو node-pty تفشل (مهلة أو AttachConsole failed) على ويندوز لما تتوازى، فتشتغل ملف ورا ملف
-const serial = ["codex", "claude-trust", "procs", "opencode", "terminal", "merge-guard", "checks"].map((n) => `test/${n}.test.ts`);
+const serial = ["codex", "claude-trust", "procs", "opencode", "terminal", "merge-guard", "checks", "delegation", "claude-delegate"].map((n) => `test/${n}.test.ts`);
 
 export default defineConfig({
   test: {

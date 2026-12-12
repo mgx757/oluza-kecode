@@ -36,7 +36,10 @@ export interface Handoff {
   chars: number;
 }
 
-const labelOf = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+export const labelOf = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+
+/** معرّف التفويض لو الحدث من وكيل فرعي */
+export const subOf = (e: HistoryEvent): string | undefined => (e as { sub?: string }).sub;
 
 /** قص بعدد المحارف (code points) بدون ما نقطع حرفاً مركّباً من نصفين */
 export function clipText(text: string, max: number): string {
@@ -89,7 +92,9 @@ function latestPlan(thread: HandoffThread): { text: string; status: "proposed" |
   if (thread.pendingPlan?.trim()) return { text: thread.pendingPlan.trim(), status: "proposed" };
   for (let i = thread.events.length - 1; i >= 0; i--) {
     const e = thread.events[i]!;
-    if (e.type === "user-text" && e.text.startsWith(EXECUTE_PLAN_PREFIX)) return { text: e.text.slice(EXECUTE_PLAN_PREFIX.length).trim(), status: "approved" };
+    // خطة انرسلت لمحرّك ثاني ينفّذها (تفويض) معتمدة بنفس الطريقة
+    const text = e.type === "user-text" ? e.text : e.type === "delegation-start" && e.mode === "execute" ? e.task : null;
+    if (text?.startsWith(EXECUTE_PLAN_PREFIX)) return { text: text.slice(EXECUTE_PLAN_PREFIX.length).trim(), status: "approved" };
   }
   return null;
 }
@@ -103,7 +108,7 @@ function decision(r: Resolution | undefined): string {
   return r.reason ? `rejected — reason: ${r.reason}` : "rejected";
 }
 
-function fileLines(events: readonly HistoryEvent[], resolved: Map<string, Resolution>): string[] {
+export function fileLines(events: readonly HistoryEvent[], resolved: Map<string, Resolution>): string[] {
   const lines: string[] = [];
   for (const e of events) {
     if (e.type !== "edit-request") continue;
@@ -116,7 +121,7 @@ function fileLines(events: readonly HistoryEvent[], resolved: Map<string, Resolu
   return lines;
 }
 
-function commandLines(events: readonly HistoryEvent[], resolved: Map<string, Resolution>): string[] {
+export function commandLines(events: readonly HistoryEvent[], resolved: Map<string, Resolution>): string[] {
   const exits = new Map<string, { exitCode?: number; failed?: boolean }>();
   for (const e of events) if (e.type === "command-exit") exits.set(e.id, e);
   const lines: string[] = [];
@@ -157,13 +162,30 @@ function renderTurn(t: Turn, n: number, max: number | null, original: string | n
 
 const messageCount = (t: Turn) => t.users.length + (t.reply ? 1 : 0);
 
+/** ملخص التفويضات اللي خلصت (الأحداث الخام للوكيل الفرعي ما تنتقل، ملخصها بس) */
+function delegationLines(events: readonly HistoryEvent[], max: number): string[] {
+  const lines: string[] = [];
+  for (const e of events) {
+    if (e.type !== "delegation-result") continue;
+    const status = e.ok ? "completed" : e.cancelled ? "cancelled" : e.timedOut ? "timed out" : e.interrupted ? "interrupted" : `failed${e.error ? ` — ${clipText(e.error, 200)}` : ""}`;
+    const parts = [`- ${labelOf(e.engine)} (${e.mode === "review" ? "review" : "sub-agent task"}): ${status}`];
+    if (e.files.length) parts.push(`  files: ${clipText(e.files.map((f) => f.replace(/^- /, "")).join("; "), 600)}`);
+    if (e.commands.length) parts.push(`  commands: ${clipText(e.commands.map((c) => c.replace(/^- /, "")).join("; "), 400)}`);
+    if (e.text.trim()) parts.push(`  reply: ${clipText(e.text.trim().replace(/\s+/g, " "), max)}`);
+    lines.push(parts.join("\n"));
+  }
+  return lines;
+}
+
 /** يبني نص النقل؛ null = ما فيه شي ينتقل */
 export function buildHandoff(thread: HandoffThread, opts: HandoffOptions): Handoff | null {
   const max = Math.max(2_000, opts.maxChars ?? HANDOFF_MAX_CHARS);
-  const events = thread.events.filter((e) => e.type !== "handoff" && e.type !== "assistant-thinking");
+  // أحداث الوكلاء الفرعيين (sub) ما تنتقل خام: ملخص كل تفويض من delegation-result
+  const events = thread.events.filter((e) => e.type !== "handoff" && e.type !== "assistant-thinking" && !subOf(e));
   const turns = turnsOf(events);
   const plan = latestPlan({ ...thread, events });
-  if (!turns.length && !plan) return null;
+  const delegations = delegationLines(events, 1_500);
+  if (!turns.length && !plan && !delegations.length) return null;
 
   const resolved = new Map<string, Resolution>();
   for (const e of events) if (e.type === "approval-resolved") resolved.set(e.id, e);
@@ -183,6 +205,7 @@ export function buildHandoff(thread: HandoffThread, opts: HandoffOptions): Hando
   if (files.length) sections.push(`## File changes\n${clipLines(files, Math.floor(max * 0.12)).join("\n")}`);
   const commands = commandLines(events, resolved);
   if (commands.length) sections.push(`## Commands run (exit status only, no output)\n${clipLines(commands, Math.floor(max * 0.12)).join("\n")}`);
+  if (delegations.length) sections.push(`## Delegated to other agents (summaries)\n${clipLines(delegations, Math.floor(max * 0.15)).join("\n")}`);
 
   const open = `<kecode_handoff from="${opts.from}" to="${opts.to}">`;
   const close = "</kecode_handoff>";

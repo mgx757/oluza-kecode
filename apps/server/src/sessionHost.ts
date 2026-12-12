@@ -3,6 +3,7 @@ import { MAX_PLAN_CHARS } from "@kecode/shared";
 import { clip } from "./log.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { askApproval } from "./sessionAsk.js";
+import { delegationIdle } from "./delegation.js";
 import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
 import type { Session } from "./session.js";
 
@@ -36,6 +37,9 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       planning: () => s.planning,
       active,
       engineSessionId: () => s.engineSessionId,
+      // الوكيل الأصلي يطلب تعديلاً أو أمراً والفرعي شغّال (مثلاً Edit مع kecode_delegate في نفس الرسالة): البطاقة تنتظر لين يخلص.
+      // بدون تفويض ما فيه انتظار (البطاقة تطلع في نفس اللحظة)
+      ...(s.delegationRun ? { hold: (signal: AbortSignal) => delegationIdle(s, signal) } : {}),
     }),
 
     onToolDone: (callId, result) => {
@@ -79,7 +83,8 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
         s.publish({ type: "error", sessionId: s.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
       }
       if (isError && s.queue.length) s.queuePaused = true;
-      s.setStatus("idle");
+      // الدور خلص والتفويض لسا شغّال (الوكيل ما انتظر نتيجة الأداة): الجلسة تبقى «تعمل» لين يخلص
+      s.setStatus(s.delegationRun ? s.waitingStatus() : "idle");
       s.autoSummary();
       if (!isError) s.autoChecks();
       s.drainQueue();

@@ -257,20 +257,21 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...send(readTasks(scope)), error: err.message });
       }
     }
-    case "review-changes": {
+    case "review-changes":
+    case "delegate": {
       const engine = cmd.engine;
       if (!ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
-      if (engine === s.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
-      await engines.checkEngineReady(engine);
-      if (engine === "claude-code") {
-        const endpoint = await auth.endpointProblem(s.cwd);
-        if (endpoint) throw markEngineFailure(new Error(endpoint));
-      }
-      // ينتظر نهاية المراجعة؛ النتيجة تُبث كحدث review-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
-      return s.review(engine, createAdapter(engine), cmd.scope, cmd.lang);
+      if (engine === s.engine) throw new Error(cmd.type === "review-changes" ? "المراجعة تكون بمحرّك غير محرّك الجلسة." : "التفويض يكون لمحرّك غير محرّك الجلسة.");
+      const prepare = s.delegationDeps?.prepare ?? (async (e: typeof engine) => createAdapter(e));
+      const adapter = await prepare(engine, s.cwd);
+      // ينتظر نهاية التفويض؛ النتيجة تُبث كحدث delegation-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
+      if (cmd.type === "review-changes") return s.review(engine, adapter, cmd.scope, cmd.lang);
+      return s.delegate(engine, adapter, { mode: cmd.mode, task: cmd.task, planId: cmd.planId, scope: cmd.scope, model: cmd.model, lang: cmd.lang });
     }
     case "cancel-review":
       return s.cancelReview();
+    case "cancel-delegation":
+      return s.cancelDelegation();
     case "queue-add":
       return s.queueAdd(cmd.text, cmd.model);
     case "queue-update":

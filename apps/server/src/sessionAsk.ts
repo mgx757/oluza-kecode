@@ -52,6 +52,8 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
   // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
   const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
   const sub = ctx.sub;
+  // بطاقات الوكيل الفرعي تحمل معرّف التفويض ومحرّكه («Grok · فرعي»)
+  const tag = sub ? { sub, subEngine: ctx.engine } : {};
   // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
   let announced = false;
   const decision = new Promise<ApprovalDecision>((resolve) => {
@@ -63,7 +65,7 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
       resolve({ approved: false, reason: "أُلغي الطلب." });
       s.logDecision({ tool, file }, "cancelled");
       if (!announced) return;
-      s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });
+      s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true, ...(sub ? { sub } : {}) });
       s.setStatus(s.waitingStatus());
     });
   });
@@ -85,7 +87,7 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
         delete: change.tool === "Delete",
       })) };
       announced = true;
-      s.publish({ type: "edit-request", sessionId: s.id, edit });
+      s.publish({ type: "edit-request", sessionId: s.id, edit, ...tag });
     } catch (err) {
       const waiter = s.waiters.get(id);
       // الوصول الكامل: تعديل ما نقدر نعرض له diff (مثل ملف برا المجلد) ينعرض كبطاقة أداة وينقبل مثل أي طلب
@@ -93,7 +95,7 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
         const shown = req.kind === "edit" ? { files: req.files.map((f) => f.filePath) } : input;
         waiter.auto = { kind: "tool", tool, input: shown };
         announced = true;
-        s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool, input: shown } });
+        s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool, input: shown }, ...tag });
       } else {
         s.waiters.delete(id);
         s.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
@@ -102,12 +104,12 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
     }
   } else if (questions) {
     announced = true;
-    s.publish({ type: "question-request", sessionId: s.id, id, questions });
+    s.publish({ type: "question-request", sessionId: s.id, id, questions, ...tag });
   } else if (req.kind === "tool") {
     const waiter = s.waiters.get(id);
     if (waiter) waiter.auto = { kind: "tool", tool, input };
     announced = true;
-    s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool: req.tool, input } });
+    s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool: req.tool, input }, ...tag });
   }
   const waiter = s.waiters.get(id);
   if (waiter && s.canAutoApprove(waiter)) {

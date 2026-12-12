@@ -2,8 +2,10 @@ import { spawn } from "node:child_process";
 import { mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import {
+  createSdkMcpServer,
   query,
   resolveSettings,
+  tool,
   type CanUseTool,
   type McpServerConfig,
   type Query,
@@ -21,11 +23,31 @@ import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type R
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
 import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
-import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { z } from "zod";
+import type { CloseOptions, DelegateTool, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
 
 const PLAN_POLICY_ERROR = "تعذّر تقييد أدوات Claude لوضع التخطيط.";
+/** أداة التفويض كما يسميها Claude: خادم SDK داخل العملية اسمه kecode */
+export const CLAUDE_DELEGATE_TOOL = "mcp__kecode__delegate";
+
+/** خادم MCP داخل نفس العملية فيه أداة delegate بس (ما يحتاج عملية ولا شبكة) */
+function delegateServer(d: DelegateTool) {
+  return createSdkMcpServer({
+    name: "kecode",
+    version: "1.0.0",
+    tools: [tool("delegate", d.description, {
+      engine: z.string().describe("Engine id to delegate to, from the list in the description."),
+      task: z.string().describe("The full task for the other agent. It also gets a summary of this conversation."),
+      mode: z.enum(["execute", "review"]).optional().describe("execute (default) or review."),
+    }, async (args, extra) => {
+      const signal = (extra as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal;
+      const r = await d.call(args, signal);
+      return { content: [{ type: "text" as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
+    })],
+  });
+}
 const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
 
 function hasManagedMcp(): boolean {
@@ -155,6 +177,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private consuming: Promise<void> | undefined;
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
   private authMode: ClaudeLaunch["mode"] | undefined;
+  /** العملية الشغّالة فيها أداة التفويض (خادم kecode داخل العملية) */
+  private delegating = false;
   private get log() {
     return this.options.log;
   }
@@ -411,7 +435,12 @@ export class ClaudeAdapter implements EngineAdapter {
   };
 
   /** Session owns interactive approval decisions. */
-  private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID }) => {
+  private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID, mcpServer }) => {
+    // أداة التفويض من خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا Kecode): بطاقتها الحقيقية من الجلسة نفسها
+    if (toolName === CLAUDE_DELEGATE_TOOL && agentID === undefined && mcpServer?.name === "kecode" && mcpServer.source === "sdk" && this.delegating) {
+      this.log.info("سماح تلقائي لأداة التفويض (البطاقة من Kecode)", { data: { tool: toolName } });
+      return { behavior: "allow", updatedInput: input };
+    }
     const decision = await this.host.requestApproval({
       kind: "tool", tool: toolName, input, callId: toolUseID, signal,
       ...(agentID !== undefined ? { origin: { subagentId: agentID } } : {}),
@@ -440,6 +469,14 @@ export class ClaudeAdapter implements EngineAdapter {
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;
+    // أداة التفويض: مو في التخطيط، والإعداد العام وقت تشغيل العملية
+    const delegate = planning ? null : this.options.delegate?.() ?? null;
+    this.delegating = !!delegate;
+    const mcpServers: Record<string, McpServerConfig> = {
+      ...(project ? project.mcpServers as Record<string, McpServerConfig> : {}),
+      // خادمنا آخر شي: لو المشروع فيه خادم بنفس الاسم ما يحل محله
+      ...(delegate ? { kecode: delegateServer(delegate) } : {}),
+    };
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
     const settings: Settings = {
       ...(keyMode ? claudeKeySettings() : {}),
@@ -477,7 +514,8 @@ export class ClaudeAdapter implements EngineAdapter {
         // ما نقرأ .claude/settings*.json حق المستودع أبداً: قواعد allow وhooks فيه تتجاوز canUseTool (بطاقة الموافقة).
         // مجلد موثوق: "project" بس مع projectConfigRoot = المجلد النظيف (سكلز ووكلاء وأوامر منقّاة، بدون إعدادات ولا .mcp.json)
         settingSources: project ? ["user", "project"] : ["user"],
-        ...(project ? { projectConfigRoot: project.configRoot, mcpServers: project.mcpServers as Record<string, McpServerConfig> } : {}),
+        ...(project ? { projectConfigRoot: project.configRoot } : {}),
+        ...(Object.keys(mcpServers).length ? { mcpServers } : {}),
         // CLAUDE.md نقرأه بأنفسنا (الاستيراد بـ @ محصور داخل المجلد) ونضيفه (append) على تعليمات Claude Code الأساسية؛
         // مع "project" نستبعد نسخة Claude بـ claudeMdExcludes حتى ينحمّل مرة وحدة
         systemPrompt: { type: "preset", preset: "claude_code", ...(instructions ? { append: instructions } : {}) },

@@ -26,7 +26,7 @@ export interface ServerCtx {
   addSession: (s: Session) => void;
   refreshSharers: (worktreePath: string | undefined) => void;
   siblings: () => Session[];
-  projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled">;
+  projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "delegation">;
   gh: GhRunner;
   nativePicker: NativePicker;
   engines: EngineChecks;
