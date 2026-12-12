@@ -1,0 +1,104 @@
+import { existsSync, statSync } from "node:fs";
+import path from "node:path";
+import { engineCaps, type ClientCommand, type Engine } from "@kecode/shared";
+import { checkPickFolder, type NativePick } from "./nativeFolder.js";
+import { listDir } from "./dirs.js";
+import { clip } from "./log.js";
+import { ProjectConfigError, writeMergeGuard, writeProjectConfig } from "./projects.js";
+import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, trustRoot, writeTrust } from "./projectTrust.js";
+import type { Session } from "./session.js";
+import { locateRepo } from "./snapshot.js";
+import { inspectFolder } from "./workspace.js";
+import type { ServerCtx, Reply } from "./serverContext.js";
+import { scope } from "./log.js";
+
+const log = scope("server");
+
+export const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+/** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
+export const notifyTrust = (sessions: Map<string, Session>, root: string, engine: Engine) => {
+  for (const s of sessions.values()) if (s.engine === engine && s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
+};
+/** مجلد في قائمة قرارات الثقة، أو مجلد موجود: ما نكتب قرار لمسار عشوائي */
+const checkTrustRoot = (raw: unknown): string => {
+  const root = path.resolve(String(raw ?? ""));
+  if (listTrust().some((e) => sameRoot(e.root, root))) return root;
+  if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`المجلد غير موجود: ${root}`);
+  return trustRoot(root);
+};
+export const mcpChoices = (raw: unknown): Record<string, boolean> => {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("قرارات خوادم MCP غير صالحة.");
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
+};
+
+const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
+export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
+export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
+
+/** أوامر المجلدات والثقة وإعداد المشروع: ردودها للطالب بس إلا ما ينبث صراحة */
+export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, reply: Reply) {
+  const { sessions, nativePicker, engines } = ctx;
+  if (cmd.type === "list-dir") {
+    // نرد على اللي طلب فقط، ما نبث لكل النوافذ
+    const listing = await listDir(cmd.path);
+    if (listing.error) log.warn("تعذّر سرد مجلد", { data: { path: listing.path, error: listing.error } });
+    return reply(listing);
+  }
+
+  if (cmd.type === "pick-folder-native") {
+    const problem = checkPickFolder(cmd as Record<string, unknown>);
+    if (problem) throw new Error(problem);
+    // نرد على الطالب فقط. الفشل (غير ويندوز، أو تعذّر النافذة) يرجع كـ error والواجهة تفتح متصفح المجلدات الداخلي
+    const r = await nativePicker(cmd.initial).catch((e: unknown) => ({ path: null, error: (e as Error).message }) as NativePick);
+    if (r.error) log.warn("تعذّرت نافذة اختيار المجلد الأصلية", { data: { reason: clip(r.error, 200) } });
+    return reply({ type: "native-folder", path: r.path, ...(r.error ? { error: r.error } : {}) });
+  }
+
+  if (cmd.type === "inspect-folder") {
+    const dir = path.resolve(String(cmd.path ?? ""));
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
+    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
+  }
+
+  if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
+
+  if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
+    const engine = cmd.engine ?? "claude-code";
+    if (!engineCaps(engine).trust) throw new Error("المحرّك لا يدعم قرار الثقة.");
+    const root = checkTrustRoot(cmd.root);
+    if (cmd.type === "forget-trust") forgetTrust(root, engine);
+    else {
+      if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
+      // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
+      writeTrust(root, cmd.decision, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.mcp) : {}, root, engine);
+    }
+    notifyTrust(sessions, root, engine);
+    return reply({ type: "trust-list", entries: listTrust() });
+  }
+
+  if (cmd.type === "set-project-config") {
+    const dir = path.resolve(String(cmd.path ?? ""));
+    if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
+    const loc = await locateRepo(dir).catch(() => null);
+    if (!loc) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
+    let error: string | undefined;
+    let guardError: string | undefined;
+    // النمط أو الحد المرفوض يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
+    const attempt = (fn: () => void): string | undefined => {
+      try {
+        fn();
+      } catch (err) {
+        if (!(err instanceof ProjectConfigError)) throw err;
+        log.warn("رُفض إعداد المشروع", { data: { reason: err.message } });
+        return err.message;
+      }
+    };
+    if (cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
+    if (cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
+    const info = await inspectFolder(dir, await engines.currentGitProblem());
+    if (error && info.copy) info.copy.error = error;
+    if (guardError && info.mergeGuard) info.mergeGuard.error = guardError;
+    return reply({ type: "folder-info", info });
+  }
+}

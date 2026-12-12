@@ -1,37 +1,29 @@
-import { existsSync, mkdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
-import path from "node:path";
 import { WebSocketServer, type WebSocket } from "ws";
-import { randomUUID } from "node:crypto";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, engineCaps, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, isApprovalMode, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type MemoryEntry, type ProjectTask, type ServerEvent, type TerminalCommand, type WorkspaceInfo } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
-import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, gitProblem, setupCommand } from "./engines/check.js";
+import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
-import { ClaudeAuth, NO_KEY_MESSAGE } from "./claudeAuth.js";
-import { checkPickFolder, createNativePicker, type NativePick, type NativePicker } from "./nativeFolder.js";
+import { ClaudeAuth } from "./claudeAuth.js";
+import { createNativePicker, type NativePicker } from "./nativeFolder.js";
 import { CloneManager, GIT_MISSING } from "./clone.js";
-import { listDir } from "./dirs.js";
-import { scratchDir } from "./datadir.js";
 import { clip, getLogger, scope } from "./log.js";
-import { ProjectConfigError, describeCopy, readProjectConfig, writeMergeGuard, writeProjectConfig } from "./projects.js";
-import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, prepareProjectLaunch, readTrust, trustRoot, writeTrust } from "./projectTrust.js";
-import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory } from "./projectMemory.js";
-import { ChecksError, writeChecks } from "./checks.js";
-import { PrError, runGh, type GhRunner } from "./pr.js";
-import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, updateTask } from "./tasks.js";
-import { memoryScope } from "./projectMemory.js";
-import { isEngineFailure, markEngineFailure, normalizeModel, Session, type SessionOptions } from "./session.js";
-import { locateRepo } from "./snapshot.js";
+import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
+import { runGh, type GhRunner } from "./pr.js";
+import { isEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
-import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
+import { EngineChecks } from "./serverEngineChecks.js";
+import type { ServerCtx } from "./serverContext.js";
+import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
+import { handleSessionCommand, handleStartSession } from "./serverSession.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
@@ -82,21 +74,7 @@ export interface ServerOptions {
   preferences?: PreferencesStore;
 }
 
-/** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
-const NEEDS_KEY_MESSAGE = "Kecode يتصل بـ Claude بمفتاح API. أدخل المفتاح من الإعدادات.";
-
-/**
- * حالة Claude حسب طريقة الاتصال. بالمفتاح: SDK يشغّل نسخة Claude المرفقة معه، فتثبيت أداة Claude Code وتسجيل
- * دخولها ما يهمّون، والجاهزية = المفتاح محفوظ. بتسجيل الدخول: نفس الفحص الحالي للأداة.
- */
-export function applyClaudeAuth(statuses: EngineStatus[], auth: Pick<ClaudeAuth, "info">): EngineStatus[] {
-  const { mode, keySaved } = auth.info();
-  return statuses.map((s) => {
-    if (s.engine !== "claude-code") return s;
-    if (mode === "claudeLogin") return { ...s, auth: mode };
-    return keySaved ? { engine: s.engine, state: "ready", auth: mode } : { engine: s.engine, state: "needs-api-key", auth: mode, message: NEEDS_KEY_MESSAGE };
-  });
-}
+export { applyClaudeAuth } from "./serverEngineChecks.js";
 
 export interface ServerHandle {
   /** المنفذ الفعلي (يفيد إذا طُلب المنفذ 0) */
@@ -112,15 +90,6 @@ const MAX_RETRIES = 20;
 
 /** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
 export const SHUTDOWN_GRACE_MS = 2000;
-
-/** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
-/** رد بطاقة مراجعة الدمج من الواجهة؛ أي شكل ثاني = بدون رد (الدمج يفحص من جديد) */
-function reviewReply(v: unknown): MergeReviewReply | undefined {
-  if (!v || typeof v !== "object") return undefined;
-  const { action, fingerprint } = v as { action?: unknown; fingerprint?: unknown };
-  if ((action !== "exclude" && action !== "asis") || typeof fingerprint !== "string" || !/^[0-9a-f]{1,64}$/.test(fingerprint)) return undefined;
-  return { action, fingerprint };
-}
 
 function osUsername(): { username?: string } {
   try {
@@ -194,23 +163,6 @@ export async function startServer({
     handoffEnabled: () => preferences.get().handoff,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
   });
-  const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
-  /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
-  const notifyTrust = (root: string, engine: Engine) => {
-    for (const s of sessions.values()) if (s.engine === engine && s.trustRoot && sameRoot(s.trustRoot, root)) s.trustChanged();
-  };
-  /** مجلد في قائمة قرارات الثقة، أو مجلد موجود: ما نكتب قرار لمسار عشوائي */
-  const checkTrustRoot = (raw: unknown): string => {
-    const root = path.resolve(String(raw ?? ""));
-    if (listTrust().some((e) => sameRoot(e.root, root))) return root;
-    if (!existsSync(root) || !statSync(root).isDirectory()) throw new Error(`المجلد غير موجود: ${root}`);
-    return trustRoot(root);
-  };
-  const mcpChoices = (raw: unknown): Record<string, boolean> => {
-    if (raw === undefined || raw === null) return {};
-    if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("قرارات خوادم MCP غير صالحة.");
-    return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
-  };
   /** نسخة تغيّر عدد اللي يشاركها (جلسة انضافت أو انحذفت): نحدّث معلومات الباقين */
   const refreshSharers = (worktreePath: string | undefined) => {
     if (!worktreePath) return;
@@ -245,71 +197,11 @@ export async function startServer({
     // المحرّك رفض لأنه يحتاج تسجيل دخول (وكلاء ACP ما لهم فحص دخول قبل التشغيل): حالته تصير «يحتاج تسجيل دخول» لين إعادة الفحص
     if (event.type === "error" && event.engineFailure && event.sessionId && classifyEngineError(event.message) === "authentication_required") {
       const engine = sessions.get(event.sessionId)?.engine;
-      if (engine && engine !== "claude-code") markNeedsLogin(engine, event.message);
+      if (engine && engine !== "claude-code") engines.markNeedsLogin(engine, event.message);
     }
   };
 
-  // نفحص المحرّكات مرة عند التشغيل ونحفظ النتيجة؛ أي طلب فحص أثناء فحص جارٍ يشارك نفس الوعد
-  let enginesEvent: Extract<ServerEvent, { type: "engines-status" }> | null = null;
-  let inflight: Promise<Extract<ServerEvent, { type: "engines-status" }>> | null = null;
-  /** نتيجة الفحص الخام؛ حالة Claude تنحسب منها حسب طريقة الاتصال، وتتحدّث لما يتغيّر المفتاح أو الطريقة بدون فحص جديد */
-  let rawStatuses: EngineStatus[] = [];
-  /** محرّكات رفضت التشغيل لأنها تحتاج دخول بعد آخر فحص؛ إعادة الفحص تمسحها (المستخدم سجّل دخول وضغط إعادة الفحص) */
-  const loginFailures = new Map<Engine, string>();
-  const withLoginFailures = (statuses: EngineStatus[]) =>
-    statuses.map((s) => (s.state === "ready" && loginFailures.has(s.engine) ? { ...s, state: "needs-login" as const, message: loginFailures.get(s.engine) } : s));
-  const markNeedsLogin = (engine: Engine, message: string) => {
-    if (loginFailures.get(engine) === message) return;
-    loginFailures.set(engine, message);
-    checkLog.warn("المحرّك يحتاج تسجيل دخول؛ حالته «يحتاج تسجيل دخول» لين إعادة الفحص", { engine });
-    if (!enginesEvent) return;
-    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
-    broadcast(enginesEvent);
-  };
-  // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
-  const runEngineCheck = () =>
-    (inflight ??= Promise.all([checkEngines(), checkGit()])
-      .then(([statuses, git]) => {
-        rawStatuses = statuses;
-        loginFailures.clear();
-        return (enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, auth), checkedAt: Date.now(), git });
-      })
-      .finally(() => (inflight = null)));
-  /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
-  const refreshClaudeStatus = () => {
-    broadcast({ type: "claude-auth", info: auth.info() });
-    if (!enginesEvent) return;
-    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
-    broadcast(enginesEvent);
-  };
-  /** يشيل حالة محرّك من نتيجة الفحص (وكيل مضاف انحذف أو ينفحص من جديد) ويبثها */
-  const dropStatus = (engine: Engine) => {
-    rawStatuses = rawStatuses.filter((s) => s.engine !== engine);
-    loginFailures.delete(engine);
-    if (!enginesEvent) return;
-    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
-    broadcast(enginesEvent);
-  };
-  /** وكيل مضاف انضاف أو تعدّل: «جاري الفحص» له، ثم فحصه وحده (بدون إعادة فحص كل المحرّكات) */
-  const recheckCustom = async (engine: Engine) => {
-    dropStatus(engine);
-    // فحص كامل شغّال بدأ قبل التعديل: ننتظره حتى ما تغطي نتيجته القديمة على هذا الفحص
-    await (inflight ?? initialCheck).catch(() => null);
-    const status = await checkCustomEngine(engine).catch((err: unknown) => ({ engine, state: "error" as const, message: (err as Error).message }));
-    if (!status || !agents.list().some((a) => a.id === engine)) return;
-    rawStatuses = [...rawStatuses.filter((s) => s.engine !== engine), status];
-    if (!enginesEvent) return;
-    enginesEvent = { ...enginesEvent, statuses: withLoginFailures(applyClaudeAuth(rawStatuses, auth)) };
-    broadcast(enginesEvent);
-  };
-  const currentGitProblem = async () => {
-    await initialCheck;
-    return gitProblem(enginesEvent?.git) ?? (enginesEvent ? undefined : "تعذّر فحص git.");
-  };
-  const initialCheck = runEngineCheck().catch((err) => {
-    checkLog.error("فشل فحص المحرّكات عند التشغيل", { err });
-    return null;
-  });
+  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, auth, agents, broadcast });
 
   // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
   // الجلسة المستعادة حالتها idle، والمحرّك ما يشتغل إلا برسالة جديدة. ما نحذف أي جلسة تلقائياً.
@@ -323,6 +215,8 @@ export async function startServer({
     }
   }
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
+
+  const ctx: ServerCtx = { sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan };
 
   const http = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
@@ -380,8 +274,8 @@ export async function startServer({
     ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
     // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
     ws.send(JSON.stringify({ type: "acp-agents", agents: agents.list() } satisfies ServerEvent));
-    if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
-    else void initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
+    if (engines.enginesEvent) ws.send(JSON.stringify(engines.enginesEvent));
+    else void engines.initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
 
     ws.on("message", (raw) => {
       let cmd: ClientCommand;
@@ -440,8 +334,8 @@ export async function startServer({
         }
         const fail = (error: string) => reply({ type: "clone-failed", cloneId: id, error });
         void (async () => {
-          const problem = await currentGitProblem();
-          if (problem) return fail(enginesEvent?.git && !enginesEvent.git.installed ? GIT_MISSING : problem);
+          const problem = await engines.currentGitProblem();
+          if (problem) return fail(engines.enginesEvent?.git && !engines.enginesEvent.git.installed ? GIT_MISSING : problem);
           clones.start(id, { url: String(cmd.url ?? ""), parent: String(cmd.parent ?? ""), name: String(cmd.name ?? ""), ...(typeof cmd.branch === "string" ? { branch: cmd.branch } : {}) }, (e) => {
             if (e.type === "progress") return reply({ type: "clone-progress", cloneId: id, percent: e.percent, phase: e.phase, line: e.line });
             myClones.delete(id);
@@ -481,13 +375,13 @@ export async function startServer({
     switch (cmd.type) {
       case "set-claude-auth":
         auth.setMode(cmd.mode);
-        return refreshClaudeStatus();
+        return engines.refreshClaudeStatus();
       case "save-claude-key":
         auth.saveKey(cmd.key);
-        return refreshClaudeStatus();
+        return engines.refreshClaudeStatus();
       case "delete-claude-key":
         auth.deleteKey();
-        return refreshClaudeStatus();
+        return engines.refreshClaudeStatus();
       case "test-claude-key": {
         const r = await auth.testKey();
         return reply({ type: "claude-key-test", ...r });
@@ -545,8 +439,8 @@ export async function startServer({
         if (stopping) return;
         void (async () => {
           // فحص شغّال بدأ قبل الخروج نتيجته قديمة: ننتظره ثم نفحص من جديد
-          await inflight?.catch(() => null);
-          const ev = await runEngineCheck().catch((err: unknown) => {
+          await engines.inflight?.catch(() => null);
+          const ev = await engines.runEngineCheck().catch((err: unknown) => {
             checkLog.error("فشل إعادة الفحص بعد إعداد المحرّك", { engine, err });
             return null;
           });
@@ -559,41 +453,12 @@ export async function startServer({
     terminalId = opened.terminalId;
   }
 
-  async function checkEngineReady(engine: Engine) {
-    // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
-    await initialCheck;
-    const status = enginesEvent?.statuses.find((x) => x.engine === engine);
-    // وكيل ACP مضاف ما له أمر تثبيت ولا دخول معروف: رسالة الفحص نفسها تشرح
-    if (status?.state === "not-installed") throw markEngineFailure(new Error(status.installCommand ? `المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».` : `${status.message ?? "أمر المحرّك غير موجود."} ثم اضغط «إعادة الفحص».`));
-    if (status?.state === "needs-login") throw markEngineFailure(new Error(status.loginCommand ? `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${status.loginCommand} ثم اضغط «إعادة الفحص».` : "المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص»."));
-    // Claude بطريقة المفتاح: الحالة محسوبة من المفتاح نفسه (ما تنتظر الفحص)
-    if (engine === "claude-code" && auth.info().mode === "apiKey" && !auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));
-    if (status?.state === "unsupported") throw markEngineFailure(new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
-    // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
-    const info = ENGINES.find((e) => e.id === engine);
-    if (info?.requiresReady && status?.state !== "ready") throw markEngineFailure(new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`));
-    return info;
-  }
 
   async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
-    if (cmd.type === "list-dir") {
-      // نرد على اللي طلب فقط، ما نبث لكل النوافذ
-      const listing = await listDir(cmd.path);
-      if (listing.error) log.warn("تعذّر سرد مجلد", { data: { path: listing.path, error: listing.error } });
-      return reply(listing);
-    }
-
-    if (cmd.type === "pick-folder-native") {
-      const problem = checkPickFolder(cmd as Record<string, unknown>);
-      if (problem) throw new Error(problem);
-      // نرد على الطالب فقط. الفشل (غير ويندوز، أو تعذّر النافذة) يرجع كـ error والواجهة تفتح متصفح المجلدات الداخلي
-      const r = await nativePicker(cmd.initial).catch((e: unknown) => ({ path: null, error: (e as Error).message }) as NativePick);
-      if (r.error) log.warn("تعذّرت نافذة اختيار المجلد الأصلية", { data: { reason: clip(r.error, 200) } });
-      return reply({ type: "native-folder", path: r.path, ...(r.error ? { error: r.error } : {}) });
-    }
+    if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {
-      return broadcast(await runEngineCheck());
+      return broadcast(await engines.runEngineCheck());
     }
 
     if (cmd.type === "acp-agent-save" || cmd.type === "acp-agent-delete") {
@@ -606,13 +471,13 @@ export async function startServer({
           broadcast({ type: "acp-agents", agents: agents.list() });
           reply({ type: "acp-agents", agents: agents.list(), savedId: saved.id });
           if (existed && launchChanged) for (const s of sessions.values()) if (s.engine === id) s.agentChanged(false);
-          if (launchChanged) await recheckCustom(id);
+          if (launchChanged) await engines.recheckCustom(id);
         } else {
           id = cmd.id as Engine;
           if (!agents.remove(cmd.id)) throw new Error("الوكيل غير موجود (يمكن انحذف).");
           for (const s of sessions.values()) if (s.engine === id) s.agentChanged(true);
           broadcast({ type: "acp-agents", agents: agents.list() });
-          dropStatus(id);
+          engines.dropStatus(id);
         }
       } catch (err) {
         // سبب الرفض للطالب بس، بدون قيم المتغيرات (ما تدخل في أي رسالة خطأ)
@@ -629,14 +494,6 @@ export async function startServer({
     if (cmd.type === "set-update-auto") return void updates.setAuto(cmd.enabled === true);
     if (cmd.type === "set-preference") return void preferences.set(cmd.key, cmd.value);
 
-    if (cmd.type === "inspect-folder") {
-      const dir = path.resolve(String(cmd.path ?? ""));
-      if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-      return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await currentGitProblem())), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
-    }
-
-    if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
-
     if (cmd.type === "get-usage-page") {
       // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
       const all = [...sessions.values()];
@@ -650,356 +507,9 @@ export async function startServer({
       return reply({ ...base, plans, at: Date.now() });
     }
 
-    if (cmd.type === "set-trust" || cmd.type === "forget-trust") {
-      const engine = cmd.engine ?? "claude-code";
-      if (!engineCaps(engine).trust) throw new Error("المحرّك لا يدعم قرار الثقة.");
-      const root = checkTrustRoot(cmd.root);
-      if (cmd.type === "forget-trust") forgetTrust(root, engine);
-      else {
-        if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
-        // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
-        writeTrust(root, cmd.decision, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.mcp) : {}, root, engine);
-      }
-      notifyTrust(root, engine);
-      return reply({ type: "trust-list", entries: listTrust() });
-    }
+    if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
 
-    if (cmd.type === "set-project-config") {
-      const dir = path.resolve(String(cmd.path ?? ""));
-      if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
-      const loc = await locateRepo(dir).catch(() => null);
-      if (!loc) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
-      let error: string | undefined;
-      let guardError: string | undefined;
-      // النمط أو الحد المرفوض يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
-      const attempt = (fn: () => void): string | undefined => {
-        try {
-          fn();
-        } catch (err) {
-          if (!(err instanceof ProjectConfigError)) throw err;
-          log.warn("رُفض إعداد المشروع", { data: { reason: err.message } });
-          return err.message;
-        }
-      };
-      if (cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
-      if (cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
-      const info = await inspectFolder(dir, await currentGitProblem());
-      if (error && info.copy) info.copy.error = error;
-      if (guardError && info.mergeGuard) info.mergeGuard.error = guardError;
-      return reply({ type: "folder-info", info });
-    }
-
-    if (cmd.type === "start-session") {
-      const engine = cmd.engine ?? "claude-code";
-      const info = await checkEngineReady(engine);
-      const scratch = cmd.scratch === true;
-      // المحادثة السريعة: مجلد فاضي خاص بها داخل مجلد البيانات (ما نلمس أي مشروع)
-      const scratchId = scratch ? randomUUID() : null;
-      const dir = scratchId ? path.join(scratchDir(), scratchId.slice(0, 8)) : path.resolve(cmd.cwd);
-      if (scratchId) mkdirSync(dir, { recursive: true });
-      if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
-      // المفتاح ما يروح إلا لـ api.anthropic.com: إعدادات مُدارة بعنوان ثاني (أو ما قدرنا نقرأها) = ما تبدأ الجلسة
-      if (engine === "claude-code") {
-        const endpoint = await auth.endpointProblem(dir);
-        if (endpoint) throw markEngineFailure(new Error(endpoint));
-      }
-      if (cmd.isolation !== undefined && cmd.isolation !== "worktree" && cmd.isolation !== "direct") throw new Error("نوع العزل غير معروف.");
-      // جلسة لمهمة من لوحة المشروع: المهمة لازم تكون موجودة في لوحة هذا المجلد
-      const taskScope = !scratch && cmd.task ? memoryScope(dir) : null;
-      const task = taskScope ? readTasks(taskScope).find((t) => t.id === cmd.task?.id) : undefined;
-      if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
-      if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
-      if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
-      // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
-      const model = info?.models ? normalizeModel(cmd.model) : undefined;
-      // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
-      const adapter = createAdapter(engine);
-      // قرار نافذة الثقة: ينحفظ قبل الجلسة (البصمات من .mcp.json في المجلد اللي اختاره المستخدم)
-      const trustKind = engineCaps(engine).trust;
-      if (!scratch && cmd.trust !== undefined && trustKind && (engine === "claude-code" || engine === "opencode")) {
-        const decision = cmd.trust?.decision;
-        if (decision !== "trusted" && decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
-        const root = trustRoot(dir);
-        if (trustKind === "project" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
-          throw new Error("قرار ثقة OpenCode لا يطابق مجلد المشروع. افتح نافذة بدء الجلسة من جديد.");
-        const before = readTrust(root, engine)?.decision ?? null;
-        writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
-        if (before !== decision) notifyTrust(root, engine);
-      }
-      const problem = await currentGitProblem();
-      const folder = await inspectFolder(dir, problem);
-      // الافتراضي: نسخة مستقلة لو المجلد مستودع git
-      const isolation = scratch ? "direct" : (cmd.isolation ?? (folder.git ? "worktree" : "direct"));
-      if (isolation === "worktree" && !folder.git) throw new Error(`ما نقدر ننشئ نسخة مستقلة لهذا المجلد: ${folder.reason ?? "المجلد مو مستودع git."}`);
-      const id = scratchId ?? randomUUID();
-      let cwd = dir;
-      let workspace: WorkspaceInfo;
-      let notice: string | undefined;
-      if (isolation === "worktree") {
-        // وافق المستخدم في نافذة البدء على نسخ ملفات (مثل .env) وهذا المشروع ما له إعداد: نحفظها كإعداد قبل إنشاء النسخة.
-        // الأنماط المرفوضة ترمي هنا قبل ما تنشأ أي نسخة. مشروع له إعداد قبل ما نغيّره من هنا (التعديل من set-project-config)
-        if (Array.isArray(cmd.copyFiles) && cmd.copyFiles.length) {
-          const loc = await locateRepo(dir);
-          if (loc && !readProjectConfig(loc.top)) writeProjectConfig(loc.top, cmd.copyFiles);
-        }
-        const created = await createWorktree(dir, id.slice(0, 8));
-        cwd = created.cwd;
-        workspace = created.workspace;
-        notice = describeCopy(created.copy) ?? undefined;
-        log.info("أُنشئت نسخة للجلسة", { sessionId: id, data: { branch: workspace.branch, worktree: workspace.worktreePath, base: workspace.baseCommit?.slice(0, 12) } });
-      } else {
-        // العمل المباشر: لقطات الأوامر والتراجع تشتغل لو المجلد داخل مستودع git (حتى بدون commit)
-        workspace = scratch
-          ? { mode: "direct", originalDir: dir, git: false, scratch: true }
-          : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
-      }
-      const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
-      addSession(s);
-      broadcast({ type: "session", session: s.info() });
-      if (task && taskScope) {
-        const tasks = updateTask(taskScope, dir, task.id, { sessionId: s.id });
-        log.info("بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8) } });
-        broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
-        await s.send(taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
-      }
-      return;
-    }
-
-    const s = sessions.get(cmd.sessionId);
-    if (!s) throw new Error("الجلسة غير موجودة");
-    switch (cmd.type) {
-      case "switch-engine": {
-        if (cmd.engine === s.engine) return;
-        const info = await checkEngineReady(cmd.engine);
-        if (!info?.available) throw new Error("المحرّك غير متاح.");
-        if (cmd.engine === "claude-code") {
-          const endpoint = await auth.endpointProblem(s.cwd);
-          if (endpoint) throw markEngineFailure(new Error(endpoint));
-        }
-        return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine));
-      }
-      case "prompt": {
-        // steer: «وجّه الحين»؛ لو ما وصلت للدور ترجع للانتظار والتأكيد يقول queued
-        const queued = cmd.steer === true && (await s.steer(cmd.text, cmd.attachments)) === "queued";
-        if (cmd.steer !== true) await s.send(cmd.text, cmd.attachments);
-        // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
-        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId, ...(queued ? { queued: true as const } : {}) });
-        return;
-      }
-      case "approve":
-        return s.approve(cmd.id);
-      case "reject":
-        return s.reject(cmd.id, cmd.reason);
-      case "answer":
-        return s.answer(cmd.id, cmd.answers, cmd.attachments);
-      case "set-model":
-        return s.setModel(cmd.model);
-      case "get-models":
-        return s.loadModels();
-      case "get-effort-options":
-        await s.loadEffortOptions();
-        if (sessions.get(s.id) === s) reply({ type: "session", session: s.info() });
-        return;
-      case "set-effort":
-        return s.setEffort(cmd.effort);
-      case "set-approval-mode":
-        return s.setApprovalMode(cmd.mode);
-      case "set-plan-mode":
-        return s.setPlanMode(cmd.enabled);
-      case "edit-plan":
-        return s.editPlan(cmd.planId, cmd.text);
-      case "cancel-plan":
-        return s.cancelPlan(cmd.planId);
-      case "execute-plan":
-        return s.executePlan(cmd.planId);
-      case "get-commands":
-        try {
-          return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
-        } catch (err) {
-          log.warn("تعذّر جلب أوامر المحرّك", { sessionId: s.id, err });
-          return reply({ type: "commands", sessionId: s.id, commands: s.cachedCommands, error: (err as Error).message });
-        }
-      case "get-usage": {
-        // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
-        const { today, week } = aggregateTurns([...sessions.values()].map((x) => x.turnLog()));
-        reply({ type: "usage-report", sessionId: s.id, today, week });
-        try {
-          const plan = await s.planUsage();
-          if (plan) reply({ type: "usage-report", sessionId: s.id, today, week, plan });
-        } catch (err) {
-          log.warn("تعذّر جلب حدود الخطة", { sessionId: s.id, err });
-          reply({ type: "usage-report", sessionId: s.id, today, week, planError: (err as Error).message });
-        }
-        return;
-      }
-      case "clear-session": {
-        // /clear: جلسة جديدة بنفس المجلد، وبنفس النسخة (worktree) لو الجلسة نسخة مستقلة؛ القديمة تبقى
-        const workspace = s.workspaceForClear();
-        const adapter = createAdapter(s.engine);
-        const fresh = new Session(s.cwd, sessionEmit, s.engine, adapter, { store, workspace, model: s.currentModel, effort: s.currentEffort, approvalMode: s.currentApprovalMode, planMode: s.planMode, siblings, ...projectOpts(s.engine), notice: "جلسة جديدة بدأت بـ /clear في نفس المجلد" + (workspace.mode === "worktree" ? " ونفس النسخة (الجلسة القديمة باقية في القائمة)." : ".") });
-        addSession(fresh);
-        broadcast({ type: "session", session: fresh.info() });
-        refreshSharers(workspace.worktreePath);
-        return;
-      }
-      case "interrupt":
-        return void s.interrupt();
-      case "restart-engine":
-        return s.restartEngine();
-      case "load-history":
-        // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
-        return reply({ type: "history", sessionId: s.id, events: s.history() });
-      case "get-changes":
-        try {
-          return reply({ type: "workspace-changes", sessionId: s.id, files: await s.changes() });
-        } catch (err) {
-          log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
-          return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
-        }
-      case "merge-workspace":
-        try {
-          const r = await s.merge(String(cmd.message ?? ""), reviewReply(cmd.review));
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
-        } catch (err) {
-          // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها؛ المراجعة تنعرض كبطاقة
-          const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
-          const review = err instanceof MergeNeedsReview ? err.review : undefined;
-          return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}), ...(review ? { review } : {}) });
-        }
-      case "undo-shell": {
-        const id = String(cmd.id ?? "");
-        // بدون acknowledged: نجهّز التأكيد فقط (فيه الملفات اللي تغيّرت بعد الأمر)؛ معها: نتراجع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
-        const ack = Array.isArray(cmd.acknowledged) ? cmd.acknowledged.filter((x): x is string => typeof x === "string") : undefined;
-        const preview = ack === undefined ? await s.undoPreview(id) : await s.undoShell(id, ack);
-        if (preview) reply({ type: "shell-undo-confirm", sessionId: s.id, id, ...preview });
-        return;
-      }
-      case "rewind-files": {
-        const id = String(cmd.checkpoint ?? "");
-        // بدون files: تأكيد فقط (الملفات اللي بتتغير)؛ معها: نرجّع، أو نرجّع تأكيداً جديداً لو تغيّر شي ثاني
-        const ack = Array.isArray(cmd.files) ? cmd.files.filter((x): x is string => typeof x === "string") : undefined;
-        const files = ack === undefined ? await s.rewindPreview(id) : await s.rewindFiles(id, ack);
-        if (files) reply({ type: "rewind-confirm", sessionId: s.id, checkpoint: id, files });
-        return;
-      }
-      case "get-tasks":
-      case "plan-to-tasks":
-      case "add-tasks":
-      case "update-task":
-      case "delete-task": {
-        const { scope, dir } = s.memory;
-        if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
-        const send = (tasks: ProjectTask[]) => ({ type: "tasks" as const, sessionId: s.id, scope, dir, tasks });
-        try {
-          if (cmd.type === "get-tasks") return reply(send(readTasks(scope)));
-          let tasks: ProjectTask[];
-          if (cmd.type === "plan-to-tasks") {
-            const plan = s.info().pendingPlan;
-            if (!plan || plan.id !== cmd.planId) throw new TasksError("الخطة ما عادت موجودة.");
-            const items = splitPlan(plan.text);
-            if (!items.length) throw new TasksError("ما لقيت خطوات في الخطة.");
-            tasks = addTasks(scope, dir, items, plan.text);
-          } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
-          else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
-          else tasks = deleteTask(scope, dir, cmd.id);
-          log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
-          return broadcast(send(tasks));
-        } catch (err) {
-          if (!(err instanceof TasksError)) throw err;
-          return reply({ ...send(readTasks(scope)), error: err.message });
-        }
-      }
-      case "review-changes": {
-        const engine = cmd.engine;
-        if (!ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
-        if (engine === s.engine) throw new Error("المراجعة تكون بمحرّك غير محرّك الجلسة.");
-        await checkEngineReady(engine);
-        if (engine === "claude-code") {
-          const endpoint = await auth.endpointProblem(s.cwd);
-          if (endpoint) throw markEngineFailure(new Error(endpoint));
-        }
-        // ينتظر نهاية المراجعة؛ النتيجة تُبث كحدث review-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
-        return s.review(engine, createAdapter(engine), cmd.scope, cmd.lang);
-      }
-      case "cancel-review":
-        return s.cancelReview();
-      case "queue-add":
-        return s.queueAdd(cmd.text, cmd.model);
-      case "queue-update":
-        return s.queueUpdate(cmd.id, { text: cmd.text, model: cmd.model });
-      case "queue-remove":
-        return s.queueRemove(cmd.id);
-      case "queue-clear":
-        return s.queueClear();
-      case "queue-resume":
-        return s.queueResume();
-      case "prepare-pr":
-      case "create-pr":
-        // أي رفض (gh مو مثبّت، الجلسة شغّالة، فشل الرفع…) يرجع للنافذة نفسها كنتيجة، مو كخطأ عام
-        try {
-          if (cmd.type === "prepare-pr") return reply({ type: "pr-draft", sessionId: s.id, ...(await s.preparePr(gh)) });
-          const r = await s.createPr(cmd.draftId, cmd.title, cmd.body, gh);
-          return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
-        } catch (err) {
-          if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
-          return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message });
-        }
-      case "get-checks":
-        return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
-      case "set-checks":
-        try {
-          writeChecks(s.memory.scope, s.memory.dir ?? "", cmd.commands, cmd.auto);
-          log.info("حُفظ إعداد الفحوص", { sessionId: s.id, data: { commands: Array.isArray(cmd.commands) ? cmd.commands.length : 0, auto: cmd.auto } });
-          return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
-        } catch (err) {
-          if (!(err instanceof ChecksError)) throw err;
-          return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig(), error: err.message });
-        }
-      case "run-checks":
-        // ينتظر نهاية الفحوص؛ النتيجة تُبث كحدث checks-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
-        return s.runChecks();
-      case "stop-checks":
-        return s.stopChecks();
-      case "get-memory":
-      case "add-memory":
-      case "update-memory":
-      case "delete-memory":
-      case "save-summary": {
-        const { scope, dir } = s.memory;
-        const send = (entries: MemoryEntry[]) => ({ type: "memory" as const, sessionId: s.id, scope, dir, entries });
-        try {
-          if (cmd.type === "get-memory") return reply(send(readMemory(scope)));
-          if (cmd.type === "save-summary") {
-            s.saveSummary(true);
-            return reply(send(readMemory(scope)));
-          }
-          const entries =
-            cmd.type === "add-memory" ? addMemory(scope, dir ?? "", cmd.kind, cmd.text, s.id)
-            : cmd.type === "update-memory" ? updateMemory(scope, dir ?? "", cmd.id, { text: cmd.text, kind: cmd.kind })
-            : deleteMemory(scope, dir ?? "", cmd.id);
-          log.info("تغيّرت ذاكرة المشروع", { sessionId: s.id, data: { action: cmd.type, entries: entries.length } });
-          // كل النوافذ اللي فاتحة نفس المشروع تتحدّث
-          return broadcast(send(entries));
-        } catch (err) {
-          if (!(err instanceof MemoryError)) throw err;
-          return reply({ ...send(readMemory(scope)), error: err.message });
-        }
-      }
-      case "install-packages":
-        // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
-        return s.installPackages();
-      case "stop-install":
-        return s.stopInstall();
-      case "delete-session": {
-        // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
-        const r = await s.delete(cmd.confirmFiles);
-        if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
-        sessions.delete(s.id);
-        broadcast({ type: "session-deleted", sessionId: s.id });
-        refreshSharers(s.info().workspace.worktreePath);
-        return;
-      }
-    }
+    return handleSessionCommand(ctx, cmd, reply);
   }
 
   // نكتب الملف قبل فتح المنفذ: العميل اللي يعيد الاتصال بعد إعادة التشغيل يلقى الرمز الجديد جاهزاً
