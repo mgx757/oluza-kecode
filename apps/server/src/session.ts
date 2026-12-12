@@ -667,5 +667,3 @@ export class Session {
   /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
   engineHost(adapter: EngineAdapter): EngineHost { return host.engineHost(this, adapter); }
 }
-
-/** مجلد مرفقات الجلسة داخل مجلد البيانات */

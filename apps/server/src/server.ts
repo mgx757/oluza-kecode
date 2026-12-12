@@ -91,6 +91,7 @@ const MAX_RETRIES = 20;
 /** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
 export const SHUTDOWN_GRACE_MS = 2000;
 
+/** اسم مستخدم النظام (os.userInfo يرمي خطأ في بعض البيئات، فنتجاوزه) */
 function osUsername(): { username?: string } {
   try {
     const username = os.userInfo().username;
