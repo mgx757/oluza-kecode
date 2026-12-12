@@ -45,7 +45,7 @@ import { createAdapter } from "./engines/index.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
 import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
 import { clip, engineSource, scope, type ScopedLogger } from "./log.js";
-import { checkAnswers, parseQuestions } from "./questions.js";
+import { checkAnswerAttachments, checkAnswers, parseQuestions } from "./questions.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type GhRunner, type PrTarget } from "./pr.js";
@@ -105,6 +105,8 @@ interface Waiter {
   callId?: string;
   /** طلب AskUserQuestion: ما ينحل إلا بجواب (answer)، مو بموافقة */
   questions?: AskQuestion[];
+  /** جواب فيه مرفقات يُحفظ الحين: يمنع جواباً ثانياً على نفس السؤال */
+  saving?: boolean;
   signal: AbortSignal;
   auto?: AutoApprovalRequest;
 }
@@ -1004,19 +1006,43 @@ export class Session {
    * جواب المستخدم على AskUserQuestion: يرجع للمحرّك كمدخلات الأداة نفسها مع answers
    * (صيغة SDK: updatedInput.answers = نص السؤال ← الجواب). جواب ناقص يرمي ويبقى السؤال معلّقاً.
    */
-  answer(id: string, answers: unknown) {
+  answer(id: string, answers: unknown, attachments?: unknown): void | Promise<void> {
     const w = this.waiters.get(id);
     if (!w?.questions) return;
     const clean = checkAnswers(w.questions, answers);
-    this.waiters.delete(id);
-    w.resolve({ approved: true, input: { ...w.input, answers: clean } });
-    // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)
-    this.logDecision(w, "answered");
-    this.afterDecision(id, true, clean);
+    const files = checkAnswerAttachments(w.questions, attachments);
+    if (w.saving) throw new Error("جاري حفظ مرفقات الجواب.");
+    if (!files.length) return this.finishAnswer(id, w, clean);
+    w.saving = true;
+    return (async () => {
+      let text = clean;
+      try {
+        // المرفقات للقراءة بس، فمسموحة في وضع التخطيط؛ ما نحتاج نص الملف مضمّناً (planText = false)
+        const saved = await saveAttachments(this.uploadsDir, files.map((f) => f.attachment), () => false);
+        text = { ...clean };
+        files.forEach((f, i) => {
+          text[f.question] += `
+[مرفق: ${f.attachment.name} — ${saved[i].path}]`;
+        });
+      } finally {
+        w.saving = false;
+      }
+      // انلغى السؤال أو انقفلت الجلسة وإحنا نحفظ: ما فيه شي نرجّعه للمحرّك
+      if (this.closed || this.waiters.get(id) !== w) return;
+      this.finishAnswer(id, w, text, files.map((f) => ({ name: f.attachment.name, size: f.size })));
+    })();
   }
 
-  private logDecision(w: Pick<Waiter, "tool" | "file">, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered") {
-    this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision } });
+  private finishAnswer(id: string, w: Waiter, answers: Record<string, string>, files?: { name: string; size: number }[]) {
+    this.waiters.delete(id);
+    w.resolve({ approved: true, input: { ...w.input, answers } });
+    // الجواب نفسه ما يُكتب في السجل (ممكن يكون نصاً حراً من المستخدم)، ولا محتوى المرفقات: أسماء الملفات وأحجامها بس
+    this.logDecision(w, "answered", files);
+    this.afterDecision(id, true, answers);
+  }
+
+  private logDecision(w: Pick<Waiter, "tool" | "file">, decision: "approved" | "auto-approved" | "rejected" | "cancelled" | "answered", files?: { name: string; size: number }[]) {
+    this.log.info("قرار الموافقة", { data: { tool: w.tool, file: w.file, decision, ...(files?.length ? { files: files.map((f) => `${f.name} (${f.size} B)`).join(", ") } : {}) } });
   }
 
   /** تنهي كل الموافقات المعلّقة كـ "أُلغي" بدون لمس حالة الجلسة (يقررها من استدعى) */

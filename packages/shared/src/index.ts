@@ -1173,9 +1173,11 @@ export type ClientCommand =
   | { type: "reject"; sessionId: string; id: string; reason?: string }
   /**
    * جواب question-request: لكل سؤال (بنصه) جواب غير فارغ. اختيار واحد = label الخيار،
-   * متعدد = labels مفصولة بـ MULTI_ANSWER_SEPARATOR، وإجابة أخرى = النص الحر نفسه
+   * متعدد = labels مفصولة بـ MULTI_ANSWER_SEPARATOR، وإجابة أخرى = النص الحر نفسه.
+   * attachments (اختياري، نص السؤال ← ملفات): مرفقات الإجابة الحرة؛ الخادم يتحقق منها بنفسه (الحجم والعدد) ويحفظها في
+   * مجلد مرفقات الجلسة، ويضيف للجواب سطر «[مرفق: الاسم — المسار الكامل]» لكل ملف.
    */
-  | { type: "answer"; sessionId: string; id: string; answers: Record<string, string> }
+  | { type: "answer"; sessionId: string; id: string; answers: Record<string, string>; attachments?: Record<string, Attachment[]> }
   | { type: "interrupt"; sessionId: string }
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }

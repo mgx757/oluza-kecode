@@ -1,9 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, emptyUsage, type AskQuestion, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { FeedEntry } from "../src/Chat";
-import { answerText, buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption } from "../src/questionModel";
+import { activeFiles, addDraftFiles, answerText, buildAnswers, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, toggleOption } from "../src/questionModel";
 import { sessionStatus } from "../src/sessionUi";
 import { emptyState, reducer, type FeedItem, type State } from "../src/useServer";
 
@@ -131,6 +131,47 @@ describe("بطاقة السؤال في المحادثة", () => {
     expect(html).toContain("تقويم هجري");
     expect(html).not.toContain("إجابة أخرى…");
     expect(html).not.toContain(">إرسال<");
+  });
+});
+
+const free: AskQuestion = { question: "اسم المشروع؟", header: "", multiSelect: false, options: [] };
+const fakeFile = (name: string, size = 10) => ({ id: name, file: { name, size, type: "text/plain" } as File });
+
+describe("مرفقات جواب السؤال", () => {
+  it("زر الإرفاق للإجابة الحرة بس: سؤال بلا خيارات، أو خيارات مع «إجابة أخرى» مكتوبة", () => {
+    expect(canAttach(free, emptyDraft())).toBe(true);
+    expect(canAttach(single, emptyDraft())).toBe(false);
+    expect(canAttach(single, toggleOption(single, emptyDraft(), "dayjs"))).toBe(false);
+    expect(canAttach(single, setOther(single, emptyDraft(), "luxon"))).toBe(true);
+  });
+
+  it("الزر يطلع في العرض: لسؤال بلا خيارات فقط، وما يطلع لأسئلة الخيارات قبل الكتابة", () => {
+    expect(render({ kind: "question", key: "q1", questions: [free], state: "pending" })).toContain('class="btn q-attach"');
+    const html = render({ kind: "question", key: "q1", questions: [single, multi], state: "pending" });
+    expect(html).not.toContain("q-attach");
+    expect(render({ kind: "question", key: "q1", questions: [free], state: "approved", answers: { [free.question]: "x" } })).not.toContain("q-attach");
+  });
+
+  it("المرفقات تنضاف وتنشال، وتنفرض حدود الحجم والعدد، وتنلغي لو رجع المستخدم لخيار", () => {
+    const qs = [free, single];
+    let drafts = [emptyDraft(), emptyDraft()];
+    let r = addDraftFiles(qs, drafts, 0, [fakeFile("a.txt"), fakeFile("huge.bin", MAX_ATTACHMENT_BYTES + 1)]);
+    expect(r.tooBig).toEqual(["huge.bin"]);
+    expect(activeFiles(free, r.drafts[0]).map((f) => f.file.name)).toEqual(["a.txt"]);
+    drafts = r.drafts;
+    r = addDraftFiles(qs, drafts, 0, Array.from({ length: MAX_ATTACHMENTS }, (_, i) => fakeFile(`f${i}`)));
+    expect(r.dropped).toBe(1);
+    expect(activeFiles(free, r.drafts[0])).toHaveLength(MAX_ATTACHMENTS);
+    expect(activeFiles(free, removeDraftFile(r.drafts[0], "a.txt"))).toHaveLength(MAX_ATTACHMENTS - 1);
+    // سؤال الخيارات: المرفقات ما تُحسب ولا تُرسل إلا لو الإجابة حرة
+    const withOther = addDraftFiles([single], [setOther(single, emptyDraft(), "luxon")], 0, [fakeFile("b.txt")]).drafts[0];
+    expect(activeFiles(single, withOther)).toHaveLength(1);
+    expect(activeFiles(single, toggleOption(single, withOther, "dayjs"))).toEqual([]);
+  });
+
+  it("مرفقات قبل الإرسال تنعرض في البطاقة", () => {
+    // العرض الأولي ما فيه مرفقات؛ القائمة تنعرض من حالة الواجهة، فنتأكد إن ما يطلع قسم فاضي
+    expect(render({ kind: "question", key: "q1", questions: [free], state: "pending" })).not.toContain("q-attachments");
   });
 });
 

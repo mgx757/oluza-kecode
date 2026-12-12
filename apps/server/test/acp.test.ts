@@ -281,6 +281,28 @@ describe("ACP: الأسئلة (elicitation)", () => {
     expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "cancel" });
   });
 
+  it("مرفق في الجواب الحر: الوكيل يقرأ الملف بعد الجواب عن طريق fs/read_text_file، حتى في وضع التخطيط", async () => {
+    for (const planMode of [false, true]) {
+      const t = setup({ planMode });
+      await t.session.send("ask-attach");
+      await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+      const q = t.of("question-request")[0];
+      await t.session.answer(q.id, { "Note?": "شوف الملف" }, { "Note?": [{ name: "notes.txt", mime: "text/plain", dataBase64: Buffer.from("secret attached text\n").toString("base64") }] });
+      await t.idleAfterTurn();
+      const note = (t.fake().find((l) => l.elicit)!.elicit.content as { note: string }).note;
+      const m = /^شوف الملف\n\[مرفق: notes\.txt — (.+)\]$/.exec(note)!;
+      expect(m).not.toBeNull();
+      expect(path.dirname(m[1])).toBe(t.session.uploadsDir);
+      expect(existsSync(m[1])).toBe(true);
+      expect(t.fake().find((l) => l.attachRead)!.attachRead).toEqual({ ok: true, content: "secret attached text\n" });
+      expect(t.text()).toContain("attach: read 21 chars");
+      // السجل: اسم الملف وحجمه بس، بدون محتواه
+      const log = readLogText();
+      expect(log).toContain("notes.txt (21 B)");
+      expect(log).not.toContain("secret attached text");
+    }
+  });
+
   it("وضع التخطيط: الأسئلة مسموحة", async () => {
     const t = setup({ planMode: true });
     await t.session.send("ask-text");

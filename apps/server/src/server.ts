@@ -778,7 +778,7 @@ export async function startServer({
       case "reject":
         return s.reject(cmd.id, cmd.reason);
       case "answer":
-        return s.answer(cmd.id, cmd.answers);
+        return s.answer(cmd.id, cmd.answers, cmd.attachments);
       case "set-model":
         return s.setModel(cmd.model);
       case "get-models":

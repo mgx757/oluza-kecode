@@ -1,7 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import type { ServerEvent } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ServerEvent } from "@kecode/shared";
 import type { CanUseTool } from "@anthropic-ai/claude-agent-sdk";
-import { checkAnswers, parseQuestions } from "../src/questions.js";
+import { checkAnswerAttachments, checkAnswers, parseQuestions } from "../src/questions.js";
 import { Session } from "../src/session.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
@@ -124,6 +126,74 @@ describe("سؤال AskUserQuestion في الجلسة", () => {
     await Promise.resolve();
     expect(ofType("tool-request")[0].request.tool).toBe("AskUserQuestion");
     expect(session.info().status).toBe("awaiting-approval");
+  });
+});
+
+const file = (name: string, text: string) => ({ name, mime: "text/plain", dataBase64: Buffer.from(text).toString("base64") });
+const Q1 = "أي مكتبة نستخدم للتواريخ؟";
+const Q2 = "وش الميزات اللي نفعّلها؟";
+
+describe("مرفقات جواب السؤال", () => {
+  it("الجواب بمرفق يوصل للمحرّك مع سطر المسار، والملف في مجلد مرفقات الجلسة", async () => {
+    const adapter = new FakeAdapter();
+    const { session, ofType } = setup(adapter);
+    const p = adapter.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input: askInput(), signal: new AbortController().signal });
+    await Promise.resolve();
+    const req = ofType("question-request")[0];
+
+    await session.answer(req.id, { [Q1]: "مكتبتي", [Q2]: "ترجمة" }, { [Q1]: [file("ملاحظات.txt", "hello attach")] });
+    const decision = (await p) as { approved: true; input: { answers: Record<string, string> } };
+    const answer = decision.input.answers[Q1];
+    const m = /^مكتبتي\n\[مرفق: ملاحظات\.txt — (.+)\]$/.exec(answer)!;
+    expect(m).not.toBeNull();
+    expect(path.dirname(m[1])).toBe(session.uploadsDir);
+    expect(existsSync(m[1])).toBe(true);
+    expect(readFileSync(m[1], "utf8")).toBe("hello attach");
+    // السؤال الثاني بدون مرفق: جوابه كما هو
+    expect(decision.input.answers[Q2]).toBe("ترجمة");
+    expect(ofType("approval-resolved")[0]).toMatchObject({ approved: true, answers: decision.input.answers });
+    expect(session.info().status).toBe("running");
+  });
+
+  it("مرفق فوق الحد أو أكثر من العدد المسموح أو سؤال غريب: يُرفض برسالة والسؤال يبقى معلّقاً، وما يُكتب شي", async () => {
+    const adapter = new FakeAdapter();
+    const { session, ofType } = setup(adapter);
+    void adapter.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input: askInput(), signal: new AbortController().signal });
+    await Promise.resolve();
+    const req = ofType("question-request")[0];
+    const answers = { [Q1]: "x", [Q2]: "y" };
+
+    const big = { name: "big.bin", mime: "application/octet-stream", dataBase64: Buffer.alloc(MAX_ATTACHMENT_BYTES + 1).toString("base64") };
+    expect(() => session.answer(req.id, answers, { [Q1]: [file("ok.txt", "1"), big] })).toThrow("big.bin أكبر من الحد المسموح");
+    const many = Array.from({ length: MAX_ATTACHMENTS + 1 }, (_, i) => file(`f${i}.txt`, "x"));
+    expect(() => session.answer(req.id, answers, { [Q1]: many })).toThrow("الحد الأقصى");
+    expect(() => session.answer(req.id, answers, { "سؤال ثالث؟": [file("a.txt", "x")] })).toThrow("ما انسأل");
+    expect(() => session.answer(req.id, answers, { [Q1]: [{ name: "a.txt" }] })).toThrow("المرفقات غير صالحة");
+    expect(ofType("approval-resolved")).toEqual([]);
+    expect(session.info().status).toBe("awaiting-answer");
+    expect(existsSync(session.uploadsDir)).toBe(false);
+
+    // بعد الرفض الجواب الصحيح يمر
+    await session.answer(req.id, answers, { [Q2]: [file("ok.txt", "1")] });
+    expect(ofType("approval-resolved")[0]).toMatchObject({ approved: true });
+  });
+
+  it("وضع التخطيط: المرفقات مسموحة", async () => {
+    const adapter = new FakeAdapter();
+    const events: ServerEvent[] = [];
+    const session = new Session(process.cwd(), (e) => events.push(e), "claude-code", adapter, { planMode: true });
+    void adapter.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input: askInput(), signal: new AbortController().signal });
+    await Promise.resolve();
+    const req = events.find((e): e is Extract<ServerEvent, { type: "question-request" }> => e.type === "question-request")!;
+    await session.answer(req.id, { [Q1]: "a", [Q2]: "b" }, { [Q1]: [file("plan.txt", "x")] });
+    expect(events.find((e) => e.type === "approval-resolved")).toMatchObject({ approved: true });
+  });
+
+  it("checkAnswerAttachments يتحقق من الحجم من طول base64 بدون ما يكتب شي", () => {
+    const qs = parseQuestions(askInput())!;
+    expect(checkAnswerAttachments(qs, undefined)).toEqual([]);
+    const out = checkAnswerAttachments(qs, { [Q1]: [file("a.txt", "abcd")] });
+    expect(out).toMatchObject([{ question: Q1, size: 4, attachment: { name: "a.txt" } }]);
   });
 });
 

@@ -175,6 +175,19 @@ const app = acp
       await say(client, sid, "tried");
       return { stopReason: "end_turn" };
     }
+    if (cmd === "ask-attach") {
+      // سؤال بإجابة حرة؛ لو الجواب فيه سطر مرفق [مرفق: الاسم — المسار] يقرأ الوكيل الملف عن طريق fs/read_text_file
+      const requestedSchema = { type: "object", title: "Setup", properties: { note: { type: "string", title: "Note?" } } };
+      const r = await tryClient(() => client.request(acp.methods.client.elicitation.create, { sessionId: sid, message: "Need input", mode: "form", requestedSchema }));
+      log({ elicit: r.ok ? r.value : { error: r.code, message: r.message } });
+      const m = r.ok && r.value.action === "accept" ? /\[مرفق: .+? — (.+?)\]/.exec(String(r.value.content?.note ?? "")) : null;
+      if (m) {
+        const rd = await tryClient(() => client.request(acp.methods.client.fs.readTextFile, { sessionId: sid, path: m[1] }));
+        log({ attachRead: { ok: rd.ok, content: rd.value?.content, message: rd.message } });
+        await say(client, sid, rd.ok ? `attach: read ${rd.value.content.length} chars` : "attach read failed");
+      } else await say(client, sid, "no attachment");
+      return { stopReason: "end_turn" };
+    }
     if (cmd === "ask-choice" || cmd === "ask-text" || cmd === "ask-wait" || cmd === "ask-bad" || cmd === "ask-url") {
       // سؤال elicitation: اختيار + نعم/لا + متعدد (ask-choice)، أو نص حر ورقم (ask-text)، أو يعلّق لين الإيقاف (ask-wait)
       const props = {

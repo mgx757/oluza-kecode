@@ -17,7 +17,7 @@ import { useVoiceDraft } from "./useVoiceDraft";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import type { ListPreferences } from "./titles";
 
-const formatSize = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+import { formatSize, readBase64 } from "./attachments";
 
 export interface Pending {
   id: string;
@@ -28,15 +28,6 @@ export interface ComposerDraft {
   text: string;
   files: Pending[];
   sending: boolean;
-}
-
-function readBase64(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
-  });
 }
 
 /** إغلاق قائمة منسدلة عند الضغط خارجها أو Escape */

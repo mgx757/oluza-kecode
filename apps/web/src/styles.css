@@ -410,7 +410,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 .q-opt-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .q-opt-text small { font-size: 12px; line-height: 18px; }
 .q-other { height: 36px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; color: var(--ink); font: inherit; }
-.q-other-answer { margin: 0; font-size: 13px; }
+.q-other-answer { margin: 0; font-size: 13px; white-space: pre-line; }
+.q-other-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.q-other-row .q-other { flex: 1 1 12rem; min-width: 0; }
+.q-attach { height: 36px; padding: 0 10px; }
+.q-attachments { flex-basis: 100%; }
 .card-note { padding: 10px 14px; font-size: 13px; color: var(--signal); }
 .card-note.muted { color: var(--muted); }
 .tool-input { margin: 0; padding: 12px 14px; font-size: 13px; line-height: 22px; overflow-x: auto; background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -1,10 +1,11 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
-import { buildAnswers, emptyDraft, parseAnswer, setOther, toggleOption, type Draft } from "./questionModel";
+import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, toggleOption, activeFiles, type Draft } from "./questionModel";
+import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
 import { useNow } from "./ticker";
@@ -530,14 +531,40 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const instant = item.questions.length === 1 && !item.questions[0].multiSelect;
   const ready = buildAnswers(item.questions, drafts);
 
-  const submit = (ds: Draft[]) => {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const attachTarget = useRef(0);
+  const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
+
+  const submit = async (ds: Draft[]) => {
     const answers = buildAnswers(item.questions, ds);
-    if (answers && !lock) props.send({ type: "answer", sessionId: props.sessionId, id: item.key, answers });
+    if (!answers || lock || sending) return;
+    setSending(true);
+    try {
+      const attachments = await buildAttachments(item.questions, ds);
+      props.send({ type: "answer", sessionId: props.sessionId, id: item.key, answers, ...(attachments ? { attachments } : {}) });
+    } catch {
+      setNote(tx("تعذّرت قراءة الملف.", "Couldn’t read the file."));
+    } finally {
+      setSending(false);
+    }
+  };
+  const addFiles = (list: FileList | null) => {
+    const qi = attachTarget.current;
+    if (!list?.length || !pending) return;
+    const incoming = Array.from(list).map((file) => ({ id: `${file.name}-${file.size}-${file.lastModified}-${Math.random()}`, file }));
+    const r = addDraftFiles(item.questions, drafts, qi, incoming);
+    setDrafts(r.drafts);
+    const notes = [
+      r.tooBig.length ? tx(`تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${r.tooBig.join("، ")}`, `Over the limit (${formatSize(MAX_ATTACHMENT_BYTES)}): ${r.tooBig.join(", ")}`) : "",
+      r.dropped > 0 ? tx(`الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الجواب`, `At most ${MAX_ATTACHMENTS} attachments per answer`) : "",
+    ].filter(Boolean);
+    setNote(notes.join(" — "));
   };
   const update = (qi: number, next: Draft, send = false) => {
     const all = drafts.map((d, i) => (i === qi ? next : d));
     setDrafts(all);
-    if (send) submit(all);
+    if (send) void submit(all);
   };
 
   return (
@@ -589,20 +616,54 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
             })}
           </div>
           {pending ? (
-            <input
-              className="q-other"
-              aria-label={tx(`إجابة أخرى: ${q.question}`, `Other answer: ${q.question}`)}
-              placeholder={tx("إجابة أخرى…", "Other answer…")}
-              dir="auto"
-              value={drafts[qi].other}
-              onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && ready) {
-                  e.preventDefault();
-                  submit(drafts);
-                }
-              }}
-            />
+            <div className="q-other-row">
+              <input
+                className="q-other"
+                aria-label={tx(`إجابة أخرى: ${q.question}`, `Other answer: ${q.question}`)}
+                placeholder={tx("إجابة أخرى…", "Other answer…")}
+                dir="auto"
+                value={drafts[qi].other}
+                onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && ready) {
+                    e.preventDefault();
+                    void submit(drafts);
+                  }
+                }}
+              />
+              {canAttach(q, drafts[qi]) && (
+                <button
+                  type="button"
+                  className="btn q-attach"
+                  aria-label={tx(`إرفاق ملف: ${q.question}`, `Attach a file: ${q.question}`)}
+                  title={tx(`إرفاق ملف (حتى ${formatSize(MAX_ATTACHMENT_BYTES)})`, `Attach a file (up to ${formatSize(MAX_ATTACHMENT_BYTES)})`)}
+                  onClick={() => {
+                    attachTarget.current = qi;
+                    fileInput.current?.click();
+                  }}
+                >
+                  <IconPaperclip size={14} />
+                </button>
+              )}
+              {activeFiles(q, drafts[qi]).length > 0 && (
+                <div className="composer-attachments q-attachments" aria-label={tx("المرفقات", "Attachments")}>
+                  {activeFiles(q, drafts[qi]).map(({ id, file }) => (
+                    <span key={id} className="composer-attachment" title={file.name}>
+                      <span className="composer-attachment-icon">
+                        <IconPaperclip size={14} />
+                      </span>
+                      <span className="composer-attachment-meta">
+                        <bdi>{file.name}</bdi>
+                        <small dir="ltr">{formatSize(file.size)}</small>
+                      </span>
+                      <button type="button" className="composer-dismiss" aria-label={tx(`إزالة ${file.name}`, `Remove ${file.name}`)} onClick={() => update(qi, removeDraftFile(drafts[qi], id))}>
+                        <IconClose size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
           ) : (
             shown[qi].other && (
               <p className="q-other-answer">
@@ -613,10 +674,23 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
           )}
         </fieldset>
       ))}
+      {pending && (
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      )}
+      {pending && note && <p className="muted small-text q-note">{note}</p>}
       {pending && (!instant || drafts[0].other.trim() || (props.nav?.total ?? 0) > 1 || lock) && (
         <footer className="edit-foot">
           {(!instant || drafts[0].other.trim()) && (
-            <button type="button" className="btn primary" disabled={!ready || !!lock} onClick={() => submit(drafts)}>
+            <button type="button" className="btn primary" disabled={!ready || !!lock || sending} onClick={() => void submit(drafts)}>
               {tx("إرسال", "Send")}
             </button>
           )}

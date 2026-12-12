@@ -1,22 +1,30 @@
-import { MULTI_ANSWER_SEPARATOR, type AskQuestion } from "@kecode/shared";
+import { MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, MULTI_ANSWER_SEPARATOR, type AskQuestion, type Attachment } from "@kecode/shared";
+import { readBase64 } from "./attachments";
 
 /** اختيار المستخدم لسؤال واحد: الخيارات المختارة (labels) و«إجابة أخرى» */
 export interface Draft {
   chosen: string[];
   other: string;
+  /** مرفقات الإجابة الحرة (قبل الإرسال)؛ غائبة لو ما فيه */
+  files?: DraftFile[];
+}
+
+export interface DraftFile {
+  id: string;
+  file: File;
 }
 
 export const emptyDraft = (): Draft => ({ chosen: [], other: "" });
 
 /** ضغطة على خيار: في الاختيار الواحد تستبدل كل شي (وتمسح الإجابة الأخرى)، وفي المتعدد تبدّل الخيار */
 export function toggleOption(q: AskQuestion, d: Draft, label: string): Draft {
-  if (!q.multiSelect) return { chosen: [label], other: "" };
-  return { chosen: d.chosen.includes(label) ? d.chosen.filter((x) => x !== label) : [...d.chosen, label], other: d.other };
+  if (!q.multiSelect) return { chosen: [label], other: "" }; // الاختيار يلغي الإجابة الحرة ومرفقاتها
+  return { ...d, chosen: d.chosen.includes(label) ? d.chosen.filter((x) => x !== label) : [...d.chosen, label] };
 }
 
 /** كتابة «إجابة أخرى»: في الاختيار الواحد تلغي الخيار المختار (الجواب واحد) */
 export function setOther(q: AskQuestion, d: Draft, other: string): Draft {
-  return q.multiSelect ? { ...d, other } : { chosen: other.trim() ? [] : d.chosen, other };
+  return q.multiSelect ? { ...d, other } : { ...d, chosen: other.trim() ? [] : d.chosen, other };
 }
 
 /** نص الجواب بصيغة SDK: label الخيار، أو labels مفصولة بفواصل (بترتيب الخيارات)، أو النص الحر */
@@ -45,4 +53,44 @@ export function parseAnswer(q: AskQuestion, answer: string | undefined): Draft {
   if (!q.multiSelect) return labels.has(answer) ? { chosen: [answer], other: "" } : { chosen: [], other: answer };
   const parts = answer.split(MULTI_ANSWER_SEPARATOR);
   return { chosen: parts.filter((p) => labels.has(p)), other: parts.filter((p) => !labels.has(p)).join(MULTI_ANSWER_SEPARATOR) };
+}
+
+/** زر الإرفاق للإجابة الحرة بس: سؤال بلا خيارات، أو سؤال بخيارات كتب المستخدم فيه «إجابة أخرى» */
+export const canAttach = (q: AskQuestion, d: Draft): boolean => q.options.length === 0 || d.other.trim() !== "";
+
+/** المرفقات اللي تنرسل فعلاً: بس للأسئلة اللي إجابتها حرة الحين (لو رجع المستخدم لخيار ما ترسل مرفقاتها) */
+export const activeFiles = (q: AskQuestion, d: Draft): DraftFile[] => (canAttach(q, d) ? (d.files ?? []) : []);
+
+export interface AddResult {
+  drafts: Draft[];
+  tooBig: string[];
+  /** كم ملف انرفض لأن عدد مرفقات الجواب وصل الحد */
+  dropped: number;
+}
+
+/** يضيف ملفات لإجابة سؤال بنفس قيود مرفقات الرسالة: حد حجم الملف، وحد عدد مرفقات الجواب كله */
+export function addDraftFiles(questions: AskQuestion[], drafts: Draft[], qi: number, incoming: DraftFile[]): AddResult {
+  const tooBig = incoming.filter((f) => f.file.size > MAX_ATTACHMENT_BYTES).map((f) => f.file.name);
+  const ok = incoming.filter((f) => f.file.size <= MAX_ATTACHMENT_BYTES);
+  const used = questions.reduce((n, q, i) => n + activeFiles(q, drafts[i] ?? emptyDraft()).length, 0);
+  const room = Math.max(0, MAX_ATTACHMENTS - used);
+  const take = ok.slice(0, room);
+  return {
+    drafts: drafts.map((d, i) => (i === qi ? { ...d, files: [...(d.files ?? []), ...take] } : d)),
+    tooBig,
+    dropped: ok.length - take.length,
+  };
+}
+
+export const removeDraftFile = (d: Draft, id: string): Draft => ({ ...d, files: (d.files ?? []).filter((f) => f.id !== id) });
+
+/** مرفقات الجواب للإرسال (نص السؤال ← ملفات)، أو undefined لو ما فيه */
+export async function buildAttachments(questions: AskQuestion[], drafts: Draft[]): Promise<Record<string, Attachment[]> | undefined> {
+  const out: Record<string, Attachment[]> = {};
+  for (const [i, q] of questions.entries()) {
+    const files = activeFiles(q, drafts[i] ?? emptyDraft());
+    if (!files.length) continue;
+    out[q.question] = await Promise.all(files.map(async ({ file }) => ({ name: file.name, mime: file.type || "application/octet-stream", dataBase64: await readBase64(file) })));
+  }
+  return Object.keys(out).length ? out : undefined;
 }
