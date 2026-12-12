@@ -1,6 +1,12 @@
 import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
 
+/** نهاية أداة كما يبلّغ عنها المحرّك: حالة الخروج بس (المخرجات ما تنحفظ) */
+export interface ToolResult {
+  exitCode?: number;
+  failed?: boolean;
+}
+
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */
 export interface SavedAttachment {
   name: string;
@@ -111,7 +117,7 @@ export interface EngineHost {
    * انتهى تنفيذ أداة (نجحت أو فشلت أو انرفضت). callId نفس المعرّف في ApprovalRequest.callId،
    * ويُستدعى من الحدث الرسمي للمحرّك (tool_result في Claude، item/completed في Codex). معرّف ما نعرفه يُتجاهل.
    */
-  onToolDone(callId: string): void;
+  onToolDone(callId: string, result?: ToolResult): void;
   onTurnDone(result: TurnResult): void;
   /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
   onError(message: string): void;
@@ -167,6 +173,11 @@ export interface EngineStartOptions {
    * من مجلد بيانات Kecode (مو من المستودع)، فما يحتاج قرار الثقة
    */
   memory?: () => string;
+  /**
+   * نقل سياق المحادثة بعد تبديل المحرّك: المحوّل يناديها لما يبني الرسالة اللي ينرسلها للمحرّك (بعد ما يعرف هل انستأنفت
+   * جلسته) ويحط النص قبل رسالة المستخدم. ترجع النص مرة وحدة بس، وبعدها "" (آمن تناديها مع كل رسالة)
+   */
+  handoff?: () => string;
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

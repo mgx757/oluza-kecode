@@ -64,6 +64,8 @@ const KNOWN_KEYS: RegExp[] = [
   /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
   /\bxox[abprs]-[A-Za-z0-9-]{10,}/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bxai-[A-Za-z0-9_-]{16,}/g, // xAI
+  /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API
   /\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, // JWT
 ];
 

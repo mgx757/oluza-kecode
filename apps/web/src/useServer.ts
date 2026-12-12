@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
@@ -94,7 +94,9 @@ export type FeedItem =
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
-  | { kind: "notice"; key: string; text: string; action?: "restart-engine" };
+  | { kind: "notice"; key: string; text: string; action?: "restart-engine" }
+  /** انتقل سياق المحادثة لمحرّك جديد: text = النص اللي انرسل له بالضبط */
+  | { kind: "handoff"; key: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true };
 
 /** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
 export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
@@ -168,6 +170,11 @@ export function reducer(state: State, action: Action): State {
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
       return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}), ...(e.steered ? { steered: true as const } : {}) });
+    case "handoff":
+      return push(state, e.sessionId, { kind: "handoff", key: key(), from: e.from, to: e.to, messages: e.messages, chars: e.chars, text: e.text, ...(e.since ? { since: true as const } : {}) });
+    // حالة خروج أمر: للنقل بين المحرّكات بس، ما لها سطر في المحادثة
+    case "command-exit":
+      return state;
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
@@ -272,6 +279,7 @@ export function reducer(state: State, action: Action): State {
     case "claude-auth":
     case "claude-key-test":
     case "updates":
+    case "preferences":
     case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
@@ -328,6 +336,7 @@ export function useServer() {
   /** إعداد Claude من الخادم (بدون المفتاح نفسه)، وسبب رفض آخر أمر إعداد */
   /** حالة التحقق من التحديثات (يرسلها الخادم عند الاتصال وبعد كل تغيير) */
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
+  const [preferences, setPreferences] = useState<Preferences | null>(null);
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** وكلاء ACP المضافين من الإعدادات، وسبب رفض آخر طلب أو معرّف آخر حفظ (للطالب بس) */
   const [acpAgents, setAcpAgents] = useState<{ agents: CustomAcpAgentInfo[]; error?: string; savedId?: string; at: number } | null>(null);
@@ -439,6 +448,7 @@ export function useServer() {
         if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "updates") return setUpdates(event.info);
+        if (event.type === "preferences") return setPreferences(event.prefs);
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
         if (event.type === "workspace-confirm") return setConfirm(event);
         if (event.type === "workspace-result") return setResult(event);
@@ -612,5 +622,6 @@ export function useServer() {
     keyTest,
     clearKeyTest: () => setKeyTest(null),
     updates,
+    preferences,
   };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -298,6 +298,8 @@ export function SettingsDialog(props: {
   acpAgents?: AcpAgentsState | null;
   /** حالة التحديثات؛ null = ما وصلت من الخادم بعد */
   updates?: UpdateInfo | null;
+  /** الإعدادات العامة؛ null = ما وصلت من الخادم بعد */
+  preferences?: Preferences | null;
   onOpenUpdate?: () => void;
   onClose: () => void;
 }) {
@@ -378,6 +380,14 @@ export function SettingsDialog(props: {
         </section>
 
         <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
+
+        <section aria-labelledby="set-handoff" className="field">
+          <h3 id="set-handoff">{tx("تبديل المحرّك", "Switching engines")}</h3>
+          <label className="check-row">
+            <input type="checkbox" checked={props.preferences?.handoff ?? true} disabled={!props.connected || !props.preferences} onChange={(e) => props.send({ type: "set-preference", key: "handoff", value: e.target.checked })} />
+            {tx("انقل سياق المحادثة للمحرّك الجديد (المهمة والخطة والتعديلات والأوامر والرسائل، بدون مخرجات الأدوات)", "Pass the conversation context to the new engine (task, plan, edits, commands and messages, without tool output)")}
+          </label>
+        </section>
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 

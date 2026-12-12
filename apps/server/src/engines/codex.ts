@@ -632,6 +632,9 @@ export class CodexAdapter implements EngineAdapter {
   private async startTurn(input: UserInput[]) {
     const { rpc, threadId } = this;
     if (!rpc || !threadId) return;
+    // نقل السياق بعد تبديل المحرّك: عنصر نص قبل رسالة المستخدم، بعد ما انحسم الاستئناف (launch)
+    const handoff = this.options.handoff?.() ?? "";
+    if (handoff) input = [{ type: "text", text: handoff, text_elements: [] }, ...input];
     const gen = this.generation;
     this.turnStarting = true;
     this.stopping = false;
@@ -806,7 +809,8 @@ export class CodexAdapter implements EngineAdapter {
     } else if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
-    if (item.type === "commandExecution" || item.type === "fileChange") this.host.onToolDone(item.id);
+    if (item.type === "commandExecution") this.host.onToolDone(item.id, { ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}), ...(item.status === "failed" ? { failed: true } : {}) });
+    else if (item.type === "fileChange") this.host.onToolDone(item.id);
   }
 
   private onUsage({ turnId, tokenUsage }: ThreadTokenUsageUpdatedNotification) {

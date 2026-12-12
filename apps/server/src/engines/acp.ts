@@ -288,6 +288,9 @@ export class AcpAdapter implements EngineAdapter {
         const notes = this.rejectionNotes.splice(0).map((r) => `- ${r}`).join("\n");
         body = `[Kecode] The user rejected earlier requests with these reasons:\n${notes}\n\n${body}`;
       }
+      // نقل السياق بعد تبديل المحرّك: قبل رسالة المستخدم، بعد ما انحسم الاستئناف
+      const handoff = this.options.handoff?.() ?? "";
+      if (handoff) body = `${handoff}\n\n${body}`;
       if (this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
@@ -727,7 +730,7 @@ export class AcpAdapter implements EngineAdapter {
   private maybeToolDone(call: KnownToolCall) {
     if ((call.status === "completed" || call.status === "failed") && !this.toolsDone.has(call.toolCallId)) {
       this.toolsDone.add(call.toolCallId);
-      this.host.onToolDone(call.toolCallId);
+      this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true } : undefined);
     }
   }
 

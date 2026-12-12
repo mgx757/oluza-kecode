@@ -17,8 +17,12 @@ export class FakeAdapter implements EngineAdapter {
     this.options = options;
     this.host = host;
   }
+  /** ما وصل «للمحرّك» فعلاً: الرسالة ومعها نقل السياق قبلها لو فيه (مثل المحوّلات الحقيقية) */
+  prompts: string[] = [];
   send(text: string, _attachments: SavedAttachment[]) {
     this.sent.push(text);
+    const handoff = this.options?.handoff?.() ?? "";
+    this.prompts.push(handoff ? `${handoff}\n\n${text}` : text);
   }
   setModel(model: string | undefined) {
     this.models.push(model);

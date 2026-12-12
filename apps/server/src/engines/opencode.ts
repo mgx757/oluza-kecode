@@ -604,6 +604,9 @@ export class OpenCodeAdapter implements EngineAdapter {
     try {
       if (starting) await this.beforePrompt(client, sessionId);
       if (gen !== this.generation || this.stopping) return;
+      // نقل السياق بعد تبديل المحرّك: قبل رسالة المستخدم مباشرة (أوامر OpenCode تبقى كما هي)
+      const handoff = command ? "" : this.options.handoff?.() ?? "";
+      if (handoff) text = `${handoff}\n\n${text}`;
       const instructions = starting && this.options.projectTrusted?.() === true ? workspaceInstructions(this.options.cwd) : "";
       const sent = this.instructionsSent;
       if (instructions && (sent?.sessionId !== sessionId || sent.text !== instructions)) {
@@ -774,7 +777,7 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "session.tool.failed":
         if (typeof d.id === "string") {
           this.tools.delete(d.id);
-          this.host.onToolDone(d.id);
+          this.host.onToolDone(d.id, e.type === "session.tool.failed" ? { failed: true } : undefined);
         }
         return;
       case "session.text.delta": {

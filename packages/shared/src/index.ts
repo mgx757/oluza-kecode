@@ -967,7 +967,14 @@ export type ServerEvent =
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات (partial أو full) */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true }
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true; /** سبب الرفض اللي كتبه المستخدم */ reason?: string }
+  /** نهاية أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة): حالة الخروج فقط، بدون المخرجات */
+  | { type: "command-exit"; sessionId: string; id: string; exitCode?: number; failed?: boolean }
+  /**
+   * انتقل سياق المحادثة لمحرّك جديد بعد تبديل المحرّك. text = النص اللي انرسل له بالضبط (أول رسالة)،
+   * since = نقل الفرق بس (رجوع لمحرّك كان في المحادثة وانستأنفت جلسته)
+   */
+  | { type: "handoff"; sessionId: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
   /** durationMs = مدة الدور من بدايته لنهايته (تنحفظ في السجل، فالأدوار القديمة تعرضها) */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[]; durationMs?: number }
@@ -1058,7 +1065,16 @@ export type ServerEvent =
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
   /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
-  | { type: "updates"; info: UpdateInfo };
+  | { type: "updates"; info: UpdateInfo }
+  /** إعدادات Kecode العامة (عند الاتصال، وتُبث لكل النوافذ بعد أي تغيير) */
+  | { type: "preferences"; prefs: Preferences };
+
+/** إعدادات عامة على مستوى Kecode كله (مو لمشروع ولا جلسة) */
+export interface Preferences {
+  /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
+  handoff: boolean;
+}
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -1227,6 +1243,8 @@ export type ClientCommand =
   | { type: "skip-update"; version: string }
   /** تشغيل أو إيقاف التحقق التلقائي؛ الرد updates */
   | { type: "set-update-auto"; enabled: boolean }
+  /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
+  | { type: "set-preference"; key: keyof Preferences; value: boolean }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
   | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
@@ -1300,7 +1318,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "approval-resolved" | "turn-done" | "error" | "notice" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1320,6 +1338,8 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "turn-done",
   "error",
   "notice",
+  "command-exit",
+  "handoff",
 ];
 
 export const EDIT_TOOLS = ["Edit", "MultiEdit", "Write"] as const;
@@ -1943,6 +1963,10 @@ const CATALOG: readonly Entry[] = [
   ["المحرّك ما يدعم التخطيط الآمن.", "The engine doesn’t support safe planning."],
   ["تم تبديل المحرّك إلى {0}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.", "Switched the engine to {0}. It will resume its previous context, and the conversation history is kept."],
   ["تم تبديل المحرّك إلى {0}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.", "Switched the engine to {0}. The conversation history is kept, and the engine starts with its own context."],
+  ["تم تبديل المحرّك إلى {0}. سيستأنف سياقه السابق، وينتقل له اللي صار بعده مع أول رسالة.", "Switched the engine to {0}. It will resume its previous context and get what happened since with your first message."],
+  ["تم تبديل المحرّك إلى {0}. ينتقل له سياق المحادثة مع أول رسالة.", "Switched the engine to {0}. The conversation context is passed to it with your first message."],
+  ["إعداد غير معروف.", "Unknown setting."],
+  ["قيمة الإعداد غير صالحة.", "Invalid setting value."],
   ["تعذّر تجهيز إعدادات المشروع، فـ Claude يشتغل بدونها: {0}", "Couldn’t prepare the project settings, so Claude runs without them: {0}"],
   ["انتظر لين يخلص الدور الحالي (أو أوقفه)، وبعدها أعد التشغيل.", "Wait for the current turn to finish (or stop it), then restart."],
   ["المحرّك ما يدعم إعادة التشغيل.", "The engine doesn’t support restarting."],

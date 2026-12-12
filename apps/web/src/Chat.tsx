@@ -55,6 +55,24 @@ export function CopyIconButton({ text, label = tx("نسخ", "Copy") }: { text: s
 }
 
 /** خطوات الأدوات المتتالية في سطر مطوي واحد */
+/** سطر «انتقل السياق من X إلى Y»: تضغطه فيبيّن النص اللي انرسل للمحرّك الجديد بالضبط */
+export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }> }) {
+  const { item } = props;
+  const from = ENGINES.find((e) => e.id === item.from)?.label ?? item.from;
+  const to = ENGINES.find((e) => e.id === item.to)?.label ?? item.to;
+  const size = item.chars.toLocaleString("en-US");
+  return (
+    <details className="msg notice handoff">
+      <summary>
+        {item.since
+          ? tx(`انتقل لـ ${to} اللي صار بعده مع ${from} (${item.messages} رسالة، ~${size} حرف)`, `Passed ${to} what happened with ${from} since it left (${item.messages} messages, ~${size} chars)`)
+          : tx(`انتقل السياق من ${from} إلى ${to} (${item.messages} رسالة، ~${size} حرف)`, `Context passed from ${from} to ${to} (${item.messages} messages, ~${size} chars)`)}
+      </summary>
+      <pre className="handoff-text" dir="auto">{item.text}</pre>
+    </details>
+  );
+}
+
 /** سطر «تغيّرت إعدادات الثقة» مع زر يعيد تشغيل المحرّك (الخادم يرفض لو الدور شغّال، والرد يطلع خطأ في المحادثة) */
 function RestartNotice(props: { text: string; onRestart: () => void }) {
   const [sent, setSent] = useState(false);
@@ -765,6 +783,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
           {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} /> : serverText(item.text)}
         </div>
       );
+    case "handoff":
+      return <HandoffLine item={item} />;
     case "notice":
       return item.action === "restart-engine" ? <RestartNotice text={item.text} onRestart={() => send({ type: "restart-engine", sessionId })} /> : <div className="msg notice">{serverText(item.text)}</div>;
     case "edit":

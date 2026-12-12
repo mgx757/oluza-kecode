@@ -30,6 +30,7 @@ import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { UpdateChecker } from "./updates.js";
+import { PreferencesStore } from "./preferences.js";
 import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 
 const log = scope("server");
@@ -77,6 +78,8 @@ export interface ServerOptions {
   appVersion?: string;
   /** فاحص التحديثات؛ يُستبدل في الاختبارات بفاحص بـ fetch وهمي */
   updates?: UpdateChecker;
+  /** الإعدادات العامة (الاختبارات تمرر نسخة بملف مؤقت) */
+  preferences?: PreferencesStore;
 }
 
 /** رسالة «يحتاج مفتاح API» في فحص المحرّكات */
@@ -151,6 +154,7 @@ export async function startServer({
   gh = runGh,
   appVersion = "0.0.0",
   updates = new UpdateChecker({ currentVersion: appVersion }),
+  preferences = new PreferencesStore(),
 }: ServerOptions): Promise<ServerHandle> {
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
@@ -185,8 +189,11 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted"> =>
-    engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {};
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled"> => ({
+    // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
+    handoffEnabled: () => preferences.get().handoff,
+    ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
+  });
   const sameRoot = (a: string, b: string) => (process.platform === "win32" ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
   /** تغيّر قرار الثقة لمجلد: الجلسات الحيّة عليه تكتب سطراً (ومعه زر إعادة التشغيل لو عمليتها شغّالة) */
   const notifyTrust = (root: string, engine: Engine) => {
@@ -228,6 +235,7 @@ export async function startServer({
   };
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
+  const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
@@ -369,6 +377,7 @@ export async function startServer({
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
     // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
     ws.send(JSON.stringify({ type: "acp-agents", agents: agents.list() } satisfies ServerEvent));
     if (enginesEvent) ws.send(JSON.stringify(enginesEvent));
@@ -618,6 +627,7 @@ export async function startServer({
     if (cmd.type === "check-updates") return void (await updates.check());
     if (cmd.type === "skip-update") return void updates.skip(cmd.version);
     if (cmd.type === "set-update-auto") return void updates.setAuto(cmd.enabled === true);
+    if (cmd.type === "set-preference") return void preferences.set(cmd.key, cmd.value);
 
     if (cmd.type === "inspect-folder") {
       const dir = path.resolve(String(cmd.path ?? ""));
@@ -1014,6 +1024,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
       offUpdates();
+      offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
       const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));

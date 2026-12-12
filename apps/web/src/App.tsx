@@ -634,6 +634,7 @@ export function App() {
           trustList={server.trustList}
           acpAgents={server.acpAgents}
           updates={server.updates}
+          preferences={server.preferences}
           onOpenUpdate={() => setUpdateOpen(true)}
           onClose={() => setSettingsOpen(false)}
         />

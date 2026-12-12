@@ -31,6 +31,7 @@ import {
   type QueuedPrompt,
   type QueuedFile,
   engineCaps,
+  isKnownEngine,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -54,6 +55,7 @@ import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing, type MergeReviewReply } from "./workspace.js";
 import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
+import { buildHandoff, EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import { memoryPrompt, memoryScope, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import { canAutoApprove } from "./approvalScope.js";
 import { settleReaps } from "./procs.js";
@@ -125,6 +127,8 @@ const isQueuedFile = (x: unknown): x is QueuedFile => {
 };
 
 export interface SessionOptions {
+  /** نقل سياق المحادثة لما يتبدّل المحرّك (الإعداد العام)؛ بدونه = مفعّل */
+  handoffEnabled?: () => boolean;
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */
   store?: SessionStore;
   /** جلسة محفوظة نستعيدها: نفس المعرّف والتكلفة ومعرّف جلسة المحرّك، وحالتها idle */
@@ -171,6 +175,15 @@ export class Session {
   private lastActivity: number;
   private engineSessionId: string | undefined;
   private otherEngines: NonNullable<SessionMeta["otherEngines"]> = {};
+  /** نقل سياق ينتظر أول رسالة للمحرّك الجديد: until = عدد أحداث السجل لحظة التبديل، since = بداية الفرق (رجوع لمحرّك سابق) */
+  private handoffPending: { from: Engine; to: Engine; until: number; since?: number } | null = null;
+  /** آخر نقل انرسل وما خلص بعده دور: لو فشل استئناف المحرّك نرجع ننقل السياق كامل */
+  private handoffSent: { from: Engine; to: Engine; until: number; since?: number } | null = null;
+  private handoffEnabledFn: () => boolean = () => true;
+  /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
+  private memEvents: HistoryEvent[] = [];
+  /** معرّف استدعاء أمر shell عند المحرّك ← معرّف موافقته (حالة الخروج في command-exit) */
+  private commandCalls = new Map<string, string>();
   private switchingEngine = false;
   private currentEngine: Engine;
   /** النموذج للرسائل الجاية (undefined = الافتراضي) */
@@ -277,6 +290,9 @@ export class Session {
     this.lastActivity = saved?.lastActivity ?? now;
     this.engineSessionId = saved?.engineSessionId;
     this.otherEngines = saved?.otherEngines ?? {};
+    if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
+    const hp = saved?.handoffPending;
+    if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
@@ -325,7 +341,38 @@ export class Session {
       ...(project.projectLaunch ? { project: () => this.adapter === adapter ? this.projectLaunch() : null } : {}),
       ...(project.projectTrusted ? { projectTrusted: () => this.adapter === adapter && this.projectTrusted() } : {}),
       memory: () => (this.adapter === adapter ? this.memoryText() : ""),
+      handoff: () => (this.adapter === adapter ? this.takeHandoff() : ""),
     }, this.engineHost(adapter));
+  }
+
+  /** أحداث السجل كلها بالترتيب (من القرص، أو من الذاكرة لجلسة بدون مخزن) */
+  private allEvents(): HistoryEvent[] {
+    return this.store ? this.store.readEvents(this.id) : [...this.memEvents];
+  }
+
+  /**
+   * نص نقل السياق للمحرّك الجديد، مرة وحدة: المحوّل يناديها وهو يبني أول رسالة (بعد ما يعرف هل انستأنفت جلسته).
+   * ينكتب سطر handoff في السجل بالنص نفسه اللي انرسل. "" = ما فيه نقل (معطّل، أو ما فيه شي ينتقل)
+   */
+  private takeHandoff(): string {
+    const p = this.handoffPending;
+    if (!p) return "";
+    this.handoffPending = null;
+    this.saveMeta();
+    if (!this.handoffEnabledFn()) return "";
+    let events: HistoryEvent[];
+    try {
+      events = this.allEvents().slice(p.since ?? 0, p.until);
+    } catch (err) {
+      this.log.warn("تعذّرت قراءة السجل لنقل السياق؛ المحرّك يبدأ بدونه", { err });
+      return "";
+    }
+    const h = buildHandoff({ events, pendingPlan: this.pendingPlan?.text }, { from: p.from, to: p.to, since: p.since !== undefined });
+    if (!h) return "";
+    this.handoffSent = p;
+    this.log.info("انتقل سياق المحادثة للمحرّك الجديد", { data: { from: p.from, to: p.to, messages: h.messages, chars: h.chars, since: p.since !== undefined } });
+    this.publish({ type: "handoff", sessionId: this.id, from: p.from, to: p.to, messages: h.messages, chars: h.chars, text: h.text, ...(p.since !== undefined ? { since: true as const } : {}) });
+    return h.text;
   }
 
   async switchEngine(engine: Engine, adapter: EngineAdapter, model: unknown, project: Pick<SessionOptions, "projectLaunch" | "projectTrusted">) {
@@ -350,8 +397,15 @@ export class Session {
         await adapter.close();
         return;
       }
-      this.otherEngines[outgoing] = { engineSessionId: this.engineSessionId, model: this.model, effort: this.effort };
+      // leftAt: مكان المحادثة لما ترك المحرّك؛ لو رجعنا له وانستأنفت جلسته ننقل له اللي صار بعده بس
+      const leftAt = this.allEvents().length;
+      this.otherEngines[outgoing] = { engineSessionId: this.engineSessionId, model: this.model, effort: this.effort, leftAt };
       delete this.otherEngines[engine];
+      const back = next.engineSessionId && typeof next.leftAt === "number" && next.leftAt <= leftAt ? next.leftAt : undefined;
+      // تبديل ثاني قبل أي رسالة: النقل يبقى من المحرّك اللي اشتغل فعلاً
+      const from = this.handoffPending && this.handoffPending.since === undefined ? this.handoffPending.from : outgoing;
+      this.handoffPending = from === engine ? null : { from, to: engine, until: leftAt, ...(back !== undefined && from === outgoing ? { since: back } : {}) };
+      this.handoffSent = null;
       this.currentEngine = engine;
       this.adapter = adapter;
       this.engineLog = engineLog;
@@ -372,9 +426,14 @@ export class Session {
       this.saveMeta();
       this.emitLive({ type: "commands", sessionId: this.id, commands: [] });
       const label = ENGINES.find((entry) => entry.id === engine)?.label ?? engine;
+      const handoff = !!this.handoffPending && this.handoffEnabledFn();
       this.publish({ type: "notice", sessionId: this.id, text: next.engineSessionId
-        ? `تم تبديل المحرّك إلى ${label}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.`
-        : `تم تبديل المحرّك إلى ${label}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.` });
+        ? handoff
+          ? `تم تبديل المحرّك إلى ${label}. سيستأنف سياقه السابق، وينتقل له اللي صار بعده مع أول رسالة.`
+          : `تم تبديل المحرّك إلى ${label}. سيستأنف المحرّك سياقه السابق مع بقاء سجل المحادثة.`
+        : handoff
+          ? `تم تبديل المحرّك إلى ${label}. ينتقل له سياق المحادثة مع أول رسالة.`
+          : `تم تبديل المحرّك إلى ${label}. سجل المحادثة محفوظ، وسيبدأ المحرّك بسياقه الخاص.` });
     } catch (err) {
       if (this.adapter !== adapter) {
         try { await adapter.close(); } catch (closeError) { engineLog.warn("تعذّر إغلاق المحرّك", { err: closeError }); }
@@ -586,6 +645,7 @@ export class Session {
       usage: this.usage,
       engineSessionId: this.engineSessionId,
       ...(Object.keys(this.otherEngines).length ? { otherEngines: this.otherEngines } : {}),
+      ...(this.handoffPending ? { handoffPending: this.handoffPending } : {}),
       ...(this.model ? { model: this.model } : {}),
       ...(this.effort !== undefined ? { effort: this.effort } : {}),
       status: this.status,
@@ -622,6 +682,7 @@ export class Session {
   /** يكتب الحدث في سجل الجلسة؛ نكتب قبل البث حتى يكون أي سجل يُقرأ بعده شاملاً له */
   private persist(event: HistoryEvent) {
     this.lastActivity = Date.now();
+    if (!this.store && !this.closed) this.memEvents.push(event);
     this.write((w) => {
       w.append(event);
       w.writeMeta(this.meta());
@@ -882,7 +943,7 @@ export class Session {
     this.changingMode = true;
     try {
       await this.adapter.setPlanMode(false);
-      await this.submit(`نفّذ الخطة التالية:\n\n${plan.text}`, [], true);
+      await this.submit(`${EXECUTE_PLAN_PREFIX}\n\n${plan.text}`, [], true);
     } catch (err) {
       this.changingMode = true;
       this.planning = true;
@@ -1047,6 +1108,7 @@ export class Session {
       if (!this.closed) this.publish({ type: "approval-resolved", sessionId: this.id, id, approved: false, cancelled: true });
       return;
     }
+    if (w.callId && isShell(w.tool)) this.commandCalls.set(w.callId, id);
     w.resolve({ approved: true, input: w.input });
     this.logDecision(w, auto ? "auto-approved" : "approved");
     this.afterDecision(id, true, undefined, auto);
@@ -1059,7 +1121,7 @@ export class Session {
     this.waiters.delete(id);
     w.resolve(note ? { approved: false, reason: note } : { approved: false });
     this.logDecision(w, "rejected");
-    this.afterDecision(id, false);
+    this.afterDecision(id, false, undefined, false, note || undefined);
   }
 
   /**
@@ -1148,8 +1210,8 @@ export class Session {
     return Promise.all([engine, this.releaseWorkspace()]).then(() => {});
   }
 
-  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false) {
-    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}) });
+  private afterDecision(id: string, approved: boolean, answers?: Record<string, string>, auto = false, reason?: string) {
+    this.publish({ type: "approval-resolved", sessionId: this.id, id, approved, ...(answers ? { answers } : {}), ...(auto ? { auto: true as const } : {}), ...(reason ? { reason: clip(reason, 2000) } : {}) });
     this.setStatus(this.waitingStatus());
   }
 
@@ -1703,13 +1765,21 @@ export class Session {
         return decision;
       },
 
-      onToolDone: (callId) => {
-        if (!active() || !this.files.hasShellRun(callId)) return;
+      onToolDone: (callId, result) => {
+        if (!active()) return;
+        const commandId = this.commandCalls.get(callId);
+        if (commandId) {
+          this.commandCalls.delete(callId);
+          this.publish({ type: "command-exit", sessionId: this.id, id: commandId,
+            ...(typeof result?.exitCode === "number" ? { exitCode: result.exitCode } : {}), ...(result?.failed ? { failed: true } : {}) });
+        }
+        if (!this.files.hasShellRun(callId)) return;
         void this.files.snapshotAfter(callId);
       },
 
       onTurnDone: ({ usage, isError, errorMessage, errorCode, models, plan }) => {
         if (!active()) return;
+        if (!isError) this.handoffSent = null;
         if (this.planning && this.busy && !this.planInterrupted && !isError && plan?.trim()) {
           if (plan.length <= MAX_PLAN_CHARS) this.pendingPlan = { id: randomUUID(), text: plan.trim() };
           else this.publish({ type: "error", sessionId: this.id, message: "الخطة طويلة جداً. اطلب خطة أقصر." });
@@ -1804,6 +1874,12 @@ export class Session {
         this.engineSessionId = undefined;
         this.saveMeta();
         this.publish({ type: "notice", sessionId: this.id, text: RESUME_FAILED_NOTICE });
+        // كنا بننقل الفرق بس لأن الجلسة تُستأنف: فشل الاستئناف، فننقل السياق كامل لأول رسالة (أو لإعادة إرسالها)
+        const armed = this.handoffPending ?? this.handoffSent;
+        if (armed?.since !== undefined) {
+          this.handoffPending = { from: armed.from, to: armed.to, until: armed.until };
+          this.handoffSent = null;
+        }
       },
     };
   }

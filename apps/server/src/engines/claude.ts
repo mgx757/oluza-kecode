@@ -253,8 +253,11 @@ export class ClaudeAdapter implements EngineAdapter {
     const q = this.q;
     if (!q) return;
     const enqueue = () => {
+      // نقل السياق بعد تبديل المحرّك: قبل أول رسالة عادية (الأوامر /… و!… تبقى كما هي). unanswered يحفظ الرسالة بدونه:
+      // لو فشل الاستئناف وانعادت الرسالة تاخذ النقل الكامل بدل الفرق
+      const handoff = /^\s*[/!]/.test(body) ? "" : this.options.handoff?.() ?? "";
       this.unanswered.push(body);
-      this.prompts.push(body);
+      this.prompts.push(handoff ? `${handoff}\n\n${body}` : body);
     };
     const updateModel = this.modelPending;
     const updateEffort = this.effortPending;
@@ -626,7 +629,7 @@ export class ClaudeAdapter implements EngineAdapter {
     // نتيجة الأداة ترجع للنموذج كرسالة user فيها tool_result بنفس tool_use_id: هذي نهاية تنفيذها
     if (msg.type === "user" && Array.isArray(msg.message.content)) {
       for (const block of msg.message.content) {
-        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id);
+        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id, block.is_error ? { failed: true } : undefined);
       }
       return null;
     }

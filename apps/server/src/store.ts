@@ -44,7 +44,10 @@ export interface SessionMeta {
   usage: UsageTotals;
   /** معرّف جلسة المحرّك للاستئناف بعد إعادة التشغيل */
   engineSessionId?: string;
-  otherEngines?: Partial<Record<Engine, { engineSessionId?: string; model?: string; effort?: ReasoningEffort | null }>>;
+  /** leftAt = عدد أحداث السجل لحظة ما ترك المحرّك المحادثة (نقل الفرق بس لو رجعنا له) */
+  otherEngines?: Partial<Record<Engine, { engineSessionId?: string; model?: string; effort?: ReasoningEffort | null; leftAt?: number }>>;
+  /** نقل سياق ينتظر أول رسالة للمحرّك بعد التبديل (Session.handoffPending) */
+  handoffPending?: { from: Engine; to: Engine; until: number; since?: number };
   /** النموذج المختار (بدونه = الافتراضي) */
   model?: string;
   effort?: ReasoningEffort | null;
