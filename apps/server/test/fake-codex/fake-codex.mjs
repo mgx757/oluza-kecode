@@ -3,7 +3,7 @@
 //
 // usage: node fake-codex.mjs <log.jsonl> [--no-login] [--api-key] [--old] [--bad-policy]
 // السيناريو يتحدد من نص رسالة المستخدم: "scenario:<name>" (text | command | command:write | edit:ok | edit:multi | edit:outside |
-// edit:badpatch | unknown | die | slow | fail). كل رسالة تصل تنكتب في ملف السجل حتى تتحقق منها الاختبارات.
+// edit:badpatch | unknown | die | slow | steerable | fail). كل رسالة تصل تنكتب في ملف السجل حتى تتحقق منها الاختبارات.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -194,6 +194,14 @@ async function runScenario(text) {
     await new Promise((r) => (interrupted = r));
     return complete("interrupted");
   }
+  if (scenario === "steerable") {
+    // ينتظر توجيهاً (turn/steer) أو إيقافاً، ثم يرد على نص التوجيه في نفس الدور
+    agentText("أشتغل؛ وجّهني لو تبي.", "commentary");
+    while (!steers.length && !interrupted) await sleep(10);
+    if (interrupted) return complete("interrupted");
+    agentText(`وصلني التوجيه: ${steers.join(" | ")}`);
+    return complete();
+  }
   if (scenario === "fail") {
     send({ method: "error", params: { threadId, turnId: currentTurn, willRetry: false, error: { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null } } });
     return complete("failed", { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null });
@@ -271,7 +279,10 @@ async function onRequest(msg) {
       return void runScenario(text).catch((err) => log({ fakeError: String(err) }));
     }
     case "turn/steer": {
+      // --slow-steer: الطلب يتأخر قبل فحص الدور (اختبار الإيقاف وسط التوجيه: الدور ينتهي فيُرفض)
+      if (has("--slow-steer")) await sleep(300);
       if (params.expectedTurnId !== currentTurn) return send({ id, error: { code: -32600, message: "no active turn" } });
+      if (has("--reject-steer")) return send({ id, error: { code: -32600, message: "steer rejected" } });
       steers.push(params.input.map((i) => i.text).join(" "));
       return respond(id, { turnId: currentTurn });
     }

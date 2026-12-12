@@ -79,7 +79,7 @@ export function turnSummaries(feed: readonly FeedItem[]): Map<string, TurnSummar
     last = "";
   };
   for (const it of feed) {
-    if (it.kind === "user") reset();
+    if (it.kind === "user") { if (!it.steered) reset(); }
     else if (it.kind === "assistant") last = it.text;
     else if (it.kind === "edit") {
       if (it.state === "approved") for (const f of [it.edit, ...(it.edit.more ?? [])]) merge(files, editFile(f));

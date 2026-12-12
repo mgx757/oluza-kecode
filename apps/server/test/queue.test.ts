@@ -54,7 +54,7 @@ async function boot() {
   const id = got.find((e): e is Extract<ServerEvent, { type: "session" }> => e.type === "session")!.session.id;
   const info = (): SessionInfo => got.filter((e): e is Extract<ServerEvent, { type: "session" }> => e.type === "session" && e.session.id === id).at(-1)!.session;
   const errors = () => got.filter((e): e is Extract<ServerEvent, { type: "error" }> => e.type === "error").map((e) => e.message);
-  return { ws, send, id, info, errors, a: adapters[0]! };
+  return { ws, send, id, info, errors, got, a: adapters[0]! };
 }
 
 describe("قائمة انتظار الرسائل", () => {
@@ -135,5 +135,19 @@ describe("قائمة انتظار الرسائل", () => {
     const saved = metas.map((f) => readFileSync(path.join(dataDir, f), "utf8")).find((t) => t.includes(`"queue"`));
     expect(saved && JSON.parse(saved).queue).toHaveLength(MAX_QUEUE);
     c.ws.close();
+  });
+
+  it("طلب توجيه لمحرّك بدون caps.steer (Claude): يرجع تأكيد queued والرسالة تنتظر، والمحرّك ما يستلمها وسط الدور", async () => {
+    const c = await boot();
+    c.send({ type: "prompt", sessionId: c.id, text: "first" });
+    await waitFor(() => c.a.sent.length === 1 && c.info().status === "running", "الدور الأول شغّال");
+    c.send({ type: "prompt", sessionId: c.id, text: "steer me", steer: true, clientId: "c1" });
+    await waitFor(() => c.got.some((e) => e.type === "prompt-ack" && e.clientId === "c1"), "التأكيد");
+    expect(c.got.find((e) => e.type === "prompt-ack" && e.clientId === "c1")).toMatchObject({ queued: true });
+    expect(c.info().queue!.map((q) => q.text)).toEqual(["steer me"]);
+    expect(c.a.sent).toEqual(["first"]);
+    c.a.host.onTurnDone({ isError: false });
+    await waitFor(() => c.a.sent.length === 2, "انرسلت بعد الدور");
+    expect(c.a.sent).toEqual(["first", "steer me"]);
   });
 });

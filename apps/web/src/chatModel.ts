@@ -65,7 +65,8 @@ export function buildBlocks(feed: FeedItem[]): Block[] {
       else out.push({ kind: "tools", key: item.key, items: [item] });
       continue;
     }
-    if (item.kind === "user") reply = [];
+    // رسالة موجّهة أثناء الدور جزء من نفس الدور: رده يكمل ما ينقص
+    if (item.kind === "user") { if (!item.steered) reply = []; }
     else if (item.kind === "assistant") reply.push(item.text);
     if (item.kind === "turn") {
       out.push({ kind: "turn", item, reply: reply.join("\n\n") });

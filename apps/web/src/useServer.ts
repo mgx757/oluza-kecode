@@ -72,7 +72,7 @@ async function fetchToken(): Promise<string> {
 
 export type FeedItem =
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
-  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string }
+  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string; /** وُجّهت أثناء الدور */ steered?: true }
   | { kind: "assistant"; key: string; text: string }
   /** تفكير النموذج: ينعرض مطوياً */
   | { kind: "thinking"; key: string; text: string }
@@ -167,7 +167,7 @@ export function reducer(state: State, action: Action): State {
       if (state.lost[e.session.id]) return state;
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
-      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}) });
+      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}), ...(e.steered ? { steered: true as const } : {}) });
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
@@ -512,7 +512,13 @@ export function useServer() {
    */
   const sendPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
     if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
-    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments });
+    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments }).then(() => undefined);
+  }, []);
+
+  /** «وجّه الحين»: مثل sendPrompt، وينحل بـ true لو ما وصلت للدور ورجعت لقائمة الانتظار */
+  const steerPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<boolean> => {
+    if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
+    return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments, steer: true }).then((ack) => !!ack.queued);
   }, []);
 
   /** يطلب سجل الجلسة مرة واحدة لكل اتصال */
@@ -592,6 +598,7 @@ export function useServer() {
     prResults,
     send,
     sendPrompt,
+    steerPrompt,
     loadHistory,
     deleteSession,
     deleting,

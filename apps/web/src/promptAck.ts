@@ -29,17 +29,20 @@ export function sendIfOpen(ws: Socket | null, cmd: ClientCommand): boolean {
   return true;
 }
 
+/** تأكيد الخادم: queued = رسالة توجيه ما وصلت للدور فراحت لقائمة الانتظار */
+export type PromptAck = { queued?: true };
+
 /** رسائل المستخدم اللي أرسلناها وننتظر تأكيد الخادم (prompt-ack) أو رفضه (error بنفس clientId) */
 export class PromptTracker {
-  private pending = new Map<string, { resolve: () => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  private pending = new Map<string, { resolve: (ack: PromptAck) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private seq = 0;
 
   constructor(private timeoutMs = ACK_TIMEOUT_MS) {}
 
   /** ينحل بعد تأكيد الخادم، ويُرفض برسالة عربية لو ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد */
-  send(ws: Socket | null, prompt: Prompt): Promise<void> {
+  send(ws: Socket | null, prompt: Prompt): Promise<PromptAck> {
     const clientId = `p${Date.now().toString(36)}-${++this.seq}`;
-    return new Promise<void>((resolve, reject) => {
+    return new Promise<PromptAck>((resolve, reject) => {
       if (!sendIfOpen(ws, { ...prompt, clientId })) return reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
       const timer = setTimeout(() => this.settle(clientId, new Error(tx(ACK_TIMEOUT_MESSAGE, ACK_TIMEOUT_MESSAGE_EN))), this.timeoutMs);
       this.pending.set(clientId, { resolve, reject, timer });
@@ -50,7 +53,7 @@ export class PromptTracker {
   handle(event: ServerEvent): boolean {
     if (event.type === "prompt-ack") {
       // تأكيد متأخر بعد المهلة ما له أحد ينتظره، وما يخص باقي الواجهة
-      this.settle(event.clientId);
+      this.settle(event.clientId, undefined, event.queued ? { queued: true } : {});
       return true;
     }
     if (event.type === "error" && event.clientId) {
@@ -65,13 +68,13 @@ export class PromptTracker {
     for (const id of [...this.pending.keys()]) this.settle(id, new Error(tx(LOST_BEFORE_ACK_MESSAGE, LOST_BEFORE_ACK_MESSAGE_EN)));
   }
 
-  private settle(clientId: string, err?: Error): boolean {
+  private settle(clientId: string, err?: Error, ack: PromptAck = {}): boolean {
     const p = this.pending.get(clientId);
     if (!p) return false;
     this.pending.delete(clientId);
     clearTimeout(p.timer);
     if (err) p.reject(err);
-    else p.resolve();
+    else p.resolve(ack);
     return true;
   }
 }

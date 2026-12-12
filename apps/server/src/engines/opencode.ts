@@ -152,6 +152,37 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.submit(body, files);
   }
 
+  /**
+   * توجيه من الجلسة: نفس POST …/prompt بـ delivery "steer"، بس على دور شغّال وبعد آخر إرسال (بنفس ترتيب submission).
+   * رد خطأ HTTP = ما انقبلت (false، الجلسة ترجعها للانتظار). انقطاع أو مهلة = ممكن وصلت: نقفل الدور مثل الإرسال العادي
+   * (fail) حتى ما تتكرر لو رجعت للانتظار وانرسلت مرة ثانية بعد إعادة التشغيل
+   */
+  async steer(text: string, attachments: SavedAttachment[]): Promise<boolean> {
+    if (this.stopping || !this.ready || !this.busy) return false;
+    // أوامر OpenCode (/أمر) تبدأ دوراً خاصاً: تنتظر الدور الجاي
+    const cmd = text.trim().match(/^\/([^\s/]+)(?:\s|$)/);
+    if (cmd && this.commandNames.has(cmd[1])) return false;
+    const { body, files } = buildPrompt(text, attachments, this.options.planMode === true);
+    const gen = this.generation;
+    const turn = this.turnNumber;
+    let delivered = false;
+    const run = this.submission.then(async () => {
+      const { client, sessionId } = this;
+      if (!client || !sessionId || gen !== this.generation || this.stopping || !this.busy || turn !== this.turnNumber) return;
+      try {
+        await client.request("POST", `/api/session/${sessionId}/prompt`, { timeoutMs: 5000, body: { text: body, ...(files.length ? { files } : {}), delivery: "steer" } });
+        delivered = true;
+      } catch (err) {
+        if (gen !== this.generation) return;
+        if (err instanceof OpenCodeHttpError) return this.log.debug("رفض OpenCode التوجيه؛ الرسالة ترجع للانتظار", { err });
+        this.fail(`تعذّر توجيه OpenCode: ${clip((err as Error).message, 300)}`, err);
+      }
+    });
+    this.submission = run;
+    await run;
+    return delivered;
+  }
+
   async interrupt() {
     if (this.stopping) return;
     this.stopping = true;

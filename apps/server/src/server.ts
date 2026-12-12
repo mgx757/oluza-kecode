@@ -768,11 +768,14 @@ export async function startServer({
         }
         return s.switchEngine(cmd.engine, createAdapter(cmd.engine), cmd.model, projectOpts(cmd.engine));
       }
-      case "prompt":
-        await s.send(cmd.text, cmd.attachments);
+      case "prompt": {
+        // steer: «وجّه الحين»؛ لو ما وصلت للدور ترجع للانتظار والتأكيد يقول queued
+        const queued = cmd.steer === true && (await s.steer(cmd.text, cmd.attachments)) === "queued";
+        if (cmd.steer !== true) await s.send(cmd.text, cmd.attachments);
         // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
-        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
+        if (typeof cmd.clientId === "string") reply({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId, ...(queued ? { queued: true as const } : {}) });
         return;
+      }
       case "approve":
         return s.approve(cmd.id);
       case "reject":

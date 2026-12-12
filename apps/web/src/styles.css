@@ -821,3 +821,6 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .engine-setup-modal { width: min(860px, calc(100vw - 32px)); }
 .engine-setup-term { position: relative; height: min(360px, 50vh); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .engine-setup-term > p { padding: 8px 12px; }
+
+/* رسالة وُجّهت أثناء الدور */
+.msg-steered { display: block; margin-block-end: 2px; font-size: 11px; color: var(--muted); }

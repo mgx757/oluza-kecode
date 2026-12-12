@@ -183,6 +183,11 @@ export interface EngineCaps {
    * project = إعدادات المشروع كاملة أو بدونها. بدون قيمة = ما فيه قرار ثقة
    */
   trust?: "claude" | "project";
+  /**
+   * توجيه الوكيل أثناء الدور: رسالة تدخل الدور الشغّال بدل ما تنتظر نهايته. true بس لمحرّك يأكّد الاستلام
+   * (Codex: turn/steer، OpenCode: delivery "steer"). Claude ما يضمن دمجها في نفس الدور، ووكلاء ACP ما عندهم توجيه
+   */
+  steer?: boolean;
 }
 
 /** قدرات المحرّك؛ محرّك غير معروف = بدون أي قدرة اختيارية */
@@ -190,9 +195,9 @@ export const engineCaps = (id: string): EngineCaps => ENGINES.find((e) => e.id =
 
 export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude" } },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true } },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
-  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project" } },
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project", steer: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
   { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
@@ -807,7 +812,15 @@ export interface QueuedPrompt {
   text: string;
   /** النموذج اللي تنرسل به (اختيار المستخدم وقت الإضافة)؛ بدونه = نموذج الجلسة وقت الإرسال */
   model?: string;
+  /** مرفقات محفوظة على الخادم: رسالة توجيه ما وصلت للدور ترجع للانتظار بمرفقاتها */
+  files?: QueuedFile[];
   createdAt: number;
+}
+/** مرفق رسالة في الانتظار (محفوظ في مجلد مرفقات الجلسة) */
+export interface QueuedFile {
+  name: string;
+  mime: string;
+  path: string;
 }
 /** أقصى عدد رسائل في الانتظار، وأقصى طول للرسالة الوحدة */
 export const MAX_QUEUE = 20;
@@ -944,6 +957,8 @@ export type ServerEvent =
       files?: FileRef[];
       /** نقطة رجوع: لقطة git لملفات مجلد الجلسة لحظة إرسال الرسالة (قبل ما يبدأ دورها)؛ تغيب لو المجلد مو git أو تعذّرت */
       checkpoint?: { id: string; tree: string };
+      /** وُجّهت أثناء الدور: دخلت الدور الشغّال (مكانها في السجل = لحظة ما استلمها المحرّك) */
+      steered?: true;
     }
   /** تأكيد «رجّع الملفات لما قبل هذي الرسالة» (للطالب فقط): الملفات اللي بتتغير، والواجهة تعيد الأمر معها بعد موافقة المستخدم */
   | { type: "rewind-confirm"; sessionId: string; checkpoint: string; files: string[] }
@@ -967,7 +982,8 @@ export type ServerEvent =
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
   | { type: "error"; sessionId?: string; message: string; clientId?: string; engineFailure?: true; errorCode?: string }
   /** الخادم استلم رسالة prompt (للمرسل فقط)؛ بعدها تمسح الواجهة النص من مربع الكتابة */
-  | { type: "prompt-ack"; sessionId: string; clientId: string }
+  /** queued = طلب توجيه ما وصل للدور فراحت الرسالة لقائمة الانتظار */
+  | { type: "prompt-ack"; sessionId: string; clientId: string; queued?: true }
   /** سطر توضيحي في سجل الجلسة (مثل: انقطع الدور بإعادة التشغيل، أو تعذّر استئناف ذاكرة المحرّك) */
   | {
       type: "notice";
@@ -1164,7 +1180,8 @@ export type ClientCommand =
   | { type: "delete-memory"; sessionId: string; id: string }
   | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
-  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string }
+  /** steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
+  | { type: "prompt"; sessionId: string; text: string; attachments?: Attachment[]; clientId?: string; steer?: boolean }
   /** بدون path = مجلد المستخدم الرئيسي؛ path = "" = أعلى مستوى (الأقراص في ويندوز، أو / في غيره) */
   | { type: "list-dir"; path?: string }
   /** نافذة اختيار مجلد أصلية من النظام (ويندوز فقط)؛ initial = مجلد تبدأ منه لو لسا موجود. الرد native-folder */

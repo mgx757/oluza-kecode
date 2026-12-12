@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyUsage, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { emptyUsage, engineCaps, type ApprovalMode, type ServerEvent } from "@kecode/shared";
 import { AcpAdapter, acpCrash, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, projectConfigNotice } from "../src/engines/acp-agents.js";
 import { editProposal, permissionOutcome, safeModeFor, toCommands } from "../src/engines/acp-map.js";
@@ -534,5 +534,24 @@ describe("ACP: التحويلات", () => {
   it("acpEnvironment: يشيل مفاتيح المزوّدين الثانيين ومتغيرات Kecode، ويخلي مفتاح الوكيل نفسه", () => {
     const env = acpEnvironment(acpAgent("gemini")!, { PATH: "/bin", OPENAI_API_KEY: "x", GEMINI_API_KEY: "g", KECODE_DATA_DIR: "/d" });
     expect(env).toEqual({ PATH: "/bin", GEMINI_API_KEY: "g" });
+  });
+});
+
+describe("ACP: بدون توجيه", () => {
+  it("رسالة «وجّه الحين» لوكيل ACP تروح لقائمة الانتظار، والسؤال المعلّق يبقى، وتنرسل مرة وحدة بعد الدور", async () => {
+    const t = setup();
+    expect(engineCaps("cursor").steer).toBeFalsy();
+    expect("steer" in t.adapter).toBe(false);
+    await t.session.send("ask-text");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    expect(await t.session.steer("بعد السؤال")).toBe("queued");
+    expect(t.session.info().queue!.map((q) => q.text)).toEqual(["بعد السؤال"]);
+    expect(t.status()).toBe("awaiting-answer");
+    expect(t.of("approval-resolved")).toEqual([]);
+    t.session.answer(t.of("question-request")[0].id, { "Project name?": "kecode", "How many?": "3" });
+    await t.idleAfterTurn(2);
+    expect(t.of("user-text").map((e) => [e.text, !!e.steered])).toEqual([["ask-text", false], ["بعد السؤال", false]]);
+    expect(t.reqs("session/prompt")).toHaveLength(2);
+    expect(t.session.info().queue).toBeUndefined();
   });
 });

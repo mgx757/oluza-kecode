@@ -712,7 +712,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
   switch (item.kind) {
     case "user":
       return (
-        <div className="msg user">
+        <div className={`msg user${item.steered ? " steered" : ""}`}>
+          {item.steered && <small className="msg-steered">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</small>}
           <div dir="auto">{item.text}</div>
           {item.files?.length ? (
             <div className="msg-files">

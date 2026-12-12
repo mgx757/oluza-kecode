@@ -662,3 +662,33 @@ describe("نقاط الرجوع لكل رسالة", () => {
     await expect(g.session.rewindPreview("missing")).rejects.toThrow("ما لقيت نقطة الرجوع");
   });
 });
+
+describe("OpenCodeAdapter: توجيه الدور (delivery steer)", () => {
+  it("الرسالة الموجّهة توصل وسط الدور بـ delivery steer، والدور يكمل بدور واحد", async () => {
+    const t = setup();
+    await t.session.send("say:بدأ ;; awaitsteer");
+    await waitFor(() => t.text().includes("بدأ"), "بداية الدور");
+    expect(await t.session.steer("غيّر الاتجاه")).toBe("steered");
+    await t.idleAfterTurn();
+    expect(t.text()).toContain("steered: غيّر الاتجاه");
+    const prompts = t.requests("POST", /\/prompt$/);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[1].body).toMatchObject({ text: "غيّر الاتجاه", delivery: "steer" });
+    expect(t.of("turn-done")).toHaveLength(1);
+    expect(t.of("user-text").map((e) => [e.text, !!e.steered])).toEqual([["say:بدأ ;; awaitsteer", false], ["غيّر الاتجاه", true]]);
+    expect(t.session.info().queue).toBeUndefined();
+  });
+
+  it("فشل التوجيه (رد خطأ): الرسالة ترجع لقائمة الانتظار والجلسة ما تنقفل", async () => {
+    const t = setup({ flags: ["--reject-steer"] });
+    await t.session.send("say:بدأ ;; awaitsteer");
+    await waitFor(() => t.text().includes("بدأ"), "بداية الدور");
+    expect(await t.session.steer("بعدين")).toBe("queued");
+    expect(t.session.info().queue!.map((q) => q.text)).toEqual(["بعدين"]);
+    expect(t.of("user-text").some((e) => e.text === "بعدين")).toBe(false);
+    expect(t.status()).toBe("running");
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.of("error")).toEqual([]);
+  });
+});

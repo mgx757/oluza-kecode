@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ModelChoice, QueuedPrompt } from "@kecode/shared";
+import { engineCaps, ENGINES, type ModelChoice, type QueuedPrompt } from "@kecode/shared";
+import { buildBlocks } from "../src/chatModel";
+import { FeedEntry } from "../src/Chat";
 import { Composer } from "../src/Composer";
 import { QueueList } from "../src/Queue";
 
@@ -71,5 +73,36 @@ describe("قائمة الانتظار في الواجهة", () => {
     const held = composer({ queueMode: true, held: true, onQueue: () => true, planMode: false, onTogglePlan: () => {} });
     expect(held).toMatch(/<button[^>]*aria-label="Plan mode"[^>]*disabled=""|<button[^>]*disabled=""[^>]*aria-label="Plan mode"/);
     expect(held).not.toMatch(/<textarea[^>]*disabled/);
+  });
+
+  it("التوجيه: «وجّه الحين» (الافتراضي) و«بعد الدور» بس لمحرّك عنده caps.steer والدور شغّال", () => {
+    stubLang("ar");
+    const steer = composer({ busy: true, queueMode: true, onQueue: () => true, onSteer: async () => false, engine: "codex" });
+    expect(steer).toContain("وجّه الحين");
+    expect(steer).toContain("بعد الدور");
+    expect(steer).toMatch(/role="radio" aria-checked="true"[^>]*>وجّه الحين/);
+    // محرّك بدون توجيه (وكيل ACP): قائمة الانتظار بس، مثل قبل
+    const acp = composer({ busy: true, queueMode: true, onQueue: () => true, engine: "cursor" });
+    expect(acp).not.toContain("وجّه الحين");
+    expect(acp).not.toContain("بعد الدور");
+    // الجلسة مو شغّالة: ما فيه خيار
+    expect(composer({ onSteer: async () => false, engine: "codex" })).not.toContain("وجّه الحين");
+    // القدرة نفسها: Codex وOpenCode بس (Claude ما يضمن الدمج، وACP ما فيه توجيه)
+    expect(ENGINES.filter((e) => engineCaps(e.id).steer).map((e) => e.id)).toEqual(["codex", "opencode"]);
+  });
+
+  it("الرسالة الموجّهة في السجل: علامة صغيرة، وما تقسم رد الدور", () => {
+    stubLang("ar");
+    const html = renderToStaticMarkup(createElement(FeedEntry, { item: { kind: "user", key: "u2", text: "غيّر الاتجاه", steered: true }, sessionId: "s", send: () => true }));
+    expect(html).toContain("وُجّهت أثناء الدور");
+    expect(renderToStaticMarkup(createElement(FeedEntry, { item: { kind: "user", key: "u1", text: "ابدأ" }, sessionId: "s", send: () => true }))).not.toContain("وُجّهت أثناء الدور");
+    const blocks = buildBlocks([
+      { kind: "user", key: "u1", text: "ابدأ" },
+      { kind: "assistant", key: "a1", text: "أول" },
+      { kind: "user", key: "u2", text: "غيّر", steered: true },
+      { kind: "assistant", key: "a2", text: "ثاني" },
+      { kind: "turn", key: "t1" },
+    ]);
+    expect(blocks.find((b) => b.kind === "turn")).toMatchObject({ reply: ["أول", "ثاني"].join("\n\n") });
   });
 });

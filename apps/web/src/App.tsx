@@ -361,6 +361,7 @@ export function App() {
             feed={feeds[active.id] ?? []}
             send={send}
             sendPrompt={server.sendPrompt}
+            steerPrompt={server.steerPrompt}
             connected={connected}
             engines={engines}
             checking={checking}
@@ -687,6 +688,8 @@ export function SessionView(props: {
   send: Send;
   /** رسالة المستخدم: ينحل بعد تأكيد الخادم */
   sendPrompt: (sessionId: string, text: string, attachments: Attachment[]) => Promise<void>;
+  /** «وجّه الحين»: ينحل بـ true لو رجعت الرسالة لقائمة الانتظار */
+  steerPrompt?: (sessionId: string, text: string, attachments: Attachment[]) => Promise<boolean>;
   /** الاتصال بالخادم مفتوح؛ غير كذا الإرسال والموافقات معطّلة */
   connected: boolean;
   engines: EnginesInfo | null;
@@ -957,6 +960,8 @@ export function SessionView(props: {
               scratch={!!ws?.scratch}
               engine={session.engine}
               onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
+              // التوجيه بس لمحرّك يأكّد الاستلام داخل الدور؛ غيره قائمة الانتظار مثل قبل
+              onSteer={engineCaps(session.engine).steer && props.steerPrompt ? (text, attachments) => props.steerPrompt!(session.id, text, attachments) : undefined}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}
               onPickFolder={props.onPickFolder}
               sessions={props.sessions}

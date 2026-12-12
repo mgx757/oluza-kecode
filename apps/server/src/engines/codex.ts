@@ -287,8 +287,22 @@ export class CodexAdapter implements EngineAdapter {
       this.queued.push(input);
       void this.launch();
     } else if (!this.ready || this.turnStarting) this.queued.push(input);
-    else if (this.turnId) void this.steer(input);
+    else if (this.turnId) void this.steerInput(input);
     else void this.startTurn(input);
+  }
+
+  /** توجيه من الجلسة: turn/steer على الدور الشغّال بس؛ الفشل يرجع false بدون ما نحفظها لدور جاي (الجلسة ترجعها للانتظار) */
+  async steer(text: string, attachments: SavedAttachment[]): Promise<boolean> {
+    if (/^\/compact\s*$/i.test(text.trim())) return false;
+    const { rpc, threadId, turnId } = this;
+    if (!rpc || !threadId || !turnId || !this.ready || this.turnStarting || this.stopping) return false;
+    try {
+      await rpc.request("turn/steer", { threadId, expectedTurnId: turnId, input: buildInput(text, attachments, this.skills) } satisfies TurnSteerParams);
+      return true;
+    } catch (err) {
+      this.log.debug("رفض Codex التوجيه؛ الرسالة ترجع للانتظار", { err });
+      return false;
+    }
   }
 
   /**
@@ -651,11 +665,11 @@ export class CodexAdapter implements EngineAdapter {
     // ضغط إيقاف قبل ما يوصل رد turn/start
     if (this.stopping && this.turnId) return void this.interrupt();
     // رسائل وصلت وهو يبدأ: تدخل في نفس الدور
-    for (const extra of this.queued.splice(0)) void this.steer(extra);
+    for (const extra of this.queued.splice(0)) void this.steerInput(extra);
   }
 
   /** يضيف رسالة للدور الشغّال؛ لو ما قدر (الدور انتهى للتو) تنتظر وتبدأ دوراً بعده */
-  private async steer(input: UserInput[]): Promise<boolean> {
+  private async steerInput(input: UserInput[]): Promise<boolean> {
     const { rpc, threadId, turnId } = this;
     if (!rpc || !threadId || !turnId) {
       this.queued.push(input);
@@ -908,7 +922,7 @@ export class CodexAdapter implements EngineAdapter {
     if (decision.reason) {
       const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
       const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
-      if (this.turnId === turnId) await this.steer(input);
+      if (this.turnId === turnId) await this.steerInput(input);
       else this.queued.push(input);
     }
     if (gen !== this.generation) return;

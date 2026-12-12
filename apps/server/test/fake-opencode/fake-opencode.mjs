@@ -4,7 +4,7 @@
 // node fake-opencode.mjs <log.jsonl> <state.json> [--old] [--ignore-perms] [--limits] serve --hostname 127.0.0.1 --port N
 //
 // السكربت: خطوات مفصولة بـ " ;; " — say:نص | edit:ملف=محتوى (\n للأسطر) | shell:أمر | fetch:رابط | outside:مسار
-//          | ask | hang | fail:رسالة. غير كذا = say:echo: النص.
+//          | ask | hang | awaitsteer | fail:رسالة. غير كذا = say:echo: النص.
 // الصلاحيات بنفس ترتيب 2.4.4 كما جرّبناه: قواعد الجلسة ← opencode.json حق المشروع (إلا لو انطفت إعدادات المشروع)
 // ← OPENCODE_CONFIG_CONTENT ← allow. إعدادات المشروع المفعّلة فيها plugins = «الإضافة اشتغلت» (ملف PLUGIN_RAN).
 import { execSync } from "node:child_process";
@@ -121,7 +121,7 @@ async function tool(sid, msg, name, input, action, resources, metadata, run) {
 }
 
 async function runScript(sid, text) {
-  const r = { interrupted: false };
+  const r = { interrupted: false, steers: [] };
   running.set(sid, r);
   emit("session.execution.started", { sessionID: sid });
   const prompt = text.startsWith("[Workspace instructions from AGENTS.md]") ? text.slice(text.indexOf("[End of workspace instructions]\n\n") + "[End of workspace instructions]\n\n".length) : text;
@@ -166,6 +166,10 @@ async function runScript(sid, text) {
           emit("form.created", { form });
         });
         await say(sid, msg, ord++, `answer: ${JSON.stringify(answer)}`);
+      } else if (kind === "awaitsteer") {
+        // ينتظر رسالة delivery "steer" تدخل نفس الدور، ويرد عليها بدون ما يبدأ دوراً ثانياً
+        while (!r.interrupted && !r.steers.length) await new Promise((res) => setTimeout(res, 20));
+        if (!r.interrupted) await say(sid, msg, ord++, `steered: ${r.steers.join(" | ")}`);
       } else if (kind === "hang") {
         while (!r.interrupted) await new Promise((res) => setTimeout(res, 20));
       } else if (kind === "drop") {
@@ -242,6 +246,9 @@ const server = http.createServer(async (req, res) => {
     const sid = m[1];
     if (!state.sessions[sid]) return notFound(res, "SessionNotFoundError", "missing");
     const text = m[2] === "command" ? `say:command ${body.name} ${body.text}` : body.text;
+    const active = running.get(sid);
+    if (active && flags.has("--reject-steer")) return json(res, 409, { _tag: "BusyError", message: "steer rejected" });
+    if (active && body.delivery === "steer") active.steers.push(text);
     json(res, 200, { data: { id: nextId("msg"), sessionID: sid, type: "user", payload: { text } } });
     if (!running.has(sid)) void runScript(sid, text);
     return;

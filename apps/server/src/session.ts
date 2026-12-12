@@ -29,6 +29,8 @@ import {
   type ReasoningEffort,
   type PendingPlan,
   type QueuedPrompt,
+  type QueuedFile,
+  engineCaps,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -50,7 +52,7 @@ import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } fro
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { PrError, cleanPrText, openPr, prTarget, suggestBody, suggestTitle, type GhRunner, type PrTarget } from "./pr.js";
 import { discardWorktree, mergeWorktree, removeMergedWorktree, unmergedCount, workspaceChanges, worktreeMissing, type MergeReviewReply } from "./workspace.js";
-import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch } from "./engines/types.js";
+import type { ApprovalDecision, CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
 import { cleanConfigDir, trustRoot } from "./projectTrust.js";
 import { memoryPrompt, memoryScope, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import { canAutoApprove } from "./approvalScope.js";
@@ -114,7 +116,12 @@ interface Waiter {
 /** رسالة انتظار محفوظة سليمة (الملف ممكن ينعدّل يدوياً) */
 const isQueuedPrompt = (x: unknown): x is QueuedPrompt => {
   const q = x as QueuedPrompt;
-  return !!q && typeof q.id === "string" && typeof q.text === "string" && !!q.text.trim() && typeof q.createdAt === "number" && (q.model === undefined || typeof q.model === "string");
+  return !!q && typeof q.id === "string" && typeof q.text === "string" && !!q.text.trim() && typeof q.createdAt === "number" && (q.model === undefined || typeof q.model === "string")
+    && (q.files === undefined || (Array.isArray(q.files) && q.files.every(isQueuedFile)));
+};
+const isQueuedFile = (x: unknown): x is QueuedFile => {
+  const f = x as QueuedFile;
+  return !!f && typeof f.name === "string" && typeof f.mime === "string" && typeof f.path === "string";
 };
 
 export interface SessionOptions {
@@ -655,12 +662,65 @@ export class Session {
     return this.track(() => this.submit(text, attachments));
   }
 
-  private async submit(text: string, attachments: Attachment[], execute = false) {
+  /**
+   * «وجّه الحين»: الرسالة تدخل الدور الشغّال (caps.steer). تنكتب في السجل لحظة ما يأكّد المحرّك استلامها، بعلامة steered.
+   * المحرّك رفضها أو الدور خلص أو ضغط المستخدم إيقاف قبل ما توصل: ترجع أول قائمة الانتظار بمرفقاتها (ما تضيع ولا تتكرر).
+   * الجلسة مو شغّالة: إرسال عادي. ما تلغي موافقة معلّقة، ومسموحة في وضع التخطيط (بنفس قيود رسائله)
+   */
+  async steer(text: string, attachments: Attachment[] = []): Promise<"steered" | "queued" | "sent"> {
+    if (!this.busy && !this.inFlight) {
+      // الدور خلص قبل ما يوصل الطلب: تنرسل على طول، ولو فيه انتظار تروح أوله (تحت) وتنرسل قبله
+      if (!this.queue.length) return this.send(text, attachments).then(() => "sent" as const);
+    }
+    if (this.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
+    if (!text.trim() && !attachments.length) throw new Error("الرسالة فاضية.");
+    if (text.length > MAX_QUEUED_CHARS) throw new Error("الرسالة أطول من الحد.");
+    const blocked = this.unusable ?? this.workspaceOpBlock ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
+    if (blocked) throw new Error(blocked);
+    const revision = this.interruptRevision;
+    const result = await this.track(async (): Promise<"steered" | "queued"> => {
+      const saved = await saveAttachments(this.uploadsDir, attachments, () => this.planning && this.engine === "codex");
+      if (this.closed) throw new Error("انتهت الجلسة.");
+      const steer = this.adapter.steer;
+      let delivered = false;
+      if (steer && engineCaps(this.engine).steer && this.busy && !this.restarting && revision === this.interruptRevision) {
+        try {
+          delivered = await steer.call(this.adapter, text, saved);
+        } catch (err) {
+          this.log.warn("تعذّر توجيه الدور؛ الرسالة ترجع للانتظار", { err });
+        }
+      }
+      if (this.closed) throw new Error("انتهت الجلسة.");
+      if (delivered) {
+        this.log.info("وُجّهت رسالة للدور الشغّال", { data: { chars: text.length, attachments: saved.length } });
+        this.log.content("نص رسالة التوجيه", text);
+        const files = saved.map(({ name, path }) => ({ name, path }));
+        this.publish({ type: "user-text", sessionId: this.id, text, ...(files.length ? { files } : {}), steered: true });
+        return "steered";
+      }
+      this.requeue(text, saved, revision !== this.interruptRevision);
+      return "queued";
+    });
+    this.drainQueue();
+    return result;
+  }
+
+  /** رسالة توجيه ما وصلت: أول القائمة (كانت تبي تنرسل قبل اللي ينتظرون). بعد إيقاف القائمة توقف مثل الإيقاف العادي */
+  private requeue(text: string, saved: SavedAttachment[], stopped: boolean) {
+    const item: QueuedPrompt = { id: randomUUID(), text: text.trim() || "شوف الملفات المرفقة.", createdAt: Date.now() };
+    if (saved.length) item.files = saved.map(({ name, mime, path }) => ({ name, mime, path }));
+    this.queue.unshift(item);
+    if (stopped) this.queuePaused = true;
+    this.log.info("رسالة التوجيه رجعت لقائمة الانتظار", { data: { chars: item.text.length, queued: this.queue.length, stopped } });
+    this.queueChanged();
+  }
+
+  private async submit(text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[]) {
     // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
     const localBlock =
       this.unusable ?? (execute ? null : this.workspaceOpBlock) ?? (this.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
     const engineBlock = localBlock == null ? this.adapter.blocked?.() : null;
-    const blocked = localBlock ?? engineBlock ?? this.adapter.rejectInput?.(text, attachments.length) ?? null;
+    const blocked = localBlock ?? engineBlock ?? this.adapter.rejectInput?.(text, preSaved?.length ?? attachments.length) ?? null;
     if (engineBlock) throw markEngineFailure(new Error(engineBlock));
     if (blocked) throw new Error(blocked);
     // فحوص المحرّك غير المتزامنة (Claude بطريقة المفتاح: عنوان API من الإعدادات المُدارة)
@@ -671,9 +731,9 @@ export class Session {
       throw markEngineFailure(err);
     }
     // الطول وعدد المرفقات فقط؛ النص نفسه يُكتب في debug (مقطوعاً) ولا يُكتب في info
-    this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: attachments.length } });
+    this.log.info("رسالة من المستخدم", { data: { chars: text.length, attachments: preSaved?.length ?? attachments.length } });
     this.log.content("نص رسالة المستخدم", text);
-    const saved = await saveAttachments(this.uploadsDir, attachments, () => this.planning && this.engine === "codex");
+    const saved = preSaved ?? await saveAttachments(this.uploadsDir, attachments, () => this.planning && this.engine === "codex");
     // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
     const checkpoint = await this.files.takeCheckpoint();
     // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
@@ -1393,7 +1453,12 @@ export class Session {
     void (async () => {
       try {
         if (next.model && next.model !== this.model && this.adapter.setModel) this.setModel(next.model);
-        await this.send(next.text);
+        if (next.files?.length) {
+          // رسالة توجيه رجعت للانتظار: مرفقاتها محفوظة من قبل
+          const files: SavedAttachment[] = next.files;
+          if (this.planning && /^\s*[!/]/.test(next.text)) throw new Error(PLAN_READ_ONLY);
+          await this.track(() => this.submit(next.text, [], false, files));
+        } else await this.send(next.text);
       } catch (err) {
         this.log.warn("تعذّر إرسال رسالة من قائمة الانتظار", { err });
         if (!this.closed) {

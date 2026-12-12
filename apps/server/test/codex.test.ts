@@ -581,3 +581,77 @@ describe("CodexAdapter: الأوامر والسكلز", () => {
     await t.idleAfterTurn(2);
   });
 });
+
+describe("CodexAdapter: توجيه الدور (turn/steer)", () => {
+  const userTexts = (t: ReturnType<typeof setup>) => t.of("user-text").map((e) => ({ text: e.text, steered: !!e.steered }));
+
+  it("الرسالة الموجّهة توصل وسط الدور، والدور يكمل بدور واحد، وتنكتب في مكانها بعلامة التوجيه", async () => {
+    const t = setup();
+    await t.session.send("scenario:steerable");
+    await waitFor(() => t.of("assistant-text").length === 1, "بداية الدور");
+    expect(await t.session.steer("غيّر الاتجاه")).toBe("steered");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")).toHaveLength(1);
+    expect(t.requests("turn/steer")).toHaveLength(1);
+    expect(t.requests("turn/steer")[0].params).toMatchObject({ expectedTurnId: "turn-1", input: [expect.objectContaining({ text: "غيّر الاتجاه" })] });
+    expect(t.of("turn-done")).toHaveLength(1);
+    expect(t.of("assistant-text").at(-1)!.text).toContain("غيّر الاتجاه");
+    expect(userTexts(t)).toEqual([{ text: "scenario:steerable", steered: false }, { text: "غيّر الاتجاه", steered: true }]);
+    // مكانها في السجل: بعد أول رد (وقت ما وصلت للمحرّك) وقبل الرد عليها
+    const order = t.events.filter((e) => e.type === "user-text" || e.type === "assistant-text").map((e) => e.type);
+    expect(order).toEqual(["user-text", "assistant-text", "user-text", "assistant-text"]);
+    expect(t.session.info().queue).toBeUndefined();
+  });
+
+  it("فشل التوجيه: الرسالة ترجع لقائمة الانتظار بمرفقاتها وتنرسل بعد الدور مرة وحدة", async () => {
+    const t = setup({ flags: ["--reject-steer"] });
+    await t.session.send("scenario:steerable");
+    await waitFor(() => t.of("assistant-text").length === 1, "بداية الدور");
+    const file = { name: "note.txt", mime: "text/plain", dataBase64: Buffer.from("hi").toString("base64") };
+    expect(await t.session.steer("بعدين", [file])).toBe("queued");
+    const queued = t.session.info().queue!;
+    expect(queued.map((q) => [q.text, q.files?.map((f) => f.name)])).toEqual([["بعدين", ["note.txt"]]]);
+    expect(t.session.info().queuePaused).toBeUndefined();
+    expect(userTexts(t)).toEqual([{ text: "scenario:steerable", steered: false }]);
+    // الدور ما يخلص بدون توجيه: نوقفه، والقائمة توقف، ونكمّلها
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.session.info().queuePaused).toBe(true);
+    t.session.queueResume();
+    await t.idleAfterTurn(2);
+    expect(t.requests("turn/start")).toHaveLength(2);
+    expect(JSON.stringify(t.requests("turn/start")[1].params.input)).toContain("بعدين");
+    expect(t.of("user-text").at(-1)).toMatchObject({ text: "بعدين", files: [expect.objectContaining({ name: "note.txt" })] });
+    expect(t.of("user-text").at(-1)!.steered).toBeUndefined();
+    expect(t.session.info().queue).toBeUndefined();
+  });
+
+  it("الإيقاف وسط التوجيه: الرسالة ترجع للانتظار الموقوف، بدون ضياع ولا تكرار", async () => {
+    const t = setup({ flags: ["--slow-steer"] });
+    await t.session.send("scenario:steerable");
+    await waitFor(() => t.of("assistant-text").length === 1, "بداية الدور");
+    const steering = t.session.steer("في الطريق");
+    await waitFor(() => t.requests("turn/steer").length === 1, "طلب التوجيه وصل");
+    await t.session.interrupt();
+    expect(await steering).toBe("queued");
+    await t.idleAfterTurn();
+    expect(t.session.info().queue!.map((q) => q.text)).toEqual(["في الطريق"]);
+    expect(t.session.info().queuePaused).toBe(true);
+    expect(userTexts(t).filter((u) => u.text === "في الطريق")).toEqual([]);
+    t.session.queueResume();
+    await t.idleAfterTurn(2);
+    expect(userTexts(t).filter((u) => u.text === "في الطريق")).toEqual([{ text: "في الطريق", steered: false }]);
+    expect(t.requests("turn/start").filter((r) => JSON.stringify(r.params.input).includes("في الطريق"))).toHaveLength(1);
+    expect(t.session.info().queue).toBeUndefined();
+  });
+
+  it("وضع التخطيط: التوجيه مسموح", async () => {
+    const t = setup();
+    await t.session.setPlanMode(true);
+    await t.session.send("scenario:steerable");
+    await waitFor(() => t.of("assistant-text").length === 1, "بداية الدور");
+    expect(await t.session.steer("ركّز على الملف الأول")).toBe("steered");
+    await t.idleAfterTurn();
+    expect(t.requests("turn/start")).toHaveLength(1);
+  });
+});
