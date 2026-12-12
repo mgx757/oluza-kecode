@@ -169,8 +169,12 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
     const ep = new DelegateEndpoint({ port: () => 1, timeoutMin: () => 30 });
     let status = 0;
     const res = { headersSent: false, destroyed: false, writeHead: (s: number) => { status = s; }, end: () => {} };
-    const req = { url: "/delegate", method: "POST", headers: { "content-type": "application/json", authorization: "Bearer x" }, socket: { remoteAddress: "10.0.0.5" }, destroy: () => {} };
+    const req = { url: "/delegate", method: "POST", headers: { "content-type": "application/json", authorization: "Bearer x", host: "127.0.0.1:1" }, socket: { remoteAddress: "10.0.0.5" }, destroy: () => {} };
     expect(ep.handle(req as never, res as never)).toBe(true);
+    expect(status).toBe(403);
+    // DNS rebinding: من loopback لكن Host اسم ثاني
+    status = 0;
+    expect(ep.handle({ ...req, headers: { ...req.headers, host: "evil.example:1" }, socket: { remoteAddress: "127.0.0.1" } } as never, res as never)).toBe(true);
     expect(status).toBe(403);
     expect(ep.handle({ ...req, url: "/" } as never, res as never)).toBe(false);
   });

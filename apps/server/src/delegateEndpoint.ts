@@ -100,6 +100,9 @@ export class DelegateEndpoint {
     };
     if (!LOOPBACK.has(req.socket.remoteAddress ?? "")) return refuse(403, "not-loopback"), true;
     if (req.headers.origin !== undefined) return refuse(403, "origin"), true;
+    // حماية إضافية من DNS rebinding: Host لازم يكون العنوان المحلي ومنفذنا نفسه
+    const port = this.opts.port();
+    if (!port || (req.headers.host !== `127.0.0.1:${port}` && req.headers.host !== `localhost:${port}`)) return refuse(403, "host"), true;
     if (req.method !== "POST") return refuse(405, "method"), true;
     const type = String(req.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
     if (type !== "application/json") return refuse(415, "content-type"), true;
