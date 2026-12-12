@@ -1,11 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
-import type { Engine, EngineCommand, ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, type Engine, type EngineCommand, type ReasoningEffort } from "@kecode/shared";
 import { atomicWriteFileSync } from "../atomic.js";
 import { resolveInProject } from "../edit.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
@@ -16,6 +17,8 @@ import { acpAgent, acpEnvironment, acpLaunchSpec, customLaunch, foundProjectConf
 import {
   blockText,
   effortState,
+  elicitationFields,
+  elicitationValue,
   mergeToolCall,
   modelState,
   permissionOutcome,
@@ -426,7 +429,19 @@ export class AcpAdapter implements EngineAdapter {
       })
       .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) => this.onPermission(params, signal, gen))
       .onRequest(acp.methods.client.fs.readTextFile, ({ params }) => this.onRead(params))
-      .onRequest(acp.methods.client.fs.writeTextFile, ({ params, signal }) => this.onWrite(params, signal, gen));
+      .onRequest(acp.methods.client.fs.writeTextFile, ({ params, signal }) => this.onWrite(params, signal, gen))
+      .onRequest(acp.methods.client.elicitation.create, ({ params, signal }) => this.onElicitation(params, signal, gen))
+      .onNotification(acp.methods.client.elicitation.complete, ({ params }) => {
+        if (gen === this.generation) this.pending.get(`elicit:${params.elicitationId}`)?.abort();
+      })
+      // طلب أو إشعار ما نعرفه (مثل طرق Grok وCursor الخاصة): نسجّل اسم الطريقة بس (المحتوى قد يحوي محادثة) ونرد بخطأ
+      .onRequest("*", ({ method }) => {
+        this.log.warn("طلب ACP غير معروف من الوكيل؛ رددت بخطأ", { data: { method: clip(method, 120) } });
+        throw acp.RequestError.methodNotFound(method);
+      })
+      .onNotification("*", ({ method }) => {
+        if (gen === this.generation) this.log.warn("إشعار ACP غير معروف من الوكيل؛ تجاهلته", { data: { method: clip(method, 120) } });
+      });
     const conn = app.connect(acp.ndJsonStream(output, input));
     this.conn = conn;
 
@@ -434,7 +449,7 @@ export class AcpAdapter implements EngineAdapter {
       const init = await withTimeout(
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
-          clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false },
+          clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
           clientInfo: { name: "kecode", title: "Kecode", version: "0.2.0" },
         }),
         INIT_TIMEOUT_MS,
@@ -764,6 +779,48 @@ export class AcpAdapter implements EngineAdapter {
       }
       if (!decision.approved && decision.reason) this.rejectionNotes.push(clip(decision.reason, 1000));
       return { outcome: permissionOutcome(p.options, decision.approved) };
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      if (this.pending.get(key) === ac) this.pending.delete(key);
+    }
+  }
+
+  /**
+   * elicitation/create (نموذج): بطاقة أسئلة في Kecode. قبول = accept مع القيم، رفض المستخدم أو نموذج ما نقدر نعرضه = decline،
+   * وإيقاف الدور أو انقطاع الاتصال = cancel.
+   */
+  private async onElicitation(p: acp.CreateElicitationRequest, signal: AbortSignal, gen: number): Promise<acp.CreateElicitationResponse> {
+    const cancel: acp.CreateElicitationResponse = { action: "cancel" };
+    const decline = (why: string, data?: Record<string, unknown>): acp.CreateElicitationResponse => {
+      this.log.warn(`سؤال من ${this.spec.label} ما نقدر نعرضه؛ رفضته`, { data: { why, ...data } });
+      return { action: "decline" };
+    };
+    if (gen !== this.generation || this.stopping || signal.aborted) return cancel;
+    if (!("sessionId" in p) || p.sessionId !== this.sessionId) return decline("scope");
+    if (p.mode !== "form") return decline("mode", { mode: clip(String(p.mode), 40) });
+    const fields = elicitationFields((p as acp.ElicitationFormMode).requestedSchema, p.message);
+    if (!fields) return decline("schema");
+    this.flush();
+    const ac = new AbortController();
+    const key = `elicit:${randomUUID()}`;
+    this.pending.set(key, ac);
+    const onAbort = () => ac.abort();
+    signal.addEventListener("abort", onAbort);
+    try {
+      const decision = await this.host.requestApproval({
+        kind: "tool", tool: ASK_TOOL, input: { questions: fields.map((f) => f.ask) },
+        signal: ac.signal, origin: { sessionId: this.sessionId ?? undefined },
+      });
+      if (gen !== this.generation || ac.signal.aborted || this.stopping) return cancel;
+      const answers = decision.approved ? (decision.input.answers as Record<string, string> | undefined) : undefined;
+      if (!answers) return { action: "decline" };
+      const content: Record<string, acp.ElicitationContentValue> = {};
+      for (const f of fields) {
+        const value = elicitationValue(f, answers[f.ask.question] ?? "");
+        if (value === undefined) return decline("answer", { field: clip(f.key, 60) });
+        content[f.key] = value;
+      }
+      return { action: "accept", content };
     } finally {
       signal.removeEventListener("abort", onAbort);
       if (this.pending.get(key) === ac) this.pending.delete(key);

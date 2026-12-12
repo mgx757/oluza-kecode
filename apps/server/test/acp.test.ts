@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -210,6 +210,110 @@ describe("ACP: الموافقات والملفات", () => {
     await t.idleAfterTurn();
     expect(t.reqs("session/cancel")).toHaveLength(1);
     expect(t.fake().find((l) => l.permission)!.permission.outcome).toEqual({ outcome: "cancelled" });
+  });
+});
+
+const readLogText = () => readdirSync(logDir).map((n) => readFileSync(path.join(logDir, n), "utf8")).join("");
+
+describe("ACP: الأسئلة (elicitation)", () => {
+  it("يعلن قدرة elicitation للنماذج بس", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    expect(t.reqs("initialize")[0].params.clientCapabilities.elicitation).toEqual({ form: {} });
+  });
+
+  it("نموذج اختيارات: بطاقة أسئلة، والجواب يرجع بقيم const الصحيحة، وإشعار complete ما يضر", async () => {
+    const t = setup();
+    await t.session.send("ask-choice");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    const q = t.of("question-request")[0];
+    expect(q.questions).toEqual([
+      { question: "Which library?", header: "Setup", multiSelect: false, options: [{ label: "Day.js", description: "Tiny" }, { label: "Luxon", description: "" }] },
+      { question: "Enable cache?", header: "Setup", multiSelect: false, options: [{ label: "نعم", description: "" }, { label: "لا", description: "" }] },
+      { question: "Features", header: "Setup", multiSelect: true, options: [{ label: "Translation", description: "" }, { label: "Time zones", description: "" }] },
+    ]);
+    t.session.answer(q.id, { "Which library?": "Day.js", "Enable cache?": "لا", Features: "Translation, Time zones" });
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "accept", content: { lib: "dayjs", ok: false, tags: ["i18n", "tz"] } });
+    expect(t.text()).toContain("elicit: accept");
+  });
+
+  it("حقول نصية وأرقام: بطاقة بدون خيارات والإجابة الحرة ترجع بنوعها", async () => {
+    const t = setup();
+    await t.session.send("ask-text");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    const q = t.of("question-request")[0];
+    expect(q.questions.map((x) => x.options)).toEqual([[], []]);
+    t.session.answer(q.id, { "Project name?": " kecode ", "How many?": "3" });
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "accept", content: { name: "kecode", count: 3 } });
+  });
+
+  it("جواب ما يصلح لنوع الحقل (رقم غلط) = decline", async () => {
+    const t = setup();
+    await t.session.send("ask-text");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    t.session.answer(t.of("question-request")[0].id, { "Project name?": "x", "How many?": "كثير" });
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "decline" });
+  });
+
+  it("المستخدم يلغي السؤال = decline، والجلسة تكمل", async () => {
+    const t = setup();
+    await t.session.send("ask-text");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    t.session.reject(t.of("question-request")[0].id);
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "decline" });
+    await t.session.send("hello");
+    await t.idleAfterTurn(2);
+    expect(t.text()).toContain("Hi there");
+  });
+
+  it("الإيقاف وسط السؤال: البطاقة تنقفل والوكيل يستلم cancel", async () => {
+    const t = setup();
+    await t.session.send("ask-wait");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    await t.session.interrupt();
+    await t.idleAfterTurn();
+    expect(t.of("approval-resolved")).toEqual([expect.objectContaining({ id: t.of("question-request")[0].id, approved: false, cancelled: true })]);
+    expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "cancel" });
+  });
+
+  it("وضع التخطيط: الأسئلة مسموحة", async () => {
+    const t = setup({ planMode: true });
+    await t.session.send("ask-text");
+    await waitFor(() => t.of("question-request").length === 1, "بطاقة السؤال");
+    t.session.answer(t.of("question-request")[0].id, { "Project name?": "a", "How many?": "1" });
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.elicit)!.elicit).toMatchObject({ action: "accept" });
+  });
+
+  it("نموذج ما نقدر نعرضه (نوع غريب) أو mode=url = decline بدون بطاقة، مع سطر في السجل", async () => {
+    for (const cmd of ["ask-bad", "ask-url"]) {
+      const t = setup();
+      await t.session.send(cmd);
+      await t.idleAfterTurn();
+      expect(t.of("question-request")).toEqual([]);
+      expect(t.fake().find((l) => l.elicit)!.elicit).toEqual({ action: "decline" });
+    }
+    expect(readLogText()).toContain("ما نقدر نعرضه");
+  });
+
+  it("طلب وإشعار غير معروفين: السجل باسم الطريقة بس، الرد بخطأ، والجلسة تكمل", async () => {
+    const t = setup();
+    await t.session.send("unknown-method");
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.unknown)!.unknown).toEqual({ ok: false, code: -32601 });
+    expect(t.text()).toContain("unknown rejected");
+    const logs = readLogText();
+    expect(logs).toContain("x.ai/ask_user");
+    expect(logs).toContain("cursor/update_todos");
+    expect(logs).not.toContain("do-not-log-this");
+    await t.session.send("hello");
+    await t.idleAfterTurn(2);
+    expect(t.text()).toContain("Hi there");
   });
 });
 

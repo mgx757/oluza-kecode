@@ -1,7 +1,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createTwoFilesPatch } from "diff";
-import { isReasoningEffort, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
+import { isReasoningEffort, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type ReasoningEffort } from "@kecode/shared";
 import type * as acp from "@agentclientprotocol/sdk";
 import { clip } from "../log.js";
 import { commandName, commandText } from "./command-metadata.js";
@@ -241,4 +241,91 @@ export function sliceLines(content: string, line?: number | null, limit?: number
   const start = Math.max(0, (line ?? 1) - 1);
   const end = limit ? start + Math.max(0, limit) : lines.length;
   return lines.slice(start, end).join("\n");
+}
+
+// ------------------------------------------------------------------ الأسئلة (elicitation)
+
+const YES = "نعم";
+const NO = "لا";
+const MAX_ELICITATION_FIELDS = 4;
+
+/** حقل من نموذج elicitation مع سؤال البطاقة المقابل له */
+export interface ElicitationField {
+  key: string;
+  ask: AskQuestion;
+  /** كيف نحوّل جواب البطاقة (نص) لقيمة الحقل */
+  kind: "choice" | "multi" | "boolean" | "text" | "number" | "integer";
+  /** label الخيار ← const الحقيقي (للاختيار) */
+  values: Map<string, string>;
+}
+
+/**
+ * نموذج elicitation (mode=form) ← أسئلة بطاقة Kecode.
+ * اختيار (enum/oneOf/array) = خيارات، boolean = نعم/لا، string وأرقام = إجابة حرة (بطاقة بدون خيارات).
+ * أكثر من 4 حقول أو نوع ما نعرفه = null (نرد decline بدل بطاقة ناقصة).
+ */
+export function elicitationFields(schema: acp.ElicitationSchema | undefined, message: string): ElicitationField[] | null {
+  const props = Object.entries(schema?.properties ?? {});
+  if (!props.length || props.length > MAX_ELICITATION_FIELDS) return null;
+  const out: ElicitationField[] = [];
+  const seen = new Set<string>();
+  for (const [key, raw] of props) {
+    const p = raw as Record<string, unknown> & { type: string };
+    let question = clip(String(p.title || p.description || (props.length === 1 ? message : "") || key).trim(), 300);
+    if (seen.has(question)) question = `${question} (${key})`;
+    seen.add(question);
+    const header = props.length === 1 ? "" : clip(String(schema?.title || ""), 40);
+    const base = { question, header };
+    const choices = (list: unknown): { values: Map<string, string>; options: AskQuestion["options"] } | null => {
+      if (!Array.isArray(list) || !list.length) return null;
+      const values = new Map<string, string>();
+      const options: AskQuestion["options"] = [];
+      for (const o of list as unknown[]) {
+        const item = typeof o === "string" ? { const: o, title: o, description: "" } : (o as { const?: unknown; title?: unknown; description?: unknown });
+        if (typeof item.const !== "string") return null;
+        const label = typeof item.title === "string" && item.title.trim() ? item.title.trim() : item.const;
+        if (values.has(label)) return null;
+        values.set(label, item.const);
+        options.push({ label, description: typeof item.description === "string" ? item.description : "" });
+      }
+      return { values, options };
+    };
+    if (p.type === "boolean") {
+      out.push({ key, kind: "boolean", values: new Map(), ask: { ...base, multiSelect: false, options: [{ label: YES, description: "" }, { label: NO, description: "" }] } });
+    } else if (p.type === "string") {
+      const c = p.enum || p.oneOf ? choices(p.oneOf ?? p.enum) : null;
+      if ((p.enum || p.oneOf) && !c) return null;
+      out.push(c ? { key, kind: "choice", values: c.values, ask: { ...base, multiSelect: false, options: c.options } } : { key, kind: "text", values: new Map(), ask: { ...base, multiSelect: false, options: [] } });
+    } else if (p.type === "number" || p.type === "integer") {
+      out.push({ key, kind: p.type, values: new Map(), ask: { ...base, multiSelect: false, options: [] } });
+    } else if (p.type === "array") {
+      const items = p.items as Record<string, unknown> | undefined;
+      const c = choices(items?.anyOf ?? items?.enum);
+      if (!c) return null;
+      out.push({ key, kind: "multi", values: c.values, ask: { ...base, multiSelect: true, options: c.options } });
+    } else return null;
+  }
+  return out;
+}
+
+/** جواب البطاقة (نص) ← قيمة الحقل؛ undefined = ما نقدر نحوّله (نرد decline) */
+export function elicitationValue(field: ElicitationField, answer: string): acp.ElicitationContentValue | undefined {
+  const text = answer.trim();
+  switch (field.kind) {
+    case "boolean":
+      return text === YES ? true : text === NO ? false : undefined;
+    case "choice":
+      return field.values.get(text) ?? text;
+    case "multi": {
+      const picked = text.split(MULTI_ANSWER_SEPARATOR).map((x) => x.trim()).filter(Boolean);
+      return picked.length ? picked.map((x) => field.values.get(x) ?? x) : undefined;
+    }
+    case "number":
+    case "integer": {
+      const n = Number(text);
+      return text && Number.isFinite(n) && (field.kind === "number" || Number.isInteger(n)) ? n : undefined;
+    }
+    default:
+      return text;
+  }
 }

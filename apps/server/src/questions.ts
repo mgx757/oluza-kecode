@@ -4,6 +4,7 @@ const str = (v: unknown): v is string => typeof v === "string" && v.trim() !== "
 
 /**
  * أسئلة AskUserQuestion من مدخلات الأداة (شكلها في SDK: AskUserQuestionInput).
+ * خيارات فاضية = سؤال بإجابة حرة (تعرض البطاقة خانة «إجابة أخرى» دايماً).
  * يرجع null لو الشكل مو متوقع، فتنعرض الأداة كطلب موافقة عادي بدل بطاقة ناقصة.
  */
 export function parseQuestions(input: Record<string, unknown>): AskQuestion[] | null {
@@ -12,7 +13,7 @@ export function parseQuestions(input: Record<string, unknown>): AskQuestion[] | 
   const out: AskQuestion[] = [];
   const seen = new Set<string>();
   for (const q of raw as Record<string, unknown>[]) {
-    if (!q || !str(q.question) || seen.has(q.question) || !Array.isArray(q.options) || q.options.length === 0) return null;
+    if (!q || !str(q.question) || seen.has(q.question) || !Array.isArray(q.options)) return null;
     const options = (q.options as Record<string, unknown>[]).map((o) => (o && str(o.label) ? { label: o.label, description: typeof o.description === "string" ? o.description : "" } : null));
     if (options.some((o) => !o)) return null;
     seen.add(q.question);

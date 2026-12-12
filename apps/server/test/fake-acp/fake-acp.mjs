@@ -175,6 +175,34 @@ const app = acp
       await say(client, sid, "tried");
       return { stopReason: "end_turn" };
     }
+    if (cmd === "ask-choice" || cmd === "ask-text" || cmd === "ask-wait" || cmd === "ask-bad" || cmd === "ask-url") {
+      // سؤال elicitation: اختيار + نعم/لا + متعدد (ask-choice)، أو نص حر ورقم (ask-text)، أو يعلّق لين الإيقاف (ask-wait)
+      const props = {
+        "ask-choice": {
+          lib: { type: "string", title: "Which library?", oneOf: [{ const: "dayjs", title: "Day.js", description: "Tiny" }, { const: "luxon", title: "Luxon" }] },
+          ok: { type: "boolean", title: "Enable cache?" },
+          tags: { type: "array", title: "Features", items: { anyOf: [{ const: "i18n", title: "Translation" }, { const: "tz", title: "Time zones" }] } },
+        },
+        "ask-text": { name: { type: "string", title: "Project name?" }, count: { type: "integer", title: "How many?" } },
+        "ask-wait": { name: { type: "string", title: "Wait for me" } },
+        "ask-bad": { when: { type: "string", format: "date", title: "x" }, blob: { type: "object", title: "y" } },
+        "ask-url": {},
+      }[cmd];
+      const base = { sessionId: sid, message: "Need input", ...(cmd === "ask-url" ? { mode: "url", elicitationId: "e1", url: "https://example.com" } : { mode: "form", requestedSchema: { type: "object", title: "Setup", properties: props } }) };
+      const r = await tryClient(() => client.request(acp.methods.client.elicitation.create, base));
+      log({ elicit: r.ok ? r.value : { error: r.code, message: r.message } });
+      if (r.ok && r.value.action === "accept") await client.notify(acp.methods.client.elicitation.complete, { elicitationId: "e1" });
+      await say(client, sid, r.ok ? `elicit: ${r.value.action}` : "elicit failed");
+      return { stopReason: cancelled.has(sid) ? "cancelled" : "end_turn" };
+    }
+    if (cmd === "unknown-method") {
+      // طرق خاصة (مثل Grok وCursor): طلب وإشعار ما يعرفهم Kecode
+      const r = await tryClient(() => client.request("x.ai/ask_user", { secret: "do-not-log-this" }));
+      log({ unknown: { ok: r.ok, code: r.code } });
+      await client.notify("cursor/update_todos", { secret: "do-not-log-this" });
+      await say(client, sid, r.ok ? "unknown ok" : "unknown rejected");
+      return { stopReason: "end_turn" };
+    }
     if (cmd === "crash") process.exit(3);
     if (cmd === "boom") throw acp.RequestError.internalError(undefined, "model exploded");
     await say(client, sid, `echo: ${text}`);

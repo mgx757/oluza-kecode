@@ -59,7 +59,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
       const flow = (async (): Promise<Pick<EngineStatus, "state" | "message">> => {
         const init = await conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
-          clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
+          clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
           clientInfo: { name: "kecode", title: "Kecode", version: "0.2.0" },
         });
         if (init.protocolVersion !== acp.PROTOCOL_VERSION) {
