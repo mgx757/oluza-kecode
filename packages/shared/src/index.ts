@@ -188,14 +188,19 @@ export interface EngineCaps {
    * (Codex: turn/steer، OpenCode: delivery "steer"). Claude ما يضمن دمجها في نفس الدور، ووكلاء ACP ما عندهم توجيه
    */
   steer?: boolean;
+  /**
+   * أداة kecode_delegate: الوكيل نفسه يقدر يفوّض مهمة لمحرّك ثاني (Claude داخل العملية، وغيره عبر خادم MCP محلي).
+   * التفويض لأي محرّك جاهز من الواجهة يشتغل بدونها
+   */
+  delegateTool?: boolean;
 }
 
 /** قدرات المحرّك؛ محرّك غير معروف = بدون أي قدرة اختيارية */
 export const engineCaps = (id: string): EngineCaps => ENGINES.find((e) => e.id === id)?.caps ?? { planMode: false };
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude" } },
-  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true } },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude", delegateTool: true } },
+  { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project", steer: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
@@ -791,6 +796,28 @@ export interface ReviewRunning {
   startedAt: number;
 }
 
+/**
+ * تفويض مهمة لمحرّك ثاني داخل نفس الجلسة (وكيل فرعي): execute = ينفّذ (بموافقات الجلسة نفسها)،
+ * review = يراجع التغييرات للقراءة فقط
+ */
+export type DelegationMode = "execute" | "review";
+/** مين بدأ التفويض: المستخدم من الواجهة، أو وكيل الجلسة بأداة kecode_delegate */
+export type DelegationSource = "ui" | "tool";
+
+/** تفويض شغّال الحين على الجلسة */
+export interface DelegationRunning {
+  id: string;
+  engine: Engine;
+  mode: DelegationMode;
+  source: DelegationSource;
+  startedAt: number;
+}
+
+/** حدود مهلة التفويض بالدقائق (الإعداد العام delegationTimeoutMin) */
+export const DELEGATION_TIMEOUT_RANGE = { min: 1, max: 120 } as const;
+/** أقصى طول لنص مهمة التفويض */
+export const MAX_DELEGATION_TASK = 20_000;
+
 /** الفحوص شغّالة الحين: الأمر الحالي وترتيبه */
 export interface ChecksRunning {
   current: string;
@@ -842,6 +869,8 @@ export interface SessionInfo {
   checks?: ChecksRunning;
   /** مراجعة بمحرّك ثاني شغّالة */
   review?: ReviewRunning;
+  /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
+  delegation?: DelegationRunning;
   engine: Engine;
   /** النموذج المختار للرسائل الجاية؛ بدون قيمة = الافتراضي */
   model?: string;
@@ -896,17 +925,21 @@ export interface FileRef {
   missing?: boolean;
 }
 
-/** رسائل الخادم → الواجهة */
+/**
+ * رسائل الخادم → الواجهة.
+ * sub = معرّف تفويض: الحدث من وكيل فرعي (محرّك ثاني) يشتغل داخل الجلسة، وينحفظ في سجلها نفسه
+ * (الواجهة تجمع أحداث نفس التفويض في بلوك). subEngine على بطاقات الطلب = محرّك الوكيل الفرعي
+ */
 export type ServerEvent =
   | { type: "session"; session: SessionInfo }
-  | { type: "assistant-text"; sessionId: string; text: string; errorCode?: string }
+  | { type: "assistant-text"; sessionId: string; text: string; errorCode?: string; sub?: string }
   /** تفكير النموذج (كتل thinking في Claude، وملخّص الاستدلال في Codex، وreasoning في OpenCode): ينعرض مطوياً */
-  | { type: "assistant-thinking"; sessionId: string; text: string }
-  | { type: "tool-use"; sessionId: string; tool: string; summary: string }
-  | { type: "edit-request"; sessionId: string; edit: PendingEdit }
-  | { type: "tool-request"; sessionId: string; request: PendingTool }
+  | { type: "assistant-thinking"; sessionId: string; text: string; sub?: string }
+  | { type: "tool-use"; sessionId: string; tool: string; summary: string; sub?: string }
+  | { type: "edit-request"; sessionId: string; edit: PendingEdit; sub?: string; subEngine?: Engine }
+  | { type: "tool-request"; sessionId: string; request: PendingTool; sub?: string; subEngine?: Engine }
   /** الوكيل يسأل المستخدم (AskUserQuestion)؛ الجواب يرجع بأمر answer، والنتيجة approval-resolved فيه answers */
-  | { type: "question-request"; sessionId: string; id: string; questions: AskQuestion[] }
+  | { type: "question-request"; sessionId: string; id: string; questions: AskQuestion[]; sub?: string; subEngine?: Engine }
   /**
    * نتيجة مقارنة لقطتين قبل وبعد أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة).
    * note: changed = فيه ملفات تغيّرت؛ slow = اللقطة تجاوزت المهلة فتُجووزت المقارنة؛ not-git = المجلد مو مستودع git؛ failed = تعذّرت المقارنة
@@ -921,6 +954,7 @@ export type ServerEvent =
       message?: string;
       /** معرّفا اللقطتين في git (للتراجع من الخادم حتى بعد إعادة تشغيله؛ الواجهة ما تحتاجهم) */
       trees?: { before: string; after: string };
+      sub?: string;
     }
   /** نتيجة زر التراجع عن تغييرات أمر shell */
   | { type: "shell-undone"; sessionId: string; id: string; ok: boolean; message?: string }
@@ -936,6 +970,18 @@ export type ServerEvent =
    * ok = false لو تعذّرت المراجعة (error السبب) أو أُلغيت (cancelled)
    */
   | { type: "review-result"; sessionId: string; id: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
+  /**
+   * بدأ تفويض (id = معرّف التفويض، نفس sub في أحداث الوكيل الفرعي). by = محرّك الجلسة وقتها، task = المهمة (بعد إخفاء الأسرار).
+   * المحرّك الفرعي يشتغل بنسخة جديدة ما تنحفظ ولا تستأنف
+   */
+  | { type: "delegation-start"; sessionId: string; id: string; engine: Engine; model?: string; mode: DelegationMode; source: DelegationSource; task: string; by: Engine }
+  /**
+   * نهاية تفويض: text = الرد النهائي للوكيل الفرعي (أو ملاحظات المراجعة)، files وcommands = أسطر ملخص (ملف وقراره، أمر وحالة خروجه).
+   * interrupted = توقف الخادم والتفويض شغّال (يضيفه الخادم عند تحميل السجل)
+   */
+  | { type: "delegation-result"; sessionId: string; id: string; engine: Engine; mode: DelegationMode; ok: boolean; text: string; files: string[]; commands: string[]; durationMs: number; error?: string; cancelled?: true; timedOut?: true; interrupted?: true }
+  /** وكيل الجلسة يطلب تفويضاً (أداة kecode_delegate): بطاقة موافقة، والقرار approval-resolved بنفس id. ما تنقبل تلقائياً أبداً */
+  | { type: "delegation-request"; sessionId: string; id: string; from: Engine; engine: Engine; mode: DelegationMode; task: string }
   /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
   | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
   /**
@@ -967,9 +1013,9 @@ export type ServerEvent =
    * answers = جواب سؤال (نص السؤال ← الجواب)، موجود فقط لما يجاوب المستخدم على question-request
    */
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات (partial أو full) */
-  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true; /** سبب الرفض اللي كتبه المستخدم */ reason?: string }
+  | { type: "approval-resolved"; sessionId: string; id: string; approved: boolean; cancelled?: boolean; restart?: boolean; answers?: Record<string, string>; auto?: true; /** سبب الرفض اللي كتبه المستخدم */ reason?: string; sub?: string }
   /** نهاية أمر shell وافق عليه المستخدم (id = معرّف طلب الموافقة): حالة الخروج فقط، بدون المخرجات */
-  | { type: "command-exit"; sessionId: string; id: string; exitCode?: number; failed?: boolean }
+  | { type: "command-exit"; sessionId: string; id: string; exitCode?: number; failed?: boolean; sub?: string }
   /**
    * انتقل سياق المحادثة لمحرّك جديد بعد تبديل المحرّك. text = النص اللي انرسل له بالضبط (أول رسالة)،
    * since = نقل الفرق بس (رجوع لمحرّك كان في المحادثة وانستأنفت جلسته)
@@ -1073,8 +1119,12 @@ export type ServerEvent =
 export interface Preferences {
   /** نقل سياق المحادثة للمحرّك الجديد لما يتبدّل المحرّك (مفعّل افتراضياً) */
   handoff: boolean;
+  /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة kecode_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
+  allowAgentDelegation: boolean;
+  /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
+  delegationTimeoutMin: number;
 }
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, delegationTimeoutMin: 30 };
 
 /** رسائل الواجهة → الخادم */
 export type ClientCommand =
@@ -1152,6 +1202,12 @@ export type ClientCommand =
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
+  /**
+   * تفويض مهمة لمحرّك ثاني داخل الجلسة (وكيل فرعي، واحد في المجلد في نفس الوقت). execute: task = المهمة (بدونها = الخطة المعتمدة).
+   * review: يراجع تغييرات آخر دور (أو scope) للقراءة فقط. النتيجة delegation-result في السجل
+   */
+  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en" }
+  | { type: "cancel-delegation"; sessionId: string }
   /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
   | { type: "queue-add"; sessionId: string; text: string; model?: string }
   | { type: "queue-update"; sessionId: string; id: string; text?: string; model?: string }
@@ -1244,7 +1300,7 @@ export type ClientCommand =
   /** تشغيل أو إيقاف التحقق التلقائي؛ الرد updates */
   | { type: "set-update-auto"; enabled: boolean }
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
-  | { type: "set-preference"; key: keyof Preferences; value: boolean }
+  | { type: "set-preference"; key: keyof Preferences; value: boolean | number }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
   | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
@@ -1318,7 +1374,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
 /** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1334,6 +1390,9 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "install-result",
   "checks-result",
   "review-result",
+  "delegation-start",
+  "delegation-result",
+  "delegation-request",
   "approval-resolved",
   "turn-done",
   "error",

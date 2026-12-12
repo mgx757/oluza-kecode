@@ -226,6 +226,11 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "review-result":
       return push(state, e.sessionId, { kind: "review", key: `review-${e.id}`, engine: e.engine, scope: e.scope, ok: e.ok, text: e.text, files: e.files, ...(e.error ? { error: e.error } : {}), ...(e.cancelled ? { cancelled: true as const } : {}), durationMs: e.durationMs });
+    // التفويض: الواجهة تعرضه في commit لاحق
+    case "delegation-start":
+    case "delegation-result":
+    case "delegation-request":
+      return state;
     case "checks-result":
       return push(state, e.sessionId, { kind: "checks", key: `checks-${e.id}`, ok: e.ok, results: e.results, ...(e.auto ? { auto: true as const } : {}), durationMs: e.durationMs });
     case "approval-resolved": {

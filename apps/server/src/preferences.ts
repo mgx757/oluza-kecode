@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_PREFERENCES, type Preferences } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, type Preferences } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -8,6 +8,12 @@ import { scope } from "./log.js";
 const log = scope("server");
 
 export const preferencesFile = () => path.join(userDataDir(), "preferences.json");
+
+/** قيمة صالحة للإعداد: المهلة عدد صحيح بالدقائق ضمن المدى، والباقي true/false */
+function validValue<K extends keyof Preferences>(key: K, value: unknown): value is Preferences[K] {
+  if (key === "delegationTimeoutMin") return typeof value === "number" && Number.isInteger(value) && value >= DELEGATION_TIMEOUT_RANGE.min && value <= DELEGATION_TIMEOUT_RANGE.max;
+  return typeof value === "boolean";
+}
 
 /** إعدادات Kecode العامة (preferences.json في مجلد البيانات). ملف تالف أو ناقص = الافتراضي */
 export class PreferencesStore {
@@ -29,8 +35,8 @@ export class PreferencesStore {
 
   set(key: unknown, value: unknown): Preferences {
     if (!(typeof key === "string" && key in DEFAULT_PREFERENCES)) throw new Error("إعداد غير معروف.");
-    if (typeof value !== "boolean") throw new Error("قيمة الإعداد غير صالحة.");
     const k = key as keyof Preferences;
+    if (!validValue(k, value)) throw new Error("قيمة الإعداد غير صالحة.");
     if (this.prefs[k] === value) return this.get();
     this.prefs = { ...this.prefs, [k]: value };
     log.info("تغيّر إعداد عام", { data: { key: k, value } });
@@ -48,7 +54,11 @@ export class PreferencesStore {
   private load(): Preferences {
     try {
       const raw = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Preferences>;
-      return { handoff: raw.handoff !== false };
+      return {
+        handoff: raw.handoff !== false,
+        allowAgentDelegation: raw.allowAgentDelegation !== false,
+        delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
+      };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة الإعدادات العامة؛ نستخدم الافتراضي", { err });
       return { ...DEFAULT_PREFERENCES };
