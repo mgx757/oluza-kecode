@@ -1038,7 +1038,7 @@ export type ServerEvent =
       action?: "restart-engine";
     }
   /** رد على load-history: سجل الجلسة كاملاً من القرص، والواجهة تبني منه المحادثة بدل ما عندها */
-  | { type: "history"; sessionId: string; events: HistoryEvent[] }
+  | { type: "history"; sessionId: string; events: HistoryEvent[]; /** آخر seq في الجلسة لحظة القراءة */ lastSeq?: number }
   /** انحذفت الجلسة وملفاتها */
   | { type: "session-deleted"; sessionId: string }
   /** يُرسل مباشرة بعد حدث session لكل جلسة حيّة عند الاتصال؛ أي جلسة معروفة للواجهة وغائبة هنا ضاعت بإعادة تشغيل الخادم */
@@ -1363,11 +1363,14 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
   }
 }
 
-/** الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها */
+/**
+ * الأحداث اللي تنحفظ في سجل الجلسة وتُعاد للواجهة عند فتحها.
+ * seq = رقم الحدث المتزايد في جلسته (من 1)، ينحفظ معه وينبث معه؛ الأحداث اللي يولّدها الخادم وقت قراءة السجل (مثل «أُلغي بسبب إعادة التشغيل») بدونه
+ */
 export type HistoryEvent = Extract<
   ServerEvent,
   { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
-> & { sessionId: string };
+> & { sessionId: string; seq?: number };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "user-text",

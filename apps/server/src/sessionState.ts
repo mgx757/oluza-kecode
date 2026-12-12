@@ -51,6 +51,7 @@ export function meta(s: Session): SessionMeta {
     createdAt: s.createdAt,
     lastActivity: s.lastActivity,
     usage: s.usage,
+    lastSeq: s.lastSeq,
     engineSessionId: s.engineSessionId,
     ...(Object.keys(s.otherEngines).length ? { otherEngines: s.otherEngines } : {}),
     ...(s.handoffPending ? { handoffPending: s.handoffPending } : {}),
@@ -117,6 +118,7 @@ export function close(s: Session, opts?: CloseOptions): Promise<void> {
   if (!s.closed) {
     s.closed = true;
     s.writer = null;
+    s.replay.drop(s.id);
     s.log.info("انتهت الجلسة");
   }
   s.installProc?.stop();

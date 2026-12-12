@@ -193,7 +193,7 @@ describe("حفظ الجلسات واستعادتها", () => {
     const events = await c2.history(id);
     expect(events.filter((e) => e.type === "question-request").map((e) => e.id)).toEqual([q1, q2]);
     const resolved = events.filter((e) => e.type === "approval-resolved");
-    expect(resolved).toEqual([
+    expect(resolved).toMatchObject([
       { type: "approval-resolved", sessionId: id, id: q1, approved: true, answers: { "أي لغة؟": "Go" } },
       { type: "approval-resolved", sessionId: id, id: q2, approved: false, cancelled: true, restart: true },
     ]);

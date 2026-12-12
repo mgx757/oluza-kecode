@@ -1,4 +1,5 @@
 import type { ApprovalMode, AskQuestion, AutoApprovalRequest, Engine, ReasoningEffort, ServerEvent, WorkspaceInfo } from "@kecode/shared";
+import type { ReplayPool } from "./replay.js";
 import type { ApprovalDecision, ProjectLaunch } from "./engines/types.js";
 import type { DelegationDeps } from "./delegation.js";
 import type { ScopedLogger } from "./log.js";
@@ -34,6 +35,8 @@ export interface SessionOptions {
   handoffEnabled?: () => boolean;
   /** مخزن الحفظ على القرص؛ بدونه الجلسة في الذاكرة فقط */
   store?: SessionStore;
+  /** مخزن الإعادة بعد الانقطاع (مشترك بين جلسات الخادم بحد إجمالي)؛ بدونه مخزن خاص بالجلسة */
+  replay?: ReplayPool;
   /** جلسة محفوظة نستعيدها: نفس المعرّف والتكلفة ومعرّف جلسة المحرّك، وحالتها idle */
   restore?: SessionMeta;
   /** معرّف الجلسة الجديدة (لو انحجز قبلها، مثلاً لتسمية فرع النسخة) */

@@ -196,7 +196,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.restartEngine();
     case "load-history":
       // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
-      return reply({ type: "history", sessionId: s.id, events: s.history() });
+      return reply({ type: "history", sessionId: s.id, events: s.history(), lastSeq: s.lastSeq });
     case "get-changes":
       try {
         return reply({ type: "workspace-changes", sessionId: s.id, files: await s.changes() });

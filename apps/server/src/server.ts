@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { ReplayPool, type ReplayLimits } from "./replay.js";
 import { DelegationLock, folderKey } from "./delegationLock.js";
 import { DelegateEndpoint } from "./delegateEndpoint.js";
 import type { DelegationDeps } from "./delegation.js";
@@ -75,6 +76,8 @@ export interface ServerOptions {
   updates?: UpdateChecker;
   /** الإعدادات العامة (الاختبارات تمرر نسخة بملف مؤقت) */
   preferences?: PreferencesStore;
+  /** حدود مخزن الإعادة في الذاكرة؛ الاختبارات تصغّرها */
+  replayLimits?: ReplayLimits;
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
@@ -128,7 +131,10 @@ export async function startServer({
   appVersion = "0.0.0",
   updates = new UpdateChecker({ currentVersion: appVersion }),
   preferences = new PreferencesStore(),
+  replayLimits,
 }: ServerOptions): Promise<ServerHandle> {
+  /** آخر أحداث الجلسات في الذاكرة للإعادة بعد الانقطاع، بحد إجمالي مشترك */
+  const replay = new ReplayPool(replayLimits);
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
   getLogger().addSecret(token);
   const auth = claudeAuth ?? new ClaudeAuth();
@@ -162,7 +168,8 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "delegation"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "delegation" | "replay"> => ({
+    replay,
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
     delegation,

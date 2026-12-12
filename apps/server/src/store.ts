@@ -69,6 +69,8 @@ export interface SessionMeta {
   /** رسائل تنتظر دورها (تبقى بعد إعادة تشغيل الخادم) */
   queue?: QueuedPrompt[];
   queuePaused?: boolean;
+  /** آخر seq انكتب في سجل الجلسة (الإعادة بعد الانقطاع تبدأ منه)؛ عند التحميل نأخذ الأكبر بينه وبين آخر سطر في السجل */
+  lastSeq?: number;
 }
 
 export const RESTORED_NOTICE =
@@ -225,6 +227,7 @@ export class SessionStore {
       /* ما فيه سجل: الجلسة تنبني بدون أحداث */
     }
     const lastTurn = [...stored].reverse().find((l) => l.event.type === "turn-done")?.event;
+    const lastSeq = stored.at(-1)?.event.seq ?? 0;
     const last = stored.at(-1)?.event;
     const createdAt = typeof base.createdAt === "number" ? base.createdAt : stored[0]?.ts || mtime || Date.now();
     const meta: SessionMeta = {
@@ -246,6 +249,7 @@ export class SessionStore {
       status: last && last.type !== "turn-done" && last.type !== "error" && last.type !== "notice" ? "running" : "idle",
       ...(base.workspace ? { workspace: base.workspace } : {}),
       restored: true,
+      lastSeq: lastSeq + 1,
     };
 
     // الأصل التالف يبقى بجانبه للفحص بدل ما نكتب فوقه
@@ -256,7 +260,7 @@ export class SessionStore {
     }
     try {
       const w = this.writer(id);
-      w.append({ type: "notice", sessionId: id, text: RESTORED_NOTICE });
+      w.append({ type: "notice", sessionId: id, text: RESTORED_NOTICE, seq: lastSeq + 1 });
       w.writeMeta(meta);
     } catch (e) {
       log.error("أُعيد بناء الجلسة لكن تعذّر حفظها على القرص", { sessionId: id, err: e });
@@ -284,6 +288,8 @@ export class SessionStore {
     const lines = text.split("\n");
     const out: { event: HistoryEvent; ts: number }[] = [];
     let retired = 0;
+    // سطور قبل ميزة seq: رقمها = اللي قبلها + 1 بترتيب القراءة (نفس القاعدة في كل قارئ، فالرقم ثابت)
+    let prevSeq = 0;
     lines.forEach((raw, i) => {
       if (!raw.trim()) return;
       try {
@@ -294,7 +300,9 @@ export class SessionStore {
           return;
         }
         if (!HISTORY_EVENT_TYPES.includes(rest.type)) throw new Error(`نوع حدث غير معروف`);
-        out.push({ event: { ...rest, sessionId: id } as HistoryEvent, ts: typeof ts === "number" ? ts : 0 });
+        const seq = typeof rest.seq === "number" && Number.isSafeInteger(rest.seq) && rest.seq > 0 ? rest.seq : prevSeq + 1;
+        prevSeq = seq;
+        out.push({ event: { ...rest, seq, sessionId: id } as HistoryEvent, ts: typeof ts === "number" ? ts : 0 });
       } catch {
         const last = lines.slice(i + 1).every((l) => !l.trim());
         log.warn(last ? "سطر أخير تالف في سجل الجلسة؛ تجاهلته" : "سطر تالف في سجل الجلسة؛ تجاهلته", { sessionId: id, data: { line: i + 1, bytes: raw.length } });
@@ -302,6 +310,45 @@ export class SessionStore {
     });
     if (retired) log.debug("أحداث من نسخة أقدم ما لها عرض؛ تجاهلتها", { sessionId: id, data: { count: retired } });
     return out;
+  }
+
+  /** أحداث الجلسة بعد seq معيّن (الإعادة بعد الانقطاع لما ما تكفي الذاكرة) */
+  eventsAfter(id: string, seq: number): HistoryEvent[] {
+    return this.readStored(id).flatMap((l) => ((l.event.seq ?? 0) > seq ? [l.event] : []));
+  }
+
+  /**
+   * آخر seq في سجل الجلسة. نقرأ ذيل الملف بس؛ لو ذيله ما فيه seq (سجل كامل من قبل الميزة) نقرأ الملف كله.
+   * الخادم ممكن ينطفي بعد كتابة السطر وقبل حفظ الملف الوصفي، فالتحميل يأخذ الأكبر بين هذا وlastSeq في الملف الوصفي
+   */
+  lastSeqOnDisk(id: string): number {
+    let fd: number;
+    try {
+      fd = openSync(this.file(id, "jsonl"), "r");
+    } catch {
+      return 0;
+    }
+    let tail: string;
+    try {
+      const size = fstatSync(fd).size;
+      const len = Math.min(size, TAIL_BYTES);
+      const buf = Buffer.alloc(len);
+      readSync(fd, buf, 0, len, size - len);
+      tail = buf.toString("utf8");
+    } finally {
+      closeSync(fd);
+    }
+    const lines = tail.split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const seq = (JSON.parse(lines[i]!) as { seq?: unknown }).seq;
+        if (typeof seq === "number" && Number.isSafeInteger(seq) && seq > 0) return seq;
+        break;
+      } catch {
+        // سطر تالف أو أول سطر مقطوع في الذيل: اللي قبله
+      }
+    }
+    return this.readStored(id).at(-1)?.event.seq ?? 0;
   }
 
   /** كاتب لجلسة واحدة؛ كل دواله ترمي عند الفشل، والمستدعي (Session) يقرر كيف يتعامل */
@@ -333,6 +380,9 @@ export interface TurnRecord {
   /** مدة الدور (أدوار قبل هذي الميزة ما فيها) */
   durationMs?: number;
 }
+
+/** كم نقرأ من آخر سجل الجلسة لنلقى آخر seq */
+const TAIL_BYTES = 256 * 1024;
 
 export class SessionWriter {
   /** null = ما تحققنا بعد هل الملف ينتهي بسطر كامل */

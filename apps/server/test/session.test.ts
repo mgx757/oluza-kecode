@@ -48,8 +48,8 @@ describe("الموافقات", () => {
     session.reject(id, "duplicate");
     expect(await decision).toEqual({ approved: false });
     const resolved = { type: "approval-resolved", sessionId: session.id, id, approved: false };
-    expect(ofType("approval-resolved")).toEqual([resolved]);
-    expect(session.history().filter((e) => e.type === "approval-resolved")).toEqual([resolved]);
+    expect(ofType("approval-resolved")).toMatchObject([resolved]);
+    expect(session.history().filter((e) => e.type === "approval-resolved")).toMatchObject([resolved]);
     await session.close();
   });
 

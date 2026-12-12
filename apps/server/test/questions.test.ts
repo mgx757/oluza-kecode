@@ -97,7 +97,7 @@ describe("سؤال AskUserQuestion في الجلسة", () => {
     const answers = { "أي مكتبة نستخدم للتواريخ؟": "dayjs", "وش الميزات اللي نفعّلها؟": "ترجمة, تنسيق نسبي" };
     session.answer(req.id, answers);
     expect(await p).toEqual({ approved: true, input: { ...askInput(), answers } });
-    expect(ofType("approval-resolved")[0]).toEqual({ type: "approval-resolved", sessionId: session.id, id: req.id, approved: true, answers });
+    expect(ofType("approval-resolved")[0]).toMatchObject({ type: "approval-resolved", sessionId: session.id, id: req.id, approved: true, answers });
     expect(session.info().status).toBe("running");
   });
 

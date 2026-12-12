@@ -44,7 +44,7 @@ describe("Session: إعدادات المشروع", () => {
     s.trustChanged();
     adapter.running = true;
     s.trustChanged();
-    expect(notices()).toEqual([
+    expect(notices()).toMatchObject([
       { type: "notice", sessionId: s.id, text: TRUST_CHANGED_IDLE_NOTICE },
       { type: "notice", sessionId: s.id, text: TRUST_CHANGED_RUNNING_NOTICE, action: "restart-engine" },
     ]);

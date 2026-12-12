@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { ReplayPool } from "./replay.js";
 import {
   MAX_PLAN_CHARS,
   MAX_QUEUE,
@@ -110,6 +111,10 @@ export class Session {
   handoffEnabledFn: () => boolean = () => true;
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   memEvents: HistoryEvent[] = [];
+  /** آخر seq أُعطي لحدث في هذي الجلسة (الأحداث المحفوظة بس) */
+  lastSeq = 0;
+  /** آخر أحداث الجلسة في الذاكرة للإعادة بعد الانقطاع */
+  readonly replay: ReplayPool;
   /** معرّف استدعاء أمر shell عند المحرّك ← معرّف موافقته (حالة الخروج في command-exit) */
   commandCalls = new Map<string, string>();
   switchingEngine = false;
@@ -219,6 +224,9 @@ export class Session {
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
     this.writer = this.store?.writer(this.id) ?? null;
+    this.replay = options.replay ?? new ReplayPool();
+    // الأكبر بين الملف الوصفي وآخر سطر في السجل: الخادم ممكن انطفى بعد كتابة السطر وقبل حفظ الملف الوصفي، وما نبي seq يتكرر
+    if (saved) this.lastSeq = Math.max(typeof saved.lastSeq === "number" ? saved.lastSeq : 0, this.store?.lastSeqOnDisk(this.id) ?? 0);
     const now = Date.now();
     this.createdAt = saved?.createdAt ?? now;
     this.lastActivity = saved?.lastActivity ?? now;
@@ -390,18 +398,39 @@ export class Session {
   }
 
   /** يكتب الحدث في سجل الجلسة؛ نكتب قبل البث حتى يكون أي سجل يُقرأ بعده شاملاً له */
-  private persist(event: HistoryEvent) {
+  private persist(event: HistoryEvent): HistoryEvent {
     this.lastActivity = Date.now();
-    if (!this.store && !this.closed) this.memEvents.push(event);
+    const ev: HistoryEvent = { ...event, seq: ++this.lastSeq };
+    if (!this.closed) {
+      if (!this.store) this.memEvents.push(ev);
+      this.replay.add(this.id, ev);
+    }
     this.write((w) => {
-      w.append(event);
+      w.append(ev);
       w.writeMeta(this.meta());
     });
+    return ev;
   }
 
   publish(event: HistoryEvent) {
-    this.persist(event);
-    this.emitLive(event);
+    this.emitLive(this.persist(event));
+  }
+
+  /**
+   * أحداث الجلسة بعد seq (الإعادة بعد الانقطاع): من الذاكرة، وإلا من القرص.
+   * null = ما نقدر نسد الفجوة كاملة (سطر ما انكتب أو تلف)، فالواجهة تطلب السجل كامل
+   */
+  eventsSince(seq: number): HistoryEvent[] | null {
+    if (seq >= this.lastSeq) return [];
+    const mem = this.replay.since(this.id, seq);
+    if (mem) return mem;
+    const disk = this.store ? this.store.eventsAfter(this.id, seq) : this.memEvents.filter((e) => (e.seq ?? 0) > seq);
+    let expect = seq + 1;
+    for (const e of disk) {
+      if (e.seq !== expect) return null;
+      expect++;
+    }
+    return expect - 1 === this.lastSeq ? disk : null;
   }
 
   /** بعد الإغلاق (إيقاف الخادم أو الحذف) ما نبث شي: ما نبي حدثاً متأخراً يرجّع جلسة محذوفة للواجهة */
