@@ -5,13 +5,14 @@ import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineComman
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
+import { codexDelegateConfig } from "./codex-mcp.js";
 import { CODEX_PLAN_POLICY_ERROR, codexPlanArgs, codexPlanConfig, codexSubagentArgs, verifyCodexSubagentsDisabled, verifyPlanMcp } from "./codex-plan.js";
 import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import type { CollaborationMode } from "./codex-protocol/CollaborationMode.js";
 import type { ToolRequestUserInputParams } from "./codex-protocol/v2/ToolRequestUserInputParams.js";
 import type { ToolRequestUserInputResponse } from "./codex-protocol/v2/ToolRequestUserInputResponse.js";
 import { codexLaunchSpec, RpcConnection, type LaunchSpec } from "./codex-rpc.js";
-import { compareVersions, MIN_CODEX_VERSION } from "./versions.js";
+import { compareVersions, MIN_CODEX_DELEGATE_VERSION, MIN_CODEX_VERSION } from "./versions.js";
 import type { RequestId } from "./codex-protocol/RequestId.js";
 import type { InitializeParams } from "./codex-protocol/InitializeParams.js";
 import type { InitializeResponse } from "./codex-protocol/InitializeResponse.js";
@@ -521,9 +522,12 @@ export class CodexAdapter implements EngineAdapter {
       }
       // ذاكرة المشروع من Kecode: تعليمات مطوّر إضافية (AGENTS.md يقرأه Codex بنفسه)
       const memory = this.options.memory?.() ?? "";
+      // أداة التفويض (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
+      const delegateOk = !!version && compareVersions(version, MIN_CODEX_DELEGATE_VERSION) >= 0;
+      const delegate = planning || !delegateOk ? null : this.options.delegate?.()?.stdio?.() ?? null;
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
         ...(memory ? { developerInstructions: memory } : {}),
-        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : {}),
+        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : delegate ? { config: codexDelegateConfig(delegate) } : {}),
       } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {

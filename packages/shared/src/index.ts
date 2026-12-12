@@ -207,7 +207,8 @@ export const ENGINES: EngineInfo[] = [
   { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
-  { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  // أداة التفويض لوكلاء ACP بعد تحقق مباشر بس (scripts/delegate-live-probe.mts): Antigravity نجح؛ Gemini وGrok ما انفحصوا (يحتاجون دخول على جهاز التحقق)
+  { id: "antigravity", label: "Antigravity", toolLabel: "Antigravity CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic", delegateTool: true } },
 ];
 
 /** وصف وكيل ACP مضاف في قائمة المحرّكات: نفس قدرات وكلاء ACP المعروفين */

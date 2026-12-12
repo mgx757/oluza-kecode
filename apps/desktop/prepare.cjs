@@ -49,6 +49,8 @@ run(process.execPath, [
   ...Object.keys(dependencies).map((name) => `--external:${name}`),
   "--outfile=.desktop-build/runtime/desktop-server.mjs",
 ]);
+// خادم MCP المحلي لأداة التفويض (Codex ووكلاء ACP): الخادم يدوّر عليه جنب desktop-server.mjs
+fs.copyFileSync(path.join(root, "apps", "server", "src", "kecode-mcp.mjs"), path.join(runtime, "kecode-mcp.mjs"));
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
 for (const file of ["main.cjs", "preload.cjs", "release-url.cjs"]) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
@@ -68,7 +70,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     npmRebuild: false,
     files: ["main.cjs", "preload.cjs", "release-url.cjs", "icon.ico", "web/**/*"],
     extraResources: [
-      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "package.json"] },
+      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-mcp.mjs", "package.json"] },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
     ],
     win: {

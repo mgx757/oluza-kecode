@@ -7,6 +7,7 @@
 //   yolo-only  وضع yolo بس (ما فيه بديل آمن)
 //   noload     ما يدعم session/load
 //   crash-init يطلع (exit 3) أول ما يوصله initialize
+import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { Readable, Writable } from "node:stream";
 import * as acp from "@agentclientprotocol/sdk";
@@ -61,6 +62,39 @@ async function tryClient(fn) {
   }
 }
 
+/** يشغّل خادم MCP (stdio) كما وصل في mcpServers ويستدعي أداة وحدة: initialize ثم tools/list ثم tools/call */
+function callMcp(def, name, args) {
+  return new Promise((resolve) => {
+    const env = { ...process.env, ...Object.fromEntries((def.env ?? []).map((e) => [e.name, e.value])) };
+    const child = spawn(def.command, def.args ?? [], { env, stdio: ["pipe", "pipe", "inherit"] });
+    let buf = "";
+    const out = {};
+    const send = (id, method, params) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    child.stdout.on("data", (d) => {
+      buf += d;
+      let k;
+      while ((k = buf.indexOf("\n")) >= 0) {
+        const msg = JSON.parse(buf.slice(0, k));
+        buf = buf.slice(k + 1);
+        if (msg.id === 1) {
+          child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }) + "\n");
+          send(2, "tools/list", {});
+        } else if (msg.id === 2) {
+          out.tools = msg.result?.tools?.map((t) => ({ name: t.name, description: t.description }));
+          send(3, "tools/call", { name, arguments: args, _meta: { progressToken: "p1" } });
+        } else if (msg.id === 3) {
+          out.result = msg.result;
+          out.error = msg.error?.message;
+          child.kill();
+          resolve(out);
+        }
+      }
+    });
+    child.on("error", (err) => resolve({ error: err.message }));
+    send(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "fake-acp", version: "1" } });
+  });
+}
+
 const app = acp
   .agent({ name: "fake-acp" })
   .onRequest(acp.methods.agent.initialize, ({ params }) => {
@@ -77,6 +111,7 @@ const app = acp
     log({ req: "session/new", params });
     if (has("auth")) throw acp.RequestError.authRequired();
     const s = newSession(params.cwd);
+    s.mcpServers = params.mcpServers ?? [];
     return { sessionId: s.id, modes: modes(s), configOptions: modelOptions(s) };
   })
   .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
@@ -214,6 +249,28 @@ const app = acp
       log({ unknown: { ok: r.ok, code: r.code } });
       await client.notify("cursor/update_todos", { secret: "do-not-log-this" });
       await say(client, sid, r.ok ? "unknown ok" : "unknown rejected");
+      return { stopReason: "end_turn" };
+    }
+    if (cmd === "delegate" || cmd === "delegate-foreign") {
+      // مثل Antigravity: طلب إذن بصيغة rawInput { ServerName, ToolName, Arguments }، ثم يشغّل خادم MCP من session/new ويستدعي الأداة
+      const server = cmd === "delegate" ? "kecode" : "other";
+      const args = { engine: "codex", task: "write the tests" };
+      const toolCall = { toolCallId: "mcp1", title: "MCP Tool delegate", kind: "execute", rawInput: { Arguments: args, ServerName: server, ToolName: "delegate" } };
+      await update(client, sid, { sessionUpdate: "tool_call", ...toolCall, status: "pending" });
+      const ok = await ask(client, sid, toolCall);
+      if (!ok) {
+        await say(client, sid, "delegate not allowed");
+        return { stopReason: "end_turn" };
+      }
+      const def = (s.mcpServers ?? []).find((m) => m.name === server);
+      if (!def) {
+        await say(client, sid, "no such mcp server");
+        return { stopReason: "end_turn" };
+      }
+      const r = await callMcp(def, "delegate", args);
+      log({ mcp: { tools: r.tools, result: r.result } });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "mcp1", status: "completed" });
+      await say(client, sid, `delegate result: ${r.result?.content?.[0]?.text ?? r.error}`);
       return { stopReason: "end_turn" };
     }
     if (cmd === "crash") process.exit(3);

@@ -194,6 +194,17 @@ export interface DelegateTool {
   description: string;
   /** يشغّل التفويض ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
   call(args: unknown, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
+  /** خادم MCP محلي (stdio) للمحرّكات اللي تشغّل خوادمها بنفسها (Codex ووكلاء ACP)؛ null = ما يتوفر */
+  stdio?(): DelegateStdio | null;
+}
+
+/** أمر تشغيل خادم MCP المحلي (kecode-mcp.mjs) ومتغيّراته: العنوان والرمز بس */
+export interface DelegateStdio {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  /** مهلة نتيجة الأداة بالثواني (مهلة التفويض + هامش) */
+  timeoutSec: number;
 }
 
 /** تشغيل Claude بإعدادات مشروع موثوق (projectTrust.ts) */

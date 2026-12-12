@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { DelegationLock, folderKey } from "./delegationLock.js";
+import { DelegateEndpoint } from "./delegateEndpoint.js";
 import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -206,6 +207,9 @@ export async function startServer({
   };
 
   const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, auth, agents, broadcast });
+  let listeningPort: number | null = null;
+  const loopbackHost = host === "127.0.0.1" || host === "localhost" || host === "::1";
+  const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });
 
   /** التفويض لمحرّك ثاني: قفل المجلد على مستوى الخادم، وبناء محوّل المحرّك الفرعي بعد التأكد إنه جاهز */
   const delegation: DelegationDeps = {
@@ -222,6 +226,8 @@ export async function startServer({
     prefs: () => ({ allow: preferences.get().allowAgentDelegation, timeoutMin: preferences.get().delegationTimeoutMin }),
     busyElsewhere: (s) => [...sessions.values()].find((o) => o !== s && !o.closed && folderKey(o.cwd) === folderKey(s.cwd) && (o.busy || !!o.delegationRun)),
     readyEngines: () => (engines.enginesEvent?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine),
+    // خادم MCP المحلي (Codex ووكلاء ACP) يوصل لنا على 127.0.0.1 بس: خادم مربوط بعنوان ثاني ما يعطيه
+    stdio: (s) => (loopbackHost ? delegateEndpoint.stdio(s) : null),
   };
 
   // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
@@ -239,7 +245,9 @@ export async function startServer({
 
   const ctx: ServerCtx = { sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan };
 
-  const http = createServer((_req, res) => {
+  const http = createServer((req, res) => {
+    // أداة التفويض من خادم MCP المحلي (kecode-mcp.mjs)
+    if (delegateEndpoint.handle(req, res)) return;
     res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
     res.end("kecode server ok");
   });
@@ -544,6 +552,7 @@ export async function startServer({
   }
 
   const actualPort = (http.address() as AddressInfo).port;
+  listeningPort = actualPort;
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid, version: appVersion } });
   // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();

@@ -32,6 +32,7 @@ import {
   toolSummary,
   type KnownToolCall,
 } from "./acp-map.js";
+import { acpMcpServers, isKecodeDelegate } from "./acp-mcp.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
 
 /**
@@ -104,6 +105,8 @@ export class AcpAdapter implements EngineAdapter {
   private readonly extraEnv?: NodeJS.ProcessEnv;
 
   private generation = 0;
+  /** جلسة الوكيل فيها أداة التفويض (خادم kecode المحلي) */
+  private delegating = false;
   private child: ChildProcess | null = null;
   private conn: acp.ClientConnection | null = null;
   private starting: Promise<boolean> | null = null;
@@ -498,10 +501,17 @@ export class AcpAdapter implements EngineAdapter {
       this.log.warn("تعذّر استئناف جلسة الوكيل؛ بدأت جلسة جديدة", { data: { reason } });
       this.host.onResumeFailed(reason);
     }
-    const res = await withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers: [] }), SESSION_TIMEOUT_MS, `${this.spec.label} ما أنشأ الجلسة خلال دقيقة`);
+    const res = await withTimeout(agent.request(acp.methods.agent.session.new, { cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, `${this.spec.label} ما أنشأ الجلسة خلال دقيقة`);
     if (gen !== this.generation) return;
     this.applySessionState(res);
     this.reportSessionId(res.sessionId);
+  }
+
+  /** خوادم MCP للجلسة: أداة التفويض بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
+  private mcpServers(): acp.McpServer[] {
+    const d = this.planning ? null : this.options.delegate?.()?.stdio?.() ?? null;
+    this.delegating = !!d;
+    return acpMcpServers(d);
   }
 
   /** error = null: الوكيل ما يدعم الاستئناف أصلاً */
@@ -512,13 +522,13 @@ export class AcpAdapter implements EngineAdapter {
   ): Promise<{ ok: true; value: { modes?: acp.SessionModeState | null; configOptions?: acp.SessionConfigOption[] | null } } | { ok: false; error: unknown }> {
     try {
       if (this.caps.sessionCapabilities?.resume) {
-        const value = await withTimeout(agent.request(acp.methods.agent.session.resume, { sessionId, cwd, mcpServers: [] }), SESSION_TIMEOUT_MS, "انتهت مهلة الاستئناف");
+        const value = await withTimeout(agent.request(acp.methods.agent.session.resume, { sessionId, cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, "انتهت مهلة الاستئناف");
         return { ok: true, value };
       }
       if (this.caps.loadSession) {
         this.replaying = true;
         try {
-          const value = await withTimeout(agent.request(acp.methods.agent.session.load, { sessionId, cwd, mcpServers: [] }), SESSION_TIMEOUT_MS, "انتهت مهلة تحميل الجلسة");
+          const value = await withTimeout(agent.request(acp.methods.agent.session.load, { sessionId, cwd, mcpServers: this.mcpServers() }), SESSION_TIMEOUT_MS, "انتهت مهلة تحميل الجلسة");
           return { ok: true, value };
         } finally {
           this.replaying = false;
@@ -763,6 +773,12 @@ export class AcpAdapter implements EngineAdapter {
     this.flush();
     const call = mergeToolCall(this.tools.get(p.toolCall.toolCallId), p.toolCall);
     this.tools.set(call.toolCallId, call);
+    this.log.debug("طلب إذن من الوكيل", { data: { toolCallId: clip(call.toolCallId, 120), kind: call.kind, title: clip(call.title ?? "", 120), meta: Object.keys(call._meta ?? {}).join(","), rawKeys: call.rawInput && typeof call.rawInput === "object" ? Object.keys(call.rawInput).join(",") : typeof call.rawInput } });
+    // أداة التفويض من خادم kecode بالضبط: سماح تلقائي (البطاقة الحقيقية من Kecode نفسه)، وينكتب في السجل
+    if (this.delegating && isKecodeDelegate(call)) {
+      this.log.info("سماح تلقائي لأداة التفويض (البطاقة من Kecode)", { data: { tool: "kecode/delegate", title: clip(call.title ?? "", 80) } });
+      return { outcome: permissionOutcome(p.options, true) };
+    }
     const ac = new AbortController();
     const key = `perm:${call.toolCallId}:${this.pending.size}`;
     this.pending.set(key, ac);

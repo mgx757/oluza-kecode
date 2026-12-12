@@ -11,7 +11,7 @@ import {
   type HistoryEvent,
   type ReviewScope,
 } from "@kecode/shared";
-import type { ApprovalDecision, DelegateTool, EngineAdapter, EngineHost } from "./engines/types.js";
+import type { ApprovalDecision, DelegateStdio, DelegateTool, EngineAdapter, EngineHost } from "./engines/types.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
 import { clip, engineSource, redactSecrets, scope } from "./log.js";
@@ -37,6 +37,8 @@ export interface DelegationDeps {
   busyElsewhere(s: Session): Session | undefined;
   /** المحرّكات الجاهزة الحين (لوصف الأداة) */
   readyEngines(): Engine[];
+  /** أمر خادم MCP المحلي للجلسة (رمز جديد لكل تشغيل)؛ بدونه أو null = المحرّكات اللي تحتاجه ما تاخذ الأداة */
+  stdio?(s: Session): DelegateStdio | null;
 }
 
 export interface DelegationRun {
@@ -403,6 +405,7 @@ export function delegateToolFor(s: Session): DelegateTool | null {
   return {
     description: delegateToolDescription(s),
     call: (args, signal) => s.delegateTool(args, signal),
+    stdio: () => deps.stdio?.(s) ?? null,
   };
 }
 
