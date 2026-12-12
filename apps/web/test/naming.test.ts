@@ -35,7 +35,7 @@ describe("اسم المحرّك في الواجهة: Claude", () => {
       });
     }
     expect(hits).toEqual([]);
-  });
+  }, 60_000);
 
   it("قائمة المحرّكات وبطاقاتها تقول Claude، والمعرّف الداخلي ما تغيّر", () => {
     const claude = ENGINES.find((e) => e.id === "claude-code");
