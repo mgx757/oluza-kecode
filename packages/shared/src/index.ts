@@ -974,7 +974,7 @@ export type ServerEvent =
    * انتقل سياق المحادثة لمحرّك جديد بعد تبديل المحرّك. text = النص اللي انرسل له بالضبط (أول رسالة)،
    * since = نقل الفرق بس (رجوع لمحرّك كان في المحادثة وانستأنفت جلسته)
    */
-  | { type: "handoff"; sessionId: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true }
+  | { type: "handoff"; sessionId: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true; /** نقل كامل حلّ محل سطر «الفرق» السابق لأن استئناف المحرّك فشل (الفرق ما وصل) */ replaces?: true }
   /** turnCostUsd غير معرّف إذا المحرّك لا يبلّغ عن التكلفة؛ models = النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة) */
   /** durationMs = مدة الدور من بدايته لنهايته (تنحفظ في السجل، فالأدوار القديمة تعرضها) */
   | { type: "turn-done"; sessionId: string; usage: UsageTotals; turnCostUsd?: number; models?: string[]; durationMs?: number }

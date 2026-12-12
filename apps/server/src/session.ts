@@ -179,6 +179,8 @@ export class Session {
   private handoffPending: { from: Engine; to: Engine; until: number; since?: number } | null = null;
   /** آخر نقل انرسل وما خلص بعده دور: لو فشل استئناف المحرّك نرجع ننقل السياق كامل */
   private handoffSent: { from: Engine; to: Engine; until: number; since?: number } | null = null;
+  /** فشل الاستئناف بعد ما انرسل سطر «الفرق»: سطر النقل الكامل الجاي يعلّم إنه حلّ محله */
+  private handoffReplacesSent = false;
   private handoffEnabledFn: () => boolean = () => true;
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   private memEvents: HistoryEvent[] = [];
@@ -358,6 +360,8 @@ export class Session {
     const p = this.handoffPending;
     if (!p) return "";
     this.handoffPending = null;
+    const replaces = this.handoffReplacesSent;
+    this.handoffReplacesSent = false;
     this.saveMeta();
     if (!this.handoffEnabledFn()) return "";
     let events: HistoryEvent[];
@@ -371,7 +375,7 @@ export class Session {
     if (!h) return "";
     this.handoffSent = p;
     this.log.info("انتقل سياق المحادثة للمحرّك الجديد", { data: { from: p.from, to: p.to, messages: h.messages, chars: h.chars, since: p.since !== undefined } });
-    this.publish({ type: "handoff", sessionId: this.id, from: p.from, to: p.to, messages: h.messages, chars: h.chars, text: h.text, ...(p.since !== undefined ? { since: true as const } : {}) });
+    this.publish({ type: "handoff", sessionId: this.id, from: p.from, to: p.to, messages: h.messages, chars: h.chars, text: h.text, ...(p.since !== undefined ? { since: true as const } : {}), ...(replaces ? { replaces: true as const } : {}) });
     return h.text;
   }
 
@@ -1877,6 +1881,8 @@ export class Session {
         // كنا بننقل الفرق بس لأن الجلسة تُستأنف: فشل الاستئناف، فننقل السياق كامل لأول رسالة (أو لإعادة إرسالها)
         const armed = this.handoffPending ?? this.handoffSent;
         if (armed?.since !== undefined) {
+          // سطر الفرق انرسل فعلاً للسجل (ما نقدر نسحبه) لكنه ما وصل: النقل الكامل يعلّم إنه حلّ محله
+          if (!this.handoffPending) this.handoffReplacesSent = true;
           this.handoffPending = { from: armed.from, to: armed.to, until: armed.until };
           this.handoffSent = null;
         }

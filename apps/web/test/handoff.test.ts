@@ -26,6 +26,18 @@ describe("سطر نقل السياق", () => {
     expect(renderToStaticMarkup(createElement(HandoffLine, { item: { kind: "handoff", key: "k", ...handoff, since: true } }))).toContain("Passed Grok Build what happened with Codex since it left");
   });
 
+  it("فشل الاستئناف: سطر الفرق السابق يتعلّم «ما وصل» والكامل يظهر بعده، وبعد إعادة التحميل نفس الشي", () => {
+    const events: HistoryEvent[] = [{ ...handoff, since: true }, { ...handoff, replaces: true }];
+    const feed = reducer(emptyState(), { type: "event", event: { type: "history", sessionId: "s", events } }).feeds.s!;
+    expect(feed[0]).toMatchObject({ kind: "handoff", since: true, superseded: true });
+    expect(feed[1]).toMatchObject({ kind: "handoff" });
+    expect((feed[1] as { superseded?: true }).superseded).toBeUndefined();
+    stubLang("en");
+    const html = renderToStaticMarkup(createElement(HandoffLine, { item: feed[0] as Extract<typeof feed[number], { kind: "handoff" }> }));
+    expect(html).toContain("Not delivered");
+    expect(html).toContain("Replaced by the full transfer");
+  });
+
   it("إعادة تحميل المحادثة من السجل: سطر النقل يرجع بنصه، وحالة خروج الأمر ما لها سطر", () => {
     const state = reducer(emptyState(), { type: "event", event: { type: "history", sessionId: "s", events: [
       { type: "user-text", sessionId: "s", text: "كمّل" },

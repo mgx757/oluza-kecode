@@ -153,6 +153,36 @@ describe("نقل السياق عند تبديل المحرّك", () => {
     expect(t.of("handoff")[0].since).toBeUndefined();
   });
 
+  it("فشل الاستئناف بعد إرسال سطر الفرق: النقل الكامل يعلّم إنه حلّ محله (سطر واحد بس وصل)", async () => {
+    const t = setup();
+    t.claude.host.onEngineSessionId("claude-sess-1");
+    await t.claudeTurn(t.claude, "المهمة الأصلية", "رد Claude الأول");
+    await t.session.switchEngine("codex", codexAdapter().adapter, undefined, {});
+    await t.session.send("رسالة لـ Codex");
+    await t.idleAfter(2);
+
+    const back = new FakeAdapter();
+    await t.session.switchEngine("claude-code", back, undefined, {});
+    await t.session.send("رجعنا لك");
+    expect(back.prompts[0]).toContain("since you last worked on it");
+    expect(t.of("handoff").map((h) => h.since)).toEqual([undefined, true]);
+    expect(t.of("handoff")[1].replaces).toBeUndefined();
+
+    // الاستئناف فشل بعد ما انرسل الفرق: المحوّل يعيد إرسال الرسالة، والنقل الكامل يوصل بدلاً منه
+    back.host.onResumeFailed("no conversation found");
+    await t.session.send("رجعنا لك مرة ثانية");
+    expect(back.prompts[1]).toContain("## Original task");
+    expect(back.prompts[1]).not.toContain("since you last worked on it");
+    const lines = t.of("handoff");
+    expect(lines).toHaveLength(3);
+    expect(lines[2].since).toBeUndefined();
+    expect(lines[2].replaces).toBe(true);
+    // مرة وحدة بس: النقل بعده عادي
+    back.host.onTurnDone({ isError: false });
+    await t.session.send("وبعدين");
+    expect(t.of("handoff")).toHaveLength(3);
+  });
+
   it("وكيل ACP الوهمي يستلم السياق في أول session/prompt", async () => {
     const t = setup();
     await t.claudeTurn(t.claude, "رتّب ملف الإعدادات", "رتّبته");

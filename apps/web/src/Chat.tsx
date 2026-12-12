@@ -64,7 +64,9 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
   return (
     <details className="msg notice handoff">
       <summary>
-        {item.since
+        {item.superseded
+          ? tx(`ما وصل ${to} اللي صار بعده مع ${from} (فشل استئناف جلسته)، واستُبدل بالنقل الكامل`, `Not delivered: what happened with ${from} since it left (${to} could not resume its session). Replaced by the full transfer`)
+          : item.since
           ? tx(`انتقل لـ ${to} اللي صار بعده مع ${from} (${item.messages} رسالة، ~${size} حرف)`, `Passed ${to} what happened with ${from} since it left (${item.messages} messages, ~${size} chars)`)
           : tx(`انتقل السياق من ${from} إلى ${to} (${item.messages} رسالة، ~${size} حرف)`, `Context passed from ${from} to ${to} (${item.messages} messages, ~${size} chars)`)}
       </summary>

@@ -96,7 +96,7 @@ export type FeedItem =
   /** action: زر «إعادة التشغيل الآن» (تغيّرت إعدادات المشروع والمحرّك شغّال بالقديمة) */
   | { kind: "notice"; key: string; text: string; action?: "restart-engine" }
   /** انتقل سياق المحادثة لمحرّك جديد: text = النص اللي انرسل له بالضبط */
-  | { kind: "handoff"; key: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true };
+  | { kind: "handoff"; key: string; from: Engine; to: Engine; messages: number; chars: number; text: string; since?: true; /** النقل ما وصل (فشل الاستئناف) واستُبدل بنقل كامل */ superseded?: true };
 
 /** cancelled = أُلغي الطلب من المحرّك أو بانتهاء الجلسة (لا أن المستخدم رفضه)؛ restart = أُلغي لأن الخادم أُعيد تشغيله */
 export type Decision = "pending" | "approved" | "rejected" | "cancelled" | "restart";
@@ -170,8 +170,16 @@ export function reducer(state: State, action: Action): State {
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
       return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}), ...(e.steered ? { steered: true as const } : {}) });
-    case "handoff":
-      return push(state, e.sessionId, { kind: "handoff", key: key(), from: e.from, to: e.to, messages: e.messages, chars: e.chars, text: e.text, ...(e.since ? { since: true as const } : {}) });
+    case "handoff": {
+      // نقل كامل حلّ محل سطر الفرق (فشل الاستئناف): نعلّم الأخير «ما وصل»
+      let feed = state.feeds[e.sessionId] ?? [];
+      if (e.replaces) {
+        let i = feed.length - 1;
+        while (i >= 0 && !(feed[i]!.kind === "handoff" && (feed[i] as { since?: true; superseded?: true }).since && !(feed[i] as { superseded?: true }).superseded)) i--;
+        if (i >= 0) feed = feed.map((it, j) => (j === i ? { ...it, superseded: true as const } : it));
+      }
+      return push({ ...state, feeds: { ...state.feeds, [e.sessionId]: feed } }, e.sessionId, { kind: "handoff", key: key(), from: e.from, to: e.to, messages: e.messages, chars: e.chars, text: e.text, ...(e.since ? { since: true as const } : {}) });
+    }
     // حالة خروج أمر: للنقل بين المحرّكات بس، ما لها سطر في المحادثة
     case "command-exit":
       return state;
