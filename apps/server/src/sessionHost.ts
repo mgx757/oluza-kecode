@@ -1,17 +1,9 @@
 import { randomUUID } from "node:crypto";
-import {
-  ASK_TOOL,
-  EDIT_TOOLS,
-  MAX_PLAN_CHARS,
-  PLAN_READ_ONLY,
-} from "@kecode/shared";
-import { buildEdit, buildEditFromProposals } from "./edit.js";
-import { PLAN_TOOLS } from "./engines/planning.js";
-import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
+import { MAX_PLAN_CHARS } from "@kecode/shared";
 import { clip } from "./log.js";
-import { parseQuestions } from "./questions.js";
-import type { ApprovalDecision, EngineAdapter, EngineHost } from "./engines/types.js";
-import { targetFile, RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
+import type { EngineAdapter, EngineHost } from "./engines/types.js";
+import { askApproval } from "./sessionAsk.js";
+import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -39,90 +31,12 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     },
 
     /** كل طلب إذن يمر بقيود الجلسة قبل الموافقة التلقائية أو قرار المستخدم. */
-    requestApproval: async (req) => {
-      if (req.signal.aborted || !active()) return { approved: false, reason: "أُلغي الطلب." };
-      if (s.changingMode || (s.planning && (req.kind !== "tool" || !PLAN_TOOLS.includes(req.tool)))) return { approved: false, reason: PLAN_READ_ONLY };
-      const { origin } = req;
-      const tool = req.kind === "tool" ? req.tool : "edit";
-      if (origin?.subagentId !== undefined ||
-          (origin?.sessionId !== undefined && origin.sessionId !== s.engineSessionId) ||
-          (s.engine === "claude-code" && isClaudeDelegationTool(tool))) {
-        s.log.warn("رُفض طلب موافقة من وكيل غير مخوّل", { data: { tool, sourceSessionId: origin?.sessionId, subagentId: origin?.subagentId } });
-        return { approved: false, reason: SUBAGENT_POLICY_DENIED };
-      }
-      const id = randomUUID();
-      const input = req.kind === "tool" ? req.input : {};
-      // الطلب متعدد الملفات يُسجَّل بأول ملف وعددها
-      const file = req.kind === "edit" ? req.files[0]?.filePath : targetFile(input);
-      const files = req.kind === "edit" ? req.files.length : undefined;
-      const callId = req.kind === "tool" ? req.callId : undefined;
-      // سؤال للمستخدم: بطاقة سؤال بدل موافقة (لو شكل المدخلات غريب ينعرض كطلب موافقة عادي)
-      const questions = req.kind === "tool" && req.tool === ASK_TOOL ? (parseQuestions(input) ?? undefined) : undefined;
-      // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
-      let announced = false;
-      const decision = new Promise<ApprovalDecision>((resolve) => {
-        s.waiters.set(id, { resolve, input, tool, file, callId, questions, signal: req.signal });
-        s.log.info("طلب موافقة", { data: { tool, file, files } });
-        // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
-        req.signal.addEventListener("abort", () => {
-          if (!s.waiters.delete(id)) return;
-          resolve({ approved: false, reason: "أُلغي الطلب." });
-          s.logDecision({ tool, file }, "cancelled");
-          if (!announced) return;
-          s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });
-          s.setStatus(s.waitingStatus());
-        });
-      });
-
-      const isEdit = req.kind === "edit" || (EDIT_TOOLS as readonly string[]).includes(req.tool);
-      if (isEdit) {
-        try {
-          const edit =
-            req.kind === "edit"
-              ? await buildEditFromProposals(s.cwd, id, req.files)
-              : await buildEdit(s.cwd, id, req.tool as (typeof EDIT_TOOLS)[number], req.input);
-          // انلغى الطلب أثناء تجهيز الـ diff: ما نعرض بطاقة ما لها قرار
-          const waiter = s.waiters.get(id);
-          if (!waiter) return decision;
-          waiter.auto = { kind: "edit", files: [edit, ...(edit.more ?? [])].map((change) => ({
-            filePath: change.filePath,
-            movePath: change.movePath,
-            raw: change.raw !== undefined,
-            delete: change.tool === "Delete",
-          })) };
-          announced = true;
-          s.publish({ type: "edit-request", sessionId: s.id, edit });
-        } catch (err) {
-          const waiter = s.waiters.get(id);
-          // الوصول الكامل: تعديل ما نقدر نعرض له diff (مثل ملف برا المجلد) ينعرض كبطاقة أداة وينقبل مثل أي طلب
-          if (waiter && s.approvalMode === "full" && !s.planning) {
-            const shown = req.kind === "edit" ? { files: req.files.map((f) => f.filePath) } : input;
-            waiter.auto = { kind: "tool", tool, input: shown };
-            announced = true;
-            s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool, input: shown } });
-          } else {
-            s.waiters.delete(id);
-            s.log.warn("تعذّر تجهيز التعديل للموافقة", { err, data: { tool, file } });
-            return { approved: false, reason: `تعذّر تجهيز التعديل: ${(err as Error).message}` };
-          }
-        }
-      } else if (questions) {
-        announced = true;
-        s.publish({ type: "question-request", sessionId: s.id, id, questions });
-      } else if (req.kind === "tool") {
-        const waiter = s.waiters.get(id);
-        if (waiter) waiter.auto = { kind: "tool", tool, input };
-        announced = true;
-        s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool: req.tool, input } });
-      }
-      const waiter = s.waiters.get(id);
-      if (waiter && s.canAutoApprove(waiter)) {
-        await s.approve(id, true);
-        return decision;
-      }
-      s.setStatus(s.waitingStatus());
-      return decision;
-    },
+    requestApproval: (req) => askApproval(s, req, {
+      engine: s.engine,
+      planning: () => s.planning,
+      active,
+      engineSessionId: () => s.engineSessionId,
+    }),
 
     onToolDone: (callId, result) => {
       if (!active()) return;

@@ -17,7 +17,7 @@ export async function approve(s: Session, id: string, auto = false) {
   const interruptRevision = s.interruptRevision;
   // أوامر القراءة (ls، Test-Path، git status…) ما تغيّر ملفات: لا لقطة ولا بطاقة «تغييرات غير معروفة»
   if (w.callId && isShell(w.tool) && !isReadOnlyCommand(String(w.input.command ?? ""))) await s.files.snapshotBefore(id, w.callId, String(w.input.command ?? ""));
-  if (s.closed || w.signal.aborted || interruptRevision !== s.interruptRevision || s.changingMode || (s.planning && !PLAN_TOOLS.includes(w.tool))) {
+  if (s.closed || w.signal.aborted || interruptRevision !== s.interruptRevision || s.changingMode || (w.planning() && !PLAN_TOOLS.includes(w.tool))) {
     if (w.callId) s.files.dropShellRun(w.callId);
     w.resolve({ approved: false, reason: PLAN_READ_ONLY });
     if (!s.closed) s.publish({ type: "approval-resolved", sessionId: s.id, id, approved: false, cancelled: true });

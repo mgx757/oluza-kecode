@@ -20,6 +20,12 @@ export interface Waiter {
   saving?: boolean;
   signal: AbortSignal;
   auto?: AutoApprovalRequest;
+  /** المحرّك اللي طلب (محرّك الجلسة، أو محرّك وكيل فرعي) */
+  engine: Engine;
+  /** الطالب بوضع التخطيط وقت القرار */
+  planning: () => boolean;
+  /** معرّف التفويض لو الطلب من وكيل فرعي */
+  sub?: string;
 }
 
 export interface SessionOptions {

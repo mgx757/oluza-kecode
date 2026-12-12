@@ -86,9 +86,9 @@ export async function setApprovalMode(s: Session, mode: unknown) {
 
 export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
   if (s.approvalMode === "ask" || !w.auto || w.questions || w.signal.aborted ||
-      s.closed || s.planning || s.restarting || s.unusable || s.workspaceOpBlock) return false;
+      s.closed || w.planning() || s.restarting || s.unusable || s.workspaceOpBlock) return false;
   // OpenCode handles ordinary reads in its native workspace policy. An explicit
   // approval request for a non-shell tool may cover multiple native resources.
-  if (s.approvalMode !== "full" && s.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+  if (s.approvalMode !== "full" && w.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
   return canAutoApprove(s.approvalMode, w.auto, s.cwd);
 }
