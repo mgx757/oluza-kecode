@@ -16,7 +16,7 @@ const MODELS: ModelChoice[] = [
 ];
 const queue: QueuedPrompt[] = [
   { id: "1", text: "Then add tests", model: "opus", createdAt: 1 },
-  { id: "2", text: "And update the README", createdAt: 2 },
+  { id: "2", text: "And update the README", createdAt: 2, files: [{ name: "a.png", mime: "image/png", path: "/u/a.png" }, { name: "b.txt", mime: "text/plain", path: "/u/b.txt" }] },
 ];
 const base = { sessionId: "s", queue, models: MODELS, modelSupported: true, disabled: null, send: () => true };
 
@@ -43,7 +43,7 @@ describe("قائمة الانتظار في الواجهة", () => {
   it("كل رسالة بنصها ونموذجها وأزرار التعديل والإزالة، و«امسح الكل»", () => {
     stubLang("en");
     const html = renderToStaticMarkup(createElement(QueueList, base));
-    for (const t of ["Queued · 2", "Then add tests", "Opus", "And update the README", "Edit: Then add tests", "Remove: And update the README", "Clear queue", "Sent in order when the current turn ends."]) expect(html).toContain(t);
+    for (const t of ["Queued · 2", "Then add tests", "Opus", "And update the README", "Edit: Then add tests", "Remove: And update the README", "Clear queue", "Sent in order when the current turn ends.", "📎 2", "Attachments: 2"]) expect(html).toContain(t);
     // الرسالة بدون نموذج تنرسل بنموذج الجلسة
     expect(renderToStaticMarkup(createElement(QueueList, { ...base, model: "opus", queue: [queue[1]!] }))).toContain("Opus");
     expect(html).not.toContain("Resume");
