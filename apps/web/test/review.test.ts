@@ -45,11 +45,13 @@ describe("مراجعة بمحرّك ثاني في الواجهة", () => {
 
   it("الزر والنافذة: وقت المراجعة إلغاء، وبدون محرّك جاهز رسالة وزر البدء معطّل", () => {
     stubLang("en");
-    expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: null, onOpen: () => {}, onCancel: () => {} }))).toContain("Review with another engine");
+    expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: null, onOpen: () => {}, onCancel: () => {} }))).toContain("Review with…");
     expect(renderToStaticMarkup(createElement(ReviewBar, { disabled: "Wait", onOpen: () => {}, onCancel: () => {} }))).toMatch(/disabled=""/);
-    const running = renderToStaticMarkup(createElement(ReviewBar, { running: { engine: "opencode", scope: "turn", startedAt: 1 }, disabled: null, onOpen: () => {}, onCancel: () => {} }));
+    const running = renderToStaticMarkup(createElement(ReviewBar, { running: { id: "d1", engine: "opencode", mode: "review", source: "ui", startedAt: 1 }, disabled: null, onOpen: () => {}, onCancel: () => {} }));
     expect(running).toContain("OpenCode is reviewing…");
     expect(running).toContain("Cancel review");
+    // تفويض تنفيذ شغّال: الزر يختفي (الإلغاء في كتلة التفويض)
+    expect(renderToStaticMarkup(createElement(ReviewBar, { running: { id: "d2", engine: "codex", mode: "execute", source: "ui", startedAt: 1 }, disabled: null, onOpen: () => {}, onCancel: () => {} }))).toBe("");
     const props = { sessionId: "s", worktree: true, send: () => true, onClose: () => {} };
     const dialog = renderToStaticMarkup(createElement(ReviewDialog, { ...props, engines: ["codex", "opencode"] }));
     for (const t of ["Codex", "OpenCode", "Changes from the latest turn", "All changes in the session copy", "Start review"]) expect(dialog).toContain(t);

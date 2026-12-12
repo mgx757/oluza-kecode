@@ -4,6 +4,7 @@ import { composerText as tx } from "./composerLocale";
 
 export type ToolItem = Extract<FeedItem, { kind: "tool" }>;
 type TurnItem = Extract<FeedItem, { kind: "turn" }>;
+export type DelegationItem = Extract<FeedItem, { kind: "delegation" }>;
 export type RequestItem = Extract<FeedItem, { kind: "request" }>;
 
 export function isPendingApproval(item: FeedItem): item is Extract<FeedItem, { kind: "edit" | "request" }> & { state: "pending"; submitted?: undefined } {
@@ -16,7 +17,9 @@ export type Block =
   | { kind: "tools"; key: string; items: ToolItem[] }
   /** key = مفتاح أول طلب (يصير id البطاقة) */
   | { kind: "reads"; key: string; items: RequestItem[] }
-  | { kind: "turn"; item: TurnItem; reply: string };
+  | { kind: "turn"; item: TurnItem; reply: string }
+  /** تفويض لوكيل فرعي: items = أحداثه (sub) بترتيبها، تنعرض داخل الكتلة */
+  | { kind: "delegation"; item: DelegationItem; items: FeedItem[] };
 
 const isReadItem = (it: FeedItem): it is RequestItem => it.kind === "request" && isReadRequest(it.request.tool, it.request.input);
 
@@ -44,14 +47,32 @@ export function pendingCardKeys(feed: FeedItem[], matches: (item: FeedItem) => b
   return [...new Set(feed.filter(matches).map((item) => groupOf.get(item.key) ?? item.key))];
 }
 
-/** يجمّع خطوات الأدوات المتتالية في كتلة وحدة، وطلبات القراءة المتتالية (بنفس الدور) في بطاقة وحدة، ويربط كل نهاية دور بنص ردود المساعد فيه */
-export function buildBlocks(feed: FeedItem[]): Block[] {
+/** طلب أو سؤال ينتظر قرار المستخدم */
+export const isPendingDecision = (it: FeedItem) =>
+  (it.kind === "question" && it.state === "pending") || (it.kind === "delegation-request" && it.state === "pending" && !it.submitted) || isPendingApproval(it);
+
+/**
+ * يجمّع خطوات الأدوات المتتالية في كتلة وحدة، وطلبات القراءة المتتالية (بنفس الدور) في بطاقة وحدة، ويربط كل نهاية دور بنص ردود المساعد فيه.
+ * أحداث الوكيل الفرعي (sub) تروح لكتلة تفويضها وما تدخل في نص رد الجلسة؛ nested = نبني محتوى الكتلة نفسها
+ */
+export function buildBlocks(feed: FeedItem[], nested = false): Block[] {
   const out: Block[] = [];
+  const delegations = new Map<string, Extract<Block, { kind: "delegation" }>>();
   let reply: string[] = [];
   const groups = readGroups(feed);
   const grouped = new Map<string, string>();
   for (const [first, keys] of groups) for (const k of keys) grouped.set(k, first);
   for (const item of feed) {
+    if (!nested && item.kind === "delegation") {
+      const b = { kind: "delegation" as const, item, items: [] as FeedItem[] };
+      delegations.set(item.id, b);
+      out.push(b);
+      continue;
+    }
+    if (!nested && item.sub && delegations.has(item.sub)) {
+      delegations.get(item.sub)!.items.push(item);
+      continue;
+    }
     if (item.kind === "request" && grouped.has(item.key)) {
       const first = grouped.get(item.key)!;
       const last = out.find((b): b is Extract<Block, { kind: "reads" }> => b.kind === "reads" && b.key === first);
@@ -106,6 +127,8 @@ export function summarizeTools(items: { tool: string }[]): string {
 export const FEED_WINDOW = 150;
 
 export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" ? b.key : b.item.key);
+/** مفاتيح البطاقات اللي جوّا الكتلة (طلبات الوكيل الفرعي) */
+export const blockInnerKeys = (b: Block): string[] => (b.kind === "delegation" ? b.items.map((it) => it.key) : []);
 
 /**
  * أول كتلة تنعرض: آخر limit كتلة، وتنزل لأقدم كتلة لازم تبقى ظاهرة (بطاقة تنتظر قرار)
@@ -113,6 +136,6 @@ export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === 
  */
 export function feedWindowStart(blocks: Block[], limit: number, keep: (key: string) => boolean): number {
   const start = Math.max(0, blocks.length - limit);
-  for (let i = 0; i < start; i++) if (keep(blockKey(blocks[i]))) return i;
+  for (let i = 0; i < start; i++) if (keep(blockKey(blocks[i])) || blockInnerKeys(blocks[i]).some(keep)) return i;
   return start;
 }

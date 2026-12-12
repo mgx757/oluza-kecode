@@ -1,5 +1,5 @@
 import { useContext, useState } from "react";
-import { ENGINES, type ClientCommand, type Engine, type EngineStatus, type ReviewRunning, type ReviewScope } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type DelegationRunning, type Engine, type EngineStatus, type ReviewScope } from "@kecode/shared";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
 import { RichText } from "./RichText";
@@ -69,9 +69,11 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
   );
 }
 
-/** زر «راجع» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء */
-export function ReviewBar(props: { running?: ReviewRunning; disabled: string | null; onOpen: () => void; onCancel: () => void }) {
+/** زر «راجعها بـ…» تحت آخر دور، ووقت المراجعة: المحرّك وزر الإلغاء. المراجعة تفويض بوضع review (قراءة فقط) */
+export function ReviewBar(props: { running?: DelegationRunning; disabled: string | null; onOpen: () => void; onCancel: () => void }) {
   const lock = useContext(ActionLock);
+  // تفويض تنفيذ شغّال: كتلته في المحادثة فيها الإلغاء
+  if (props.running && props.running.mode !== "review") return null;
   if (props.running) {
     return (
       <span className="checks-bar" role="status">
@@ -85,7 +87,7 @@ export function ReviewBar(props: { running?: ReviewRunning; disabled: string | n
   const why = lock ?? props.disabled;
   return (
     <button type="button" className="btn small" disabled={!!why} title={why ?? tx("مراجعة التغييرات بمحرّك ثاني (قراءة فقط)", "Review the changes with another engine (read-only)")} onClick={props.onOpen}>
-      {tx("راجع بمحرّك ثاني", "Review with another engine")}
+      {tx("راجعها بـ…", "Review with…")}
     </button>
   );
 }
@@ -95,11 +97,11 @@ export function ReviewDialog(props: { sessionId: string; engines: Engine[]; work
   const [engine, setEngine] = useState<Engine | undefined>(props.engines[0]);
   const [scope, setScope] = useState<ReviewScope>("turn");
   return (
-    <Modal title={tx("راجع بمحرّك ثاني", "Review with another engine")} onClose={props.onClose} className="review-dialog">
+    <Modal title={tx("راجعها بـ…", "Review with…")} onClose={props.onClose} className="review-dialog">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (engine && props.send({ type: "review-changes", sessionId: props.sessionId, engine, scope, lang: isEnglish() ? "en" : "ar" })) props.onClose();
+          if (engine && props.send({ type: "delegate", sessionId: props.sessionId, engine, mode: "review", scope, lang: isEnglish() ? "en" : "ar" })) props.onClose();
         }}
       >
         <div className="modal-body">

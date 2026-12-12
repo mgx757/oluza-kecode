@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
@@ -70,7 +70,13 @@ async function fetchToken(): Promise<string> {
   return ((await res.json()) as { token: string }).token;
 }
 
-export type FeedItem =
+/** نتيجة تفويض (delegation-result) بدون الحقول اللي في عنصر التفويض نفسه */
+export type DelegationOutcome = Omit<Extract<ServerEvent, { type: "delegation-result" }>, "type" | "sessionId" | "id" | "engine" | "mode">;
+
+/** sub = معرّف التفويض: الحدث من وكيل فرعي داخل الجلسة (ينعرض داخل كتلة التفويض) */
+export type FeedItem = FeedItemBase & { sub?: string };
+
+type FeedItemBase =
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
   | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string; /** وُجّهت أثناء الدور */ steered?: true }
   | { kind: "assistant"; key: string; text: string }
@@ -88,6 +94,10 @@ export type FeedItem =
   | { kind: "install"; key: string; command: string; ok: boolean; code?: number; output: string; message?: string }
   /** نتيجة «راجع بمحرّك ثاني» */
   | { kind: "review"; key: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
+  /** تفويض مهمة لمحرّك ثاني (وكيل فرعي): result = النتيجة لما يخلص */
+  | { kind: "delegation"; key: string; id: string; engine: Engine; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; result?: DelegationOutcome }
+  /** وكيل الجلسة يطلب يفوّض مهمة (أداة kecode_delegate): بطاقة موافقة */
+  | { kind: "delegation-request"; key: string; from: Engine; engine: Engine; mode: DelegationMode; task: string; state: Decision; submitted?: true }
   /** نتيجة «شغّل الفحوص» */
   | { kind: "checks"; key: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
@@ -124,7 +134,10 @@ let seq = 0;
 const key = () => `k${++seq}`;
 
 /** بطاقة تنتظر قرار المستخدم (موافقة أو جواب) */
-const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | "request" | "question" }> => it.kind === "edit" || it.kind === "request" || it.kind === "question";
+const isDecisionItem = (it: FeedItem): it is Extract<FeedItem, { kind: "edit" | "request" | "question" | "delegation-request" }> => it.kind === "edit" || it.kind === "request" || it.kind === "question" || it.kind === "delegation-request";
+
+/** وسم الوكيل الفرعي على عنصر المحادثة */
+const subOf = (e: { sub?: string }) => (e.sub ? { sub: e.sub } : {});
 
 function push(state: State, sessionId: string, item: FeedItem): State {
   return { ...state, feeds: { ...state.feeds, [sessionId]: [...(state.feeds[sessionId] ?? []), item] } };
@@ -158,7 +171,7 @@ export function reducer(state: State, action: Action): State {
     const feed = state.feeds[action.sessionId];
     if (!feed) return state;
     return { ...state, feeds: { ...state.feeds, [action.sessionId]: feed.map((it) =>
-      (it.kind === "edit" || it.kind === "request") && it.key === action.id && it.state === "pending"
+      (it.kind === "edit" || it.kind === "request" || it.kind === "delegation-request") && it.key === action.id && it.state === "pending"
         ? { ...it, submitted: true } : it,
     ) } };
   }
@@ -201,23 +214,23 @@ export function reducer(state: State, action: Action): State {
       return remove(state, e.sessionId);
     case "assistant-text":
       return push(state, e.sessionId, e.errorCode
-        ? { kind: "error", key: key(), text: e.text, engineFailure: true, errorCode: e.errorCode }
-        : { kind: "assistant", key: key(), text: e.text });
+        ? { kind: "error", key: key(), text: e.text, engineFailure: true, errorCode: e.errorCode, ...subOf(e) }
+        : { kind: "assistant", key: key(), text: e.text, ...subOf(e) });
     case "assistant-thinking":
-      return push(state, e.sessionId, { kind: "thinking", key: key(), text: e.text });
+      return push(state, e.sessionId, { kind: "thinking", key: key(), text: e.text, ...subOf(e) });
     case "tool-use":
       // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
       if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;
-      return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary });
+      return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary, ...subOf(e) });
     case "edit-request":
-      return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending" });
+      return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending", ...subOf(e) });
     case "tool-request":
-      return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending" });
+      return push(state, e.sessionId, { kind: "request", key: e.request.id, request: e.request, state: "pending", ...subOf(e) });
     case "question-request":
-      return push(state, e.sessionId, { kind: "question", key: e.id, questions: e.questions, state: "pending" });
+      return push(state, e.sessionId, { kind: "question", key: e.id, questions: e.questions, state: "pending", ...subOf(e) });
     case "shell-changes":
       // مفتاح مختلف عن بطاقة الطلب نفسها (نفس المعرّف)
-      return push(state, e.sessionId, { kind: "shell", key: `shell-${e.id}`, command: e.command, note: e.note, files: e.files, ...(e.message ? { message: e.message } : {}) });
+      return push(state, e.sessionId, { kind: "shell", key: `shell-${e.id}`, command: e.command, note: e.note, files: e.files, ...(e.message ? { message: e.message } : {}), ...subOf(e) });
     case "shell-undone": {
       const feed = (state.feeds[e.sessionId] ?? []).map((it) => (it.kind === "shell" && it.key === `shell-${e.id}` ? { ...it, undo: { ok: e.ok, message: e.message } } : it));
       return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
@@ -226,11 +239,18 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "install", key: key(), command: e.command, ok: e.ok, ...(e.code !== undefined ? { code: e.code } : {}), output: e.output, ...(e.message ? { message: e.message } : {}) });
     case "review-result":
       return push(state, e.sessionId, { kind: "review", key: `review-${e.id}`, engine: e.engine, scope: e.scope, ok: e.ok, text: e.text, files: e.files, ...(e.error ? { error: e.error } : {}), ...(e.cancelled ? { cancelled: true as const } : {}), durationMs: e.durationMs });
-    // التفويض: الواجهة تعرضه في commit لاحق
     case "delegation-start":
-    case "delegation-result":
+      return push(state, e.sessionId, { kind: "delegation", key: `dlg-${e.id}`, id: e.id, engine: e.engine, mode: e.mode, source: e.source, task: e.task, by: e.by });
+    case "delegation-result": {
+      const { type: _t, sessionId: _s, id, engine, mode, ...result } = e;
+      const feed = state.feeds[e.sessionId] ?? [];
+      if (!feed.some((it) => it.kind === "delegation" && it.id === id)) {
+        return push(state, e.sessionId, { kind: "delegation", key: `dlg-${id}`, id, engine, mode, source: "ui", task: "", by: engine, result });
+      }
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed.map((it) => (it.kind === "delegation" && it.id === id ? { ...it, result } : it)) } };
+    }
     case "delegation-request":
-      return state;
+      return push(state, e.sessionId, { kind: "delegation-request", key: e.id, from: e.from, engine: e.engine, mode: e.mode, task: e.task, state: "pending" });
     case "checks-result":
       return push(state, e.sessionId, { kind: "checks", key: `checks-${e.id}`, ok: e.ok, results: e.results, ...(e.auto ? { auto: true as const } : {}), durationMs: e.durationMs });
     case "approval-resolved": {

@@ -790,13 +790,6 @@ export interface ProjectTask {
 /** نطاق «راجع بمحرّك ثاني»: آخر دور فيه تغييرات، أو كل تغييرات الجلسة */
 export type ReviewScope = "turn" | "session";
 
-/** مراجعة شغّالة الحين على الجلسة */
-export interface ReviewRunning {
-  engine: Engine;
-  scope: ReviewScope;
-  startedAt: number;
-}
-
 /**
  * تفويض مهمة لمحرّك ثاني داخل نفس الجلسة (وكيل فرعي): execute = ينفّذ (بموافقات الجلسة نفسها)،
  * review = يراجع التغييرات للقراءة فقط
@@ -868,8 +861,6 @@ export interface SessionInfo {
   install?: InstallInfo;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
-  /** مراجعة بمحرّك ثاني شغّالة */
-  review?: ReviewRunning;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegation?: DelegationRunning;
   engine: Engine;

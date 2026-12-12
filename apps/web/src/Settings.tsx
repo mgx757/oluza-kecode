@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { APPROVAL_MODES, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
@@ -389,6 +389,8 @@ export function SettingsDialog(props: {
           </label>
         </section>
 
+        <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
+
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 
         <section aria-labelledby="set-cost" className="field">
@@ -397,5 +399,46 @@ export function SettingsDialog(props: {
         </section>
       </div>
     </Modal>
+  );
+}
+
+/** التفويض بين المحرّكات: هل وكيل الجلسة يقدر يطلب تفويض (أداة kecode_delegate)، ومهلة الوكيل الفرعي */
+function DelegationSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? String(p?.delegationTimeoutMin ?? DEFAULT_PREFERENCES.delegationTimeoutMin);
+  const n = Number(value);
+  const valid = Number.isInteger(n) && n >= DELEGATION_TIMEOUT_RANGE.min && n <= DELEGATION_TIMEOUT_RANGE.max;
+  const commit = () => {
+    if (draft === null) return;
+    if (valid && n !== p?.delegationTimeoutMin) props.send({ type: "set-preference", key: "delegationTimeoutMin", value: n });
+    if (valid) setDraft(null);
+  };
+  return (
+    <section aria-labelledby="set-delegation" className="field">
+      <h3 id="set-delegation">{tx("التفويض بين المحرّكات", "Delegating between engines")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.allowAgentDelegation ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "allowAgentDelegation", value: e.target.checked })} />
+        {tx("وكيل الجلسة يقدر يطلب تفويض مهمة لمحرّك ثاني (كل طلب يحتاج موافقتك)", "The session's agent can ask to delegate a task to another engine (each request needs your approval)")}
+      </label>
+      <label className="check-row">
+        {tx("مهلة الوكيل الفرعي بالدقائق", "Sub-agent timeout in minutes")}
+        <input
+          type="number"
+          inputMode="numeric"
+          min={DELEGATION_TIMEOUT_RANGE.min}
+          max={DELEGATION_TIMEOUT_RANGE.max}
+          step={1}
+          className="num-input"
+          value={value}
+          aria-invalid={!valid}
+          disabled={!props.connected || !p}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === "Enter") commit(); }}
+        />
+      </label>
+      {!valid && <p className="error-text" role="alert">{tx(`رقم صحيح من ${DELEGATION_TIMEOUT_RANGE.min} إلى ${DELEGATION_TIMEOUT_RANGE.max}.`, `A whole number from ${DELEGATION_TIMEOUT_RANGE.min} to ${DELEGATION_TIMEOUT_RANGE.max}.`)}</p>}
+    </section>
   );
 }

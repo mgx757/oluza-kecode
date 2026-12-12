@@ -901,15 +901,15 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} send={send} onRemember={props.onOpenMemory}
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} delegation={session.delegation} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (
                       <ReviewBar
-                        running={session.review}
+                        running={session.delegation}
                         disabled={busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null}
                         onOpen={props.onOpenReview}
-                        onCancel={() => send({ type: "cancel-review", sessionId: session.id })}
+                        onCancel={() => send({ type: "cancel-delegation", sessionId: session.id })}
                       />
                     )}
                     <ChecksBar
@@ -923,7 +923,8 @@ export function SessionView(props: {
                   ) : undefined}
                 />
               </ActionLock.Provider>
-              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable} send={send}
+              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable || !!session.delegation} send={send}
+                delegateEngines={reviewEngines(session.engine, props.engines?.statuses)}
                 onSplit={canTasks ? () => {
                   send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });
                   setShowTasks(true);

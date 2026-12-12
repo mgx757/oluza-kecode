@@ -21,7 +21,6 @@ export function info(s: Session): SessionInfo {
     workspace: { ...s.workspace, ...(s.sharers().length ? { sharedBy: s.sharers().length } : {}) },
     ...(install ? { install } : {}),
     ...(s.checksRun ? { checks: { current: s.checksRun.current, index: s.checksRun.index, total: s.checksRun.total } } : {}),
-    ...(s.reviewRun ? { review: { engine: s.reviewRun.engine, scope: s.reviewRun.scope, startedAt: s.reviewRun.startedAt } } : {}),
     ...(s.delegationRun ? { delegation: { id: s.delegationRun.id, engine: s.delegationRun.engine, mode: s.delegationRun.mode, source: s.delegationRun.source, startedAt: s.delegationRun.startedAt } } : {}),
     engine: s.engine,
     ...(s.model ? { model: s.model } : {}),
@@ -122,7 +121,6 @@ export function close(s: Session, opts?: CloseOptions): Promise<void> {
   }
   s.installProc?.stop();
   s.stopChecks();
-  s.reviewRun?.abort.abort();
   // التفويض الشغّال ينلغي ومحرّكه الفرعي ينقفل (ننتظره مع المحرّك الأصلي)
   const sub = s.delegationRun;
   if (sub) {

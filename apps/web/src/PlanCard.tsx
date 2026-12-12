@@ -1,16 +1,20 @@
 import { useId, useState } from "react";
-import { MAX_PLAN_CHARS, type ClientCommand, type PendingPlan } from "@kecode/shared";
+import { ENGINES, MAX_PLAN_CHARS, type ClientCommand, type Engine, type PendingPlan } from "@kecode/shared";
 import { RichText } from "./RichText";
-import { composerText as tx } from "./composerLocale";
+import { EngineIcon } from "./icons";
+import { composerText as tx, isEnglish } from "./composerLocale";
 
-export function PlanCard({ plan, sessionId, disabled, send, onSplit }: {
+export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEngines }: {
   plan: PendingPlan;
   sessionId: string;
   disabled: boolean;
   send: (cmd: ClientCommand) => void;
   /** «قسّمها لمهام» في لوحة مهام المشروع (مو للمحادثات السريعة) */
   onSplit?: () => void;
+  /** «نفّذها بـ…»: محرّكات ثانية جاهزة تنفّذ الخطة كوكيل فرعي في نفس الجلسة */
+  delegateEngines?: Engine[];
 }) {
+  const [picking, setPicking] = useState(false);
   const title = useId();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(plan.text);
@@ -25,11 +29,23 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit }: {
           <button type="button" className="btn small" onClick={() => { setDraft(plan.text); setEditing(false); }}>{tx("تجاهل التعديل", "Discard edit")}</button>
         </> : <>
           <button type="button" className="btn primary small" disabled={disabled} onClick={() => send({ type: "execute-plan", ...target })}>{tx("تنفيذ الخطة", "Run the plan")}</button>
+          {delegateEngines?.length ? (
+            <button type="button" className="btn small" disabled={disabled} aria-expanded={picking} title={tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals")} onClick={() => setPicking(!picking)}>{tx("نفّذها بـ…", "Run it with…")}</button>
+          ) : null}
           {onSplit && <button type="button" className="btn small" disabled={disabled} title={tx("كل خطوة مهمة في لوحة المشروع تبدأ جلستها الخاصة", "Each step becomes a task on the project board with its own session")} onClick={onSplit}>{tx("قسّمها لمهام", "Split into tasks")}</button>}
           <button type="button" className="btn small" disabled={disabled} onClick={() => setEditing(true)}>{tx("تعديل", "Edit")}</button>
           <button type="button" className="btn small" disabled={disabled} onClick={() => send({ type: "cancel-plan", ...target })}>{tx("إلغاء الخطة", "Cancel plan")}</button>
         </>}
       </div>
+      {picking && !editing && delegateEngines?.length ? (
+        <div className="plan-actions plan-delegate" role="group" aria-label={tx("نفّذها بـ…", "Run it with…")}>
+          {delegateEngines.map((id) => (
+            <button key={id} type="button" className="btn small" disabled={disabled} onClick={() => { setPicking(false); send({ type: "delegate", ...target, engine: id, mode: "execute", lang: isEnglish() ? "en" : "ar" }); }}>
+              <EngineIcon engine={id} size={14} /> {ENGINES.find((e) => e.id === id)?.label ?? id}
+            </button>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

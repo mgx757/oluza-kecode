@@ -1,6 +1,6 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
-import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingApproval, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
+import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
@@ -16,6 +16,7 @@ import { ChecksCard } from "./Checks";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
+import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
 
 type Send = (cmd: ClientCommand) => void;
@@ -251,11 +252,13 @@ function ApprovalActions({ disabled, lock, danger = false, group = false, target
 }
 
 function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav }) {
+  // بطاقة من وكيل فرعي: محرّكه هو، بوسم «فرعي»
+  const sub = useContext(SubAgent);
   const provider = ENGINES.find((item) => item.id === engine);
-  if (!cwd && !provider && !worktree && (!nav || nav.total < 2)) return null;
+  if (!cwd && !provider && !sub && !worktree && (!nav || nav.total < 2)) return null;
   return (
     <div className="approval-meta">
-      {provider && <span className="approval-provider"><EngineIcon engine={provider.id} size={13} /><bdi>{provider.label}</bdi></span>}
+      {sub ? <SubAgentTag engine={sub} /> : provider && <span className="approval-provider"><EngineIcon engine={provider.id} size={13} /><bdi>{provider.label}</bdi></span>}
       {cwd && <span className="approval-cwd"><span>{tx("مجلد العمل", "Working folder")}</span> <bdi dir="ltr" className="mono" title={cwd}>{cwd}</bdi></span>}
       {worktree && <span className="approval-worktree">{tx("نسخة الجلسة", "Session copy")}</span>}
       <NextPending nav={nav} />
@@ -280,7 +283,7 @@ function OutsideBadge({ paths }: { paths: string[] }) {
   );
 }
 
-function ApprovalFrame(props: {
+export function ApprovalFrame(props: {
   cardKey: string;
   state: Decision;
   statusText?: string;
@@ -545,6 +548,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const pending = item.state === "pending";
   const ref = useRef<HTMLElement>(null);
   const lock = useContext(ActionLock);
+  const sub = useContext(SubAgent);
   useFocusWhenIdle(ref, pending);
   const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
   const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
@@ -596,6 +600,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
         <strong className="edit-path">{item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent")}</strong>
         <span className={`edit-state ${item.state}`}>{tx(...QUESTION_STATE_TEXT[item.state])}</span>
       </header>
+      {sub && <div className="approval-meta"><SubAgentTag engine={sub} /></div>}
       {item.questions.map((q, qi) => (
         <fieldset key={qi} className="q-block" disabled={!pending || !!lock}>
           <legend className="q-legend">
@@ -804,6 +809,10 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <RequestCard item={item} worktree={worktree} sessionId={sessionId} cwd={props.cwd ?? ""} engine={props.engine} nav={props.nav} send={send} />;
     case "question":
       return <QuestionCard item={item} sessionId={sessionId} nav={props.nav} send={send} />;
+    case "delegation-request":
+      return <DelegationRequestCard item={item} sessionId={sessionId} nav={props.nav} send={send} />;
+    case "delegation":
+      return <DelegationBlock item={item} items={[]} sessionId={sessionId} send={send} renderBlock={() => null} />;
   }
 }
 
@@ -827,8 +836,7 @@ export function shellModes(feed: FeedItem[]): Record<string, ShellMode> {
 
 /** الطلبات المعلّقة بترتيبها في المحادثة: مكان كل وحدة والتالية بعدها (تلف للأولى) */
 export function pendingNav(feed: FeedItem[]): Record<string, PendingNav> {
-  const keys = pendingCardKeys(feed, (it) => (it.kind === "question" && it.state === "pending")
-    || isPendingApproval(it));
+  const keys = pendingCardKeys(feed, isPendingDecision);
   const out: Record<string, PendingNav> = {};
   keys.forEach((k, i) => (out[k] = { index: i, total: keys.length, nextKey: keys[(i + 1) % keys.length] }));
   return out;
@@ -846,7 +854,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
   const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -863,6 +871,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const [shown, setShown] = useState({ sessionId: props.sessionId, limit: FEED_WINDOW });
   const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: FEED_WINDOW };
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
+  // وقت التفويض: الشغّال هو الوكيل الفرعي
+  const working = props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : tx(`${label} يعمل…`, `${label} is working…`);
   const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
   // بعد «عرض الأقدم» نثبّت اللي كان على الشاشة: المحتوى الجديد ينضاف فوق، فنزيد التمرير بقد ما زاد الطول
   useIsoLayoutEffect(() => {
@@ -875,8 +885,9 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     restore.current = scroller && { scroller, top: scroller.scrollTop, height: scroller.scrollHeight };
     setShown({ sessionId: props.sessionId, limit: current.limit + FEED_WINDOW });
   };
-  const feedBlock = (b: Block) => {
+  const feedBlock = (b: Block): React.ReactNode => {
     if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
+    if (b.kind === "delegation") return <DelegationBlock key={b.item.key} item={b.item} items={b.items} running={props.delegation} sessionId={props.sessionId} send={props.send} renderBlock={feedBlock} />;
     if (b.kind === "turn") {
       const summary = summaries.get(b.item.key);
       return (
@@ -936,7 +947,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           <span className="working-logo">
             <KecodeMark size={16} />
           </span>
-          <span>{tx(`${label} يعمل…`, `${label} is working…`)}</span>
+          <span>{working}</span>
           {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}
         </div>
       )}

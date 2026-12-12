@@ -8,7 +8,6 @@ import {
   isReasoningEffort,
   type ApprovalMode,
   type Attachment,
-  type ReviewScope,
   type ChangedFile,
   type Engine,
   type EngineCommand,
@@ -161,7 +160,6 @@ export class Session {
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** مراجعة بمحرّك ثاني شغّالة (المسار القديم؛ المراجعة الحين تفويض review) */
-  reviewRun: { engine: Engine; scope: ReviewScope; startedAt: number; abort: AbortController } | null = null;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegationRun: dlg.DelegationRun | null = null;
   /** نتيجة تفويض تنتظر أول رسالة للمحرّك الأصلي (تنضاف قبلها مرة وحدة) */

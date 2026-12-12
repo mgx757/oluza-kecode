@@ -108,7 +108,7 @@ export function checkCanDelegate(s: Session, engine: Engine, fromTool: boolean) 
   if (!fromTool) {
     if (s.delegationRun) throw new Error(DELEGATION_RUNNING);
     if (s.busy || s.inFlight || s.waiters.size) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها فوّض.");
-    if (s.restarting || s.installProc || s.checksRun || s.reviewRun) throw new Error("انتظر انتهاء العملية الحالية قبل التفويض.");
+    if (s.restarting || s.installProc || s.checksRun) throw new Error("انتظر انتهاء العملية الحالية قبل التفويض.");
   }
   const other = s.delegationDeps?.busyElsewhere(s);
   if (other) throw new Error(`جلسة ثانية «${sessionLabel(other)}» تشتغل الحين في نفس المجلد. انتظرها تخلص، وبعدها فوّض.`);

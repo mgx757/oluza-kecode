@@ -828,3 +828,15 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 /* سطر نقل السياق: النص اللي انرسل ينفتح تحته */
 .msg.handoff summary { cursor: pointer; }
 .handoff-text { margin: 8px 0 0; max-height: 320px; overflow: auto; white-space: pre-wrap; font-size: 12px; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+
+/* التفويض بين المحرّكات (وكيل فرعي داخل الجلسة) */
+.delegation-card.running { border-inline-start: 3px solid var(--oluza); }
+.delegation-task { padding: 0 14px 6px; font-size: 13px; }
+.delegation-task summary { cursor: pointer; }
+.delegation-sub { margin: 4px 10px 8px; padding-inline-start: 10px; border-inline-start: 2px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.delegation-stats { padding: 0 14px 8px; margin: 0; }
+.delegation-card > p.muted.small-text:last-child { padding: 0 14px 10px; margin: 0; }
+.delegation-task-text { padding: 6px 14px; font-size: 14px; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.sub-agent-tag { font-weight: 600; }
+.plan-delegate { margin-block-start: 6px; }
+.num-input { width: 5.5em; margin-inline-start: 8px; }
