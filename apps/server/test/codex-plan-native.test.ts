@@ -69,7 +69,9 @@ it.skipIf(!spec || spec.verbatim).each(["plan", "default"] as const)("installed 
     });
     const { names, effort } = await request;
     if (planning) {
-      expect(names.sort()).toEqual(["request_user_input"]);
+      // Allowed plan tools: request_user_input (ask the user) and view_image
+      // (read-only image viewing, matching PLAN_TOOLS in src/engines/planning.ts).
+      expect(names.sort()).toEqual(["request_user_input", "view_image"]);
       expect(effort).toBe("high");
     } else {
       expect(names.some((name) => /shell|exec_command/.test(name))).toBe(true);
