@@ -7,6 +7,7 @@ import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from
 import { composerText as tx } from "./composerLocale";
 import { Liveness, backoffDelay, type ConnectionState } from "./reconnect";
 import { SeqTracker } from "./seq";
+import { Outbox, newMsgId, type OutboxItem } from "./outbox";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -134,6 +135,8 @@ export type Action =
   | { type: "keep-loaded"; ids: string[] }
   /** resync: سجل الجلسة لازم ينطلب كامل */
   | { type: "unload"; sessionId: string }
+  /** قرار تراجع عنه المستخدم (من الصندوق) أو رفضه الخادم: البطاقة ترجع تقبل قرار */
+  | { type: "approval-unsubmitted"; sessionId: string; id: string }
   | { type: "approval-submitted"; sessionId: string; id: string };
 
 let seq = 0;
@@ -175,6 +178,14 @@ export function reducer(state: State, action: Action): State {
   if (action.type === "forget") return remove(state, action.sessionId);
   if (action.type === "keep-loaded") return action.ids.length ? { ...state, loaded: { ...state.loaded, ...Object.fromEntries(action.ids.map((id) => [id, true as const])) } } : state;
   if (action.type === "unload") return state.loaded[action.sessionId] ? { ...state, loaded: without(state.loaded, action.sessionId) } : state;
+  if (action.type === "approval-unsubmitted") {
+    const feed = state.feeds[action.sessionId];
+    if (!feed) return state;
+    return { ...state, feeds: { ...state.feeds, [action.sessionId]: feed.map((it) =>
+      (it.kind === "edit" || it.kind === "request" || it.kind === "delegation-request") && it.key === action.id && it.submitted
+        ? { ...it, submitted: undefined } : it,
+    ) } };
+  }
   if (action.type === "approval-submitted") {
     const feed = state.feeds[action.sessionId];
     if (!feed) return state;
@@ -398,8 +409,12 @@ export function useServer() {
   /** قائمة Claude (الاستخدام القديم)؛ المحرّكات الثانية من modelsByEngine عبر modelsFor */
   const models = modelsByEngine["claude-code"] ?? FALLBACK_MODELS;
   const wsRef = useRef<WebSocket | null>(null);
-  // The ref rejects repeats even before React paints the disabled state.
-  const submittedApprovals = useRef(new Set<string>());
+  /**
+   * صندوق الصادر: رسائل وقرارات تنتظر الاتصال أو تأكيد الخادم. قرار واحد لكل بطاقة (يمنع الضغطة الثانية
+   * حتى قبل ما يرسم React البطاقة مقفلة)
+   */
+  const [outboxItems, setOutboxItems] = useState<readonly OutboxItem[]>([]);
+  const [outbox] = useState(() => new Outbox((items) => setOutboxItems(items)));
   const lostRef = useRef(state.lost);
   lostRef.current = state.lost;
   const deletingRef = useRef(deleting);
@@ -502,7 +517,12 @@ export function useServer() {
         liveness.stop();
         setConnected(false);
         setClientLogSink(null);
-        prompts.current.disconnected();
+        // رسائل انرسلت وما تأكدت: تكمّل من الصندوق (تنعاد بنفس المعرّف لما يرجع الاتصال)
+        prompts.current.disconnected((cmd) => {
+          const prompt = cmd as Extract<ClientCommand, { type: "prompt" }> & { clientId: string };
+          outbox.adopt({ id: prompt.clientId, sessionId: prompt.sessionId, kind: "prompt", cmd: prompt, text: prompt.text, ...(prompt.attachments?.length ? { attachments: prompt.attachments } : {}) });
+        });
+        outbox.disconnected();
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(deletingRef.current).length) {
           unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
@@ -538,6 +558,15 @@ export function useServer() {
         // إعداد المحرّكات (تثبيت/دخول/تحديث) يتابع طرفيته قبل ما تروح لمخزن الطرفيات
         if (engineSetupStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
+        // ack أو تأكيد أو رفض لعنصر في الصندوق: الفقاعة (أو البطاقة) تتحدّث
+        const fromOutbox = outbox.handle(event);
+        if (fromOutbox) {
+          const { item, done } = fromOutbox;
+          // قرار ما تنفّذ (مو لأنه انحل قبله): البطاقة ترجع تقبل قرار
+          if (!done && !item.stale && item.requestId && item.kind !== "answer") dispatch({ type: "approval-unsubmitted", sessionId: item.sessionId, id: item.requestId });
+          return;
+        }
+        if (event.type === "ack") return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
         if (prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event);
@@ -611,7 +640,6 @@ export function useServer() {
         if (event.type === "models") return event.models.length ? setModelsByEngine((m) => ({ ...m, [event.engine]: event.models })) : undefined;
         if (event.type === "sync") {
           requested.current.clear();
-          submittedApprovals.current.clear();
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
           // نفس تشغيل الخادم: الجلسات المحمّلة تكمّل من آخر seq بدل ما ينطلب سجلها كامل. تشغيل جديد: كله من جديد
@@ -624,6 +652,8 @@ export function useServer() {
           if (resume.length) dispatch({ type: "keep-loaded", ids: resume.map((r) => r.sessionId) });
           // resume حتى لو فاضي: الخادم يبدأ البث الحي لهالاتصال بعده
           sendIfOpen(ws, { type: "resume", sessions: resume });
+          // الصندوق بعد resume: نفس الخادم ينعاد كل شي بنفس المعرّف، وتشغيل جديد ينرسل اللي ما انرسل أبداً
+          outbox.flush(ws, same, (id) => alive.has(id));
           // انحذفت فعلاً قبل الانقطاع: تختفي بدون «ضاعت بإعادة تشغيل الخادم»
           for (const sessionId of deleted) dispatch({ type: "forget", sessionId });
           return;
@@ -647,14 +677,15 @@ export function useServer() {
   const send = useCallback((cmd: ClientCommand): boolean => {
     // الجلسة المنقطعة ما عاد لها وجود في الخادم؛ لا نرسل لها شي
     if ("sessionId" in cmd && lostRef.current[cmd.sessionId]) return false;
-    const decision = cmd.type === "approve" || cmd.type === "reject" ? cmd : null;
-    const approvalKey = decision && JSON.stringify([decision.sessionId, decision.id]);
-    if (approvalKey && submittedApprovals.current.has(approvalKey)) return false;
-    if (!sendIfOpen(wsRef.current, cmd)) return false;
-    if (decision && approvalKey) {
-      submittedApprovals.current.add(approvalKey);
-      dispatch({ type: "approval-submitted", sessionId: decision.sessionId, id: decision.id });
+    // قرار (موافقة، رفض، جواب): يمر بالصندوق حتى لو الاتصال مقطوع، وينعاد بنفس المعرّف لين يأكّده الخادم
+    if (cmd.type === "approve" || cmd.type === "reject" || cmd.type === "answer") {
+      if (outbox.hasDecision(cmd.sessionId, cmd.id)) return false;
+      const clientMsgId = newMsgId();
+      outbox.add(wsRef.current, { id: clientMsgId, sessionId: cmd.sessionId, kind: cmd.type, cmd: { ...cmd, clientMsgId }, requestId: cmd.id });
+      if (cmd.type !== "answer") dispatch({ type: "approval-submitted", sessionId: cmd.sessionId, id: cmd.id });
+      return true;
     }
+    if (!sendIfOpen(wsRef.current, cmd)) return false;
     if (cmd.type === "start-session") setLastError(null);
     if (cmd.type === "check-engines") setChecking(true);
     if (cmd.type === "inspect-folder") setFolderInfo(null);
@@ -669,14 +700,31 @@ export function useServer() {
    */
   const sendPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<void> => {
     if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
+    if (queueOffline({ type: "prompt", sessionId, text, attachments })) return Promise.resolve();
     return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments }).then(() => undefined);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** «وجّه الحين»: مثل sendPrompt، وينحل بـ true لو ما وصلت للدور ورجعت لقائمة الانتظار */
   const steerPrompt = useCallback((sessionId: string, text: string, attachments: Attachment[]): Promise<boolean> => {
     if (lostRef.current[sessionId]) return Promise.reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
+    if (queueOffline({ type: "prompt", sessionId, text, attachments, steer: true })) return Promise.resolve(false);
     return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments, steer: true }).then((ack) => !!ack.queued);
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** الاتصال مقطوع: الرسالة تنحفظ في الصندوق («تنتظر الاتصال») والمربع ينمسح. false = الاتصال مفتوح، أرسلها عادي */
+  const queueOffline = (prompt: Omit<Extract<ClientCommand, { type: "prompt" }>, "clientId">): boolean => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) return false;
+    const id = newMsgId();
+    outbox.add(null, { id, sessionId: prompt.sessionId, kind: "prompt", cmd: { ...prompt, clientId: id, clientMsgId: id }, text: prompt.text, ...(prompt.attachments?.length ? { attachments: prompt.attachments } : {}) });
+    return true;
+  };
+
+  /** يشيل عنصر من الصندوق («تراجع» لقرار ما انرسل، أو «رجّعها للمربع»/«إخفاء» لعنصر فشل) */
+  const dropOutbox = useCallback((id: string): OutboxItem | undefined => {
+    const item = outbox.remove(id);
+    if (item?.requestId && item.kind !== "answer") dispatch({ type: "approval-unsubmitted", sessionId: item.sessionId, id: item.requestId });
+    return item;
+  }, [outbox]);
 
   /** يطلب سجل الجلسة مرة واحدة لكل اتصال */
   const loadHistory = useCallback(
@@ -757,6 +805,8 @@ export function useServer() {
     prResults,
     send,
     sendPrompt,
+    outbox: outboxItems,
+    dropOutbox,
     steerPrompt,
     loadHistory,
     deleteSession,

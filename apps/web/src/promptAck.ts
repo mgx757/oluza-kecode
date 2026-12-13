@@ -1,5 +1,6 @@
 import type { ClientCommand, ServerEvent } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
+import { newMsgId } from "./outbox";
 
 export const OFFLINE_MESSAGE = "غير متصل، جاري إعادة الاتصال…";
 export const NOT_SENT_MESSAGE = "غير متصل، ما انرسلت الرسالة. نصّك باقٍ؛ أرسله بعد ما يرجع الاتصال.";
@@ -34,18 +35,19 @@ export type PromptAck = { queued?: true };
 
 /** رسائل المستخدم اللي أرسلناها وننتظر تأكيد الخادم (prompt-ack) أو رفضه (error بنفس clientId) */
 export class PromptTracker {
-  private pending = new Map<string, { resolve: (ack: PromptAck) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>();
-  private seq = 0;
+  private pending = new Map<string, { cmd: ClientCommand & { clientId: string }; resolve: (ack: PromptAck) => void; reject: (err: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
   constructor(private timeoutMs = ACK_TIMEOUT_MS) {}
 
   /** ينحل بعد تأكيد الخادم، ويُرفض برسالة عربية لو ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد */
   send(ws: Socket | null, prompt: Prompt): Promise<PromptAck> {
-    const clientId = `p${Date.now().toString(36)}-${++this.seq}`;
+    // نفس المعرّف للتأكيد (clientId) ولمنع التكرار في الخادم (clientMsgId)
+    const clientId = newMsgId();
+    const cmd = { ...prompt, clientId, clientMsgId: clientId };
     return new Promise<PromptAck>((resolve, reject) => {
-      if (!sendIfOpen(ws, { ...prompt, clientId })) return reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
+      if (!sendIfOpen(ws, cmd)) return reject(new Error(tx(NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN)));
       const timer = setTimeout(() => this.settle(clientId, new Error(tx(ACK_TIMEOUT_MESSAGE, ACK_TIMEOUT_MESSAGE_EN))), this.timeoutMs);
-      this.pending.set(clientId, { resolve, reject, timer });
+      this.pending.set(clientId, { cmd, resolve, reject, timer });
     });
   }
 
@@ -63,9 +65,19 @@ export class PromptTracker {
     return false;
   }
 
-  /** انقطع الاتصال: ما نعرف هل وصلت الرسائل المعلّقة، فنبقي نصها عند المستخدم */
-  disconnected() {
-    for (const id of [...this.pending.keys()]) this.settle(id, new Error(tx(LOST_BEFORE_ACK_MESSAGE, LOST_BEFORE_ACK_MESSAGE_EN)));
+  /**
+   * انقطع الاتصال قبل التأكيد. مع handOff: الرسالة تكمّل من صندوق الصادر (تنعاد بنفس المعرّف لما يرجع الاتصال)
+   * والوعد ينحل (المربع ينمسح، والنص في فقاعة الصندوق). بدونه: نرفض ونبقي النص في المربع
+   */
+  disconnected(handOff?: (cmd: ClientCommand & { clientId: string }) => void) {
+    for (const [id, p] of [...this.pending]) {
+      if (!handOff) {
+        this.settle(id, new Error(tx(LOST_BEFORE_ACK_MESSAGE, LOST_BEFORE_ACK_MESSAGE_EN)));
+        continue;
+      }
+      handOff(p.cmd);
+      this.settle(id);
+    }
   }
 
   private settle(clientId: string, err?: Error, ack: PromptAck = {}): boolean {

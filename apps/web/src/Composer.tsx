@@ -182,7 +182,8 @@ export function Composer(props: {
   useEffect(() => {
     if (!props.busy) setDelivery("steer");
   }, [props.busy]);
-  const sendBlocked = sending || props.disabled || props.offline || (props.planMode && props.busy && !queueing);
+  // الاتصال مقطوع: الرسالة تنحفظ في صندوق الصادر وتنرسل لما يرجع (الانتظار والأوامر تحتاج الاتصال)
+  const sendBlocked = sending || props.disabled || (props.offline && queueing) || (props.planMode && props.busy && !queueing);
   const canSend = (text.trim().length > 0 || files.length > 0) && !sendBlocked;
   const canAttach = !props.disabled && !sending;
   const voice = useVoiceDraft(!canAttach, (transcript) => {
@@ -535,7 +536,7 @@ export function Composer(props: {
           {showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}><IconStop size={16} /></button>
           ) : (
-            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل", "Offline") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
+            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
           )}
         </div>
       </div>

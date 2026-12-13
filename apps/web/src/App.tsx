@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
@@ -43,6 +43,8 @@ import { composerText as tx, serverText } from "./composerLocale";
 import { TerminalPanel } from "./TerminalPanel";
 import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDialog, UndoDialog } from "./Workspace";
+import { ConnectionStatus, OutboxBubbles, OutboxContext } from "./OutboxView";
+import type { OutboxItem } from "./outbox";
 
 const PANEL_KEY = "kecode.panel";
 
@@ -55,6 +57,7 @@ export function App() {
   const [localError, setLocalError] = useState<{ engine: Engine; kind: EngineErrorKind } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
+  const outboxCtx = useMemo(() => ({ items: server.outbox, drop: (id: string) => void server.dropOutbox(id) }), [server.outbox, server.dropOutbox]); // eslint-disable-line react-hooks/exhaustive-deps
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
   const [picker, setPicker] = useState<PickerMode | null>(null);
@@ -315,6 +318,7 @@ export function App() {
 
   return (
     <div className="app">
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
       <Sidebar
         sessions={list}
         activeId={activeId}
@@ -355,6 +359,16 @@ export function App() {
         {active ? (
           <SessionView
             key={active.id}
+            outbox={outboxCtx}
+            onRestoreOutbox={(item) => {
+              server.dropOutbox(item.id);
+              // النص والمرفقات يرجعون للمربع (فوق أي نص مكتوب)
+              const files = (item.attachments ?? []).map((a) => ({ id: crypto.randomUUID(), file: attachmentFile(a) }));
+              setDrafts((current) => {
+                const d = current[active.id] ?? { text: "", files: [], sending: false };
+                return { ...current, [active.id]: { ...d, text: d.text ? `${item.text ?? ""}\n${d.text}` : item.text ?? "", files: [...files, ...d.files] } };
+              });
+            }}
             session={active}
             title={titleOf(active)}
             lost={!!lost[active.id]}
@@ -681,7 +695,18 @@ export function App() {
   );
 }
 
+/** مرفق من الصندوق يرجع ملف في المربع */
+function attachmentFile(a: Attachment): File {
+  const bin = atob(a.dataBase64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], a.name, { type: a.mime });
+}
+
 export function SessionView(props: {
+  /** صندوق الصادر (رسائل وقرارات تنتظر الاتصال أو التأكيد) */
+  outbox?: { items: readonly OutboxItem[]; drop: (id: string) => void };
+  onRestoreOutbox?: (item: OutboxItem) => void;
   session: SessionInfo;
   title: string;
   lost?: boolean;
@@ -746,8 +771,8 @@ export function SessionView(props: {
   const offline = !props.connected;
   // وكلاء ACP: المستويات من الوكيل نفسه بعد تشغيله، فالاختيار يظهر بس لو أعلن عنها
   const supportsEffort = engineCaps(session.engine).effort === "static" || !!session.effortOptions?.length;
-  // الانقطاع يقفل الموافقات والإجابات كمان: الضغطة كانت تضيع بصمت والبطاقة تبقى معلّقة
-  const lock = workspaceOp ?? (offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
+  // الانقطاع ما يقفل الموافقات والإجابات: القرار ينحفظ في صندوق الصادر وينرسل لما يرجع الاتصال
+  const lock = workspaceOp;
   const worktree = activeWorktree(session) && !props.lost;
   const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
@@ -901,6 +926,7 @@ export function SessionView(props: {
                 </div>
               )}
               <ActionLock.Provider value={lock}>
+              <OutboxContext.Provider value={props.outbox ?? null}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} delegation={session.delegation} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
                     <span className="turn-tools">
@@ -922,8 +948,10 @@ export function SessionView(props: {
                     </span>
                   ) : undefined}
                 />
+                {props.onRestoreOutbox && <OutboxBubbles sessionId={session.id} onRestore={props.onRestoreOutbox} />}
+              </OutboxContext.Provider>
               </ActionLock.Provider>
-              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || !!props.lost || !!unusable || !!session.delegation} send={send}
+              {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || offline || !!props.lost || !!unusable || !!session.delegation} send={send}
                 delegateEngines={reviewEngines(session.engine, props.engines?.statuses)}
                 onSplit={canTasks ? () => {
                   send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });

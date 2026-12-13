@@ -18,6 +18,7 @@ import { TurnSummaryCard, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
+import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxView";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -306,6 +307,9 @@ export function ApprovalFrame(props: {
   const [expanded, setExpanded] = useState<boolean>();
   const ref = useRef<HTMLElement>(null);
   const lock = useContext(ActionLock);
+  // القرار انحفظ والاتصال مقطوع: البطاقة مقفلة عليه، وتبيّن «ينتظر الاتصال» مع «تراجع»
+  const queuedItem = useQueuedDecision(props.cardKey);
+  const queued = props.group ? undefined : queuedItem;
   const pending = props.state === "pending";
   const auto = !!props.auto && props.state === "approved";
   const showDetails = expanded ?? !auto;
@@ -335,7 +339,7 @@ export function ApprovalFrame(props: {
         )}
         {level === "outside" && <OutsideBadge paths={outsidePaths} />}
         <span className={`edit-state ${props.state} ${auto ? "auto" : ""}`} role="status">
-          {pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto)}
+          {pending && queued ? queuedDecisionText(queued) : pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto)}
         </span>
         {props.copyText ? <CopyIconButton text={props.copyText} /> : null}
         {props.details && (
@@ -343,7 +347,7 @@ export function ApprovalFrame(props: {
             {showDetails ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
           </button>
         )}
-        {pending && <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />}
+        {pending && (queued ? <UndoDecision item={queued} /> : <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />)}
       </header>
       <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
       {danger && pending && (
@@ -457,6 +461,20 @@ function readTarget(r: RequestItem["request"]): string {
   return v;
 }
 
+function ReadsRowState(props: { it: RequestItem }) {
+  const { it } = props;
+  const queued = useQueuedDecision(it.key);
+  return <span className={`edit-state ${it.state} ${it.auto ? "auto" : ""}`}>{it.state !== "pending" ? stateText(it.state, it.auto) : queued ? queuedDecisionText(queued) : submittedText()}</span>;
+}
+
+/** أزرار صف القراءة، أو «تراجع» لو قراره ينتظر الاتصال */
+function ReadsRowActions(props: { it: RequestItem; label: string; lock: string | null; decide: (type: "approve" | "reject", list: RequestItem[]) => void }) {
+  const { it } = props;
+  const queued = useQueuedDecision(it.key);
+  if (queued) return <UndoDecision item={queued} />;
+  return <ApprovalActions target={props.label} disabled={!!props.lock || !!it.submitted} lock={props.lock} onApprove={() => props.decide("approve", [it])} onReject={() => props.decide("reject", [it])} />;
+}
+
 /**
  * طلبات قراءة متتالية في نفس الدور. أزرار الرأس تحسم الطلبات المتاحة، ولكل صف قراره وتفاصيله.
  */
@@ -507,13 +525,9 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   <bdi className="mono reads-tool">{it.request.tool}</bdi>
                   <bdi dir="ltr" className="mono reads-target" title={target}>{target}</bdi>
                   {riskLevel(risks[i]) === "outside" && <span className="reads-out">{tx("خارج المشروع", "Outside the project")}</span>}
-                  {(it.state !== "pending" || it.submitted) && (
-                    <span className={`edit-state ${it.state} ${it.auto ? "auto" : ""}`}>{it.state === "pending" ? submittedText() : stateText(it.state, it.auto)}</span>
-                  )}
+                  {(it.state !== "pending" || it.submitted) && <ReadsRowState it={it} />}
                 </button>
-                {it.state === "pending" && (
-                  <ApprovalActions target={rowLabel} disabled={!!lock || !!it.submitted} lock={lock} onApprove={() => decide("approve", [it])} onReject={() => decide("reject", [it])} />
-                )}
+                {it.state === "pending" && <ReadsRowActions it={it} label={rowLabel} lock={lock} decide={decide} />}
               </div>
               {isOpen && (
                 <div className="reads-detail">

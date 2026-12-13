@@ -123,13 +123,14 @@ describe("قفل الإرسال والموافقات أثناء الدمج أو 
     expect(decisionDisabled(html)).toEqual([true, true]);
   });
 
-  it("الاتصال مقطوع: شريط «غير متصل»، والإرسال والموافقات والإجابة معطّلة، والكتابة مسموحة", () => {
+  it("الاتصال مقطوع: الإرسال والموافقات والإجابة مفتوحة (تنحفظ في صندوق الصادر)، وحالة الاتصال في المؤشر العام", () => {
     const html = render(session({ status: "idle" }), false);
-    expect(html).toContain(`<p class="notice-bar" role="status">${OFFLINE_MESSAGE}</p>`);
-    expect(html).toMatch(/<button[^>]*class="composer-submit send"[^>]*disabled=""/);
+    // حالة الاتصال في المؤشر العام، مو شريط قفل في الجلسة
+    expect(html).not.toContain(OFFLINE_MESSAGE);
+    expect(html).toMatch(/<button[^>]*class="composer-submit send"[^>]*title="غير متصل: تنرسل لما يرجع الاتصال \(Enter\)"/);
     expect(html).not.toMatch(/<textarea[^>]*disabled=""/);
-    expect(decisionDisabled(html)).toEqual([true, true]);
-    expect(html).toMatch(/<fieldset class="q-block" disabled="">/);
+    expect(decisionDisabled(html)).toEqual([false, false]);
+    expect(html).not.toMatch(/<fieldset class="q-block" disabled="">/);
   });
 
   it("يعرض زر الطرفية دون زر استهلاك الجلسة في شريط المحادثة", () => {
