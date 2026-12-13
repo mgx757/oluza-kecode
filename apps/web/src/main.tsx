@@ -12,6 +12,8 @@ import "@fontsource/space-grotesk/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import { App } from "./App";
+import { isRemoteMode, pairedDeviceId } from "./deviceAuth";
+import { PairPage, UnpairedScreen } from "./RemotePair";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
@@ -23,6 +25,7 @@ import "./skin-v2.css";
 import "./commandComposer.css";
 // الجوال آخر شي: كل قواعده تحت max-width: 760px، فسطح المكتب ما يتأثر
 import "./mobile.css";
+import "./remote.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();
@@ -33,10 +36,19 @@ initGlass();
 // الإنتاج بس، ومو داخل Electron ولا iframe (pwa.ts)
 registerServiceWorker();
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  </StrictMode>,
-);
+const render = (node: React.ReactNode) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ErrorBoundary>{node}</ErrorBoundary>
+    </StrictMode>,
+  );
+
+// الجوال (المستمع البعيد): صفحة الربط، أو شاشة «مو مربوط» لو ما عنده مفتاح، وإلا التطبيق
+async function start() {
+  if (isRemoteMode()) {
+    if (location.pathname === "/pair") return render(<PairPage />);
+    if (!(await pairedDeviceId())) return render(<UnpairedScreen />);
+  }
+  render(<App />);
+}
+void start();

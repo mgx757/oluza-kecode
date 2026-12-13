@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
@@ -59,7 +60,9 @@ export type CloneState =
 
 export type DirListing = Extract<ServerEvent, { type: "dir-listing" }>;
 
-const WS_URL = (typeof window !== "undefined" ? (window as { kecode?: { wsUrl?: string } }).kecode?.wsUrl : undefined) ?? import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317";
+/** الواجهة من المستمع البعيد (الجوال): الاتصال بتوقيع مفتاح الجهاز بدل الرمز */
+const REMOTE_MODE = typeof window !== "undefined" && isRemoteMode();
+const WS_URL = REMOTE_MODE ? remoteWsUrl() : ((typeof window !== "undefined" ? (window as { kecode?: { wsUrl?: string } }).kecode?.wsUrl : undefined) ?? import.meta.env.VITE_KECODE_WS ?? "ws://127.0.0.1:4317");
 
 /**
  * رمز الاتصال: في Electron تمرره العملية الرئيسية عبر preload (window.kecode.token)،
@@ -520,9 +523,10 @@ export function useServer() {
         return;
       }
       connecting = true;
-      let token: string;
+      let protocols: string[];
       try {
-        token = await fetchToken();
+        // البعيد: challenge جديد موقّع بمفتاح الجهاز لكل اتصال. المحلي: الرمز
+        protocols = REMOTE_MODE ? await deviceProtocols() : [WS_PROTOCOL, WS_TOKEN_PREFIX + (await fetchToken())];
       } catch (err) {
         // الخادم يعيد التشغيل أو لسا ما كتب الرمز؛ نحاول مرة ثانية. نبلّغ عن أول فشل في كل سلسلة فقط
         if (!tokenFailing) reportClientError("fetch-token", err, { level: "warn" });
@@ -535,7 +539,7 @@ export function useServer() {
       connecting = false;
       if (stopped) return;
       // الرمز في Sec-WebSocket-Protocol مو في الرابط، لأن الروابط تنحفظ في السجلات
-      const ws = new WebSocket(WS_URL, [WS_PROTOCOL, WS_TOKEN_PREFIX + token]);
+      const ws = new WebSocket(WS_URL, protocols);
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
@@ -544,8 +548,15 @@ export function useServer() {
         setConnected(true);
         setClientLogSink((cmd) => ws.send(JSON.stringify(cmd)));
       };
-      ws.onclose = () => {
+      ws.onclose = (ev) => {
         liveness.stop();
+        // الكمبيوتر سحب صلاحية هذا الجهاز: المفتاح يروح، وما نعيد الاتصال (الصفحة ترجع لشاشة «مو مربوط»)
+        if (REMOTE_MODE && ev?.code === REMOTE_CLOSE.revoked) {
+          stopped = true;
+          setConnected(false);
+          void forgetDevice().finally(() => location.reload());
+          return;
+        }
         setConnected(false);
         setClientLogSink(null);
         // رسائل انرسلت وما تأكدت: تكمّل من الصندوق (تنعاد بنفس المعرّف لما يرجع الاتصال)
