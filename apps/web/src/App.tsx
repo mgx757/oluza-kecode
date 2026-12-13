@@ -335,7 +335,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />

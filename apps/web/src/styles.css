@@ -842,8 +842,9 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .num-input { width: 5.5em; margin-inline-start: 8px; }
 /* حالة الاتصال: نقطة صغيرة وهو متصل، وشريط أعلى الشاشة وهو يعيد الاتصال أو منقطع */
 .conn-status.connected { position: fixed; inset-block-start: 8px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--oluza); opacity: 0.6; z-index: 50; pointer-events: auto; }
-.conn-status.reconnecting, .conn-status.offline { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; box-shadow: var(--shadow); }
-.conn-status.offline { color: var(--danger); }
+.conn-status.reconnecting, .conn-status.offline, .conn-status.unverified { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; box-shadow: var(--shadow); }
+.conn-status.offline, .conn-status.unverified { color: var(--danger); }
+.conn-status.unverified { flex-wrap: wrap; padding-inline: 12px; }
 /* صندوق الصادر: رسائل وقرارات تنتظر الاتصال أو التأكيد أو فشلت */
 .outbox-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .outbox-item { max-width: min(80%, 640px); padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--raised); }

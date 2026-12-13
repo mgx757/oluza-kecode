@@ -52,9 +52,39 @@ export class Liveness {
   }
 }
 
+/** محاولات مصادقة فاشلة متتالية من الجهاز البعيد قبل ما نوقف إعادة الاتصال */
+export const REMOTE_AUTH_MAX_FAILURES = 3;
+
+/**
+ * هل انقفال اتصال الجهاز البعيد فشل مصادقة؟ الخادم يرد 401 بدون تفاصيل (المتصفح يشوف انقفال قبل الفتح)،
+ * أو يقفل بكود السحب. ما نفرّق بين جهاز مسحوب وتوقيع غلط: الاثنين نفس الحالة.
+ * opened = انفتح الاتصال؛ challengeOk = جبنا challenge من الخادم (فهو موجود، والانقفال مو من الشبكة)
+ */
+export function isAuthFailure(ev: { opened: boolean; challengeOk: boolean; code?: number; online: boolean; revokedCode: number }): boolean {
+  if (ev.code === ev.revokedCode) return true;
+  return !ev.opened && ev.challengeOk && ev.online;
+}
+
+/** عدّاد فشل المصادقة المتتالي: fail() = true لما يوصل الحد */
+export class AuthFailures {
+  private n = 0;
+  constructor(readonly max = REMOTE_AUTH_MAX_FAILURES) {}
+  get count() {
+    return this.n;
+  }
+  fail(): boolean {
+    return ++this.n >= this.max;
+  }
+  reset() {
+    this.n = 0;
+  }
+}
+
 /** حالة الاتصال للواجهة */
 export type ConnectionState =
   | { state: "connected" }
+  /** الجهاز البعيد فشل يتحقق REMOTE_AUTH_MAX_FAILURES مرات ورا بعض: وقفنا إعادة الاتصال */
+  | { state: "unverified" }
   /** retryAt = وقت المحاولة الجاية (ملي ثانية) */
   | { state: "reconnecting"; retryAt: number; attempt: number }
   /** الجهاز بدون شبكة (navigator.onLine)؛ نرجع أول ما تجي */
