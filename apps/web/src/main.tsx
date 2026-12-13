@@ -20,6 +20,8 @@ import { initLocale } from "./locale";
 import "./styles.css";
 import "./skin-v2.css";
 import "./commandComposer.css";
+// الجوال آخر شي: كل قواعده تحت max-width: 760px، فسطح المكتب ما يتأثر
+import "./mobile.css";
 
 // أخطاء النافذة غير المعالجة تُرسل للخادم ليسجّلها بالمصدر ui
 installGlobalErrorHandlers();

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SessionInfo } from "@kecode/shared";
-import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
+import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { useNow } from "./ticker";
@@ -239,6 +239,8 @@ function SectionHead(props: { id: string; label: string; count: number; open: bo
 }
 
 export function Sidebar(props: {
+  /** الجوال: القائمة درج ينفتح من البداية (يمين في العربي) فوق المحادثة؛ بدون قيمة = سطح المكتب كما هو */
+  drawer?: { open: boolean; onClose: () => void };
   sessions: SessionInfo[];
   activeId: string | null;
   lost: Record<string, true>;
@@ -266,7 +268,19 @@ export function Sidebar(props: {
   /** صفحة الاستهلاك */
   onOpenUsage?: () => void;
 }) {
-  const [collapsed, setCollapsedState] = useState(() => lsGet(COLLAPSED_KEY) === "1");
+  const [collapsedPref, setCollapsedState] = useState(() => lsGet(COLLAPSED_KEY) === "1");
+  // الدرج دايماً كامل: الطي (rail) لسطح المكتب بس، وتفضيله المحفوظ ما يتغيّر
+  const drawer = props.drawer;
+  const collapsed = collapsedPref && !drawer;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const drawerOpen = !!drawer?.open;
+  useEffect(() => {
+    if (!drawerOpen) return;
+    closeRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && drawer?.onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [drawerOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [query, setQuery] = useState("");
   const [width, setWidthState] = useState(() => parseSidebarWidth(lsGet(SIDEBAR_WIDTH_KEY)));
   const [dragging, setDragging] = useState(false);
@@ -508,7 +522,8 @@ export function Sidebar(props: {
   const noMatch = searching && shown.length === 0 && chats.length === 0;
 
   const sidebar = (
-    <aside ref={asideRef} aria-label={tx("القائمة الجانبية", "Sidebar")} className={`sidebar ${dragging ? "dragging" : ""}`} style={{ "--sb-w": `${width}px` } as React.CSSProperties}>
+    <aside ref={asideRef} aria-label={tx("القائمة الجانبية", "Sidebar")} className={`sidebar ${dragging ? "dragging" : ""}${drawer ? ` drawer${drawer.open ? " open" : ""}` : ""}`} style={{ "--sb-w": `${width}px` } as React.CSSProperties}
+      {...(drawer ? { role: "dialog", "aria-modal": drawer.open, inert: drawer.open ? undefined : ("" as unknown as boolean) } : {})}>
       <div
         className="sb-resizer"
         role="separator"
@@ -533,9 +548,15 @@ export function Sidebar(props: {
           <span className="brand-name">Kecode</span>
           <span className="brand-by">by Oluza</span>
         </div>
-        <button type="button" className="icon-btn" aria-label={tx("طي القائمة الجانبية", "Collapse sidebar")} aria-expanded="true" onClick={() => setCollapsed(true)}>
-          <IconSidebarCollapse size={20} />
-        </button>
+        {drawer ? (
+          <button ref={closeRef} type="button" className="icon-btn" aria-label={tx("إغلاق القائمة", "Close menu")} onClick={drawer.onClose}>
+            <IconClose size={20} />
+          </button>
+        ) : (
+          <button type="button" className="icon-btn" aria-label={tx("طي القائمة الجانبية", "Collapse sidebar")} aria-expanded="true" onClick={() => setCollapsed(true)}>
+            <IconSidebarCollapse size={20} />
+          </button>
+        )}
       </div>
 
       {/* 2 · البدء والبحث */}

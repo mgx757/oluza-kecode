@@ -125,6 +125,8 @@ export function summarizeTools(items: { tool: string }[]): string {
 
 /** كم كتلة تنعرض من آخر المحادثة، وكم تزيد كل ضغطة «عرض الأقدم» (محادثة طويلة جداً تثقّل العرض) */
 export const FEED_WINDOW = 150;
+/** الجوال: نافذة أصغر (أجهزة أضعف وشاشة أصغر)؛ «عرض الأقدم» يزيد بنفس المقدار */
+export const FEED_WINDOW_MOBILE = 60;
 
 export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" ? b.key : b.item.key);
 /** مفاتيح البطاقات اللي جوّا الكتلة (طلبات الوكيل الفرعي) */

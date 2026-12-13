@@ -1,6 +1,6 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
-import { FEED_WINDOW, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
+import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
@@ -19,6 +19,8 @@ import { EngineErrorMessage } from "./EngineErrorMessage";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
 import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxView";
+import { guardDecision, useArmed } from "./armDelay";
+import { useMobile } from "./mobile";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -27,6 +29,8 @@ type Send = (cmd: ClientCommand) => void;
  * الضغطة وقت القفل كانت تضيع بصمت، فنعطّل الزر ونعرض السبب بدلها
  */
 export const ActionLock = createContext<string | null>(null);
+/** false أول 500ms بعد ظهور البطاقة: أزرار القرار واختصاراتها ما تقبل شي (armDelay.ts) */
+export const DecisionArmed = createContext(true);
 
 function LockNote({ lock }: { lock: string | null }) {
   return lock ? <span className="muted small-text" role="status">{lock}</span> : null;
@@ -213,31 +217,43 @@ function useFocusWhenIdle(ref: React.RefObject<HTMLElement | null>, pending: boo
 }
 
 /** Y/N على البطاقة المحددة؛ ما يشتغل داخل حقل كتابة ولا الطرفية */
-function onCardKey(e: React.KeyboardEvent, enabled: boolean, approve: () => void, reject: () => void, danger = false) {
+function onCardKey(e: React.KeyboardEvent, enabled: boolean, armed: boolean, approve: () => void, reject: () => void, danger = false) {
   if (!enabled || e.target !== e.currentTarget || e.repeat || e.nativeEvent.isComposing) return;
   const action = cardKeyAction(e, danger);
   if (!action) return;
+  // أول 500ms: المفتاح ينبلع (ما يروح لشي ثاني) وما يصير قرار
   e.preventDefault();
-  if (action === "approve") approve();
-  else reject();
+  guardDecision(armed, action === "approve" ? approve : reject);
 }
 
-export function ApprovalActionButton({ action, label, disabled, lock, onClick }: {
+export function ApprovalActionButton({ action, label, text, disabled, lock, armed: armedProp, onClick }: {
   action: "approve" | "reject";
   label: string;
+  /** كلمة ظاهرة جنب الأيقونة (تبان على الجوال بس، mobile.css) */
+  text?: string;
   disabled?: boolean;
   lock?: string | null;
+  /** يتجاوز سياق DecisionArmed (شريط الموافقات له مؤقّته) */
+  armed?: boolean;
   onClick: () => void;
 }) {
+  const armedCtx = useContext(DecisionArmed);
+  const armed = armedProp ?? armedCtx;
+  // aria-disabled مو disabled: الزر ما يفقد التركيز ولا يتغيّر شكله فجأة، بس الضغطة تنرمى
   return (
-    <button type="button" className={`icon-btn small approval-action ${action}`} aria-label={label} title={lock ?? label} disabled={disabled} onClick={onClick}>
+    <button type="button" className={`icon-btn small approval-action ${action}`} aria-label={label} title={lock ?? label} disabled={disabled}
+      aria-disabled={!disabled && !armed ? true : undefined} data-arming={!disabled && !armed ? "" : undefined}
+      onClick={() => guardDecision(armed, onClick)}>
       {action === "approve" ? <IconCheck size={16} /> : <IconClose size={16} />}
+      {text && <span className="approval-action-text">{text}</span>}
     </button>
   );
 }
 
-function ApprovalActions({ disabled, lock, danger = false, group = false, target, onApprove, onReject }: {
+function ApprovalActions({ disabled, lock, danger = false, group = false, target, foot = false, onApprove, onReject }: {
   disabled: boolean;
+  /** الجوال: صف أسفل البطاقة، «رفض» في البداية و«موافق» في النهاية وبينهم المسافة كاملة */
+  foot?: boolean;
   lock: string | null;
   danger?: boolean;
   group?: boolean;
@@ -247,8 +263,9 @@ function ApprovalActions({ disabled, lock, danger = false, group = false, target
 }) {
   const approveLabel = danger ? tx("موافقة رغم الخطر", "Approve despite risk") : group ? tx("موافقة على كل الطلبات المتاحة", "Approve all available requests") : target ? tx(`موافقة على ${target}`, `Approve ${target}`) : tx("موافقة", "Approve");
   const rejectLabel = group ? tx("رفض كل الطلبات المتاحة", "Reject all available requests") : target ? tx(`رفض ${target}`, `Reject ${target}`) : tx("رفض", "Reject");
-  const approve = <ApprovalActionButton key="approve" action="approve" label={approveLabel} disabled={disabled} lock={lock} onClick={onApprove} />;
-  const reject = <ApprovalActionButton key="reject" action="reject" label={rejectLabel} disabled={disabled} lock={lock} onClick={onReject} />;
+  const approve = <ApprovalActionButton key="approve" action="approve" label={approveLabel} text={danger ? tx("موافقة رغم الخطر", "Approve anyway") : tx("موافق", "Approve")} disabled={disabled} lock={lock} onClick={onApprove} />;
+  const reject = <ApprovalActionButton key="reject" action="reject" label={rejectLabel} text={tx("رفض", "Reject")} disabled={disabled} lock={lock} onClick={onReject} />;
+  if (foot) return <div className="approval-foot" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{[reject, approve]}</div>;
   return <div className="approval-actions" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{danger ? [reject, approve] : [approve, reject]}</div>;
 }
 
@@ -319,14 +336,19 @@ export function ApprovalFrame(props: {
   const outsidePaths = level === "outside" ? props.risks!.flatMap((r) => (r.path ? [r.path] : [])) : [];
   const detailsId = `approval-details-${props.cardKey}`;
   useFocusWhenIdle(ref, pending && !props.submitted);
+  const armed = useArmed(pending && !props.submitted && !queued);
+  // على الجوال الأزرار تنزل لأسفل البطاقة (بعد التفاصيل)، كبيرة ومتباعدة
+  const mobile = useMobile();
   return (
+    <DecisionArmed.Provider value={armed}>
     <article
       ref={ref}
       id={`card-${props.cardKey}`}
       className={`edit-card approval-card ${props.group ? "reads" : ""} ${props.state} ${danger ? "danger" : ""} ${auto ? "auto" : ""}`}
       tabIndex={pending && !props.submitted ? 0 : undefined}
-      aria-keyshortcuts={pending && !disabled ? (danger ? "N" : "Y N") : undefined}
-      onKeyDown={(e) => onCardKey(e, pending && !disabled, props.onApprove, props.onReject, danger)}
+      aria-keyshortcuts={pending && !disabled && armed ? (danger ? "N" : "Y N") : undefined}
+      data-arming={pending && !armed ? "" : undefined}
+      onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger)}
     >
       <header className="edit-head">
         <span className="muted approval-operation-icon">{props.icon ?? <IconFile size={16} />}</span>
@@ -347,7 +369,7 @@ export function ApprovalFrame(props: {
             {showDetails ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
           </button>
         )}
-        {pending && (queued ? <UndoDecision item={queued} /> : <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />)}
+        {pending && (queued ? <UndoDecision item={queued} /> : !mobile && <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />)}
       </header>
       <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
       {danger && pending && (
@@ -362,7 +384,9 @@ export function ApprovalFrame(props: {
       {props.children}
       {props.details && <div id={detailsId} className="approval-details" hidden={!showDetails}>{showDetails && props.details}</div>}
       {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
+      {pending && mobile && !queued && <ApprovalActions foot disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />}
     </article>
+    </DecisionArmed.Provider>
   );
 }
 
@@ -372,6 +396,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
   const single = files.length === 1;
   const stats = useMemo(() => files.map(editStats), [files]);
   const copyText = useMemo(() => single ? editCopyText(files[0]) : files.map((f) => `${filePathLabel(f)}\n${editCopyText(f)}`).join("\n\n"), [files, single]);
+  const mobile = useMobile();
   return (
     <ApprovalFrame
       cardKey={item.key}
@@ -390,7 +415,16 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
         <EditBody file={files[0]} />
       ) : (
         <>
-          {files.map((f, i) => (
+          {files.map((f, i) => mobile ? (
+            // الجوال: كل ملف ينطوي؛ الأول مفتوح، والباقي برأسه (المسار والأرقام)
+            <details key={i} className="edit-file" open={i === 0}>
+              <summary className="edit-file-head">
+                <bdi dir="ltr" className="mono">{filePathLabel(f)}</bdi>
+                {stats[i] && <DiffStats {...stats[i]!} />}
+              </summary>
+              <EditBody file={f} />
+            </details>
+          ) : (
             <section key={i} className="edit-file">
               <div className="edit-file-head">
                 <bdi dir="ltr" className="mono">
@@ -882,8 +916,9 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   }, [blocks]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
   // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
-  const [shown, setShown] = useState({ sessionId: props.sessionId, limit: FEED_WINDOW });
-  const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: FEED_WINDOW };
+  const windowSize = useMobile() ? FEED_WINDOW_MOBILE : FEED_WINDOW;
+  const [shown, setShown] = useState({ sessionId: props.sessionId, limit: windowSize });
+  const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: windowSize };
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
   // وقت التفويض: الشغّال هو الوكيل الفرعي
   const working = props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : tx(`${label} يعمل…`, `${label} is working…`);
@@ -897,7 +932,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const showEarlier = (e: React.MouseEvent<HTMLElement>) => {
     const scroller = scrollParent(e.currentTarget);
     restore.current = scroller && { scroller, top: scroller.scrollTop, height: scroller.scrollHeight };
-    setShown({ sessionId: props.sessionId, limit: current.limit + FEED_WINDOW });
+    setShown({ sessionId: props.sessionId, limit: current.limit + windowSize });
   };
   const feedBlock = (b: Block): React.ReactNode => {
     if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;

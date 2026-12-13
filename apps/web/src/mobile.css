@@ -1,0 +1,229 @@
+/*
+ * واجهة الجوال (3.2). يتحمّل بعد styles.css وskin-v2.css وcommandComposer.css.
+ * القاعدة: كل شي هنا تحت max-width: 760px (نفس MOBILE_MAX_WIDTH في mobile.ts)، عشان سطح المكتب ما يتغيّر.
+ * الاستثناءات خارج الـ media فوق: كلمة الزر المخفية، وحالة «التسليح» (500ms) اللي في كل الأحجام.
+ * الثيمين (classic وv2) والوضعين: الألوان كلها متغيرات، فما فيه ألوان ثابتة هنا إلا ظل الخلفية.
+ */
+
+/* كلمة جنب أيقونة زر القرار: تبان على الجوال بس */
+.approval-action-text { display: none; }
+
+/* أول 500ms بعد ظهور البطاقة: الزر ما يقبل ضغط (armDelay.ts)؛ في كل الأحجام */
+[data-arming]:is(button, .btn) { opacity: .55; cursor: progress; }
+
+@media (max-width: 760px) {
+  /* ===== التخطيط: الصفحة ما تتمرر، المحادثة بس ===== */
+  html, body, #root { height: 100%; overflow: hidden; overscroll-behavior: none; }
+  .app {
+    position: fixed;
+    inset: 0;
+    /* لوحة المفاتيح (visualViewport في mobile.ts): مربع الكتابة يرتفع فوقها */
+    inset-block-end: var(--kb, 0px);
+    height: auto;
+    flex-direction: column;
+  }
+  .main { flex: 1; height: auto; min-height: 0; }
+  .work { flex-wrap: nowrap; overflow: hidden; }
+  .chat { flex: 1 1 auto; height: auto; }
+  .chat-scroll { overscroll-behavior: contain; }
+  .chat-col { padding-inline: 12px; }
+
+  /* الشريط العلوي: زر القائمة، اسم الجلسة، أدوات الجلسة */
+  .m-topbar {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-block-size: 52px;
+    padding-block-start: env(safe-area-inset-top);
+    padding-inline: max(4px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-left));
+    border-block-end: 1px solid var(--line);
+    background: var(--raised);
+  }
+  :root[dir="ltr"] .m-topbar { padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right)); }
+  .m-title { flex: 1; min-inline-size: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 15px; font-weight: 600; }
+  .m-tools { display: flex; flex: none; max-inline-size: 62%; overflow-x: auto; scrollbar-width: none; }
+  .m-tools::-webkit-scrollbar { display: none; }
+  .m-tools .chat-tools,
+  :root[data-skin="v2"] .m-tools .chat-tools {
+    position: static;
+    margin: 0;
+    padding: 0;
+    gap: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .m-tools .chat-tools .icon-btn { background: none; }
+
+  /* ===== الدرج (القائمة الجانبية) ===== */
+  .sidebar.drawer,
+  :root[data-skin="v2"] .sidebar.drawer {
+    position: fixed;
+    z-index: 50;
+    inset-block: 0;
+    inset-inline-start: 0;
+    flex-basis: auto;
+    inline-size: min(86vw, 340px);
+    block-size: 100%;
+    max-height: none;
+    padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform .22s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .22s;
+  }
+  :root[dir="ltr"] .sidebar.drawer { transform: translateX(-100%); }
+  .sidebar.drawer.open,
+  :root[dir="ltr"] .sidebar.drawer.open { transform: none; visibility: visible; transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
+  .drawer-backdrop { position: fixed; z-index: 49; inset: 0; background: rgb(0 0 0 / .45); }
+  /* قوائم الدرج (⋯ للجلسة، مشروع جديد): ورقة من تحت داخل الدرج */
+  .sidebar.drawer :is(.session-popover, .new-project-pop) {
+    position: fixed;
+    inset: auto 0 0 0 !important;
+    inline-size: auto;
+    max-block-size: 70dvh;
+    padding-block-end: calc(6px + env(safe-area-inset-bottom));
+    border-radius: 16px 16px 0 0;
+  }
+
+  /* ===== مربع الكتابة: ثابت تحت ويحترم شريط الجهاز ===== */
+  footer.composer { flex: none; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); }
+  .kb-open footer.composer { padding-block-end: 6px; }
+  .command-composer { border-radius: 20px; }
+  .composer-context { padding: 2px 8px; min-block-size: 44px; }
+  .composer-input { padding: 8px 12px 4px; }
+  /* 16px يمنع iOS من تكبير الصفحة لما يتركز الحقل */
+  .composer-input textarea, .sb-search input, .command-composer input, .modal input, .modal textarea { font-size: 16px; }
+  .composer-input textarea { max-block-size: min(160px, 24dvh); }
+  .composer-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 6px 6px; }
+  .composer-toolbar-start, .composer-toolbar-end { gap: 0; flex: none; }
+  .composer-toolbar-center { display: flex; flex: 1; justify-content: center; gap: 0; min-inline-size: 0; }
+  .composer-engine, .composer-model, .composer-approval { flex: 0 1 auto; min-inline-size: 0; }
+  /* المحرّك والنموذج ووضع الموافقات أيقونات بس (الاسم في aria-label وفي القائمة) */
+  .composer-selector-label { display: none; }
+  .composer-selector { inline-size: auto; min-inline-size: 44px; padding-inline: 8px; }
+
+  /* القوائم (المحرّك، النموذج، الأوامر، المجلدات…) ورقة من تحت */
+  .composer-popover,
+  .composer-popover-end,
+  .composer-workspaces,
+  .composer-slash {
+    position: fixed;
+    z-index: 60;
+    inset-inline: 0;
+    inset-block: auto var(--kb, 0px);
+    inline-size: 100%;
+    max-block-size: 72dvh;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / .4), var(--shadow);
+  }
+  .composer-menu-list { max-block-size: none; }
+  .composer-popover :is(.composer-menu-item, .menu-row, .cmd-item) { min-block-size: 44px; align-items: center; font-size: 15px; }
+
+  /* ===== اللمس: كل زر 44px على الأقل ===== */
+  .icon-btn, .icon-btn.small, .chat-tools .icon-btn { min-inline-size: 44px; min-block-size: 44px; }
+  .btn, .btn.small { min-block-size: 44px; }
+  .composer-tool, .composer-submit { inline-size: 44px; block-size: 44px; }
+  .composer-selector, .composer-context-button { block-size: 44px; }
+  .composer-dismiss { inline-size: 44px; block-size: 44px; }
+  .menu-row, .menu-item, .dir-item, .q-option, .file-row-head, .reads-head, .queue-item { min-block-size: 44px; }
+  .sb-session-main, .sb-project-toggle, .sb-sec-toggle, .sb-more, .sb-update { min-block-size: 44px; }
+  .sb-search { min-block-size: 44px; }
+  .tools-toggle, .msg.thinking > summary, .term-tab-btn { min-block-size: 44px; }
+  .approval-meta .pending-nav .btn { block-size: 44px; min-inline-size: 64px; font-size: 13px; }
+  .sb-kbd { display: none; }
+  /* ما فيه hover في اللمس: اللي يطلع بالـ hover يبان دايماً */
+  .sb-p-add, .msg-rewind { opacity: 1; }
+  .sb-s-menu .sb-s-more { opacity: 1; visibility: visible; }
+
+  /* ===== بطاقات الموافقة ===== */
+  .approval-card .edit-head { padding: 6px 8px 6px 12px; }
+  .approval-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 24px;
+    padding: 10px;
+    border-block-start: 1px solid var(--line);
+  }
+  .approval-foot .icon-btn.approval-action,
+  .pending-approval-bar .icon-btn.approval-action {
+    inline-size: auto;
+    min-inline-size: 112px;
+    block-size: 48px;
+    gap: 8px;
+    padding-inline: 16px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .approval-foot .approval-action-text,
+  .pending-approval-bar .approval-action-text { display: inline; }
+  .approval-read-row { gap: 12px; }
+  .approval-read-row .approval-action { inline-size: 44px; block-size: 44px; }
+
+  /* شريط الموافقات المعلّقة: فوق مربع الكتابة دايماً، و«موافقة على الكل» بعيد عن الأسهم */
+  .pending-approval-bar { flex-wrap: nowrap; margin-block-end: 6px; padding-inline: 4px; }
+  .pending-approval-count { flex: 1 1 0; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pending-approval-actions { gap: 0; }
+  .pending-approval-bar .icon-btn.approval-action { min-inline-size: 0; padding-inline: 10px; margin-inline-start: 12px; font-size: 14px; }
+
+  /* ===== الـ diff: موحّد، وكل ملف ينطوي، والسطر الطويل يتمرر داخل البلوك بس ===== */
+  .diff-body {
+    font-size: 12px;
+    line-height: 20px;
+    max-block-size: 55dvh;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .approval-details .diff-body { max-block-size: 55dvh; }
+  .diff-row { grid-template-columns: 34px 14px max-content; }
+  details.edit-file > summary.edit-file-head { min-block-size: 44px; padding: 6px 12px; cursor: pointer; list-style: none; }
+  details.edit-file > summary::-webkit-details-marker { display: none; }
+  details.edit-file > summary.edit-file-head::before { content: "▾"; color: var(--muted); }
+  details.edit-file:not([open]) > summary.edit-file-head::before { content: "◂"; }
+  :root[dir="ltr"] details.edit-file:not([open]) > summary.edit-file-head::before { content: "▸"; }
+  details.edit-file > summary bdi { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool-input, .approval-card .tool-input { overflow-x: auto; }
+
+  /* ===== الطرفية: منطوية افتراضياً، ولما تنفتح ورقة من تحت ===== */
+  .term-panel {
+    position: fixed;
+    z-index: 45;
+    inset-inline: 0;
+    inset-block-end: var(--kb, 0px);
+    block-size: min(60dvh, 520px) !important;
+    padding-block-end: env(safe-area-inset-bottom);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 0 0 100vmax rgb(0 0 0 / .3), var(--shadow);
+  }
+  .term-resize { display: none; }
+
+  /* لوحات المهام والتغييرات: شاشة كاملة فوق المحادثة (فيها زر الإغلاق) */
+  .panel,
+  :root[data-skin="v2"] .panel {
+    position: fixed;
+    z-index: 45;
+    inset: 0;
+    max-inline-size: none;
+    padding-block: calc(12px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-bottom));
+    border-inline-start: 0;
+  }
+
+  /* النوافذ: عرض الشاشة تقريباً */
+  .modal { max-inline-size: calc(100vw - 16px); max-block-size: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+
+
+  /* محادثة طويلة: المتصفح يتخطى رسم الكتل البعيدة عن الشاشة (تبقى في الصفحة للبحث والتركيز) */
+  .chat-col > :not(:nth-last-child(-n + 8)) { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .sidebar.drawer, .sidebar.drawer.open { transition: none; }
+}

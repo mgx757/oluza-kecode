@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
@@ -11,10 +12,11 @@ import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
+import { useKeyboardInset, useMobile } from "./mobile";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
-import { IconBrain, IconClose, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
+import { IconBrain, IconClose, IconMenu, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
 import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
 import { QueueList } from "./Queue";
@@ -57,6 +59,19 @@ export function App() {
   const [localError, setLocalError] = useState<{ engine: Engine; kind: EngineErrorKind } | null>(null);
   const [activeId, setActiveId] = useState<string | null>(() => lsGet("kecode.activeSession"));
   const [drafts, setDrafts] = useState<Record<string, ComposerDraft>>({});
+  // الجوال (<= 760px): القائمة الجانبية درج، ومربع الكتابة فوق لوحة المفاتيح
+  const mobile = useMobile();
+  useKeyboardInset(mobile);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!mobile) setDrawerOpen(false);
+  }, [mobile]);
+  /** أي اختيار من الدرج يقفله أول */
+  const viaDrawer = <A extends unknown[]>(fn: (...args: A) => void) => (...args: A) => {
+    setDrawerOpen(false);
+    fn(...args);
+  };
   const outboxCtx = useMemo(() => ({ items: server.outbox, drop: (id: string) => void server.dropOutbox(id) }), [server.outbox, server.dropOutbox]); // eslint-disable-line react-hooks/exhaustive-deps
   /** آخر مجلد استُخدم (يبدأ منه متصفح المجلدات) */
   const [cwd, setCwd] = useState(() => lsGet("kecode.cwd") ?? "");
@@ -319,29 +334,40 @@ export function App() {
   return (
     <div className="app">
       <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
+      {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
       <Sidebar
+        drawer={mobile ? { open: drawerOpen, onClose: () => setDrawerOpen(false) } : undefined}
         sessions={list}
         activeId={activeId}
         lost={lost}
         connected={connected}
         titleOf={titleOf}
-        onSelect={setActiveId}
-        onNewSession={startProject}
-        onQuickChat={() => startQuickChat()}
-        onPickFolder={openFolder}
-        onClone={() => setCloneOpen(true)}
+        onSelect={viaDrawer(setActiveId)}
+        onNewSession={viaDrawer(startProject)}
+        onQuickChat={viaDrawer(() => startQuickChat())}
+        onPickFolder={viaDrawer(openFolder)}
+        onClone={viaDrawer(() => setCloneOpen(true))}
         onDeleteSession={requestDelete}
         sessionPreferences={sessionPreferences}
         projectPreferences={projectPreferences}
         onSessionPreference={updateSessionPreference}
         onProjectPreference={updateProjectPreference}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={viaDrawer(() => setSettingsOpen(true))}
         updateVersion={updateVersion}
-        onOpenUpdate={() => setUpdateOpen(true)}
-        onOpenUsage={() => setUsageOpen({})}
+        onOpenUpdate={viaDrawer(() => setUpdateOpen(true))}
+        onOpenUsage={viaDrawer(() => setUsageOpen({}))}
       />
 
       <main className="main">
+        {mobile && (
+          <header className="m-topbar">
+            <button type="button" className="icon-btn" aria-label={tx("القائمة", "Menu")} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+              <IconMenu size={20} />
+            </button>
+            <strong className="m-title"><bdi>{active ? titleOf(active) : "Kecode"}</bdi></strong>
+            <div className="m-tools" ref={setToolsSlot} />
+          </header>
+        )}
         {(localError || lastError) && (
           <div className="app-error" role="alert">
             {localError
@@ -359,6 +385,7 @@ export function App() {
         {active ? (
           <SessionView
             key={active.id}
+            toolsSlot={mobile ? toolsSlot : undefined}
             outbox={outboxCtx}
             onRestoreOutbox={(item) => {
               server.dropOutbox(item.id);
@@ -704,6 +731,8 @@ function attachmentFile(a: Attachment): File {
 }
 
 export function SessionView(props: {
+  /** الجوال: مكان أدوات الجلسة في الشريط العلوي (createPortal)؛ بدون قيمة = فوق المحادثة كما هي */
+  toolsSlot?: HTMLElement | null;
   /** صندوق الصادر (رسائل وقرارات تنتظر الاتصال أو التأكيد) */
   outbox?: { items: readonly OutboxItem[]; drop: (id: string) => void };
   onRestoreOutbox?: (item: OutboxItem) => void;
@@ -838,6 +867,50 @@ export function SessionView(props: {
     if (showChanges && worktree) requestChanges();
   }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // أدوات الجلسة (الطرفية، الذاكرة، المهام…): على الجوال تنعرض في الشريط العلوي بدل ما تغطي المحادثة
+  const chatTools = (
+    <div className="chat-tools">
+      <button
+        type="button"
+        className={`icon-btn ${showTerminal ? "on" : ""}`}
+        aria-label={tx("الطرفية", "Terminal")}
+        aria-expanded={showTerminal}
+        aria-keyshortcuts="Control+`"
+        disabled={terminalUnavailable && !showTerminal}
+        title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? tx("إخفاء الطرفية (Ctrl+`)", "Hide terminal (Ctrl+`)") : tx("الطرفية (Ctrl+`)", "Terminal (Ctrl+`)")}
+        onClick={() => setShowTerminal(!showTerminal)}
+      >
+        <IconTerminal size={18} />
+      </button>
+      {props.onOpenMemory && (
+        <button type="button" className="icon-btn" aria-label={tx("ذاكرة المشروع", "Project memory")} title={tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
+          <IconBrain size={18} />
+        </button>
+      )}
+      {canTasks && (
+        <button type="button" className={`icon-btn ${showTasks ? "on" : ""}`} aria-label={tx("مهام المشروع", "Project tasks")} aria-pressed={showTasks} title={tx("مهام المشروع", "Project tasks")} onClick={() => setShowTasks(!showTasks)}>
+          <IconTasks size={18} />
+        </button>
+      )}
+      {worktree && (
+        <>
+          <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label={tx("لوحة التغييرات", "Changes panel")} aria-pressed={showChanges} title={tx("لوحة التغييرات", "Changes panel")} onClick={() => setShowChanges(!showChanges)}>
+            <IconPanel size={18} />
+          </button>
+          {props.onRequestMerge && <button type="button" className="icon-btn" aria-label={tx("حفظ ودمج", "Save and merge")} title={mergeBlock ?? tx("حفظ ودمج", "Save and merge")} disabled={!!mergeBlock} onClick={props.onRequestMerge}>
+            <IconMerge size={18} />
+          </button>}
+          {props.onOpenPr && <button type="button" className="icon-btn" aria-label={tx("افتح طلب دمج (PR)", "Open a pull request")} title={mergeBlock ?? tx("افتح طلب دمج (PR) بأداة gh", "Open a pull request with gh")} disabled={!!mergeBlock} onClick={props.onOpenPr}>
+            <IconPullRequest size={18} />
+          </button>}
+          {ws?.pr && <a className="icon-btn pr-link" href={ws.pr.url} target="_blank" rel="noreferrer" aria-label={tx("عرض طلب الدمج", "View pull request")} title={ws.pr.url}>
+            PR
+          </a>}
+        </>
+      )}
+    </div>
+  );
+
   return (
     <>
       {session.unsaved && (
@@ -877,46 +950,7 @@ export function SessionView(props: {
 
       <div className="work">
         <section aria-label={tx("المحادثة", "Chat")} className="chat">
-          <div className="chat-tools">
-            <button
-              type="button"
-              className={`icon-btn ${showTerminal ? "on" : ""}`}
-              aria-label={tx("الطرفية", "Terminal")}
-              aria-expanded={showTerminal}
-              aria-keyshortcuts="Control+`"
-              disabled={terminalUnavailable && !showTerminal}
-              title={terminalUnavailable ? terminalBlock ?? undefined : showTerminal ? tx("إخفاء الطرفية (Ctrl+`)", "Hide terminal (Ctrl+`)") : tx("الطرفية (Ctrl+`)", "Terminal (Ctrl+`)")}
-              onClick={() => setShowTerminal(!showTerminal)}
-            >
-              <IconTerminal size={18} />
-            </button>
-            {props.onOpenMemory && (
-              <button type="button" className="icon-btn" aria-label={tx("ذاكرة المشروع", "Project memory")} title={tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
-                <IconBrain size={18} />
-              </button>
-            )}
-            {canTasks && (
-              <button type="button" className={`icon-btn ${showTasks ? "on" : ""}`} aria-label={tx("مهام المشروع", "Project tasks")} aria-pressed={showTasks} title={tx("مهام المشروع", "Project tasks")} onClick={() => setShowTasks(!showTasks)}>
-                <IconTasks size={18} />
-              </button>
-            )}
-            {worktree && (
-              <>
-                <button type="button" className={`icon-btn ${showChanges ? "on" : ""}`} aria-label={tx("لوحة التغييرات", "Changes panel")} aria-pressed={showChanges} title={tx("لوحة التغييرات", "Changes panel")} onClick={() => setShowChanges(!showChanges)}>
-                  <IconPanel size={18} />
-                </button>
-                {props.onRequestMerge && <button type="button" className="icon-btn" aria-label={tx("حفظ ودمج", "Save and merge")} title={mergeBlock ?? tx("حفظ ودمج", "Save and merge")} disabled={!!mergeBlock} onClick={props.onRequestMerge}>
-                  <IconMerge size={18} />
-                </button>}
-                {props.onOpenPr && <button type="button" className="icon-btn" aria-label={tx("افتح طلب دمج (PR)", "Open a pull request")} title={mergeBlock ?? tx("افتح طلب دمج (PR) بأداة gh", "Open a pull request with gh")} disabled={!!mergeBlock} onClick={props.onOpenPr}>
-                  <IconPullRequest size={18} />
-                </button>}
-                {ws?.pr && <a className="icon-btn pr-link" href={ws.pr.url} target="_blank" rel="noreferrer" aria-label={tx("عرض طلب الدمج", "View pull request")} title={ws.pr.url}>
-                  PR
-                </a>}
-              </>
-            )}
-          </div>
+          {props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
             <div className="chat-col">
               {feed.length === 0 && (

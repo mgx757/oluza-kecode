@@ -6,6 +6,7 @@ import { buildBlocks, readGroups } from "../src/chatModel";
 import { Feed, pendingNav } from "../src/Chat";
 import { cardShortcut, requestRisks, splitBulk } from "../src/risk";
 import type { FeedItem } from "../src/useServer";
+import { ArmDelay } from "../src/armDelay";
 
 const CWD = "D:\\work\\proj";
 const OUT = "D:\\other\\repo";
@@ -79,8 +80,9 @@ describe("تصنيف المخاطر: خطر أو خارج المشروع", () =>
 
 const req = (key: string, name: string, input: Record<string, unknown>, state: "pending" | "approved" | "rejected" = "pending"): FeedItem => ({ kind: "request", key, request: { id: key, tool: name, input }, state });
 const grep = (key: string, state: "pending" | "approved" | "rejected" = "pending") => req(key, "Grep", { pattern: "x", path: OUT }, state);
+// البطاقة وهي جاهزة للقرار (بعد الـ 500ms): التعطيل نفسه في arm-delay.test.ts
 const render = (feed: FeedItem[], sent: unknown[] = []) =>
-  renderToStaticMarkup(createElement(Feed, { feed, sessionId: "s", cwd: CWD, engine: "claude-code", worktree: false, running: false, send: (c) => sent.push(c) }));
+  renderToStaticMarkup(createElement(ArmDelay.Provider, { value: 0 }, createElement(Feed, { feed, sessionId: "s", cwd: CWD, engine: "claude-code", worktree: false, running: false, send: (c) => sent.push(c) })));
 
 describe("«موافقة على الكل»", () => {
   it("تشمل «خارج المشروع» والعادي، وتستثني الخطر (حذف وكتابة برا)", () => {

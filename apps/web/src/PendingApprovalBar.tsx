@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useArmed } from "./armDelay";
 import { ApprovalActionButton } from "./Chat";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
 import { IconChevron, IconUp } from "./icons";
@@ -22,10 +23,12 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
 }) {
   const [selected, setSelected] = useState<string | null>(null);
   const pending = feed.filter(isPendingApproval);
+  const { bulk, risky } = splitBulk(pending, cwd);
+  // «موافقة على الكل» تتعطل 500ms من جديد كل ما انضاف طلب: ما توافق على شي ما شفته
+  const armed = useArmed(bulk.length > 1, bulk.map((item) => item.key).join("\n"));
   if (!pending.length) return null;
 
   const keys = pendingCardKeys(feed, isPendingApproval);
-  const { bulk, risky } = splitBulk(pending, cwd);
   const nextLabel = keys.length === 1 ? tx("الانتقال إلى الموافقة المعلّقة", "Go to the pending approval") : tx("الموافقة المعلّقة التالية", "Next pending approval");
   const navigate = (direction: -1 | 1) => {
     const key = adjacentApproval(keys, selected, direction);
@@ -50,7 +53,7 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
           <IconChevron size={16} />
         </button>
         {bulk.length > 1 && (
-          <ApprovalActionButton action="approve" label={risky.length ? tx(`موافقة على ${num(bulk.length)} من الطلبات غير الخطرة`, `Approve ${bulk.length} non-risky requests`) : tx("موافقة على كل الطلبات المتاحة", "Approve all available requests")} disabled={!!lock} lock={lock} onClick={() => bulk.forEach((item) => onApprove(item.key))} />
+          <ApprovalActionButton action="approve" label={risky.length ? tx(`موافقة على ${num(bulk.length)} من الطلبات غير الخطرة`, `Approve ${bulk.length} non-risky requests`) : tx("موافقة على كل الطلبات المتاحة", "Approve all available requests")} text={tx("موافقة على الكل", "Approve all")} armed={armed} disabled={!!lock} lock={lock} onClick={() => bulk.forEach((item) => onApprove(item.key))} />
         )}
       </div>
     </div>
