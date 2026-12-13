@@ -1049,7 +1049,16 @@ export type ServerEvent =
       username?: string;
       /** الطرفيات الحيّة (بعد إعادة إرسالها)؛ أي طرفية تعرفها الواجهة وغائبة هنا انتهت (مثلاً بإعادة تشغيل الخادم) */
       terminalIds?: string[];
+      /**
+       * معرّف عملية الخادم (يتغيّر مع كل تشغيل). نفس القيمة بعد إعادة الاتصال = الواجهة تكمّل بـ resume من آخر seq؛
+       * قيمة جديدة = الخادم أعاد التشغيل، فالسجل ينطلب كامل
+       */
+      epoch?: string;
     }
+  /** رد resume: انعادت أحداث الجلسة بعد lastSeq اللي أرسلته الواجهة، وهذا آخر seq فيها الحين */
+  | { type: "resumed"; sessionId: string; lastSeq: number }
+  /** ما نقدر نكمّل الجلسة من seq (فجوة ما تنسد): الواجهة تطلب السجل كامل (load-history) */
+  | { type: "resync"; sessionId: string }
   /** نتيجة فحص المحرّكات (عند الاتصال وبعد كل check-engines)؛ checkedAt بالملي ثانية */
   | { type: "engines-status"; statuses: EngineStatus[]; checkedAt: number; git?: GitStatus }
   /** وكلاء ACP المضافين (عند الاتصال وبعد كل إضافة أو تعديل أو حذف)؛ error = سبب رفض آخر طلب (للطالب بس) */
@@ -1262,6 +1271,8 @@ export type ClientCommand =
   | { type: "interrupt"; sessionId: string }
   /** يطلب سجل الجلسة المحفوظ؛ الرد حدث history للطالب فقط */
   | { type: "load-history"; sessionId: string }
+  /** بعد إعادة الاتصال بنفس الخادم (نفس epoch): أعد أحداث كل جلسة بعد lastSeq، وبعدها البث الحي */
+  | { type: "resume"; sessions: { sessionId: string; lastSeq: number }[] }
   /**
    * يحذف الجلسة كلها: يوقف الوكيل ويقتل عملياته، ويحذف النسخة (worktree) وفرعها لو موجودة، ثم ملفات الجلسة (الوصف والسجل والمرفقات).
    * لو في النسخة ملفات ما اندمجت يرد workspace-confirm بعددها، والحذف ما يتم إلا بإعادة الأمر مع confirmFiles = العدد نفسه.

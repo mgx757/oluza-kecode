@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { randomUUID } from "node:crypto";
+import { DEFAULT_WS_LIMITS, WsClient, type WsLimits } from "./wsClient.js";
 import { ReplayPool, type ReplayLimits } from "./replay.js";
 import { DelegationLock, folderKey } from "./delegationLock.js";
 import { DelegateEndpoint } from "./delegateEndpoint.js";
@@ -78,6 +80,8 @@ export interface ServerOptions {
   preferences?: PreferencesStore;
   /** حدود مخزن الإعادة في الذاكرة؛ الاختبارات تصغّرها */
   replayLimits?: ReplayLimits;
+  /** حدود الضغط لكل اتصال (الاختبارات تصغّرها) */
+  wsLimits?: Partial<WsLimits>;
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
@@ -93,6 +97,9 @@ export interface ServerHandle {
 }
 
 const MAX_RETRIES = 20;
+
+/** مهلة حجز أحداث الجلسات لاتصال جديد ما أرسل أي أمر */
+const CLIENT_READY_MS = 1000;
 
 /** المهلة الإجمالية لخروج عمليات المحرّكات لحالها عند إطفاء الخادم قبل قتلها */
 export const SHUTDOWN_GRACE_MS = 2000;
@@ -132,7 +139,11 @@ export async function startServer({
   updates = new UpdateChecker({ currentVersion: appVersion }),
   preferences = new PreferencesStore(),
   replayLimits,
+  wsLimits,
 }: ServerOptions): Promise<ServerHandle> {
+  const limits: WsLimits = { ...DEFAULT_WS_LIMITS, ...wsLimits };
+  /** معرّف هذا التشغيل: الواجهة تكمّل بـ resume لو ما تغيّر، وتطلب السجل كامل لو تغيّر */
+  const epoch = randomUUID();
   /** آخر أحداث الجلسات في الذاكرة للإعادة بعد الانقطاع، بحد إجمالي مشترك */
   const replay = new ReplayPool(replayLimits);
   // رمز الاتصال لا يُكتب في أي سجل: نسجّله كسر معروف فيُمسح حرفياً لو تسرب داخل أي نص
@@ -189,13 +200,15 @@ export async function startServer({
     s.onRelease(() => terminals.closeSession(s.id));
   };
   let connSeq = 0;
-  const clients = new Set<WebSocket>();
+  const clients = new Map<WebSocket, WsClient>();
+  // الجلسات اللي لها نافذة مفتوحة تبقى أحداثها في مخزن الإعادة قبل غيرها
+  replay.setWatched((id) => [...clients.values()].some((c) => c.watched.has(id)));
   /** الاستنساخات الشغّالة (كل واحد يخص الاتصال اللي طلبه) */
   const clones = new CloneManager();
 
   const broadcast = (event: ServerEvent) => {
     const data = JSON.stringify(event);
-    for (const ws of clients) if (ws.readyState === ws.OPEN) ws.send(data);
+    for (const c of clients.values()) c.deliver(event, data);
   };
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
@@ -284,8 +297,16 @@ export async function startServer({
   wss.on("error", (err) => log.error("خطأ في خادم WebSocket", { err }));
 
   wss.on("connection", (ws) => {
-    clients.add(ws);
     const conn = ++connSeq;
+    const client = new WsClient(ws, conn, limits, (id, seq) => {
+      const s = sessions.get(id);
+      return s ? { events: s.eventsSince(seq), lastSeq: s.lastSeq } : null;
+    }, wsLog);
+    clients.set(ws, client);
+    // الجلسات الحالية: الاتصال الجديد ياخذ أحداثها من الحين، واللي قبل يجيه بالسجل أو resume
+    for (const s of sessions.values()) client.baseline(s.id, s.lastSeq);
+    // واجهة ما ترسل resume (أو تتأخر): البث الحي يبدأ بعد ثانية من الاتصال
+    const readyTimer = setTimeout(() => client.markReady(), CLIENT_READY_MS);
     wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
     // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
     const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
@@ -302,7 +323,7 @@ export async function startServer({
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
     // الطرفيات الحيّة ومخرجاتها المحفوظة قبل sync، فالواجهة تعرف بعده أي طرفية عندها انتهت
     terminals.replay((e) => ws.send(JSON.stringify(e)));
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), ...osUsername() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
@@ -331,7 +352,17 @@ export async function startServer({
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
-      const reply = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+      const reply = (e: ServerEvent) => {
+        // السجل الكامل يغطي الجلسة لين lastSeq: الأحداث بعده بس
+        if (e.type === "history") client.loaded(e.sessionId, e.lastSeq ?? 0);
+        client.sendNow(e);
+      };
+      if (cmd.type === "resume") {
+        resumeSessions(client, (cmd as { sessions?: unknown }).sessions);
+        client.markReady();
+        return;
+      }
+      client.markReady();
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
@@ -391,11 +422,34 @@ export async function startServer({
       });
     });
     ws.on("close", (code) => {
+      clearTimeout(readyTimer);
+      client.close();
       clients.delete(ws);
       clones.cancelAll(myClones);
       wsLog.info("انقطع اتصال", { data: { conn, code, clients: clients.size } });
     });
   });
+
+  /** resume من الواجهة: لكل جلسة، أحداثها بعد lastSeq؛ الأرقام بس في السجل */
+  function resumeSessions(client: WsClient, list: unknown) {
+    if (!Array.isArray(list)) return;
+    let ok = 0;
+    let resync = 0;
+    for (const item of list.slice(0, 500)) {
+      const { sessionId, lastSeq } = (item ?? {}) as { sessionId?: unknown; lastSeq?: unknown };
+      if (typeof sessionId !== "string" || !sessions.has(sessionId)) continue;
+      const s = sessions.get(sessionId)!;
+      if (typeof lastSeq !== "number" || !Number.isSafeInteger(lastSeq) || lastSeq < 0 || lastSeq > s.lastSeq) {
+        client.watched.add(sessionId);
+        client.sendNow({ type: "resync", sessionId });
+        resync++;
+        continue;
+      }
+      if (client.resume(sessionId, lastSeq)) ok++;
+      else resync++;
+    }
+    wsLog.info("كمّلت الواجهة بعد إعادة الاتصال", { data: { conn: client.conn, sessions: ok, resync } });
+  }
 
   /** خطأ من الواجهة: نقصّ الرسالة والـ stack، والتنقية تتم داخل المسجّل */
   function writeClientLog(cmd: Extract<ClientCommand, { type: "client-log" }>) {
@@ -545,6 +599,8 @@ export async function startServer({
 
     if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
 
+    // resume يتعالج قبل هنا (يحتاج حالة الاتصال)
+    if (cmd.type === "resume") return;
     return handleSessionCommand(ctx, cmd, reply);
   }
 
@@ -577,7 +633,10 @@ export async function startServer({
       const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
       sessions.clear();
       clones.cancelAll();
-      for (const ws of clients) ws.terminate();
+      for (const [ws, c] of clients) {
+        c.close();
+        ws.terminate();
+      }
       clients.clear();
       wss.close();
       const httpClosed = new Promise<void>((r) => http.close(() => r()));
