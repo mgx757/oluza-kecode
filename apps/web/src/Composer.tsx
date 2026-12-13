@@ -540,10 +540,11 @@ export function Composer(props: {
           )}
           {showStop && (queueing || steerNow) && (text.trim() || files.length > 0) && (
             steerNow
-              ? <button type="button" className="composer-submit send steer" title={tx("وجّه الحين (Enter): الرسالة تدخل الدور الشغّال", "Steer now (Enter): the message joins the running turn")} aria-label={tx("وجّه الحين", "Steer now")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
-              : <button type="button" className="composer-submit send queue" title={tx("أضف للانتظار (Enter): تنرسل بعد ما يخلص الدور", "Queue (Enter): sent when the turn ends")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
+              ? <button type="button" className="composer-submit send steer" title={tx("وجّه الحين (Enter): الرسالة تدخل الدور الشغّال", "Steer now (Enter): the message joins the running turn")} aria-label={tx("وجّه الحين", "Steer now")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
+              : <button type="button" className="composer-submit send queue" title={tx("أضف للانتظار (Enter): تنرسل بعد ما يخلص الدور", "Queue (Enter): sent when the turn ends")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
-          {showStop ? (
+          {/* SeeWork: زر واحد مثل التصميم؛ وقت الدور مع نص مكتوب ينعرض الإرسال بس، والإيقاف يرجع لما ينمسح النص */}
+          {sw && showStop && (queueing || steerNow) && (text.trim() || files.length > 0) ? null : showStop ? (
             <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-[15px]" /> : <IconStop size={16} />}</button>
           ) : (
             <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
