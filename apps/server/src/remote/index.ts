@@ -43,8 +43,14 @@ export function defaultWebRoot(): string | null {
 interface Bucket {
   tokens: number;
   at: number;
+  /** بداية التجاوز المستمر */
   overSince: number | null;
+  /** آخر أمر انرفض بالمعدل */
+  limitedAt: number;
 }
+
+/** ثانية بدون رفض = التجاوز انتهى (أمر يعدّي وسط السيل ما يصفّر العداد) */
+const FLOOD_QUIET_MS = 1000;
 
 /** حجم المرفقات بعد فك base64 (تقريب من الطول) */
 const decodedBytes = (a: Attachment) => (typeof a?.dataBase64 === "string" ? Math.floor((a.dataBase64.length * 3) / 4) : 0);
@@ -191,15 +197,16 @@ export class RemoteAccess {
 
   /** معدل الأوامر لكل جهاز (رصيد يتعبّى). flood = تجاوز مستمر: الاتصال ينقطع */
   allowCommand(deviceId: string, now = Date.now()): "ok" | "limited" | "flood" {
-    const b = this.buckets.get(deviceId) ?? { tokens: this.limits.commandBurst, at: now, overSince: null };
+    const b = this.buckets.get(deviceId) ?? { tokens: this.limits.commandBurst, at: now, overSince: null, limitedAt: 0 };
     b.tokens = Math.min(this.limits.commandBurst, b.tokens + ((now - b.at) / 1000) * this.limits.commandsPerSec);
     b.at = now;
     this.buckets.set(deviceId, b);
+    if (b.overSince !== null && now - b.limitedAt > FLOOD_QUIET_MS) b.overSince = null;
     if (b.tokens >= 1) {
       b.tokens -= 1;
-      b.overSince = null;
       return "ok";
     }
+    b.limitedAt = now;
     b.overSince ??= now;
     return now - b.overSince >= this.limits.floodDisconnectMs ? "flood" : "limited";
   }
