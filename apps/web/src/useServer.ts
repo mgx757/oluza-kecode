@@ -5,6 +5,8 @@ import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
+import { Liveness, backoffDelay, type ConnectionState } from "./reconnect";
+import { SeqTracker } from "./seq";
 
 export interface EnginesInfo {
   statuses: EngineStatus[];
@@ -128,6 +130,10 @@ export const emptyState = (): State => ({ sessions: {}, feeds: {}, lost: {}, loa
 export type Action =
   | { type: "event"; event: ServerEvent }
   | { type: "forget"; sessionId: string }
+  /** بعد إعادة الاتصال بنفس الخادم: هذي الجلسات تكمّل بـ resume، فما ينطلب سجلها من جديد */
+  | { type: "keep-loaded"; ids: string[] }
+  /** resync: سجل الجلسة لازم ينطلب كامل */
+  | { type: "unload"; sessionId: string }
   | { type: "approval-submitted"; sessionId: string; id: string };
 
 let seq = 0;
@@ -167,6 +173,8 @@ function remove(state: State, id: string): State {
 
 export function reducer(state: State, action: Action): State {
   if (action.type === "forget") return remove(state, action.sessionId);
+  if (action.type === "keep-loaded") return action.ids.length ? { ...state, loaded: { ...state.loaded, ...Object.fromEntries(action.ids.map((id) => [id, true as const])) } } : state;
+  if (action.type === "unload") return state.loaded[action.sessionId] ? { ...state, loaded: without(state.loaded, action.sessionId) } : state;
   if (action.type === "approval-submitted") {
     const feed = state.feeds[action.sessionId];
     if (!feed) return state;
@@ -334,6 +342,9 @@ export function reducer(state: State, action: Action): State {
 export function useServer() {
   const [state, dispatch] = useReducer(reducer, undefined, emptyState);
   const [connected, setConnected] = useState(false);
+  const [connection, setConnection] = useState<ConnectionState>({ state: "reconnecting", retryAt: Date.now(), attempt: 0 });
+  /** «أعد المحاولة الحين» */
+  const retryNowRef = useRef<() => void>(() => {});
   const [lastError, setLastError] = useState<{ message: string; engineFailure?: true } | null>(null);
   const [dirListing, setDirListing] = useState<DirListing | null>(null);
   const [engines, setEngines] = useState<EnginesInfo | null>(null);
@@ -399,12 +410,70 @@ export function useServer() {
   const requested = useRef(new Set<string>());
   /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
   const prompts = useRef(new PromptTracker());
+  /** آخر seq طبّقناه لكل جلسة محمّلة، ومعرّف تشغيل الخادم (epoch) في آخر اتصال */
+  const seqs = useRef(new SeqTracker());
+  const epochRef = useRef<string | null>(null);
+  const loadedRef = useRef(state.loaded);
+  loadedRef.current = state.loaded;
 
   useEffect(() => {
     let stopped = false;
     let retry: ReturnType<typeof setTimeout>;
     let tokenFailing = false;
+    let attempt = 0;
+    let connecting = false;
+    /** المحاولة الجاية بتأخير يتضاعف (مع jitter)، وبدون شبكة نعرض «منقطع» */
+    const schedule = () => {
+      if (stopped) return;
+      clearTimeout(retry);
+      const delay = backoffDelay(attempt++);
+      setConnection(typeof navigator !== "undefined" && navigator.onLine === false ? { state: "offline" } : { state: "reconnecting", retryAt: Date.now() + delay, attempt });
+      retry = setTimeout(() => void connect(), delay);
+    };
+    /** اتصال حالاً (online، رجوع الصفحة، «أعد المحاولة الحين») لو ما فيه اتصال شغّال */
+    const now = () => {
+      if (stopped || connecting) return;
+      const ws = wsRef.current;
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      clearTimeout(retry);
+      void connect();
+    };
+    retryNowRef.current = now;
+    /** ما وصل شي 45 ثانية: الاتصال ميت؛ نتركه ونبدأ غيره بدون انتظار إغلاقه */
+    const liveness = new Liveness(() => {
+      const ws = wsRef.current;
+      if (ws) drop(ws);
+    });
+    const drop = (ws: WebSocket) => {
+      const closed = ws.onclose;
+      ws.onclose = null;
+      ws.onmessage = null;
+      try {
+        ws.close();
+      } catch {
+        // مقفل أصلاً
+      }
+      closed?.call(ws, new Event("close") as CloseEvent);
+    };
+    const wake = () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const ws = wsRef.current;
+      // راجعين من الخلفية والاتصال «مفتوح» بس ما وصل منه شي من زمان: ميت
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        if (liveness.stale()) drop(ws);
+        return;
+      }
+      attempt = 0;
+      now();
+    };
+    const offline = () => {
+      if (wsRef.current?.readyState !== WebSocket.OPEN) setConnection({ state: "offline" });
+    };
+    window.addEventListener("online", wake);
+    window.addEventListener("offline", offline);
+    document.addEventListener("visibilitychange", wake);
     const connect = async () => {
+      connecting = true;
       let token: string;
       try {
         token = await fetchToken();
@@ -412,19 +481,25 @@ export function useServer() {
         // الخادم يعيد التشغيل أو لسا ما كتب الرمز؛ نحاول مرة ثانية. نبلّغ عن أول فشل في كل سلسلة فقط
         if (!tokenFailing) reportClientError("fetch-token", err, { level: "warn" });
         tokenFailing = true;
-        if (!stopped) retry = setTimeout(connect, 1500);
+        connecting = false;
+        schedule();
         return;
       }
       tokenFailing = false;
+      connecting = false;
       if (stopped) return;
       // الرمز في Sec-WebSocket-Protocol مو في الرابط، لأن الروابط تنحفظ في السجلات
       const ws = new WebSocket(WS_URL, [WS_PROTOCOL, WS_TOKEN_PREFIX + token]);
       wsRef.current = ws;
       ws.onopen = () => {
+        attempt = 0;
+        liveness.touch();
+        setConnection({ state: "connected" });
         setConnected(true);
         setClientLogSink((cmd) => ws.send(JSON.stringify(cmd)));
       };
       ws.onclose = () => {
+        liveness.stop();
         setConnected(false);
         setClientLogSink(null);
         prompts.current.disconnected();
@@ -434,10 +509,31 @@ export function useServer() {
           setDeleting({});
           setLastError({ message: tx(DELETE_UNCONFIRMED_MESSAGE, "The connection dropped before the server confirmed deleting the session, so it was put back in the list. If it's still there once you're reconnected, delete it again.") });
         }
-        if (!stopped) retry = setTimeout(connect, 1500);
+        schedule();
       };
       ws.onmessage = (m) => {
+        liveness.touch();
         const event = JSON.parse(m.data) as ServerEvent;
+        if (event.type === "ping") return void sendIfOpen(ws, { type: "pong" });
+        // أحداث الجلسات المرقّمة: بالترتيب بالضبط؛ المكرر ينرمى، وبعد فجوة نطلب resume
+        const seq = (event as { seq?: unknown }).seq;
+        const sid = (event as { sessionId?: unknown }).sessionId;
+        if (typeof seq === "number" && typeof sid === "string") {
+          const verdict = seqs.current.accept(sid, seq);
+          if (verdict === "drop") return;
+          if (verdict === "gap") {
+            const lastSeq = seqs.current.lastOf(sid) ?? 0;
+            if (seqs.current.requestResume(sid)) sendIfOpen(ws, { type: "resume", sessions: [{ sessionId: sid, lastSeq }] });
+            return;
+          }
+        }
+        if (event.type === "resumed") return seqs.current.set(event.sessionId, event.lastSeq);
+        if (event.type === "resync") {
+          seqs.current.forget(event.sessionId);
+          requested.current.delete(event.sessionId);
+          return dispatch({ type: "unload", sessionId: event.sessionId });
+        }
+        if (event.type === "history") seqs.current.set(event.sessionId, event.lastSeq ?? Math.max(0, ...event.events.map((e) => e.seq ?? 0)));
         // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
         // إعداد المحرّكات (تثبيت/دخول/تحديث) يتابع طرفيته قبل ما تروح لمخزن الطرفيات
         if (engineSetupStore.handle(event)) return;
@@ -518,7 +614,16 @@ export function useServer() {
           submittedApprovals.current.clear();
           const { deleted } = settleDeletes(unconfirmedDeletes.current, event.sessionIds);
           unconfirmedDeletes.current = {};
+          // نفس تشغيل الخادم: الجلسات المحمّلة تكمّل من آخر seq بدل ما ينطلب سجلها كامل. تشغيل جديد: كله من جديد
+          const same = !!event.epoch && event.epoch === epochRef.current;
+          epochRef.current = event.epoch ?? null;
+          const alive = new Set(event.sessionIds);
+          if (!same) seqs.current.clear();
+          const resume = same ? seqs.current.resumeList((id) => !!loadedRef.current[id] && alive.has(id)) : [];
           dispatch({ type: "event", event });
+          if (resume.length) dispatch({ type: "keep-loaded", ids: resume.map((r) => r.sessionId) });
+          // resume حتى لو فاضي: الخادم يبدأ البث الحي لهالاتصال بعده
+          sendIfOpen(ws, { type: "resume", sessions: resume });
           // انحذفت فعلاً قبل الانقطاع: تختفي بدون «ضاعت بإعادة تشغيل الخادم»
           for (const sessionId of deleted) dispatch({ type: "forget", sessionId });
           return;
@@ -530,6 +635,10 @@ export function useServer() {
     return () => {
       stopped = true;
       clearTimeout(retry);
+      liveness.stop();
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", offline);
+      document.removeEventListener("visibilitychange", wake);
       wsRef.current?.close();
     };
   }, []);
@@ -619,6 +728,8 @@ export function useServer() {
   return {
     ...state,
     connected,
+    connection,
+    retryNow: () => retryNowRef.current(),
     lastError,
     dirListing,
     engines,

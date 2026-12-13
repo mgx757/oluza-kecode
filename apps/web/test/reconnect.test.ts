@@ -1,0 +1,85 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEAD_AFTER_MS, Liveness, RECONNECT, backoffDelay } from "../src/reconnect";
+import { SeqTracker } from "../src/seq";
+import { emptyState, reducer } from "../src/useServer";
+
+afterEach(() => vi.useRealTimers());
+
+describe("إعادة الاتصال", () => {
+  it("التأخير يتضاعف من 500ms لين 30 ثانية، مع jitter بين نص السقف والسقف", () => {
+    const lo = (a: number) => backoffDelay(a, () => 0);
+    const hi = (a: number) => backoffDelay(a, () => 1);
+    expect([0, 1, 2, 3, 4].map(hi)).toEqual([500, 1000, 2000, 4000, 8000]);
+    expect([0, 1, 2].map(lo)).toEqual([250, 500, 1000]);
+    expect(hi(6)).toBe(RECONNECT.maxMs);
+    expect(hi(100)).toBe(RECONNECT.maxMs);
+    expect(lo(100)).toBe(RECONNECT.maxMs / 2);
+    for (let i = 0; i < 50; i++) {
+      const d = backoffDelay(3);
+      expect(d).toBeGreaterThanOrEqual(2000);
+      expect(d).toBeLessThanOrEqual(4000);
+    }
+  });
+
+  it("مؤقّت الموت: ما وصل شي 45 ثانية = ميت، وكل رسالة تمدد، وstale بعد رجوع التبويب", () => {
+    vi.useFakeTimers();
+    let dead = 0;
+    const l = new Liveness(() => dead++);
+    l.touch();
+    vi.advanceTimersByTime(DEAD_AFTER_MS - 1);
+    expect(dead).toBe(0);
+    l.touch();
+    vi.advanceTimersByTime(DEAD_AFTER_MS - 1);
+    expect(dead).toBe(0);
+    expect(l.stale()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(dead).toBe(1);
+    expect(l.stale()).toBe(true);
+    l.touch();
+    l.stop();
+    vi.advanceTimersByTime(DEAD_AFTER_MS * 2);
+    expect(dead).toBe(1);
+  });
+});
+
+describe("تتبّع seq في الواجهة", () => {
+  it("جلسة غير محمّلة: كل شي ينطبق؛ المحمّلة: بالترتيب بالضبط، المكرر ينرمى، وبعد فجوة resume مرة وحدة", () => {
+    const t = new SeqTracker();
+    expect(t.accept("s", 9)).toBe("apply");
+    t.set("s", 10);
+    expect(t.accept("s", 10)).toBe("drop");
+    expect(t.accept("s", 11)).toBe("apply");
+    expect(t.accept("s", 11)).toBe("drop");
+    expect(t.accept("s", 14)).toBe("gap");
+    expect(t.requestResume("s")).toBe(true);
+    expect(t.requestResume("s")).toBe(false);
+    // الإعادة توصل بالترتيب
+    for (const n of [12, 13, 14]) expect(t.accept("s", n)).toBe("apply");
+    t.set("s", 14);
+    expect(t.requestResume("s")).toBe(true);
+  });
+
+  it("قائمة resume: الجلسات المحمّلة الحيّة بس، وتنعلّم تنتظر", () => {
+    const t = new SeqTracker();
+    t.set("a", 5);
+    t.set("b", 7);
+    t.set("gone", 3);
+    expect(t.resumeList((id) => id !== "gone")).toEqual([{ sessionId: "a", lastSeq: 5 }, { sessionId: "b", lastSeq: 7 }]);
+    expect(t.requestResume("a")).toBe(false);
+    t.forget("a");
+    expect(t.accept("a", 99)).toBe("apply");
+    t.clear();
+    expect(t.resumeList(() => true)).toEqual([]);
+  });
+
+  it("الـ reducer: keep-loaded يبقي الجلسات بعد sync بنفس الخادم، وunload (resync) يطلب السجل من جديد", () => {
+    let st = reducer(emptyState(), { type: "event", event: { type: "history", sessionId: "s", events: [], lastSeq: 0 } });
+    expect(st.loaded.s).toBe(true);
+    st = reducer(st, { type: "event", event: { type: "sync", sessionIds: ["s"], epoch: "e1" } });
+    expect(st.loaded.s).toBeUndefined();
+    st = reducer(st, { type: "keep-loaded", ids: ["s"] });
+    expect(st.loaded.s).toBe(true);
+    st = reducer(st, { type: "unload", sessionId: "s" });
+    expect(st.loaded.s).toBeUndefined();
+  });
+});
