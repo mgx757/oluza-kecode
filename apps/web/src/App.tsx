@@ -46,6 +46,7 @@ import { SwPagePending } from "./seework/Pages";
 import { SwOverview } from "./seework/Overview";
 import { SwProjects } from "./seework/Projects";
 import { SwWorkspace } from "./seework/WorkspacePage";
+import { SwTasks } from "./seework/TasksPage";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
@@ -538,6 +539,28 @@ export function App() {
                 }}
                 onAddFolder={openFolder}
                 onClone={() => setCloneOpen(true)}
+              />
+            )
+            : swPage === "tasks" ? (
+              <SwTasks
+                sessions={list}
+                lost={lost}
+                tasks={server.tasks}
+                connected={connected}
+                send={send}
+                onOpenSession={(id) => {
+                  setActiveId(id);
+                  goPage("chat");
+                }}
+                onStartTask={(task, dir, sessionEngine) => {
+                  // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً
+                  const engine = engines?.statuses.find((x) => x.engine === sessionEngine)?.state === "ready" ? sessionEngine : quickEngine();
+                  if (!engineReady(engine)) return;
+                  const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+                  startedAt.current = Date.now();
+                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
+                  goPage("chat");
+                }}
               />
             )
             : swPage === "workspace" ? (

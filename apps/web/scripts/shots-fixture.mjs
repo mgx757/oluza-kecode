@@ -33,3 +33,21 @@ export const events = [
   ev({ type: "edit-request", edit: { id: "e2", tool: "Edit", filePath: "C:\\projects\\kecode-demo\\src\\styles\\layout.css", before: cssBefore, after: cssAfter, more: [{ tool: "Write", filePath: "C:\\projects\\kecode-demo\\src\\styles\\mobile.css", before: "", after: lines(6, (i) => `@media (max-width: 760px) { .x${i} { display: none; } }`) }] } }),
   ev({ type: "tool-request", request: { id: "r1", tool: "Bash", input: { command: "pnpm -r --no-bail test -- --reporter=verbose", description: "تشغيل الاختبارات" } } }),
 ];
+
+/** لوحة المهام لكل مشروع (ترجع لأمر get-tasks) */
+const taskList = {
+  "C:\\projects\\kecode-demo": [
+    { id: "t1", title: "توحيد ملف الإعدادات", detail: "نقل القيم الثابتة إلى config.ts مع اختبارات.", createdAt: now - 5 * 3600e3, sessionId: SESSION_ID },
+    { id: "t2", title: "تحسين تخطيط الجوال", detail: "إخفاء العناصر الثانوية تحت 760px.", createdAt: now - 4 * 3600e3 },
+    { id: "t3", title: "تنظيف سجل الأخطاء", createdAt: now - 6 * 3600e3, doneAt: now - 3600e3 },
+  ],
+  "C:\\projects\\another-project-with-a-long-name": [
+    { id: "t4", title: "مراجعة صلاحيات المستودع", detail: "التأكد من أن السحب التلقائي يقرأ فقط.", createdAt: now - 3 * 3600e3, sessionId: "s-other" },
+    { id: "t5", title: "كتابة دليل التشغيل", createdAt: now - 2 * 3600e3 },
+  ],
+};
+export const tasksFor = (sessionId) => {
+  const s = sessions.find((x) => x.id === sessionId);
+  const dir = s?.cwd ?? "";
+  return { type: "tasks", sessionId, scope: dir.toLowerCase(), dir, tasks: taskList[dir] ?? [] };
+};

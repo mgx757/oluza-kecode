@@ -14,7 +14,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, SESSION_ID, sessions } from "./shots-fixture.mjs";
+import { events, SESSION_ID, sessions, tasksFor } from "./shots-fixture.mjs";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(webDir, "screenshots");
@@ -106,6 +106,7 @@ try {
           const list = m.sessionId === SESSION_ID ? events : [];
           ws.send(JSON.stringify({ type: "history", sessionId: m.sessionId, events: list, lastSeq: list.length }));
         }
+        if (m.type === "get-tasks") ws.send(JSON.stringify(tasksFor(m.sessionId)));
       });
     });
     await page.goto(base + "/");

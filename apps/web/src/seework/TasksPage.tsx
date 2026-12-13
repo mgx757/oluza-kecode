@@ -1,0 +1,287 @@
+/**
+ * المهام (docs/seework-design/stitch/seework_5): لوحة مهام كل المشاريع ببيانات Kecode الحقيقية.
+ * - المهام لكل مشروع (ProjectTask)، وحالتها تنحسب من الجلسة المربوطة بها (taskStatus).
+ * - الأولوية (عالية/متوسطة) ونسبة التقدّم ما لها بيانات في Kecode، فما تنعرض.
+ * - أزرار البطاقة (ابدأ، افتح الجلسة، تمت، حذف) تظهر عند المرور أو التركيز، والإضافة من زر +.
+ */
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ENGINES, type ClientCommand, type ProjectTask, type SessionInfo } from "@kecode/shared";
+import type { TasksInfo } from "../useServer";
+import { groupProjects, projectDir, projectKey } from "../sidebarModel";
+import { taskStatus } from "../Tasks";
+import { EngineIcon } from "../icons";
+import { Ms } from "./Ms";
+
+const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
+const TS = "text-light-on-surface dark:text-dark-on-surface";
+const COL = "rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md space-y-gutter-sm";
+const ICON_BTN = `inline-flex size-6 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`;
+const FIELD = `w-full rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-body text-body-sm ${TS} focus:outline-none focus:border-light-outline dark:focus:border-dark-outline`;
+const VIEW_KEY = "seework.tasksView";
+const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+
+type Filter = "all" | "progress" | "approval" | "done";
+type Column = "todo" | "progress" | "done";
+type Row = { task: ProjectTask; scope: string; project: string; sessionId: string; session?: SessionInfo; column: Column; approval: boolean; running: boolean };
+
+export function SwTasks(props: {
+  sessions: SessionInfo[];
+  lost: Record<string, true>;
+  tasks: Record<string, TasksInfo | undefined>;
+  connected: boolean;
+  send: (cmd: ClientCommand) => boolean | void;
+  onOpenSession: (id: string) => void;
+  onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"]) => void;
+}) {
+  const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
+  // جلسة حيّة لكل مشروع: أوامر المهام تمر عبر جلسة من نفس المشروع
+  const anchors = useMemo(() => {
+    const out = new Map<string, SessionInfo>();
+    for (const p of projects) {
+      const s = [...p.sessions].sort((a, b) => b.lastActivity - a.lastActivity).find((x) => !props.lost[x.id]);
+      if (s) out.set(p.key, s);
+    }
+    return out;
+  }, [projects, props.lost]);
+  const anchorIds = [...anchors.values()].map((s) => s.id).join(",");
+  useEffect(() => {
+    if (!props.connected) return;
+    for (const s of anchors.values()) props.send({ type: "get-tasks", sessionId: s.id });
+  }, [anchorIds, props.connected]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const byId = useMemo(() => Object.fromEntries(props.sessions.map((s) => [s.id, s])), [props.sessions]);
+  const rows: Row[] = useMemo(() => {
+    const out: Row[] = [];
+    for (const [scope, info] of Object.entries(props.tasks)) {
+      if (!info) continue;
+      const key = projectKey(info.dir);
+      const anchor = anchors.get(key);
+      if (!anchor) continue;
+      const project = projects.find((p) => p.key === key)?.name ?? info.dir;
+      for (const task of info.tasks) {
+        const status = taskStatus(task, byId);
+        const session = task.sessionId ? byId[task.sessionId] : undefined;
+        const approval = status === "waiting" && (session?.status === "awaiting-approval" || session?.status === "awaiting-answer");
+        out.push({ task, scope, project, sessionId: anchor.id, ...(session ? { session } : {}), column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
+      }
+    }
+    return out.sort((a, b) => a.task.createdAt - b.task.createdAt);
+  }, [props.tasks, anchors, projects, byId]);
+
+  const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<"board" | "list">(() => {
+    try {
+      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "board";
+    } catch {
+      return "board";
+    }
+  });
+  const toggleView = () => {
+    const next = view === "board" ? "list" : "board";
+    setView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      /* التخزين ممنوع */
+    }
+  };
+  const [adding, setAdding] = useState(false);
+  const match = (r: Row, f: Filter) => f === "all" || (f === "progress" ? r.column === "progress" : f === "approval" ? r.approval : r.column === "done");
+  const shown = rows.filter((r) => match(r, filter));
+  const count = (f: Filter) => rows.filter((r) => match(r, f)).length;
+  const tab = (f: Filter, label: string) => (
+    <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-md py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{label} ({count(f)})</button>
+  );
+  const off = !props.connected;
+  const actions = {
+    start: (r: Row) => {
+      const s = byId[r.sessionId];
+      if (s) props.onStartTask(r.task, projectDir(s), s.engine);
+    },
+    done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
+    remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
+    open: (id: string) => props.onOpenSession(id),
+  };
+  const columns: Array<{ id: Column; title: string }> = [
+    { id: "todo", title: "مطلوب تنفيذها" },
+    { id: "progress", title: "قيد التنفيذ" },
+    { id: "done", title: "مكتملة" },
+  ];
+
+  return (
+    <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
+      <div className="max-w-6xl mx-auto space-y-gutter-lg">
+        <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="تصفية المهام">
+            {tab("all", "الكل")}
+            {tab("progress", "قيد التنفيذ")}
+            {tab("approval", "تنتظر موافقة")}
+            {tab("done", "مكتملة")}
+          </div>
+          <div className="flex items-center gap-gutter-xs">
+            <button type="button" title={view === "board" ? "عرض قائمة" : "عرض لوحة"} aria-label="عرض قائمة" aria-pressed={view === "list"} onClick={toggleView} className={`inline-flex size-8 items-center justify-center rounded ${view === "list" ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+              <Ms n="format_list_bulleted" className="text-[16px]" />
+            </button>
+            <button type="button" title={anchors.size ? "مهمة جديدة" : "افتح مشروع أول عشان تضيف مهام"} aria-label="مهمة جديدة" aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="add" className="text-[16px]" />
+            </button>
+          </div>
+          {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
+        </div>
+
+        {view === "board" ? (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md">
+            {columns.map((c) => {
+              const list = shown.filter((r) => r.column === c.id);
+              return (
+                <section key={c.id} aria-label={c.title} className={COL}>
+                  <div className="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
+                    <h2 className={`font-title text-title-md ${TS}`}>{c.title}</h2>
+                    <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{list.length}</span>
+                  </div>
+                  {list.map((r) => <TaskCard key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
+                </section>
+              );
+            })}
+          </div>
+        ) : (
+          <section aria-label="المهام" className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+            {shown.map((r) => (
+              <div key={`${r.scope}:${r.task.id}`} className="group px-gutter-md py-gutter-sm flex items-center gap-gutter-md">
+                <Ms n={r.column === "done" ? "check_circle" : r.column === "progress" ? "pending" : "radio_button_unchecked"} className={`text-[15px] shrink-0 ${r.column === "done" ? "text-success" : r.column === "progress" ? "text-warning" : TV}`} />
+                <div className="min-w-0 flex-1">
+                  <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{r.task.title}</p>
+                  {r.task.detail && <p className={`font-body text-body-sm ${TV} truncate`} dir="auto">{r.task.detail}</p>}
+                </div>
+                <span className={`font-label text-label-sm ${TV} shrink-0`}>{r.project}</span>
+                {r.session && <EngineTag session={r.session} />}
+                <StatusBadge row={r} />
+                <CardActions row={r} off={off} actions={actions} />
+              </div>
+            ))}
+          </section>
+        )}
+      </div>
+    </main>
+  );
+}
+
+type Actions = { start: (r: Row) => void; done: (r: Row) => void; remove: (r: Row) => void; open: (id: string) => void };
+
+function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  return (
+    <article className={`group rounded-sm border ${r.running ? "border-light-outline dark:border-dark-outline" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-xs`}>
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <span className={`font-label text-label-lg ${TS}`} dir="auto">{r.task.title}</span>
+        <StatusBadge row={r} />
+      </div>
+      {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
+      <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
+        <span className="truncate">{r.project}</span>
+        <div className="flex items-center gap-gutter-xs">
+          <CardActions row={r} off={props.off} actions={props.actions} />
+          {r.session && <EngineTag session={r.session} />}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function StatusBadge(props: { row: Row }) {
+  const r = props.row;
+  if (r.column === "done") return <Ms n="check_circle" className="text-[14px] text-success shrink-0" />;
+  if (r.approval) return <span className="shrink-0 rounded-sm bg-warning-container px-gutter-xs py-gutter-xs font-label text-label-sm text-on-warning-container">ينتظر موافقة</span>;
+  if (r.running) return <span className="shrink-0 rounded-sm bg-success-container px-gutter-xs py-gutter-xs font-label text-label-sm text-on-success-container">يعمل</span>;
+  if (r.column === "progress") return <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs py-gutter-xs font-label text-label-sm ${TV}`}>ينتظرك</span>;
+  return null;
+}
+
+function EngineTag(props: { session: SessionInfo }) {
+  return (
+    <span className={`inline-flex items-center gap-gutter-xs font-label text-label-sm ${TV} shrink-0`}>
+      <EngineIcon engine={props.session.engine} size={12} />
+      {engineLabel(props.session.engine)}
+    </span>
+  );
+}
+
+/** أزرار المهمة: تظهر عند المرور أو التركيز عشان البطاقة تبقى مثل التصميم */
+function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const linked = r.session?.id;
+  return (
+    <div className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-state-change">
+      {linked ? (
+        <button type="button" title="افتح الجلسة" aria-label={`افتح جلسة: ${r.task.title}`} onClick={() => props.actions.open(linked)} className={ICON_BTN}>
+          <Ms n="open_in_new" className="text-[14px]" />
+        </button>
+      ) : r.column !== "done" ? (
+        <button type="button" title="ابدأ جلستها" aria-label={`ابدأ جلسة: ${r.task.title}`} disabled={props.off} onClick={() => props.actions.start(r)} className={ICON_BTN}>
+          <Ms n="play_arrow" className="text-[15px]" />
+        </button>
+      ) : null}
+      <button type="button" title={r.task.doneAt ? "إلغاء «تمت»" : "تمت"} aria-label={`${r.task.doneAt ? "إلغاء تمت" : "تمت"}: ${r.task.title}`} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
+        <Ms n="check" className="text-[14px]" />
+      </button>
+      <button type="button" title="حذف المهمة" aria-label={`حذف المهمة: ${r.task.title}`} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
+        <Ms n="delete" className="text-[14px]" />
+      </button>
+    </div>
+  );
+}
+
+function AddTask(props: { projects: Array<{ key: string; name: string; sessionId: string }>; send: (cmd: ClientCommand) => boolean | void; onClose: () => void }) {
+  const [project, setProject] = useState(props.projects[0]?.key ?? "");
+  const [title, setTitle] = useState("");
+  const [detail, setDetail] = useState("");
+  const ref = useRef<HTMLFormElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && props.onClose();
+    const away = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) props.onClose();
+    };
+    document.addEventListener("keydown", esc);
+    document.addEventListener("mousedown", away);
+    return () => {
+      document.removeEventListener("keydown", esc);
+      document.removeEventListener("mousedown", away);
+    };
+  }, [props]);
+  const target = props.projects.find((p) => p.key === project);
+  const submit = () => {
+    const t = title.trim();
+    if (!t || !target) return;
+    const d = detail.trim();
+    if (props.send({ type: "add-tasks", sessionId: target.sessionId, tasks: [{ title: t, ...(d ? { detail: d } : {}) }] }) !== false) props.onClose();
+  };
+  return (
+    <form
+      ref={ref}
+      aria-label="مهمة جديدة"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submit();
+      }}
+      className="absolute top-full left-0 mt-gutter-xs z-40 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
+    >
+      <h2 className={`font-title text-title-md ${TS}`}>مهمة جديدة</h2>
+      {props.projects.length > 1 && (
+        <select aria-label="المشروع" value={project} onChange={(e) => setProject(e.target.value)} className={FIELD}>
+          {props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}
+        </select>
+      )}
+      <input ref={input} type="text" dir="auto" aria-label="عنوان المهمة" placeholder="عنوان المهمة" maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir="auto" aria-label="التفاصيل" placeholder="التفاصيل (اختياري)" rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <div className="flex items-center justify-between">
+        <span className={`font-label text-label-sm ${TV} truncate`}>{props.projects.length === 1 ? target?.name : ""}</span>
+        <div className="flex items-center gap-gutter-xs">
+          <button type="button" onClick={props.onClose} className={`rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>إلغاء</button>
+          <button type="submit" disabled={!title.trim()} className="rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">إضافة</button>
+        </div>
+      </div>
+    </form>
+  );
+}
