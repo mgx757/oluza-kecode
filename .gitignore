@@ -6,3 +6,6 @@ SUMMARY.md
 design/
 .desktop-build/
 .desktop-release/
+
+# لقطات test:shots (apps/web/scripts/shots.mjs)
+apps/web/screenshots/

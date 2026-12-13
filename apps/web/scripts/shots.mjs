@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+/**
+ * لقطات شاشة للواجهة بخادم وهمي (WebSocket مزيّف داخل المتصفح، بدون خادم Kecode ولا محرّك):
+ * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، classic وv2:
+ * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال).
+ *
+ *   pnpm --filter @kecode/web test:shots                    → apps/web/screenshots/
+ *   pnpm --filter @kecode/web test:shots --update-baseline  → يحفظ لقطات 1440 كمرجع
+ *
+ * لو فيه مرجع (screenshots/baseline-1440) يقارن لقطات 1440 به بكسل ببكسل ويفشل لو تغيّرت.
+ * يستخدم Chrome المثبّت على الجهاز (playwright-core بدون تنزيل متصفح)؛ لو ما فيه Chrome يتخطى برسالة.
+ * منفصل عن pnpm test عمداً.
+ */
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { events, SESSION_ID, sessions } from "./shots-fixture.mjs";
+
+const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const outDir = path.join(webDir, "screenshots");
+const baselineDir = path.join(outDir, "baseline-1440");
+const updateBaseline = process.argv.includes("--update-baseline");
+
+let chromium;
+try {
+  ({ chromium } = await import("playwright-core"));
+} catch {
+  console.log("test:shots: تخطّي — playwright-core غير مثبّت (pnpm install).");
+  process.exit(0);
+}
+
+let browser;
+for (const channel of ["chrome", "msedge"]) {
+  try {
+    browser = await chromium.launch({ channel });
+    console.log(`test:shots: المتصفح ${channel}`);
+    break;
+  } catch {
+    /* نجرب اللي بعده */
+  }
+}
+if (!browser) {
+  console.log("test:shots: تخطّي — ما لقيت Google Chrome ولا Microsoft Edge على الجهاز. ثبّت Chrome وأعد التشغيل.");
+  process.exit(0);
+}
+
+// خادم Vite للتطوير على منفذ جانبي (ما يتعارض مع pnpm dev على 5317)
+process.env.KECODE_WEB_PORT ??= "5398";
+const { createServer } = await import("vite");
+const server = await createServer({ root: webDir, configFile: path.join(webDir, "vite.config.ts"), logLevel: "error" });
+await server.listen();
+const base = `http://127.0.0.1:${process.env.KECODE_WEB_PORT}`;
+
+const ALL_SIZES = [
+  { w: 390, h: 844, name: "mobile" },
+  { w: 768, h: 1024, name: "tablet" },
+  { w: 1440, h: 900, name: "desktop" },
+];
+// SHOTS_SIZES=1440 مثلاً: مقاسات محددة بس (لصنع المرجع من نسخة قديمة)
+const SIZES = process.env.SHOTS_SIZES ? ALL_SIZES.filter((s) => process.env.SHOTS_SIZES.split(",").includes(String(s.w))) : ALL_SIZES;
+const SKINS = (process.env.SHOTS_SKINS ?? "classic,v2").split(",");
+const THEMES = ["light", "dark"];
+
+mkdirSync(outDir, { recursive: true });
+for (const f of readdirSync(outDir)) if (f.endsWith(".png")) rmSync(path.join(outDir, f));
+if (updateBaseline) {
+  rmSync(baselineDir, { recursive: true, force: true });
+  mkdirSync(baselineDir, { recursive: true });
+}
+
+/** يقارن صورتين داخل المتصفح (canvas) بدل مكتبة صور: يرجّع عدد البكسلات المختلفة */
+async function diffPixels(page, a, b) {
+  const toUrl = (file) => `data:image/png;base64,${readFileSync(file).toString("base64")}`;
+  return page.evaluate(async ([ua, ub]) => {
+    const load = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const [ia, ib] = await Promise.all([load(ua), load(ub)]);
+    if (ia.width !== ib.width || ia.height !== ib.height) return -1;
+    const px = (img) => { const c = new OffscreenCanvas(img.width, img.height); const g = c.getContext("2d"); g.drawImage(img, 0, 0); return g.getImageData(0, 0, img.width, img.height).data; };
+    const da = px(ia), db = px(ib);
+    let n = 0;
+    for (let i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 24) n++;
+    return n;
+  }, [toUrl(a), toUrl(b)]);
+}
+
+const shots = [];
+let failures = 0;
+try {
+  for (const skin of SKINS) for (const theme of THEMES) for (const size of SIZES) {
+    const mobile = size.w <= 760;
+    const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: mobile ? 2 : 1, hasTouch: size.w < 1024, isMobile: mobile, locale: "ar", serviceWorkers: "block", reducedMotion: "reduce" });
+    await ctx.addInitScript(([theme, skin, sid]) => {
+      localStorage.setItem("kecode.theme", theme);
+      localStorage.setItem("kecode.skin", skin);
+      localStorage.setItem("kecode.lang", "ar");
+      localStorage.setItem("kecode.activeSession", sid);
+    }, [theme, skin, SESSION_ID]);
+    const page = await ctx.newPage();
+    await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
+    await page.routeWebSocket(/:4317\b/, (ws) => {
+      for (const session of sessions) ws.send(JSON.stringify({ type: "session", session }));
+      ws.send(JSON.stringify({ type: "sync", sessionIds: sessions.map((s) => s.id), epoch: "shots", username: "kecode" }));
+      ws.onMessage((raw) => {
+        const m = JSON.parse(String(raw));
+        if (m.type === "load-history") {
+          const list = m.sessionId === SESSION_ID ? events : [];
+          ws.send(JSON.stringify({ type: "history", sessionId: m.sessionId, events: list, lastSeq: list.length }));
+        }
+      });
+    });
+    await page.goto(base + "/");
+    await page.waitForSelector("#card-r1", { timeout: 20000 });
+    // أزرار القرار تتعطل أول 500ms (armDelay): ننتظر لين تتسلّح، والخطوط تخلص
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(800);
+    const stem = `${skin}-${theme}-${size.name}-${size.w}x${size.h}`;
+    const file = (scene) => path.join(outDir, `${scene}-${stem}.png`);
+
+    await page.screenshot({ path: file("chat") });
+    shots.push(file("chat"));
+
+    await page.locator("#card-r1").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: file("approval") });
+    shots.push(file("approval"));
+
+    await page.locator("#card-e2").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    await page.waitForTimeout(150);
+    await page.screenshot({ path: file("diff") });
+    shots.push(file("diff"));
+
+    // قائمة من مربع الكتابة (وضع الموافقات؛ المحرّك ما يتغيّر والدور شغّال) كورقة من تحت (الجوال)
+    const engineButton = page.locator(".composer-selector:enabled");
+    if (mobile && (await engineButton.count())) {
+      await engineButton.last().click();
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: file("sheet") });
+      shots.push(file("sheet"));
+      await page.keyboard.press("Escape");
+      await page.waitForTimeout(150);
+    }
+
+    const menu = page.getByRole("button", { name: "القائمة", exact: true });
+    if (mobile && (await menu.count())) {
+      await menu.click();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: file("drawer") });
+      shots.push(file("drawer"));
+    }
+
+    if (size.w === 1440) {
+      for (const scene of ["chat", "approval", "diff"]) {
+        const ref = path.join(baselineDir, path.basename(file(scene)));
+        if (updateBaseline) copyFileSync(file(scene), ref);
+        else if (existsSync(ref)) {
+          const n = await diffPixels(page, ref, file(scene));
+          if (n !== 0) {
+            failures++;
+            console.log(`✗ 1440 تغيّرت: ${path.basename(file(scene))} (${n < 0 ? "مقاس مختلف" : `${n} بكسل`})`);
+          } else console.log(`✓ 1440 مطابقة للمرجع: ${path.basename(file(scene))}`);
+        }
+      }
+    }
+    await ctx.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+
+console.log(`test:shots: ${shots.length} لقطة في ${outDir}`);
+if (!updateBaseline && !existsSync(baselineDir)) console.log("test:shots: ما فيه مرجع لـ 1440؛ شغّل --update-baseline على نسخة قبل التعديل.");
+if (failures) {
+  console.log(`test:shots: ${failures} لقطة 1440 تغيّرت عن المرجع.`);
+  process.exit(1);
+}
