@@ -49,6 +49,7 @@ import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
+import { SwSettings } from "./seework/SettingsPage";
 import { openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
@@ -345,11 +346,16 @@ export function App() {
   const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
   const swPage = swNav.stack[swNav.i] ?? "chat";
   const goPage = (page: SwPage) => {
-    // الإعدادات والاستهلاك نوافذ فوق الصفحة الحالية
-    if (page === "settings") return setSettingsOpen(true);
+    // الاستهلاك نافذة فوق الصفحة الحالية، والإعدادات صفحة
     if (page === "usage") return setUsageOpen({});
     setSwNav((n) => (n.stack[n.i] === page ? n : { stack: [...n.stack.slice(0, n.i + 1), page], i: n.i + 1 }));
   };
+  // في SeeWork الإعدادات صفحة: أي طلب فتحها (زر، أمر /settings، openSettings) يروح لها
+  useEffect(() => {
+    if (!settingsOpen || !seework) return;
+    setSettingsOpen(false);
+    goPage("settings");
+  }, [settingsOpen, seework]); // eslint-disable-line react-hooks/exhaustive-deps
   const [swTerminal, setSwTerminal] = useState(false);
   const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
   useEffect(() => setSwTerminal(false), [activeId]);
@@ -607,6 +613,28 @@ export function App() {
                 }}
               />
             )
+            : swPage === "settings" ? (
+              <SwSettings
+                sessions={list}
+                engines={engines}
+                checking={checking}
+                theme={theme}
+                onTheme={setTheme}
+                alerts={alerts}
+                onAlerts={setAlerts}
+                onRecheck={() => send({ type: "check-engines" })}
+                claudeAuth={server.claudeAuth}
+                keyTest={server.keyTest}
+                onClearKeyTest={server.clearKeyTest}
+                connected={connected}
+                send={send}
+                trustList={server.trustList}
+                acpAgents={server.acpAgents}
+                updates={server.updates}
+                preferences={server.preferences}
+                onOpenUpdate={() => setUpdateOpen(true)}
+              />
+            )
             : swPage === "workspace" ? (
               <SwWorkspace
                 active={active}
@@ -854,7 +882,7 @@ export function App() {
         />
       )}
 
-      {settingsOpen && (
+      {settingsOpen && !seework && (
         <SettingsDialog
           sessions={list}
           engines={engines}

@@ -98,5 +98,14 @@
 .sw-root .sw-chat .command-composer .composer-status { margin: 8px 0 0; font-size: 13px; }
 .sw-root .sw-chat footer.composer { padding-bottom: 12px; }
 
+/* إعدادات Kecode داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */
+.sw-root .sw-legacy .field { margin: 0; }
+.sw-root .sw-legacy h3,
+.sw-root .sw-legacy legend {
+  margin: 0 0 8px;
+  font: 500 13px/18px "SeeWork Plex", sans-serif;
+  color: var(--text);
+}
+
 @tailwind components;
 @tailwind utilities;

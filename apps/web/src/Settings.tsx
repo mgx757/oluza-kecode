@@ -37,7 +37,7 @@ export function TotalCost({ sessions }: { sessions: SessionInfo[] }) {
 }
 
 /** التنبيهات: الصوت ومستواه، وإشعارات المتصفح (الإذن يُطلب لما يتفعّل الإعداد أول مرة، مو عند فتح التطبيق) */
-function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: (a: AlertSettings) => void }) {
+export function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: (a: AlertSettings) => void }) {
   const [note, setNote] = useState<string | null>(null);
   const supported = notificationsSupported();
   const toggleNotify = async (on: boolean) => {
@@ -92,7 +92,7 @@ function AlertsSection({ alerts, onAlerts }: { alerts: AlertSettings; onAlerts: 
 }
 
 /** الوضع الافتراضي للموافقات في الجلسات الجديدة (كل جلسة تقدر تغيّره من مربع الكتابة) */
-function ApprovalDefaultSection() {
+export function ApprovalDefaultSection() {
   const mode = APPROVAL_MODES[0];
   return (
     <section aria-labelledby="set-approval" className="field">
@@ -229,7 +229,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
  * المجلدات اللي انحفظ لها قرار ثقة: تغيير القرار، والموافقة على خوادم MCP لكل خادم لحاله، و«انسَ القرار»
  * (أول جلسة جاية تسأل من جديد). التغيير يطبّق من التشغيل الجاي لـ Claude في الجلسات المفتوحة
  */
-function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
+export function TrustSection(props: { list: { entries: TrustEntry[]; error?: string } | null; connected: boolean; send: (cmd: ClientCommand) => boolean }) {
   const { send, connected } = props;
   useEffect(() => {
     if (connected) send({ type: "list-trust" });
@@ -410,7 +410,7 @@ export function SettingsDialog(props: {
 }
 
 /** التفويض بين المحرّكات: هل وكيل الجلسة يقدر يطلب تفويض (أداة kecode_delegate)، ومهلة الوكيل الفرعي */
-function DelegationSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+export function DelegationSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.preferences;
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? String(p?.delegationTimeoutMin ?? DEFAULT_PREFERENCES.delegationTimeoutMin);
