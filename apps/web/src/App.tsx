@@ -24,6 +24,7 @@ import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
 import { SettingsDialog } from "./Settings";
+import { PairRequestDialog, RemoteIndicator } from "./RemoteAccess";
 import { MergeReviewCard, ProjectSettingsDialog, type MergeReviewAction } from "./MergeReview";
 import { TrustDialog } from "./TrustDialog";
 import { CloneDialog } from "./CloneDialog";
@@ -335,6 +336,8 @@ export function App() {
   return (
     <div className="app">
       <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
+      <RemoteIndicator />
+      <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
       {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
       <Sidebar

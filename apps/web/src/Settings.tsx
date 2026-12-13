@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RemoteSection } from "./RemoteAccess";
 import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
@@ -368,6 +369,8 @@ export function SettingsDialog(props: {
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
 
         <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
+
+        <RemoteSection connected={props.connected} send={props.send} />
 
         <section aria-labelledby="set-eng" className="field">
           <div className="row">

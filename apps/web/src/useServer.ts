@@ -4,6 +4,7 @@ import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type Cust
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
+import { remoteStore } from "./remoteStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
 import { Liveness, backoffDelay, type ConnectionState } from "./reconnect";
@@ -599,6 +600,8 @@ export function useServer() {
         // أحداث الطرفية (والمخرجات كثيرة) تروح لمخزنها مباشرة بدون الـ reducer
         // إعداد المحرّكات (تثبيت/دخول/تحديث) يتابع طرفيته قبل ما تروح لمخزن الطرفيات
         if (engineSetupStore.handle(event)) return;
+        // الوصول البعيد (للاتصالات المحلية بس) في مخزنه
+        if (remoteStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
         // ack أو تأكيد أو رفض لعنصر في الصندوق: الفقاعة (أو البطاقة) تتحدّث
         const fromOutbox = outbox.handle(event);

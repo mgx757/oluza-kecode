@@ -5,3 +5,19 @@
 .remote-code { font-family: var(--mono); font-size: 2.4rem; letter-spacing: 0.12em; color: var(--oluza); direction: ltr; }
 .remote-hint { color: var(--muted); font-size: 0.9rem; }
 .remote-error { color: var(--danger); }
+.remote-settings h4 { margin: 12px 0 4px; font-size: 0.95rem; }
+.remote-pairing { display: grid; justify-items: start; gap: 8px; }
+.remote-qr { background: #fff; padding: 8px; border-radius: 8px; }
+.remote-devices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.remote-devices li { display: flex; align-items: center; gap: 10px; }
+.remote-devices .push { margin-inline-start: auto; }
+.remote-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+.remote-dot.on { background: var(--oluza); }
+.remote-notes summary { cursor: pointer; color: var(--muted); }
+.remote-notes ul { margin: 6px 0 0; padding-inline-start: 18px; line-height: 1.7; color: var(--muted); font-size: 0.9rem; }
+/* المؤشر جنب نقطة الاتصال في أعلى الشاشة */
+.remote-indicator { position: fixed; inset-block-start: 4px; inset-inline-end: 24px; z-index: 50; font-size: 0.75rem; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--signal); color: var(--signal); background: var(--raised); cursor: pointer; }
+.remote-indicator.self { cursor: default; border-color: var(--oluza); color: var(--oluza); }
+@media (max-width: 760px) {
+  .remote-indicator { inset-block-start: 2px; inset-inline-end: auto; inset-inline-start: 50%; transform: translateX(-50%); font-size: 0.7rem; padding: 0 8px; }
+}

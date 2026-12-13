@@ -59,7 +59,8 @@ async function start() {
   Menu.setApplicationMenu(null);
   const runtime = app.isPackaged ? path.join(process.resourcesPath, "runtime") : path.join(__dirname, "runtime");
   const { startServer } = await import(pathToFileURL(path.join(runtime, "desktop-server.mjs")).href);
-  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion() });
+  // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
+  backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   serveFrontend(backend.port);
   const origin = "kecode://app";
   window = new BrowserWindow({
