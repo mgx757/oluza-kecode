@@ -1,3 +1,4 @@
+import { useSeework } from "./seework/ui";
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
@@ -55,6 +56,7 @@ export function EngineModelPicker(props: {
   onPickModel: (model: string) => void;
   effortControl?: React.ReactNode;
 }) {
+  const sw = useSeework();
   const agentRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLDivElement>(null);
   const [agentOpen, setAgentOpen] = useState(false);
@@ -74,9 +76,9 @@ export function EngineModelPicker(props: {
           onOpenChange(false);
           setAgentOpen(!agentOpen);
         }}>
-          <IconAgent size={16} />
+          {sw ? <EngineIcon engine={props.engine} size={14} /> : <IconAgent size={16} />}
           <bdi className="composer-selector-label">{label}</bdi>
-          <IconChevron size={14} />
+          {!sw && <IconChevron size={14} />}
         </button>
         {agentOpen && !props.engineDisabled && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
           <div className="composer-menu-title">
@@ -149,9 +151,9 @@ export function EngineModelPicker(props: {
           setAgentOpen(false);
           onOpenChange(!open);
         }}>
-          <IconChip size={16} />
+          {!sw && <IconChip size={16} />}
           <bdi className="composer-selector-label">{props.modelSupported ? selectedModel : tx("النموذج", "Model")}</bdi>
-          <IconChevron size={14} />
+          {!sw && <IconChevron size={14} />}
         </button>
         {props.modelSupported && open && <div className="composer-popover composer-popover-end">
           <div className="composer-menu-title">{tx("النموذج", "Models")}</div>

@@ -1,0 +1,89 @@
+/**
+ * «تعديلات الوكيل» (seework_1: changes-inspector): صندوق عائم فوق يسار المحادثة، بتغييرات الجلسة الحقيقية.
+ */
+import { useMemo, useState } from "react";
+import type { SessionInfo } from "@kecode/shared";
+import { diffCounts, diffText } from "../DiffView";
+import type { ChangesInfo } from "../useServer";
+import { serverText } from "../composerLocale";
+import { Ms } from "./Ms";
+
+const MAX_LINES = 40;
+
+export function SwChangesInspector(props: { session: SessionInfo; changes?: ChangesInfo; loading: boolean; onClose: () => void; onReview?: () => void }) {
+  const files = props.changes?.files ?? [];
+  const stats = useMemo(() => files.map((f) => (f.binary || f.truncated ? null : diffCounts(f.before, f.after))), [files]);
+  const [open, setOpen] = useState<string | null>(null);
+  const openPath = open ?? files[0]?.path ?? null;
+  const ready = !!props.changes && !props.changes.error && !props.loading;
+  const local = props.session.workspace?.mode !== "worktree";
+  return (
+    <aside aria-label="تعديلات الوكيل" className="absolute top-4 left-4 z-10 w-60 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg flex flex-col overflow-hidden">
+      <header className="h-9 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm flex items-center justify-between gap-gutter-xs">
+        <div className="flex items-center gap-gutter-xs min-w-0">
+          <Ms n="analytics" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+          <h2 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">تعديلات الوكيل</h2>
+          <span className="rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{local ? "محلي" : "نسخة مستقلة"}</span>
+        </div>
+        <button type="button" title="إخفاء تعديلات الوكيل" aria-label="إخفاء تعديلات الوكيل" onClick={props.onClose} className="inline-flex items-center gap-gutter-xs rounded-sm px-gutter-xs py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <Ms n="visibility_off" className="text-[14px]" />
+          <span>إخفاء</span>
+        </button>
+      </header>
+      <div className="p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto">
+        <div className="flex items-center justify-between gap-gutter-sm px-gutter-xs">
+          <div className="flex items-center gap-gutter-xs">
+            <Ms n={ready ? "check_circle" : "pending"} className={`text-[14px] ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
+            <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
+              {props.changes?.error ? "تعذّر جلب التغييرات" : !props.changes || props.loading ? "جاري التحديث…" : files.length ? `${files.length} ملفات جاهزة` : "ما فيه تعديلات بعد"}
+            </span>
+          </div>
+          <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" dir="ltr">{ready ? "100%" : "…"}</span>
+        </div>
+        <div className="h-1 w-full rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+          <div className={`h-full rounded-full bg-success ${ready ? "w-full" : "w-1/3"}`} />
+        </div>
+        {props.changes?.error && <p className="font-body text-body-sm text-light-error dark:text-dark-error px-gutter-xs">{serverText(props.changes.error)}</p>}
+        <div className="space-y-gutter-xs">
+          {files.map((f, i) => {
+            const expanded = f.path === openPath;
+            const s = stats[i];
+            const name = f.path.split(/[\\/]/).pop() ?? f.path;
+            const lines = expanded && !f.binary && !f.truncated ? diffText(f.before, f.after).split("\n").filter((l) => l.startsWith("+") || l.startsWith("-")).slice(0, MAX_LINES) : [];
+            return (
+              <div key={f.path} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden">
+                <button type="button" aria-expanded={expanded} title={f.path} onClick={() => setOpen(expanded ? "" : f.path)} className="w-full px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs text-start hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="ltr">
+                  <div className="flex items-center gap-gutter-xs min-w-0">
+                    <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                    <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">{name}</span>
+                  </div>
+                  {s && (
+                    <div className="flex items-center gap-gutter-xs shrink-0 font-mono text-mono-sm tabular-nums">
+                      <span className="text-success">+{s.added}</span>
+                      <span className="text-light-error dark:text-dark-error">−{s.removed}</span>
+                    </div>
+                  )}
+                </button>
+                {expanded && lines.length > 0 && (
+                  <div dir="ltr" className="border-t border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm">
+                    {lines.map((l, j) => (
+                      <pre key={j} className={l.startsWith("+") ? "bg-success-container text-on-success-container px-gutter-sm py-gutter-xs whitespace-pre-wrap break-all" : "bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-gutter-sm py-gutter-xs whitespace-pre-wrap break-all"}>{l}</pre>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {props.onReview && (
+        <footer className="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
+          <button type="button" onClick={props.onReview} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
+            <Ms n="rate_review" className="text-[13px]" />
+            <span>إرسال للمراجعة</span>
+          </button>
+        </footer>
+      )}
+    </aside>
+  );
+}

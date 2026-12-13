@@ -7,7 +7,8 @@
  */
 /** @type {import('tailwindcss').Config} */
 module.exports = {
-  content: ["./src/seework/**/*.{ts,tsx}"],
+  // ملفات SeeWork، ومكوّنات مشتركة فيها فرع SeeWork (useSeework)
+  content: ["./src/seework/**/*.{ts,tsx}", "./src/Chat.tsx", "./src/App.tsx", "./src/Composer.tsx", "./src/EngineModelPicker.tsx", "./src/ApprovalModeUi.tsx"],
   important: ".sw-root",
   darkMode: ["variant", ':root:not([data-theme="light"]) &'],
   corePlugins: { preflight: false },

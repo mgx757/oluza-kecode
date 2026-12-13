@@ -21,6 +21,8 @@ import { composerText as tx, serverText } from "./composerLocale";
 import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxView";
 import { guardDecision, useArmed } from "./armDelay";
 import { useMobile } from "./mobile";
+import { useSeework } from "./seework/ui";
+import { Ms } from "./seework/Ms";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -339,6 +341,72 @@ export function ApprovalFrame(props: {
   const armed = useArmed(pending && !props.submitted && !queued);
   // على الجوال الأزرار تنزل لأسفل البطاقة (بعد التفاصيل)، كبيرة ومتباعدة
   const mobile = useMobile();
+  const sw = useSeework();
+  if (sw) {
+    // تصميم SeeWork (seework_1: card-action): نفس المنطق (التسليح، والصندوق، والقفل، والمخاطر)، markup التصميم
+    const statusText = pending && queued ? queuedDecisionText(queued) : pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto);
+    const badge = pending
+      ? "rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container"
+      : props.state === "approved"
+        ? "rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container"
+        : "rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
+    const decide = (fn: () => void) => () => guardDecision(armed, fn);
+    const btnDisabled = disabled;
+    return (
+      <DecisionArmed.Provider value={armed}>
+      <article
+        ref={ref}
+        id={`card-${props.cardKey}`}
+        className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md space-y-gutter-md"
+        tabIndex={pending && !props.submitted ? 0 : undefined}
+        aria-keyshortcuts={pending && !disabled && armed ? (danger ? "N" : "Y N") : undefined}
+        data-arming={pending && !armed ? "" : undefined}
+        onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger)}
+      >
+        <header className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <Ms n="shield" className={`text-[15px] ${danger ? "text-light-error dark:text-dark-error" : "text-warning"}`} />
+            <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">{props.head}</h3>
+          </div>
+          <span className={badge} role="status">{statusText}</span>
+        </header>
+        <div className="space-y-gutter-sm">
+          {danger && pending && (
+            <ul className="space-y-gutter-xs rounded-sm bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
+              {props.risks!.map((r) => <li key={r.kind + r.label} dir="auto">{serverText(r.label)}</li>)}
+            </ul>
+          )}
+          {level === "outside" && <OutsideBadge paths={outsidePaths} />}
+          <div className="sw-approval-body">{props.children}</div>
+          {props.details && showDetails && <div id={detailsId} className="sw-approval-details">{props.details}</div>}
+        </div>
+        {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
+        <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+            <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
+          </span>
+          <div className="flex items-center gap-gutter-sm shrink-0">
+            {props.details && (
+              <button type="button" aria-controls={detailsId} aria-expanded={showDetails} onClick={() => setExpanded(!showDetails)} className="inline-flex size-7 items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container" aria-label={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")}>
+                <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-[14px]" />
+              </button>
+            )}
+            {pending && (queued ? <UndoDecision item={queued} /> : (
+              <>
+                <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+                  <span>{tx("رفض (N)", "Reject (N)")}</span>
+                </button>
+                <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={danger ? "rounded-sm bg-light-error dark:bg-dark-error px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-error dark:text-dark-on-error hover:opacity-90 transition-opacity duration-state-change" : "rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change"}>
+                  <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : props.group ? tx("موافقة على الكل (Y)", "Approve all (Y)") : tx("موافقة مرة واحدة (Y)", "Approve once (Y)")}</span>
+                </button>
+              </>
+            ))}
+          </div>
+        </footer>
+      </article>
+      </DecisionArmed.Provider>
+    );
+  }
   return (
     <DecisionArmed.Provider value={armed}>
     <article
@@ -779,11 +847,13 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** SeeWork: رأس الرد (المحرّك والنموذج) لأول رد في الدور */ head?: { engine: Engine; models?: string[] } }) {
   const { item, sessionId, send } = props;
+  const sw = useSeework();
   const worktree = !!props.worktree;
   switch (item.kind) {
     case "user":
+      if (sw) return <SwUserMessage item={item} running={props.running} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
       return (
         <div className={`msg user${item.steered ? " steered" : ""}`}>
           {item.steered && <small className="msg-steered">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</small>}
@@ -814,6 +884,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
         </div>
       );
     case "assistant":
+      if (sw) return <SwAssistantMessage text={item.text} head={props.head} />;
       return (
         <div className="msg assistant">
           <RichText text={item.text} />
@@ -915,6 +986,26 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     return null;
   }, [blocks]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
+  const sw = useSeework();
+  /** SeeWork: أول رد للوكيل بعد رسالة المستخدم يحمل رأس «المحرّك · النموذج» (النموذج من نهاية الدور) */
+  const heads = useMemo(() => {
+    const out = new Map<string, { engine: Engine; models?: string[] }>();
+    if (!sw) return out;
+    let open: string | null = null;
+    let seen = false;
+    for (const it of props.feed) {
+      if (it.kind === "user") seen = false;
+      else if (it.kind === "assistant" && !seen && !it.sub) {
+        seen = true;
+        open = it.key;
+        out.set(it.key, { engine: props.engine });
+      } else if (it.kind === "turn" && open) {
+        out.set(open, { engine: props.engine, models: it.models });
+        open = null;
+      }
+    }
+    return out;
+  }, [props.feed, props.engine, sw]);
   // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
   const windowSize = useMobile() ? FEED_WINDOW_MOBILE : FEED_WINDOW;
   const [shown, setShown] = useState({ sessionId: props.sessionId, limit: windowSize });
@@ -978,6 +1069,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         shellMode={shells[b.item.key]}
         running={props.running}
         send={props.send}
+        head={heads.get(b.item.key)}
       />
     );
   };
@@ -1014,4 +1106,51 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
     if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
   }
   return (document.scrollingElement as HTMLElement | null) ?? null;
+}
+
+/* ===== SeeWork (seework_1): رسالة المستخدم ورد الوكيل بنفس markup التصميم ===== */
+function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; onRewind: () => void }) {
+  const { item } = props;
+  return (
+    <div className="flex justify-start">
+      <div className="group relative max-w-[75%] rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant px-gutter-lg py-gutter-md space-y-gutter-sm">
+        {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
+        <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-wrap" dir="auto">{item.text}</p>
+        {item.files?.length ? (
+          <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
+            {item.files.map((f, i) => (
+              <span key={i} className="inline-flex items-center gap-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="ltr" title={f.missing ? tx("المرفق غير متوفر", "Attachment unavailable") : undefined}>
+                <Ms n="attach_file" className="text-[13px]" /> {f.name}
+              </span>
+            ))}
+          </div>
+        ) : null}
+        {item.checkpoint && (
+          <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} className="absolute -bottom-3 left-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <Ms n="history" className="text-[13px]" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SwAssistantMessage(props: { text: string; head?: { engine: Engine; models?: string[] } }) {
+  const head = props.head;
+  return (
+    <article className="space-y-gutter-md">
+      {head && (
+        <div className="flex items-center gap-gutter-sm">
+          <span className="inline-flex size-5 items-center justify-center rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">
+            <EngineIcon engine={head.engine} size={14} />
+          </span>
+          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{ENGINES.find((e) => e.id === head.engine)?.label ?? head.engine}</span>
+          {head.models?.length ? <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{head.models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
+        </div>
+      )}
+      <div className="sw-prose space-y-gutter-sm pe-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+        <RichText text={props.text} />
+      </div>
+    </article>
+  );
 }

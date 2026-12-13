@@ -1,3 +1,6 @@
+import { useSeework } from "./seework/ui";
+import { effortLabel } from "./EffortSelector";
+import { Ms } from "./seework/Ms";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
@@ -108,6 +111,7 @@ export function Composer(props: {
   onTogglePlan?: () => void;
   onPickApprovalMode?: (mode: ApprovalMode) => void;
 }) {
+  const sw = useSeework();
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [hiddenProjects, setHiddenProjects] = useState<Record<string, string[]>>({});
   const projectRef = useRef<HTMLDivElement>(null);
@@ -465,7 +469,7 @@ export function Composer(props: {
             }}
             disabled={props.disabled}
             readOnly={sending}
-            placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : " "}
+            placeholder={props.disabled ? (props.disabledHint ?? tx("انقطعت هذه الجلسة؛ افتح جلسة جديدة للمتابعة.", "This session is unavailable. Start a new session to continue.")) : sw ? tx("اكتب طلبك أو وجّه الوكيل للتعديل التالي…", "Write your request or steer the agent…") : " "}
             dir={text.slice(commandBadge.length).trim() ? "auto" : undefined}
             rows={1}
             role="combobox"
@@ -496,7 +500,7 @@ export function Composer(props: {
         <div className="composer-toolbar-start">
           <div className="composer-anchor" ref={attachmentsRef}>
             <button type="button" className="composer-tool" disabled={!canAttach} onClick={() => setAttachmentsOpen(!attachmentsOpen)} title={tx("إرفاق ملفات", "Add attachments")} aria-label={tx("إرفاق ملفات", "Add attachments")} aria-haspopup="menu" aria-expanded={attachmentsOpen && canAttach} aria-controls={attachmentsOpen && canAttach ? attachmentMenuId : undefined}>
-              <IconPlus size={18} />
+              {sw ? <Ms n="attach_file" className="text-[14px]" /> : <IconPlus size={18} />}
             </button>
             {attachmentsOpen && canAttach && <div id={attachmentMenuId} className="composer-popover" role="menu" aria-label={tx("المرفقات", "Attachments")}>
               <div className="composer-menu-title">{tx("إرفاق", "Attach")}</div>
@@ -507,13 +511,19 @@ export function Composer(props: {
             </div>}
           </div>
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
-            <IconBrain size={16} />
+            {sw ? <span className="composer-selector-label">{props.planMode ? "Plan" : "Edit"}</span> : <IconBrain size={16} />}
           </button>}
         </div>
         <div className="composer-toolbar-center">
           <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
             props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
           } />
+          {sw && props.onLoadEffort && props.onPickEffort && (
+            <button type="button" className="composer-selector sw-effort" title={tx("مستوى الاستدلال", "Reasoning effort")} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onClick={() => setModelOpen(true)}>
+              <Ms n="psychology" className="text-[13px]" />
+              <span className="composer-selector-label">{effortLabel(props.effort ?? null)}</span>
+            </button>
+          )}
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
         <div className="composer-toolbar-end">
@@ -521,7 +531,7 @@ export function Composer(props: {
             setNotice(null);
             inputRef.current?.focus();
             void voice.toggle();
-          }}><IconMic size={17} /></button>
+          }}>{sw ? <Ms n="mic" className="text-[15px]" /> : <IconMic size={17} />}</button>
           {showStop && steerable && (
             <div className="steer-toggle" role="radiogroup" aria-label={tx("وقت إرسال الرسالة", "When to deliver the message")}>
               <button type="button" role="radio" aria-checked={delivery === "steer"} className={delivery === "steer" ? "active" : ""} title={tx("الرسالة تدخل الدور الشغّال الحين", "The message joins the running turn now")} onClick={() => setDelivery("steer")}>{tx("وجّه الحين", "Steer now")}</button>
@@ -534,9 +544,9 @@ export function Composer(props: {
               : <button type="button" className="composer-submit send queue" title={tx("أضف للانتظار (Enter): تنرسل بعد ما يخلص الدور", "Queue (Enter): sent when the turn ends")} aria-label={tx("أضف للانتظار", "Queue message")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
           )}
           {showStop ? (
-            <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}><IconStop size={16} /></button>
+            <button type="button" className="composer-submit stop" title={props.offline ? tx("غير متصل", "Offline") : tx("إيقاف", "Stop")} aria-label={tx("إيقاف", "Stop")} disabled={props.offline} onClick={props.onStop}>{sw ? <Ms n="stop" className="text-[15px]" /> : <IconStop size={16} />}</button>
           ) : (
-            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}><IconSend size={16} /></button>
+            <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
         </div>
       </div>

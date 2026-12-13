@@ -1,3 +1,5 @@
+import { useSeework } from "./seework/ui";
+import { Ms } from "./seework/Ms";
 import { useRef, useState } from "react";
 import { APPROVAL_MODES, type ApprovalMode } from "@kecode/shared";
 import { modeInfo } from "./approvalMode";
@@ -52,6 +54,7 @@ export function ModeOptions(props: { current: ApprovalMode; onPick: (mode: Appro
 
 /** حبة صغيرة في شريط مربع الكتابة بجانب زر المحرّك والنموذج: أيقونة لكل وضع، وقائمة الأوضاع الثلاثة */
 export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean; onPick: (mode: ApprovalMode) => void }) {
+  const sw = useSeework();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, open, () => setOpen(false));
@@ -69,9 +72,9 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />
-        <span className="composer-selector-label">{label}</span>
-        <IconChevron size={14} />
+        {sw ? <Ms n="verified_user" className={`text-[13px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : props.mode === "partial" ? "text-success" : "text-warning"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
+        <span className="composer-selector-label">{sw ? SW_MODE_LABELS[props.mode] : label}</span>
+        {!sw && <IconChevron size={14} />}
       </button>
       {open && (
         <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("وضع الموافقات", "Permission modes")}>
@@ -118,3 +121,6 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
     </Modal>
   );
 }
+
+/** أسماء أوضاع الموافقة في تصميم SeeWork (يدوي = يسأل دائماً) */
+const SW_MODE_LABELS: Record<string, string> = { ask: "يدوي", partial: "جزئي", full: "كامل" };

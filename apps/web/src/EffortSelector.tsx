@@ -11,7 +11,7 @@ const LABELS: Record<ReasoningEffort, string> = {
   max: "أقصى",
   ultra: "فائق",
 };
-const effortLabel = (value: ReasoningEffort | null) => value ? tx(LABELS[value], value[0].toUpperCase() + value.slice(1)) : tx("افتراضي", "Default");
+export const effortLabel = (value: ReasoningEffort | null) => value ? tx(LABELS[value], value[0].toUpperCase() + value.slice(1)) : tx("افتراضي", "Default");
 
 export function EffortOptions({ levels, value, disabled, onPick }: {
   levels: readonly ReasoningEffort[];

@@ -43,6 +43,8 @@ import { Welcome } from "./Welcome";
 import { activeSkin, onSkinChange } from "./skin";
 import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { SwPagePending } from "./seework/Pages";
+import { SwChangesInspector } from "./seework/ChangesInspector";
+import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
@@ -441,7 +443,7 @@ export function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           models={modelsFor(active.engine, modelsByEngine)}
           onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
-          {...(seework ? { terminal: { open: swTerminal, onOpen: setSwTerminal }, hideTools: true, onTerminalBlock: setSwTerminalBlock } : {})}
+          {...(seework ? { terminal: { open: swTerminal, onOpen: setSwTerminal }, hideTools: true, onTerminalBlock: setSwTerminalBlock, seework: true } : {})}
         />
       ) : (
         <Welcome
@@ -863,6 +865,8 @@ export function SessionView(props: {
   /** واجهة SeeWork: الطرفية يتحكم فيها الشريط العلوي، وأدوات المحادثة هناك بدل فوق المحادثة */
   terminal?: { open: boolean; onOpen: (open: boolean) => void };
   hideTools?: boolean;
+  /** واجهة SeeWork: المحادثة ترسم markup التصميم */
+  seework?: boolean;
   /** يبلّغ الأب سبب تعطّل الطرفية (null = متاحة) */
   onTerminalBlock?: (reason: string | null) => void;
 }) {
@@ -1038,10 +1042,12 @@ export function SessionView(props: {
 
       {showHelp && <HelpDialog items={buildMenu(session.planMode ? [] : props.commands ?? [])} engineLabel={engineLabel} loading={!session.planMode && !props.commands} onClose={() => setShowHelp(false)} />}
 
-      <div className="work">
-        <section aria-label={tx("المحادثة", "Chat")} className="chat">
+      <SeeworkUi.Provider value={!!props.seework}>
+      <div className={props.seework ? "work sw-work" : "work"}>
+        <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
+            {props.seework && showChanges && worktree && <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />}
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
@@ -1159,8 +1165,9 @@ export function SessionView(props: {
             onClose={() => setShowTasks(false)}
           />
         )}
-        {showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
+        {!props.seework && showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
+      </SeeworkUi.Provider>
     </>
   );
 }
