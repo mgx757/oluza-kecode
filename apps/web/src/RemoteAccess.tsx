@@ -194,9 +194,11 @@ export function RemoteIndicator() {
   const { status } = useRemote();
   if (isRemoteMode()) return <span className="remote-indicator self" role="status">{tx("متصل عن بعد", "Remote")}</span>;
   if (!status?.enabled || status.state !== "on") return null;
+  // عدد الأجهزة المتصلة الحين (الجهاز الواحد ممكن يفتح أكثر من اتصال)
+  const devices = status.devices.filter((d) => d.online > 0).length;
   return (
-    <button type="button" className="remote-indicator" title={tx("الوصول البعيد شغّال", "Remote access is on")} onClick={() => openSettings("set-remote")}>
-      {tx(`عن بعد · ${status.connected}`, `Remote · ${status.connected}`)}
+    <button type="button" className="remote-indicator" title={tx(`الوصول البعيد شغّال · ${devices} جهاز متصل`, `Remote access is on · ${devices} connected`)} onClick={() => openSettings("set-remote")}>
+      {tx(`عن بعد · ${devices}`, `Remote · ${devices}`)}
     </button>
   );
 }
