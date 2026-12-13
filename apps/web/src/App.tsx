@@ -12,6 +12,7 @@ import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
+import { PwaUpdateBar } from "./PwaUpdateBar";
 import { useKeyboardInset, useMobile } from "./mobile";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
@@ -334,6 +335,7 @@ export function App() {
   return (
     <div className="app">
       <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
+      <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
       {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
       <Sidebar
         drawer={mobile ? { open: drawerOpen, onClose: () => setDrawerOpen(false) } : undefined}

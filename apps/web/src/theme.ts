@@ -12,9 +12,17 @@ function stored(): Theme {
 }
 
 /** الوضع الداكن هو الافتراضي؛ الفاتح عبر data-theme="light" على الجذر */
+/** لون شريط النظام في الجوال والتطبيق المثبّت (نفس --surface) */
+export const THEME_COLORS: Record<Theme, string> = { dark: "#0a0f14", light: "#f6f8f7" };
+
 export function applyTheme(theme: Theme) {
   if (theme === "light") document.documentElement.setAttribute("data-theme", "light");
   else document.documentElement.removeAttribute("data-theme");
+  // شريط النظام يتبع وضع الواجهة المختار، مو وضع الجهاز
+  document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+    m.removeAttribute("media");
+    m.content = THEME_COLORS[theme];
+  });
 }
 
 /** نطبّق الوضع المحفوظ قبل أول رسم حتى ما يومض الوضع الخطأ */

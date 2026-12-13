@@ -31,7 +31,8 @@ describe("أدوات تجربة إعادة الاتصال (وضع التطوير
       // عملية منفصلة بـ NODE_ENV=production مثل «pnpm build» (vitest يحط NODE_ENV=test فيطلع build تطوير)
       const viteBin = path.join(path.dirname(require.resolve("vite/package.json", { paths: [webRoot] })), "bin", "vite.js");
       execFileSync(process.execPath, [viteBin, "build", "--outDir", outDir, "--emptyOutDir", "--logLevel", "error"], { cwd: webRoot, env: { ...process.env, NODE_ENV: "production" }, stdio: "pipe" });
-      const files = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.(js|html)$/.test(f.name));
+      // sw.js (الـ service worker) فيه قائمة المسارات اللي ما تنكاش (منها /__kecode)، فينفحص لحاله تحت
+      const files = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.(js|html)$/.test(f.name) && f.name !== "sw.js");
       const code = files.map((f) => readFileSync(path.join(f.parentPath, f.name), "utf8")).join("\n");
       // البناء فعلاً فيه كود الاتصال
       expect(code).toContain("resume");
@@ -40,6 +41,13 @@ describe("أدوات تجربة إعادة الاتصال (وضع التطوير
       // «/__kecode/token» مسار التوكن الموجود؛ الأداة نفسها (window.__kecode) ما تنعرض
       expect(code.replaceAll("/__kecode/token", "")).not.toContain("__kecode");
       for (const needle of ["dropConnection", "offline(seconds)", "انقطع الاتصال فجأة"]) expect(code).not.toContain(needle);
+      // الـ service worker ينبني مع الإنتاج: يكاش واجهة التطبيق بس، بإصدار، وما فيه أدوات التطوير
+      const sw = readFileSync(path.join(outDir, "sw.js"), "utf8");
+      expect(sw).toMatch(/0\.\d+\.\d+-[0-9a-f]{10}/);
+      expect(sw).toContain('"/index.html"');
+      expect(sw).toContain('"/manifest.webmanifest"');
+      expect(sw).not.toContain('"/api');
+      expect(sw).not.toContain("dropConnection");
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

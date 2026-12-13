@@ -1,7 +1,7 @@
 /*
  * واجهة الجوال (3.2). يتحمّل بعد styles.css وskin-v2.css وcommandComposer.css.
  * القاعدة: كل شي هنا تحت max-width: 760px (نفس MOBILE_MAX_WIDTH في mobile.ts)، عشان سطح المكتب ما يتغيّر.
- * الاستثناءات خارج الـ media فوق: كلمة الزر المخفية، وحالة «التسليح» (500ms) اللي في كل الأحجام.
+ * الاستثناءات خارج الـ media فوق تحت: عناصر ما تنرسم إلا على الجوال، أو حالة «التسليح» (500ms) اللي في كل الأحجام.
  * الثيمين (classic وv2) والوضعين: الألوان كلها متغيرات، فما فيه ألوان ثابتة هنا إلا ظل الخلفية.
  */
 
@@ -10,6 +10,31 @@
 
 /* أول 500ms بعد ظهور البطاقة: الزر ما يقبل ضغط (armDelay.ts)؛ في كل الأحجام */
 [data-arming]:is(button, .btn) { opacity: .55; cursor: progress; }
+
+/* شريط «تحديث متوفر» (service worker): يطلع بالإنتاج بس، وفي كل الأحجام */
+.pwa-update-bar {
+  position: fixed;
+  z-index: 70;
+  inset-block-end: calc(12px + env(safe-area-inset-bottom));
+  inset-inline: 12px;
+  margin-inline: auto;
+  max-inline-size: 560px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+}
+.pwa-update-text { display: flex; flex-direction: column; gap: 2px; min-inline-size: 0; flex: 1 1 14rem; }
+.pwa-update-text span { color: var(--muted); font-size: 13px; }
+.pwa-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 
 @media (max-width: 760px) {
   /* ===== التخطيط: الصفحة ما تتمرر، المحادثة بس ===== */
@@ -219,6 +244,8 @@
   /* النوافذ: عرض الشاشة تقريباً */
   .modal { max-inline-size: calc(100vw - 16px); max-block-size: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 
+  /* فوق تحت الشريط العلوي: ما يغطي مربع الكتابة ولا شريط الموافقات */
+  .pwa-update-bar { inset-block: calc(env(safe-area-inset-top) + 58px) auto; inset-inline: 8px; }
 
   /* محادثة طويلة: المتصفح يتخطى رسم الكتل البعيدة عن الشاشة (تبقى في الصفحة للبحث والتركيز) */
   .chat-col > :not(:nth-last-child(-n + 8)) { content-visibility: auto; contain-intrinsic-size: auto 160px; }

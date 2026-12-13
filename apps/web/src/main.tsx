@@ -17,6 +17,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
 import { initGlass, initSkin } from "./skin";
 import { initLocale } from "./locale";
+import { registerServiceWorker } from "./pwa";
 import "./styles.css";
 import "./skin-v2.css";
 import "./commandComposer.css";
@@ -29,6 +30,8 @@ initLocale();
 initTheme();
 initSkin();
 initGlass();
+// الإنتاج بس، ومو داخل Electron ولا iframe (pwa.ts)
+registerServiceWorker();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

@@ -1,0 +1,20 @@
+{
+  "name": "Kecode",
+  "short_name": "Kecode",
+  "description": "Kecode by Oluza",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "orientation": "any",
+  "theme_color": "#0a0f14",
+  "background_color": "#0a0f14",
+  "icons": [
+    { "src": "/kecode-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/kecode-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/kecode-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

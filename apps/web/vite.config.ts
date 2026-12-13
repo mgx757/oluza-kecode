@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { parseExtraParentOrigin, securityHeaders } from "@kecode/shared";
 import { kecodeDevToken } from "./dev-token";
+import { pwaPlugin } from "./pwa-plugin";
 
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
@@ -12,7 +13,7 @@ const headers = securityHeaders(extraParent);
 
 // منفذ ثابت يسهّل ربطه لاحقاً بنافذة Electron في وضع التطوير
 export default defineConfig({
-  plugins: [react(), kecodeDevToken()],
+  plugins: [react(), kecodeDevToken(), pwaPlugin(version)],
   define: { __APP_VERSION__: JSON.stringify(version), __EXTRA_PARENT_ORIGIN__: JSON.stringify(extraParent) },
   // لا نضمّن الخطوط والصور كـ data: URI، فالنسخة المغلّفة بـ Electron ستكون بسياسة CSP صارمة
   build: { assetsInlineLimit: 0 },
