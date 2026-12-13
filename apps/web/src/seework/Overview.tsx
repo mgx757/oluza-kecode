@@ -10,7 +10,7 @@ import { requestCommand, requestPath } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
-import type { SwPage } from "./Shell";
+import type { SwNotice, SwPage } from "./Shell";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -20,6 +20,15 @@ const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-v
 const DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const BAR_HEIGHTS = ["h-2", "h-4", "h-6", "h-8", "h-10", "h-12", "h-14", "h-16", "h-20", "h-24"];
 const TIPS_KEY = "seework.overviewTipsHidden";
+const RANGE_KEY = "seework.overviewActivityRange";
+const GRID_COLS: Record<number, string> = { 6: "grid-cols-6", 7: "grid-cols-7", 8: "grid-cols-8" };
+type Range = "now" | "today" | "week";
+const RANGES: Array<{ id: Range; label: string; sub: string }> = [
+  { id: "now", label: "النشاط الحالي", sub: "الجلسات النشطة خلال آخر ساعة" },
+  { id: "today", label: "نشاط اليوم", sub: "الجلسات النشطة اليوم كل 3 ساعات" },
+  { id: "week", label: "نشاط الأسبوع", sub: "عدد الجلسات النشطة خلال آخر 7 أيام" },
+];
+const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "ص" : "م"}`;
 
 type Decision = { session: SessionInfo; item: Extract<FeedItem, { kind: "edit" | "request" }> };
 
@@ -27,6 +36,7 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 
 export function SwOverview(props: {
   sessions: SessionInfo[];
+  notices: SwNotice[];
   feeds: Record<string, FeedItem[]>;
   lost: Record<string, true>;
   titleOf: (s: SessionInfo) => string;
@@ -59,20 +69,53 @@ export function SwOverview(props: {
   const decision = decisions[0];
   const decisionTitle = (d: Decision) => (d.item.kind === "request" ? `تشغيل ${d.item.request.tool}` : d.item.edit.more?.length ? `تعديل ${d.item.edit.more.length + 1} ملفات` : "تعديل ملف");
 
-  // نشاط الأسبوع: الجلسات اللي اشتغلت كل يوم من آخر 7 أيام (من آخر نشاط لكل جلسة)
-  const week = useMemo(() => {
-    const days: Array<{ label: string; count: number; today: boolean }> = [];
+  // النشاط: الجلسات حسب آخر نشاط لكل جلسة، على ثلاث مدد (آخر ساعة، اليوم، آخر 7 أيام)
+  const [range, setRange] = useState<Range>(() => {
+    try {
+      const v = localStorage.getItem(RANGE_KEY);
+      return v === "now" || v === "today" || v === "week" ? v : "week";
+    } catch {
+      return "week";
+    }
+  });
+  const pickRange = (r: Range) => {
+    setRange(r);
+    try {
+      localStorage.setItem(RANGE_KEY, r);
+    } catch {
+      /* التخزين ممنوع */
+    }
+  };
+  const bars = useMemo(() => {
+    const count = (from: number, to: number) => props.sessions.filter((s) => s.lastActivity >= from && s.lastActivity < to).length;
+    const out: Array<{ label: string; count: number; current: boolean }> = [];
+    if (range === "now") {
+      const step = 10 * 60_000;
+      for (let i = 5; i >= 0; i--) {
+        const to = now - i * step;
+        out.push({ label: i === 0 ? "الحين" : `قبل ${i * 10}د`, count: count(to - step, i === 0 ? Infinity : to), current: i === 0 });
+      }
+      return out;
+    }
     const start = new Date(now);
     start.setHours(0, 0, 0, 0);
+    if (range === "today") {
+      const nowHour = new Date(now).getHours();
+      for (let h = 0; h < 24; h += 3) {
+        const from = start.getTime() + h * 3_600_000;
+        out.push({ label: hourLabel(h), count: count(from, from + 3 * 3_600_000), current: nowHour >= h && nowHour < h + 3 });
+      }
+      return out;
+    }
     for (let i = 6; i >= 0; i--) {
       const from = start.getTime() - i * 86_400_000;
-      const to = from + 86_400_000;
-      days.push({ label: DAYS[new Date(from).getDay()]!, count: props.sessions.filter((s) => s.lastActivity >= from && s.lastActivity < to).length, today: i === 0 });
+      out.push({ label: DAYS[new Date(from).getDay()]!, count: count(from, from + 86_400_000), current: i === 0 });
     }
-    return days;
-  }, [props.sessions, now]); // eslint-disable-line react-hooks/exhaustive-deps
-  const max = Math.max(1, ...week.map((d) => d.count));
-  const total = week.reduce((n, d) => n + d.count, 0);
+    return out;
+  }, [props.sessions, range, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const max = Math.max(1, ...bars.map((d) => d.count));
+  const total = bars.reduce((n, d) => n + d.count, 0);
+  const rangeInfo = RANGES.find((r) => r.id === range)!;
 
   // آخر ردود الوكلاء (من السجلات المحمّلة)
   const updates = useMemo(() => {
@@ -141,29 +184,6 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label="نشاط الأسبوع" className={`${CARD} p-gutter-md`}>
-              <div className="flex items-center justify-between mb-gutter-md">
-                <div>
-                  <h2 className={`font-title text-title-md ${TS}`}>نشاط الأسبوع</h2>
-                  <p className={`font-body text-body-sm ${TV}`}>عدد الجلسات النشطة خلال آخر 7 أيام</p>
-                </div>
-                <span className={`font-mono text-mono-sm ${TS} tabular-nums`} dir="ltr">{total} sessions</span>
-              </div>
-              <div className="grid grid-cols-7 gap-gutter-sm items-end h-32 pt-gutter-sm">
-                {week.map((d, i) => {
-                  const h = BAR_HEIGHTS[Math.max(0, Math.round((d.count / max) * (BAR_HEIGHTS.length - 1)))]!;
-                  const top = d.count === max && d.count > 0;
-                  return (
-                    <div key={i} className="flex flex-col items-center gap-gutter-xs h-full justify-end">
-                      <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{d.count}</span>
-                      <div className={`w-full max-w-[28px] ${d.count ? h : "h-1"} rounded-t-sm ${top || d.today ? "bg-light-primary dark:bg-dark-primary" : "bg-light-surface-container-highest dark:bg-dark-surface-container-highest"}${d.today && !top ? " opacity-80" : ""}`} />
-                      <span className={`font-label text-label-sm ${TV}`}>{d.label}</span>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
             <section aria-label="المشاريع النشطة" className={CARD}>
               <div className={HEAD}>
                 <h2 className={`font-title text-title-md ${TS}`}>المشاريع</h2>
@@ -189,10 +209,56 @@ export function SwOverview(props: {
                 })}
               </div>
             </section>
+
+            <section aria-label="النشاط" className={`${CARD} p-gutter-md`}>
+              <div className="flex flex-wrap items-start justify-between gap-gutter-sm mb-gutter-md">
+                <div>
+                  <h2 className={`font-title text-title-md ${TS}`}>{rangeInfo.label}</h2>
+                  <p className={`font-body text-body-sm ${TV}`}>{rangeInfo.sub} · <span className="font-mono text-mono-sm tabular-nums" dir="ltr">{total} sessions</span></p>
+                </div>
+                <div role="tablist" aria-label="مدة النشاط" className="inline-flex rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs gap-gutter-xs">
+                  {RANGES.map((r) => (
+                    <button key={r.id} type="button" role="tab" aria-selected={range === r.id} onClick={() => pickRange(r.id)} className={range === r.id ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-sm py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>{r.label}</button>
+                  ))}
+                </div>
+              </div>
+              <div className={`grid ${GRID_COLS[bars.length]} gap-gutter-sm items-end h-32 pt-gutter-sm`}>
+                {bars.map((d, i) => {
+                  const h = BAR_HEIGHTS[Math.max(0, Math.round((d.count / max) * (BAR_HEIGHTS.length - 1)))]!;
+                  const top = d.count === max && d.count > 0;
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                      <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{d.count}</span>
+                      <div className={`w-full max-w-[28px] ${d.count ? h : "h-1"} rounded-t-sm ${top || d.current ? "bg-light-primary dark:bg-dark-primary" : "bg-light-surface-container-highest dark:bg-dark-surface-container-highest"}${d.current && !top ? " opacity-80" : ""}`} />
+                      <span className={`font-label text-label-sm ${TV} whitespace-nowrap`}>{d.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           </div>
 
           <div className="lg:col-span-5 space-y-gutter-lg">
             {decision && <PendingDecision key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
+
+            <section aria-label="التنبيهات" className={CARD}>
+              <div className={HEAD}>
+                <h2 className={`font-title text-title-md ${TS}`}>التنبيهات</h2>
+                <span className={`font-label text-label-sm ${TV}`}>{props.notices.length ? `${props.notices.length} جديد` : "ما فيه تنبيهات"}</span>
+              </div>
+              {/* خمسة تنبيهات ظاهرة (السطر 54px + فاصل 1px) والباقي بالتمرير */}
+              <div className={`${DIVIDE} max-h-[274px] overflow-y-auto`}>
+                {props.notices.map((n) => (
+                  <button key={n.id} type="button" onClick={() => props.onOpenSession(n.sessionId)} className="w-full text-start px-gutter-md py-gutter-sm flex items-start gap-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+                    <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${n.tone === "success" ? "bg-success" : "bg-warning"}`} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <p className={`font-label text-label-lg ${TS}`}>{n.title}</p>
+                      <p className={`font-body text-body-sm ${TV} truncate`}>{n.detail}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
 
             <section aria-label="آخر رسائل الفريق" className={CARD}>
               <div className={HEAD}>
