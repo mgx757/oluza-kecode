@@ -10,7 +10,7 @@ import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -646,6 +646,7 @@ export async function startServer({
       return reply({ ...base, plans, at: Date.now() });
     }
 
+    if (isRemoteCommand(cmd)) throw new Error("الوصول البعيد غير متاح في هذا الإصدار.");
     if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)

@@ -333,6 +333,9 @@ export function reducer(state: State, action: Action): State {
     case "claude-key-test":
     case "updates":
     case "preferences":
+    // الوصول البعيد خارج الـ reducer (remoteStore)
+    case "remote-status":
+    case "remote-pairing":
     case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":

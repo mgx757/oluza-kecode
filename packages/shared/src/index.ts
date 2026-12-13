@@ -1,3 +1,6 @@
+import { REMOTE_CATALOG, type RemoteCommand, type RemoteEvent } from "./remote.js";
+export * from "./remote.js";
+
 // البروتوكول المشترك بين الواجهة والخادم.
 // أي تغيير هنا يظهر فوراً كخطأ type في الطرفين.
 
@@ -1121,7 +1124,9 @@ export type ServerEvent =
   /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
   | { type: "updates"; info: UpdateInfo }
   /** إعدادات Kecode العامة (عند الاتصال، وتُبث لكل النوافذ بعد أي تغيير) */
-  | { type: "preferences"; prefs: Preferences };
+  | { type: "preferences"; prefs: Preferences }
+  /** الوصول البعيد: للاتصالات المحلية بس */
+  | RemoteEvent;
 
 /** إعدادات عامة على مستوى Kecode كله (مو لمشروع ولا جلسة) */
 export interface Preferences {
@@ -1333,7 +1338,9 @@ type ClientCommandBody =
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** رد على ping الخادم (النبض) */
-  | { type: "pong" };
+  | { type: "pong" }
+  /** إدارة الوصول البعيد (من الكمبيوتر نفسه بس؛ remote.ts) */
+  | RemoteCommand;
 
 /** إجراءات إعداد المحرّك من الواجهة */
 export const ENGINE_SETUP_ACTIONS = ["install", "login", "update"] as const;
@@ -1852,6 +1859,7 @@ export function parseCloneProgress(line: string): CloneProgress | null {
 type Entry = readonly [arabic: string, english: string];
 
 const CATALOG: readonly Entry[] = [
+  ...REMOTE_CATALOG,
   // ── عام ──
   ["غير معروف", "unknown"],
   ["خطأ غير معروف", "Unknown error"],
