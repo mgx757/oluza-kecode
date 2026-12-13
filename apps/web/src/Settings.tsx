@@ -10,7 +10,7 @@ import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
 import { Modal } from "./Modal";
-import { activeSkin, glassOff, selectSkin, setGlassOff } from "./skin";
+import { activeSkin, glassOff, selectSkin, setGlassOff, SKINS } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -329,7 +329,7 @@ export function SettingsDialog(props: {
             ))}
           </div>
           <div className="seg skin-choice" role="group" aria-label={tx("شكل الواجهة", "Interface style")}>
-            {(["classic", "v2"] as const).map((value) => (
+            {SKINS.map((value) => (
               <label key={value} className={skin === value ? "on" : ""}>
                 <input
                   type="radio"
@@ -344,7 +344,11 @@ export function SettingsDialog(props: {
                     setSkin(value);
                   }}
                 />
-                {value === "classic" ? tx("الشكل الكلاسيكي", "Classic look") : tx("الشكل الجديد (تجريبي)", "New look (beta)")}
+                {value === "classic"
+                  ? tx("الشكل الكلاسيكي", "Classic look")
+                  : value === "v2"
+                    ? tx("الشكل الجديد (تجريبي)", "New look (beta)")
+                    : tx("SeeWork (تجريبي)", "SeeWork (beta)")}
               </label>
             ))}
           </div>

@@ -1,28 +1,45 @@
 import { lsGet, lsSet } from "./sessionUi";
 
-export type Skin = "classic" | "v2";
+/** classic: الأصلي. v2: الشكل الجديد (تجريبي). seework: تصميم SeeWork (تجريبي، S2) ويرث قواعد v2 */
+export type Skin = "classic" | "v2" | "seework";
+export const SKINS: readonly Skin[] = ["classic", "v2", "seework"];
 const KEY = "kecode.skin";
 
-function applySkin(skin: Skin) {
-  if (skin === "v2") document.documentElement.dataset.skin = skin;
-  else delete document.documentElement.dataset.skin;
+function isSkin(value: string | null | undefined): value is Skin {
+  return value === "classic" || value === "v2" || value === "seework";
 }
 
-/** A preview applies to this URL. Only an explicit choice in Settings is saved. */
+function applySkin(skin: Skin) {
+  if (skin === "classic") delete document.documentElement.dataset.skin;
+  else document.documentElement.dataset.skin = skin;
+}
+
+/** ?skin=v2 أو ?skin=seework معاينة لهذا الرابط بس. الاختيار من الإعدادات بس اللي ينحفظ */
+function previewSkin(): Skin | null {
+  const value = new URLSearchParams(window.location.search).get("skin");
+  return value === "v2" || value === "seework" ? value : null;
+}
+
 export function initSkin() {
-  const preview = new URLSearchParams(window.location.search).get("skin") === "v2";
-  applySkin(preview || lsGet(KEY) === "v2" ? "v2" : "classic");
+  const saved = lsGet(KEY);
+  applySkin(previewSkin() ?? (isSkin(saved) ? saved : "classic"));
 }
 
 export function activeSkin(): Skin {
-  return typeof document !== "undefined" && document.documentElement.dataset.skin === "v2" ? "v2" : "classic";
+  const value = typeof document !== "undefined" ? document.documentElement.dataset.skin : undefined;
+  return value === "v2" || value === "seework" ? value : "classic";
+}
+
+/** الثيمات اللي تستخدم قواعد skin-v2.css (الحركة، والزجاج أو الأسطح الصلبة) */
+export function isModernSkin(skin: Skin = activeSkin()): boolean {
+  return skin !== "classic";
 }
 
 export function selectSkin(skin: Skin) {
   applySkin(skin);
   lsSet(KEY, skin);
   const url = new URL(window.location.href);
-  if (url.searchParams.get("skin") === "v2") {
+  if (url.searchParams.has("skin")) {
     url.searchParams.delete("skin");
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }

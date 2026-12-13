@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { IconClose } from "./icons";
 import { inTerminal } from "./keys";
-import { activeSkin } from "./skin";
+import { isModernSkin } from "./skin";
 import { composerText as tx } from "./composerLocale";
 
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled):not([type="hidden"]), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -16,7 +16,7 @@ export function Modal(props: { title: string; onClose: () => void; children: Rea
   const { onClose } = props;
   const dismiss = useCallback(() => {
     const layer = box.current?.parentElement;
-    if (activeSkin() !== "v2" || !layer?.getAnimations) return onClose();
+    if (!isModernSkin() || !layer?.getAnimations) return onClose();
     if (layer.hasAttribute("data-closing")) return;
     layer.dataset.closing = "";
     const fades = layer.getAnimations();

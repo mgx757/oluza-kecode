@@ -70,7 +70,7 @@
   .m-tools { display: flex; flex: none; max-inline-size: 62%; overflow-x: auto; scrollbar-width: none; }
   .m-tools::-webkit-scrollbar { display: none; }
   .m-tools .chat-tools,
-  :root[data-skin="v2"] .m-tools .chat-tools {
+  :root:is([data-skin="v2"], [data-skin="seework"]) .m-tools .chat-tools {
     position: static;
     margin: 0;
     padding: 0;
@@ -85,7 +85,7 @@
 
   /* ===== الدرج (القائمة الجانبية) ===== */
   .sidebar.drawer,
-  :root[data-skin="v2"] .sidebar.drawer {
+  :root:is([data-skin="v2"], [data-skin="seework"]) .sidebar.drawer {
     position: fixed;
     z-index: 50;
     inset-block: 0;
@@ -232,7 +232,7 @@
 
   /* لوحات المهام والتغييرات: شاشة كاملة فوق المحادثة (فيها زر الإغلاق) */
   .panel,
-  :root[data-skin="v2"] .panel {
+  :root:is([data-skin="v2"], [data-skin="seework"]) .panel {
     position: fixed;
     z-index: 45;
     inset: 0;

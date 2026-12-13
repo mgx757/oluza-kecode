@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { activeSkin, glassOff, initGlass, initSkin, selectSkin, setGlassOff } from "../src/skin";
+import { activeSkin, glassOff, initGlass, initSkin, isModernSkin, selectSkin, setGlassOff } from "../src/skin";
 
 function browser(search = "", saved?: string) {
   const values = new Map(saved ? [["kecode.skin", saved]] : []);
@@ -41,13 +41,30 @@ describe("experimental appearance", () => {
     expect(history.replaceState).not.toHaveBeenCalled();
   });
 
-  it.each(["classic", "v2"] as const)("saves %s and removes only the preview parameter", (skin) => {
+  it.each(["classic", "v2", "seework"] as const)("saves %s and removes only the preview parameter", (skin) => {
     const { values, history } = browser("?skin=v2&project=demo#chat");
     initSkin();
     selectSkin(skin);
     expect(activeSkin()).toBe(skin);
     expect(values.get("kecode.skin")).toBe(skin);
     expect(history.replaceState).toHaveBeenCalledWith(history.state, "", "/?project=demo#chat");
+  });
+
+  it.each(["v2", "seework"] as const)("previews %s from the URL and restores it when saved", (skin) => {
+    const { values } = browser(`?skin=${skin}`, "classic");
+    initSkin();
+    expect(activeSkin()).toBe(skin);
+    expect(values.get("kecode.skin")).toBe("classic");
+    browser("", skin);
+    initSkin();
+    expect(activeSkin()).toBe(skin);
+    expect(document.documentElement.dataset.skin).toBe(skin);
+  });
+
+  it("treats v2 and seework as modern skins (shared rules in skin-v2.css)", () => {
+    expect(isModernSkin("classic")).toBe(false);
+    expect(isModernSkin("v2")).toBe(true);
+    expect(isModernSkin("seework")).toBe(true);
   });
 
   it("keeps the switch usable when browser storage is unavailable", () => {
