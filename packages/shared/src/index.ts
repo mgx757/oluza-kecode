@@ -1055,6 +1055,13 @@ export type ServerEvent =
        */
       epoch?: string;
     }
+  /** نبض الخادم كل 20 ثانية: الواجهة ترد pong، وما يوصلها شي 45 ثانية = الاتصال ميت */
+  | { type: "ping"; t: number }
+  /**
+   * الخادم خلّص أمر فيه clientMsgId (أو وصله مكرر وتجاهله). ok=false: انرفض بسبب error؛
+   * code "stale" = قرار موافقة وصل بعد ما انحلّت (من تبويب ثاني، أو انتهى الدور، أو إيقاف)
+   */
+  | { type: "ack"; clientMsgId: string; ok: boolean; error?: string; code?: "stale" }
   /** رد resume: انعادت أحداث الجلسة بعد lastSeq اللي أرسلته الواجهة، وهذا آخر seq فيها الحين */
   | { type: "resumed"; sessionId: string; lastSeq: number }
   /** ما نقدر نكمّل الجلسة من seq (فجوة ما تنسد): الواجهة تطلب السجل كامل (load-history) */
@@ -1127,8 +1134,13 @@ export interface Preferences {
 }
 export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, delegationTimeoutMin: 30 };
 
-/** رسائل الواجهة → الخادم */
-export type ClientCommand =
+/**
+ * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
+ * حتى لو انعاد إرساله بعد انقطاع (خلال نافذة زمنية)، ويرد ack بعد ما يخلص
+ */
+export type ClientCommand = ClientCommandBody & { clientMsgId?: string };
+
+type ClientCommandBody =
   /**
    * isolation بدون قيمة = worktree لو المجلد مستودع git، وإلا direct.
    * copyFiles: المشروع ما له إعداد والمستخدم وافق على نسخ هذه الملفات؛ تنحفظ كإعداد للمشروع قبل إنشاء النسخة
@@ -1319,7 +1331,9 @@ export type ClientCommand =
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
-  | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string };
+  | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
+  /** رد على ping الخادم (النبض) */
+  | { type: "pong" };
 
 /** إجراءات إعداد المحرّك من الواجهة */
 export const ENGINE_SETUP_ACTIONS = ["install", "login", "update"] as const;
@@ -2105,6 +2119,7 @@ const CATALOG: readonly Entry[] = [
   ["توقف محرّك المراجعة قبل ما يرد.", "The review engine stopped before replying."],
   ["تجاوزت المراجعة المهلة (10 دقائق) فأوقفتها.", "The review took over 10 minutes, so it was stopped."],
   ["أُلغيت المراجعة.", "The review was cancelled."],
+  ["انحلّت الموافقة قبل وصول قرارك.", "The request was already settled before your decision arrived."],
   // ── التفويض لمحرّك ثاني (وكيل فرعي) ──
   ["التفويض يكون لمحرّك غير محرّك الجلسة.", "Delegation must go to an engine other than the session’s."],
   ["فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.", "A delegation is already running. Wait for it to finish or cancel it."],

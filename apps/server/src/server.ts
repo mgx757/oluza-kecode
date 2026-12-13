@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { CommandDedupe, validMsgId } from "./commandDedupe.js";
+import { DEFAULT_HEARTBEAT, Heartbeat, type HeartbeatOptions } from "./wsHeartbeat.js";
 import { randomUUID } from "node:crypto";
 import { DEFAULT_WS_LIMITS, WsClient, type WsLimits } from "./wsClient.js";
 import { ReplayPool, type ReplayLimits } from "./replay.js";
@@ -82,6 +84,8 @@ export interface ServerOptions {
   replayLimits?: ReplayLimits;
   /** حدود الضغط لكل اتصال (الاختبارات تصغّرها) */
   wsLimits?: Partial<WsLimits>;
+  /** النبض (الاختبارات تصغّره) */
+  heartbeat?: HeartbeatOptions;
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
@@ -97,6 +101,9 @@ export interface ServerHandle {
 }
 
 const MAX_RETRIES = 20;
+
+/** قرار وصل بعد ما انحل طلبه */
+export const STALE_DECISION = "انحلّت الموافقة قبل وصول قرارك.";
 
 /** مهلة حجز أحداث الجلسات لاتصال جديد ما أرسل أي أمر */
 const CLIENT_READY_MS = 1000;
@@ -140,7 +147,10 @@ export async function startServer({
   preferences = new PreferencesStore(),
   replayLimits,
   wsLimits,
+  heartbeat: heartbeatOpts = DEFAULT_HEARTBEAT,
 }: ServerOptions): Promise<ServerHandle> {
+  /** معرّفات الأوامر اللي تنفّذت (لكل الاتصالات): الإعادة بعد الانقطاع ما تنفّذ مرتين */
+  const dedupe = new CommandDedupe();
   const limits: WsLimits = { ...DEFAULT_WS_LIMITS, ...wsLimits };
   /** معرّف هذا التشغيل: الواجهة تكمّل بـ resume لو ما تغيّر، وتطلب السجل كامل لو تغيّر */
   const epoch = randomUUID();
@@ -307,6 +317,16 @@ export async function startServer({
     for (const s of sessions.values()) client.baseline(s.id, s.lastSeq);
     // واجهة ما ترسل resume (أو تتأخر): البث الحي يبدأ بعد ثانية من الاتصال
     const readyTimer = setTimeout(() => client.markReady(), CLIENT_READY_MS);
+    // النبض: ping كل 20 ثانية، وقطع الاتصال لو ما وصل منه شي 40 ثانية (تبويب مجمّد أو اتصال نصف مفتوح)
+    const heartbeat = new Heartbeat(
+      () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "ping", t: Date.now() } satisfies ServerEvent)),
+      (silentMs) => {
+        wsLog.warn("اتصال صامت فوق مهلة النبض؛ قطعناه", { data: { conn, silentMs } });
+        ws.terminate();
+      },
+      heartbeatOpts,
+    );
+    heartbeat.start();
     wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
     // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
     const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
@@ -347,15 +367,32 @@ export async function startServer({
         wsLog.warn("رسالة بدون أمر؛ تجاهلناها", { data: { conn, bytes: (raw as Buffer).length } });
         return;
       }
+      // أي رسالة من العميل = الاتصال حي
+      heartbeat.alive();
+      if (cmd.type === "pong") return;
       if (cmd.type === "client-log") {
         if (uiLimit.allow()) writeClientLog(cmd);
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
       }
+      // أمر وصل قبل كذا (إعادة إرسال بعد انقطاع): ما يتنفّذ مرة ثانية، وياخذ ردود الأصل
+      const msgId = validMsgId(cmd.clientMsgId);
+      if (msgId && dedupe.begin(msgId, (replies) => replies.forEach((r) => client.sendNow(r))) === "duplicate") {
+        wsLog.info("أمر مكرر تجاهلناه", { data: { conn, command: cmd.type } });
+        client.markReady();
+        return;
+      }
       const reply = (e: ServerEvent) => {
         // السجل الكامل يغطي الجلسة لين lastSeq: الأحداث بعده بس
         if (e.type === "history") client.loaded(e.sessionId, e.lastSeq ?? 0);
+        if (msgId) dedupe.record(msgId, e);
         client.sendNow(e);
+      };
+      /** خلص الأمر: ack للي أرسله (والنسخ المكررة تاخذ نفس الردود) */
+      const done = (ok: boolean, error?: string, code?: "stale") => {
+        if (!msgId) return;
+        reply({ type: "ack", clientMsgId: msgId, ok, ...(error ? { error } : {}), ...(code ? { code } : {}) });
+        dedupe.finish(msgId);
       };
       if (cmd.type === "resume") {
         resumeSessions(client, (cmd as { sessions?: unknown }).sessions);
@@ -363,6 +400,8 @@ export async function startServer({
         return;
       }
       client.markReady();
+      // الأوامر اللي ردها أحداثها الخاصة (طرفيات، إعداد Claude والمحرّكات، الاستنساخ): ack عند الاستلام
+      if (cmd.type.startsWith("terminal-") || cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key" || cmd.type === "engine-setup" || cmd.type === "clone-repo" || cmd.type === "cancel-clone") done(true);
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
@@ -414,7 +453,16 @@ export async function startServer({
         return;
       }
       const command = cmd as Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
-      handle(command, reply).catch((err) => {
+      // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
+      if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
+        const s = sessions.get(command.sessionId);
+        if (s && !s.waiters.has(command.id)) {
+          wsLog.info("قرار وصل بعد ما انحل الطلب", { sessionId: s.id, data: { conn, command: command.type } });
+          return done(false, STALE_DECISION, "stale");
+        }
+      }
+      handle(command, reply).then(() => done(true), (err) => {
+        done(false, (err as Error).message);
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
         const clientId = command.type === "prompt" && typeof command.clientId === "string" ? command.clientId : undefined;
@@ -423,6 +471,7 @@ export async function startServer({
     });
     ws.on("close", (code) => {
       clearTimeout(readyTimer);
+      heartbeat.stop();
       client.close();
       clients.delete(ws);
       clones.cancelAll(myClones);
@@ -599,8 +648,8 @@ export async function startServer({
 
     if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
 
-    // resume يتعالج قبل هنا (يحتاج حالة الاتصال)
-    if (cmd.type === "resume") return;
+    // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
+    if (cmd.type === "resume" || cmd.type === "pong") return;
     return handleSessionCommand(ctx, cmd, reply);
   }
 

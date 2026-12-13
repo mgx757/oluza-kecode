@@ -325,6 +325,8 @@ export function reducer(state: State, action: Action): State {
     // الإعادة بعد الانقطاع يتابعها الاتصال نفسه (useServer)، مو الـ reducer
     case "resumed":
     case "resync":
+    case "ping":
+    case "ack":
       return state;
   }
 }
