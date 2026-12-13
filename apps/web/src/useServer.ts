@@ -7,6 +7,7 @@ import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from
 import { composerText as tx } from "./composerLocale";
 import { Liveness, backoffDelay, type ConnectionState } from "./reconnect";
 import { SeqTracker } from "./seq";
+import { installDevConnectionTools } from "./devConnection";
 import { Outbox, newMsgId, type OutboxItem } from "./outbox";
 
 export interface EnginesInfo {
@@ -459,17 +460,34 @@ export function useServer() {
       const ws = wsRef.current;
       if (ws) drop(ws);
     });
-    const drop = (ws: WebSocket) => {
+    /** clean=false (أداة التطوير): بدون close، كأن الشبكة انقطعت؛ الخادم يكتشفه بالنبض */
+    const drop = (ws: WebSocket, clean = true) => {
       const closed = ws.onclose;
       ws.onclose = null;
       ws.onmessage = null;
-      try {
-        ws.close();
-      } catch {
-        // مقفل أصلاً
+      ws.onopen = null;
+      if (clean) {
+        try {
+          ws.close();
+        } catch {
+          // مقفل أصلاً
+        }
       }
       closed?.call(ws, new Event("close") as CloseEvent);
     };
+    /** أداة التطوير offline(seconds): ما فيه محاولة اتصال قبل هالوقت */
+    let blockedUntil = 0;
+    const devTools = import.meta.env.DEV
+      ? installDevConnectionTools(window as unknown as Parameters<typeof installDevConnectionTools>[0], {
+        drop: () => {
+          const ws = wsRef.current;
+          if (ws && ws.onclose) drop(ws, false);
+        },
+        block: (ms) => {
+          blockedUntil = Date.now() + ms;
+        },
+      })
+      : undefined;
     const wake = () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       const ws = wsRef.current;
@@ -488,6 +506,16 @@ export function useServer() {
     window.addEventListener("offline", offline);
     document.addEventListener("visibilitychange", wake);
     const connect = async () => {
+      const blocked = blockedUntil - Date.now();
+      if (blocked > 0) {
+        clearTimeout(retry);
+        setConnection({ state: "offline" });
+        retry = setTimeout(() => {
+          attempt = 0;
+          void connect();
+        }, blocked);
+        return;
+      }
       connecting = true;
       let token: string;
       try {
@@ -666,6 +694,7 @@ export function useServer() {
       stopped = true;
       clearTimeout(retry);
       liveness.stop();
+      devTools?.();
       window.removeEventListener("online", wake);
       window.removeEventListener("offline", offline);
       document.removeEventListener("visibilitychange", wake);
