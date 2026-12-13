@@ -132,9 +132,13 @@ afterEach(async () => {
 
 const logText = () => readdirSync(logDir).map((n) => readFileSync(path.join(logDir, n), "utf8")).join("");
 
+/** كل أمر وصل لمعالج (بعد البوابة): اسم المعالج ونوع الأمر ومصدره */
+let handled: { handler: string; type: string; origin: string }[] = [];
+
 async function boot(limits: Partial<RemoteLimits> = {}, enable = true) {
   rport = await freePort();
-  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
+  handled = [];
+  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
   localEvents = [];
   local = new WebSocket(`ws://127.0.0.1:${server.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + server.token]);
   sockets.push(local);
@@ -393,9 +397,18 @@ describe("البوابة: التصنيف الإلزامي", () => {
       const ack = c.events.find((e) => e.type === "ack" && e.clientMsgId === `blocked-${i}`);
       expect(ack, type).toMatchObject({ ok: false, error: LOCAL_ONLY_ERROR });
     }
-    // كل واحد انرفض في البوابة (السجل)، وما وصل للمعالج: الجهاز لسا مقترن والوصول لسا شغّال
+    // كل واحد انرفض في البوابة (السجل)، وما وصل لأي معالج أصلاً (spy على مداخل المعالجات)
     const log = logText();
     for (const type of types) expect(log, type).toContain(`"command":"${type}"`);
+    const fromRemote = handled.filter((h) => h.origin === "remote");
+    for (const type of types) expect(fromRemote.filter((h) => h.type === type), type).toEqual([]);
+    // الـ spy موصول فعلاً: أمر remote من نفس الجهاز يوصل للمعالج
+    send(c.ws, { type: "list-trust", clientMsgId: "allowed-1" });
+    await waitFor(() => c.events.some((e) => e.type === "ack" && e.clientMsgId === "allowed-1"));
+    expect(handled.filter((h) => h.origin === "remote" && h.type === "list-trust")).toEqual([{ handler: "handle", type: "list-trust", origin: "remote" }]);
+    // والأوامر المحلية بس نفسها توصل لمعالجها من الكمبيوتر (المنع للبعيد بس)
+    send(local, { type: "remote-pair-start" });
+    await waitFor(() => handled.some((h) => h.origin === "local" && h.type === "remote-pair-start"));
     expect(lastStatus()!.state).toBe("on");
     expect(lastStatus()!.devices).toHaveLength(1);
   });

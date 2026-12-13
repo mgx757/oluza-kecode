@@ -90,6 +90,8 @@ export interface ServerOptions {
   heartbeat?: HeartbeatOptions;
   /** الوصول البعيد (الاختبارات تمرر Tailscale وهمي وعنوان ربط ومجلد بيانات) */
   remote?: RemoteOptions;
+  /** للاختبارات: ينادى عند مدخل كل معالج أوامر (بعد البوابة)، فالاختبار يتأكد إن الأمر المرفوض ما وصل لمعالج أصلاً */
+  handlerSpy?: (handler: string, cmd: ClientCommand, origin: ClientOrigin) => void;
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
@@ -134,6 +136,7 @@ function osUsername(): { username?: string } {
 export async function startServer({
   port,
   host,
+  handlerSpy,
   checkEngines = realCheckEngines,
   checkCustomEngine = realCheckCustomEngine,
   customAgents,
@@ -407,6 +410,7 @@ export async function startServer({
       if (deviceId && !remoteGate(ws, deviceId, cmd, conn)) return client.markReady();
       if (cmd.type === "pong") return;
       if (cmd.type === "client-log") {
+        handlerSpy?.("client-log", cmd, origin);
         if (uiLimit.allow()) writeClientLog(cmd);
         else if (uiDropped++ === 0) wsLog.warn("تجاوزت الواجهة حد سجلات الأخطاء في الدقيقة؛ نتجاهل الزائد", { data: { conn, limit: CLIENT_LOG_LIMIT_PER_MIN } });
         return;
@@ -433,6 +437,7 @@ export async function startServer({
         dedupe.finish(dedupeKey!);
       };
       if (cmd.type === "resume") {
+        handlerSpy?.("resume", cmd, origin);
         resumeSessions(client, (cmd as { sessions?: unknown }).sessions);
         client.markReady();
         return;
@@ -443,6 +448,7 @@ export async function startServer({
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
+        handlerSpy?.("terminal", cmd, origin);
         handleTerminal(t).catch((err) => {
           log.warn("رُفض أمر طرفية", { data: { command: t.type, reason: clip((err as Error).message, 200) } });
           reply({ type: "terminal-error", message: (err as Error).message, ...("sessionId" in t && typeof t.sessionId === "string" ? { sessionId: t.sessionId } : {}), ...("terminalId" in t && typeof t.terminalId === "string" ? { terminalId: t.terminalId } : {}) });
@@ -451,6 +457,7 @@ export async function startServer({
       }
       if (cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key") {
         // المفتاح ما يُكتب في السجل ولا يرجع في أي رد؛ الرفض يرجع للطالب بالسبب
+        handlerSpy?.("claude-auth", cmd, origin);
         handleClaudeAuth(cmd, reply).catch((err) => {
           log.warn("رُفض أمر إعداد Claude", { data: { command: cmd.type, reason: clip((err as Error).message, 200) } });
           reply({ type: "claude-auth", info: auth.info(), error: (err as Error).message });
@@ -459,6 +466,7 @@ export async function startServer({
       }
       if (cmd.type === "engine-setup") {
         try {
+          handlerSpy?.("engine-setup", cmd, origin);
           startEngineSetup(cmd as unknown as Record<string, unknown>);
         } catch (err) {
           // سبب الرفض للطالب بس؛ ما فيه أي نص من الواجهة غير المحرّك والإجراء (مقصوصين)
@@ -471,6 +479,7 @@ export async function startServer({
         return;
       }
       if (cmd.type === "clone-repo" || cmd.type === "cancel-clone") {
+        handlerSpy?.("clone", cmd, origin);
         const id = String(cmd.cloneId ?? "");
         if (cmd.type === "cancel-clone") {
           if (myClones.has(id)) clones.cancel(id);
@@ -499,6 +508,7 @@ export async function startServer({
           return done(false, STALE_DECISION, "stale");
         }
       }
+      handlerSpy?.("handle", command, origin);
       handle(command, reply, origin).then(() => done(true), (err) => {
         done(false, (err as Error).message);
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
