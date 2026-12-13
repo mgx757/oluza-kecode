@@ -549,6 +549,16 @@ export function Composer(props: {
             <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
         </div>
+        {sw && (
+          // 2_seework: الشريط السفلي المنفصل، معلومات الجذر (حساب GitHub غير متوفر في Kecode فما ينعرض)
+          <div className="composer-sw-info flex items-center gap-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="inline-flex items-center gap-gutter-xs" title={props.scratch ? undefined : props.cwd}>
+              <Ms n="folder_open" className="text-[13px]" />
+              <span>{tx("الجذر:", "Root:")}</span>
+              <span dir="ltr" className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{workspaceLabel}</span>
+            </span>
+          </div>
+        )}
       </div>
 
       {cmdOpen && <CommandMenu id={cmdId} items={cmdItems} active={cmdActive} engine={props.engine} engineLabel={engineLabel} loading={!props.planMode && cmdLoading} error={props.planMode ? null : cmdError} onPick={choose} onHover={(index) => setCmdActiveName(cmdItems[index].name)} />}
