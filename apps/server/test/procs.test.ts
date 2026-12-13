@@ -53,7 +53,8 @@ describe("سجل العمليات", () => {
       child.emit("exit");
       expect(records()).toEqual([]);
     } finally {
-      setReapOnExit(true);
+      // الافتراضي في الاختبارات مطفّي (setup.ts)
+      setReapOnExit(false);
     }
   });
 
