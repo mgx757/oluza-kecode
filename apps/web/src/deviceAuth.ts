@@ -6,8 +6,9 @@ import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_D
  */
 
 /** الواجهة مفتوحة من المستمع البعيد (https وبدون رمز محقون من Electron) */
-export function isRemoteMode(win: { location: { protocol: string }; kecode?: { token?: string } } = window as never): boolean {
-  return win.location.protocol === "https:" && !win.kecode?.token;
+export function isRemoteMode(win: { location: { protocol: string }; kecode?: { token?: string } } | undefined = typeof window === "undefined" ? undefined : (window as never)): boolean {
+  // بدون window (عرض على الخادم في الاختبارات) = محلي
+  return !!win && win.location.protocol === "https:" && !win.kecode?.token;
 }
 
 export const remoteWsUrl = () => `wss://${location.host}${REMOTE_WS_PATH}`;

@@ -48,4 +48,5 @@ export class RemoteStore {
 
 export const remoteStore = new RemoteStore();
 
-export const useRemote = () => useSyncExternalStore(remoteStore.subscribe, remoteStore.get);
+// الثالث للعرض على الخادم (اختبارات renderToString)
+export const useRemote = () => useSyncExternalStore(remoteStore.subscribe, remoteStore.get, remoteStore.get);
