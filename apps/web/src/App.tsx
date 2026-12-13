@@ -43,6 +43,7 @@ import { Welcome } from "./Welcome";
 import { activeSkin, onSkinChange } from "./skin";
 import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { SwPagePending } from "./seework/Pages";
+import { SwOverview } from "./seework/Overview";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
@@ -500,7 +501,28 @@ export function App() {
             terminalDisabled: swTerminalBlock,
           } : undefined}
         >
-          {swPage === "chat" ? <div className="main sw-main">{chatContent}</div> : <SwPagePending page={swPage} />}
+          {swPage === "chat" ? <div className="main sw-main">{chatContent}</div>
+            : swPage === "overview" ? (
+              <SwOverview
+                sessions={list}
+                feeds={feeds}
+                lost={lost}
+                titleOf={titleOf}
+                tasks={server.tasks}
+                send={send}
+                onPage={goPage}
+                onOpenSession={(id) => {
+                  setActiveId(id);
+                  goPage("chat");
+                }}
+                onOpenProject={(dir) => {
+                  const first = list.find((s) => projectKey(projectDir(s)) === projectKey(dir));
+                  if (first) setActiveId(first.id);
+                  goPage("chat");
+                }}
+              />
+            )
+            : <SwPagePending page={swPage} />}
         </SeeworkShell>
       ) : (
         <>

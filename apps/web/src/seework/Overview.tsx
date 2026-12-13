@@ -1,0 +1,294 @@
+/**
+ * نظرة عامة (docs/seework-design/stitch/seework_2): markup التصميم ببيانات Kecode الحقيقية.
+ * اللي ما له بيانات في Kecode (رسائل الفريق) ينعرض من آخر ردود الوكلاء، والباقي من الجلسات والمشاريع والطلبات.
+ */
+import { useMemo, useState } from "react";
+import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import type { FeedItem, TasksInfo } from "../useServer";
+import { groupProjects, isScratch, relTime } from "../sidebarModel";
+import { requestCommand, requestPath } from "../risk";
+import { guardDecision, useArmed } from "../armDelay";
+import { EngineIcon } from "../icons";
+import { Ms } from "./Ms";
+import type { SwPage } from "./Shell";
+
+const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
+const TS = "text-light-on-surface dark:text-dark-on-surface";
+const CARD = "rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low";
+const HEAD = "px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between";
+const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-variant";
+const DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const BAR_HEIGHTS = ["h-2", "h-4", "h-6", "h-8", "h-10", "h-12", "h-14", "h-16", "h-20", "h-24"];
+const TIPS_KEY = "seework.overviewTipsHidden";
+
+type Decision = { session: SessionInfo; item: Extract<FeedItem, { kind: "edit" | "request" }> };
+
+const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+
+export function SwOverview(props: {
+  sessions: SessionInfo[];
+  feeds: Record<string, FeedItem[]>;
+  lost: Record<string, true>;
+  titleOf: (s: SessionInfo) => string;
+  tasks: Record<string, TasksInfo | undefined>;
+  send: (cmd: ClientCommand) => boolean | void;
+  onPage: (p: SwPage) => void;
+  onOpenSession: (id: string) => void;
+  onOpenProject: (dir: string) => void;
+}) {
+  const now = Date.now();
+  const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
+  const live = props.sessions.filter((s) => !props.lost[s.id]);
+  const running = live.filter((s) => s.status === "running");
+  const waiting = live.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer");
+  const active = [...running, ...waiting];
+  const github = projects.filter((p) => p.sessions.some((s) => !!s.workspace?.pr)).length;
+  const local = projects.length - github;
+  const allTasks = Object.values(props.tasks).flatMap((t) => t?.tasks ?? []);
+  const openTasks = allTasks.filter((t) => !t.doneAt);
+  const inProgress = openTasks.filter((t) => t.sessionId).length;
+  const decisions: Decision[] = useMemo(() => {
+    const out: Decision[] = [];
+    for (const s of live) {
+      for (const it of props.feeds[s.id] ?? []) {
+        if ((it.kind === "edit" || it.kind === "request") && it.state === "pending" && !it.submitted) out.push({ session: s, item: it });
+      }
+    }
+    return out;
+  }, [live, props.feeds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const decision = decisions[0];
+  const decisionTitle = (d: Decision) => (d.item.kind === "request" ? `تشغيل ${d.item.request.tool}` : d.item.edit.more?.length ? `تعديل ${d.item.edit.more.length + 1} ملفات` : "تعديل ملف");
+
+  // نشاط الأسبوع: الجلسات اللي اشتغلت كل يوم من آخر 7 أيام (من آخر نشاط لكل جلسة)
+  const week = useMemo(() => {
+    const days: Array<{ label: string; count: number; today: boolean }> = [];
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    for (let i = 6; i >= 0; i--) {
+      const from = start.getTime() - i * 86_400_000;
+      const to = from + 86_400_000;
+      days.push({ label: DAYS[new Date(from).getDay()]!, count: props.sessions.filter((s) => s.lastActivity >= from && s.lastActivity < to).length, today: i === 0 });
+    }
+    return days;
+  }, [props.sessions, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const max = Math.max(1, ...week.map((d) => d.count));
+  const total = week.reduce((n, d) => n + d.count, 0);
+
+  // آخر ردود الوكلاء (من السجلات المحمّلة)
+  const updates = useMemo(() => {
+    const out: Array<{ id: string; who: string; when: string; text: string }> = [];
+    for (const s of [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity)) {
+      const last = [...(props.feeds[s.id] ?? [])].reverse().find((it): it is Extract<FeedItem, { kind: "assistant" }> => it.kind === "assistant");
+      if (!last) continue;
+      const text = last.text.replace(/\s+/g, " ").trim();
+      out.push({ id: s.id, who: engineLabel(s.engine), when: relTime(s.lastActivity, now), text: text.length > 140 ? `${text.slice(0, 139)}…` : text });
+      if (out.length === 3) break;
+    }
+    return out;
+  }, [props.sessions, props.feeds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [tipsHidden, setTipsHidden] = useState(() => {
+    try {
+      return localStorage.getItem(TIPS_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const tips = [
+    { done: projects.length > 0, text: "اربط مجلد مشروعك المحلي أو استورد مستودعًا من GitHub." },
+    { done: props.sessions.length > 0, text: "وجّه Claude Code أو Codex في محادثة مباشرة مع مراجعة التغييرات." },
+    { done: props.sessions.some((s) => !!s.workspace?.pr), text: "راجع الفروقات في مساحة العمل واعتمد الدمج بأمان." },
+  ];
+
+  return (
+    <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
+      <div className="max-w-6xl mx-auto space-y-gutter-lg">
+        <section aria-label="إحصائيات العمل" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <Kpi label="المشاريع" icon="folder_open" value={projects.length} note={`${local} محلي · ${github} GitHub`} />
+          <Kpi label="الجلسات" icon="chat_bubble" value={props.sessions.length} note={running.length === 1 ? "وكيل واحد يعمل الآن" : `${running.length} وكيل يعملون الآن`} />
+          <Kpi label="المهام المفتوحة" icon="checklist" value={openTasks.length} note={`${inProgress} مهام قيد التنفيذ`} />
+          <Kpi label="تنتظر قرارك" icon="verified_user" iconClass="text-warning" value={decisions.length || waiting.length} note={decision ? decisionTitle(decision) : "ما فيه طلبات"} />
+        </section>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
+          <div className="lg:col-span-7 space-y-gutter-lg">
+            <section aria-label="الحين" className={CARD}>
+              <div className={HEAD}>
+                <div className="flex items-center gap-gutter-xs">
+                  <span className={`size-2 rounded-full ${active.length ? "bg-success" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />
+                  <h2 className={`font-title text-title-md ${TS}`}>الحين</h2>
+                </div>
+                <span className={`font-label text-label-sm ${TV}`}>{active.length} جلسات نشطة</span>
+              </div>
+              <div className={DIVIDE}>
+                {active.map((s) => (
+                  <button key={s.id} type="button" onClick={() => props.onOpenSession(s.id)} className="w-full text-start p-gutter-md flex items-start justify-between gap-gutter-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+                    <div className="space-y-gutter-xs min-w-0">
+                      <div className="flex items-center gap-gutter-sm">
+                        <span className={`font-label text-label-lg ${TS} truncate`}>{props.titleOf(s)}</span>
+                        <span className={`inline-flex items-center gap-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>
+                          <EngineIcon engine={s.engine} size={12} />
+                          <span>{engineLabel(s.engine)}</span>
+                        </span>
+                      </div>
+                      <p className={`font-body text-body-sm ${TV} truncate`} dir="ltr">{s.workspace?.originalDir ?? s.cwd}</p>
+                    </div>
+                    {s.status === "running"
+                      ? <span className="shrink-0 rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container">قيد التنفيذ</span>
+                      : <span className="shrink-0 rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">ينتظر قرارًا</span>}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section aria-label="نشاط الأسبوع" className={`${CARD} p-gutter-md`}>
+              <div className="flex items-center justify-between mb-gutter-md">
+                <div>
+                  <h2 className={`font-title text-title-md ${TS}`}>نشاط الأسبوع</h2>
+                  <p className={`font-body text-body-sm ${TV}`}>عدد الجلسات النشطة خلال آخر 7 أيام</p>
+                </div>
+                <span className={`font-mono text-mono-sm ${TS} tabular-nums`} dir="ltr">{total} sessions</span>
+              </div>
+              <div className="grid grid-cols-7 gap-gutter-sm items-end h-32 pt-gutter-sm">
+                {week.map((d, i) => {
+                  const h = BAR_HEIGHTS[Math.max(0, Math.round((d.count / max) * (BAR_HEIGHTS.length - 1)))]!;
+                  const top = d.count === max && d.count > 0;
+                  return (
+                    <div key={i} className="flex flex-col items-center gap-gutter-xs h-full justify-end">
+                      <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{d.count}</span>
+                      <div className={`w-full max-w-[28px] ${d.count ? h : "h-1"} rounded-t-sm ${top || d.today ? "bg-light-primary dark:bg-dark-primary" : "bg-light-surface-container-highest dark:bg-dark-surface-container-highest"}${d.today && !top ? " opacity-80" : ""}`} />
+                      <span className={`font-label text-label-sm ${TV}`}>{d.label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section aria-label="المشاريع النشطة" className={CARD}>
+              <div className={HEAD}>
+                <h2 className={`font-title text-title-md ${TS}`}>المشاريع</h2>
+                <button type="button" onClick={() => props.onPage("projects")} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>عرض الكل</button>
+              </div>
+              <div className={DIVIDE}>
+                {projects.slice(0, 3).map((p) => {
+                  const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;
+                  return (
+                    <div key={p.key} className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+                      <div className="flex items-center gap-gutter-sm min-w-0">
+                        <Ms n="folder" className={`text-[15px] ${TV}`} />
+                        <div className="min-w-0">
+                          <p className={`font-label text-label-lg ${TS}`}>{p.name}</p>
+                          <p className={`font-mono text-mono-sm ${TV}`} dir="ltr">{branch ? `${branch} · ` : ""}{p.sessions.length} {p.sessions.length === 1 ? "session" : "sessions"}</p>
+                        </div>
+                      </div>
+                      <button type="button" title="فتح" aria-label="فتح" onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+                        <Ms n="open_in_new" className="text-[15px]" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+
+          <div className="lg:col-span-5 space-y-gutter-lg">
+            {decision && <PendingDecision key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
+
+            <section aria-label="آخر رسائل الفريق" className={CARD}>
+              <div className={HEAD}>
+                <h2 className={`font-title text-title-md ${TS}`}>آخر رسائل الفريق</h2>
+                <span className={`font-label text-label-sm ${TV}`}>تحديثات</span>
+              </div>
+              <div className={DIVIDE}>
+                {updates.map((u) => (
+                  <button key={u.id} type="button" onClick={() => props.onOpenSession(u.id)} className="w-full text-start p-gutter-md space-y-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+                    <div className="flex items-center justify-between">
+                      <span className={`font-label text-label-lg ${TS}`}>{u.who}</span>
+                      <span className={`font-label text-label-sm ${TV}`}>{u.when}</span>
+                    </div>
+                    <p className={`font-body text-body-sm ${TV}`} dir="auto">{u.text}</p>
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {!tipsHidden && (
+              <section aria-label="ابدأ مع SeeWork" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-gutter-xs">
+                    <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
+                    <h2 className={`font-title text-title-md ${TS}`}>ابدأ مع SeeWork</h2>
+                  </div>
+                  <button type="button" aria-label="إخفاء النصائح" onClick={() => {
+                    setTipsHidden(true);
+                    try {
+                      localStorage.setItem(TIPS_KEY, "1");
+                    } catch {
+                      /* التخزين ممنوع */
+                    }
+                  }} className={`inline-flex size-6 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+                    <Ms n="close" className="text-[14px]" />
+                  </button>
+                </div>
+                <ul className={`space-y-gutter-xs font-body text-body-sm ${TV}`}>
+                  {tips.map((t) => (
+                    <li key={t.text} className="flex items-center gap-gutter-sm">
+                      <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${t.done ? "text-success" : TV}`} />
+                      <span>{t.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function Kpi(props: { label: string; icon: "folder_open" | "chat_bubble" | "checklist" | "verified_user"; iconClass?: string; value: number; note: string }) {
+  return (
+    <div className={`${CARD} p-gutter-md`}>
+      <div className="flex items-center justify-between">
+        <span className={`font-label text-label-sm ${TV}`}>{props.label}</span>
+        <Ms n={props.icon} className={`text-[15px] ${props.iconClass ?? TV}`} />
+      </div>
+      <p className={`font-title text-headline-lg ${TS} tabular-nums mt-gutter-xs`}>{props.value}</p>
+      <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>{props.note}</p>
+    </div>
+  );
+}
+
+/** «تنتظر قرارك»: أول طلب معلّق، بنفس حمايات بطاقة الموافقة (التسليح نص ثانية) */
+function PendingDecision(props: { decision: Decision; title: string; send: (cmd: ClientCommand) => boolean | void; onOpen: () => void }) {
+  const { session, item } = props.decision;
+  const armed = useArmed(true, item.key);
+  const engine = engineLabel(session.engine);
+  const command = item.kind === "request" ? requestCommand(item.request) ?? requestPath(item.request) ?? item.request.tool : [item.edit, ...(item.edit.more ?? [])].map((f) => f.filePath).join("\n");
+  const decide = (type: "approve" | "reject") => guardDecision(armed, () => props.send({ type, sessionId: session.id, id: item.key }));
+  return (
+    <section aria-label="تنتظر قرارك" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-gutter-xs">
+          <Ms n="verified_user" className="text-[15px] text-warning" />
+          <h2 className={`font-title text-title-md ${TS}`}>تنتظر قرارك</h2>
+        </div>
+        <span className="rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">معلق</span>
+      </div>
+      <button type="button" onClick={props.onOpen} className="block w-full text-start">
+        <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
+        <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>طلب من {engine} في «{session.workspace?.originalDir?.split(/[\\/]/).pop() ?? "محادثة"}».</p>
+      </button>
+      <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}>{command}</div>
+      <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
+        <button type="button" title="موافقة" aria-label="موافقة" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+          <Ms n="check" className="text-[15px]" />
+        </button>
+        <button type="button" title="رفض" aria-label="رفض" aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+          <Ms n="close" className="text-[15px]" />
+        </button>
+      </div>
+    </section>
+  );
+}

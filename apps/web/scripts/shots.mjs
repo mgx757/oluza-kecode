@@ -148,6 +148,18 @@ try {
       shots.push(file("drawer"));
     }
 
+    // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
+    if (skin === "seework" && size.w === 1440) {
+      for (const [name, label] of [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["agents", "الوكلاء"]]) {
+        await page.getByRole("button", { name: label, exact: true }).first().click();
+        await page.waitForTimeout(200);
+        const out = path.join(outDir, `page-${name}-seework-${theme}.png`);
+        await page.screenshot({ path: out });
+        shots.push(out);
+      }
+      await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
+    }
+
     if (size.w === 1440) {
       for (const scene of ["chat", "approval", "diff"]) {
         const ref = path.join(baselineDir, path.basename(file(scene)));
