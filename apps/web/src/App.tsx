@@ -44,6 +44,7 @@ import { activeSkin, onSkinChange } from "./skin";
 import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { SwPagePending } from "./seework/Pages";
 import { SwOverview } from "./seework/Overview";
+import { SwProjects } from "./seework/Projects";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
@@ -520,6 +521,21 @@ export function App() {
                   if (first) setActiveId(first.id);
                   goPage("chat");
                 }}
+              />
+            )
+            : swPage === "projects" ? (
+              <SwProjects
+                sessions={list}
+                names={projectPreferences}
+                tasks={server.tasks}
+                onStart={(dir) => startProject(dir)}
+                onSettings={(dir) => {
+                  // إعدادات المشروع تحتاج فحص المجلد (folderInfo)
+                  send({ type: "inspect-folder", path: dir });
+                  setProjectSettingsFor(dir);
+                }}
+                onAddFolder={openFolder}
+                onClone={() => setCloneOpen(true)}
               />
             )
             : <SwPagePending page={swPage} />}
