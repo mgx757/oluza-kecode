@@ -1,0 +1,295 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>التهيئة الأولى — SeeWork</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#22C55E',
+        'on-success': '#052E16',
+        'success-container': '#142E1F',
+        'on-success-container': '#86EFAC',
+        'warning': '#F59E0B',
+        'on-warning': '#451A03',
+        'warning-container': '#332512',
+        'on-warning-container': '#FCD34D',
+        'light-primary': '#2C2A28',
+        'light-on-primary': '#F5F4F3',
+        'light-primary-container': '#DAD8D6',
+        'light-on-primary-container': '#2C2A28',
+        'light-secondary': '#57534E',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E7E5E4',
+        'light-on-secondary-container': '#2C2A28',
+        'light-tertiary': '#78716C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#F5F5F4',
+        'light-on-tertiary-container': '#2C2A28',
+        'light-error': '#DC2626',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FEE2E2',
+        'light-on-error-container': '#991B1B',
+        'light-background': '#F5F4F3',
+        'light-on-background': '#2C2A28',
+        'light-surface': '#F5F4F3',
+        'light-surface-dim': '#DAD8D6',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#ECEAE8',
+        'light-surface-container': '#DAD8D6',
+        'light-surface-container-high': '#CECBC8',
+        'light-surface-container-highest': '#C2BFBC',
+        'light-on-surface': '#2C2A28',
+        'light-surface-variant': '#E7E5E4',
+        'light-on-surface-variant': '#57534E',
+        'light-outline': '#78716C',
+        'light-outline-variant': '#D6D3D1',
+        'light-inverse-surface': '#201E1C',
+        'light-inverse-on-surface': '#EAE8E6',
+        'light-inverse-primary': '#EAE8E6',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#EAE8E6',
+        'dark-on-primary': '#201E1C',
+        'dark-primary-container': '#3A3431',
+        'dark-on-primary-container': '#EAE8E6',
+        'dark-secondary': '#A8A29E',
+        'dark-on-secondary': '#201E1C',
+        'dark-secondary-container': '#302B29',
+        'dark-on-secondary-container': '#EAE8E6',
+        'dark-tertiary': '#D6D3D1',
+        'dark-on-tertiary': '#201E1C',
+        'dark-tertiary-container': '#3A3431',
+        'dark-on-tertiary-container': '#EAE8E6',
+        'dark-error': '#F87171',
+        'dark-on-error': '#450A0A',
+        'dark-error-container': '#3B1818',
+        'dark-on-error-container': '#FCA5A5',
+        'dark-background': '#201E1C',
+        'dark-on-background': '#EAE8E6',
+        'dark-surface': '#201E1C',
+        'dark-surface-dim': '#191716',
+        'dark-surface-bright': '#3A3431',
+        'dark-surface-container-lowest': '#191716',
+        'dark-surface-container-low': '#272422',
+        'dark-surface-container': '#302B29',
+        'dark-surface-container-high': '#3A3431',
+        'dark-surface-container-highest': '#453E3B',
+        'dark-on-surface': '#EAE8E6',
+        'dark-surface-variant': '#302B29',
+        'dark-on-surface-variant': '#A8A29E',
+        'dark-outline': '#78716C',
+        'dark-outline-variant': '#3A3431',
+        'dark-inverse-surface': '#EAE8E6',
+        'dark-inverse-on-surface': '#201E1C',
+        'dark-inverse-primary': '#2C2A28',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '5px',
+        'md': '6px',
+        'lg': '8px',
+        'xl': '10px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'headline': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'title': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'body': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'label': ['"IBM Plex Sans Arabic"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '0px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '0px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '0px', fontWeight: '600' }],
+        'headline-md': ['18px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;family=Red+Hat+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-background dark:bg-dark-background text-light-on-background dark:text-dark-on-background font-body antialiased selection:bg-light-primary-container dark:selection:bg-dark-primary-container selection:text-light-on-primary-container dark:selection:text-dark-on-primary-container">
+
+  <!-- Root Desktop Shell -->
+  <div class="min-h-[1024px] w-full overflow-x-hidden flex flex-col bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Title Bar with Windows Caption Controls -->
+    <header class="h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">SeeWork</span>
+      </div>
+
+      <div class="flex items-center gap-gutter-sm">
+        <button id="theme-toggle-btn" type="button" aria-label="تبديل المظهر" class="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <span id="theme-icon" class="material-symbols-outlined text-[15px]" aria-hidden="true">light_mode</span>
+        </button>
+
+        <div class="h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant"></div>
+
+        <!-- Windows App Caption Controls -->
+        <div class="flex items-center gap-gutter-xs" aria-label="أزرار النافذة">
+          <button type="button" title="تصغير" aria-label="تصغير" class="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">remove</span>
+          </button>
+          <button type="button" title="تكبير" aria-label="تكبير" class="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">crop_square</span>
+          </button>
+          <button type="button" title="إغلاق" aria-label="إغلاق" class="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container">
+            <span class="material-symbols-outlined text-[15px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Centered Onboarding Content -->
+    <main class="flex-1 flex items-center justify-center px-gutter-xl py-gutter-xl">
+      <div class="w-full max-w-2xl rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-xl space-y-gutter-lg">
+
+        <!-- Step Indicator -->
+        <div class="flex items-center justify-between border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
+          <div>
+            <h1 class="font-title text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">مرحبًا بك في SeeWork</h1>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mt-gutter-xs" data-design-text-token="body-sm">اختر مساحة عملك الأولى والوكيل الافتراضي للبدء.</p>
+          </div>
+          <span class="rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">خطوة 1 من 2</span>
+        </div>
+
+        <!-- Step 1: Workspace Source -->
+        <section aria-label="ربط مساحة العمل" class="space-y-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">1. ربط مساحة العمل</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+            <button type="button" data-source-card class="source-card rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container p-gutter-md text-right space-y-gutter-xs">
+              <div class="flex items-center justify-between">
+                <span class="material-symbols-outlined text-[16px] text-light-on-surface dark:text-dark-on-surface" aria-hidden="true">create_new_folder</span>
+                <span class="material-symbols-outlined text-[15px] text-success" aria-hidden="true">check_circle</span>
+              </div>
+              <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">مجلد محلي</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">اختر مجلد مشروع من جهازك مباشرة.</p>
+            </button>
+
+            <button type="button" data-source-card class="source-card rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md text-right space-y-gutter-xs hover:border-light-outline dark:hover:border-dark-outline">
+              <div class="flex items-center justify-between">
+                <svg class="size-4 shrink-0 text-light-on-surface-variant dark:text-dark-on-surface-variant" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.1-.4-.6-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3z"></path></svg>
+              </div>
+              <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">مستودع GitHub</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">سحب مستودع من حسابك أو عبر رابط.</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- Step 2: Default Agent -->
+        <section aria-label="اختيار الوكيل الافتراضي" class="space-y-gutter-sm">
+          <h2 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">2. الوكيل الافتراضي</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+            <button type="button" class="agent-card rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface-container dark:bg-dark-surface-container p-gutter-sm text-right space-y-gutter-xs">
+              <div class="flex items-center justify-between">
+                <svg class="size-3.5 shrink-0 text-light-on-surface dark:text-dark-on-surface" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 6.1L19.5 4.5l-3.6 5.6L22 12l-6.1 1.9 3.6 5.6-5.6-3.6L12 22l-1.9-6.1-5.6 3.6 3.6-5.6L2 12l6.1-1.9L4.5 4.5l5.6 3.6L12 2z"></path></svg>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sonnet 4.5</span>
+              </div>
+              <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Claude Code</p>
+            </button>
+
+            <button type="button" class="agent-card rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm text-right space-y-gutter-xs hover:border-light-outline dark:hover:border-dark-outline">
+              <div class="flex items-center justify-between">
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">smart_toy</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">GPT-5</span>
+              </div>
+              <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Codex</p>
+            </button>
+
+            <button type="button" class="agent-card rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm text-right space-y-gutter-xs hover:border-light-outline dark:hover:border-dark-outline">
+              <div class="flex items-center justify-between">
+                <span class="material-symbols-outlined text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">auto_awesome</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">2.5 Pro</span>
+              </div>
+              <p class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Gemini CLI</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- Footer Actions -->
+        <div class="pt-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-md">
+          <a href="../overview/Overview.html" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">تخطي الآن</a>
+          <a href="../overview/Overview.html" class="h-8 inline-flex items-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90">
+            <span>بدء العمل في SeeWork</span>
+            <span class="material-symbols-outlined text-[14px]" aria-hidden="true">arrow_back</span>
+          </a>
+        </div>
+
+      </div>
+    </main>
+
+  </div>
+
+  <script>
+    (function () {
+      const themeBtn = document.getElementById('theme-toggle-btn');
+      const themeIcon = document.getElementById('theme-icon');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const isDark = document.documentElement.classList.toggle('dark');
+          if (themeIcon) themeIcon.textContent = isDark ? 'light_mode' : 'dark_mode';
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>
