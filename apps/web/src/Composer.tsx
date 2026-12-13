@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
+import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
 import { CommandMenu, commandOptionId } from "./CommandMenu";
 import { buildMenu, menuKeyAction, menuQuery, routeSlash, searchMenu, stepActive, takesArgs, terminalOnlyMessage, type KecodeCommandName, type MenuCommand } from "./commands";
 import { inTerminal } from "./keys";
@@ -18,6 +18,8 @@ import { EngineErrorMessage } from "./EngineErrorMessage";
 import type { ListPreferences } from "./titles";
 
 import { formatSize, readBase64 } from "./attachments";
+import { isRemoteMode } from "./deviceAuth";
+import { prepareRemoteFiles } from "./imageShrink";
 
 export interface Pending {
   id: string;
@@ -186,6 +188,7 @@ export function Composer(props: {
   const sendBlocked = sending || props.disabled || (props.offline && queueing) || (props.planMode && props.busy && !queueing);
   const canSend = (text.trim().length > 0 || files.length > 0) && !sendBlocked;
   const canAttach = !props.disabled && !sending;
+  const remote = isRemoteMode();
   const voice = useVoiceDraft(!canAttach, (transcript) => {
     setText((current) => `${current}${current && !/\s$/.test(current) ? " " : ""}${transcript}`);
   }, () => setNotice(tx("الإملاء المحلي غير متاح. يمكنك استخدام الإملاء من لوحة مفاتيح النظام.", "Local dictation is unavailable. You can use your system’s voice typing.")));
@@ -250,23 +253,36 @@ export function Composer(props: {
     if (modelAction(current, m)) props.onPickModel(m);
   };
 
-  const addFiles = (list: FileList | null) => {
-    if (!canAttach || !list?.length) return;
-    const ok: Pending[] = [];
-    const tooBig: string[] = [];
-    for (const f of Array.from(list)) {
-      if (f.size > MAX_ATTACHMENT_BYTES) tooBig.push(f.name);
-      else ok.push({ id: `${f.name}-${f.size}-${f.lastModified}-${Math.random()}`, file: f });
-    }
+  const pending = (f: File): Pending => ({ id: `${f.name}-${f.size}-${f.lastModified}-${Math.random()}`, file: f });
+  const accept = (ok: Pending[], tooBig: string[], limit: string, failed: string[] = []) => {
     // حد عدد المرفقات يضمن أن الرسالة ما تتجاوز حد الخادم (MAX_MESSAGE_BYTES)
     const room = Math.max(0, MAX_ATTACHMENTS - files.length);
     const dropped = ok.length - room;
     setFiles((cur) => [...cur, ...ok.slice(0, room)]);
     const notes = [
-      tooBig.length ? tx(`تجاوز الحد (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join("، ")}`, `Over the limit (${formatSize(MAX_ATTACHMENT_BYTES)}): ${tooBig.join(", ")}`) : "",
+      tooBig.length ? tx(`تجاوز الحد (${limit}): ${tooBig.join("، ")}`, `Over the limit (${limit}): ${tooBig.join(", ")}`) : "",
+      failed.length ? tx(`تعذّر تجهيز الصورة: ${failed.join("، ")}`, `Couldn't prepare the image: ${failed.join(", ")}`) : "",
       dropped > 0 ? tx(`الحد الأقصى ${MAX_ATTACHMENTS} مرفقات في الرسالة`, `At most ${MAX_ATTACHMENTS} attachments per message`) : "",
     ].filter(Boolean);
     setNotice(notes.length ? notes.join(" — ") : null);
+  };
+  const addFiles = (list: FileList | null) => {
+    if (!canAttach || !list?.length) return;
+    const picked = Array.from(list);
+    // الجوال: الصور تتصغّر (2048px، JPEG، بدون EXIF) قبل الرفع، وحد الجهاز البعيد على مجموع الرسالة بعد التصغير
+    if (remote) {
+      const used = files.reduce((n, f) => n + f.file.size, 0);
+      void prepareRemoteFiles(picked, used, REMOTE_LIMITS.maxAttachmentBytes).then((r) =>
+        accept(r.ok.map(pending), r.tooBig, tx(`${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} للرسالة من الجوال`, `${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} per message from a phone`), r.failed));
+      return;
+    }
+    const ok: Pending[] = [];
+    const tooBig: string[] = [];
+    for (const f of picked) {
+      if (f.size > MAX_ATTACHMENT_BYTES) tooBig.push(f.name);
+      else ok.push(pending(f));
+    }
+    accept(ok, tooBig, formatSize(MAX_ATTACHMENT_BYTES));
   };
 
   const submit = async (override?: string) => {
@@ -503,7 +519,9 @@ export function Composer(props: {
               <button type="button" role="menuitem" className="composer-menu-item" onClick={() => {
                 setAttachmentsOpen(false);
                 fileRef.current?.click();
-              }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
+              }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{remote
+                ? tx(`حتى ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} للرسالة، والصور تتصغّر`, `Up to ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} per message; images are resized`)
+                : tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
             </div>}
           </div>
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
