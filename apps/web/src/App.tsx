@@ -47,6 +47,9 @@ import { SwOverview } from "./seework/Overview";
 import { SwProjects } from "./seework/Projects";
 import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
+import { SwGit } from "./seework/GitPage";
+import { SwAgents } from "./seework/AgentsPage";
+import { openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
@@ -559,6 +562,47 @@ export function App() {
                   const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
                   startedAt.current = Date.now();
                   send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
+                  goPage("chat");
+                }}
+              />
+            )
+            : swPage === "git" ? (
+              <SwGit
+                active={active}
+                sessions={list}
+                feeds={feeds}
+                lost={lost}
+                changes={changes}
+                connected={connected}
+                titleOf={titleOf}
+                send={send}
+                onCommit={(s, message) => {
+                  // نفس «حفظ ودمج»: النتيجة تظهر في محادثة الجلسة
+                  server.clearResult();
+                  mergeMessages.current[s.id] = message;
+                  send({ type: "merge-workspace", sessionId: s.id, message });
+                  setActiveId(s.id);
+                  goPage("chat");
+                }}
+                onPullRequest={(s) => {
+                  setActiveId(s.id);
+                  setPrOpen({ sessionId: s.id, at: Date.now() });
+                }}
+              />
+            )
+            : swPage === "agents" ? (
+              <SwAgents
+                engines={engines}
+                checking={checking}
+                sessions={list}
+                lost={lost}
+                connected={connected}
+                defaultMode={defaultApprovalMode()}
+                onRecheck={() => send({ type: "check-engines" })}
+                onAddAgent={() => openSettings("set-acp")}
+                onSettings={() => openSettings("set-eng")}
+                onQuickChat={(engine) => {
+                  startQuickChat(engine);
                   goPage("chat");
                 }}
               />

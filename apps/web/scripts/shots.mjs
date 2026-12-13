@@ -14,7 +14,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { events, SESSION_ID, sessions, tasksFor } from "./shots-fixture.mjs";
+import { changesFor, events, SESSION_ID, seeworkEngines, seeworkSessions, sessions, tasksFor } from "./shots-fixture.mjs";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(webDir, "screenshots");
@@ -98,8 +98,10 @@ try {
     const page = await ctx.newPage();
     await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
     await page.routeWebSocket(/:4317\b/, (ws) => {
-      for (const session of sessions) ws.send(JSON.stringify({ type: "session", session }));
-      ws.send(JSON.stringify({ type: "sync", sessionIds: sessions.map((s) => s.id), epoch: "shots", username: "kecode" }));
+      const all = skin === "seework" ? [...sessions, ...seeworkSessions] : sessions;
+      for (const session of all) ws.send(JSON.stringify({ type: "session", session }));
+      ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((s) => s.id), epoch: "shots", username: "kecode" }));
+      if (skin === "seework") ws.send(JSON.stringify(seeworkEngines));
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
         if (m.type === "load-history") {
@@ -107,6 +109,7 @@ try {
           ws.send(JSON.stringify({ type: "history", sessionId: m.sessionId, events: list, lastSeq: list.length }));
         }
         if (m.type === "get-tasks") ws.send(JSON.stringify(tasksFor(m.sessionId)));
+        if (m.type === "get-changes") ws.send(JSON.stringify(changesFor(m.sessionId)));
       });
     });
     await page.goto(base + "/");

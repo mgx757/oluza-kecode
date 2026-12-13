@@ -123,4 +123,4 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
 }
 
 /** أسماء أوضاع الموافقة في تصميم SeeWork (يدوي = يسأل دائماً) */
-const SW_MODE_LABELS: Record<string, string> = { ask: "يدوي", partial: "جزئي", full: "كامل" };
+export const SW_MODE_LABELS: Record<string, string> = { ask: "يدوي", partial: "جزئي", full: "كامل" };

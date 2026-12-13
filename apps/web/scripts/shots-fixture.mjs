@@ -51,3 +51,35 @@ export const tasksFor = (sessionId) => {
   const dir = s?.cwd ?? "";
   return { type: "tasks", sessionId, scope: dir.toLowerCase(), dir, tasks: taskList[dir] ?? [] };
 };
+
+/** جلسات إضافية لسكن SeeWork فقط (عشان لقطات classic/v2 تبقى مثل المرجع): نسخة مستقلة فيها تغييرات، وجلسة انحفظت واندمجت */
+const wt = (id, branch, state, status, lastActivity) => ({
+  ...base(id, "C:\\projects\\kecode-demo", status, lastActivity),
+  workspace: { mode: "worktree", originalDir: "C:\\projects\\kecode-demo", git: true, worktreePath: `C:\\kecode-data\\worktrees\\${id}`, branch, baseBranch: "main", state },
+});
+export const seeworkSessions = [
+  wt("s-wt", "kecode/rtl-shell", "active", "idle", now - 600e3),
+  wt("s-merged", "kecode/a4f9c12", "merged", "idle", now - 3 * 3600e3),
+];
+export const changesFor = (sessionId) => ({
+  type: "workspace-changes",
+  sessionId,
+  files: sessionId === "s-wt"
+    ? [
+        { path: "src/screens/Projects.tsx", status: "modified", before: lines(8, (i) => `const row${i} = ${i};`), after: lines(8, (i) => `const row${i} = ${i};`).replace("const row3 = 3;", "const row3 = 30;\nconst rowExtra = true;") },
+        { path: "src/screens/Overview.tsx", status: "modified", before: "export const a = 1;\nexport const b = 2;", after: "export const a = 1;\nexport const b = 3;" },
+        { path: "electron/main.cjs", status: "added", before: "", after: "module.exports = {};" },
+      ]
+    : [],
+});
+
+/** حالة المحرّكات لسكن SeeWork (صفحة الوكلاء) */
+export const seeworkEngines = {
+  type: "engines-status",
+  checkedAt: now,
+  statuses: [
+    { engine: "claude-code", state: "ready", version: "2.1.0" },
+    { engine: "codex", state: "ready", version: "0.80.0" },
+    { engine: "opencode", state: "not-installed", installCommand: "npm i -g opencode-ai" },
+  ],
+};
