@@ -61,3 +61,9 @@ The SeeWork look uses Red Hat Mono for code, file paths and terminal output, bun
 Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/red-hat-mono/LICENSE`.
+
+## Material Symbols
+
+The SeeWork look uses Material Symbols Outlined icons by Google (https://github.com/google/material-design-icons), drawn as inline SVG paths in `src/seework/icons.gen.ts`.
+
+Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).

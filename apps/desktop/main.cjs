@@ -1,5 +1,6 @@
 const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } = require("electron");
 const { readFile } = require("node:fs/promises");
+const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { isAllowedReleaseUrl } = require("./release-url.cjs");
@@ -46,6 +47,47 @@ function serveFrontend(backendPort) {
   });
 }
 
+/**
+ * شكل النافذة: "native" (إطار ويندوز) أو "seework" (بدون إطار: الشريط العلوي وأزرار النافذة من الواجهة، على اليسار مثل التصميم).
+ * الواجهة تختار الشكل مع ثيمها، والعملية الرئيسية تحفظه وتعيد فتح النافذة لو تغيّر.
+ */
+const WINDOW_STYLES = new Set(["native", "seework"]);
+function windowStyleFile() {
+  return path.join(app.getPath("userData"), "window-style.json");
+}
+function savedWindowStyle() {
+  try {
+    const style = JSON.parse(readFileSync(windowStyleFile(), "utf8")).style;
+    return WINDOW_STYLES.has(style) ? style : "native";
+  } catch {
+    return "native";
+  }
+}
+
+const fromOurWindow = (event) => !!window && event.sender === window.webContents;
+
+ipcMain.handle("kecode:window-control", (event, action) => {
+  if (!fromOurWindow(event)) return false;
+  if (action === "minimize") window.minimize();
+  else if (action === "toggle-maximize") window.isMaximized() ? window.unmaximize() : window.maximize();
+  else if (action === "close") window.close();
+  else return false;
+  return true;
+});
+
+ipcMain.handle("kecode:set-window-style", (event, style) => {
+  if (!fromOurWindow(event) || !WINDOW_STYLES.has(style)) return false;
+  if (style === savedWindowStyle()) return false;
+  try {
+    writeFileSync(windowStyleFile(), JSON.stringify({ style }));
+  } catch {
+    return false;
+  }
+  // الإطار ما يتغيّر في نافذة مفتوحة: نفتح نافذة جديدة بنفس المكان والحجم ونقفل القديمة
+  setImmediate(() => void reopenWindow(style));
+  return true;
+});
+
 // «تنزيل» في لوحة التحديث: يفتح صفحة الإصدار في المتصفح الخارجي. نقبل من نافذتنا فقط، والرابط على مستودع الإصدارات فقط
 ipcMain.handle("kecode:open-release-page", async (event, url) => {
   if (!window || event.sender !== window.webContents || !isAllowedReleaseUrl(url)) return false;
@@ -62,34 +104,59 @@ async function start() {
   // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
   backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   serveFrontend(backend.port);
+  await openWindow(savedWindowStyle());
+}
+
+async function openWindow(style, bounds) {
   const origin = "kecode://app";
-  window = new BrowserWindow({
-    width: 1440,
-    height: 960,
+  const frameless = style === "seework";
+  const next = new BrowserWindow({
+    width: bounds?.width ?? 1440,
+    height: bounds?.height ?? 960,
+    ...(bounds ? { x: bounds.x, y: bounds.y } : {}),
     minWidth: 760,
     minHeight: 560,
     show: false,
-    title: "Kecode",
-    backgroundColor: "#10151b",
+    frame: !frameless,
+    title: frameless ? "SeeWork" : "Kecode",
+    backgroundColor: frameless ? "#201e1c" : "#10151b",
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`],
+      additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`, `--kecode-frameless=${frameless ? "1" : "0"}`],
     },
   });
-  window.webContents.setWindowOpenHandler(({ url }) => {
+  next.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://")) void shell.openExternal(url);
     return { action: "deny" };
   });
-  window.webContents.on("will-navigate", (event, url) => {
+  next.webContents.on("will-navigate", (event, url) => {
     const target = new URL(url);
     if (target.protocol !== "kecode:" || target.host !== "app") event.preventDefault();
   });
-  window.once("ready-to-show", () => window.show());
-  await window.loadURL(origin);
+  next.once("ready-to-show", () => next.show());
+  window = next;
+  await next.loadURL(origin);
+  return next;
+}
+
+let reopening = false;
+async function reopenWindow(style) {
+  if (!window || reopening) return;
+  reopening = true;
+  const old = window;
+  const maximized = old.isMaximized();
+  try {
+    const next = await openWindow(style, maximized ? undefined : old.getBounds());
+    if (maximized) next.maximize();
+  } finally {
+    // نقفل القديمة بعد ما تجهز الجديدة (window-all-closed ما ينطلق لأن الجديدة مفتوحة)
+    old.destroy();
+    reopening = false;
+  }
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

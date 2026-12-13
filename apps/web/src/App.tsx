@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
@@ -40,6 +40,10 @@ import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
+import { activeSkin, onSkinChange } from "./skin";
+import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
+import { SwPagePending } from "./seework/Pages";
+import "./seework/seework.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
 import { composerText as tx, serverText } from "./composerLocale";
@@ -325,6 +329,22 @@ export function App() {
   const deleteChanges = deleteFor ? changes[deleteFor.id] : undefined;
   const deleteLoading = deleteAskedAt > (deleteChanges?.at ?? 0);
 
+  // واجهة SeeWork (تصميم Stitch): على الكمبيوتر بس؛ الجوال يبقى بتخطيط 3.2 بألوان SeeWork
+  const skin = useSyncExternalStore(onSkinChange, activeSkin, () => "classic" as const);
+  const seework = skin === "seework" && !mobile;
+  /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
+  const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
+  const swPage = swNav.stack[swNav.i] ?? "chat";
+  const goPage = (page: SwPage) => {
+    // الإعدادات والاستهلاك نوافذ فوق الصفحة الحالية
+    if (page === "settings") return setSettingsOpen(true);
+    if (page === "usage") return setUsageOpen({});
+    setSwNav((n) => (n.stack[n.i] === page ? n : { stack: [...n.stack.slice(0, n.i + 1), page], i: n.i + 1 }));
+  };
+  const [swTerminal, setSwTerminal] = useState(false);
+  const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
+  useEffect(() => setSwTerminal(false), [activeId]);
+
   /** «وصول كامل» ينتظر التأكيد (مرة لكل جلسة) */
   const [fullFor, setFullFor] = useState<SessionInfo | null>(null);
   /** تغيير وضع الموافقات: من حبة مربع الكتابة أو قائمة ⋯ للجلسة */
@@ -333,37 +353,180 @@ export function App() {
     send({ type: "set-approval-mode", sessionId: s.id, mode });
   };
 
+  /** محتوى المحادثة: الأخطاء، والجلسة المفتوحة أو شاشة الترحيب (مشترك بين الهيكل القديم وSeeWork) */
+  const chatContent = (
+    <>
+        {(localError || lastError) && (
+        <div className="app-error" role="alert">
+          {localError
+            ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
+            : lastError?.engineFailure
+              ? <EngineErrorMessage message={lastError.message} />
+              : <span>{serverText(lastError?.message)}</span>}
+          {localError && (
+            <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={() => setLocalError(null)}>
+              <IconClose size={16} />
+            </button>
+          )}
+        </div>
+      )}
+      {active ? (
+        <SessionView
+          key={active.id}
+          toolsSlot={mobile ? toolsSlot : undefined}
+          outbox={outboxCtx}
+          onRestoreOutbox={(item) => {
+            server.dropOutbox(item.id);
+            // النص والمرفقات يرجعون للمربع (فوق أي نص مكتوب)
+            const files = (item.attachments ?? []).map((a) => ({ id: crypto.randomUUID(), file: attachmentFile(a) }));
+            setDrafts((current) => {
+              const d = current[active.id] ?? { text: "", files: [], sending: false };
+              return { ...current, [active.id]: { ...d, text: d.text ? `${item.text ?? ""}\n${d.text}` : item.text ?? "", files: [...files, ...d.files] } };
+            });
+          }}
+          session={active}
+          title={titleOf(active)}
+          lost={!!lost[active.id]}
+          feed={feeds[active.id] ?? []}
+          send={send}
+          sendPrompt={server.sendPrompt}
+          steerPrompt={server.steerPrompt}
+          connected={connected}
+          engines={engines}
+          checking={checking}
+          changes={changes[active.id]}
+          result={result?.sessionId === active.id ? result : null}
+          onClearResult={server.clearResult}
+          onReviewMerge={
+            mergeMessages.current[active.id] !== undefined
+              ? (action, fingerprint) => {
+                  server.clearResult();
+                  send({ type: "merge-workspace", sessionId: active.id, message: mergeMessages.current[active.id]!, review: { action, fingerprint } });
+                }
+              : undefined
+          }
+          onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor(active.workspace!.originalDir) : undefined}
+          showChanges={showChanges}
+          onShowChanges={setShowChanges}
+          onRequestMerge={() => requestMerge(active)}
+          projectPreferences={projectPreferences}
+          onPickFolder={() => setPicker("session")}
+          branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
+          onSelectSession={setActiveId}
+          draft={drafts[active.id]}
+          onDraftChange={(change) => setDrafts((current) => ({
+            ...current,
+            [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
+          }))}
+          onPickEngine={(engine) => {
+            if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine) });
+          }}
+          sessions={list}
+          commands={server.commands[active.id]}
+          fetchCommands={server.fetchCommands}
+          onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
+          onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
+          onOpenChecks={() => setChecksOpen(active.id)}
+          onOpenReview={() => setReviewOpen(active.id)}
+          onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
+          tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
+          onStartTask={(task) => {
+            // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
+            const engine = active.engine;
+            if (!engineReady(engine)) return;
+            const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+            startedAt.current = Date.now();
+            send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+          models={modelsFor(active.engine, modelsByEngine)}
+          onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
+          {...(seework ? { terminal: { open: swTerminal, onOpen: setSwTerminal }, hideTools: true, onTerminalBlock: setSwTerminalBlock } : {})}
+        />
+      ) : (
+        <Welcome
+          sessions={list}
+          engines={engines}
+          checking={checking}
+          connected={connected}
+          onPickFolder={openFolder}
+          onClone={() => setCloneOpen(true)}
+          onQuickChat={() => startQuickChat()}
+          onRecheck={() => send({ type: "check-engines" })}
+          onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
+        />
+      )}
+    </>
+  );
+
   return (
     <div className="app">
       <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
-      {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
-      <Sidebar
-        drawer={mobile ? { open: drawerOpen, onClose: () => setDrawerOpen(false) } : undefined}
-        sessions={list}
-        activeId={activeId}
-        lost={lost}
-        connected={connected}
-        titleOf={titleOf}
-        onSelect={viaDrawer(setActiveId)}
-        onNewSession={viaDrawer(startProject)}
-        onQuickChat={viaDrawer(() => startQuickChat())}
-        onPickFolder={viaDrawer(openFolder)}
-        onClone={viaDrawer(() => setCloneOpen(true))}
-        onDeleteSession={requestDelete}
-        sessionPreferences={sessionPreferences}
-        projectPreferences={projectPreferences}
-        onSessionPreference={updateSessionPreference}
-        onProjectPreference={updateProjectPreference}
-        onOpenSettings={viaDrawer(() => setSettingsOpen(true))}
-        updateVersion={updateVersion}
-        onOpenUpdate={viaDrawer(() => setUpdateOpen(true))}
-        onOpenUsage={viaDrawer(() => setUsageOpen({}))}
-      />
+      {seework ? (
+        <SeeworkShell
+          page={swPage}
+          onPage={goPage}
+          canBack={swNav.i > 0}
+          canForward={swNav.i < swNav.stack.length - 1}
+          onBack={() => setSwNav((n) => ({ ...n, i: Math.max(0, n.i - 1) }))}
+          onForward={() => setSwNav((n) => ({ ...n, i: Math.min(n.stack.length - 1, n.i + 1) }))}
+          sessions={list}
+          activeId={activeId}
+          titleOf={titleOf}
+          sessionPreferences={sessionPreferences}
+          projectPreferences={projectPreferences}
+          onSessionPreference={updateSessionPreference}
+          onSelectSession={(id) => {
+            setActiveId(id);
+            goPage("chat");
+          }}
+          onNewChat={() => startQuickChat()}
+          onNewProject={openFolder}
+          onNewSessionIn={(dir) => startProject(dir)}
+          onDeleteSession={requestDelete}
+          theme={theme}
+          onTheme={setTheme}
+          notices={pendingNotices(list, feeds, lost, titleOf)}
+          chatTools={active && swPage === "chat" ? {
+            changes: showChanges,
+            onChanges: () => setShowChanges(!showChanges),
+            terminal: swTerminal,
+            onTerminal: () => setSwTerminal(!swTerminal),
+            terminalDisabled: swTerminalBlock,
+          } : undefined}
+        >
+          {swPage === "chat" ? <div className="main sw-main">{chatContent}</div> : <SwPagePending page={swPage} />}
+        </SeeworkShell>
+      ) : (
+        <>
+          {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
+          <Sidebar
+            drawer={mobile ? { open: drawerOpen, onClose: () => setDrawerOpen(false) } : undefined}
+            sessions={list}
+            activeId={activeId}
+            lost={lost}
+            connected={connected}
+            titleOf={titleOf}
+            onSelect={viaDrawer(setActiveId)}
+            onNewSession={viaDrawer(startProject)}
+            onQuickChat={viaDrawer(() => startQuickChat())}
+            onPickFolder={viaDrawer(openFolder)}
+            onClone={viaDrawer(() => setCloneOpen(true))}
+            onDeleteSession={requestDelete}
+            sessionPreferences={sessionPreferences}
+            projectPreferences={projectPreferences}
+            onSessionPreference={updateSessionPreference}
+            onProjectPreference={updateProjectPreference}
+            onOpenSettings={viaDrawer(() => setSettingsOpen(true))}
+            updateVersion={updateVersion}
+            onOpenUpdate={viaDrawer(() => setUpdateOpen(true))}
+            onOpenUsage={viaDrawer(() => setUsageOpen({}))}
+          />
 
-      <main className="main">
+          <main className="main">
         {mobile && (
           <header className="m-topbar">
             <button type="button" className="icon-btn" aria-label={tx("القائمة", "Menu")} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
@@ -373,106 +536,10 @@ export function App() {
             <div className="m-tools" ref={setToolsSlot} />
           </header>
         )}
-        {(localError || lastError) && (
-          <div className="app-error" role="alert">
-            {localError
-              ? <EngineErrorMessage kind={localError.kind} engine={localError.engine} />
-              : lastError?.engineFailure
-                ? <EngineErrorMessage message={lastError.message} />
-                : <span>{serverText(lastError?.message)}</span>}
-            {localError && (
-              <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Dismiss")} onClick={() => setLocalError(null)}>
-                <IconClose size={16} />
-              </button>
-            )}
-          </div>
-        )}
-        {active ? (
-          <SessionView
-            key={active.id}
-            toolsSlot={mobile ? toolsSlot : undefined}
-            outbox={outboxCtx}
-            onRestoreOutbox={(item) => {
-              server.dropOutbox(item.id);
-              // النص والمرفقات يرجعون للمربع (فوق أي نص مكتوب)
-              const files = (item.attachments ?? []).map((a) => ({ id: crypto.randomUUID(), file: attachmentFile(a) }));
-              setDrafts((current) => {
-                const d = current[active.id] ?? { text: "", files: [], sending: false };
-                return { ...current, [active.id]: { ...d, text: d.text ? `${item.text ?? ""}\n${d.text}` : item.text ?? "", files: [...files, ...d.files] } };
-              });
-            }}
-            session={active}
-            title={titleOf(active)}
-            lost={!!lost[active.id]}
-            feed={feeds[active.id] ?? []}
-            send={send}
-            sendPrompt={server.sendPrompt}
-            steerPrompt={server.steerPrompt}
-            connected={connected}
-            engines={engines}
-            checking={checking}
-            changes={changes[active.id]}
-            result={result?.sessionId === active.id ? result : null}
-            onClearResult={server.clearResult}
-            onReviewMerge={
-              mergeMessages.current[active.id] !== undefined
-                ? (action, fingerprint) => {
-                    server.clearResult();
-                    send({ type: "merge-workspace", sessionId: active.id, message: mergeMessages.current[active.id]!, review: { action, fingerprint } });
-                  }
-                : undefined
-            }
-            onOpenProjectSettings={active.workspace?.originalDir ? () => setProjectSettingsFor(active.workspace!.originalDir) : undefined}
-            showChanges={showChanges}
-            onShowChanges={setShowChanges}
-            onRequestMerge={() => requestMerge(active)}
-            projectPreferences={projectPreferences}
-            onPickFolder={() => setPicker("session")}
-            branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
-            onSelectSession={setActiveId}
-            draft={drafts[active.id]}
-            onDraftChange={(change) => setDrafts((current) => ({
-              ...current,
-              [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
-            }))}
-            onPickEngine={(engine) => {
-              if (engineReady(engine)) send({ type: "switch-engine", sessionId: active.id, engine, model: lastModel(engine) });
-            }}
-            sessions={list}
-            commands={server.commands[active.id]}
-            fetchCommands={server.fetchCommands}
-            onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
-            onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
-            onOpenChecks={() => setChecksOpen(active.id)}
-            onOpenReview={() => setReviewOpen(active.id)}
-            onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
-            tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
-            onStartTask={(task) => {
-              // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
-              const engine = active.engine;
-              if (!engineReady(engine)) return;
-              const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-              startedAt.current = Date.now();
-              send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
-            models={modelsFor(active.engine, modelsByEngine)}
-            onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
-          />
-        ) : (
-          <Welcome
-            sessions={list}
-            engines={engines}
-            checking={checking}
-            connected={connected}
-            onPickFolder={openFolder}
-            onClone={() => setCloneOpen(true)}
-            onQuickChat={() => startQuickChat()}
-            onRecheck={() => send({ type: "check-engines" })}
-            onOpenProject={(p) => p.sessions[0] && setActiveId(p.sessions[0].id)}
-          />
-        )}
-      </main>
+            {chatContent}
+          </main>
+        </>
+      )}
 
       {starting && (
         <StartDialog
@@ -793,6 +860,11 @@ export function SessionView(props: {
   onOpenSettings: () => void;
   models: ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
+  /** واجهة SeeWork: الطرفية يتحكم فيها الشريط العلوي، وأدوات المحادثة هناك بدل فوق المحادثة */
+  terminal?: { open: boolean; onOpen: (open: boolean) => void };
+  hideTools?: boolean;
+  /** يبلّغ الأب سبب تعطّل الطرفية (null = متاحة) */
+  onTerminalBlock?: (reason: string | null) => void;
 }) {
   const { session, feed, send } = props;
   const ws = session.workspace;
@@ -825,9 +897,22 @@ export function SessionView(props: {
     };
   }, [props.title]);
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
-  const [showTerminal, setShowTerminal] = useState(false);
+  const [ownTerminal, setOwnTerminal] = useState(false);
+  const showTerminal = props.terminal ? props.terminal.open : ownTerminal;
+  const terminalRef = useRef(showTerminal);
+  terminalRef.current = showTerminal;
+  const setShowTerminal = (v: boolean | ((open: boolean) => boolean)) => {
+    const next = typeof v === "function" ? v(terminalRef.current) : v;
+    terminalRef.current = next;
+    if (props.terminal) props.terminal.onOpen(next);
+    else setOwnTerminal(next);
+  };
   const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ ما تنفتح لها طرفية.", "The session is disconnected; no terminal can open for it.") : unusable ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
   const terminalUnavailable = !!props.lost || !!unusable || !!session.planMode;
+  const reportTerminalBlock = props.onTerminalBlock;
+  useEffect(() => {
+    reportTerminalBlock?.(terminalUnavailable ? terminalBlock ?? "" : null);
+  }, [terminalUnavailable, terminalBlock, reportTerminalBlock]);
   useEffect(() => {
     // التقاط (capture) قبل الطرفية نفسها، فالاختصار يشتغل والتركيز داخلها
     const onKey = (e: KeyboardEvent) => {
@@ -955,7 +1040,7 @@ export function SessionView(props: {
 
       <div className="work">
         <section aria-label={tx("المحادثة", "Chat")} className="chat">
-          {props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
+          {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
             <div className="chat-col">
               {feed.length === 0 && (

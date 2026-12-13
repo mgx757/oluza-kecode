@@ -9,9 +9,25 @@ function isSkin(value: string | null | undefined): value is Skin {
   return value === "classic" || value === "v2" || value === "seework";
 }
 
+const listeners = new Set<() => void>();
+
+/** يشترك في تغيّر الثيم (واجهة SeeWork تنرسم بدل الهيكل القديم بدون إعادة تحميل) */
+export function onSkinChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** نافذة سطح المكتب: شكل SeeWork بدون إطار (الشريط العلوي وأزرار النافذة من الواجهة)، والباقي بإطار ويندوز */
+function syncWindowStyle(skin: Skin) {
+  const bridge = typeof window !== "undefined" ? (window as { kecode?: { setWindowStyle?: (style: string) => Promise<boolean> } }).kecode : undefined;
+  void bridge?.setWindowStyle?.(skin === "seework" ? "seework" : "native")?.catch(() => {});
+}
+
 function applySkin(skin: Skin) {
   if (skin === "classic") delete document.documentElement.dataset.skin;
   else document.documentElement.dataset.skin = skin;
+  syncWindowStyle(skin);
+  for (const listener of listeners) listener();
 }
 
 /** ?skin=v2 أو ?skin=seework معاينة لهذا الرابط بس. الاختيار من الإعدادات بس اللي ينحفظ */
