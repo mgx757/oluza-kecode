@@ -525,6 +525,11 @@ export function App() {
           sessionPreferences={sessionPreferences}
           projectPreferences={projectPreferences}
           onSessionPreference={updateSessionPreference}
+          onProjectPreference={updateProjectPreference}
+          onProjectSettings={(dir) => {
+            send({ type: "inspect-folder", path: dir });
+            setProjectSettingsFor(dir);
+          }}
           onSelectSession={(id) => {
             setActiveId(id);
             goPage("chat");
@@ -1344,7 +1349,7 @@ export function SessionView(props: {
             />
           </footer>
           {showTerminal && (
-              <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} />
+              <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} {...(props.seework ? { seework: true } : {})} />
           )}
         </section>
 

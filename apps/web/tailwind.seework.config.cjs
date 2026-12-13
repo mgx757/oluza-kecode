@@ -8,7 +8,7 @@
 /** @type {import('tailwindcss').Config} */
 module.exports = {
   // ملفات SeeWork، ومكوّنات مشتركة فيها فرع SeeWork (useSeework)
-  content: ["./src/seework/**/*.{ts,tsx}", "./src/Chat.tsx", "./src/App.tsx", "./src/Composer.tsx", "./src/EngineModelPicker.tsx", "./src/ApprovalModeUi.tsx"],
+  content: ["./src/seework/**/*.{ts,tsx}", "./src/Chat.tsx", "./src/App.tsx", "./src/Composer.tsx", "./src/EngineModelPicker.tsx", "./src/ApprovalModeUi.tsx", "./src/TerminalPanel.tsx"],
   important: ".sw-root",
   darkMode: ["variant", ':root:not([data-theme="light"]) &'],
   corePlugins: { preflight: false },

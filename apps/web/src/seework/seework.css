@@ -107,5 +107,9 @@
   color: var(--text);
 }
 
+/* درج الطرفية (TerminalPanel بخاصية seework) */
+.sw-root .sw-term .term-xterm { inset: 8px 0 0 16px; }
+.sw-root .sw-term .term-xterm .xterm-viewport { background-color: var(--term-bg) !important; }
+
 @tailwind components;
 @tailwind utilities;

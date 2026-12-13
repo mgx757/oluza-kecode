@@ -14,6 +14,8 @@
   --canvas-inset: #191716;
   --panel: #272422;
   --raised: #302b29;
+  /* خلفية الطرفية = surface-container-lowest في التصميم */
+  --term-bg: #191716;
   --hover: #3a3431;
   --line: #3a3431;
   --line-strong: #57504c;
@@ -41,6 +43,7 @@
   --canvas-inset: #eceae8;
   --panel: #fbfaf9;
   --raised: #ffffff;
+  --term-bg: #ffffff;
   --hover: #eceae8;
   --line: #d6d3d1;
   --line-strong: #a8a29e;

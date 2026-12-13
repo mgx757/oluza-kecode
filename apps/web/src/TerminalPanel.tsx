@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
+import { Ms } from "./seework/Ms";
 import { MAX_TERMINALS_PER_SESSION, TERMINAL_COLS, TERMINAL_ROWS, type ClientCommand } from "@kecode/shared";
 import { IconClose, IconPlus } from "./icons";
 import { TERMINAL_ATTR, isTerminalToggle } from "./keys";
@@ -11,6 +12,8 @@ import { TERMINAL_MIN_HEIGHT, clampTerminalHeight, exitLabel, inputCommands, ter
 
 const HEIGHT_KEY = "kecode.terminal.height";
 const DEFAULT_HEIGHT = 260;
+/** ارتفاع درج الطرفية في تصميم SeeWork (h-44) */
+const SW_DEFAULT_HEIGHT = 176;
 
 type Send = (cmd: ClientCommand) => boolean;
 
@@ -23,10 +26,10 @@ function cssTheme(): ITheme {
   const v = (name: string) => css.getPropertyValue(name).trim();
   const light = document.documentElement.getAttribute("data-theme") === "light";
   return {
-    background: v("--raised"),
+    background: v("--term-bg") || v("--raised"),
     foreground: v("--ink"),
     cursor: v("--oluza"),
-    cursorAccent: v("--raised"),
+    cursorAccent: v("--term-bg") || v("--raised"),
     selectionBackground: v("--soft"),
     selectionForeground: v("--ink"),
     red: v("--danger"),
@@ -68,12 +71,14 @@ export function TerminalView(props: { entry: TerminalEntry; visible: boolean; se
     const fit = new FitAddon();
     term.loadAddon(fit);
     let disposed = false;
+    // المخزّن يتكتب الحين (xterm يقبل الكتابة قبل open)، وأي مخرجات بعده تجي من الاشتراك تحت.
+    // كتابته بعد تحميل الخط كانت تكرّر اللي وصل أثناء التحميل (وصل من الاشتراك وموجود في المخزّن)
+    term.write(terminalStore.buffered(id));
 
     // الخط محلي (fontsource)؛ ننتظره قبل القياس حتى ما تنحسب الأعمدة بخط بديل
     void document.fonts?.load('13px "JetBrains Mono"').finally(() => {
       if (disposed) return;
       term.open(el);
-      term.write(terminalStore.buffered(id));
       doFit();
     });
 
@@ -164,11 +169,13 @@ export function TerminalPanel(props: {
   /** سبب تعطيل فتح طرفيات جديدة (جلسة منقطعة أو منتهية أو غير متصل) */
   disabled?: string | null;
   onClose: () => void;
+  /** درج الطرفية بشكل تصميم SeeWork (2_seework: #terminal-drawer) */
+  seework?: boolean;
 }) {
   useSyncExternalStore(terminalStore.subscribe, terminalStore.getVersion);
   const list = terminalStore.list(props.sessionId);
   const [active, setActive] = useState<string | null>(null);
-  const [height, setHeightState] = useState(() => clampTerminalHeight(Number(lsGet(HEIGHT_KEY)) || DEFAULT_HEIGHT, window.innerHeight));
+  const [height, setHeightState] = useState(() => clampTerminalHeight(Number(lsGet(HEIGHT_KEY)) || (props.seework ? SW_DEFAULT_HEIGHT : DEFAULT_HEIGHT), window.innerHeight));
   const error = terminalStore.lastError;
   const [seenError, setSeenError] = useState(error?.at ?? 0);
   const showError = error && error.at > seenError && (!error.sessionId || error.sessionId === props.sessionId) ? error.message : null;
@@ -240,43 +247,76 @@ export function TerminalPanel(props: {
 
   const full = list.filter((t) => !t.exited).length >= MAX_TERMINALS_PER_SESSION;
 
+  const resizer = (
+    <div
+      className="term-resize"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label={tx("تغيير ارتفاع الطرفية", "Resize terminal")}
+      aria-valuemin={TERMINAL_MIN_HEIGHT}
+      aria-valuenow={height}
+      tabIndex={0}
+      onPointerDown={onDragStart}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowUp") setHeight(height + 20);
+        else if (e.key === "ArrowDown") setHeight(height - 20);
+      }}
+    />
+  );
+  const sw = props.seework;
+  const SW_BTN = "inline-flex size-6 items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40";
+
   return (
-    <section className="term-panel" aria-label={tx("الطرفية", "Terminal")} style={{ height }}>
-      <div
-        className="term-resize"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label={tx("تغيير ارتفاع الطرفية", "Resize terminal")}
-        aria-valuemin={TERMINAL_MIN_HEIGHT}
-        aria-valuenow={height}
-        tabIndex={0}
-        onPointerDown={onDragStart}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowUp") setHeight(height + 20);
-          else if (e.key === "ArrowDown") setHeight(height - 20);
-        }}
-      />
-      <div className="term-tabs" role="tablist" aria-label={tx("الطرفيات", "Terminals")}>
-        {list.map((t, i) => (
-          <div key={t.id} className={`term-tab ${current?.id === t.id ? "on" : ""} ${t.exited ? "ended" : ""}`}>
-            <button type="button" role="tab" aria-selected={current?.id === t.id} className="term-tab-btn" onClick={() => setActive(t.id)} title={t.shell}>
-              {tx(`طرفية ${i + 1}`, `Terminal ${i + 1}`)}
-            </button>
-            <button type="button" className="icon-btn small" aria-label={tx(`إغلاق طرفية ${i + 1}`, `Close terminal ${i + 1}`)} onClick={() => closeTab(t)}>
-              <IconClose size={14} />
-            </button>
+    <section className={sw ? "term-panel sw-term border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest" : "term-panel"} aria-label={tx("الطرفية", "Terminal")} style={{ height }}>
+      {resizer}
+      {sw ? (
+        <div className="h-8 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <Ms n="terminal" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">الطرفية</span>
+            <div className="flex items-center gap-gutter-xs min-w-0 overflow-x-auto" role="tablist" aria-label="الطرفيات">
+              {list.map((t, i) => (
+                <span key={t.id} className={`inline-flex items-center rounded-sm ${current?.id === t.id ? "bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>
+                  <button type="button" role="tab" aria-selected={current?.id === t.id} title={t.shell} onClick={() => setActive(t.id)} className={`px-gutter-sm py-px font-label text-label-sm${t.exited ? " line-through" : ""}`}>
+                    {i + 1}
+                  </button>
+                  <button type="button" aria-label={`إغلاق طرفية ${i + 1}`} onClick={() => closeTab(t)} className="inline-flex size-5 items-center justify-center rounded-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+                    <Ms n="close" className="text-[12px]" />
+                  </button>
+                </span>
+              ))}
+              <button type="button" aria-label="طرفية جديدة" title={props.disabled ?? (full ? `الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة` : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open} className={SW_BTN}>
+                <Ms n="add" className="text-[14px]" />
+              </button>
+            </div>
           </div>
-        ))}
-        <button type="button" className="icon-btn small" aria-label={tx("طرفية جديدة", "New terminal")} title={props.disabled ?? (full ? tx(`الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة`, `Limit is ${MAX_TERMINALS_PER_SESSION} terminals per session`) : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open}>
-          <IconPlus size={16} />
-        </button>
-        <span className="grow" />
-        <button type="button" className="icon-btn small" aria-label={tx("إخفاء الطرفية", "Hide terminal")} title={tx("إخفاء (Ctrl+`)", "Hide (Ctrl+`)")} onClick={props.onClose}>
-          <IconClose size={16} />
-        </button>
-      </div>
+          <button type="button" aria-label="إغلاق الطرفية" title="إخفاء (Ctrl+`)" onClick={props.onClose} className={SW_BTN}>
+            <Ms n="close" className="text-[14px]" />
+          </button>
+        </div>
+      ) : (
+        <div className="term-tabs" role="tablist" aria-label={tx("الطرفيات", "Terminals")}>
+          {list.map((t, i) => (
+            <div key={t.id} className={`term-tab ${current?.id === t.id ? "on" : ""} ${t.exited ? "ended" : ""}`}>
+              <button type="button" role="tab" aria-selected={current?.id === t.id} className="term-tab-btn" onClick={() => setActive(t.id)} title={t.shell}>
+                {tx(`طرفية ${i + 1}`, `Terminal ${i + 1}`)}
+              </button>
+              <button type="button" className="icon-btn small" aria-label={tx(`إغلاق طرفية ${i + 1}`, `Close terminal ${i + 1}`)} onClick={() => closeTab(t)}>
+                <IconClose size={14} />
+              </button>
+            </div>
+          ))}
+          <button type="button" className="icon-btn small" aria-label={tx("طرفية جديدة", "New terminal")} title={props.disabled ?? (full ? tx(`الحد ${MAX_TERMINALS_PER_SESSION} طرفيات لكل جلسة`, `Limit is ${MAX_TERMINALS_PER_SESSION} terminals per session`) : "طرفية جديدة")} disabled={!!props.disabled || full} onClick={open}>
+            <IconPlus size={16} />
+          </button>
+          <span className="grow" />
+          <button type="button" className="icon-btn small" aria-label={tx("إخفاء الطرفية", "Hide terminal")} title={tx("إخفاء (Ctrl+`)", "Hide (Ctrl+`)")} onClick={props.onClose}>
+            <IconClose size={16} />
+          </button>
+        </div>
+      )}
       {showError && (
-        <p className="term-error" role="alert">
+        <p className={sw ? "term-error px-gutter-md py-gutter-xs font-body text-body-sm text-light-error dark:text-dark-error" : "term-error"} role="alert">
           {showError}
         </p>
       )}
@@ -284,12 +324,12 @@ export function TerminalPanel(props: {
         {list.map((t) => (
           <TerminalView key={t.id} entry={t} visible={current?.id === t.id} send={props.send} />
         ))}
-        {!list.length && <p className="term-empty" dir="rtl">{props.disabled ?? tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
+        {!list.length && <p className={sw ? "term-empty font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-empty"} dir="rtl">{props.disabled ?? tx("جاري فتح الطرفية…", "Opening terminal…")}</p>}
       </div>
       {current?.exited && (
-        <div className="term-ended" role="status">
+        <div className={sw ? "term-ended border-t border-light-outline-variant dark:border-dark-outline-variant px-gutter-md py-gutter-xs flex items-center justify-between font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" : "term-ended"} role="status">
           <span>{exitLabel(current.exited.code)}</span>
-          <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => reopen(current)}>
+          <button type="button" className={sw ? "rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-xs font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40" : "btn small"} disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => reopen(current)}>
             {tx("فتح من جديد", "Open again")}
           </button>
         </div>

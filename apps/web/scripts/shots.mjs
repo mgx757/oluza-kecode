@@ -110,6 +110,11 @@ try {
         }
         if (m.type === "get-tasks") ws.send(JSON.stringify(tasksFor(m.sessionId)));
         if (m.type === "get-changes") ws.send(JSON.stringify(changesFor(m.sessionId)));
+        if (m.type === "terminal-open" && !ws.termOpened) {
+          ws.termOpened = true;
+          ws.send(JSON.stringify({ type: "terminal-opened", terminalId: "t-shots", sessionId: m.sessionId, shell: "pwsh" }));
+          ws.send(JSON.stringify({ type: "terminal-output", terminalId: "t-shots", data: "PS C:\\projects\\kecode-demo> pnpm test\r\n\x1b[32m✓\x1b[0m 471 passed\r\nPS C:\\projects\\kecode-demo> " }));
+        }
       });
     });
     await page.goto(base + "/");
@@ -161,6 +166,20 @@ try {
         await page.screenshot({ path: out });
         shots.push(out);
       }
+      // درج الطرفية وقائمة خيارات المشروع في الشجرة
+      await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
+      await page.getByRole("button", { name: "الطرفية", exact: true }).first().click();
+      await page.waitForTimeout(600);
+      const projectRow = page.getByRole("button", { name: /^خيارات / }).first();
+      await projectRow.hover();
+      await projectRow.click();
+      await page.waitForTimeout(200);
+      const drawer = path.join(outDir, `page-terminal-seework-${theme}.png`);
+      await page.screenshot({ path: drawer });
+      shots.push(drawer);
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "الطرفية", exact: true }).first().click();
+
       // سجل النشاط: من زر السجل في قائمة التنبيهات
       await page.getByRole("button", { name: "التنبيهات", exact: true }).first().click();
       await page.getByRole("button", { name: "سجل النشاط", exact: true }).first().click();

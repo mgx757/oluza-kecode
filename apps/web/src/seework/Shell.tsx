@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ENGINES, type SessionInfo } from "@kecode/shared";
 import type { FeedItem } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
-import { groupProjects, isScratch, relTime, type Project } from "../sidebarModel";
+import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
@@ -74,6 +74,8 @@ export interface ShellProps {
   sessionPreferences: ListPreferences;
   projectPreferences: ListPreferences;
   onSessionPreference: (id: string, change: Partial<ListEntryPreference>) => void;
+  onProjectPreference: (key: string, change: Partial<ListEntryPreference>) => void;
+  onProjectSettings: (dir: string) => void;
   onSelectSession: (id: string) => void;
   onNewChat: () => void;
   onNewProject: () => void;
@@ -267,13 +269,39 @@ function readOpen(): Record<string, boolean> {
   }
 }
 
+const HIDDEN_KEY = "kecode.hiddenProjects";
+
+/** المشاريع المزالة من القائمة (نفس مفتاح الشريط الجانبي الكلاسيكي): المشروع يرجع لو صارت له جلسة جديدة */
+function readHidden(): Record<string, string[]> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
 function Tree(props: ShellProps) {
   const [open, setOpen] = useState(readOpen);
+  const [hidden, setHidden] = useState(readHidden);
   const pinned = (s: SessionInfo) => !!props.sessionPreferences[s.id]?.pinned;
   const projects = useMemo(
-    () => groupProjects(props.sessions.filter((s) => !pinned(s))).map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name })),
-    [props.sessions, props.sessionPreferences, props.projectPreferences], // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      visibleProjects(props.sessions.filter((s) => !pinned(s)), hidden)
+        .map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name }))
+        .sort((a, b) => Number(!!props.projectPreferences[b.key]?.pinned) - Number(!!props.projectPreferences[a.key]?.pinned)),
+    [props.sessions, props.sessionPreferences, props.projectPreferences, hidden], // eslint-disable-line react-hooks/exhaustive-deps
   );
+  const removeProject = (p: Project) => {
+    if (!window.confirm(`إزالة «${p.name}» من القائمة؟ تبقى ملفات المشروع وجلساته محفوظة.`)) return;
+    const next = { ...hidden, [p.key]: p.sessions.map((s) => s.id) };
+    setHidden(next);
+    try {
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+    } catch {
+      /* التخزين ممنوع */
+    }
+  };
   const pinnedList = props.sessions.filter(pinned);
   const chats = props.sessions.filter((s) => isScratch(s) && !pinned(s));
   const activeProject = projects.find((p) => p.sessions.some((s) => s.id === props.activeId));
@@ -315,7 +343,18 @@ function Tree(props: ShellProps) {
           </div>
           <div className="space-y-gutter-xs">
             {projects.map((p) => (
-              <ProjectNode key={p.key} project={p} open={isOpen(p)} onToggle={() => toggle(p)} onNew={() => props.onNewSessionIn(p.dir)}>
+              <ProjectNode
+                key={p.key}
+                project={p}
+                open={isOpen(p)}
+                pinned={!!props.projectPreferences[p.key]?.pinned}
+                onToggle={() => toggle(p)}
+                onNew={() => props.onNewSessionIn(p.dir)}
+                onRename={(name) => props.onProjectPreference(p.key, { name })}
+                onPin={() => props.onProjectPreference(p.key, { pinned: !props.projectPreferences[p.key]?.pinned })}
+                onSettings={() => props.onProjectSettings(p.dir)}
+                onRemove={() => removeProject(p)}
+              >
                 {p.sessions.map((s) => row(s, "chat_bubble_outline"))}
               </ProjectNode>
             ))}
@@ -343,18 +382,116 @@ function Tree(props: ShellProps) {
   );
 }
 
-function ProjectNode(props: { project: Project; open: boolean; onToggle: () => void; onNew: () => void; children: ReactNode }) {
+const MENU_ROW = "w-full flex items-center gap-gutter-sm rounded-sm px-gutter-sm py-gutter-xs text-start font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none";
+
+function ProjectNode(props: {
+  project: Project;
+  open: boolean;
+  pinned: boolean;
+  onToggle: () => void;
+  onNew: () => void;
+  onRename: (name: string) => void;
+  onPin: () => void;
+  onSettings: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
   const p = props.project;
+  const [menu, setMenu] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const away = (e: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(e.target as Node)) setMenu(false);
+    };
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenu(false);
+        trigger.current?.focus();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      e.preventDefault();
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", keys);
+    wrap.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", keys);
+    };
+  }, [menu]);
+  const choose = (run: () => void) => {
+    setMenu(false);
+    run();
+  };
   return (
     <>
-      <div className="group flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
+      <div ref={wrap} className="group relative flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
         <button type="button" aria-expanded={props.open} aria-label={props.open ? `طي محادثات ${p.name}` : `إظهار محادثات ${p.name}`} onClick={props.onToggle} className="size-5 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
           <Ms n={props.open ? "expand_more" : "chevron_left"} className="text-[14px]" />
         </button>
-        <button type="button" onClick={props.onToggle} className="flex-1 min-w-0 flex items-center gap-gutter-sm text-start" title={p.dir}>
-          <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-          <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">{p.name}</span>
-        </button>
+        {renaming ? (
+          <form
+            className="flex-1 min-w-0 flex items-center gap-gutter-sm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const v = new FormData(e.currentTarget).get("name")?.toString().trim();
+              if (v) props.onRename(v);
+              setRenaming(false);
+            }}
+          >
+            <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+            <input
+              name="name"
+              aria-label={`اسم المشروع ${p.name}`}
+              defaultValue={p.name}
+              maxLength={96}
+              dir="auto"
+              autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              onBlur={() => setRenaming(false)}
+              onKeyDown={(e) => e.key === "Escape" && setRenaming(false)}
+              className="min-w-0 flex-1 h-6 rounded-sm border border-light-outline dark:border-dark-outline bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface focus:outline-none"
+            />
+          </form>
+        ) : (
+          <button type="button" onClick={props.onToggle} className="flex-1 min-w-0 flex items-center gap-gutter-sm text-start" title={p.dir}>
+            <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+            <span className="truncate font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="ltr">{p.name}</span>
+            {props.pinned && <Ms n="push_pin" className="text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0" />}
+          </button>
+        )}
+        {!renaming && (
+          <button ref={trigger} type="button" aria-label={`خيارات ${p.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} size-5 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+            <Ms n="more_horiz" className="text-[14px]" />
+          </button>
+        )}
+        {menu && (
+          <div role="menu" aria-label={`خيارات ${p.name}`} className="absolute top-full left-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNew)}>
+              <Ms n="add" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> محادثة جديدة في المشروع
+            </button>
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => setRenaming(true))}>
+              <Ms n="edit" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> إعادة تسمية
+            </button>
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
+              <Ms n="push_pin" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {props.pinned ? "إلغاء التثبيت" : "تثبيت في الأعلى"}
+            </button>
+            <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onSettings)}>
+              <Ms n="settings" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> إعدادات المشروع
+            </button>
+            <div className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
+            <button type="button" role="menuitem" className={`${MENU_ROW} !text-light-error dark:!text-dark-error`} onClick={() => choose(props.onRemove)}>
+              <Ms n="visibility_off" className="text-[14px]" /> إزالة من القائمة
+            </button>
+          </div>
+        )}
       </div>
       {props.open && (
         <div className="ms-4 ps-gutter-sm border-s border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-xs">
