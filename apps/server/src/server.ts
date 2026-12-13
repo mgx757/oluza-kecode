@@ -10,7 +10,7 @@ import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, REMOTE_CLOSE, remoteAllowed, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -32,12 +32,14 @@ import { EngineChecks } from "./serverEngineChecks.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleProjectCommand, isProjectCommand } from "./serverProject.js";
 import { handleSessionCommand, handleStartSession } from "./serverSession.js";
+import { RemoteAccess, remoteAttachmentProblem, type ClientOrigin, type RemoteOptions } from "./remote/index.js";
 
 const log = scope("server");
 const wsLog = scope("ws");
 const uiLog = scope("ui");
 const checkLog = scope("check");
 const setupLog = scope("terminal");
+const remoteLog = scope("remote");
 
 /** حدود نص أخطاء الواجهة المكتوبة في السجل */
 const UI_MAX_MESSAGE = 500;
@@ -86,6 +88,8 @@ export interface ServerOptions {
   wsLimits?: Partial<WsLimits>;
   /** النبض (الاختبارات تصغّره) */
   heartbeat?: HeartbeatOptions;
+  /** الوصول البعيد (الاختبارات تمرر Tailscale وهمي وعنوان ربط ومجلد بيانات) */
+  remote?: RemoteOptions;
 }
 
 export { applyClaudeAuth } from "./serverEngineChecks.js";
@@ -96,6 +100,8 @@ export interface ServerHandle {
   host: string;
   /** رمز الاتصال المطلوب من كل عميل؛ لا تطبعه في أي سجل */
   token: string;
+  /** الوصول البعيد (للاختبارات والتشخيص) */
+  remote: RemoteAccess;
   /** يقفل كل الجلسات والاتصالات والمنفذ؛ آمن الاستدعاء أكثر من مرة */
   stop(): Promise<void>;
 }
@@ -148,7 +154,10 @@ export async function startServer({
   replayLimits,
   wsLimits,
   heartbeat: heartbeatOpts = DEFAULT_HEARTBEAT,
+  remote: remoteOpts,
 }: ServerOptions): Promise<ServerHandle> {
+  // الخادم المحلي HTTP عادي: على loopback بس. الوصول من جهاز ثاني عبر «الوصول البعيد» (HTTPS ومفتاح جهاز)
+  if (!isLoopback(host)) throw new Error(`الخادم المحلي يسمع على localhost بس (${host} مرفوض). للوصول من جهاز ثاني فعّل «الوصول البعيد» من الإعدادات.`);
   /** معرّفات الأوامر اللي تنفّذت (لكل الاتصالات): الإعادة بعد الانقطاع ما تنفّذ مرتين */
   const dedupe = new CommandDedupe();
   const limits: WsLimits = { ...DEFAULT_WS_LIMITS, ...wsLimits };
@@ -216,10 +225,19 @@ export async function startServer({
   /** الاستنساخات الشغّالة (كل واحد يخص الاتصال اللي طلبه) */
   const clones = new CloneManager();
 
+  /** هوية كل اتصال: محلي أو جهاز بعيد */
+  const origins = new Map<WebSocket, ClientOrigin>();
+  const isRemoteWs = (ws: WebSocket) => origins.get(ws)?.kind === "remote";
   const broadcast = (event: ServerEvent) => {
     const data = JSON.stringify(event);
-    for (const c of clients.values()) c.deliver(event, data);
+    for (const [ws, c] of clients) if (!(isRemoteWs(ws) && localOnlyEvent(event))) c.deliver(event, data);
   };
+  /** أحداث للاتصالات المحلية بس (إدارة الوصول البعيد) */
+  const broadcastLocal = (event: ServerEvent) => {
+    const data = JSON.stringify(event);
+    for (const [ws, c] of clients) if (!isRemoteWs(ws)) c.deliver(event, data);
+  };
+  const remote = new RemoteAccess({ onConnection: (ws, origin) => onConnection(ws, origin), broadcastLocal }, remoteOpts);
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
   const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
@@ -238,7 +256,7 @@ export async function startServer({
 
   const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, auth, agents, broadcast });
   let listeningPort: number | null = null;
-  const loopbackHost = host === "127.0.0.1" || host === "localhost" || host === "::1";
+  const loopbackHost = isLoopback(host);
   const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });
 
   /** التفويض لمحرّك ثاني: قفل المجلد على مستوى الخادم، وبناء محوّل المحرّك الفرعي بعد التأكد إنه جاهز */
@@ -297,6 +315,8 @@ export async function startServer({
         return false;
       };
       if (origin && origin !== desktopOrigin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
+      // DNS rebinding: اسم غريب يشير لـ 127.0.0.1
+      if (!LOCAL_HOST_HEADER.test(req.headers.host ?? "")) return reject("Host مرفوض");
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
       if (given === null) return reject("رمز ناقص");
       if (!tokensEqual(given, token)) return reject("رمز غلط");
@@ -306,8 +326,13 @@ export async function startServer({
   // مكتبة ws تعيد بث أخطاء المنفذ هنا؛ نعالجها في listen فنتجاهلها هنا حتى ما تتحول لخطأ غير معالج
   wss.on("error", (err) => log.error("خطأ في خادم WebSocket", { err }));
 
-  wss.on("connection", (ws) => {
+  wss.on("connection", (ws) => onConnection(ws, { kind: "local" }));
+
+  /** اتصال مقبول (محلي بالرمز، أو جهاز بعيد بالتوقيع): نفس المعالجة، والبعيد يمر على البوابة قبل كل أمر */
+  function onConnection(ws: WebSocket, origin: ClientOrigin) {
     const conn = ++connSeq;
+    const deviceId = origin.kind === "remote" ? origin.deviceId : undefined;
+    origins.set(ws, origin);
     const client = new WsClient(ws, conn, limits, (id, seq) => {
       const s = sessions.get(id);
       return s ? { events: s.eventsSince(seq), lastSeq: s.lastSeq } : null;
@@ -327,7 +352,7 @@ export async function startServer({
       heartbeatOpts,
     );
     heartbeat.start();
-    wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size } });
+    wsLog.info("قُبل اتصال", { data: { conn, clients: clients.size, ...(deviceId ? { deviceId } : {}) } });
     // حد رسائل client-log لكل اتصال، حتى لا تغرق الواجهة المعطوبة السجل
     const uiLimit = createRateLimiter(CLIENT_LOG_LIMIT_PER_MIN, 60_000);
     /** استنساخات هذا الاتصال: تنلغى لو انقطع (ما فيه أحد يستلم نتيجتها) */
@@ -342,8 +367,9 @@ export async function startServer({
     for (const s of sessions.values()) ws.send(JSON.stringify({ type: "session", session: s.info() } satisfies ServerEvent));
     // الواجهة تقارن به الجلسات اللي تعرفها: أي جلسة غائبة هنا ضاعت بإعادة تشغيل الخادم
     // الطرفيات الحيّة ومخرجاتها المحفوظة قبل sync، فالواجهة تعرف بعده أي طرفية عندها انتهت
-    terminals.replay((e) => ws.send(JSON.stringify(e)));
-    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
+    // الطرفيات للكمبيوتر بس: الجهاز البعيد ما يفتحها ولا يشوف مخرجاتها
+    if (!deviceId) terminals.replay((e) => ws.send(JSON.stringify(e)));
+    ws.send(JSON.stringify({ type: "sync", sessionIds: [...sessions.keys()], terminalIds: deviceId ? [] : terminals.ids(), epoch, ...osUsername() } satisfies ServerEvent));
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: auth.info() } satisfies ServerEvent));
@@ -353,6 +379,11 @@ export async function startServer({
     ws.send(JSON.stringify({ type: "acp-agents", agents: agents.list() } satisfies ServerEvent));
     if (engines.enginesEvent) ws.send(JSON.stringify(engines.enginesEvent));
     else void engines.initialCheck.then((e) => e && ws.readyState === ws.OPEN && ws.send(JSON.stringify(e)));
+    if (!deviceId) {
+      ws.send(JSON.stringify({ type: "remote-status", status: remote.status() } satisfies ServerEvent));
+      const pairing = remote.pairing.info();
+      if (pairing) ws.send(JSON.stringify({ type: "remote-pairing", pairing } satisfies ServerEvent));
+    }
 
     ws.on("message", (raw) => {
       let cmd: ClientCommand;
@@ -369,6 +400,8 @@ export async function startServer({
       }
       // أي رسالة من العميل = الاتصال حي
       heartbeat.alive();
+      // جهاز بعيد: البوابة قبل أي معالجة (بما فيها pong وclient-log وresume)
+      if (deviceId && !remoteGate(ws, deviceId, cmd, conn)) return;
       if (cmd.type === "pong") return;
       if (cmd.type === "client-log") {
         if (uiLimit.allow()) writeClientLog(cmd);
@@ -377,7 +410,9 @@ export async function startServer({
       }
       // أمر وصل قبل كذا (إعادة إرسال بعد انقطاع): ما يتنفّذ مرة ثانية، وياخذ ردود الأصل
       const msgId = validMsgId(cmd.clientMsgId);
-      if (msgId && dedupe.begin(msgId, (replies) => replies.forEach((r) => client.sendNow(r))) === "duplicate") {
+      // معرّفات الجهاز البعيد في نطاقه: ما تتقاطع مع أوامر الكمبيوتر ولا تاخذ ردودها
+      const dedupeKey = msgId && deviceId ? `${deviceId}:${msgId}` : msgId;
+      if (msgId && dedupeKey && dedupe.begin(dedupeKey, (replies) => replies.forEach((r) => client.sendNow(r))) === "duplicate") {
         wsLog.info("أمر مكرر تجاهلناه", { data: { conn, command: cmd.type } });
         client.markReady();
         return;
@@ -385,14 +420,14 @@ export async function startServer({
       const reply = (e: ServerEvent) => {
         // السجل الكامل يغطي الجلسة لين lastSeq: الأحداث بعده بس
         if (e.type === "history") client.loaded(e.sessionId, e.lastSeq ?? 0);
-        if (msgId) dedupe.record(msgId, e);
+        if (dedupeKey) dedupe.record(dedupeKey, e);
         client.sendNow(e);
       };
       /** خلص الأمر: ack للي أرسله (والنسخ المكررة تاخذ نفس الردود) */
       const done = (ok: boolean, error?: string, code?: "stale") => {
         if (!msgId) return;
         reply({ type: "ack", clientMsgId: msgId, ok, ...(error ? { error } : {}), ...(code ? { code } : {}) });
-        dedupe.finish(msgId);
+        dedupe.finish(dedupeKey!);
       };
       if (cmd.type === "resume") {
         resumeSessions(client, (cmd as { sessions?: unknown }).sessions);
@@ -461,7 +496,7 @@ export async function startServer({
           return done(false, STALE_DECISION, "stale");
         }
       }
-      handle(command, reply).then(() => done(true), (err) => {
+      handle(command, reply, origin).then(() => done(true), (err) => {
         done(false, (err as Error).message);
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
@@ -474,10 +509,52 @@ export async function startServer({
       heartbeat.stop();
       client.close();
       clients.delete(ws);
+      origins.delete(ws);
       clones.cancelAll(myClones);
       wsLog.info("انقطع اتصال", { data: { conn, code, clients: clients.size } });
     });
-  });
+  }
+
+  /**
+   * بوابة الجهاز البعيد: لسا مقترن؟ معدل الأوامر، والتصنيف الإلزامي (remoteAllowed: الممنوع هو الافتراضي)، وحجم المرفقات.
+   * الرفض يرد ack فاشل (لو فيه clientMsgId) وخطأ واضح، ويتسجّل بالنوع ومعرّف الجهاز بس. false = لا تكمل
+   */
+  function remoteGate(ws: WebSocket, deviceId: string, cmd: ClientCommand, conn: number): boolean {
+    const msgId = validMsgId(cmd.clientMsgId);
+    const sessionId = typeof (cmd as { sessionId?: unknown }).sessionId === "string" ? (cmd as { sessionId: string }).sessionId : undefined;
+    const send = (e: ServerEvent) => ws.readyState === ws.OPEN && ws.send(JSON.stringify(e));
+    const refuse = (message: string) => {
+      if (msgId) send({ type: "ack", clientMsgId: msgId, ok: false, error: message });
+      send({ type: "error", ...(sessionId ? { sessionId } : {}), message });
+      return false;
+    };
+    if (!remote.isAuthorized(deviceId)) {
+      remoteLog.warn("أمر من جهاز غير مصرّح؛ قطعنا الاتصال", { data: { deviceId, conn } });
+      ws.close(REMOTE_CLOSE.revoked);
+      setTimeout(() => ws.terminate(), 250).unref();
+      return false;
+    }
+    const rate = remote.allowCommand(deviceId);
+    if (rate === "flood") {
+      remoteLog.warn("سيل أوامر من جهاز بعيد؛ قطعنا الاتصال", { data: { deviceId, conn } });
+      ws.close(REMOTE_CLOSE.flood);
+      setTimeout(() => ws.terminate(), 250).unref();
+      return false;
+    }
+    if (rate === "limited") return cmd.type === "pong" ? true : refuse("أوامر كثيرة من هذا الجهاز؛ انتظر شوي.");
+    if (!remoteAllowed(cmd)) {
+      remoteLog.warn("رُفض أمر محلي بس من جهاز بعيد", { sessionId, data: { deviceId, command: clip(String(cmd.type), 60) } });
+      return refuse(LOCAL_ONLY_ERROR);
+    }
+    const big = remoteAttachmentProblem(cmd as unknown as Record<string, unknown>, remote.limits);
+    if (big) {
+      remoteLog.warn("مرفقات فوق حد الجهاز البعيد", { sessionId, data: { deviceId, command: cmd.type } });
+      return refuse(big);
+    }
+    // سجل القرارات من البعيد: النوع والجلسة والجهاز بس، بدون المحتوى
+    if (cmd.type === "approve" || cmd.type === "reject" || cmd.type === "answer") remoteLog.info("قرار من جهاز بعيد", { sessionId, data: { deviceId, command: cmd.type } });
+    return true;
+  }
 
   /** resume من الواجهة: لكل جلسة، أحداثها بعد lastSeq؛ الأرقام بس في السجل */
   function resumeSessions(client: WsClient, list: unknown) {
@@ -593,7 +670,31 @@ export async function startServer({
   }
 
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void) {
+  /** إدارة الوصول البعيد: من الكمبيوتر بس (البوابة تمنعها من البعيد، والفحص هنا طبقة ثانية) */
+  async function handleRemoteCommand(cmd: Extract<ClientCommand, { type: `remote-${string}` }>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+    if (origin.kind !== "local") throw new Error(LOCAL_ONLY_ERROR);
+    switch (cmd.type) {
+      case "remote-get":
+        reply({ type: "remote-status", status: remote.status() });
+        return reply({ type: "remote-pairing", pairing: remote.pairing.info() });
+      case "remote-enable":
+        return void (await remote.enable());
+      case "remote-disable":
+        return void (await remote.disable());
+      case "remote-pair-start":
+        return void remote.startPairing();
+      case "remote-pair-cancel":
+        return remote.pairing.cancel();
+      case "remote-pair-decide":
+        return void remote.pairing.decide(String(cmd.requestId), cmd.approve === true);
+      case "remote-device-revoke":
+        return remote.revoke(String(cmd.deviceId));
+      case "remote-device-rename":
+        return remote.rename(String(cmd.deviceId), cmd.name);
+    }
+  }
+
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "set-claude-auth" | "save-claude-key" | "delete-claude-key" | "test-claude-key" | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {
@@ -646,7 +747,7 @@ export async function startServer({
       return reply({ ...base, plans, at: Date.now() });
     }
 
-    if (isRemoteCommand(cmd)) throw new Error("الوصول البعيد غير متاح في هذا الإصدار.");
+    if (isRemoteCommand(cmd)) return handleRemoteCommand(cmd, reply, origin);
     if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
@@ -669,6 +770,8 @@ export async function startServer({
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid, version: appVersion } });
   // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
+  // الوصول البعيد لو كان مفعّل قبل (الفشل يظهر في حالته، ما يوقف الخادم)
+  void remote.restore().catch((err) => log.error("تعذّر استرجاع الوصول البعيد", { err }));
 
   let stopping: Promise<void> | null = null;
   const stop = () =>
@@ -680,7 +783,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll(), remote.stop()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {
@@ -695,7 +798,7 @@ export async function startServer({
       void Promise.all([closing, httpClosed]).then(() => resolve());
     }));
 
-  return { port: actualPort, host, token, stop };
+  return { port: actualPort, host, token, remote, stop };
 }
 
 /** نفتح المنفذ مع إعادة محاولة إذا كان محجوز مؤقتاً (مثلاً أثناء إعادة التشغيل التلقائي) */
@@ -721,3 +824,12 @@ function listen(http: Server, port: number, host: string): Promise<void> {
     http.listen(port, host);
   });
 }
+
+/** عناوين loopback: الخادم المحلي ما يسمع إلا عليها */
+export const isLoopback = (h: string) => h === "127.0.0.1" || h === "localhost" || h === "::1";
+
+/** Host المقبول على الخادم المحلي */
+const LOCAL_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+/** أحداث ما توصل لجهاز بعيد: الطرفيات وإعداد المحرّكات وإدارة الوصول البعيد */
+const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("engine-setup") || e.type.startsWith("remote-");
