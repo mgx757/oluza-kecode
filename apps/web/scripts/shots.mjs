@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * لقطات شاشة للواجهة بخادم وهمي (WebSocket مزيّف داخل المتصفح، بدون خادم Kecode ولا محرّك):
- * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، classic وv2:
+ * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، classic وv2 وseework:
  * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال).
  *
  *   pnpm --filter @kecode/web test:shots                    → apps/web/screenshots/
@@ -58,7 +58,7 @@ const ALL_SIZES = [
 ];
 // SHOTS_SIZES=1440 مثلاً: مقاسات محددة بس (لصنع المرجع من نسخة قديمة)
 const SIZES = process.env.SHOTS_SIZES ? ALL_SIZES.filter((s) => process.env.SHOTS_SIZES.split(",").includes(String(s.w))) : ALL_SIZES;
-const SKINS = (process.env.SHOTS_SKINS ?? "classic,v2").split(",");
+const SKINS = (process.env.SHOTS_SKINS ?? "classic,v2,seework").split(",");
 const THEMES = ["light", "dark"];
 
 mkdirSync(outDir, { recursive: true });
@@ -162,6 +162,25 @@ try {
       }
     }
     await ctx.close();
+  }
+
+  // معاينة نظام التصميم (/__design، وضع التطوير) لثيم seework بالوضعين: صفحة كاملة للمراجعة
+  if (SKINS.includes("seework")) {
+    for (const theme of THEMES) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ar" });
+      await ctx.addInitScript((t) => {
+        localStorage.setItem("kecode.theme", t);
+        localStorage.setItem("kecode.skin", "seework");
+      }, theme);
+      const page = await ctx.newPage();
+      await page.goto(base + "/__design");
+      await page.waitForSelector("[data-marker='seework-design-preview']");
+      await page.evaluate(() => document.fonts.ready);
+      const out = path.join(outDir, `design-preview-seework-${theme}.png`);
+      await page.screenshot({ path: out, fullPage: true });
+      shots.push(out);
+      await ctx.close();
+    }
   }
 } finally {
   await browser.close();

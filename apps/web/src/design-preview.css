@@ -1,0 +1,21 @@
+/* معاينة نظام التصميم (وضع التطوير بس، يتحمّل مع DesignPreview.tsx) */
+.dp { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; display: flex; flex-direction: column; gap: 32px; }
+.dp h1 { font-size: 24px; line-height: 32px; font-weight: 600; }
+.dp h2 { font-size: 15px; line-height: 22px; font-weight: 600; margin: 16px 0 8px; }
+.dp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.dp-head h1 { margin-inline-end: auto; }
+.dp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.dp-swatch { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.dp-swatch code { text-align: start; color: var(--muted); }
+.dp-chip { height: 56px; border-radius: var(--radius-lg, 8px); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 500; }
+.dp-display { font-size: 36px; line-height: 44px; font-weight: 600; }
+.dp-headline { font-size: 18px; line-height: 26px; font-weight: 600; }
+.dp-wrap { flex-wrap: wrap; }
+.dp-form { display: flex; flex-direction: column; gap: 12px; max-width: 480px; }
+.dp-cards { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.dp-card { width: 320px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-lg, 8px); background: var(--raised); display: flex; flex-direction: column; gap: 8px; }
+.dp-menu { position: static; display: flex; flex-direction: column; width: 220px; padding: 4px; }
+.dp-item { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 0; border-radius: var(--radius, 5px); background: transparent; text-align: start; }
+.dp-item:hover { background: var(--hover, var(--soft)); }
+.dp-item svg { width: 18px; height: 18px; }
+.dp .sw-badge svg { width: 12px; height: 12px; }

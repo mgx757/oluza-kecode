@@ -41,6 +41,13 @@ describe("أدوات تجربة إعادة الاتصال (وضع التطوير
       // «/__kecode/token» مسار التوكن الموجود؛ الأداة نفسها (window.__kecode) ما تنعرض
       expect(code.replaceAll("/__kecode/token", "")).not.toContain("__kecode");
       for (const needle of ["dropConnection", "offline(seconds)", "انقطع الاتصال فجأة"]) expect(code).not.toContain(needle);
+      // معاينة نظام التصميم (/__design) للتطوير بس
+      for (const needle of ["seework-design-preview", "/__design", "dp-swatch"]) expect(code).not.toContain(needle);
+      // الخطوط داخل التطبيق: ولا رابط لخوادم خطوط أو CDN في أي ملف من البناء
+      const assets = readdirSync(outDir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.(js|html|css)$/.test(f.name));
+      const all = assets.map((f) => readFileSync(path.join(f.parentPath, f.name), "utf8")).join("\n");
+      for (const host of ["fonts.googleapis.com", "fonts.gstatic.com", "cdn.tailwindcss.com", "cdn.jsdelivr.net", "unpkg.com"]) expect(all).not.toContain(host);
+      expect(readdirSync(outDir, { recursive: true }).some((f) => /red-hat-mono.*\.woff2$/.test(String(f)))).toBe(true);
       // الـ service worker ينبني مع الإنتاج: يكاش واجهة التطبيق بس، بإصدار، وما فيه أدوات التطوير
       const sw = readFileSync(path.join(outDir, "sw.js"), "utf8");
       expect(sw).toMatch(/0\.\d+\.\d+-[0-9a-f]{10}/);
