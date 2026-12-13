@@ -45,6 +45,7 @@ import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { SwPagePending } from "./seework/Pages";
 import { SwOverview } from "./seework/Overview";
 import { SwProjects } from "./seework/Projects";
+import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
@@ -536,6 +537,22 @@ export function App() {
                 }}
                 onAddFolder={openFolder}
                 onClone={() => setCloneOpen(true)}
+              />
+            )
+            : swPage === "workspace" ? (
+              <SwWorkspace
+                active={active}
+                sessions={list}
+                feeds={feeds}
+                lost={lost}
+                titleOf={titleOf}
+                changes={active ? changes[active.id] : undefined}
+                tasks={server.tasks}
+                send={send}
+                onOpenSession={(id) => setActiveId(id)}
+                onMerge={() => active && requestMerge(active)}
+                onChat={() => goPage("chat")}
+                onBack={() => setSwNav((n) => ({ ...n, i: Math.max(0, n.i - 1) }))}
               />
             )
             : <SwPagePending page={swPage} />}
