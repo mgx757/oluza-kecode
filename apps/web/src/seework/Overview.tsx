@@ -139,7 +139,7 @@ export function SwOverview(props: {
   });
   const tips = [
     { done: projects.length > 0, text: "اربط مجلد مشروعك المحلي أو استورد مستودعًا من GitHub." },
-    { done: props.sessions.length > 0, text: "وجّه Claude Code أو Codex في محادثة مباشرة مع مراجعة التغييرات." },
+    { done: props.sessions.length > 0, text: "وجّه Claude أو Codex في محادثة مباشرة مع مراجعة التغييرات." },
     { done: props.sessions.some((s) => !!s.workspace?.pr), text: "راجع الفروقات في مساحة العمل واعتمد الدمج بأمان." },
   ];
 
