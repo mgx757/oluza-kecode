@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
@@ -527,7 +527,8 @@ export function useServer() {
       let protocols: string[];
       try {
         // البعيد: challenge جديد موقّع بمفتاح الجهاز لكل اتصال. المحلي: الرمز
-        protocols = REMOTE_MODE ? await deviceProtocols() : [WS_PROTOCOL, WS_TOKEN_PREFIX + (await fetchToken())];
+        // WS_RESUME_PROTOCOL: أول رسالة منّا resume (بعد sync)، فالخادم يحجز أحداث الجلسات لينها بدون مهلة
+        protocols = REMOTE_MODE ? await deviceProtocols() : [WS_PROTOCOL, WS_TOKEN_PREFIX + (await fetchToken()), WS_RESUME_PROTOCOL];
       } catch (err) {
         // الخادم يعيد التشغيل أو لسا ما كتب الرمز؛ نحاول مرة ثانية. نبلّغ عن أول فشل في كل سلسلة فقط
         if (!tokenFailing) reportClientError("fetch-token", err, { level: "warn" });

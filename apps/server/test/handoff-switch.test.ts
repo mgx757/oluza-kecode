@@ -9,6 +9,7 @@ import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent } from "../src/engines/acp-agents.js";
 import { CodexAdapter } from "../src/engines/codex.js";
 import { Logger, setLogger } from "../src/log.js";
+import { setReapOnExit } from "../src/procs.js";
 import { Session, type SessionOptions } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -29,9 +30,13 @@ beforeEach(() => {
   tmp = mkdtempSync(path.join(os.tmpdir(), "kecode-handoff-tmp-"));
   logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-handoff-log-"));
   setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+  // المحرّكات هنا سكربتات node وهمية بدون أبناء: منظّف اليتامى بعد خروجها يشغّل PowerShell (Get-CimInstance) لكل عملية،
+  // ~1 ثانية لحاله وأضعافها والاختبارات متوازية، وSession.close ينتظره. هذا كان سبب وصول الملف للمهلة؛ المنظّف نفسه مختبر في procs.test
+  setReapOnExit(false);
 });
 afterEach(async () => {
   await Promise.all(sessions.splice(0).map((s) => s.close()));
+  setReapOnExit(true);
   setLogger(null);
   for (const d of [project, tmp, logDir]) {
     for (let i = 0; i < 30; i++) {

@@ -10,7 +10,7 @@ import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, REMOTE_CLOSE, remoteAllowed, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
+import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -237,7 +237,7 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const [ws, c] of clients) if (!isRemoteWs(ws)) c.deliver(event, data);
   };
-  const remote = new RemoteAccess({ onConnection: (ws, origin) => onConnection(ws, origin), broadcastLocal }, remoteOpts);
+  const remote = new RemoteAccess({ onConnection: (ws, origin, resumes) => onConnection(ws, origin, resumes), broadcastLocal }, remoteOpts);
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
   const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
@@ -326,10 +326,11 @@ export async function startServer({
   // مكتبة ws تعيد بث أخطاء المنفذ هنا؛ نعالجها في listen فنتجاهلها هنا حتى ما تتحول لخطأ غير معالج
   wss.on("error", (err) => log.error("خطأ في خادم WebSocket", { err }));
 
-  wss.on("connection", (ws) => onConnection(ws, { kind: "local" }));
+  wss.on("connection", (ws, req) => onConnection(ws, { kind: "local" }, offersResume(req.headers["sec-websocket-protocol"])));
 
   /** اتصال مقبول (محلي بالرمز، أو جهاز بعيد بالتوقيع): نفس المعالجة، والبعيد يمر على البوابة قبل كل أمر */
-  function onConnection(ws: WebSocket, origin: ClientOrigin) {
+  /** resumes = العميل عرض WS_RESUME_PROTOCOL: أول رسالة منه resume، فما فيه مهلة تبدأ البث الحي قبلها */
+  function onConnection(ws: WebSocket, origin: ClientOrigin, resumes = false) {
     const conn = ++connSeq;
     const deviceId = origin.kind === "remote" ? origin.deviceId : undefined;
     origins.set(ws, origin);
@@ -340,8 +341,9 @@ export async function startServer({
     clients.set(ws, client);
     // الجلسات الحالية: الاتصال الجديد ياخذ أحداثها من الحين، واللي قبل يجيه بالسجل أو resume
     for (const s of sessions.values()) client.baseline(s.id, s.lastSeq);
-    // واجهة ما ترسل resume (أو تتأخر): البث الحي يبدأ بعد ثانية من الاتصال
-    const readyTimer = setTimeout(() => client.markReady(), CLIENT_READY_MS);
+    // عميل قديم ما يرسل resume: البث الحي يبدأ بعد ثانية من الاتصال. العميل اللي تعهّد بـ resume ما ياخذ مهلة:
+    // لو انتهت قبل ما يوصل resume (جوال بطيء، جهاز مضغوط) انبثّت الأحداث من نقطة الاتصال، والإعادة بعدها تكررها وتخربط ترتيبها
+    const readyTimer = resumes ? undefined : setTimeout(() => client.markReady(), CLIENT_READY_MS);
     // النبض: ping كل 20 ثانية، وقطع الاتصال لو ما وصل منه شي 40 ثانية (تبويب مجمّد أو اتصال نصف مفتوح)
     const heartbeat = new Heartbeat(
       () => ws.readyState === ws.OPEN && ws.send(JSON.stringify({ type: "ping", t: Date.now() } satisfies ServerEvent)),
@@ -401,7 +403,8 @@ export async function startServer({
       // أي رسالة من العميل = الاتصال حي
       heartbeat.alive();
       // جهاز بعيد: البوابة قبل أي معالجة (بما فيها pong وclient-log وresume)
-      if (deviceId && !remoteGate(ws, deviceId, cmd, conn)) return;
+      // الرفض رد من العميل برضو: يبدأ البث الحي (بدل المهلة)، فـ resume انرفض بالمعدل ما يوقف الأحداث للأبد
+      if (deviceId && !remoteGate(ws, deviceId, cmd, conn)) return client.markReady();
       if (cmd.type === "pong") return;
       if (cmd.type === "client-log") {
         if (uiLimit.allow()) writeClientLog(cmd);

@@ -139,6 +139,16 @@ describe("Codex Reasoning Effort", () => {
     expect(t.requests("thread/start")[0].params).toMatchObject({ model: "gpt-6.1-sol", sandbox: "workspace-write", approvalPolicy: "untrusted" });
   });
 
+  it("رد turn/start والدور كامل في نفس الـ chunk: الدور ينتهي فعلاً، والرسالة الجاية تبدأ دور جديد (مو توجيه لدور خلص)", async () => {
+    const t = setup({ flags: ["--one-chunk"] });
+    for (let n = 1; n <= 3; n++) {
+      await t.session.send("scenario:text");
+      await t.idleAfterTurn(n);
+    }
+    expect(t.requests("turn/start")).toHaveLength(3);
+    expect(t.requests("turn/steer")).toHaveLength(0);
+  });
+
   it("preserves Plan Mode and its approval policy with an explicit effort", async () => {
     const t = setup({ flags: ["--effort-models"], resumeId: "resume-plan" });
     await t.session.setApprovalMode("full");

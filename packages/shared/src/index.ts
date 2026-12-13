@@ -521,6 +521,16 @@ export const DEV_TOKEN_PATH = "/__kecode/token";
 /** بروتوكول فرعي ثابت يختاره الخادم؛ والرمز نفسه يُرسل كبروتوكول ثاني بهذه البادئة */
 export const WS_PROTOCOL = "kecode.v1";
 export const WS_TOKEN_PREFIX = "kecode.token.";
+/**
+ * بروتوكول فرعي إضافي: العميل يتعهّد إن أول رسالة منه resume (ولو فاضي)، فالخادم يحجز أحداث الجلسات لين توصل
+ * بدون مهلة. بدونه (عميل قديم) البث الحي يبدأ بعد مهلة قصيرة، وresume يوصل بعدها يكرر أحداث انبثّت
+ */
+export const WS_RESUME_PROTOCOL = "kecode.resume";
+
+/** هل العميل عرض WS_RESUME_PROTOCOL في Sec-WebSocket-Protocol؟ */
+export function offersResume(header: string | string[] | undefined): boolean {
+  return (Array.isArray(header) ? header.join(",") : (header ?? "")).split(",").some((p) => p.trim() === WS_RESUME_PROTOCOL);
+}
 
 export interface DirEntry {
   name: string;
