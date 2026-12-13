@@ -161,6 +161,13 @@ try {
         await page.screenshot({ path: out });
         shots.push(out);
       }
+      // سجل النشاط: من زر السجل في قائمة التنبيهات
+      await page.getByRole("button", { name: "التنبيهات", exact: true }).first().click();
+      await page.getByRole("button", { name: "سجل النشاط", exact: true }).first().click();
+      await page.waitForTimeout(300);
+      const activity = path.join(outDir, `page-activity-seework-${theme}.png`);
+      await page.screenshot({ path: activity });
+      shots.push(activity);
       await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
     }
 
@@ -178,6 +185,31 @@ try {
       }
     }
     await ctx.close();
+  }
+
+  // التهيئة الأولى لـ SeeWork: خادم بدون جلسات
+  if (SKINS.includes("seework")) {
+    for (const theme of THEMES) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ar", serviceWorkers: "block", reducedMotion: "reduce" });
+      await ctx.addInitScript((t) => {
+        localStorage.setItem("kecode.theme", t);
+        localStorage.setItem("kecode.skin", "seework");
+        localStorage.setItem("kecode.lang", "ar");
+      }, theme);
+      const page = await ctx.newPage();
+      await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
+      await page.routeWebSocket(/:4317\b/, (ws) => {
+        ws.send(JSON.stringify({ type: "sync", sessionIds: [], epoch: "shots", username: "kecode" }));
+        ws.send(JSON.stringify(seeworkEngines));
+      });
+      await page.goto(base + "/");
+      await page.waitForSelector("text=مرحبًا بك في SeeWork", { timeout: 20000 });
+      await page.evaluate(() => document.fonts.ready);
+      const out = path.join(outDir, `page-onboarding-seework-${theme}.png`);
+      await page.screenshot({ path: out });
+      shots.push(out);
+      await ctx.close();
+    }
   }
 
   // معاينة نظام التصميم (/__design، وضع التطوير) لثيم seework بالوضعين: صفحة كاملة للمراجعة

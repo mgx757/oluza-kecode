@@ -88,7 +88,7 @@ export function SwAgents(props: {
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <div className="flex items-center gap-gutter-sm min-w-0">
                     <EngineIcon engine={e.id} size={16} />
-                    <h2 className={`font-title text-title-md ${TS} truncate`}>{e.toolLabel ?? e.label}</h2>
+                    <h2 className={`font-title text-title-md ${TS} truncate`}>{e.label}</h2>
                   </div>
                   {on
                     ? <span className={OK}>متصل</span>

@@ -10,6 +10,7 @@ const TITLES: Record<SwPage, string> = {
   agents: "الوكلاء",
   usage: "استهلاك خطط الوكلاء",
   settings: "الإعدادات",
+  activity: "سجل النشاط",
 };
 
 /** صفحة ما انبنت بعد (مرحلة لاحقة من تطبيق التصميم) */

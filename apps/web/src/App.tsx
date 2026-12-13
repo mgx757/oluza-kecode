@@ -41,7 +41,9 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { activeSkin, onSkinChange } from "./skin";
-import { SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
+import { SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
+import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
+import { SwActivity } from "./seework/ActivityPage";
 import { SwPagePending } from "./seework/Pages";
 import { SwOverview } from "./seework/Overview";
 import { SwProjects } from "./seework/Projects";
@@ -356,6 +358,16 @@ export function App() {
     setSettingsOpen(false);
     goPage("settings");
   }, [settingsOpen, seework]); // eslint-disable-line react-hooks/exhaustive-deps
+  // التهيئة الأولى (seework_8): أول تشغيل بدون جلسات، بعد ما يوصل فحص المحرّكات (عشان ما تومض قبل وصول الجلسات)
+  const [onboarded, setOnboarded] = useState(() => lsGet(ONBOARDED_KEY) === "1");
+  const markOnboarded = () => {
+    lsSet(ONBOARDED_KEY, "1");
+    setOnboarded(true);
+  };
+  useEffect(() => {
+    if (list.length && !onboarded) markOnboarded();
+  }, [list.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const showOnboarding = seework && !onboarded && connected && !!engines && !list.length;
   const [swTerminal, setSwTerminal] = useState(false);
   const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
   useEffect(() => setSwTerminal(false), [activeId]);
@@ -480,7 +492,26 @@ export function App() {
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
-      {seework ? (
+      {showOnboarding ? (
+        <SeeworkBare theme={theme} onTheme={setTheme}>
+          <SwOnboarding
+            engines={engines}
+            initialEngine={quickEngine()}
+            connected={connected}
+            onStart={(source, engine) => {
+              rememberEngine(engine);
+              markOnboarded();
+              goPage("overview");
+              if (source === "local") openFolder();
+              else setCloneOpen(true);
+            }}
+            onSkip={() => {
+              markOnboarded();
+              goPage("overview");
+            }}
+          />
+        </SeeworkBare>
+      ) : seework ? (
         <SeeworkShell
           page={swPage}
           onPage={goPage}
@@ -633,6 +664,19 @@ export function App() {
                 updates={server.updates}
                 preferences={server.preferences}
                 onOpenUpdate={() => setUpdateOpen(true)}
+              />
+            )
+            : swPage === "activity" ? (
+              <SwActivity
+                sessions={list}
+                feeds={feeds}
+                lost={lost}
+                titleOf={titleOf}
+                loadHistory={loadHistory}
+                onOpen={(page, id) => {
+                  if (id) setActiveId(id);
+                  goPage(page);
+                }}
               />
             )
             : swPage === "workspace" ? (

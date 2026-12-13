@@ -11,7 +11,7 @@ import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 
-export type SwPage = "overview" | "projects" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings";
+export type SwPage = "overview" | "projects" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
 
 type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean> };
 const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { kecode?: Bridge }).kecode);
@@ -186,7 +186,7 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
               }}
               onActivity={() => {
                 setNotifOpen(false);
-                props.onPage("overview");
+                props.onPage("activity");
               }}
               onClose={() => setNotifOpen(false)}
             />
@@ -195,24 +195,51 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
         <button type="button" aria-label="تبديل المظهر" className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
           <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
         </button>
-        {frameless && (
-          <>
-            <div className={SEP} />
-            <div className="flex items-center gap-gutter-xs" aria-label="أزرار النافذة">
-              <button type="button" title="تصغير" aria-label="تصغير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
-                <Ms n="remove" className="text-[15px]" />
-              </button>
-              <button type="button" title="تكبير" aria-label="تكبير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("toggle-maximize")}>
-                <Ms n="crop_square" className="text-[14px]" />
-              </button>
-              <button type="button" title="إغلاق" aria-label="إغلاق" className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container" onClick={() => void bridge()?.windowControl?.("close")}>
-                <Ms n="close" className="text-[15px]" />
-              </button>
-            </div>
-          </>
-        )}
+        <WindowControls />
       </div>
     </header>
+  );
+}
+
+/** أزرار النافذة (تصغير، تكبير، إغلاق) في نافذة Electron بدون إطار بس */
+function WindowControls() {
+  if (!bridge()?.frameless) return null;
+  return (
+    <>
+    <div className={SEP} />
+    <div className="flex items-center gap-gutter-xs" aria-label="أزرار النافذة">
+      <button type="button" title="تصغير" aria-label="تصغير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
+        <Ms n="remove" className="text-[15px]" />
+      </button>
+      <button type="button" title="تكبير" aria-label="تكبير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("toggle-maximize")}>
+        <Ms n="crop_square" className="text-[14px]" />
+      </button>
+      <button type="button" title="إغلاق" aria-label="إغلاق" className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container" onClick={() => void bridge()?.windowControl?.("close")}>
+        <Ms n="close" className="text-[15px]" />
+      </button>
+    </div>
+    </>
+  );
+}
+
+/** غلاف بدون شريط الأقسام ولا الشجرة: للتهيئة الأولى (seework_8) */
+export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; children: ReactNode }) {
+  const frameless = !!bridge()?.frameless;
+  return (
+    <div className="sw-root" dir="rtl">
+      <div className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
+        <header className={`h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg${frameless ? " sw-drag" : ""}`}>
+          <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">SeeWork</span>
+          <div className="flex items-center gap-gutter-sm">
+            <button type="button" aria-label="تبديل المظهر" className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
+              <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
+            </button>
+            <WindowControls />
+          </div>
+        </header>
+        <div className="flex-1 flex min-h-0">{props.children}</div>
+      </div>
+    </div>
   );
 }
 
@@ -393,6 +420,7 @@ const SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "git", title: "المراجعة وGit", sub: "التغييرات والالتزامات" },
   { page: "agents", title: "الوكلاء", sub: "المحرّكات والصلاحيات" },
   { page: "settings", title: "الإعدادات", sub: "الإعدادات" },
+  { page: "activity", title: "سجل النشاط", sub: "أحداث الجلسات" },
 ];
 
 function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
