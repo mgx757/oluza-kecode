@@ -1,0 +1,198 @@
+/*
+ * ثيم SeeWork (S2): نظام التصميم من docs/seework-design/stitch/paradev_desktop_design_system.md.
+ * يتحمّل بعد skin-v2.css: قواعد المكوّنات في skin-v2.css تشتغل على الثيمين (v2 وseework)،
+ * وهذا الملف يغيّر المتغيّرات بس، مع تعديلات قليلة للمعاني (النجاح، والـ diff، والزوايا، والخطوط).
+ * التصميم مسطّح: أسطح صلبة بطبقات لونية وخطوط رفيعة، بدون زجاج ولا ضبابية.
+ *
+ * اختبار test/seework-tokens.test.ts يقرا كتل الألوان تحت ويتأكد من تباين WCAG AA بالوضعين،
+ * فكل لون هنا hex صريح (بدون color-mix) داخل الكتلتين الأولى والثانية.
+ */
+
+/* ===== الوضع الداكن (الافتراضي) ===== */
+:root[data-skin="seework"] {
+  --surface: #201e1c;
+  --canvas-inset: #191716;
+  --panel: #272422;
+  --raised: #302b29;
+  --hover: #3a3431;
+  --line: #3a3431;
+  --line-strong: #57504c;
+  --control-line: #8a827c;
+  --ink: #eae8e6;
+  --muted: #a8a29e;
+  --oluza: #eae8e6;
+  --on-oluza: #201e1c;
+  --mark-arrow: #eae8e6;
+  --soft: #3a3431;
+  --signal: #f59e0b;
+  --danger: #f87171;
+  --on-danger: #450a0a;
+  --success: #22c55e;
+  --add-bg: #142e1f;
+  --del-bg: #3b1818;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 38%);
+  --edge: rgb(234 232 230 / 4%);
+}
+
+/* ===== الوضع الفاتح ===== */
+:root[data-skin="seework"][data-theme="light"] {
+  --surface: #f5f4f3;
+  --canvas-inset: #eceae8;
+  --panel: #fbfaf9;
+  --raised: #ffffff;
+  --hover: #eceae8;
+  --line: #d6d3d1;
+  --line-strong: #a8a29e;
+  --control-line: #8a827c;
+  --ink: #2c2a28;
+  --muted: #57534e;
+  --oluza: #2c2a28;
+  --on-oluza: #f5f4f3;
+  --mark-arrow: #2c2a28;
+  --soft: #e7e5e4;
+  --signal: #9a4a06;
+  --danger: #c42020;
+  --on-danger: #ffffff;
+  --success: #166534;
+  --add-bg: #e3f4e8;
+  --del-bg: #fee2e2;
+  --scrim: rgb(32 30 28 / 40%);
+  --shadow-ink: rgb(44 42 40 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+/* ===== الخطوط والحركة والأحجام (للوضعين) ===== */
+:root[data-skin="seework"] {
+  --font: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-brand: "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --mono: "Red Hat Mono", "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --speed: 100ms;
+  --ease-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(0.3, 0, 1, 1);
+  --radius-sm: 4px;
+  --radius: 5px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+  --shadow-sm: 0 1px 2px var(--shadow-ink), inset 0 1px var(--edge);
+  --shadow: 0 12px 32px -12px var(--shadow-ink), 0 2px 8px var(--shadow-ink);
+  --signal-wash: color-mix(in srgb, var(--signal) 14%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="seework"] {
+    --speed: 0ms;
+  }
+}
+
+/*
+ * بدون زجاج: نفس قيم «تقليل الشفافية» في v2، بشكل دائم.
+ * الكتلة الفاتحة لازم تكون (0,3,0) عشان تغلب كتلة الزجاج الفاتح في skin-v2.css.
+ */
+:root[data-skin="seework"],
+:root[data-skin="seework"][data-theme="light"] {
+  --glass: var(--raised);
+  --glass-bg: var(--panel);
+  --glass-bg-strong: var(--raised);
+  --glass-border: var(--line);
+  --glass-blur: none;
+  --glass-highlight: inset 0 1px var(--edge);
+  --glass-shadow: var(--shadow);
+  --glass-tint: none;
+  --glass-backdrop: none;
+}
+
+:root[data-skin="seework"] body {
+  font-size: 14px;
+  line-height: 22px;
+  background: var(--surface);
+}
+
+/* ===== المعاني: النجاح أخضر (التمييز في التصميم محفوظ للـ diff والموافقات) ===== */
+:root[data-skin="seework"] :is(.state-badge.ready, .ws-result.ok) {
+  color: var(--success);
+}
+
+:root[data-skin="seework"] .engine-state.ready {
+  color: var(--success);
+}
+
+:root[data-skin="seework"] .engine-state.ready i {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+:root[data-skin="seework"] .engine-state-chip.on {
+  color: var(--success);
+}
+
+:root[data-skin="seework"] .engine-state-chip.on::before {
+  background: var(--success);
+}
+
+:root[data-skin="seework"] .checks-list li.ok .checks-mark {
+  color: var(--success);
+}
+
+/* ===== الـ diff: نفس المنطق بالوضعين (خلفية خفيفة ونص بلون الكتابة، والعلامة بلون المعنى) ===== */
+:root[data-skin="seework"] .diff-row.add .sign {
+  color: var(--success);
+}
+
+:root[data-skin="seework"] .diff-row.del .sign {
+  color: var(--danger);
+}
+
+:root[data-skin="seework"] .diff-row :is(code, .ln) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ===== المكوّنات الأساسية: زوايا التصميم الحادّة ===== */
+:root[data-skin="seework"] :is(.btn, .input, .textarea, .seg) {
+  border-radius: var(--radius-md);
+}
+
+:root[data-skin="seework"] .btn.small,
+:root[data-skin="seework"] .icon-btn.small,
+:root[data-skin="seework"] .seg label {
+  border-radius: var(--radius);
+}
+
+:root[data-skin="seework"] .icon-btn {
+  border-radius: var(--radius-md);
+}
+
+:root[data-skin="seework"] :is(.modal, .popover, .menu) {
+  border-radius: var(--radius-xl);
+}
+
+:root[data-skin="seework"] :focus-visible {
+  outline-color: var(--ink);
+}
+
+/* زر الخطر الأساسي: ممتلئ بلون الخطأ (التصميم ما فيه، نستخدمه لـ «موافقة رغم الخطر» والحذف) */
+:root[data-skin="seework"] .btn.danger.primary {
+  background: var(--danger);
+  color: var(--on-danger);
+  border-color: transparent;
+}
+
+/* شارات الحالة (sw-badge): للشاشات الجاية (S3–S6) */
+.sw-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 4px);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.sw-badge.success { background: var(--add-bg); color: var(--success, var(--oluza)); }
+.sw-badge.warning { background: var(--signal-wash, var(--soft)); color: var(--signal); }
+.sw-badge.error { background: var(--del-bg); color: var(--danger); }

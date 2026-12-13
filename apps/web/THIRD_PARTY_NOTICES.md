@@ -53,3 +53,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 The word "QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
+
+## Red Hat Mono
+
+The SeeWork look uses Red Hat Mono for code, file paths and terminal output, bundled locally through `@fontsource/red-hat-mono`.
+
+Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/RedHatFont)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/red-hat-mono/LICENSE`.

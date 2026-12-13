@@ -7,6 +7,10 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-500.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
+// SeeWork: خط الكود Red Hat Mono (المتصفح ما ينزّله إلا لو انستخدم).
+// ما نضيف وزن 700 لـ IBM Plex: يغيّر رسم الخط العريض في classic وv2 (اللي يستخدم 600 مكبّر الحين)
+import "@fontsource/red-hat-mono/latin-400.css";
+import "@fontsource/red-hat-mono/latin-500.css";
 import "@fontsource/space-grotesk/latin-500.css";
 import "@fontsource/space-grotesk/latin-600.css";
 import "@fontsource/jetbrains-mono/latin-400.css";
@@ -22,6 +26,8 @@ import { initLocale } from "./locale";
 import { registerServiceWorker } from "./pwa";
 import "./styles.css";
 import "./skin-v2.css";
+// SeeWork بعد v2: يغيّر المتغيّرات بس، وقواعد المكوّنات من skin-v2.css
+import "./skin-seework.css";
 import "./commandComposer.css";
 // الجوال آخر شي: كل قواعده تحت max-width: 760px، فسطح المكتب ما يتأثر
 import "./mobile.css";
@@ -45,6 +51,11 @@ const render = (node: React.ReactNode) =>
 
 // الجوال (المستمع البعيد): صفحة الربط، أو شاشة «مو مربوط» لو ما عنده مفتاح، وإلا التطبيق
 async function start() {
+  // معاينة نظام التصميم: وضع التطوير بس، وما تدخل في بناء الإنتاج (test/dev-tools.test.ts)
+  if (import.meta.env.DEV && location.pathname === "/__design") {
+    const { DesignPreview } = await import("./DesignPreview");
+    return render(<DesignPreview />);
+  }
   if (isRemoteMode()) {
     if (location.pathname === "/pair") return render(<PairPage />);
     if (!(await pairedDeviceId())) return render(<UnpairedScreen />);
