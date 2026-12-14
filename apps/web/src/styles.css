@@ -353,7 +353,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .approval-files li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 4px 10px; }
 .approval-files li + li { border-block-start: 1px solid var(--line); }
 .approval-files bdi { overflow-wrap: anywhere; }
-.approval-card .tool-input { padding: 6px 10px; max-block-size: 140px; }
+/* بدون حد للطول: الأمر أو مدخلات الأداة كاملة قبل القرار (صندوق بتمرير يخبّي الباقي على الجوال) */
+.approval-card .tool-input { padding: 6px 10px; }
 .approval-command { border-block-start: 1px solid var(--line); }
 .approval-details .diff-body { max-block-size: 180px; }
 .approval-details .card-note { margin: 0; padding: 6px 10px; }
@@ -371,7 +372,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .risk-list { margin: 0; padding: 8px 14px; padding-inline-start: 32px; font-size: 13px; color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, transparent); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .risk-badge.outside { flex: 0 1 auto; min-width: 0; color: var(--signal); background: color-mix(in srgb, var(--signal) 14%, transparent); }
 .risk-badge.outside > svg { flex: none; }
-.risk-path { min-width: 0; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.risk-path { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
 .reads-list { list-style: none; margin: 0; padding: 0; }
 .reads-row + .reads-row { border-top: 1px solid var(--line); }
 .reads-row.rejected, .reads-row.cancelled, .reads-row.restart { opacity: 0.7; }
@@ -379,7 +380,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .reads-head:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .reads-head svg { flex: none; color: var(--muted); }
 .reads-tool { flex: none; color: var(--muted); }
-.reads-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* هدف القراءة كامل (يلتف): الصف فيه زر موافقة، فما ينقص منه شي */
+.reads-target { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .reads-out { flex: none; font-size: 11px; font-weight: 600; color: var(--signal); }
 .reads-head .edit-state { flex: none; }
 .reads-detail .edit-foot { border-top: 0; padding-top: 0; }

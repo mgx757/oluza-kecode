@@ -368,7 +368,8 @@ export function ApprovalFrame(props: {
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <Ms n="shield" className={`text-[15px] ${danger ? "text-light-error dark:text-dark-error" : "text-warning"}`} />
-            <h3 className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">{props.head}</h3>
+            {/* بدون قصّ: العنوان فيه اسم الأداة (أداة MCP اسمها طويل) */}
+            <h3 className="min-w-0 font-title text-title-md text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" data-approval-head="">{props.head}</h3>
           </div>
           <span className={badge} role="status">{statusText}</span>
         </header>
@@ -386,7 +387,8 @@ export function ApprovalFrame(props: {
         {/* «رفض» في بداية صف القرار و«موافقة» في نهايته، بينهم عرض البطاقة كامل (كل بطاقات الموافقة في SeeWork) */}
         <footer className="space-y-gutter-sm pt-gutter-xs">
           <div className="flex items-center justify-between gap-gutter-sm">
-            <span className="min-w-0 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+            {/* بدون قصّ: مجلد العمل جزء من الأمر اللي ينفّذ، فيلتف بدل «…» */}
+            <span className="min-w-0 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant [overflow-wrap:anywhere]" data-approval-meta="">
               <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
             </span>
             {props.details && (

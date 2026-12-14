@@ -217,7 +217,7 @@
   details.edit-file > summary.edit-file-head::before { content: "▾"; color: var(--muted); }
   details.edit-file:not([open]) > summary.edit-file-head::before { content: "◂"; }
   :root[dir="ltr"] details.edit-file:not([open]) > summary.edit-file-head::before { content: "▸"; }
-  details.edit-file > summary bdi { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  details.edit-file > summary bdi { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
   .tool-input, .approval-card .tool-input { overflow-x: auto; }
 
   /* ===== الطرفية: منطوية افتراضياً، ولما تنفتح ورقة من تحت ===== */
