@@ -73,6 +73,48 @@ export const changesFor = (sessionId) => ({
     : [],
 });
 
+/**
+ * بطاقات SeeWork (السؤال، والخطة، والتفويض) بجلستين مستقلتين عن باقي اللقطات (ما تغيّر لقطات classic/v2 ولا شجرة المشاريع):
+ * s-cards: تفويض انتهى، وسؤالين من الوكيل، وطلب تفويض ينتظر. s-plan: خطة مقترحة (الجلسة جاهزة عشان أزرارها تشتغل).
+ * نصوص عربية مع إنجليزي طويل وكود، عشان نشوف الالتفاف والاتجاه.
+ */
+export const CARDS_SESSION_ID = "s-cards";
+export const PLAN_SESSION_ID = "s-plan";
+const longEn = "Normalize every incoming path with path.resolve(root, target) and reject anything that escapes the workspace root, including symlinks under node_modules/.pnpm/some-very-long-package-name@1.2.3/node_modules.";
+const planText = [
+  "١. تطبيع المسارات وحظر التنقل للخلف `..` قبل تنفيذ أي أمر.",
+  `٢. تحديث دالة التحقق في \`src/permission-policy.mjs\`: ${longEn}`,
+  "٣. إضافة حالات اختبار في `tests/permissions-github.test.mjs`:",
+  "",
+  "```ts",
+  "export const allowPath = (root: string, target: string) => path.resolve(root, target).startsWith(path.resolve(root) + path.sep);",
+  "```",
+].join("\n");
+export const cardSessions = [
+  base(CARDS_SESSION_ID, "C:\\projects\\kecode-demo", "awaiting-answer", now),
+  { ...base(PLAN_SESSION_ID, "C:\\projects\\kecode-demo", "idle", now - 60e3), pendingPlan: { id: "p1", text: planText } },
+];
+let cardSeq = 0;
+const cev = (e) => ({ ...e, sessionId: CARDS_SESSION_ID, seq: ++cardSeq });
+export const cardEvents = [
+  cev({ type: "user-text", text: "راجع سياسة الصلاحيات وخلّ Codex يتأكد من الاختبارات" }),
+  cev({ type: "delegation-start", id: "d1", engine: "codex", mode: "review", source: "ui", task: `راجع التغييرات في سياسة الصلاحيات. ${longEn}`, by: "claude-code" }),
+  cev({ type: "tool-use", tool: "Read", summary: "src/permission-policy.mjs", sub: "d1" }),
+  cev({ type: "delegation-result", id: "d1", engine: "codex", mode: "review", ok: true, text: "التغيير سليم. ملاحظة وحدة: `allowPath` لازم تقارن بعد `fs.realpath` عشان الروابط الرمزية.", files: [], commands: ["pnpm test --filter permissions"], durationMs: 94_000 }),
+  cev({ type: "question-request", id: "q1", questions: [
+    { header: "النطاق", question: `وين أطبّق التحقق؟ Which folders should the check cover when ${longEn.slice(0, 80)}…`, multiSelect: false, options: [
+      { label: "src/ فقط", description: "أسرع، ويغطي كود التطبيق بس." },
+      { label: "All workspace packages (packages/shared/src/permissions/policy-loader.ts too)", description: "Covers every package in the pnpm workspace, including generated code." },
+    ] },
+    { header: "الاختبارات", question: "أي اختبارات أضيف؟", multiSelect: true, options: [
+      { label: "مسارات بـ ..", description: "" },
+      { label: "روابط رمزية", description: "symlink → outside root" },
+      { label: "مسارات ويندوز", description: "C:\\Users\\name\\..\\..\\Windows" },
+    ] },
+  ] }),
+  cev({ type: "delegation-request", id: "dq1", from: "claude-code", engine: "codex", mode: "execute", task: `نفّذ الخطوة ٢ من الخطة: ${longEn}\n\n\`\`\`sh\npnpm --filter @kecode/server test -- permissions\n\`\`\`` }),
+];
+
 /** حالة المحرّكات لسكن SeeWork (صفحة الوكلاء) */
 export const seeworkEngines = {
   type: "engines-status",

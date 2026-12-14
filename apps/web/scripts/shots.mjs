@@ -2,7 +2,8 @@
 /**
  * لقطات شاشة للواجهة بخادم وهمي (WebSocket مزيّف داخل المتصفح، بدون خادم Kecode ولا محرّك):
  * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، classic وv2 وseework:
- * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال).
+ * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال)،
+ * وبطاقات SeeWork (السؤال، والخطة، والتفويض) بلقطة لكل بطاقة (card-*.png).
  *
  *   pnpm --filter @kecode/web test:shots                    → apps/web/screenshots/
  *   pnpm --filter @kecode/web test:shots --update-baseline  → يحفظ لقطات 1440 كمرجع
@@ -14,7 +15,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { changesFor, events, SESSION_ID, seeworkEngines, seeworkSessions, sessions, tasksFor } from "./shots-fixture.mjs";
+import { cardEvents, cardSessions, CARDS_SESSION_ID, changesFor, events, PLAN_SESSION_ID, SESSION_ID, seeworkEngines, seeworkSessions, sessions, tasksFor } from "./shots-fixture.mjs";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(webDir, "screenshots");
@@ -268,6 +269,50 @@ try {
       await page.screenshot({ path: out });
       shots.push(out);
       await ctx.close();
+    }
+  }
+
+  // بطاقات SeeWork: السؤال، وطلب التفويض، وكتلة التفويض، والخطة (لقطة لكل بطاقة، عربي بالوضعين وإنجليزي داكن)
+  if (SKINS.includes("seework")) {
+    for (const [theme, lang] of [["dark", "ar"], ["light", "ar"], ["dark", "en"]]) {
+      for (const sid of [CARDS_SESSION_ID, PLAN_SESSION_ID]) {
+        const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: lang, serviceWorkers: "block", reducedMotion: "reduce" });
+        await ctx.addInitScript(([t, l, s]) => {
+          localStorage.setItem("kecode.theme", t);
+          localStorage.setItem("kecode.skin", "seework");
+          localStorage.setItem("kecode.lang", l);
+          localStorage.setItem("kecode.activeSession", s);
+        }, [theme, lang, sid]);
+        const page = await ctx.newPage();
+        await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
+        await page.routeWebSocket(/:4317\b/, (ws) => {
+          for (const session of cardSessions) ws.send(JSON.stringify({ type: "session", session }));
+          ws.send(JSON.stringify({ type: "sync", sessionIds: cardSessions.map((s) => s.id), epoch: "shots", username: "kecode" }));
+          ws.send(JSON.stringify(seeworkEngines));
+          ws.onMessage((raw) => {
+            const m = JSON.parse(String(raw));
+            if (m.type === "load-history") {
+              const list = m.sessionId === CARDS_SESSION_ID ? cardEvents : [];
+              ws.send(JSON.stringify({ type: "history", sessionId: m.sessionId, events: list, lastSeq: list.length }));
+            }
+          });
+        });
+        await page.goto(base + "/");
+        const en = lang === "en";
+        const targets = sid === CARDS_SESSION_ID
+          ? [["question", page.locator("#card-q1")], ["delegation-request", page.locator("#card-dq1")], ["delegation-block", page.getByRole("region", { name: en ? /Review by Codex/ : /مراجعة Codex/ })]]
+          : [["plan", page.getByRole("region", { name: en ? "Proposed plan" : "الخطة المقترحة" })]];
+        await targets[0][1].waitFor({ timeout: 20000 });
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(800);
+        for (const [name, loc] of targets) {
+          await loc.scrollIntoViewIfNeeded();
+          const out = path.join(outDir, `card-${name}-seework-${theme}-${lang}.png`);
+          await loc.screenshot({ path: out });
+          shots.push(out);
+        }
+        await ctx.close();
+      }
     }
   }
 
