@@ -7,6 +7,8 @@ import { ArmDelay } from "../src/armDelay";
 import { submitsOnEnter } from "../src/questionModel";
 import { SeeworkUi } from "../src/seework/ui";
 import { cards, longEn, plan, run, S } from "./cards-fixture";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 
 /**
  * بطاقات SeeWork (S5): السؤال، والخطة، والتفويض. نفس البيانات والأوامر؛ الشكل بس يتغيّر داخل SeeWork،
@@ -131,11 +133,57 @@ describe("بطاقات SeeWork: حماية الموافقة على الخطة و
     for (const b of armed) expect(b.attrs, b.text).not.toContain("data-arming");
   });
 
-  it("بطاقة الموافقة العادية في SeeWork ما تغيّرت (الصف المتباعد لبطاقة التفويض بس)", () => {
+  // بطاقة الموافقة (أمر) وبطاقة الـ diff (تعديل ملف، فيها زر التفاصيل): نفس الصف المتباعد، والزر الثالث برا صف القرار
+  const approvalCards = {
+    approval: () => run([{ type: "tool-request", sessionId: S, request: { id: "r1", tool: "Bash", input: { command: "pnpm test" } } }]).feeds[S]![0]!,
+    diff: () => run([{ type: "edit-request", sessionId: S, edit: { id: "e1", tool: "Edit", filePath: "C:\\p\\src\\a.ts", before: "const a = 1;", after: "const a = 2;" } }]).feeds[S]![0]!,
+  };
+  it.each(Object.keys(approvalCards) as (keyof typeof approvalCards)[])("%s: «رفض» في بداية الصف و«موافقة» في نهايته بس، متعطّلين أول 500ms، وY/N بعد التسليح", (name) => {
+    stubLang("en");
+    const card = (armDelay?: number) => sw(createElement(FeedEntry, { item: approvalCards[name](), sessionId: S, cwd: "C:\\p", send: () => true }), armDelay);
+    const html = card();
+    const row = decisionRow(html);
+    expect(row).toContain("justify-between");
+    const list = buttons(row);
+    expect(list.map((b) => b.text)).toEqual(["Reject (N)", "Approve once (Y)"]);
+    for (const b of list) expect(b.attrs, b.text).toContain("data-arming");
+    expect(html).not.toContain('aria-keyshortcuts="Y N"');
+    const armed = card(0);
+    for (const b of buttons(decisionRow(armed))) expect(b.attrs, b.text).not.toContain("data-arming");
+    expect(armed).toContain('aria-keyshortcuts="Y N"');
+    if (name === "diff") expect(html).toMatch(/aria-label="(Hide|Show) details"/);
+  });
+});
+
+describe("بطاقات SeeWork: نص عربي وإنجليزي مختلط", () => {
+  it("الخطة: كل سطر (عنصر قائمة) فقرة باتجاهها من أول حرف، والكود المضمّن معزول", () => {
     stubLang("ar");
-    const state = run([{ type: "tool-request", sessionId: S, request: { id: "r1", tool: "Bash", input: { command: "pnpm test" } } }]);
-    const html = sw(createElement(FeedEntry, { item: state.feeds[S]![0]!, sessionId: S, cwd: "C:\\p", send: () => true }));
-    expect(html).not.toContain("data-decision-row");
-    expect(html).toContain("موافقة مرة واحدة (Y)");
+    const html = sw(cards.plan());
+    const lines = [...html.matchAll(/<p class="rich-line" dir="auto">([\s\S]*?)<\/p>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+    expect(lines[0]).toBe("١. تطبيع المسارات");
+    expect(lines[1]).toBe(`٢. ${longEn}`);
+    expect(html).toContain("sw-bidi");
+  });
+
+  it("السؤال: نص السؤال وكل خيار ووصفه dir=auto", () => {
+    stubLang("ar");
+    const html = sw(cards.question());
+    for (const t of [`وين أطبّق التحقق؟ ${longEn}`, "src/ فقط", "كود التطبيق بس", "symlinks"]) expect(html).toMatch(new RegExp(`dir="auto">${t.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}<`));
+  });
+
+  it("طلب التفويض وكتلة التفويض: المهمة والنتيجة سطر سطر بـdir=auto", () => {
+    stubLang("ar");
+    for (const html of [sw(cards.delegationRequest()), sw(cards.delegationBlock())]) {
+      expect(html).toContain('<p class="rich-line" dir="auto">');
+      expect(html).toContain("sw-bidi");
+    }
+  });
+
+  it("الاتجاه يتبع لغة الواجهة: جذر SeeWork ما يفرض rtl، وأيقونات الاتجاه تنعكس في ltr", () => {
+    const src = path.join(__dirname, "..", "src", "seework");
+    expect(readFileSync(path.join(src, "Shell.tsx"), "utf8")).not.toMatch(/dir="rtl"/);
+    const css = readFileSync(path.join(src, "seework.css"), "utf8");
+    expect(css).toContain(':root[dir="ltr"] .sw-root .ms.ms-flip { transform: scaleX(-1); }');
+    expect(css).toContain(".sw-root .sw-bidi :not(pre) > code { unicode-bidi: isolate; }");
   });
 });

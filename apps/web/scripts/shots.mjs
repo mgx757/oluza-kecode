@@ -272,10 +272,10 @@ try {
     }
   }
 
-  // بطاقات SeeWork: السؤال، وطلب التفويض، وكتلة التفويض، والخطة (لقطة لكل بطاقة، عربي بالوضعين وإنجليزي داكن)
+  // بطاقات SeeWork: السؤال، وطلب التفويض، وكتلة التفويض، والخطة، والموافقة والـ diff (لقطة لكل بطاقة، عربي بالوضعين وإنجليزي داكن)
   if (SKINS.includes("seework")) {
     for (const [theme, lang] of [["dark", "ar"], ["light", "ar"], ["dark", "en"]]) {
-      for (const sid of [CARDS_SESSION_ID, PLAN_SESSION_ID]) {
+      for (const sid of [CARDS_SESSION_ID, PLAN_SESSION_ID, SESSION_ID]) {
         const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: lang, serviceWorkers: "block", reducedMotion: "reduce" });
         await ctx.addInitScript(([t, l, s]) => {
           localStorage.setItem("kecode.theme", t);
@@ -286,13 +286,14 @@ try {
         const page = await ctx.newPage();
         await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
         await page.routeWebSocket(/:4317\b/, (ws) => {
-          for (const session of cardSessions) ws.send(JSON.stringify({ type: "session", session }));
-          ws.send(JSON.stringify({ type: "sync", sessionIds: cardSessions.map((s) => s.id), epoch: "shots", username: "kecode" }));
+          const all = [...sessions, ...cardSessions];
+          for (const session of all) ws.send(JSON.stringify({ type: "session", session }));
+          ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((s) => s.id), epoch: "shots", username: "kecode" }));
           ws.send(JSON.stringify(seeworkEngines));
           ws.onMessage((raw) => {
             const m = JSON.parse(String(raw));
             if (m.type === "load-history") {
-              const list = m.sessionId === CARDS_SESSION_ID ? cardEvents : [];
+              const list = m.sessionId === CARDS_SESSION_ID ? cardEvents : m.sessionId === SESSION_ID ? events : [];
               ws.send(JSON.stringify({ type: "history", sessionId: m.sessionId, events: list, lastSeq: list.length }));
             }
           });
@@ -301,7 +302,9 @@ try {
         const en = lang === "en";
         const targets = sid === CARDS_SESSION_ID
           ? [["question", page.locator("#card-q1")], ["delegation-request", page.locator("#card-dq1")], ["delegation-block", page.getByRole("region", { name: en ? /Review by Codex/ : /مراجعة Codex/ })]]
-          : [["plan", page.getByRole("region", { name: en ? "Proposed plan" : "الخطة المقترحة" })]];
+          : sid === PLAN_SESSION_ID
+            ? [["plan", page.getByRole("region", { name: en ? "Proposed plan" : "الخطة المقترحة" })]]
+            : [["approval", page.locator("#card-r1")], ["diff", page.locator("#card-e2")]];
         await targets[0][1].waitFor({ timeout: 20000 });
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(800);

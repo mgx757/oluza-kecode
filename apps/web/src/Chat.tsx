@@ -320,8 +320,6 @@ export function ApprovalFrame(props: {
   submitted?: boolean;
   group?: boolean;
   details?: React.ReactNode;
-  /** SeeWork: «رفض» في بداية صف تحت الميتا و«موافقة» في نهايته، بينهم عرض البطاقة كامل (بطاقة التفويض) */
-  apart?: boolean;
   onApprove: () => void;
   onReject: () => void;
   children: React.ReactNode;
@@ -384,17 +382,21 @@ export function ApprovalFrame(props: {
           {props.details && showDetails && <div id={detailsId} className="sw-approval-details">{props.details}</div>}
         </div>
         {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
-        <footer className={props.apart ? "space-y-gutter-sm pt-gutter-xs" : "flex items-center justify-between gap-gutter-sm pt-gutter-xs"}>
-          <span className={`font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate${props.apart ? " block" : ""}`}>
-            <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
-          </span>
-          <div className={props.apart ? "flex items-center justify-between gap-gutter-sm" : "flex items-center gap-gutter-sm shrink-0"} data-decision-row={props.apart ? "apart" : undefined}>
+        {/* «رفض» في بداية صف القرار و«موافقة» في نهايته، بينهم عرض البطاقة كامل (كل بطاقات الموافقة في SeeWork) */}
+        <footer className="space-y-gutter-sm pt-gutter-xs">
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="min-w-0 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+              <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
+            </span>
             {props.details && (
               <button type="button" aria-controls={detailsId} aria-expanded={showDetails} onClick={() => setExpanded(!showDetails)} className="inline-flex size-7 items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container" aria-label={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")}>
-                <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-[14px]" />
+                <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
               </button>
             )}
-            {pending && (queued ? <UndoDecision item={queued} /> : (
+          </div>
+          {pending && (
+          <div className="flex items-center justify-between gap-gutter-sm" data-decision-row="apart">
+            {queued ? <UndoDecision item={queued} /> : (
               <>
                 <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
                   <span>{tx("رفض (N)", "Reject (N)")}</span>
@@ -403,8 +405,9 @@ export function ApprovalFrame(props: {
                   <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : props.group ? tx("موافقة على الكل (Y)", "Approve all (Y)") : tx("موافقة مرة واحدة (Y)", "Approve once (Y)")}</span>
                 </button>
               </>
-            ))}
+            )}
           </div>
+          )}
         </footer>
       </article>
       </DecisionArmed.Provider>
@@ -718,7 +721,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     // Enter في «إجابة أخرى» يرسل بس لو الحقل فيه نص (Enter في حقل فاضي ما يرسل شي)، وما فيه إرسال عند ترك الحقل
     const title = item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent");
     return (
-      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={SW_CARD}>
+      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`}>
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <Ms n="help" className="text-[15px] text-warning" />
@@ -733,7 +736,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               {q.header && <span className={SW_CHIP} dir="auto">{q.header}</span>}
               <span className="min-w-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" dir="auto">{q.question}</span>
             </legend>
-            {q.multiSelect && pending && <p className={SW_LABEL}>{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</p>}
+            {q.multiSelect && pending && <p className={SW_LABEL} dir="auto">{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</p>}
             <div className="space-y-gutter-xs">
               {q.options.map((o) => {
                 const on = shown[qi].chosen.includes(o.label);
@@ -804,7 +807,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
               </div>
             ) : (
               shown[qi].other && (
-                <p className={`${SW_INSET} font-body text-body-sm text-light-on-surface dark:text-dark-on-surface`}>
+                <p className={`${SW_INSET} font-body text-body-sm text-light-on-surface dark:text-dark-on-surface`} dir="auto">
                   <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("إجابة أخرى: ", "Other answer: ")}</span>
                   <span dir="auto">{shown[qi].other}</span>
                 </p>
@@ -824,7 +827,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
             }}
           />
         )}
-        {pending && note && <p className={SW_LABEL}>{note}</p>}
+        {pending && note && <p className={SW_LABEL} dir="auto">{note}</p>}
         {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
         {showFoot && (
           <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">

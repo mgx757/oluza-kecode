@@ -54,7 +54,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
               <div key={f.path} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden">
                 <button type="button" aria-expanded={expanded} title={f.path} onClick={() => setOpen(expanded ? "" : f.path)} className="w-full px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs text-start hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="ltr">
                   <div className="flex items-center gap-gutter-xs min-w-0">
-                    <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                    <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-[13px] ms-flip text-light-on-surface-variant dark:text-dark-on-surface-variant" />
                     <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate">{name}</span>
                   </div>
                   {s && (

@@ -31,7 +31,7 @@ export function SwOnboarding(props: {
   const agents = ENGINES.filter((e) => e.available);
   const ready = (id: Engine) => props.engines?.statuses.find((x) => x.engine === id)?.state === "ready";
   const sourceCard = (id: "local" | "github", icon: "create_new_folder" | "cloud_download", title: string, sub: string) => (
-    <button type="button" aria-pressed={source === id} onClick={() => setSource(id)} className={`rounded-sm border p-gutter-md text-right space-y-gutter-xs ${source === id ? ON : OFF}`}>
+    <button type="button" aria-pressed={source === id} onClick={() => setSource(id)} className={`rounded-sm border p-gutter-md text-start space-y-gutter-xs ${source === id ? ON : OFF}`}>
       <div className="flex items-center justify-between">
         <Ms n={icon} className={`text-[16px] ${TS}`} />
         {source === id && <Ms n="check_circle" className="text-[15px] text-success" />}
@@ -68,7 +68,7 @@ export function SwOnboarding(props: {
               const ok = ready(e.id);
               const model = e.models ? lastModel(e.id) : DEFAULT_MODEL;
               return (
-                <button key={e.id} type="button" aria-pressed={engine === e.id} disabled={!ok} title={ok ? undefined : st ? stateLabel(st.state) : "جاري الفحص…"} onClick={() => setEngine(e.id)} className={`rounded-sm border p-gutter-sm text-right space-y-gutter-xs disabled:opacity-50 disabled:cursor-not-allowed ${engine === e.id ? ON : OFF}`}>
+                <button key={e.id} type="button" aria-pressed={engine === e.id} disabled={!ok} title={ok ? undefined : st ? stateLabel(st.state) : "جاري الفحص…"} onClick={() => setEngine(e.id)} className={`rounded-sm border p-gutter-sm text-start space-y-gutter-xs disabled:opacity-50 disabled:cursor-not-allowed ${engine === e.id ? ON : OFF}`}>
                   <div className="flex items-center justify-between gap-gutter-xs">
                     <EngineIcon engine={e.id} size={14} />
                     {ok && model !== DEFAULT_MODEL
@@ -86,7 +86,7 @@ export function SwOnboarding(props: {
           <button type="button" onClick={props.onSkip} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>تخطي الآن</button>
           <button type="button" disabled={!props.connected || !ready(engine)} onClick={() => props.onStart(source, engine)} className="h-8 inline-flex items-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
             <span>بدء العمل في SeeWork</span>
-            <Ms n="arrow_back" className="text-[14px]" />
+            <Ms n="arrow_back" className="text-[14px] ms-flip" />
           </button>
         </div>
       </div>

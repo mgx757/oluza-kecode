@@ -157,11 +157,11 @@ export function SwWorkspace(props: {
                 </div>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-12">
-                <div className="md:col-span-5 border-b md:border-b-0 md:border-l border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+                <div className="md:col-span-5 border-b md:border-b-0 md:border-e border-light-outline-variant dark:border-dark-outline-variant divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                   {shown.map(({ f, st }) => {
                     const on = f.path === sel?.f.path;
                     return (
-                      <button key={f.path} type="button" onClick={() => setSelected(f.path)} className={on ? `w-full px-gutter-md py-gutter-sm ${BGC} flex items-center justify-between text-right` : "w-full px-gutter-md py-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container flex items-center justify-between text-right"}>
+                      <button key={f.path} type="button" onClick={() => setSelected(f.path)} className={on ? `w-full px-gutter-md py-gutter-sm ${BGC} flex items-center justify-between text-start` : "w-full px-gutter-md py-gutter-sm hover:bg-light-surface-container dark:hover:bg-dark-surface-container flex items-center justify-between text-start"}>
                         <span dir="ltr" className={`font-mono text-mono-sm ${on ? TS : TV} truncate`}>{f.path}</span>
                         <span dir="ltr" className="font-mono text-mono-sm text-on-success-container shrink-0">+{st.added} -{st.removed}</span>
                       </button>

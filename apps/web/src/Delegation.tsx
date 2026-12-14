@@ -64,7 +64,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
     const toneIcon = { running: ["hourglass_empty", "text-warning"], approved: ["check_circle", "text-success"], rejected: ["error", "text-light-error dark:text-dark-error"], cancelled: ["block", "text-light-on-surface-variant dark:text-dark-on-surface-variant"] } as const;
     const [icon, iconClass] = toneIcon[status.tone];
     return (
-      <section className={SW_CARD} aria-label={status.text}>
+      <section className={`${SW_CARD} sw-bidi`} aria-label={status.text}>
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <Ms n={icon} className={`text-[15px] ${iconClass}`} />
@@ -80,12 +80,12 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
             )}
             {props.items.length > 0 && (
               <button type="button" className={SW_ICON_BTN} aria-controls={bodyId} aria-expanded={shown} disabled={pending} aria-label={shown ? tx("إخفاء خطوات الوكيل الفرعي", "Hide sub-agent steps") : tx("عرض خطوات الوكيل الفرعي", "Show sub-agent steps")} title={shown ? tx("إخفاء الخطوات", "Hide steps") : tx("عرض الخطوات", "Show steps")} onClick={() => setOpen(!shown)}>
-                <Ms n={shown ? "expand_more" : "chevron_left"} className="text-[14px]" />
+                <Ms n={shown ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
               </button>
             )}
           </div>
         </header>
-        <p className={SW_LABEL}>
+        <p className={SW_LABEL} dir="auto">
           {item.source === "tool" ? tx(`طلبها ${engineLabel(item.by)}`, `requested by ${engineLabel(item.by)}`) : tx("منك", "by you")}
           {r ? <> · <bdi dir="ltr">{formatElapsed(r.durationMs)}</bdi></> : null}
         </p>
@@ -93,7 +93,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
           <details className="group">
             <summary className={`${SW_LABEL} cursor-pointer select-none`}>{tx("المهمة", "Task")}</summary>
             <div className={`${SW_INSET} sw-prose mt-gutter-xs`} dir="auto">
-              <RichText text={item.task} />
+              <RichText text={item.task} lines />
             </div>
           </details>
         )}
@@ -102,22 +102,22 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
             <SubAgent.Provider value={item.engine}>{buildBlocks(props.items, true).map(props.renderBlock)}</SubAgent.Provider>
           </div>
         )}
-        {r?.error && !r.cancelled && <div className={`${SW_BADGE.error} block [overflow-wrap:anywhere]`}>{serverText(r.error)}</div>}
+        {r?.error && !r.cancelled && <div className={`${SW_BADGE.error} block [overflow-wrap:anywhere]`} dir="auto">{serverText(r.error)}</div>}
         {r?.text && (
           <div className="sw-prose min-w-0 [overflow-wrap:anywhere]">
-            <RichText text={r.text} />
+            <RichText text={r.text} lines />
           </div>
         )}
         {(r && (r.files.length > 0 || r.commands.length > 0)) || (r && item.source === "ui" && !r.interrupted) ? (
           <footer className={`space-y-gutter-xs pt-gutter-xs ${SW_LABEL}`}>
             {r.files.length > 0 || r.commands.length > 0 ? (
-              <p>
+              <p dir="auto">
                 {r.files.length > 0 && tx(`${num(r.files.length)} ملف تغيّر`, `${r.files.length} file${r.files.length === 1 ? "" : "s"} changed`)}
                 {r.files.length > 0 && r.commands.length > 0 && " · "}
                 {r.commands.length > 0 && tx(`${num(r.commands.length)} أمر`, `${r.commands.length} command${r.commands.length === 1 ? "" : "s"}`)}
               </p>
             ) : null}
-            {item.source === "ui" && !r.interrupted && <p>{tx(`النتيجة تنضاف لرسالتك الجاية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>}
+            {item.source === "ui" && !r.interrupted && <p dir="auto">{tx(`النتيجة تنضاف لرسالتك الجاية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>}
           </footer>
         ) : null}
       </section>
@@ -187,7 +187,6 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
   const sw = useSeework();
   return (
     <ApprovalFrame
-      apart
       cardKey={item.key}
       state={item.state}
       submitted={item.submitted}
@@ -201,7 +200,7 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
     >
       {sw ? (
         // SeeWork: قبل الموافقة يبان بوضوح مين يستلم المهمة (ومين طلبها، ونوعها) ونص المهمة كامل
-        <div className="space-y-gutter-sm">
+        <div className="space-y-gutter-sm sw-bidi">
           <dl className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-gutter-md gap-y-gutter-xs ${SW_INSET}`}>
             <dt className={SW_LABEL}>{tx("يستلم المهمة", "Receives the task")}</dt>
             <dd className="flex min-w-0 flex-wrap items-center gap-gutter-sm">
@@ -220,10 +219,10 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
           <div className="space-y-gutter-xs">
             <p className={SW_LABEL}>{tx("المهمة", "Task")}</p>
             <div className={`${SW_INSET} sw-prose`} dir="auto" data-delegate-task="">
-              <RichText text={item.task} />
+              <RichText text={item.task} lines />
             </div>
           </div>
-          <p className={SW_BODY_MUTED}>
+          <p className={SW_BODY_MUTED} dir="auto">
             {tx(`${to} يشتغل في نفس المجلد، وطلباته تطلع لك بنفس الموافقات.`, `${to} works in the same folder; its requests come to you with the same approvals.`)}
           </p>
         </div>

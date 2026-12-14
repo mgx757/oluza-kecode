@@ -30,6 +30,15 @@
 
 .sw-root { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 .sw-root .ms { display: inline-block; flex-shrink: 0; }
+/* الاتجاه يتبع لغة الواجهة (dir على <html>). أيقونات الاتجاه (الأسهم والأسهم الجانبية) مرسومة لـ rtl، وتنعكس في ltr */
+:root[dir="ltr"] .sw-root .ms.ms-flip { transform: scaleX(-1); }
+
+/* نص عربي وإنجليزي مختلط في بطاقات المحادثة: الكود المضمّن معزول عن اتجاه الجملة، فعلامات الترقيم و`..` تبقى مكانها */
+.sw-root .sw-bidi :not(pre) > code { unicode-bidi: isolate; }
+/* RichText lines: كل سطر فقرة باتجاهه؛ المسافة بين الفقرات (مو بين الأسطر) مثل .rich p */
+.sw-root .sw-bidi .rich .rich-lines { margin-block-end: 12px; }
+.sw-root .sw-bidi .rich .rich-lines:last-child { margin-block-end: 0; }
+.sw-root .sw-bidi .rich p.rich-line { margin: 0; }
 
 /* النافذة بدون إطار (Electron): الشريط العلوي يسحب النافذة، والأزرار والحقول داخله ما تسحب */
 .sw-drag { -webkit-app-region: drag; app-region: drag; }

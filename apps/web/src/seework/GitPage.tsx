@@ -106,7 +106,7 @@ export function SwGit(props: {
                 {files.map((f, i) => {
                   const on = f.path === sel?.path;
                   return (
-                    <button key={f.path} type="button" title="الدمج يشمل كل الملفات" onClick={() => setSelected(f.path)} className={`w-full px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-right ${on ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container dark:hover:bg-dark-surface-container"}`}>
+                    <button key={f.path} type="button" title="الدمج يشمل كل الملفات" onClick={() => setSelected(f.path)} className={`w-full px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-start ${on ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container dark:hover:bg-dark-surface-container"}`}>
                       <span className="flex items-center gap-gutter-sm min-w-0">
                         <input type="checkbox" checked readOnly tabIndex={-1} aria-hidden="true" className="pointer-events-none size-4 shrink-0 accent-current" />
                         <span dir="ltr" className={`font-mono text-mono-sm ${on ? TS : TV} truncate`}>{f.path}</span>

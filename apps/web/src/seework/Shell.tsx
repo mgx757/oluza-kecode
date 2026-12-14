@@ -106,7 +106,7 @@ export function SeeworkShell(props: ShellProps) {
 
   return (
     // .sw-root على غلاف خارجي: أدوات Tailwind محصورة بـ «.sw-root .x»، فما تنطبق على الجذر نفسه
-    <div className="sw-root" dir="rtl">
+    <div className="sw-root">
     <div className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
       <TitleBar {...props} treeOpen={treeOpen} onToggleTree={() => setTreeOpen((v) => !v)} onSearch={() => setSearchOpen(true)} />
       <div className="flex-1 flex min-h-0">
@@ -131,14 +131,14 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
       {/* يمين: طي القائمة، والتنقل، واسم التطبيق */}
       <div className="flex items-center gap-gutter-sm">
         <button type="button" aria-label="طي أو فتح القائمة الجانبية" aria-pressed={props.treeOpen} className={TOP_BTN} onClick={props.onToggleTree}>
-          <Ms n="dock_to_right" className="text-[15px]" />
+          <Ms n="dock_to_right" className="text-[15px] ms-flip" />
         </button>
         <div className="flex items-center gap-gutter-xs" aria-label="سجل التنقل">
           <button type="button" aria-label="السابق" disabled={!props.canBack} className={props.canBack ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onBack}>
-            <Ms n="chevron_right" className="text-[15px]" />
+            <Ms n="chevron_right" className="text-[15px] ms-flip" />
           </button>
           <button type="button" aria-label="التالي" disabled={!props.canForward} className={props.canForward ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onForward}>
-            <Ms n="chevron_left" className="text-[15px]" />
+            <Ms n="chevron_left" className="text-[15px] ms-flip" />
           </button>
         </div>
         <div className={`${SEP} mx-gutter-xs`} />
@@ -228,7 +228,7 @@ function WindowControls() {
 export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; children: ReactNode }) {
   const frameless = !!bridge()?.frameless;
   return (
-    <div className="sw-root" dir="rtl">
+    <div className="sw-root">
       <div className="fixed inset-0 z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body">
         <header className={`h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg${frameless ? " sw-drag" : ""}`}>
           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">SeeWork</span>
@@ -252,7 +252,7 @@ function Rail(props: { page: SwPage; onPage: (p: SwPage) => void }) {
     </button>
   );
   return (
-    <nav aria-label="أقسام SeeWork" className="w-12 shrink-0 border-l border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
+    <nav aria-label="أقسام SeeWork" className="w-12 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
       <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_TOP.map(btn)}</div>
       <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_BOTTOM.map(btn)}</div>
     </nav>
@@ -325,7 +325,7 @@ function Tree(props: ShellProps) {
     );
   };
   return (
-    <aside aria-label="المشاريع والمحادثات" className="w-56 shrink-0 border-l border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col">
+    <aside aria-label="المشاريع والمحادثات" className="w-56 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col">
       <div className="p-gutter-sm flex items-center gap-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
         <button type="button" onClick={props.onNewChat} className="flex-1 h-8 inline-flex items-center justify-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
           <Ms n="add_comment" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
@@ -434,7 +434,7 @@ function ProjectNode(props: {
     <>
       <div ref={wrap} className="group relative flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
         <button type="button" aria-expanded={props.open} aria-label={props.open ? `طي محادثات ${p.name}` : `إظهار محادثات ${p.name}`} onClick={props.onToggle} className="size-5 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
-          <Ms n={props.open ? "expand_more" : "chevron_left"} className="text-[14px]" />
+          <Ms n={props.open ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
         </button>
         {renaming ? (
           <form

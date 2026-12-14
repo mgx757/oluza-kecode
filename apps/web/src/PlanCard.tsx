@@ -32,7 +32,7 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
     // (بينهم الأزرار الثانوية والمسافة كاملة)، و«تنفيذ» و«نفّذها بـ…» متسلّحة بعد 500ms مثل أزرار الموافقة
     const runWith = tx("نفّذها بـ…", "Run it with…");
     return (
-      <section className={SW_CARD} aria-labelledby={title} data-plan-card="">
+      <section className={`${SW_CARD} sw-bidi`} aria-labelledby={title} data-plan-card="">
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <Ms n="checklist" className="text-[15px] text-warning" />
@@ -44,7 +44,7 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
           <textarea aria-label={tx("نص الخطة", "Plan text")} dir="auto" rows={10} className={`${SW_INPUT} py-gutter-sm font-mono text-mono-sm`} value={draft} maxLength={MAX_PLAN_CHARS} onChange={(e) => setDraft(e.target.value)} />
         ) : (
           <div className="sw-prose min-w-0 [overflow-wrap:anywhere]">
-            <RichText text={plan.text} />
+            <RichText text={plan.text} lines />
           </div>
         )}
         {editing ? (

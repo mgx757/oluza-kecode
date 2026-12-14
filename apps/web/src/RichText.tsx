@@ -5,7 +5,14 @@ import { Fragment } from "react";
  * والباقي يأخذ اتجاهه تلقائياً من أول حرف (عربي → يمين، إنجليزي → يسار).
  * بدون هذا العزل، خوارزمية bidi تبعثر الكود داخل الجمل العربية.
  */
-export function RichText({ text }: { text: string }) {
+export function RichText({ text, lines = false }: {
+  text: string;
+  /**
+   * كل سطر (عنصر قائمة مثل «١. …» أو «- …») فقرة لحالها باتجاهها من أول حرف فيها، بدل اتجاه واحد للفقرة كلها.
+   * للنص العربي والإنجليزي المختلط في بطاقات SeeWork؛ بدونه (classic/v2) نفس العرض القديم
+   */
+  lines?: boolean;
+}) {
   const parts = text.split(/```(\w*)\n?([\s\S]*?)```/g);
   const out: React.ReactNode[] = [];
   for (let i = 0; i < parts.length; i += 3) {
@@ -16,9 +23,19 @@ export function RichText({ text }: { text: string }) {
         .split(/\n{2,}/)
         .forEach((para, j) =>
           out.push(
-            <p key={`p${i}-${j}`} dir="auto">
-              <Inline text={para} />
-            </p>,
+            lines ? (
+              <div key={`p${i}-${j}`} className="rich-lines">
+                {para.split("\n").map((line, k) => (
+                  <p key={k} className="rich-line" dir="auto">
+                    <Inline text={line} />
+                  </p>
+                ))}
+              </div>
+            ) : (
+              <p key={`p${i}-${j}`} dir="auto">
+                <Inline text={para} />
+              </p>
+            ),
           ),
         );
     }
