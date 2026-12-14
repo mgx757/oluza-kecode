@@ -3,10 +3,10 @@
  * اللي ما له بيانات في Kecode (رسائل الفريق) ينعرض من آخر ردود الوكلاء، والباقي من الجلسات والمشاريع والطلبات.
  */
 import { useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isReadRequest, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import { groupProjects, isScratch, relTime } from "../sidebarModel";
-import { requestCommand, requestPath } from "../risk";
+import { requestCommand, requestPath, requestRisks } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
@@ -313,6 +313,20 @@ export function SwOverview(props: {
   );
 }
 
+/**
+ * يقدر ينوافق عليه من «تنتظر قرارك» بدون فتح البطاقة؟ بس لو اللي ينعرض هنا هو الطلب كامل وما فيه أي تنبيه:
+ * أمر طرفية أو قراءة مسار، بدون مجلد عمل غير مجلد الجلسة، وبدون خطر أو «خارج المشروع».
+ * التعديلات (الـ diff ما ينعرض هنا) وأدوات MCP وغيرها (مدخلاتها ما تنعرض) والطلبات الخطرة: «مراجعة» تفتح البطاقة.
+ */
+export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
+  if (item.kind !== "request") return false;
+  const r = item.request;
+  const command = requestCommand(r);
+  if (command === null && (requestPath(r) === null || !isReadRequest(r.tool, r.input))) return false;
+  if (typeof r.input.cwd === "string" && r.input.cwd.trim() && r.input.cwd !== cwd) return false;
+  return requestRisks(r, cwd).length === 0;
+}
+
 function Kpi(props: { label: string; icon: "folder_open" | "chat_bubble" | "checklist" | "verified_user"; iconClass?: string; value: number; note: string }) {
   return (
     <div className={`${CARD} p-gutter-md`}>
@@ -327,12 +341,13 @@ function Kpi(props: { label: string; icon: "folder_open" | "chat_bubble" | "chec
 }
 
 /** «تنتظر قرارك»: أول طلب معلّق، بنفس حمايات بطاقة الموافقة (التسليح نص ثانية) */
-function PendingDecision(props: { decision: Decision; title: string; send: (cmd: ClientCommand) => boolean | void; onOpen: () => void }) {
+export function PendingDecision(props: { decision: Decision; title: string; send: (cmd: ClientCommand) => boolean | void; onOpen: () => void }) {
   const { session, item } = props.decision;
   const armed = useArmed(true, item.key);
   const engine = engineLabel(session.engine);
   const command = item.kind === "request" ? requestCommand(item.request) ?? requestPath(item.request) ?? item.request.tool : [item.edit, ...(item.edit.more ?? [])].map((f) => f.filePath).join("\n");
   const decide = (type: "approve" | "reject") => guardDecision(armed, () => props.send({ type, sessionId: session.id, id: item.key }));
+  const approvable = inboxApprovable(item, session.cwd);
   return (
     <section aria-label="تنتظر قرارك" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
       <div className="flex items-center justify-between">
@@ -348,9 +363,16 @@ function PendingDecision(props: { decision: Decision; title: string; send: (cmd:
       </button>
       <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}>{command}</div>
       <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
-        <button type="button" title="موافقة" aria-label="موافقة" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
-          <Ms n="check" className="text-[15px]" />
-        </button>
+        {approvable ? (
+          <button type="button" title="موافقة" aria-label="موافقة" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            <Ms n="check" className="text-[15px]" />
+          </button>
+        ) : (
+          // الطلب كامل (الـ diff، مدخلات الأداة، أو تنبيه الخطر) في بطاقته بس: الموافقة من هناك
+          <button type="button" data-inbox-review="" onClick={props.onOpen} className="inline-flex h-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+            مراجعة
+          </button>
+        )}
         <button type="button" title="رفض" aria-label="رفض" aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
           <Ms n="close" className="text-[15px]" />
         </button>
