@@ -7,7 +7,7 @@ import { UpdatePanel, UpdatesSection } from "../src/Updates";
 import { notifyVersion, openReleasePage, outdatedEngines } from "../src/updateModel";
 import { emptyState, reducer } from "../src/useServer";
 
-const PAGE = "https://github.com/saleh0x1/kecode-releases/releases/tag/v0.3.0";
+const PAGE = "https://github.com/mgx757/seework-releases/releases/tag/v0.3.0";
 const SHA = "c".repeat(64);
 
 const info = (over: Partial<UpdateInfo> = {}): UpdateInfo => ({
@@ -33,7 +33,7 @@ describe("فتح صفحة الإصدار", () => {
   it("رابط من دومين آخر أو مستودع ثاني: ما ينفتح شي، لا عبر Electron ولا window.open", async () => {
     const bridge = vi.fn(async () => true);
     const { win, open } = fakeWindow(bridge);
-    for (const url of ["https://evil.example/saleh0x1/kecode-releases/releases", "https://github.com/saleh0x1/oluza-kecode/releases", "http://github.com/saleh0x1/kecode-releases", "javascript:alert(1)"]) {
+    for (const url of ["https://evil.example/mgx757/seework-releases/releases", "https://github.com/mgx757/oluza-kecode/releases", "http://github.com/mgx757/seework-releases", "javascript:alert(1)"]) {
       expect(await openReleasePage(url, win)).toBe(false);
     }
     expect(bridge).not.toHaveBeenCalled();

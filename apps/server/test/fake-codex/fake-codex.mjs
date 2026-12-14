@@ -20,7 +20,9 @@ log({ pid: process.pid, cwd, apiKeyEnv: Object.keys(process.env).filter((k) => /
 
 /** نسخة من القالب مع استبدال {{CWD}} بالمجلد الفعلي */
 const tpl = (name) => JSON.parse(JSON.stringify(templates[name]).split("{{CWD}}").join(cwd.replace(/\\/g, "\\\\")).split("{{CODEX_HOME}}").join("C:\\\\codex-home"));
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\n");
+/** --one-chunk: رد turn/start والدور كامل في كتابة وحدة (Codex سريع أو جهاز مضغوط: الأسطر توصل في نفس الـ chunk) */
+let batch = null;
+const send = (msg) => (batch ? batch.push(JSON.stringify(msg) + "\n") : process.stdout.write(JSON.stringify(msg) + "\n"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let threadId = null;
@@ -274,9 +276,16 @@ async function onRequest(msg) {
       interrupted = null;
       const r = tpl("turnStart");
       Object.assign(r.turn, { id: currentTurn, rootTurnId: currentTurn });
+      if (has("--one-chunk")) batch = [];
       respond(id, r);
       const text = params.input.map((i) => i.text ?? "").join(" ");
-      return void runScenario(text).catch((err) => log({ fakeError: String(err) }));
+      const run = runScenario(text).catch((err) => log({ fakeError: String(err) }));
+      if (batch) {
+        // الجزء المتزامن من السيناريو (text كامل) انكتب في الدفعة
+        process.stdout.write(batch.join(""));
+        batch = null;
+      }
+      return void run;
     }
     case "turn/steer": {
       // --slow-steer: الطلب يتأخر قبل فحص الدور (اختبار الإيقاف وسط التوجيه: الدور ينتهي فيُرفض)

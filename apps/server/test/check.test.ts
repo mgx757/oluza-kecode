@@ -1,17 +1,16 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { fileURLToPath } from "node:url";
-import { checkEngines, realRunner, runWithTimeout, type RunResult, type Runner } from "../src/engines/check.js";
-import { acpProbe } from "../src/engines/acp-probe.js";
-
-// فحص دخول وكلاء ACP يشغّل الوكيل الحقيقي؛ هنا دايماً «مسجّل» إلا لو الاختبار مرّر فحصاً ثانياً
-vi.mock("../src/engines/acp-probe.js", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/engines/acp-probe.js")>();
-  return { ...real, probeAcpLogin: async () => ({ state: "ready" as const }) };
-});
+import { checkEngines as checkEnginesWith, realRunner, runWithTimeout, type RunResult, type Runner } from "../src/engines/check.js";
+import { acpProbe, type AcpProbe } from "../src/engines/acp-probe.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "../src/engines/versions.js";
+
+// فحص دخول وكلاء ACP الافتراضي يشغّل الوكيل الحقيقي المثبّت على الجهاز؛ هنا دايماً «مسجّل» إلا لو الاختبار مرّر فحصاً ثانياً.
+// يمرَّر صراحةً بدل vi.mock: test/setup.ts يحمّل check.js (عبر engineLogin.js) قبل ملف الاختبار، فالـ mock ما كان يوصله
+const readyProbe: AcpProbe = async () => ({ state: "ready" });
+const checkEngines = (run: Runner, platform?: NodeJS.Platform, probe: AcpProbe = readyProbe) => checkEnginesWith(run, platform, probe);
 
 const done = (code: number, stdout = "", stderr = ""): RunResult => ({ kind: "done", code, stdout, stderr });
 

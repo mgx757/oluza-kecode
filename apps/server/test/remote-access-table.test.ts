@@ -17,8 +17,14 @@ describe("COMMAND_ACCESS", () => {
   });
 
   it("الأوامر الأمنية المطلوبة كلها مو remote", () => {
-    const mustNotBeRemote = ["remote-enable", "remote-disable", "remote-pair-start", "remote-pair-decide", "remote-device-revoke", "remote-device-rename", "remote-get", "remote-pair-cancel", "engine-setup", "acp-agent-save", "acp-agent-delete", "check-engines", "set-claude-auth", "save-claude-key", "delete-claude-key", "test-claude-key", "set-trust", "forget-trust", "set-checks", "set-project-config", "terminal-open", "terminal-input", "terminal-resize", "terminal-close", "pick-folder-native", "set-approval-mode", "set-preference", "start-session"];
+    const mustNotBeRemote = ["remote-enable", "remote-disable", "remote-pair-start", "remote-pair-decide", "remote-device-revoke", "remote-device-rename", "remote-get", "remote-pair-cancel", "engine-setup", "acp-agent-save", "acp-agent-delete", "check-engines", "set-claude-auth", "save-claude-key", "delete-claude-key", "test-claude-key", "set-trust", "forget-trust", "set-checks", "set-project-config", "terminal-open", "terminal-input", "terminal-resize", "terminal-close", "engine-login-start", "engine-login-code", "engine-login-cancel", "claude-logout", "pick-folder-native", "set-approval-mode", "set-preference", "start-session"];
     for (const t of mustNotBeRemote) expect(COMMAND_ACCESS[t as keyof typeof COMMAND_ACCESS], t).not.toBe("remote");
+  });
+
+  it("تسجيل دخول المحرّكات بدون طرفية local-only بالضبط زي الطرفية (مو conditional)", () => {
+    const sameAsTerminal = ["terminal-open", "terminal-input", "terminal-resize", "terminal-close", "engine-login-start", "engine-login-code", "engine-login-cancel", "claude-logout"] as const;
+    for (const t of sameAsTerminal) expect(COMMAND_ACCESS[t], t).toBe("local-only");
+    for (const engine of ["claude-code", "codex"]) expect(remoteAllowed({ type: "engine-login-start", engine }), engine).toBe(false);
   });
 
   it("الممنوع هو الافتراضي: نوع مجهول أو شكل غلط", () => {

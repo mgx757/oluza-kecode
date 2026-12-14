@@ -103,7 +103,9 @@
     transition: transform .22s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .22s;
   }
   :root[dir="ltr"] .sidebar.drawer { transform: translateX(-100%); }
+  /* حالة الفتح لازم تغلب قاعدة الإغلاق بكل ثيم: v2 أعلى خصوصية (0,4,0)، فبدون سطره هنا يبقى الدرج مخفي وتطلع الخلفية المعتمة بس */
   .sidebar.drawer.open,
+  :root[data-skin="v2"] .sidebar.drawer.open,
   :root[dir="ltr"] .sidebar.drawer.open { transform: none; visibility: visible; transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
   .drawer-backdrop { position: fixed; z-index: 49; inset: 0; background: rgb(0 0 0 / .45); }
   /* قوائم الدرج (⋯ للجلسة، مشروع جديد): ورقة من تحت داخل الدرج */

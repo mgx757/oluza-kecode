@@ -161,6 +161,11 @@ export class CodexAdapter implements EngineAdapter {
   private turnStarting = false;
   /** أدوار بدأناها في هذا التشغيل؛ أحداث استخدام أدوار ثانية (مثل المستعادة عند الاستئناف) تُعتبر خط الأساس */
   private ourTurns = new Set<string>();
+  /**
+   * آخر دور انتهى (turn/completed). رد turn/start ممكن يوصل في نفس الـ chunk مع الدور كامل، فاستكماله (microtask)
+   * يشتغل بعد ما انتهى الدور: بدونه يرجّع turnId لدور خلص، والرسالة الجاية تروح توجيه له وتعلق في الانتظار
+   */
+  private finishedTurn: string | null = null;
   /** رسائل تنتظر جاهزية العملية، أو ما قدرنا ندخلها في الدور الشغّال فتنتظر نهايته */
   private queued: UserInput[][] = [];
   /** تغييرات الملفات لكل عنصر fileChange (طلب الموافقة يحمل itemId فقط) */
@@ -609,6 +614,7 @@ export class CodexAdapter implements EngineAdapter {
     this.defaultModelId = undefined;
     this.modelCatalog = undefined;
     this.ourTurns.clear();
+    this.finishedTurn = null;
     this.compacting = false;
     this.fileChanges.clear();
     this.baseline = null;
@@ -660,7 +666,7 @@ export class CodexAdapter implements EngineAdapter {
       if (gen !== this.generation) return;
       this.modelId = model;
       this.ourTurns.add(res.turn.id);
-      if (res.turn.status === "inProgress") this.turnId ??= res.turn.id;
+      if (res.turn.status === "inProgress" && this.finishedTurn !== res.turn.id) this.turnId ??= res.turn.id;
     } catch (err) {
       if (gen !== this.generation) return;
       this.log.error("تعذّر بدء دور Codex", { err });
@@ -671,8 +677,11 @@ export class CodexAdapter implements EngineAdapter {
     }
     // ضغط إيقاف قبل ما يوصل رد turn/start
     if (this.stopping && this.turnId) return void this.interrupt();
-    // رسائل وصلت وهو يبدأ: تدخل في نفس الدور
-    for (const extra of this.queued.splice(0)) void this.steerInput(extra);
+    // رسائل وصلت وهو يبدأ: تدخل في نفس الدور، ولو الدور خلص قبل ما نوصل هنا تبدأ دور جديد بدل ما تعلق
+    const extras = this.queued.splice(0);
+    if (!extras.length) return;
+    if (this.turnId) for (const extra of extras) void this.steerInput(extra);
+    else void this.startTurn(extras.flat());
   }
 
   /** يضيف رسالة للدور الشغّال؛ لو ما قدر (الدور انتهى للتو) تنتظر وتبدأ دوراً بعده */
@@ -695,6 +704,7 @@ export class CodexAdapter implements EngineAdapter {
   private onTurnCompleted({ turn }: TurnCompletedNotification) {
     if (!this.ourTurns.has(turn.id)) return this.log.debug("نهاية دور ما بدأناه؛ تجاهلتها");
     if (this.turnId === turn.id) this.turnId = null;
+    this.finishedTurn = turn.id;
     this.compacting = false;
     const failed = turn.status === "failed";
     const interrupted = turn.status === "interrupted";

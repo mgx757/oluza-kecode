@@ -1,6 +1,7 @@
 import { classifyEngineError, ENGINES, type Engine, type EngineErrorKind } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
 import { openSettings } from "./settingsNav";
+import { askInAppLogin, canLoginInApp } from "./engineSetupStore";
 
 const messages = {
   model_unavailable: [
@@ -18,6 +19,10 @@ const messages = {
   invalid_credentials: [
     "تعذّرت المصادقة. سجّل الدخول مجددًا أو تحقّق من مفتاح API، حسب طريقة الاتصال.",
     "Authentication failed. Sign in again or check your API key, depending on your connection method.",
+  ],
+  subscription_access_disabled: [
+    "حساب Claude المسجّل تابع لمنظمة عطّلت استخدام الاشتراك في Claude. افتح الإعدادات واضغط «تسجيل الدخول بحساب آخر»، أو استخدم مفتاح API.",
+    "The signed-in Claude account belongs to an organization that disabled subscription access for Claude. Open Settings and choose “Sign in with another account”, or use an API key.",
   ],
   insufficient_permissions: [
     "الصلاحيات الحالية غير كافية لهذا الطلب. تحقّق من الصلاحيات اللازمة لتنفيذه.",
@@ -102,6 +107,12 @@ const SETUP_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, st
   startup_failed: (n) => [`تعذّر تشغيل ${n}. افتح الإعداد وأعد الفحص.`, `${n} couldn’t start. Open setup and check again.`],
 };
 
+/** Claude وCodex يسجّلون الدخول من داخل Kecode: الزر يفتح نفس تأكيد تسجيل الدخول، بدل الإعداد وأمر الطرفية */
+const SIGN_IN_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, string]>> = {
+  authentication_required: (n) => [`${n} يحتاج تسجيل دخول. سجّل الدخول من داخل Kecode، وبعدها أرسل رسالتك من جديد.`, `${n} needs you to sign in. Sign in from Kecode, then send your message again.`],
+  invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من داخل Kecode.`, `${n} couldn’t authenticate. Sign in again from Kecode.`],
+};
+
 export function EngineErrorMessage({ message = "", kind, code, engine, context, inSettings }: {
   message?: string;
   /** داخل إدارة المحرّكات نفسها: بدون زر «إعداد» */
@@ -114,10 +125,18 @@ export function EngineErrorMessage({ message = "", kind, code, engine, context, 
   const category = kind ?? classifyEngineError(message, code) ?? "unexpected_engine_error";
   const info = ENGINES.find((entry) => entry.id === engine);
   const label = info?.toolLabel ?? info?.label;
-  const setup = info && !inSettings ? SETUP_KINDS[category] : undefined;
+  const loginEngine = info && !inSettings && canLoginInApp(info.id) ? info.id : undefined;
+  const signIn = loginEngine ? SIGN_IN_KINDS[category] : undefined;
+  const setup = info && !inSettings && !signIn ? SETUP_KINDS[category] : undefined;
+  const text = signIn ?? setup;
   return (
     <div className="engine-error-message">
-      <span>{context && `${context} `}{setup ? tx(...setup(info!.label)) : engineErrorText(category)}</span>
+      <span>{context && `${context} `}{text ? tx(...text(info!.label)) : engineErrorText(category)}</span>
+      {signIn && loginEngine && (
+        <button type="button" className="engine-setup" onClick={() => askInAppLogin(loginEngine)}>
+          {tx("تسجيل الدخول", "Sign in")}
+        </button>
+      )}
       {setup && (
         <button type="button" className="engine-setup" onClick={() => openSettings("set-eng")}>
           {tx("إعداد", "Set up")}

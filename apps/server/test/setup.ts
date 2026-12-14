@@ -1,7 +1,15 @@
+import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
+import { setReapOnExit } from "../src/procs.js";
+import { setDefaultEngineCli } from "../src/engineLogin.js";
+
+// منظّف الأبناء اليتامى بعد خروج عملية محرّك يقرأ جدول عمليات ويندوز بـ PowerShell (ثانية لحاله، وفوق 10 ثواني والاختبارات متوازية)،
+// وSession.close ينتظره: كان يطلّع مهلات في اختبارات المحرّكات الوهمية (handoff-switch، acp) اللي ما لها أبناء أصلاً.
+// مطفّي لكل الاختبارات، ومختبر بالحقيقي في procs-orphans.test اللي يشغّله لنفسه
+setReapOnExit(false);
 
 // كل ملف اختبار له مجلد بيانات مستقل: الجلسات المحفوظة في ملف ما تظهر في خادم ملف ثاني يشتغل بالتوازي
 process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));
@@ -19,3 +27,6 @@ setDefaultKeyStore(() => {
 
 // ولا تقرأ إعدادات Claude الحقيقية على الجهاز (فحص عنوان API): بدون أي طبقة إعدادات
 setDefaultSettingsResolver(async () => []);
+
+// ولا تشغّل Claude أو Codex الحقيقيين (حالة تسجيل الدخول وقت بدء الخادم): أمر وهمي يقول «غير مسجّل»
+setDefaultEngineCli(() => spawn(process.execPath, ["-e", "process.stdout.write(JSON.stringify({ loggedIn: false }))"]));

@@ -1,4 +1,4 @@
-import type { Engine, EngineStatus, GitStatus, ServerEvent } from "@kecode/shared";
+import type { ClaudeAuthInfo, Engine, EngineStatus, GitStatus, ServerEvent } from "@kecode/shared";
 import { ENGINES } from "@kecode/shared";
 import { NO_KEY_MESSAGE, type ClaudeAuth } from "./claudeAuth.js";
 import type { CustomAcpAgents } from "./engines/acp-custom.js";
@@ -31,6 +31,8 @@ export interface EngineChecksDeps {
   checkGit: () => Promise<GitStatus>;
   checkCustomEngine: (engine: Engine) => Promise<EngineStatus | null>;
   auth: ClaudeAuth;
+  /** إعداد Claude مع الحساب المسجّل (للبث)؛ بدون الحساب لو ما انمرر */
+  authInfo?: () => ClaudeAuthInfo;
   agents: CustomAcpAgents;
   broadcast: (event: ServerEvent) => void;
 }
@@ -65,7 +67,7 @@ export class EngineChecks {
       .finally(() => (this.inflight = null)));
   /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
   readonly refreshClaudeStatus = () => {
-    this.deps.broadcast({ type: "claude-auth", info: this.deps.auth.info() });
+    this.deps.broadcast({ type: "claude-auth", info: this.deps.authInfo?.() ?? this.deps.auth.info() });
     if (!this.enginesEvent) return;
     this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
     this.deps.broadcast(this.enginesEvent);

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { ENGINE_SETUP_SCOPE, setCustomEngines, type ClientCommand, type EngineStatus } from "@kecode/shared";
 import { EngineCards } from "../src/EngineUi";
 import { SetupConfirm, setupResultText } from "../src/EngineSetupDialog";
-import { EngineSetupStore, commandUrls, setupActionFor, type SetupFlow } from "../src/engineSetupStore";
+import { EngineSetupStore, canLoginInApp, commandUrls, setupActionFor, type SetupFlow } from "../src/engineSetupStore";
 
 afterEach(() => setCustomEngines([]));
 
@@ -96,5 +96,58 @@ describe("تدفّق الإعداد", () => {
 
     const failed: SetupFlow = { engine: "grok", label: "Grok Build", action: "login", command: "grok login", phase: { kind: "done", terminalId: "t", code: 1, state: "needs-login" } };
     expect(setupResultText(failed)).toBe("انتهى الأمر بالكود 1. حالة Grok Build بعد إعادة الفحص: يحتاج تسجيل دخول.");
+  });
+});
+
+describe("تسجيل الدخول بدون طرفية (Claude وCodex)", () => {
+  const login = (engine: "claude-code" | "codex" | "grok"): SetupFlow => ({ engine, label: engine, action: "login", command: "x login", phase: { kind: "confirm" } });
+  const confirmHtml = (f: SetupFlow, inApp: boolean) => renderToStaticMarkup(createElement(SetupConfirm, { flow: f, onRun: () => {}, ...(inApp ? { onSignIn: () => {} } : {}), onCancel: () => {} }));
+
+  it("Claude وCodex بس، والتأكيد نفسه فيه الخيارين: المتصفح أساسي والطرفية ثاني، و«إلغاء» أول", () => {
+    expect(canLoginInApp("claude-code")).toBe(true);
+    expect(canLoginInApp("codex")).toBe(true);
+    expect(canLoginInApp("grok")).toBe(false);
+    const html = confirmHtml(login("codex"), true);
+    expect(html).toContain("سجّل الدخول في المتصفح");
+    expect(html).toContain("شغّل في طرفية");
+    expect(html.indexOf("إلغاء")).toBeLessThan(html.indexOf("شغّل في طرفية"));
+    expect(html.indexOf("شغّل في طرفية")).toBeLessThan(html.indexOf("سجّل الدخول في المتصفح"));
+    // غير Claude وCodex: التأكيد القديم بزر «شغّل» بس
+    expect(confirmHtml(login("grok"), false)).not.toContain("سجّل الدخول في المتصفح");
+  });
+
+  it("ما ينرسل شي قبل الضغطة، ثم engine-login-start بالمحرّك بس، والحالة من أحداث engine-login", () => {
+    const store = new EngineSetupStore();
+    const sent: ClientCommand[] = [];
+    const send = (cmd: ClientCommand) => (sent.push(cmd), true);
+    store.ask({ engine: "claude-code", label: "Claude", action: "login", command: "claude auth login" });
+    expect(sent).toEqual([]);
+    // حالة تسجيل دخول ما بدأ من النافذة ما تغيّرها
+    expect(store.handle({ type: "engine-login", engine: "claude-code", login: { state: "waiting" } })).toBe(true);
+    expect(store.current?.phase).toEqual({ kind: "confirm" });
+    store.confirmInApp(send);
+    expect(sent).toEqual([{ type: "engine-login-start", engine: "claude-code" }]);
+    store.confirmInApp(send);
+    expect(sent).toHaveLength(1);
+    expect(store.busy()).toBe(true);
+    // تأكيد ثاني ما ينفتح فوق تسجيل دخول ينتظر
+    store.ask({ engine: "grok", label: "Grok Build", action: "install", command: "x" });
+    expect(store.current?.engine).toBe("claude-code");
+    store.handle({ type: "engine-login", engine: "codex", login: { state: "done" } });
+    expect(store.current?.phase).toEqual({ kind: "login", login: { state: "waiting" } });
+    store.handle({ type: "engine-login", engine: "claude-code", login: { state: "waiting", url: "https://claude.ai/oauth/authorize?x=1" } });
+    expect(store.current?.phase).toEqual({ kind: "login", login: { state: "waiting", url: "https://claude.ai/oauth/authorize?x=1" } });
+    store.handle({ type: "engine-login", engine: "claude-code", login: { state: "done" } });
+    expect(store.busy()).toBe(false);
+  });
+
+  it("محرّك ثاني أو إجراء ثاني ما يبدأ تسجيل دخول بدون طرفية", () => {
+    const store = new EngineSetupStore();
+    const sent: ClientCommand[] = [];
+    store.ask({ engine: "grok", label: "Grok Build", action: "login", command: "grok login" });
+    store.confirmInApp((cmd) => (sent.push(cmd), true));
+    store.ask({ engine: "codex", label: "Codex", action: "update", command: "npm i -g @openai/codex" });
+    store.confirmInApp((cmd) => (sent.push(cmd), true));
+    expect(sent).toEqual([]);
   });
 });

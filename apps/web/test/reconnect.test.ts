@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEAD_AFTER_MS, Liveness, RECONNECT, backoffDelay } from "../src/reconnect";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { ConnectionStatus } from "../src/OutboxView";
+import { AuthFailures, DEAD_AFTER_MS, Liveness, RECONNECT, REMOTE_AUTH_MAX_FAILURES, backoffDelay, isAuthFailure } from "../src/reconnect";
 import { SeqTracker } from "../src/seq";
 import { emptyState, reducer } from "../src/useServer";
 
@@ -81,5 +84,39 @@ describe("تتبّع seq في الواجهة", () => {
     expect(st.loaded.s).toBe(true);
     st = reducer(st, { type: "unload", sessionId: "s" });
     expect(st.loaded.s).toBeUndefined();
+  });
+});
+
+describe("الجهاز البعيد: فشل المصادقة", () => {
+  const revokedCode = 4403;
+  const base = { opened: false, challengeOk: true, online: true, revokedCode };
+
+  it("انقفال قبل الفتح بعد challenge = فشل مصادقة؛ وكود السحب كمان؛ والشبكة لا", () => {
+    // 401 من الخادم (مسحوب أو توقيع غلط): المتصفح يشوف 1006 بدون فتح
+    expect(isAuthFailure({ ...base, code: 1006 })).toBe(true);
+    // انسحب وهو متصل: نفس الحالة، ما نفرّق
+    expect(isAuthFailure({ ...base, opened: true, code: revokedCode })).toBe(true);
+    // انقطاع بعد اتصال ناجح، أو ما وصلنا للخادم أصلاً، أو الجهاز بدون شبكة
+    expect(isAuthFailure({ ...base, opened: true, code: 1006 })).toBe(false);
+    expect(isAuthFailure({ ...base, challengeOk: false, code: 1006 })).toBe(false);
+    expect(isAuthFailure({ ...base, online: false, code: 1006 })).toBe(false);
+  });
+
+  it("3 محاولات فاشلة ورا بعض توقف، والنجاح بينها يصفّر العدّ", () => {
+    expect(REMOTE_AUTH_MAX_FAILURES).toBe(3);
+    const f = new AuthFailures();
+    expect(f.fail()).toBe(false);
+    expect(f.fail()).toBe(false);
+    f.reset();
+    expect(f.fail()).toBe(false);
+    expect(f.fail()).toBe(false);
+    expect(f.fail()).toBe(true);
+  });
+
+  it("حالة unverified: رسالة وحدة للحالتين مع زر «ربط من جديد»", () => {
+    const html = renderToStaticMarkup(createElement(ConnectionStatus, { connection: { state: "unverified" }, onRetryNow: () => {}, onRelink: () => {} }));
+    expect(html).toContain("ما قدرت أتحقق من هذا الجهاز، يمكن انسحبت صلاحيته");
+    expect(html).toContain("ربط من جديد");
+    expect(html).toContain('role="alert"');
   });
 });

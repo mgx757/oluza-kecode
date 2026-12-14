@@ -818,6 +818,10 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .engine-setup-command { margin: 8px 0; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
 .engine-setup-urls { padding: 8px 10px; border: 1px solid var(--signal); border-radius: 6px; }
 .engine-setup-urls ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.engine-login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.engine-login .key-row { flex-wrap: wrap; }
+.engine-login .key-row .input { min-width: 0; flex: 1 1 160px; }
+.engine-login a { color: var(--oluza); }
 .engine-setup-modal { width: min(860px, calc(100vw - 32px)); }
 .engine-setup-term { position: relative; height: min(360px, 50vh); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .engine-setup-term > p { padding: 8px 12px; }
@@ -842,8 +846,9 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .num-input { width: 5.5em; margin-inline-start: 8px; }
 /* حالة الاتصال: نقطة صغيرة وهو متصل، وشريط أعلى الشاشة وهو يعيد الاتصال أو منقطع */
 .conn-status.connected { position: fixed; inset-block-start: 8px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--oluza); opacity: 0.6; z-index: 50; pointer-events: auto; }
-.conn-status.reconnecting, .conn-status.offline { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; box-shadow: var(--shadow); }
-.conn-status.offline { color: var(--danger); }
+.conn-status.reconnecting, .conn-status.offline, .conn-status.unverified { position: fixed; inset-block-start: 0; inset-inline: 0; z-index: 50; display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; box-shadow: var(--shadow); }
+.conn-status.offline, .conn-status.unverified { color: var(--danger); }
+.conn-status.unverified { flex-wrap: wrap; padding-inline: 12px; }
 /* صندوق الصادر: رسائل وقرارات تنتظر الاتصال أو التأكيد أو فشلت */
 .outbox-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
 .outbox-item { max-width: min(80%, 640px); padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; background: var(--raised); }

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { Duplex } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, type WebSocket } from "ws";
-import { REMOTE_CLOSE, REMOTE_DEFAULT_PORT, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, type Attachment, type PairingInfo, type RemoteDeviceInfo, type RemoteLimits, type RemoteStatus } from "@kecode/shared";
+import { REMOTE_CLOSE, REMOTE_DEFAULT_PORT, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, offersResume, type Attachment, type PairingInfo, type RemoteDeviceInfo, type RemoteLimits, type RemoteStatus } from "@kecode/shared";
 import { clip, scope } from "../log.js";
 import { ChallengeStore, parseDeviceProof, verifyDeviceSignature } from "./challenges.js";
 import { DeviceStore, remoteDir, writePrivateFile, type StoredDevice } from "./devices.js";
@@ -70,7 +70,7 @@ export function remoteAttachmentProblem(cmd: Record<string, unknown>, limits: Pi
 
 export interface RemoteDeps {
   /** اتصال بعيد مصادَق: الخادم يعامله مثل أي اتصال، مع هويته */
-  onConnection(ws: WebSocket, origin: ClientOrigin): void;
+  onConnection(ws: WebSocket, origin: ClientOrigin, resumes: boolean): void;
   /** حدث للاتصالات المحلية بس */
   broadcastLocal(event: { type: "remote-status"; status: RemoteStatus } | { type: "remote-pairing"; pairing: PairingInfo | null }): void;
 }
@@ -350,10 +350,10 @@ export class RemoteAccess {
     const host = `${info.dnsName}:${this.port}`;
     if (!verifyDeviceSignature(device.spki, proof.challenge, host, device.id, proof.signature)) return refuse("توقيع غلط", device.id);
     if ((this.sockets.get(device.id)?.size ?? 0) >= this.limits.maxConnectionsPerDevice) return refuse("اتصالات الجهاز فوق الحد", device.id);
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws, device, ip));
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.accept(ws, device, ip, offersResume(req.headers["sec-websocket-protocol"])));
   }
 
-  private accept(ws: WebSocket, device: StoredDevice, ip: string) {
+  private accept(ws: WebSocket, device: StoredDevice, ip: string, resumes: boolean) {
     // انسحب أو انطفى بين الفحص والترقية
     if (!this.isAuthorized(device.id)) return ws.close(REMOTE_CLOSE.revoked);
     const set = this.sockets.get(device.id) ?? new Set<WebSocket>();
@@ -369,7 +369,7 @@ export class RemoteAccess {
       log.info("انقطع جهاز بعيد", { data: { deviceId: device.id, code } });
       this.emitStatus();
     });
-    this.deps.onConnection(ws, { kind: "remote", deviceId: device.id, address: ip });
+    this.deps.onConnection(ws, { kind: "remote", deviceId: device.id, address: ip }, resumes);
     this.emitStatus();
   }
 

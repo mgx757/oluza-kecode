@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { remoteStore } from "./remoteStore";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
-import { Liveness, backoffDelay, type ConnectionState } from "./reconnect";
+import { AuthFailures, Liveness, backoffDelay, isAuthFailure, type ConnectionState } from "./reconnect";
 import { SeqTracker } from "./seq";
 import { installDevConnectionTools } from "./devConnection";
 import { Outbox, newMsgId, type OutboxItem } from "./outbox";
@@ -349,6 +349,7 @@ export function reducer(state: State, action: Action): State {
     // إعداد المحرّكات خارج الـ reducer (engineSetupStore)
     case "engine-setup-error":
     case "engine-setup-done":
+    case "engine-login":
     // الإعادة بعد الانقطاع يتابعها الاتصال نفسه (useServer)، مو الـ reducer
     case "resumed":
     case "resync":
@@ -445,9 +446,12 @@ export function useServer() {
     let tokenFailing = false;
     let attempt = 0;
     let connecting = false;
+    /** الجهاز البعيد فشل يتحقق 3 مرات ورا بعض: ما نعيد الاتصال لحالنا (بس بزر «أعد المحاولة») */
+    let halted = false;
+    const authFailures = new AuthFailures();
     /** المحاولة الجاية بتأخير يتضاعف (مع jitter)، وبدون شبكة نعرض «منقطع» */
     const schedule = () => {
-      if (stopped) return;
+      if (stopped || halted) return;
       clearTimeout(retry);
       const delay = backoffDelay(attempt++);
       setConnection(typeof navigator !== "undefined" && navigator.onLine === false ? { state: "offline" } : { state: "reconnecting", retryAt: Date.now() + delay, attempt });
@@ -455,13 +459,20 @@ export function useServer() {
     };
     /** اتصال حالاً (online، رجوع الصفحة، «أعد المحاولة الحين») لو ما فيه اتصال شغّال */
     const now = () => {
-      if (stopped || connecting) return;
+      if (stopped || halted || connecting) return;
       const ws = wsRef.current;
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
       clearTimeout(retry);
       void connect();
     };
-    retryNowRef.current = now;
+    retryNowRef.current = () => {
+      if (halted) {
+        halted = false;
+        authFailures.reset();
+        attempt = 0;
+      }
+      now();
+    };
     /** ما وصل شي 45 ثانية: الاتصال ميت؛ نتركه ونبدأ غيره بدون انتظار إغلاقه */
     const liveness = new Liveness(() => {
       const ws = wsRef.current;
@@ -525,9 +536,13 @@ export function useServer() {
       }
       connecting = true;
       let protocols: string[];
+      /** الخادم البعيد عطانا challenge: الانقفال قبل الفتح بعدها رفض مصادقة، مو شبكة */
+      let challengeOk = false;
       try {
         // البعيد: challenge جديد موقّع بمفتاح الجهاز لكل اتصال. المحلي: الرمز
-        protocols = REMOTE_MODE ? await deviceProtocols() : [WS_PROTOCOL, WS_TOKEN_PREFIX + (await fetchToken())];
+        // WS_RESUME_PROTOCOL: أول رسالة منّا resume (بعد sync)، فالخادم يحجز أحداث الجلسات لينها بدون مهلة
+        protocols = REMOTE_MODE ? await deviceProtocols() : [WS_PROTOCOL, WS_TOKEN_PREFIX + (await fetchToken()), WS_RESUME_PROTOCOL];
+        challengeOk = REMOTE_MODE;
       } catch (err) {
         // الخادم يعيد التشغيل أو لسا ما كتب الرمز؛ نحاول مرة ثانية. نبلّغ عن أول فشل في كل سلسلة فقط
         if (!tokenFailing) reportClientError("fetch-token", err, { level: "warn" });
@@ -538,11 +553,13 @@ export function useServer() {
       }
       tokenFailing = false;
       connecting = false;
-      if (stopped) return;
+      if (stopped || halted) return;
+      let opened = false;
       // الرمز في Sec-WebSocket-Protocol مو في الرابط، لأن الروابط تنحفظ في السجلات
       const ws = new WebSocket(WS_URL, protocols);
       wsRef.current = ws;
       ws.onopen = () => {
+        opened = true;
         attempt = 0;
         liveness.touch();
         setConnection({ state: "connected" });
@@ -551,13 +568,9 @@ export function useServer() {
       };
       ws.onclose = (ev) => {
         liveness.stop();
-        // الكمبيوتر سحب صلاحية هذا الجهاز: المفتاح يروح، وما نعيد الاتصال (الصفحة ترجع لشاشة «مو مربوط»)
-        if (REMOTE_MODE && ev?.code === REMOTE_CLOSE.revoked) {
-          stopped = true;
-          setConnected(false);
-          void forgetDevice().finally(() => location.reload());
-          return;
-        }
+        // الجهاز البعيد: رفض مصادقة (مسحوب أو توقيع غلط، ما نفرّق بينهم) 3 مرات ورا بعض = نوقف ونعرض «ربط من جديد».
+        // المفتاح يبقى لين يضغط المستخدم الزر، فانقطاع شبكة غريب ما يمسح الربط
+        if (REMOTE_MODE && isAuthFailure({ opened, challengeOk, code: ev?.code, online: typeof navigator === "undefined" || navigator.onLine !== false, revokedCode: REMOTE_CLOSE.revoked }) && authFailures.fail()) halted = true;
         setConnected(false);
         setClientLogSink(null);
         // رسائل انرسلت وما تأكدت: تكمّل من الصندوق (تنعاد بنفس المعرّف لما يرجع الاتصال)
@@ -572,10 +585,16 @@ export function useServer() {
           setDeleting({});
           setLastError({ message: tx(DELETE_UNCONFIRMED_MESSAGE, "The connection dropped before the server confirmed deleting the session, so it was put back in the list. If it's still there once you're reconnected, delete it again.") });
         }
+        if (halted) {
+          clearTimeout(retry);
+          return setConnection({ state: "unverified" });
+        }
         schedule();
       };
       ws.onmessage = (m) => {
         liveness.touch();
+        // أول رسالة من الخادم = الجهاز اتحقق منه
+        authFailures.reset();
         const event = JSON.parse(m.data) as ServerEvent;
         if (event.type === "ping") return void sendIfOpen(ws, { type: "pong" });
         // أحداث الجلسات المرقّمة: بالترتيب بالضبط؛ المكرر ينرمى، وبعد فجوة نطلب resume
@@ -824,6 +843,8 @@ export function useServer() {
     connected,
     connection,
     retryNow: () => retryNowRef.current(),
+    /** «ربط من جديد» (الجهاز البعيد): المفتاح يروح والصفحة ترجع لشاشة الربط */
+    relink: () => void forgetDevice().finally(() => location.reload()),
     lastError,
     dirListing,
     engines,

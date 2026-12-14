@@ -83,8 +83,38 @@ async function diffPixels(page, a, b) {
   }, [toUrl(a), toUrl(b)]);
 }
 
+/**
+ * اللوحة ظاهرة فعلاً: موجودة، visibility وopacity، أغلبها داخل الـ viewport، ونقطة في وسطها تضرب عنصر منها (مو الخلفية المعتمة فوقها).
+ * يرجّع سبب الفشل أو null
+ */
+async function panelProblem(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return "غير موجودة";
+    const cs = getComputedStyle(el);
+    if (cs.visibility !== "visible" || cs.display === "none" || Number(cs.opacity) < 0.5) return `مخفية (visibility=${cs.visibility} display=${cs.display} opacity=${cs.opacity})`;
+    const r = el.getBoundingClientRect();
+    const vw = innerWidth, vh = innerHeight;
+    const w = Math.min(r.right, vw) - Math.max(r.left, 0), h = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+    if (w <= 0 || h <= 0 || r.width * r.height === 0) return `برا الـ viewport (${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)})`;
+    const inside = (w * h) / (r.width * r.height);
+    if (inside < 0.9) return `${Math.round(inside * 100)}% بس داخل الـ viewport`;
+    const x = Math.max(r.left, 0) + w / 2, y = Math.max(r.top, 0) + h / 2;
+    const hit = document.elementFromPoint(x, y);
+    if (!hit || !el.contains(hit)) return `مغطاة عند وسطها بـ ${hit ? hit.tagName.toLowerCase() + (hit.className ? "." + String(hit.className).split(" ").join(".") : "") : "لا شي"}`;
+    return null;
+  }, selector);
+}
+
 const shots = [];
 let failures = 0;
+async function expectPanel(page, selector, what, shot) {
+  const problem = await panelProblem(page, selector);
+  if (problem) {
+    failures++;
+    console.log(`✗ ${what} مو ظاهرة: ${path.basename(shot)} — ${problem}`);
+  } else console.log(`✓ ${what} ظاهرة: ${path.basename(shot)}`);
+}
 try {
   for (const skin of SKINS) for (const theme of THEMES) for (const size of SIZES) {
     const mobile = size.w <= 760;
@@ -140,21 +170,31 @@ try {
 
     // قائمة من مربع الكتابة (وضع الموافقات؛ المحرّك ما يتغيّر والدور شغّال) كورقة من تحت (الجوال)
     const engineButton = page.locator(".composer-selector:enabled");
+    if (mobile && !(await engineButton.count())) {
+      failures++;
+      console.log(`✗ ما لقيت زر قائمة في مربع الكتابة على الجوال: ${stem}`);
+    }
     if (mobile && (await engineButton.count())) {
       await engineButton.last().click();
       await page.waitForTimeout(250);
       await page.screenshot({ path: file("sheet") });
       shots.push(file("sheet"));
+      await expectPanel(page, ".composer-popover", "الورقة من تحت", file("sheet"));
       await page.keyboard.press("Escape");
       await page.waitForTimeout(150);
     }
 
     const menu = page.getByRole("button", { name: "القائمة", exact: true });
+    if (mobile && !(await menu.count())) {
+      failures++;
+      console.log(`✗ زر القائمة مو موجود على الجوال: ${stem}`);
+    }
     if (mobile && (await menu.count())) {
       await menu.click();
       await page.waitForTimeout(300);
       await page.screenshot({ path: file("drawer") });
       shots.push(file("drawer"));
+      await expectPanel(page, ".sidebar.drawer.open", "لوحة الدرج", file("drawer"));
     }
 
     // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
@@ -257,6 +297,6 @@ try {
 console.log(`test:shots: ${shots.length} لقطة في ${outDir}`);
 if (!updateBaseline && !existsSync(baselineDir)) console.log("test:shots: ما فيه مرجع لـ 1440؛ شغّل --update-baseline على نسخة قبل التعديل.");
 if (failures) {
-  console.log(`test:shots: ${failures} لقطة 1440 تغيّرت عن المرجع.`);
+  console.log(`test:shots: ${failures} فحص فشل (لوحات مو ظاهرة أو لقطات 1440 تغيّرت عن المرجع).`);
   process.exit(1);
 }

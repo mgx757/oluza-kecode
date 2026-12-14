@@ -4,7 +4,7 @@ import { EngineIcon } from "./icons";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 import { EngineErrorMessage, engineErrorText } from "./EngineErrorMessage";
-import { engineSetupStore, setupActionFor } from "./engineSetupStore";
+import { canLoginInApp, engineSetupStore, setupActionFor } from "./engineSetupStore";
 
 const SETUP_BUTTON = { install: ["تثبيت", "Install"], login: ["تسجيل الدخول", "Sign in"], update: ["تحديث", "Update"] } as const;
 
@@ -39,6 +39,8 @@ export function hintFor(s: EngineStatus): { title: string; command?: string; set
   if (s.state === "needs-api-key") return { title: tx("أدخل مفتاح API في الإعدادات.", "Add an API key in Settings."), settings: true };
   // وكيل ACP مضاف ما له أمر تثبيت: سبب الفحص نفسه (مثل «ما لقينا الأمر …»)
   if (s.state === "not-installed") return { title: !s.installCommand && s.message ? s.message : engineErrorText("missing_dependency"), command: s.installCommand || undefined };
+  // Claude وCodex: زر «تسجيل الدخول» يسجّل بدون طرفية (والأمر للي يفضّل الطرفية)
+  if (s.state === "needs-login" && canLoginInApp(s.engine)) return { title: tx("سجّل الدخول لتستخدم المحرّك.", "Sign in to use this engine."), command: s.loginCommand };
   if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };
   if (s.state === "unsupported") return { title: engineErrorText("unsupported_version"), command: s.installCommand };
   return { title: tx("تعذّر تحديد حالة المحرّك.", "The engine status could not be determined."), command: s.loginCommand };

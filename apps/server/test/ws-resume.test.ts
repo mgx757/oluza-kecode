@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -40,8 +40,9 @@ async function boot(opts: Partial<Parameters<typeof startServer>[0]> = {}) {
 }
 
 type Ev = ServerEvent & { seq?: number };
-async function connect(h: ServerHandle) {
-  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
+/** resumes (الافتراضي، مثل الواجهة): يعرض WS_RESUME_PROTOCOL. false = عميل قديم يعتمد على مهلة الجاهزية */
+async function connect(h: ServerHandle, { resumes = true } = {}) {
+  const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token, ...(resumes ? [WS_RESUME_PROTOCOL] : [])]);
   sockets.push(ws);
   const got: Ev[] = [];
   ws.on("message", (m) => got.push(JSON.parse(m.toString()) as Ev));
@@ -70,7 +71,8 @@ describe("resume بعد الانقطاع", () => {
     const host = adapters[0]!.host;
     a.send({ type: "load-history", sessionId: id });
     await waitFor(() => a.got.some((e) => e.type === "history"));
-    // الدور شغّال: المحرّك يبث نص كل 2ms طول الاختبار
+    // الدور شغّال: المحرّك يبث نص طول الاختبار. الانتظار على عدد الأحداث مو على الوقت: مؤقّتات ويندوز دقتها ~15ms،
+    // فعدّ اللي يوصل في مدة ثابتة كان يفشل عشوائياً (خصوصاً تحت الضغط)
     let n = 0;
     const timer = setInterval(() => host.onText(`chunk ${++n}`), 2);
     try {
@@ -79,21 +81,23 @@ describe("resume بعد الانقطاع", () => {
       const seen = seqsOf(a.got, id);
       const lastSeq = seen.at(-1)!;
       // أحداث تفوت وهو مقطوع
-      await new Promise((r) => setTimeout(r, 60));
+      const atDrop = n;
+      await waitFor(() => n >= atDrop + 10);
       const b = await connect(h);
       expect(b.epoch).toBe(a.epoch);
       b.send({ type: "resume", sessions: [{ sessionId: id, lastSeq }] });
       await waitFor(() => b.got.some((e) => e.type === "resumed"));
-      // أحداث حية بعد الإعادة
-      await new Promise((r) => setTimeout(r, 60));
-      clearInterval(timer);
-      await new Promise((r) => setTimeout(r, 30));
-      const after = seqsOf(b.got, id);
-      const all = [...seen, ...after];
-      expect(all).toEqual(range(1, all.length));
-      expect(after.length).toBeGreaterThan(20);
       const resumed = b.got.find((e) => e.type === "resumed") as Extract<ServerEvent, { type: "resumed" }>;
-      expect(resumed.lastSeq).toBeGreaterThan(lastSeq);
+      expect(resumed.lastSeq).toBeGreaterThanOrEqual(lastSeq + 10);
+      // أحداث حية بعد الإعادة
+      await waitFor(() => seqsOf(b.got.slice(b.got.indexOf(resumed)), id).length >= 20);
+      clearInterval(timer);
+      // سجل الجلسة بعد الوقف: رده يوصل بعد كل حدث انبث قبله (نفس الاتصال بالترتيب)، فـ lastSeq فيه = آخر حدث
+      b.send({ type: "load-history", sessionId: id });
+      await waitFor(() => b.got.some((e) => e.type === "history"));
+      const final = (b.got.find((e) => e.type === "history") as Extract<ServerEvent, { type: "history" }>).lastSeq!;
+      const all = [...seen, ...seqsOf(b.got, id)];
+      expect(all).toEqual(range(1, final));
       // كل اللي قبل «resumed» إعادة، واللي بعده حي، وبدون فجوة بينهم
       const at = b.got.indexOf(resumed);
       const replayed = b.got.slice(0, at).filter((e) => e.seq !== undefined).map((e) => e.seq!);
@@ -101,6 +105,53 @@ describe("resume بعد الانقطاع", () => {
     } finally {
       clearInterval(timer);
     }
+  });
+
+  it("resume يوصل بعد ما مضت مهلة الجاهزية (جوال بطيء أو جهاز مضغوط) والأحداث شغّالة: ولا حدث يتكرر ولا يطلع عن ترتيبه", async () => {
+    const { h, adapters } = await boot();
+    const a = await connect(h);
+    const id = await startSession(a);
+    const host = adapters[0]!.host;
+    a.send({ type: "load-history", sessionId: id });
+    await waitFor(() => a.got.some((e) => e.type === "history"));
+    let n = 0;
+    const timer = setInterval(() => host.onText(`chunk ${++n}`), 5);
+    try {
+      await waitFor(() => seqsOf(a.got, id).length >= 10);
+      a.ws.terminate();
+      const seen = seqsOf(a.got, id);
+      const lastSeq = seen.at(-1)!;
+      const b = await connect(h);
+      // الواجهة ترسل resume بعد sync، بس الرحلة أطول من مهلة الجاهزية (1 ثانية). قبل التصليح كانت المهلة تبدأ البث
+      // من نقطة الاتصال، وresume بعدها يعيد نفس الأحداث: 13..N ثم 13..N مرة ثانية
+      await new Promise((r) => setTimeout(r, 1300));
+      expect(seqsOf(b.got, id)).toEqual([]);
+      b.send({ type: "resume", sessions: [{ sessionId: id, lastSeq }] });
+      await waitFor(() => b.got.some((e) => e.type === "resumed"));
+      const resumed = b.got.find((e) => e.type === "resumed")!;
+      await waitFor(() => seqsOf(b.got.slice(b.got.indexOf(resumed)), id).length >= 5);
+      clearInterval(timer);
+      b.send({ type: "load-history", sessionId: id });
+      await waitFor(() => b.got.some((e) => e.type === "history"));
+      const final = (b.got.find((e) => e.type === "history") as Extract<ServerEvent, { type: "history" }>).lastSeq!;
+      expect([...seen, ...seqsOf(b.got, id)]).toEqual(range(1, final));
+    } finally {
+      clearInterval(timer);
+    }
+  });
+
+  it("عميل قديم (بدون WS_RESUME_PROTOCOL) وما أرسل شي: البث الحي يبدأ بعد المهلة من نقطة اتصاله", async () => {
+    const { h, adapters } = await boot();
+    const a = await connect(h);
+    const id = await startSession(a);
+    const host = adapters[0]!.host;
+    for (let i = 0; i < 3; i++) host.onText(`before ${i}`);
+    await waitFor(() => seqsOf(a.got, id).length >= 3);
+    const base = seqsOf(a.got, id).at(-1)!;
+    const old = await connect(h, { resumes: false });
+    for (let i = 0; i < 3; i++) host.onText(`after ${i}`);
+    await waitFor(() => seqsOf(old.got, id).length >= 3);
+    expect(seqsOf(old.got, id)).toEqual([base + 1, base + 2, base + 3]);
   });
 
   it("الإعادة من القرص لما ما تكفي الذاكرة، وفجوة ما تنسد → resync، وlastSeq أكبر من الموجود → resync", async () => {

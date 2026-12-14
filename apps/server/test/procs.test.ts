@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { userDataDir } from "../src/datadir.js";
-import { cleanupStaleProcesses, inspectProcesses, killProcessTree, killTrackedProcesses, sameProcess, setReapOnExit, trackProcess, untrackProcess, type Inspector, type ProcRecord } from "../src/procs.js";
+import { cleanupStaleProcesses, inspectProcesses, killProcessTree, killTrackedProcesses, reapOrphans, sameProcess, setReapOnExit, trackProcess, untrackProcess, type Inspector, type ProcRecord } from "../src/procs.js";
 
 const file = () => path.join(userDataDir(), "procs.json");
 const records = (): ProcRecord[] => (existsSync(file()) ? JSON.parse(readFileSync(file(), "utf8")) : []);
@@ -53,7 +53,8 @@ describe("سجل العمليات", () => {
       child.emit("exit");
       expect(records()).toEqual([]);
     } finally {
-      setReapOnExit(true);
+      // الافتراضي في الاختبارات مطفّي (setup.ts)
+      setReapOnExit(false);
     }
   });
 
@@ -165,4 +166,26 @@ describe("قراءة العمليات من النظام الحقيقي", () => {
   it("رقم غير موجود: ما يرجع شي", async () => {
     expect((await inspectProcesses([2_147_000_000])).size).toBe(0);
   }, 30_000);
+});
+
+describe("reapOrphans وجدول العمليات", () => {
+  it("قراءة الجدول فشلت (مهلة PowerShell تحت الضغط): يحاول مرة ثانية ويلقى اليتيم بدل ما يرجع بصمت", async () => {
+    let calls = 0;
+    const list = async () => {
+      if (++calls === 1) throw new Error("timeout");
+      return [{ pid: 4242, ppid: 100, startedAt: 2_000 }, { pid: 7, ppid: 1, startedAt: 0 }];
+    };
+    const killed: number[] = [];
+    const out = await reapOrphans({ pid: 100, startedAt: 1_000 }, { list, kill: async (p) => void killed.push(...p) });
+    expect(calls).toBe(2);
+    expect(out).toEqual([4242]);
+    expect(killed).toEqual([4242]);
+  });
+
+  it("فشل مرتين: ما يقتل شي وما يرمي", async () => {
+    const killed: number[] = [];
+    const out = await reapOrphans({ pid: 100, startedAt: 1_000 }, { list: async () => { throw new Error("timeout"); }, kill: async (p) => void killed.push(...p) });
+    expect(out).toEqual([]);
+    expect(killed).toEqual([]);
+  });
 });

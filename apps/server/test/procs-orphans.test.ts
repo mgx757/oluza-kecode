@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userDataDir } from "../src/datadir.js";
-import { collectTree, killProcessTree, killSnapshot, reapOrphans, settleReaps, snapshotTree, trackProcess, type ProcEntry } from "../src/procs.js";
+import { collectTree, killProcessTree, killSnapshot, reapOrphans, setReapOnExit, settleReaps, snapshotTree, trackProcess, type ProcEntry } from "../src/procs.js";
 
 const alive = (pid: number) => {
   try {
@@ -19,7 +19,10 @@ async function waitFor(cond: () => boolean, what: string) {
 }
 
 const spawned: number[] = [];
+// هذا الملف يختبر المنظّف الحقيقي (setup.ts يطفّيه لباقي الاختبارات)
+beforeEach(() => setReapOnExit(true));
 afterEach(async () => {
+  setReapOnExit(false);
   for (const pid of spawned.splice(0)) if (alive(pid)) await killProcessTree(pid);
   writeFileSync(path.join(userDataDir(), "procs.json"), "[]");
 });

@@ -174,8 +174,10 @@ export function collectTree(roots: readonly { pid: number; startedAt?: number }[
 export const listProcesses: ProcessLister = async () => {
   if (process.platform === "win32") {
     const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId, $_.ParentProcessId, ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() }";
-    const text = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script]);
-    return parseTable(text);
+    // فشل أو مهلة (جهاز مضغوط): نرمي بدل جدول فاضي، وإلا يطلع «ما فيه أبناء» ويبقى اليتيم حي بصمت
+    const table = parseTable(await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], true));
+    if (!table.length) throw new Error("جدول العمليات فاضي");
+    return table;
   }
   const text = await run("ps", ["-A", "-o", "pid=,ppid=,lstart="]);
   const out: ProcEntry[] = [];
@@ -219,8 +221,9 @@ const knownStart = (pid: number) => mine.get(pid)?.startedAt ?? exitedStarts.get
 async function killTreeWindows(root: { pid: number; startedAt?: number }, includeRoot: boolean, deps: TreeKillDeps): Promise<number[]> {
   const list = deps.list ?? listProcesses;
   const kill = deps.kill ?? taskkill;
-  const listing = list().catch((err) => {
-    log.debug("تعذّر قراءة جدول العمليات", { err });
+  // محاولة ثانية لو فشلت القراءة (PowerShell يتجاوز مهلته تحت الضغط)، وبعدها نسجّل warn مو debug: يتامى ممكن بقوا
+  const listing = list().catch(() => list()).catch((err) => {
+    log.warn("تعذّر قراءة جدول العمليات؛ ما نقدر نلقى الأبناء اليتامى", { err });
     return [] as ProcEntry[];
   });
   // عملية من عملياتنا ما زالت شغّالة: نقتل شجرتها الحية فوراً (taskkill /T سريع)، وقراءة الجدول (ثانية تقريباً)
@@ -357,9 +360,11 @@ process.on("exit", killTrackedSync);
 /** يسأل النظام عن عمليات بمعرّفاتها (اللي ما لقاها ما ترجع في النتيجة) */
 export type Inspector = (pids: number[]) => Promise<Map<number, ProcInfo>>;
 
-function run(file: string, args: string[]): Promise<string> {
-  return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true, timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, LC_ALL: "C" } }, (_err, stdout) => resolve(String(stdout ?? "")));
+/** strict: الفشل أو المهلة يرمي بدل ما يرجّع المخرجات الناقصة */
+function run(file: string, args: string[], strict = false): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { windowsHide: true, timeout: 15_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, LC_ALL: "C" } }, (err, stdout) =>
+      strict && err ? reject(err) : resolve(String(stdout ?? "")));
   });
 }
 

@@ -1,7 +1,7 @@
 // رابط صفحة إصدار يُفتح في المتصفح الخارجي من لوحة التحديث: https على github.com وداخل مستودع الإصدارات العام فقط.
 // نسخة CommonJS من isAllowedReleaseUrl في packages/shared (main.cjs ما يستورد TypeScript)؛ apps/server/test/release-url.test.ts
 // يشغّل نفس الحالات على النسختين، فأي اختلاف بينهم يطلع في الاختبارات.
-const RELEASES_REPO = "saleh0x1/kecode-releases";
+const RELEASES_REPO = "mgx757/seework-releases";
 
 function isAllowedReleaseUrl(raw) {
   if (typeof raw !== "string" || raw.length > 500) return false;

@@ -1,9 +1,9 @@
-import { useSyncExternalStore } from "react";
-import { ENGINE_SETUP_SCOPE, type ClientCommand } from "@kecode/shared";
+import { useState, useSyncExternalStore } from "react";
+import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type LoginEngine } from "@kecode/shared";
 import { Modal } from "./Modal";
 import { TerminalView } from "./TerminalPanel";
 import { terminalStore } from "./terminals";
-import { commandUrls, engineSetupStore, type SetupFlow } from "./engineSetupStore";
+import { canLoginInApp, commandUrls, engineSetupStore, IN_APP_LOGIN, type SetupFlow } from "./engineSetupStore";
 import { stateLabel } from "./EngineUi";
 import { composerText as tx, serverText } from "./composerLocale";
 
@@ -35,14 +35,17 @@ export function EngineSetupDialog({ send }: { send: (cmd: ClientCommand) => bool
 
   const close = () => {
     // إغلاق النافذة والأمر شغّال يوقفه (ويقتل عملياته)؛ والنتيجة تنعرض لو رجع الحدث قبل الإغلاق
-    if (phase.kind === "running") {
+    if (phase.kind === "login" && phase.login.state === "waiting" && canLoginInApp(f.engine)) send({ type: "engine-login-cancel", engine: f.engine });
+    else if (phase.kind === "running") {
       terminalStore.markClosing(phase.terminalId);
       send({ type: "terminal-close", terminalId: phase.terminalId });
     } else if (terminalId) terminalStore.remove(terminalId);
     engineSetupStore.dismiss();
   };
 
-  if (phase.kind === "confirm") return <SetupConfirm flow={f} onRun={() => engineSetupStore.confirm(send)} onCancel={close} />;
+  if (phase.kind === "confirm")
+    return <SetupConfirm flow={f} onRun={() => engineSetupStore.confirm(send)} onSignIn={canLoginInApp(f.engine) && f.action === "login" ? () => engineSetupStore.confirmInApp(send) : undefined} onCancel={close} />;
+  if (phase.kind === "login" && canLoginInApp(f.engine)) return <InAppLogin flow={f} engine={f.engine} login={phase.login} send={send} onClose={close} />;
 
   return (
     <Modal title={title(f)} onClose={close} className="engine-setup-modal">
@@ -70,17 +73,25 @@ export function EngineSetupDialog({ send }: { send: (cmd: ClientCommand) => bool
   );
 }
 
-/** التأكيد: الأمر كاملاً كما هو، وروابط التحميل بوضوح. ما يشتغل شي إلا بضغطة «شغّل» */
-export function SetupConfirm({ flow, onRun, onCancel }: { flow: SetupFlow; onRun: () => void; onCancel: () => void }) {
+/**
+ * التأكيد: الأمر كاملاً كما هو، وروابط التحميل بوضوح. ما يشتغل شي إلا بضغطة «شغّل».
+ * onSignIn = تسجيل دخول Claude أو Codex بدون طرفية (الخيار الأساسي)، والطرفية تبقى خياراً ثانياً
+ */
+export function SetupConfirm({ flow, onRun, onSignIn, onCancel }: { flow: SetupFlow; onRun: () => void; onSignIn?: () => void; onCancel: () => void }) {
   const urls = commandUrls(flow.command);
   return (
     <Modal title={title(flow)} onClose={onCancel}>
       <div className="modal-body engine-setup-confirm" role="alertdialog" aria-label={title(flow)}>
         <p className="small-text">
-          {tx(
-            "Kecode بيشغّل هذا الأمر في طرفية على جهازك بصلاحياتك، وتقدر تتابع مخرجاته وتتفاعل معه. ما يشتغل إلا لما تضغط «شغّل».",
-            "Kecode will run this command in a terminal on your computer with your permissions; you can watch and interact with it. Nothing runs until you press “Run”.",
-          )}
+          {onSignIn
+            ? tx(
+                "Kecode بيشغّل هذا الأمر على جهازك ويفتح المتصفح لتسجيل الدخول، ولو أعطاك المتصفح رمزاً تلصقه هنا. تقدر بدلها تشغّله في طرفية. ما يشتغل شي إلا لما تضغط.",
+                "Kecode will run this command on your computer and open your browser to sign in; if the browser shows a code, you paste it here. You can run it in a terminal instead. Nothing runs until you press a button.",
+              )
+            : tx(
+                "Kecode بيشغّل هذا الأمر في طرفية على جهازك بصلاحياتك، وتقدر تتابع مخرجاته وتتفاعل معه. ما يشتغل إلا لما تضغط «شغّل».",
+                "Kecode will run this command in a terminal on your computer with your permissions; you can watch and interact with it. Nothing runs until you press “Run”.",
+              )}
         </p>
         <pre className="engine-setup-command" dir="ltr">
           <code>{flow.command}</code>
@@ -103,8 +114,90 @@ export function SetupConfirm({ flow, onRun, onCancel }: { flow: SetupFlow; onRun
         <button type="button" className="btn small" onClick={onCancel}>
           {tx("إلغاء", "Cancel")}
         </button>
-        <button type="button" className="btn small primary" onClick={onRun}>
-          {tx("شغّل", "Run")}
+        {onSignIn ? (
+          <>
+            <button type="button" className="btn small" onClick={onRun}>
+              {tx("شغّل في طرفية", "Run in a terminal")}
+            </button>
+            <button type="button" className="btn small primary" onClick={onSignIn}>
+              {tx("سجّل الدخول في المتصفح", "Sign in with the browser")}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn small primary" onClick={onRun}>
+            {tx("شغّل", "Run")}
+          </button>
+        )}
+      </footer>
+    </Modal>
+  );
+}
+
+/** تسجيل الدخول بدون طرفية: رابط احتياطي، وخانة للرمز (Claude بس: Codex يرجع للتطبيق تلقائياً)، ثم النتيجة */
+export function InAppLogin({ flow, engine, login, send, onClose }: { flow: SetupFlow; engine: LoginEngine; login: EngineLoginState; send: (cmd: ClientCommand) => boolean; onClose: () => void }) {
+  const [code, setCode] = useState("");
+  const waiting = login.state === "waiting";
+  const account = tx(...IN_APP_LOGIN[engine].account);
+  return (
+    <Modal title={title(flow)} onClose={onClose} className="engine-setup-modal">
+      <div className="modal-body engine-login">
+        {waiting && (
+          <>
+            <p className="small-text" role="status">
+              {tx(`انفتح المتصفح. سجّل الدخول بـ${account} ثم ارجع هنا.`, `Your browser opened. Sign in with ${account}, then come back here.`)}{" "}
+              {login.url && (
+                <a href={login.url} target="_blank" rel="noreferrer">
+                  {tx("ما انفتح؟ افتح الرابط", "Didn't open? Open the link")}
+                </a>
+              )}
+            </p>
+            {IN_APP_LOGIN[engine].pastesCode && (
+              <form
+                className="row key-row"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (code.trim() && send({ type: "engine-login-code", engine, code: code.trim() })) setCode("");
+                }}
+              >
+                <label htmlFor={`login-code-${engine}`} className="sr-only">
+                  {tx("رمز تسجيل الدخول", "Sign-in code")}
+                </label>
+                <input
+                  id={`login-code-${engine}`}
+                  className="input mono grow"
+                  autoComplete="off"
+                  spellCheck={false}
+                  dir="ltr"
+                  placeholder={tx("لو أعطاك المتصفح رمزاً الصقه هنا", "If the browser shows a code, paste it here")}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                />
+                <button type="submit" className="btn small" disabled={!code.trim()}>
+                  {tx("إرسال الرمز", "Submit code")}
+                </button>
+              </form>
+            )}
+          </>
+        )}
+        {login.state === "done" && (
+          <p className="small-text accent" role="status">
+            {tx("تم تسجيل الدخول. الرسائل الجاية تستخدم هذا الحساب.", "Signed in. New messages will use this account.")}
+          </p>
+        )}
+        {login.state === "cancelled" && (
+          <p className="small-text" role="status">
+            {tx("انلغى تسجيل الدخول.", "Sign-in cancelled.")}
+          </p>
+        )}
+        {login.state === "failed" && (
+          <p className="form-error" role="alert">
+            {serverText(login.message)}
+          </p>
+        )}
+      </div>
+      <footer className="modal-foot">
+        <button type="button" className="btn small" onClick={onClose}>
+          {waiting ? tx("إلغاء تسجيل الدخول", "Cancel sign-in") : tx("إغلاق", "Close")}
         </button>
       </footer>
     </Modal>

@@ -75,7 +75,7 @@ export function OutboxBubbles(props: { sessionId: string; onRestore: (item: Outb
 }
 
 /** مؤشر حالة الاتصال: متصل (نقطة صغيرة)، يعيد الاتصال (مع العدّ وزر الحين)، منقطع (بدون شبكة) */
-export function ConnectionStatus(props: { connection: ConnectionState; onRetryNow: () => void }) {
+export function ConnectionStatus(props: { connection: ConnectionState; onRetryNow: () => void; onRelink?: () => void }) {
   const { connection } = props;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -86,6 +86,16 @@ export function ConnectionStatus(props: { connection: ConnectionState; onRetryNo
   }, [connection]);
   if (connection.state === "connected") {
     return <span className="conn-status connected" role="status" title={tx("متصل بالخادم", "Connected to the server")} aria-label={tx("متصل", "Connected")} />;
+  }
+  // نفس الرسالة للجهاز المسحوب وللتوقيع الغلط: الجوال ما يعرف الفرق
+  if (connection.state === "unverified") {
+    return (
+      <p className="conn-status unverified notice-bar" role="alert">
+        {tx("ما قدرت أتحقق من هذا الجهاز، يمكن انسحبت صلاحيته.", "Couldn't verify this device; its access may have been revoked.")}
+        {props.onRelink && <button type="button" className="btn small primary" onClick={props.onRelink}>{tx("ربط من جديد", "Link again")}</button>}
+        <button type="button" className="btn small" onClick={props.onRetryNow}>{tx("أعد المحاولة", "Try again")}</button>
+      </p>
+    );
   }
   if (connection.state === "offline") {
     return (

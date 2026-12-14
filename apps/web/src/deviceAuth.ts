@@ -1,4 +1,4 @@
-import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_DEVICE_PREFIX, WS_PROTOCOL } from "@kecode/shared";
+import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_RESUME_PROTOCOL } from "@kecode/shared";
 
 /**
  * هوية الجهاز البعيد (الجوال): مفتاح ECDSA P-256 غير قابل للاستخراج، محفوظ في IndexedDB كـ CryptoKey.
@@ -110,7 +110,7 @@ export async function deviceProtocols(): Promise<string[]> {
   if (!res.ok) throw new Error(`تعذّر بدء الاتصال (${res.status})`);
   const { challenge } = (await res.json()) as { challenge: string };
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, device.keyPair.privateKey, new TextEncoder().encode(authMessage(challenge, signedHost(), device.deviceId))));
-  return [WS_PROTOCOL, `${WS_DEVICE_PREFIX}${device.deviceId}.${challenge}.${toBase64Url(sig)}`];
+  return [WS_PROTOCOL, `${WS_DEVICE_PREFIX}${device.deviceId}.${challenge}.${toBase64Url(sig)}`, WS_RESUME_PROTOCOL];
 }
 
 /** iOS: التطبيق المثبّت على الشاشة الرئيسية له تخزين منفصل عن Safari */
