@@ -5,6 +5,7 @@ import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
+import { askInAppLogin } from "./engineSetupStore";
 import { AcpAgentsSection, type AcpAgentsState } from "./AcpAgents";
 import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from "./cost";
 import { composerText as tx } from "./composerLocale";
@@ -208,7 +209,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
           </div>
         </>
       ) : (
-        <p className="muted small-text">{tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}</p>
+        <ClaudeLoginPanel info={info} offline={offline} run={run} />
       )}
       {error && (
         <p className="form-error" role="alert">
@@ -222,6 +223,38 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
       )}
       <p className="muted small-text">{tx("المفتاح يُحفظ في مخزن كلمات المرور في نظامك، ولا يغادر جهازك إلا إلى Anthropic.", "The key is stored in your system's password store and only leaves your device to reach Anthropic.")}</p>
     </section>
+  );
+}
+
+/**
+ * حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج.
+ * تسجيل الدخول يفتح نفس تأكيد «تسجيل الدخول» في إدارة المحرّكات (EngineSetupDialog)، ما يبدأ شي من هنا مباشرة
+ */
+function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offline: boolean; run: (cmd: ClientCommand) => boolean }) {
+  const account = info.account;
+  const who = account?.loggedIn ? [account.email, account.orgName && account.orgName !== account.email ? account.orgName : undefined].filter(Boolean).join(" · ") : "";
+  return (
+    <>
+      <p className="muted small-text">
+        {account?.loggedIn
+          ? who
+            ? <>{tx("مسجّل في Claude باسم:", "Signed in to Claude as:")} <bdi dir="ltr" className="mono">{who}</bdi></>
+            : tx("مسجّل في Claude.", "Signed in to Claude.")
+          : account
+            ? tx("Claude غير مسجّل على هذا الجهاز. سجّل الدخول من هنا.", "Claude isn't signed in on this device. Sign in here.")
+            : tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}
+      </p>
+      <div className="row">
+        <button type="button" className={`btn small ${account?.loggedIn ? "" : "primary"}`} disabled={offline} onClick={() => askInAppLogin("claude-code")}>
+          {account?.loggedIn ? tx("تسجيل الدخول بحساب آخر", "Sign in with another account") : tx("تسجيل الدخول", "Sign in")}
+        </button>
+        {account?.loggedIn && (
+          <button type="button" className="btn small danger" disabled={offline} onClick={() => run({ type: "claude-logout" })}>
+            {tx("تسجيل الخروج", "Sign out")}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 

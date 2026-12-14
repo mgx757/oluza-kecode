@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import net from "node:net";
@@ -10,6 +10,7 @@ import { COMMAND_ACCESS, LOCAL_ONLY_ERROR, REMOTE_CLOSE, REMOTE_LIMITS, WS_DEVIC
 import { Logger, setLogger } from "../src/log.js";
 import { certExpiry, type TailnetProvider } from "../src/remote/tailnet.js";
 import { startServer, type ServerHandle } from "../src/server.js";
+import type { SpawnCli } from "../src/engineLogin.js";
 
 // ── البيئة: Tailscale وهمي بشهادة اختبار على 127.0.0.1 ──
 
@@ -135,10 +136,20 @@ const logText = () => readdirSync(logDir).map((n) => readFileSync(path.join(logD
 /** كل أمر وصل لمعالج (بعد البوابة): اسم المعالج ونوع الأمر ومصدره */
 let handled: { handler: string; type: string; origin: string }[] = [];
 
+/** أوامر Claude/Codex اللي شغّلها الخادم (تسجيل الدخول والخروج وحالة الحساب): الوسائط بس */
+let cliCalls: string[][] = [];
+/** claude/codex وهمي: تسجيل الدخول يطبع رابط دخول وينتظر لين ينقتل، والباقي «غير مسجّل» */
+const fakeCli: SpawnCli = (_engine, args) => {
+  cliCalls.push(args);
+  const script = args.includes("login") ? 'process.stdout.write("open https://claude.ai/oauth/authorize?x=1\\n"); setInterval(() => {}, 1000);' : "process.stdout.write(JSON.stringify({ loggedIn: false }));";
+  return spawn(process.execPath, ["-e", script]);
+};
+
 async function boot(limits: Partial<RemoteLimits> = {}, enable = true) {
   rport = await freePort();
   handled = [];
-  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
+  cliCalls = [];
+  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], engineCli: fakeCli, handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
   localEvents = [];
   local = new WebSocket(`ws://127.0.0.1:${server.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + server.token]);
   sockets.push(local);
@@ -411,6 +422,38 @@ describe("البوابة: التصنيف الإلزامي", () => {
     await waitFor(() => handled.some((h) => h.origin === "local" && h.type === "remote-pair-start"));
     expect(lastStatus()!.state).toBe("on");
     expect(lastStatus()!.devices).toHaveLength(1);
+  });
+
+  it("تسجيل دخول المحرّكات بدون طرفية: محلي بس زي الطرفية، ما يشتغل أمره من البعيد، وحالته (فيها الرابط) ما توصل للبعيد", async () => {
+    await boot({ commandBurst: 10_000, commandsPerSec: 10_000 });
+    const d = await pair(await makeDevice());
+    const c = await connect(d);
+    await waitFor(() => c.events.some((e) => e.type === "sync"));
+    const cmds: Record<string, unknown>[] = [
+      { type: "engine-login-start", engine: "claude-code" },
+      { type: "engine-login-start", engine: "codex" },
+      { type: "engine-login-code", engine: "claude-code", code: "code-123" },
+      { type: "engine-login-cancel", engine: "claude-code" },
+      { type: "claude-logout" },
+    ];
+    for (const [i, cmd] of cmds.entries()) send(c.ws, { ...cmd, clientMsgId: `login-${i}` });
+    await waitFor(() => cmds.every((_, i) => c.events.some((e) => e.type === "ack" && e.clientMsgId === `login-${i}`)), 5000);
+    for (const [i, cmd] of cmds.entries()) expect(c.events.find((e) => e.type === "ack" && e.clientMsgId === `login-${i}`), String(cmd.type)).toMatchObject({ ok: false, error: LOCAL_ONLY_ERROR });
+    // ما وصل لمعالج، وما اشتغل أمر دخول ولا خروج (حالة الحساب وقت التشغيل بس)
+    expect(handled.filter((h) => h.origin === "remote")).toEqual([]);
+    expect(cliCalls.filter((a) => a.includes("login") || a.includes("logout"))).toEqual([]);
+
+    // من الكمبيوتر يشتغل بنفس الأمر، وحالته للكمبيوتر بس
+    send(local, { type: "engine-login-start", engine: "claude-code" });
+    await waitFor(() => localEvents.some((e) => e.type === "engine-login" && e.login.state === "waiting" && !!(e.login as { url?: string }).url));
+    expect(handled.filter((h) => h.origin === "local" && h.type === "engine-login-start")).toEqual([{ handler: "claude-auth", type: "engine-login-start", origin: "local" }]);
+    expect(cliCalls).toContainEqual(["auth", "login", "--claudeai"]);
+    send(local, { type: "engine-login-cancel", engine: "claude-code" });
+    await waitFor(() => localEvents.some((e) => e.type === "engine-login" && e.login.state === "cancelled"));
+    // الترتيب ثابت في الاتصال الواحد: بعد رد هذا الأمر، أي حدث انبث قبله وصل
+    send(c.ws, { type: "list-trust", clientMsgId: "after-login" });
+    await waitFor(() => c.events.some((e) => e.type === "ack" && e.clientMsgId === "after-login"));
+    expect(c.events.filter((e) => e.type === "engine-login")).toEqual([]);
   });
 
   it("conditional بقيم آمنة يعدّي البوابة، والقرارات من البعيد تنكتب في السجل بدون المحتوى", async () => {

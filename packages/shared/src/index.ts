@@ -86,7 +86,9 @@ const ENGINE_ERROR_PATTERNS = [
   ["model_not_found", /\b(?:model[_ ]not[_ ]found|(?:provider)?modelnotfound(?:error)?|(?:unknown|invalid) model|model (?:was |is )?not found|model [^\r\n]{1,80} (?:was not found|does not exist))\b/i],
   ["invalid_credentials", /(?:مفتاح|مصدر مصادقة) ثاني|\b(?:invalid[_ ](?:api[_ -]?key|credentials?|token)|incorrect api[_ -]?key|expired (?:credentials?|token)|cloud_credential_error|invalid authentication credentials)\b/i],
   ["authentication_required", /يحتاج (?:تسجيل دخول|مفتاح API)|ما فيه مفتاح API محفوظ|سجّل دخول.*codex login|\b(?:authentication[_ ]required|login required|sign-in required|not authenticated|not logged in|please (?:log|sign) in|missing api[_ -]?key|providerauth(?:entication)?error|unauthenticated)\b/i],
-  ["insufficient_permissions", /\b(?:insufficient[_ ]permissions?|permission[_ ]denied|access[_ ]denied|forbidden|oauth_org_not_allowed|eacces|eperm)\b/i],
+  // Claude Code مسجّل بحساب منظمة عطّلت استخدام الاشتراك فيه: الحل حساب ثاني أو مفتاح API، مو صلاحيات ملفات
+  ["subscription_access_disabled", /\boauth_org_not_allowed\b|disabled claude subscription access/i],
+  ["insufficient_permissions", /\b(?:insufficient[_ ]permissions?|permission[_ ]denied|access[_ ]denied|forbidden|eacces|eperm)\b/i],
   ["quota_limit", /\b(?:insufficient[_ ]quota|quota[_ ]exceeded|exceeded (?:your )?(?:current )?quota|usage[_ ]limit(?:_exceeded)?|out of credits|credit balance is too low|billing_error|error_max_budget_usd|usageLimitExceeded|sessionBudgetExceeded)\b/i],
   ["rate_limit", /\b(?:rate[_ -]limit(?:ed|_exceeded|_error)?|too many requests|ratelimiterror|rateLimitExceeded)\b/i],
   ["timeout", /انتهت مهلة|(?:الخادم ما رد بقائمة الأوامر|المحرّك ما رد بمستويات الاستدلال)|\b(?:timeout|timed out|etimedout|esockettimedout|deadline exceeded)\b/i],
@@ -382,7 +384,29 @@ export interface ClaudeAuthInfo {
   keyHint?: string;
   /** مخزن كلمات المرور في النظام ما اشتغل (السبب بالعربي) */
   storeError?: string;
+  /** الحساب المسجّل في Claude Code حالياً (من claude auth status)؛ غير معرّف = ما انفحص بعد أو تعذّر */
+  account?: ClaudeAccount;
 }
+
+/** حساب Claude Code المسجّل (للعرض فقط) */
+export interface ClaudeAccount {
+  loggedIn: boolean;
+  email?: string;
+  orgName?: string;
+  subscriptionType?: string;
+  authMethod?: string;
+}
+
+/** المحرّكات اللي يقدر Kecode يسجّل دخولها بنفسه (claude auth login و codex login) */
+export type LoginEngine = "claude-code" | "codex";
+
+/** تسجيل دخول محرّك من داخل Kecode */
+export type EngineLoginState =
+  | { state: "idle" }
+  | { state: "waiting"; url?: string }
+  | { state: "done" }
+  | { state: "cancelled" }
+  | { state: "failed"; message: string };
 
 /** نتيجة «اختبار المفتاح» */
 export type ClaudeKeyTest = "valid" | "invalid" | "unreachable";
@@ -1128,6 +1152,8 @@ export type ServerEvent =
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
+  /** حالة تسجيل دخول محرّك من داخل Kecode (عند الاتصال ومع كل تغيّر) */
+  | { type: "engine-login"; engine: LoginEngine; login: EngineLoginState }
   /** حالة التحديثات: رد get-updates، وتُبث لكل النوافذ بعد كل تحقق أو تغيير */
   | { type: "updates"; info: UpdateInfo }
   /** إعدادات Kecode العامة (عند الاتصال، وتُبث لكل النوافذ بعد أي تغيير) */
@@ -1342,6 +1368,12 @@ type ClientCommandBody =
   | { type: "delete-claude-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
+  /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
+  | { type: "engine-login-start"; engine: LoginEngine }
+  /** الرمز اللي يعطيه المتصفح لو ما رجع لـ Kecode تلقائياً */
+  | { type: "engine-login-code"; engine: LoginEngine; code: string }
+  | { type: "engine-login-cancel"; engine: LoginEngine }
+  | { type: "claude-logout" }
   /** خطأ حصل في الواجهة (window.onerror وunhandledrejection وErrorBoundary)؛ يسجَّل في الخادم بالمصدر ui */
   | { type: "client-log"; level: "warn" | "error"; origin: string; message: string; stack?: string }
   /** رد على ping الخادم (النبض) */
@@ -2046,6 +2078,11 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "save-claude-key": "local-only",
   "delete-claude-key": "local-only",
   "test-claude-key": "local-only",
+  // تسجيل دخول المحرّكات بدون طرفية = يشغّل أمر المحرّك على الكمبيوتر ويغيّر الحساب اللي تشتغل به الجلسات، زي الطرفية
+  "engine-login-start": "local-only",
+  "engine-login-code": "local-only",
+  "engine-login-cancel": "local-only",
+  "claude-logout": "local-only",
   "client-log": "remote",
   pong: "remote",
   // الوصول البعيد نفسه

@@ -1,9 +1,14 @@
-import { isCustomAcpEngine, type ClientCommand, type Engine, type EngineSetupAction, type EngineState, type EngineStatus, type ServerEvent } from "@kecode/shared";
+import { ENGINES, isCustomAcpEngine, type ClientCommand, type Engine, type EngineLoginState, type EngineSetupAction, type EngineState, type EngineStatus, type LoginEngine, type ServerEvent } from "@kecode/shared";
 
 /**
  * «تثبيت» و«تسجيل الدخول» و«تحديث» من إدارة المحرّكات: تأكيد صريح، ثم طرفية مستقلة، ثم إعادة فحص ونتيجة.
  * الواجهة ترسل المحرّك والإجراء بس؛ الأمر يعرضه التأكيد من حالة الفحص، والخادم يشغّل الأمر من مواصفاته هو.
+ * تسجيل الدخول في Claude وCodex له خيار ثاني في نفس التأكيد: بدون طرفية (رابط في المتصفح، ورمز يلصقه المستخدم لو طلبه).
  */
+
+/** المحرّكات اللي يسجّل الخادم دخولها بدون طرفية (engine-login-start)، وأمرها للعرض في التأكيد */
+const IN_APP_LOGIN: Record<LoginEngine, string> = { "claude-code": "claude auth login", codex: "codex login" };
+export const canLoginInApp = (engine: Engine): engine is LoginEngine => Object.hasOwn(IN_APP_LOGIN, engine);
 
 /** الإجراء المناسب لحالة المحرّك مع الأمر اللي ينعرض في التأكيد؛ null = ما فيه زر */
 export function setupActionFor(s: EngineStatus): { action: EngineSetupAction; command: string } | null {
@@ -27,7 +32,9 @@ export type SetupPhase =
   | { kind: "running"; terminalId: string }
   | { kind: "rechecking"; terminalId: string; code: number | null }
   | { kind: "done"; terminalId: string; code: number | null; state?: EngineState }
-  | { kind: "error"; message: string };
+  | { kind: "error"; message: string }
+  /** تسجيل دخول بدون طرفية: الحالة من أحداث engine-login */
+  | { kind: "login"; login: EngineLoginState };
 
 export interface SetupRequest {
   engine: Engine;
@@ -55,9 +62,17 @@ export class EngineSetupStore {
     for (const fn of this.listeners) fn();
   }
 
+  /** فيه أمر شغّال (طرفية أو تسجيل دخول ينتظر): ما نفتح تأكيد ثاني فوقه */
+  busy(): boolean {
+    const p = this.current?.phase;
+    if (!p) return false;
+    if (p.kind === "login") return p.login.state === "waiting";
+    return p.kind === "starting" || p.kind === "running" || p.kind === "rechecking";
+  }
+
   /** زر «تثبيت/تسجيل الدخول/تحديث»: يفتح التأكيد بس، ما يشتغل شي */
   ask(req: SetupRequest) {
-    if (this.current && this.current.phase.kind !== "confirm" && this.current.phase.kind !== "done" && this.current.phase.kind !== "error") return;
+    if (this.busy()) return;
     this.set({ ...req, phase: { kind: "confirm" } });
   }
 
@@ -67,6 +82,14 @@ export class EngineSetupStore {
     if (!c || c.phase.kind !== "confirm") return;
     if (!send({ type: "engine-setup", engine: c.engine, action: c.action })) return this.set({ ...c, phase: { kind: "error", message: "" } });
     this.set({ ...c, phase: { kind: "starting" } });
+  }
+
+  /** ضغطة «سجّل الدخول في المتصفح» الصريحة في نفس التأكيد: الخادم يشغّل أمر الدخول بدون طرفية */
+  confirmInApp(send: (cmd: ClientCommand) => boolean) {
+    const c = this.current;
+    if (!c || c.phase.kind !== "confirm" || c.action !== "login" || !canLoginInApp(c.engine)) return;
+    if (!send({ type: "engine-login-start", engine: c.engine })) return this.set({ ...c, phase: { kind: "error", message: "" } });
+    this.set({ ...c, phase: { kind: "login", login: { state: "waiting" } } });
   }
 
   dismiss() {
@@ -90,6 +113,10 @@ export class EngineSetupStore {
       case "engine-setup-error":
         if (c && c.phase.kind === "starting" && (!e.engine || e.engine === c.engine)) this.set({ ...c, phase: { kind: "error", message: e.message } });
         return true;
+      case "engine-login":
+        // «idle» يجي عند الاتصال بس؛ حالة تسجيل دخول ما بدأ من هذي النافذة ما تفتحها
+        if (c && c.phase.kind === "login" && e.engine === c.engine && e.login.state !== "idle") this.set({ ...c, phase: { kind: "login", login: e.login } });
+        return true;
       default:
         return false;
     }
@@ -97,3 +124,8 @@ export class EngineSetupStore {
 }
 
 export const engineSetupStore = new EngineSetupStore();
+
+/** «تسجيل الدخول» من الإعدادات (حساب Claude): نفس التأكيد، حتى لو المحرّك جاهز (حساب آخر) */
+export function askInAppLogin(engine: LoginEngine) {
+  engineSetupStore.ask({ engine, label: ENGINES.find((e) => e.id === engine)?.label ?? engine, action: "login", command: IN_APP_LOGIN[engine] });
+}

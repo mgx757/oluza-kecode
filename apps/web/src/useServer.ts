@@ -349,6 +349,7 @@ export function reducer(state: State, action: Action): State {
     // إعداد المحرّكات خارج الـ reducer (engineSetupStore)
     case "engine-setup-error":
     case "engine-setup-done":
+    case "engine-login":
     // الإعادة بعد الانقطاع يتابعها الاتصال نفسه (useServer)، مو الـ reducer
     case "resumed":
     case "resync":

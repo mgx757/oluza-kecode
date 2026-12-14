@@ -818,6 +818,10 @@ html.sb-resizing .main { pointer-events: none; contain: layout paint; }
 .engine-setup-command { margin: 8px 0; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; white-space: pre-wrap; word-break: break-all; font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; }
 .engine-setup-urls { padding: 8px 10px; border: 1px solid var(--signal); border-radius: 6px; }
 .engine-setup-urls ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.engine-login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.engine-login .key-row { flex-wrap: wrap; }
+.engine-login .key-row .input { min-width: 0; flex: 1 1 160px; }
+.engine-login a { color: var(--oluza); }
 .engine-setup-modal { width: min(860px, calc(100vw - 32px)); }
 .engine-setup-term { position: relative; height: min(360px, 50vh); background: var(--raised); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .engine-setup-term > p { padding: 8px 12px; }
