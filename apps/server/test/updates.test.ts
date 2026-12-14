@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CHECK_INTERVAL_MS, CHECK_TIMEOUT_MS, FIRST_CHECK_DELAY_MS, UpdateChecker, parseRelease } from "../src/updates.js";
 
 const SHA = "a".repeat(64);
-const PAGE = (v: string) => `https://github.com/saleh0x1/kecode-releases/releases/tag/v${v}`;
+const PAGE = (v: string) => `https://github.com/mgx757/seework-releases/releases/tag/v${v}`;
 
 /** رد GitHub releases/latest بالحقول اللي نقرأها */
 const release = (v: string, extra: Record<string, unknown> = {}) => ({
@@ -38,7 +38,7 @@ describe("UpdateChecker", () => {
   it("إصدار أحدث: available مع الرقم والتاريخ والملاحظات بدون سطر SHA، والـ SHA منفصل", async () => {
     const { c, f } = checker(async () => json(200, release("0.3.0")));
     const info = await c.check();
-    expect(f).toHaveBeenCalledWith("https://api.github.com/repos/saleh0x1/kecode-releases/releases/latest", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    expect(f).toHaveBeenCalledWith("https://api.github.com/repos/mgx757/seework-releases/releases/latest", expect.objectContaining({ signal: expect.any(AbortSignal) }));
     expect(info).toMatchObject({ current: "0.2.0", available: true, checking: false, checkedAt: 1_000 });
     expect(info.latest).toEqual({ version: "0.3.0", publishedAt: "2026-12-10T08:00:00Z", notes: "### جديد\n- شي جديد", url: PAGE("0.3.0"), sha256: SHA });
     expect(info.error).toBeUndefined();
@@ -66,9 +66,9 @@ describe("UpdateChecker", () => {
   });
 
   it("رابط صفحة الإصدار من دومين أو مستودع ثاني: الإصدار مرفوض", () => {
-    expect(parseRelease(release("0.3.0", { html_url: "https://evil.example/saleh0x1/kecode-releases/releases/tag/v0.3.0" }))).toBeNull();
-    expect(parseRelease(release("0.3.0", { html_url: "https://github.com/saleh0x1/oluza-kecode/releases/tag/v0.3.0" }))).toBeNull();
-    expect(parseRelease(release("0.3.0", { html_url: "http://github.com/saleh0x1/kecode-releases/releases/tag/v0.3.0" }))).toBeNull();
+    expect(parseRelease(release("0.3.0", { html_url: "https://evil.example/mgx757/seework-releases/releases/tag/v0.3.0" }))).toBeNull();
+    expect(parseRelease(release("0.3.0", { html_url: "https://github.com/mgx757/oluza-kecode/releases/tag/v0.3.0" }))).toBeNull();
+    expect(parseRelease(release("0.3.0", { html_url: "http://github.com/mgx757/seework-releases/releases/tag/v0.3.0" }))).toBeNull();
   });
 
   it("«تخطَّ هذا الإصدار»: يختفي الإشعار لهذا الرقم بس، وينحفظ بعد إعادة التشغيل", async () => {

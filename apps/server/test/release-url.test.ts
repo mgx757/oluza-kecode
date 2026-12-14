@@ -6,34 +6,34 @@ import { RELEASES_REPO, isAllowedReleaseUrl } from "@kecode/shared";
 const desktop = createRequire(import.meta.url)("../../desktop/release-url.cjs") as { RELEASES_REPO: string; isAllowedReleaseUrl: (u: unknown) => boolean };
 
 const allowed = [
-  "https://github.com/saleh0x1/kecode-releases/releases/tag/v0.3.0",
-  "https://github.com/saleh0x1/kecode-releases/releases/latest",
-  "https://github.com/saleh0x1/kecode-releases",
+  "https://github.com/mgx757/seework-releases/releases/tag/v0.3.0",
+  "https://github.com/mgx757/seework-releases/releases/latest",
+  "https://github.com/mgx757/seework-releases",
 ];
 const refused: unknown[] = [
   // دومين آخر، أو github.com كجزء من دومين ثاني
-  "https://evil.example/saleh0x1/kecode-releases/releases/tag/v0.3.0",
-  "https://github.com.evil.example/saleh0x1/kecode-releases/releases",
-  "https://gist.github.com/saleh0x1/kecode-releases",
-  "https://objects.githubusercontent.com/saleh0x1/kecode-releases/x",
+  "https://evil.example/mgx757/seework-releases/releases/tag/v0.3.0",
+  "https://github.com.evil.example/mgx757/seework-releases/releases",
+  "https://gist.github.com/mgx757/seework-releases",
+  "https://objects.githubusercontent.com/mgx757/seework-releases/x",
   // مو https
-  "http://github.com/saleh0x1/kecode-releases/releases",
+  "http://github.com/mgx757/seework-releases/releases",
   "javascript:alert(1)",
   "file:///C:/Windows/System32/calc.exe",
   // مستودع ثاني (منها المستودع الخاص)، أو اسم يبدأ بنفس الحروف، أو خروج بـ ..
-  "https://github.com/saleh0x1/oluza-kecode/releases/tag/v0.3.0",
-  "https://github.com/saleh0x1/kecode-releases-evil/releases",
-  "https://github.com/saleh0x1/kecode-releases/../oluza-kecode/releases",
-  "https://github.com/saleh0x1/kecode-releases/%2e%2e/oluza-kecode",
+  "https://github.com/mgx757/oluza-kecode/releases/tag/v0.3.0",
+  "https://github.com/mgx757/seework-releases-evil/releases",
+  "https://github.com/mgx757/seework-releases/../oluza-kecode/releases",
+  "https://github.com/mgx757/seework-releases/%2e%2e/oluza-kecode",
   // منفذ أو بيانات دخول داخل الرابط
-  "https://github.com:8443/saleh0x1/kecode-releases/releases",
-  "https://user:pass@github.com/saleh0x1/kecode-releases/releases",
+  "https://github.com:8443/mgx757/seework-releases/releases",
+  "https://user:pass@github.com/mgx757/seework-releases/releases",
   // مو نص أو نص مو رابط
   "not a url",
   "",
   null,
   42,
-  `https://github.com/saleh0x1/kecode-releases/${"a".repeat(600)}`,
+  `https://github.com/mgx757/seework-releases/${"a".repeat(600)}`,
 ];
 
 describe("isAllowedReleaseUrl (shared وElectron)", () => {

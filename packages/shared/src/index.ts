@@ -470,7 +470,7 @@ export const isPrereleaseVersion = (v: string) => !!parseVersion(v)?.pre;
  * المستودع العام اللي ينشر فيه CI إصدارات Kecode (مستودع الكود خاص). منه يقرأ الخادم releases/latest،
  * وروابط صفحة الإصدار مسموحة عليه فقط.
  */
-export const RELEASES_REPO = "saleh0x1/kecode-releases";
+export const RELEASES_REPO = "mgx757/seework-releases";
 
 /**
  * رابط يُفتح من لوحة التحديث: https على github.com وداخل RELEASES_REPO فقط (بدون منفذ ولا اسم مستخدم).

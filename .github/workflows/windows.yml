@@ -77,10 +77,10 @@ jobs:
           name: Kecode-Windows-${{ github.ref_name }}-signed
           path: .desktop-release/signed/Kecode-Setup.exe
           if-no-files-found: error
-      # المستودع خاص، فالإصدار العام يُنشر في saleh0x1/kecode-releases (التطبيق يقرأ releases/latest منه بدون token).
+      # المستودع خاص، فالإصدار العام يُنشر في mgx757/seework-releases (التطبيق يقرأ releases/latest منه بدون token).
       # الخطوة بعد «Sign and verify Authenticode»: لو فشل التوقيع أو التحقق منه ما توصل هنا ولا يُنشأ إصدار.
       # KECODE_RELEASES_TOKEN سرّ داخل بيئة windows-signing فقط (docs/windows-release.md)، ويوصل لهذي الخطوة بس.
-      - name: Publish release to saleh0x1/kecode-releases
+      - name: Publish release to mgx757/seework-releases
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.KECODE_RELEASES_TOKEN }}
@@ -97,6 +97,6 @@ jobs:
           $flags = @()
           if ($info -contains 'prerelease=true') { $flags += '--prerelease' }
           gh release create $env:TAG $exe "$dir/Kecode-Setup.exe.sha256" `
-            --repo saleh0x1/kecode-releases `
+            --repo mgx757/seework-releases `
             --title "Kecode $($env:TAG.Substring(1))" `
             --notes-file "$dir/release-notes.md" @flags
