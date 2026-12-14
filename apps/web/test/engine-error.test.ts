@@ -13,6 +13,19 @@ describe("رسالة خطأ المحرّك", () => {
     expect(out).not.toContain("grok login");
   });
 
+  it("Claude وCodex: خطأ الدخول يفتح تسجيل الدخول داخل Kecode (زر «تسجيل الدخول»)، بدون أمر الطرفية ولا زر «إعداد»", () => {
+    for (const [engine, command] of [["claude-code", "claude auth login"], ["codex", "codex login"]] as const) {
+      const out = html({ message: `المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: ${command} ثم اضغط «إعادة الفحص».`, code: "authentication_required", engine });
+      expect(out).toContain("engine-setup");
+      expect(out).toMatch(/>(تسجيل الدخول|Sign in)<\/button>/);
+      expect(out).not.toMatch(/>(إعداد|Set up)<\/button>/);
+      expect(out).not.toContain(command);
+    }
+    expect(html({ kind: "invalid_credentials", engine: "claude-code" })).toMatch(/>(تسجيل الدخول|Sign in)<\/button>/);
+    // داخل الإعدادات نفسها: بدون زر
+    expect(html({ kind: "authentication_required", engine: "claude-code", inSettings: true })).not.toContain("engine-setup");
+  });
+
   it("غير مثبّت: اسم المحرّك وزر الإعداد", () => {
     const out = html({ kind: "missing_dependency", engine: "gemini" });
     expect(out).toContain("Gemini");
