@@ -3,7 +3,7 @@ import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type Log
 import { Modal } from "./Modal";
 import { TerminalView } from "./TerminalPanel";
 import { terminalStore } from "./terminals";
-import { canLoginInApp, commandUrls, engineSetupStore, type SetupFlow } from "./engineSetupStore";
+import { canLoginInApp, commandUrls, engineSetupStore, IN_APP_LOGIN, type SetupFlow } from "./engineSetupStore";
 import { stateLabel } from "./EngineUi";
 import { composerText as tx, serverText } from "./composerLocale";
 
@@ -137,7 +137,7 @@ export function SetupConfirm({ flow, onRun, onSignIn, onCancel }: { flow: SetupF
 export function InAppLogin({ flow, engine, login, send, onClose }: { flow: SetupFlow; engine: LoginEngine; login: EngineLoginState; send: (cmd: ClientCommand) => boolean; onClose: () => void }) {
   const [code, setCode] = useState("");
   const waiting = login.state === "waiting";
-  const account = engine === "codex" ? tx("حساب ChatGPT", "your ChatGPT account") : tx("حسابك (Pro أو Max)", "your account (Pro or Max)");
+  const account = tx(...IN_APP_LOGIN[engine].account);
   return (
     <Modal title={title(flow)} onClose={onClose} className="engine-setup-modal">
       <div className="modal-body engine-login">
@@ -151,7 +151,7 @@ export function InAppLogin({ flow, engine, login, send, onClose }: { flow: Setup
                 </a>
               )}
             </p>
-            {engine === "claude-code" && (
+            {IN_APP_LOGIN[engine].pastesCode && (
               <form
                 className="row key-row"
                 onSubmit={(e) => {

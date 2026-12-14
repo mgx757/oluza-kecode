@@ -6,8 +6,14 @@ import { ENGINES, isCustomAcpEngine, type ClientCommand, type Engine, type Engin
  * تسجيل الدخول في Claude وCodex له خيار ثاني في نفس التأكيد: بدون طرفية (رابط في المتصفح، ورمز يلصقه المستخدم لو طلبه).
  */
 
-/** المحرّكات اللي يسجّل الخادم دخولها بدون طرفية (engine-login-start)، وأمرها للعرض في التأكيد */
-const IN_APP_LOGIN: Record<LoginEngine, string> = { "claude-code": "claude auth login", codex: "codex login" };
+/**
+ * المحرّكات اللي يسجّل الخادم دخولها بدون طرفية (engine-login-start): أمرها للعرض في التأكيد، والحساب اللي يسجّل فيه المستخدم،
+ * وهل المتصفح ممكن يعطي رمزاً يلصقه في Kecode (Claude)، أو يرجع للتطبيق تلقائياً (Codex)
+ */
+export const IN_APP_LOGIN: Record<LoginEngine, { command: string; account: [string, string]; pastesCode: boolean }> = {
+  "claude-code": { command: "claude auth login", account: ["حسابك (Pro أو Max)", "your account (Pro or Max)"], pastesCode: true },
+  codex: { command: "codex login", account: ["حساب ChatGPT", "your ChatGPT account"], pastesCode: false },
+};
 export const canLoginInApp = (engine: Engine): engine is LoginEngine => Object.hasOwn(IN_APP_LOGIN, engine);
 
 /** الإجراء المناسب لحالة المحرّك مع الأمر اللي ينعرض في التأكيد؛ null = ما فيه زر */
@@ -127,5 +133,5 @@ export const engineSetupStore = new EngineSetupStore();
 
 /** «تسجيل الدخول» من الإعدادات (حساب Claude): نفس التأكيد، حتى لو المحرّك جاهز (حساب آخر) */
 export function askInAppLogin(engine: LoginEngine) {
-  engineSetupStore.ask({ engine, label: ENGINES.find((e) => e.id === engine)?.label ?? engine, action: "login", command: IN_APP_LOGIN[engine] });
+  engineSetupStore.ask({ engine, label: ENGINES.find((e) => e.id === engine)?.label ?? engine, action: "login", command: IN_APP_LOGIN[engine].command });
 }
