@@ -8,6 +8,9 @@ import { formatElapsed } from "./turnTimer";
 import { num } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { composerText as tx, serverText } from "./composerLocale";
+import { useSeework } from "./seework/ui";
+import { Ms } from "./seework/Ms";
+import { SW_BADGE, SW_BODY_MUTED, SW_CARD, SW_CHIP, SW_ICON_BTN, SW_INSET, SW_LABEL, SW_TITLE } from "./seework/cardUi";
 
 const engineLabel = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
 
@@ -55,6 +58,71 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
   const status = delegationStatus(item, running);
   const r = item.result;
   const bodyId = `dlg-body-${item.id}`;
+  const sw = useSeework();
+  if (sw) {
+    // SeeWork: نفس المحتوى والأزرار بشكل بطاقة الموافقة؛ لون الحالة على الأيقونة والشارة
+    const toneIcon = { running: ["hourglass_empty", "text-warning"], approved: ["check_circle", "text-success"], rejected: ["error", "text-light-error dark:text-dark-error"], cancelled: ["block", "text-light-on-surface-variant dark:text-dark-on-surface-variant"] } as const;
+    const [icon, iconClass] = toneIcon[status.tone];
+    return (
+      <section className={SW_CARD} aria-label={status.text}>
+        <header className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <Ms n={icon} className={`text-[15px] ${iconClass}`} />
+            <EngineIcon engine={item.engine} size={15} />
+            <h3 className={`${SW_TITLE} truncate`}>{status.text}</h3>
+          </div>
+          <div className="flex items-center gap-gutter-xs shrink-0">
+            <span className={SW_CHIP}>{item.mode === "review" ? tx("مراجعة · قراءة فقط", "review · read-only") : tx("تنفيذ", "execute")}</span>
+            {running && (
+              <button type="button" className={SW_ICON_BTN} disabled={!!lock} aria-label={tx("أوقف الوكيل الفرعي", "Stop the sub-agent")} title={lock ?? tx("أوقف الوكيل الفرعي", "Stop the sub-agent")} onClick={() => props.send({ type: "cancel-delegation", sessionId: props.sessionId })}>
+                <Ms n="stop" className="text-[15px]" />
+              </button>
+            )}
+            {props.items.length > 0 && (
+              <button type="button" className={SW_ICON_BTN} aria-controls={bodyId} aria-expanded={shown} disabled={pending} aria-label={shown ? tx("إخفاء خطوات الوكيل الفرعي", "Hide sub-agent steps") : tx("عرض خطوات الوكيل الفرعي", "Show sub-agent steps")} title={shown ? tx("إخفاء الخطوات", "Hide steps") : tx("عرض الخطوات", "Show steps")} onClick={() => setOpen(!shown)}>
+                <Ms n={shown ? "expand_more" : "chevron_left"} className="text-[14px]" />
+              </button>
+            )}
+          </div>
+        </header>
+        <p className={SW_LABEL}>
+          {item.source === "tool" ? tx(`طلبها ${engineLabel(item.by)}`, `requested by ${engineLabel(item.by)}`) : tx("منك", "by you")}
+          {r ? <> · <bdi dir="ltr">{formatElapsed(r.durationMs)}</bdi></> : null}
+        </p>
+        {item.task && (
+          <details className="group">
+            <summary className={`${SW_LABEL} cursor-pointer select-none`}>{tx("المهمة", "Task")}</summary>
+            <div className={`${SW_INSET} sw-prose mt-gutter-xs`} dir="auto">
+              <RichText text={item.task} />
+            </div>
+          </details>
+        )}
+        {shown && props.items.length > 0 && (
+          <div id={bodyId} className="space-y-gutter-sm border-s-2 border-light-outline-variant dark:border-dark-outline-variant ps-gutter-md">
+            <SubAgent.Provider value={item.engine}>{buildBlocks(props.items, true).map(props.renderBlock)}</SubAgent.Provider>
+          </div>
+        )}
+        {r?.error && !r.cancelled && <div className={`${SW_BADGE.error} block [overflow-wrap:anywhere]`}>{serverText(r.error)}</div>}
+        {r?.text && (
+          <div className="sw-prose min-w-0 [overflow-wrap:anywhere]">
+            <RichText text={r.text} />
+          </div>
+        )}
+        {(r && (r.files.length > 0 || r.commands.length > 0)) || (r && item.source === "ui" && !r.interrupted) ? (
+          <footer className={`space-y-gutter-xs pt-gutter-xs ${SW_LABEL}`}>
+            {r.files.length > 0 || r.commands.length > 0 ? (
+              <p>
+                {r.files.length > 0 && tx(`${num(r.files.length)} ملف تغيّر`, `${r.files.length} file${r.files.length === 1 ? "" : "s"} changed`)}
+                {r.files.length > 0 && r.commands.length > 0 && " · "}
+                {r.commands.length > 0 && tx(`${num(r.commands.length)} أمر`, `${r.commands.length} command${r.commands.length === 1 ? "" : "s"}`)}
+              </p>
+            ) : null}
+            {item.source === "ui" && !r.interrupted && <p>{tx(`النتيجة تنضاف لرسالتك الجاية لـ${engineLabel(item.by)}.`, `The result is added to your next message to ${engineLabel(item.by)}.`)}</p>}
+          </footer>
+        ) : null}
+      </section>
+    );
+  }
   return (
     <section className={`edit-card delegation-card ${status.tone}`} aria-label={status.text}>
       <header className="edit-head">
@@ -116,8 +184,10 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
 export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "delegation-request" }>; sessionId: string; nav?: { index: number; total: number; nextKey: string }; send: (cmd: ClientCommand) => boolean | void }) {
   const { item } = props;
   const to = engineLabel(item.engine);
+  const sw = useSeework();
   return (
     <ApprovalFrame
+      apart
       cardKey={item.key}
       state={item.state}
       submitted={item.submitted}
@@ -129,6 +199,36 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
+      {sw ? (
+        // SeeWork: قبل الموافقة يبان بوضوح مين يستلم المهمة (ومين طلبها، ونوعها) ونص المهمة كامل
+        <div className="space-y-gutter-sm">
+          <dl className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-gutter-md gap-y-gutter-xs ${SW_INSET}`}>
+            <dt className={SW_LABEL}>{tx("يستلم المهمة", "Receives the task")}</dt>
+            <dd className="flex min-w-0 flex-wrap items-center gap-gutter-sm">
+              <span className="inline-flex items-center gap-gutter-xs font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-delegate-to={item.engine}>
+                <EngineIcon engine={item.engine} size={15} />
+                <bdi>{to}</bdi>
+              </span>
+              <span className={SW_CHIP}>{item.mode === "review" ? tx("مراجعة · قراءة فقط", "Review · read-only") : tx("تنفيذ", "Execute")}</span>
+            </dd>
+            <dt className={SW_LABEL}>{tx("طلبها", "Requested by")}</dt>
+            <dd className="inline-flex min-w-0 items-center gap-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">
+              <EngineIcon engine={item.from} size={13} />
+              <bdi>{engineLabel(item.from)}</bdi>
+            </dd>
+          </dl>
+          <div className="space-y-gutter-xs">
+            <p className={SW_LABEL}>{tx("المهمة", "Task")}</p>
+            <div className={`${SW_INSET} sw-prose`} dir="auto" data-delegate-task="">
+              <RichText text={item.task} />
+            </div>
+          </div>
+          <p className={SW_BODY_MUTED}>
+            {tx(`${to} يشتغل في نفس المجلد، وطلباته تطلع لك بنفس الموافقات.`, `${to} works in the same folder; its requests come to you with the same approvals.`)}
+          </p>
+        </div>
+      ) : (
+      <>
       <p className="approval-description muted">
         {tx(
           `${engineLabel(item.from)} يبي يسلّم هذي المهمة لـ${to} في نفس المجلد. طلبات ${to} تطلع لك بنفس الموافقات.`,
@@ -138,6 +238,8 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
       <div className="delegation-task-text" dir="auto">
         <RichText text={item.task} />
       </div>
+      </>
+      )}
     </ApprovalFrame>
   );
 }

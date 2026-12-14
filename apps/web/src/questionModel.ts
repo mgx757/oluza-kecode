@@ -94,3 +94,11 @@ export async function buildAttachments(questions: AskQuestion[], drafts: Draft[]
   }
   return Object.keys(out).length ? out : undefined;
 }
+
+/**
+ * SeeWork: Enter في حقل «إجابة أخرى» يرسل الجواب بس لو الحقل نفسه فيه نص والجواب كامل.
+ * Enter في حقل فاضي (أو مسافات) ما يرسل شي، حتى لو الخيارات مختارة: الإرسال وقتها بضغطة «إرسال» بس
+ */
+export function submitsOnEnter(ready: boolean, other: string): boolean {
+  return ready && other.trim().length > 0;
+}

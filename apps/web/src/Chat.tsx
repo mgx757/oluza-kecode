@@ -4,7 +4,7 @@ import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendin
 import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
-import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, toggleOption, activeFiles, type Draft } from "./questionModel";
+import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
 import { num } from "./sessionUi";
@@ -23,6 +23,7 @@ import { guardDecision, useArmed } from "./armDelay";
 import { useMobile } from "./mobile";
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
+import { SW_BADGE, SW_BODY_MUTED, SW_CARD, SW_CHIP, SW_ICON_BTN, SW_INPUT, SW_INSET, SW_LABEL, SW_OPTION, SW_TITLE, SW_BTN_PRIMARY } from "./seework/cardUi";
 
 type Send = (cmd: ClientCommand) => void;
 
@@ -319,6 +320,8 @@ export function ApprovalFrame(props: {
   submitted?: boolean;
   group?: boolean;
   details?: React.ReactNode;
+  /** SeeWork: «رفض» في بداية صف تحت الميتا و«موافقة» في نهايته، بينهم عرض البطاقة كامل (بطاقة التفويض) */
+  apart?: boolean;
   onApprove: () => void;
   onReject: () => void;
   children: React.ReactNode;
@@ -381,11 +384,11 @@ export function ApprovalFrame(props: {
           {props.details && showDetails && <div id={detailsId} className="sw-approval-details">{props.details}</div>}
         </div>
         {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
-        <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
-          <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate">
+        <footer className={props.apart ? "space-y-gutter-sm pt-gutter-xs" : "flex items-center justify-between gap-gutter-sm pt-gutter-xs"}>
+          <span className={`font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant truncate${props.apart ? " block" : ""}`}>
             <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
           </span>
-          <div className="flex items-center gap-gutter-sm shrink-0">
+          <div className={props.apart ? "flex items-center justify-between gap-gutter-sm" : "flex items-center gap-gutter-sm shrink-0"} data-decision-row={props.apart ? "apart" : undefined}>
             {props.details && (
               <button type="button" aria-controls={detailsId} aria-expanded={showDetails} onClick={() => setExpanded(!showDetails)} className="inline-flex size-7 items-center justify-center rounded-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container" aria-label={showDetails ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")}>
                 <Ms n={showDetails ? "expand_more" : "chevron_left"} className="text-[14px]" />
@@ -665,6 +668,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const ref = useRef<HTMLElement>(null);
   const lock = useContext(ActionLock);
   const sub = useContext(SubAgent);
+  const sw = useSeework();
   useFocusWhenIdle(ref, pending);
   const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
   const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
@@ -706,6 +710,138 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     setDrafts(all);
     if (send) void submit(all);
   };
+
+  const showFoot = pending && (!instant || !!drafts[0].other.trim() || (props.nav?.total ?? 0) > 1 || !!lock);
+  const showSend = !instant || !!drafts[0].other.trim();
+  if (sw) {
+    // SeeWork: نفس البيانات والأحداث، بشكل بطاقة الموافقة. الجواب ينرسل بضغطة بس: الخيار (سؤال واحد باختيار واحد) أو «إرسال».
+    // Enter في «إجابة أخرى» يرسل بس لو الحقل فيه نص (Enter في حقل فاضي ما يرسل شي)، وما فيه إرسال عند ترك الحقل
+    const title = item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent");
+    return (
+      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={SW_CARD}>
+        <header className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <Ms n="help" className="text-[15px] text-warning" />
+            <h3 className={`${SW_TITLE} truncate`}>{title}</h3>
+          </div>
+          <span className={pending ? SW_BADGE.pending : item.state === "approved" ? SW_BADGE.done : SW_BADGE.neutral} role="status">{tx(...QUESTION_STATE_TEXT[item.state])}</span>
+        </header>
+        {sub && <div className={SW_LABEL}><SubAgentTag engine={sub} /></div>}
+        {item.questions.map((q, qi) => (
+          <fieldset key={qi} className="min-w-0 space-y-gutter-sm" disabled={!pending || !!lock}>
+            <legend className="mb-gutter-sm flex min-w-0 flex-wrap items-baseline gap-gutter-sm">
+              {q.header && <span className={SW_CHIP} dir="auto">{q.header}</span>}
+              <span className="min-w-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" dir="auto">{q.question}</span>
+            </legend>
+            {q.multiSelect && pending && <p className={SW_LABEL}>{tx("تقدر تختار أكثر من خيار", "You can pick more than one")}</p>}
+            <div className="space-y-gutter-xs">
+              {q.options.map((o) => {
+                const on = shown[qi].chosen.includes(o.label);
+                const text = (
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface" dir="auto">{o.label}</span>
+                    {o.description && <span className={SW_BODY_MUTED} dir="auto">{o.description}</span>}
+                  </span>
+                );
+                return q.multiSelect ? (
+                  <label key={o.label} className={`${on ? SW_OPTION.on : SW_OPTION.off} cursor-pointer`}>
+                    <input type="checkbox" className="mt-[3px] size-[14px] shrink-0 accent-light-primary dark:accent-dark-primary" checked={on} onChange={() => update(qi, toggleOption(q, drafts[qi], o.label))} />
+                    {text}
+                  </label>
+                ) : (
+                  <button key={o.label} type="button" className={on ? SW_OPTION.on : SW_OPTION.off} aria-pressed={on} onClick={() => update(qi, toggleOption(q, drafts[qi], o.label), instant)}>
+                    <Ms n={on ? "check_circle" : "radio_button_unchecked"} className="mt-[2px] text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
+                    {text}
+                  </button>
+                );
+              })}
+            </div>
+            {pending ? (
+              <div className="space-y-gutter-xs">
+                <div className="flex items-center gap-gutter-xs">
+                  <input
+                    className={SW_INPUT}
+                    aria-label={tx(`إجابة أخرى: ${q.question}`, `Other answer: ${q.question}`)}
+                    placeholder={tx("إجابة أخرى…", "Other answer…")}
+                    dir="auto"
+                    value={drafts[qi].other}
+                    onChange={(e) => update(qi, setOther(q, drafts[qi], e.target.value))}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      if (submitsOnEnter(!!ready, drafts[qi].other)) void submit(drafts);
+                    }}
+                  />
+                  {canAttach(q, drafts[qi]) && (
+                    <button
+                      type="button"
+                      className={`${SW_ICON_BTN} border border-light-outline-variant dark:border-dark-outline-variant`}
+                      aria-label={tx(`إرفاق ملف: ${q.question}`, `Attach a file: ${q.question}`)}
+                      title={tx(`إرفاق ملف (حتى ${formatSize(MAX_ATTACHMENT_BYTES)})`, `Attach a file (up to ${formatSize(MAX_ATTACHMENT_BYTES)})`)}
+                      onClick={() => {
+                        attachTarget.current = qi;
+                        fileInput.current?.click();
+                      }}
+                    >
+                      <Ms n="attach_file" className="text-[15px]" />
+                    </button>
+                  )}
+                </div>
+                {activeFiles(q, drafts[qi]).length > 0 && (
+                  <ul className="flex flex-wrap gap-gutter-xs" aria-label={tx("المرفقات", "Attachments")}>
+                    {activeFiles(q, drafts[qi]).map(({ id, file }) => (
+                      <li key={id} className={`${SW_CHIP} max-w-full`} title={file.name}>
+                        <Ms n="attach_file" className="text-[13px]" />
+                        <bdi className="truncate">{file.name}</bdi>
+                        <span dir="ltr">{formatSize(file.size)}</span>
+                        <button type="button" className="inline-flex rounded-sm hover:text-light-on-surface dark:hover:text-dark-on-surface" aria-label={tx(`إزالة ${file.name}`, `Remove ${file.name}`)} onClick={() => update(qi, removeDraftFile(drafts[qi], id))}>
+                          <Ms n="close" className="text-[13px]" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : (
+              shown[qi].other && (
+                <p className={`${SW_INSET} font-body text-body-sm text-light-on-surface dark:text-dark-on-surface`}>
+                  <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("إجابة أخرى: ", "Other answer: ")}</span>
+                  <span dir="auto">{shown[qi].other}</span>
+                </p>
+              )
+            )}
+          </fieldset>
+        ))}
+        {pending && (
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(e) => {
+              addFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        )}
+        {pending && note && <p className={SW_LABEL}>{note}</p>}
+        {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
+        {showFoot && (
+          <footer className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+            <span className={`flex min-w-0 items-center gap-gutter-sm ${SW_LABEL}`}>
+              {!ready && item.questions.length > 1 && <span>{tx("جاوب على كل الأسئلة", "Answer every question")}</span>}
+              <NextPending nav={props.nav} />
+            </span>
+            {showSend && (
+              <button type="button" className={SW_BTN_PRIMARY} disabled={!ready || !!lock || sending} onClick={() => void submit(drafts)}>
+                <span>{tx("إرسال", "Send")}</span>
+              </button>
+            )}
+          </footer>
+        )}
+      </article>
+    );
+  }
 
   return (
     <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} className={`edit-card q-card ${item.state}`}>
