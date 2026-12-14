@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { diffLines } from "diff";
 import { composerText as tx } from "./composerLocale";
+import { Reveal } from "./hiddenChars";
 
 interface Row {
   type: "add" | "del" | "ctx" | "gap";
@@ -56,6 +57,11 @@ export function diffCounts(before: string, after: string): { added: number; remo
   return { added, removed };
 }
 
+/** الأسطر المضافة بس (لتنبيه الحروف المخفية: اللي يدخله التعديل، مو اللي كان في الملف) */
+export function addedText(before: string, after: string): string {
+  return diffLines(before, after).filter((p) => p.added).map((p) => p.value).join("");
+}
+
 /** الفرق كنص (+ و− في بداية الأسطر) للنسخ */
 export function diffText(before: string, after: string): string {
   return buildRows(before, after)
@@ -78,7 +84,7 @@ export function DiffView({ before, after }: { before: string; after: string }) {
           <div key={i} className={`diff-row ${r.type}`}>
             <span className="ln">{r.type === "del" ? r.oldNo : r.newNo}</span>
             <span className="sign">{r.type === "add" ? "+" : r.type === "del" ? "−" : " "}</span>
-            <code>{r.text || " "}</code>
+            <code>{r.text ? <Reveal text={r.text} /> : " "}</code>
           </div>
         ),
       )}

@@ -1,12 +1,13 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
-import { DiffStats, DiffView, diffCounts, diffText } from "./DiffView";
+import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
+import { HiddenCharsWarning, Reveal } from "./hiddenChars";
 import { num } from "./sessionUi";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
@@ -167,7 +168,7 @@ function EditBody({ file }: { file: EditFile }) {
       <>
         <div className="card-note">{tx("تعذّر تطبيق هذا التغيير على الملف الحالي، فهذا التغيير كما أرسله المحرّك. راجعه قبل ما تقرر.", "This change couldn't be applied to the current file, so it's shown as the engine sent it. Review it before deciding.")}</div>
         <pre className="tool-input" dir="ltr">
-          {file.raw}
+          <Reveal text={file.raw} />
         </pre>
       </>
     );
@@ -280,7 +281,7 @@ function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: E
   return (
     <div className="approval-meta">
       {sub ? <SubAgentTag engine={sub} /> : provider && <span className="approval-provider"><EngineIcon engine={provider.id} size={13} /><bdi>{provider.label}</bdi></span>}
-      {cwd && <span className="approval-cwd"><span>{tx("مجلد العمل", "Working folder")}</span> <bdi dir="ltr" className="mono" title={cwd}>{cwd}</bdi></span>}
+      {cwd && <span className="approval-cwd"><span>{tx("مجلد العمل", "Working folder")}</span> <bdi dir="ltr" className="mono" title={cwd}><Reveal text={cwd} /></bdi></span>}
       {worktree && <span className="approval-worktree">{tx("نسخة الجلسة", "Session copy")}</span>}
       <NextPending nav={nav} />
     </div>
@@ -296,7 +297,7 @@ function OutsideBadge({ paths }: { paths: string[] }) {
       <span>{tx("خارج المشروع", "Outside the project")}</span>
       {first && (
         <bdi dir="ltr" className="mono risk-path">
-          {first}
+          <Reveal text={first} />
         </bdi>
       )}
       {paths.length > 1 && <span>+{num(paths.length - 1)}</span>}
@@ -493,7 +494,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
             // الجوال: كل ملف ينطوي؛ الأول مفتوح، والباقي برأسه (المسار والأرقام)
             <details key={i} className="edit-file" open={i === 0}>
               <summary className="edit-file-head">
-                <bdi dir="ltr" className="mono">{filePathLabel(f)}</bdi>
+                <bdi dir="ltr" className="mono"><Reveal text={filePathLabel(f)} /></bdi>
                 {stats[i] && <DiffStats {...stats[i]!} />}
               </summary>
               <EditBody file={f} />
@@ -502,7 +503,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
             <section key={i} className="edit-file">
               <div className="edit-file-head">
                 <bdi dir="ltr" className="mono">
-                  {filePathLabel(f)}
+                  <Reveal text={filePathLabel(f)} />
                 </bdi>
                 <span className="muted small-text">{editTitle(f)}</span>
               </div>
@@ -512,10 +513,11 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
         </>
       )}
     >
+      <HiddenCharsWarning texts={files.flatMap((f) => [filePathLabel(f), f.raw, f.truncated ? "" : addedText(f.before, f.after)])} />
       <ul className="approval-files" aria-label={tx("الملفات المتأثرة", "Affected files")}>
         {files.map((file, i) => (
           <li key={i}>
-            <bdi dir="ltr" className="mono" title={filePathLabel(file)}>{filePathLabel(file)}</bdi>
+            <bdi dir="ltr" className="mono" title={filePathLabel(file)}><Reveal text={filePathLabel(file)} /></bdi>
             {!single && <span className="muted">{editTitle(file)}</span>}
             {stats[i] && <DiffStats {...stats[i]!} />}
           </li>
@@ -552,13 +554,14 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
       copyText={command ?? input}
       head={<>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
-      details={input && <pre className="tool-input" dir="ltr">{input}</pre>}
+      details={input && <pre className="tool-input" dir="ltr"><Reveal text={input} /></pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
+      <HiddenCharsWarning texts={[command, target, input, requestCwd(request, props.cwd)]} />
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
-      {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}>{target}</bdi></li></ul>}
-      {command !== null && <pre className="tool-input approval-command" dir="ltr">{command}</pre>}
+      {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
+      {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
     </ApprovalFrame>
   );
 }
@@ -619,6 +622,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
       onApprove={() => decide("approve", remaining)}
       onReject={() => decide("reject", remaining)}
     >
+      <HiddenCharsWarning texts={items.flatMap((it) => [requestCommand(it.request) ?? JSON.stringify(it.request.input), requestCwd(it.request, props.cwd)])} />
       <ul className="reads-list">
         {items.map((it, i) => {
           const isOpen = open === it.key;
@@ -631,7 +635,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                 <button type="button" className="reads-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.key)}>
                   {isOpen ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
                   <bdi className="mono reads-tool">{it.request.tool}</bdi>
-                  <bdi dir="ltr" className="mono reads-target" title={target}>{target}</bdi>
+                  <bdi dir="ltr" className="mono reads-target" title={target}><Reveal text={target} /></bdi>
                   {riskLevel(risks[i]) === "outside" && <span className="reads-out">{tx("خارج المشروع", "Outside the project")}</span>}
                   {(it.state !== "pending" || it.submitted) && <ReadsRowState it={it} />}
                 </button>
@@ -641,7 +645,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                 <div className="reads-detail">
                   {rowCwd !== props.cwd && <ApprovalMeta cwd={rowCwd} />}
                   <pre className="tool-input" dir="ltr">
-                    {requestCommand(it.request) ?? JSON.stringify(it.request.input, null, 2)}
+                    <Reveal text={requestCommand(it.request) ?? JSON.stringify(it.request.input, null, 2)} />
                   </pre>
                 </div>
               )}

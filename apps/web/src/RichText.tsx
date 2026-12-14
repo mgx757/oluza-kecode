@@ -1,12 +1,15 @@
 import { Fragment } from "react";
+import { Reveal } from "./hiddenChars";
 
 /**
  * عرض مبسّط لنص Claude: كتل الكود ``` والكود المضمّن `x` تُعزل باتجاه LTR،
  * والباقي يأخذ اتجاهه تلقائياً من أول حرف (عربي → يمين، إنجليزي → يسار).
  * بدون هذا العزل، خوارزمية bidi تبعثر الكود داخل الجمل العربية.
  */
-export function RichText({ text, lines = false }: {
+export function RichText({ text, lines = false, reveal = false }: {
   text: string;
+  /** نص ينفّذ (مهمة تفويض، خطة): كل حرف مخفي أو يغيّر الاتجاه يبان كعلامة (hiddenChars.tsx) */
+  reveal?: boolean;
   /**
    * كل سطر (عنصر قائمة مثل «١. …» أو «- …») فقرة لحالها باتجاهها من أول حرف فيها، بدل اتجاه واحد للفقرة كلها.
    * للنص العربي والإنجليزي المختلط في بطاقات SeeWork؛ بدونه (تخطيط الجوال) نفس العرض القديم
@@ -27,13 +30,13 @@ export function RichText({ text, lines = false }: {
               <div key={`p${i}-${j}`} className="rich-lines">
                 {para.split("\n").map((line, k) => (
                   <p key={k} className="rich-line" dir="auto">
-                    <Inline text={line} />
+                    <Inline text={line} reveal={reveal} />
                   </p>
                 ))}
               </div>
             ) : (
               <p key={`p${i}-${j}`} dir="auto">
-                <Inline text={para} />
+                <Inline text={para} reveal={reveal} />
               </p>
             ),
           ),
@@ -42,7 +45,7 @@ export function RichText({ text, lines = false }: {
     if (i + 2 < parts.length) {
       out.push(
         <pre key={`c${i}`} className="code-block" dir="ltr" data-lang={parts[i + 1] || undefined}>
-          <code>{parts[i + 2].replace(/\n$/, "")}</code>
+          <code>{reveal ? <Reveal text={parts[i + 2].replace(/\n$/, "")} /> : parts[i + 2].replace(/\n$/, "")}</code>
         </pre>,
       );
     }
@@ -50,7 +53,8 @@ export function RichText({ text, lines = false }: {
   return <div className="rich">{out}</div>;
 }
 
-function Inline({ text }: { text: string }) {
+function Inline({ text, reveal }: { text: string; reveal: boolean }) {
+  const show = (s: string) => (reveal ? <Reveal text={s} /> : s);
   const segs = text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g);
   return (
     <>
@@ -59,13 +63,13 @@ function Inline({ text }: { text: string }) {
           return (
             <bdi key={i}>
               <code className="inline-code" dir="ltr">
-                {s.slice(1, -1)}
+                {show(s.slice(1, -1))}
               </code>
             </bdi>
           );
         }
-        if (s.startsWith("**") && s.endsWith("**") && s.length > 4) return <strong key={i}>{s.slice(2, -2)}</strong>;
-        return <Fragment key={i}>{s}</Fragment>;
+        if (s.startsWith("**") && s.endsWith("**") && s.length > 4) return <strong key={i}>{show(s.slice(2, -2))}</strong>;
+        return <Fragment key={i}>{show(s)}</Fragment>;
       })}
     </>
   );

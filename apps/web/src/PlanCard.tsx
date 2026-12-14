@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { ENGINES, MAX_PLAN_CHARS, type ClientCommand, type Engine, type PendingPlan } from "@kecode/shared";
 import { RichText } from "./RichText";
+import { HiddenCharsWarning } from "./hiddenChars";
 import { EngineIcon } from "./icons";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { guardDecision, useArmed } from "./armDelay";
@@ -44,7 +45,8 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
           <textarea aria-label={tx("نص الخطة", "Plan text")} dir="auto" rows={10} className={`${SW_INPUT} py-gutter-sm font-mono text-mono-sm`} value={draft} maxLength={MAX_PLAN_CHARS} onChange={(e) => setDraft(e.target.value)} />
         ) : (
           <div className="sw-prose min-w-0 [overflow-wrap:anywhere]">
-            <RichText text={plan.text} lines />
+            <HiddenCharsWarning texts={[plan.text]} />
+            <RichText text={plan.text} lines reveal />
           </div>
         )}
         {editing ? (
@@ -95,7 +97,7 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
   return (
     <section className="plan-card" aria-labelledby={title}>
       <h3 id={title}>{tx("الخطة المقترحة", "Proposed plan")}</h3>
-      {editing ? <textarea aria-label={tx("نص الخطة", "Plan text")} dir="auto" value={draft} maxLength={MAX_PLAN_CHARS} onChange={(e) => setDraft(e.target.value)} /> : <RichText text={plan.text} />}
+      {editing ? <textarea aria-label={tx("نص الخطة", "Plan text")} dir="auto" value={draft} maxLength={MAX_PLAN_CHARS} onChange={(e) => setDraft(e.target.value)} /> : <><HiddenCharsWarning texts={[plan.text]} /><RichText text={plan.text} reveal /></>}
       <div className="plan-actions">
         {editing ? <>
           <button type="button" className="btn primary small" disabled={disabled || !draft.trim()} onClick={() => send({ type: "edit-plan", ...target, text: draft })}>{tx("حفظ التعديل", "Save edit")}</button>

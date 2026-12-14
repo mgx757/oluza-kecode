@@ -9,6 +9,7 @@ import { num } from "./sessionUi";
 import type { FeedItem } from "./useServer";
 import { composerText as tx, serverText } from "./composerLocale";
 import { useSeework } from "./seework/ui";
+import { HiddenCharsWarning } from "./hiddenChars";
 import { Ms } from "./seework/Ms";
 import { SW_BADGE, SW_BODY_MUTED, SW_CARD, SW_CHIP, SW_ICON_BTN, SW_INSET, SW_LABEL, SW_TITLE } from "./seework/cardUi";
 
@@ -93,7 +94,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
           <details className="group">
             <summary className={`${SW_LABEL} cursor-pointer select-none`}>{tx("المهمة", "Task")}</summary>
             <div className={`${SW_INSET} sw-prose mt-gutter-xs`} dir="auto">
-              <RichText text={item.task} lines />
+              <RichText text={item.task} lines reveal />
             </div>
           </details>
         )}
@@ -151,7 +152,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
         <details className="delegation-task">
           <summary className="muted small-text">{tx("المهمة", "Task")}</summary>
           <div dir="auto">
-            <RichText text={item.task} />
+            <RichText text={item.task} reveal />
           </div>
         </details>
       )}
@@ -198,6 +199,7 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
+      <HiddenCharsWarning texts={[item.task]} />
       {sw ? (
         // SeeWork: قبل الموافقة يبان بوضوح مين يستلم المهمة (ومين طلبها، ونوعها) ونص المهمة كامل
         <div className="space-y-gutter-sm sw-bidi">
@@ -219,7 +221,7 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
           <div className="space-y-gutter-xs">
             <p className={SW_LABEL}>{tx("المهمة", "Task")}</p>
             <div className={`${SW_INSET} sw-prose`} dir="auto" data-delegate-task="">
-              <RichText text={item.task} lines />
+              <RichText text={item.task} lines reveal />
             </div>
           </div>
           <p className={SW_BODY_MUTED} dir="auto">
@@ -235,7 +237,7 @@ export function DelegationRequestCard(props: { item: Extract<FeedItem, { kind: "
         )}
       </p>
       <div className="delegation-task-text" dir="auto">
-        <RichText text={item.task} />
+        <RichText text={item.task} reveal />
       </div>
       </>
       )}

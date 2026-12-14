@@ -9,6 +9,7 @@ import { groupProjects, isScratch, relTime } from "../sidebarModel";
 import { requestCommand, requestPath, requestRisks } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
+import { hasHiddenChars, HiddenCharsWarning, Reveal } from "../hiddenChars";
 import { Ms } from "./Ms";
 import type { SwNotice, SwPage } from "./Shell";
 
@@ -315,7 +316,7 @@ export function SwOverview(props: {
 
 /**
  * يقدر ينوافق عليه من «تنتظر قرارك» بدون فتح البطاقة؟ بس لو اللي ينعرض هنا هو الطلب كامل وما فيه أي تنبيه:
- * أمر طرفية أو قراءة مسار، بدون مجلد عمل غير مجلد الجلسة، وبدون خطر أو «خارج المشروع».
+ * أمر طرفية أو قراءة مسار، بدون مجلد عمل غير مجلد الجلسة، وبدون خطر أو «خارج المشروع» أو حروف مخفية.
  * التعديلات (الـ diff ما ينعرض هنا) وأدوات MCP وغيرها (مدخلاتها ما تنعرض) والطلبات الخطرة: «مراجعة» تفتح البطاقة.
  */
 export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
@@ -324,6 +325,8 @@ export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
   const command = requestCommand(r);
   if (command === null && (requestPath(r) === null || !isReadRequest(r.tool, r.input))) return false;
   if (typeof r.input.cwd === "string" && r.input.cwd.trim() && r.input.cwd !== cwd) return false;
+  // حروف مخفية أو تغيّر الاتجاه: البطاقة فيها التنبيه
+  if (hasHiddenChars(command, requestPath(r))) return false;
   return requestRisks(r, cwd).length === 0;
 }
 
@@ -361,7 +364,8 @@ export function PendingDecision(props: { decision: Decision; title: string; send
         <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
         <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>طلب من {engine} في «{session.workspace?.originalDir?.split(/[\\/]/).pop() ?? "محادثة"}».</p>
       </button>
-      <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}>{command}</div>
+      <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}><Reveal text={command} /></div>
+      <HiddenCharsWarning texts={[command]} />
       <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
         {approvable ? (
           <button type="button" title="موافقة" aria-label="موافقة" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
