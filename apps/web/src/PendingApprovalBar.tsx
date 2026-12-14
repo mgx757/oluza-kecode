@@ -15,6 +15,11 @@ export function adjacentApproval(keys: readonly string[], selected: string | nul
   return keys[(index + direction + keys.length) % keys.length];
 }
 
+/** ظ…ط§ ظٹظˆط§ظپظ‚ ط¹ظ„ظٹظ‡ ط²ط± آ«ظ…ظˆط§ظپظ‚ط© ط¹ظ„ظ‰ ط§ظ„ظ‚ط±ط§ط،ط§طھآ»: ط·ظ„ط¨ط§طھ ط§ظ„ظ‚ط±ط§ط،ط© ط§ظ„ظ…ط¹ظ„ظ‘ظ‚ط© ط¯ط§ط®ظ„ ط§ظ„ظ…ط´ط±ظˆط¹ ط¨ط³ */
+export function bulkApprovalIds(feed: FeedItem[], cwd: string): string[] {
+  return splitBulk(feed.filter(isPendingApproval), cwd).bulk.map((item) => item.key);
+}
+
 export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
   feed: FeedItem[];
   cwd: string;
@@ -24,7 +29,7 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
   const [selected, setSelected] = useState<string | null>(null);
   const pending = feed.filter(isPendingApproval);
   const { bulk, risky } = splitBulk(pending, cwd);
-  // «موافقة على الكل» تتعطل 500ms من جديد كل ما انضاف طلب: ما توافق على شي ما شفته
+  // «موافقة على القراءات» (طلبات القراءة داخل المشروع بس، splitBulk) تتعطل 500ms من جديد كل ما انضاف طلب: ما توافق على شي ما شفته
   const armed = useArmed(bulk.length > 1, bulk.map((item) => item.key).join("\n"));
   if (!pending.length) return null;
 
@@ -53,7 +58,7 @@ export function PendingApprovalBar({ feed, cwd, lock, onApprove }: {
           <IconChevron size={16} />
         </button>
         {bulk.length > 1 && (
-          <ApprovalActionButton action="approve" label={risky.length ? tx(`موافقة على ${num(bulk.length)} من الطلبات غير الخطرة`, `Approve ${bulk.length} non-risky requests`) : tx("موافقة على كل الطلبات المتاحة", "Approve all available requests")} text={tx("موافقة على الكل", "Approve all")} armed={armed} disabled={!!lock} lock={lock} onClick={() => bulk.forEach((item) => onApprove(item.key))} />
+          <ApprovalActionButton action="approve" label={tx(`موافقة على ${num(bulk.length)} طلبات قراءة داخل المشروع`, `Approve ${bulk.length} read-only requests inside the project`)} text={tx("موافقة على القراءات", "Approve reads")} armed={armed} disabled={!!lock} lock={lock} onClick={() => bulkApprovalIds(feed, cwd).forEach(onApprove)} />
         )}
       </div>
     </div>

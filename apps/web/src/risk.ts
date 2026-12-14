@@ -1,16 +1,17 @@
-import { requestCommand, requestPath, requestRisks, riskLevel, type PendingTool } from "@kecode/shared";
+import { isReadRequest, requestCommand, requestPath, requestRisks, type PendingTool } from "@kecode/shared";
 import { inTerminal } from "./keys";
 
 // requestCommand وrequestPath وrequestRisks انتقلت لـ shared (الخادم يحتاجها لوضع الموافقات)
 export { requestCommand, requestPath, requestRisks };
 
 /**
- * «موافقة على الكل» تشمل كل المعلّق إلا الخطر (حذف، كتابة فوق، git هدّام، كتابة برا المجلد):
- * هذي تحتاج موافقة بقصد. «خارج المشروع» (قراءة بس) تدخل فيها.
+ * «موافقة على الكل» تشمل طلبات القراءة بس (أدوات القراءة وأوامر الطرفية للقراءة) داخل مجلد الجلسة.
+ * أي أمر ثاني، أو تعديل ملفات، أو قراءة خارج المشروع، أو أي شي فيه خطر: موافقة وحدة وحدة من بطاقته.
+ * التفويض والأسئلة ما تدخل الشريط أصلاً (isPendingApproval).
  */
 export function splitBulk<T extends { kind: string; request?: PendingTool }>(pending: T[], cwd: string): { bulk: T[]; risky: T[] } {
-  const risky = pending.filter((p) => p.kind === "request" && p.request && riskLevel(requestRisks(p.request, cwd)) === "danger");
-  return { risky, bulk: pending.filter((p) => !risky.includes(p)) };
+  const bulk = pending.filter((p) => p.kind === "request" && !!p.request && isReadRequest(p.request.tool, p.request.input) && requestRisks(p.request, cwd).length === 0);
+  return { bulk, risky: pending.filter((p) => !bulk.includes(p)) };
 }
 
 /** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */

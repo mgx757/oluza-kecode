@@ -77,7 +77,7 @@ describe("تعطيل أزرار القرار أول 500ms", () => {
   });
 
   it("«موافقة على الكل» في شريط المعلّقات يتعطل كمان", () => {
-    const html = renderToStaticMarkup(createElement(PendingApprovalBar, { feed: [req("a"), req("b")], cwd: process.cwd(), lock: null, onApprove() {} }));
+    const html = renderToStaticMarkup(createElement(PendingApprovalBar, { feed: [req("a", "git status"), req("b", "git status")], cwd: process.cwd(), lock: null, onApprove() {} }));
     expect(html).toMatch(/approval-action approve"[^>]*aria-disabled="true"[^>]*data-arming=""/);
   });
 
