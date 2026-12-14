@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { ENGINES, isReadRequest, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import { groupProjects, isScratch, relTime } from "../sidebarModel";
-import { requestCommand, requestPath, requestRisks } from "../risk";
+import { extraCommandInput, requestCommand, requestPath, requestRisks } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
 import { hasHiddenChars, HiddenCharsWarning, Reveal } from "../hiddenChars";
@@ -325,6 +325,8 @@ export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
   const command = requestCommand(r);
   if (command === null && (requestPath(r) === null || !isReadRequest(r.tool, r.input))) return false;
   if (typeof r.input.cwd === "string" && r.input.cwd.trim() && r.input.cwd !== cwd) return false;
+  // إعدادات ثانية للأمر (خلفية، بدون sandbox…) ما تنعرض هنا
+  if (command !== null && extraCommandInput(r.input)) return false;
   // حروف مخفية أو تغيّر الاتجاه: البطاقة فيها التنبيه
   if (hasHiddenChars(command, requestPath(r))) return false;
   return requestRisks(r, cwd).length === 0;

@@ -3,7 +3,7 @@ import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, mode
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
-import { cardKeyAction, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
+import { cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
@@ -541,6 +541,9 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   const target = requestPath(request);
   const desc = typeof request.input.description === "string" ? request.input.description : "";
   const input = command === null ? JSON.stringify(request.input, null, 2) : undefined;
+  // باقي مدخلات الأمر (تشغيل بالخلفية، بدون sandbox…) تبان تحته، ما تختفي
+  const extra = command === null ? null : extraCommandInput(request.input);
+  const extraText = extra && JSON.stringify(extra, null, 2);
   const risks = useMemo(() => requestRisks(request, props.cwd), [request, props.cwd]);
   return (
     <ApprovalFrame
@@ -560,10 +563,16 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
-      <HiddenCharsWarning texts={[command, target, input, requestCwd(request, props.cwd)]} />
+      <HiddenCharsWarning texts={[command, target, input, extraText, requestCwd(request, props.cwd)]} />
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
       {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
+      {extraText && (
+        <div className="approval-extra" data-approval-extra="">
+          <p className="muted small-text approval-description">{tx("إعدادات أخرى للأمر", "Other command settings")}</p>
+          <pre className="tool-input" dir="ltr"><Reveal text={extraText} /></pre>
+        </div>
+      )}
     </ApprovalFrame>
   );
 }

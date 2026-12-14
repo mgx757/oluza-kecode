@@ -37,3 +37,11 @@ describe("«تنتظر قرارك» في النظرة العامة", () => {
     expect(ok).not.toContain("data-inbox-review");
   });
 });
+
+describe("«تنتظر قرارك»: إعدادات الأمر", () => {
+  it("أمر معه إعدادات ثانية (خلفية، بدون sandbox) يروح للمراجعة", () => {
+    expect(inboxApprovable(req("Bash", { command: "npm test", description: "x" }), CWD)).toBe(true);
+    expect(inboxApprovable(req("Bash", { command: "npm test", dangerouslyDisableSandbox: true }), CWD)).toBe(false);
+    expect(inboxApprovable(req("Bash", { command: "npm start", run_in_background: true }), CWD)).toBe(false);
+  });
+});

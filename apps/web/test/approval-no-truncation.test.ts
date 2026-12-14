@@ -33,3 +33,18 @@ describe("بطاقة الموافقة ما تقصّ الأمر أو المسار
     expect(html).toContain(tool);
   });
 });
+
+describe("بطاقة الأمر تعرض كل مدخلاته", () => {
+  const render = (sw: boolean, input: Record<string, unknown>) => {
+    const item: FeedItem = { kind: "request", key: "r", state: "pending", request: { id: "r", tool: "Bash", input } };
+    return renderToStaticMarkup(createElement(SeeworkUi.Provider, { value: sw }, createElement(ArmDelay.Provider, { value: 0 }, createElement(Feed, { feed: [item], sessionId: "s", cwd: "D:\\a", engine: "claude-code", worktree: false, running: false, send() {} }))));
+  };
+  it.each([true, false])("إعدادات غير الأمر (بدون sandbox، بالخلفية) تبان تحته · seework=%s", (sw) => {
+    const html = render(sw, { command: "npm test", description: "Run tests", dangerouslyDisableSandbox: true, run_in_background: true });
+    expect(html).toContain("data-approval-extra");
+    expect(html).toContain("dangerouslyDisableSandbox");
+    expect(html).toContain("run_in_background");
+    // الأمر والوصف بس: ما فيه قسم إضافي
+    expect(render(sw, { command: "npm test", description: "Run tests" })).not.toContain("data-approval-extra");
+  });
+});

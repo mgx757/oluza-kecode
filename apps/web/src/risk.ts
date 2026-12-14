@@ -14,6 +14,15 @@ export function splitBulk<T extends { kind: string; request?: PendingTool }>(pen
   return { bulk, risky: pending.filter((p) => !bulk.includes(p)) };
 }
 
+/**
+ * مدخلات أمر الطرفية غير الأمر نفسه والوصف ومجلد العمل (اللي ينعرضون لحالهم): run_in_background، dangerouslyDisableSandbox، timeout…
+ * تنعرض في البطاقة لأنها تغيّر اللي ينفّذ. null = ما فيه شي ثاني.
+ */
+export function extraCommandInput(input: Record<string, unknown>): Record<string, unknown> | null {
+  const rest = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "command" && k !== "description" && k !== "cwd"));
+  return Object.keys(rest).length ? rest : null;
+}
+
 /** اختصار لوحة المفاتيح في بطاقة الموافقة: Y موافقة، N رفض. ما يشتغل داخل حقل كتابة ولا الطرفية ولا مع Ctrl/Alt/Meta */
 export function cardShortcut(e: {
   code: string;
