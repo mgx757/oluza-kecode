@@ -6,6 +6,7 @@ import { terminalStore } from "./terminals";
 import { canLoginInApp, commandUrls, engineSetupStore, IN_APP_LOGIN, type SetupFlow } from "./engineSetupStore";
 import { stateLabel } from "./EngineUi";
 import { composerText as tx, serverText } from "./composerLocale";
+import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
 const title = (f: Pick<SetupFlow, "action" | "label">) =>
   f.action === "install" ? tx(`تثبيت ${f.label}`, `Install ${f.label}`) : f.action === "login" ? tx(`تسجيل الدخول في ${f.label}`, `Sign in to ${f.label}`) : tx(`تحديث ${f.label}`, `Update ${f.label}`);
@@ -145,8 +146,8 @@ export function InAppLogin({ flow, engine, login, send, onClose }: { flow: Setup
           <>
             <p className="small-text" role="status">
               {tx(`انفتح المتصفح. سجّل الدخول بـ${account} ثم ارجع هنا.`, `Your browser opened. Sign in with ${account}, then come back here.`)}{" "}
-              {login.url && (
-                <a href={login.url} target="_blank" rel="noreferrer">
+              {externalHref(login.url) && (
+                <a href={externalHref(login.url)} target="_blank" rel={EXTERNAL_REL}>
                   {tx("ما انفتح؟ افتح الرابط", "Didn't open? Open the link")}
                 </a>
               )}

@@ -3,6 +3,7 @@ import type { ClientCommand } from "@kecode/shared";
 import { Modal } from "./Modal";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { PrDraft, PrResult } from "./useServer";
+import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
 export const PR_TITLE_MAX = 256;
 
@@ -41,15 +42,20 @@ export function PrDialog(props: {
   const t = title ?? draft?.title ?? "";
   const b = body ?? draft?.body ?? "";
 
+  const openedHref = opened?.ok ? externalHref(opened.url) : undefined;
   if (opened?.ok && opened.url) {
     return (
       <Modal title={tx("طلب الدمج", "Pull request")} onClose={props.onClose} className="pr-dialog">
         <div className="modal-body">
           <p role="status">{opened.existed ? tx("فيه طلب دمج مفتوح من قبل لهذا الفرع، ورفعنا آخر تغييراته:", "A pull request was already open for this branch, and its latest changes were pushed:") : tx("فُتح طلب الدمج:", "The pull request is open:")}</p>
           <p>
-            <a href={opened.url} target="_blank" rel="noreferrer" dir="ltr">
-              {opened.url}
-            </a>
+            {openedHref ? (
+              <a href={openedHref} target="_blank" rel={EXTERNAL_REL} dir="ltr">
+                {opened.url}
+              </a>
+            ) : (
+              <bdi dir="ltr">{opened.url}</bdi>
+            )}
           </p>
         </div>
         <footer className="modal-foot">

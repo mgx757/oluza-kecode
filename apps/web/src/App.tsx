@@ -12,6 +12,7 @@ import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode
 import { Composer, type ComposerDraft } from "./Composer";
 import { ActionLock, Feed } from "./Chat";
 import { PendingApprovalBar } from "./PendingApprovalBar";
+import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import { PwaUpdateBar } from "./PwaUpdateBar";
 import { useKeyboardInset, useMobile } from "./mobile";
 import { PlanCard } from "./PlanCard";
@@ -1194,7 +1195,7 @@ export function SessionView(props: {
           {props.onOpenPr && <button type="button" className="icon-btn" aria-label={tx("افتح طلب دمج (PR)", "Open a pull request")} title={mergeBlock ?? tx("افتح طلب دمج (PR) بأداة gh", "Open a pull request with gh")} disabled={!!mergeBlock} onClick={props.onOpenPr}>
             <IconPullRequest size={18} />
           </button>}
-          {ws?.pr && <a className="icon-btn pr-link" href={ws.pr.url} target="_blank" rel="noreferrer" aria-label={tx("عرض طلب الدمج", "View pull request")} title={ws.pr.url}>
+          {ws?.pr && externalHref(ws.pr.url) && <a className="icon-btn pr-link" href={externalHref(ws.pr.url)} target="_blank" rel={EXTERNAL_REL} aria-label={tx("عرض طلب الدمج", "View pull request")} title={ws.pr.url}>
             PR
           </a>}
         </>
