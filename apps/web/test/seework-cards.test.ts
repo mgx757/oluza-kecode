@@ -12,7 +12,7 @@ import path from "node:path";
 
 /**
  * بطاقات SeeWork (S5): السؤال، والخطة، والتفويض. نفس البيانات والأوامر؛ الشكل بس يتغيّر داخل SeeWork،
- * وclassic/v2 (نفس markup: v2 يغيّر CSS بس) لازم يطلع مثل قبل حرفياً (لقطات markup أُخذت من master قبل التعديل).
+ * وتخطيط الجوال (v2) لازم يطلع مثل قبل حرفياً (cards-mobile-fallback.test.ts).
  */
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
 afterEach(() => vi.unstubAllGlobals());

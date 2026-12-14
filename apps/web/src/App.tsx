@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
@@ -40,7 +40,6 @@ import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
-import { activeSkin, onSkinChange } from "./skin";
 import { SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
 import { SwActivity } from "./seework/ActivityPage";
@@ -341,9 +340,8 @@ export function App() {
   const deleteChanges = deleteFor ? changes[deleteFor.id] : undefined;
   const deleteLoading = deleteAskedAt > (deleteChanges?.at ?? 0);
 
-  // واجهة SeeWork (تصميم Stitch): على الكمبيوتر بس؛ الجوال يبقى بتخطيط 3.2 بألوان SeeWork
-  const skin = useSyncExternalStore(onSkinChange, activeSkin, () => "classic" as const);
-  const seework = skin === "seework" && !mobile;
+  // واجهة SeeWork (تصميم Stitch) على الكمبيوتر؛ الجوال يبقى بتخطيط 3.2 بألوان SeeWork لين يجهز تخطيط SeeWork للجوال
+  const seework = !mobile;
   /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
   const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
   const swPage = swNav.stack[swNav.i] ?? "chat";
@@ -703,10 +701,11 @@ export function App() {
             : <SwPagePending page={swPage} />}
         </SeeworkShell>
       ) : (
+        // الجوال: الهيكل القديم (v2) بألوان SeeWork، القائمة درج والأدوات في الشريط العلوي
         <>
-          {mobile && drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
+          {drawerOpen && <div className="drawer-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}
           <Sidebar
-            drawer={mobile ? { open: drawerOpen, onClose: () => setDrawerOpen(false) } : undefined}
+            drawer={{ open: drawerOpen, onClose: () => setDrawerOpen(false) }}
             sessions={list}
             activeId={activeId}
             lost={lost}
@@ -729,15 +728,13 @@ export function App() {
           />
 
           <main className="main">
-        {mobile && (
-          <header className="m-topbar">
-            <button type="button" className="icon-btn" aria-label={tx("القائمة", "Menu")} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
-              <IconMenu size={20} />
-            </button>
-            <strong className="m-title"><bdi>{active ? titleOf(active) : "Kecode"}</bdi></strong>
-            <div className="m-tools" ref={setToolsSlot} />
-          </header>
-        )}
+            <header className="m-topbar">
+              <button type="button" className="icon-btn" aria-label={tx("القائمة", "Menu")} aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+                <IconMenu size={20} />
+              </button>
+              <strong className="m-title"><bdi>{active ? titleOf(active) : "Kecode"}</bdi></strong>
+              <div className="m-tools" ref={setToolsSlot} />
+            </header>
             {chatContent}
           </main>
         </>

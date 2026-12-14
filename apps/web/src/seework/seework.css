@@ -1,7 +1,7 @@
 /*
  * واجهة SeeWork (تصميم Stitch حرفياً). يتحمّل مع SeeworkApp بس.
  * - خط "SeeWork Plex": نفس ملفات IBM Plex Sans Arabic المحلية بالأوزان 400 إلى 700 تحت اسم منفصل،
- *   عشان وزن 700 (display-lg في التصميم) ما يغيّر رسم الخط العريض في classic وv2.
+ *   عشان وزن 700 (display-lg في التصميم) ما يغيّر رسم الخط العريض في تخطيط الجوال.
  * - إعادة ضبط محصورة داخل .sw-root بأقل أولوية (:where) بدل preflight حق Tailwind.
  */
 @font-face { font-family: "SeeWork Plex"; font-style: normal; font-display: swap; font-weight: 400; src: url("../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2") format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }

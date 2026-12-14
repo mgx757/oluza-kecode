@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * لقطات شاشة للواجهة بخادم وهمي (WebSocket مزيّف داخل المتصفح، بدون خادم Kecode ولا محرّك):
- * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، classic وv2 وseework:
+ * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، بواجهة SeeWork (الجوال: الهيكل القديم بألوان SeeWork):
  * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال)،
  * وبطاقات SeeWork (السؤال، والخطة، والتفويض) بلقطة لكل بطاقة (card-*.png).
  *
@@ -59,7 +59,6 @@ const ALL_SIZES = [
 ];
 // SHOTS_SIZES=1440 مثلاً: مقاسات محددة بس (لصنع المرجع من نسخة قديمة)
 const SIZES = process.env.SHOTS_SIZES ? ALL_SIZES.filter((s) => process.env.SHOTS_SIZES.split(",").includes(String(s.w))) : ALL_SIZES;
-const SKINS = (process.env.SHOTS_SKINS ?? "classic,v2,seework").split(",");
 const THEMES = ["light", "dark"];
 
 mkdirSync(outDir, { recursive: true });
@@ -117,22 +116,21 @@ async function expectPanel(page, selector, what, shot) {
   } else console.log(`✓ ${what} ظاهرة: ${path.basename(shot)}`);
 }
 try {
-  for (const skin of SKINS) for (const theme of THEMES) for (const size of SIZES) {
+  for (const theme of THEMES) for (const size of SIZES) {
     const mobile = size.w <= 760;
     const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: mobile ? 2 : 1, hasTouch: size.w < 1024, isMobile: mobile, locale: "ar", serviceWorkers: "block", reducedMotion: "reduce" });
-    await ctx.addInitScript(([theme, skin, sid]) => {
+    await ctx.addInitScript(([theme, sid]) => {
       localStorage.setItem("kecode.theme", theme);
-      localStorage.setItem("kecode.skin", skin);
       localStorage.setItem("kecode.lang", "ar");
       localStorage.setItem("kecode.activeSession", sid);
-    }, [theme, skin, SESSION_ID]);
+    }, [theme, SESSION_ID]);
     const page = await ctx.newPage();
     await page.route("**/__kecode/token", (r) => r.fulfill({ json: { token: "shots" } }));
     await page.routeWebSocket(/:4317\b/, (ws) => {
-      const all = skin === "seework" ? [...sessions, ...seeworkSessions] : sessions;
+      const all = [...sessions, ...seeworkSessions];
       for (const session of all) ws.send(JSON.stringify({ type: "session", session }));
       ws.send(JSON.stringify({ type: "sync", sessionIds: all.map((s) => s.id), epoch: "shots", username: "kecode" }));
-      if (skin === "seework") ws.send(JSON.stringify(seeworkEngines));
+      ws.send(JSON.stringify(seeworkEngines));
       ws.onMessage((raw) => {
         const m = JSON.parse(String(raw));
         if (m.type === "load-history") {
@@ -153,7 +151,7 @@ try {
     // أزرار القرار تتعطل أول 500ms (armDelay): ننتظر لين تتسلّح، والخطوط تخلص
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(800);
-    const stem = `${skin}-${theme}-${size.name}-${size.w}x${size.h}`;
+    const stem = `seework-${theme}-${size.name}-${size.w}x${size.h}`;
     const file = (scene) => path.join(outDir, `${scene}-${stem}.png`);
 
     await page.screenshot({ path: file("chat") });
@@ -199,7 +197,7 @@ try {
     }
 
     // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
-    if (skin === "seework" && size.w === 1440) {
+    if (size.w === 1440) {
       for (const [name, label] of [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["agents", "الوكلاء"], ["settings", "الإعدادات"]]) {
         await page.getByRole("button", { name: label, exact: true }).first().click();
         await page.waitForTimeout(200);
@@ -248,12 +246,11 @@ try {
   }
 
   // التهيئة الأولى لـ SeeWork: خادم بدون جلسات
-  if (SKINS.includes("seework")) {
+  {
     for (const theme of THEMES) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ar", serviceWorkers: "block", reducedMotion: "reduce" });
       await ctx.addInitScript((t) => {
         localStorage.setItem("kecode.theme", t);
-        localStorage.setItem("kecode.skin", "seework");
         localStorage.setItem("kecode.lang", "ar");
       }, theme);
       const page = await ctx.newPage();
@@ -273,14 +270,13 @@ try {
   }
 
   // بطاقات SeeWork: السؤال، وطلب التفويض، وكتلة التفويض، والخطة، والموافقة والـ diff (لقطة لكل بطاقة، عربي بالوضعين وإنجليزي داكن)
-  if (SKINS.includes("seework")) {
+  {
     for (const [theme, lang] of [["dark", "ar"], ["light", "ar"], ["dark", "en"]]) {
       for (const sid of [CARDS_SESSION_ID, PLAN_SESSION_ID, SESSION_ID]) {
         const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: lang, serviceWorkers: "block", reducedMotion: "reduce" });
         await ctx.addInitScript(([t, l, s]) => {
           localStorage.setItem("kecode.theme", t);
-          localStorage.setItem("kecode.skin", "seework");
-          localStorage.setItem("kecode.lang", l);
+            localStorage.setItem("kecode.lang", l);
           localStorage.setItem("kecode.activeSession", s);
         }, [theme, lang, sid]);
         const page = await ctx.newPage();
@@ -320,12 +316,11 @@ try {
   }
 
   // معاينة نظام التصميم (/__design، وضع التطوير) لثيم seework بالوضعين: صفحة كاملة للمراجعة
-  if (SKINS.includes("seework")) {
+  {
     for (const theme of THEMES) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ar" });
       await ctx.addInitScript((t) => {
         localStorage.setItem("kecode.theme", t);
-        localStorage.setItem("kecode.skin", "seework");
       }, theme);
       const page = await ctx.newPage();
       await page.goto(base + "/__design");

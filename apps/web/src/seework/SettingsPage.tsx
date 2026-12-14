@@ -15,7 +15,6 @@ import { EngineCards } from "../EngineUi";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
 import { UpdatesSection } from "../Updates";
 import { activeLang, selectLang } from "../locale";
-import { activeSkin, glassOff, selectSkin, setGlassOff, SKINS, type Skin } from "../skin";
 import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
@@ -27,7 +26,6 @@ const BOV = "border-light-outline-variant dark:border-dark-outline-variant";
 const CARD = `rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low`;
 const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-variant";
 const SELECT = `h-8 rounded-sm border ${BOV} bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-sm ${TS} focus:outline-none`;
-const SKIN_LABEL: Record<Skin, string> = { classic: "الشكل الكلاسيكي", v2: "الشكل الجديد (تجريبي)", seework: "SeeWork (تجريبي)" };
 
 type ClaudeAuthState = Parameters<typeof ClaudeSection>[0]["auth"];
 type KeyTestState = Parameters<typeof ClaudeSection>[0]["keyTest"];
@@ -74,8 +72,6 @@ export function SwSettings(props: {
   onOpenUpdate: () => void;
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
-  const [skin, setSkin] = useState(activeSkin);
-  const [solid, setSolid] = useState(glassOff);
   const lang = activeLang();
   const git = props.engines?.git;
   const go = (id: string) => {
@@ -106,32 +102,6 @@ export function SwSettings(props: {
                   <option value="dark">داكن</option>
                   <option value="light">فاتح</option>
                 </select>
-              </Row>
-              <Row title="شكل الواجهة" sub="SeeWork أو أشكال Kecode السابقة">
-                <select
-                  aria-label="شكل الواجهة"
-                  value={skin}
-                  onChange={(e) => {
-                    const v = e.target.value as Skin;
-                    selectSkin(v);
-                    setSkin(v);
-                  }}
-                  className={SELECT}
-                >
-                  {SKINS.map((v) => <option key={v} value={v}>{SKIN_LABEL[v]}</option>)}
-                </select>
-              </Row>
-              <Row title="تقليل الشفافية" sub="أسطح صلبة بدل الزجاج في «الشكل الجديد»">
-                <input
-                  type="checkbox"
-                  aria-label="تقليل الشفافية"
-                  checked={solid}
-                  onChange={(e) => {
-                    setGlassOff(e.target.checked);
-                    setSolid(e.target.checked);
-                  }}
-                  className="size-4"
-                />
               </Row>
             </div>
             <div className={`border-t ${BOV}`}>

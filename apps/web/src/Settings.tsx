@@ -11,7 +11,6 @@ import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
 import { Modal } from "./Modal";
-import { activeSkin, glassOff, selectSkin, setGlassOff, SKINS } from "./skin";
 import { num } from "./sessionUi";
 import type { Theme } from "./theme";
 import type { EnginesInfo } from "./useServer";
@@ -337,8 +336,6 @@ export function SettingsDialog(props: {
   onOpenUpdate?: () => void;
   onClose: () => void;
 }) {
-  const [skin, setSkin] = useState(activeSkin);
-  const [solid, setSolid] = useState(glassOff);
   const lang = activeLang();
   return (
     <Modal title={tx("الإعدادات", "Settings")} onClose={props.onClose} className="settings">
@@ -361,42 +358,6 @@ export function SettingsDialog(props: {
               </label>
             ))}
           </div>
-          <div className="seg skin-choice" role="group" aria-label={tx("شكل الواجهة", "Interface style")}>
-            {SKINS.map((value) => (
-              <label key={value} className={skin === value ? "on" : ""}>
-                <input
-                  type="radio"
-                  name="skin"
-                  checked={skin === value}
-                  onClick={() => {
-                    // A URL preview can already be selected when the user chooses to keep it.
-                    if (skin === value) selectSkin(value);
-                  }}
-                  onChange={() => {
-                    selectSkin(value);
-                    setSkin(value);
-                  }}
-                />
-                {value === "classic"
-                  ? tx("الشكل الكلاسيكي", "Classic look")
-                  : value === "v2"
-                    ? tx("الشكل الجديد (تجريبي)", "New look (beta)")
-                    : tx("SeeWork (تجريبي)", "SeeWork (beta)")}
-              </label>
-            ))}
-          </div>
-          <label className="check-row" title={skin === "v2" ? undefined : tx("الشفافية للشكل الجديد فقط", "Transparency applies to the new look only")}>
-            <input
-              type="checkbox"
-              checked={solid}
-              onChange={(e) => {
-                setGlassOff(e.target.checked);
-                setSolid(e.target.checked);
-              }}
-            />
-            {tx("تقليل الشفافية", "Reduce transparency")}
-            <small className="muted"> · {tx("أسطح صلبة بدل الزجاج في الشكل الجديد", "Solid surfaces instead of glass in the new look")}</small>
-          </label>
         </fieldset>
 
         <ApprovalDefaultSection />

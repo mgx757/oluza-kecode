@@ -1,18 +1,17 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { SessionInfo } from "@kecode/shared";
-import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconSidebarCollapse, IconSidebarExpand, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
+import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
-import { bucketLabel, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH_KEY, bucketByDay, clampSidebarWidth, filterProjects, isProjectOpen, parseSidebarWidth, projectPulse, quickChats, visibleProjects, widthFromKey, widthFromPointer, type Project } from "./sidebarModel";
+import { bucketLabel, bucketByDay, filterProjects, isProjectOpen, projectPulse, quickChats, visibleProjects, type Project } from "./sidebarModel";
 import { useDismiss } from "./useDismiss";
 import { Modal } from "./Modal";
 import { composerText as tx, pick } from "./composerLocale";
 import type { ListEntryPreference, ListPreferences } from "./titles";
 
-const COLLAPSED_KEY = "kecode.sidebar.collapsed";
 const OPEN_KEY = "kecode.sidebar.open";
 const SECTIONS_KEY = "kecode.sidebar.sections";
 /** جلسات المشروع اللي تظهر قبل «عرض الكل» */
@@ -193,7 +192,6 @@ function RenameEntry({ kind, name, onClose, onRename }: { kind: EntryKind; name:
   </Modal>;
 }
 
-type Pending = "search" | "projects" | "chats" | null;
 type Section = "projects" | "chats";
 
 type RowActions = {
@@ -239,8 +237,8 @@ function SectionHead(props: { id: string; label: string; count: number; open: bo
 }
 
 export function Sidebar(props: {
-  /** الجوال: القائمة درج ينفتح من البداية (يمين في العربي) فوق المحادثة؛ بدون قيمة = سطح المكتب كما هو */
-  drawer?: { open: boolean; onClose: () => void };
+  /** الجوال: القائمة درج ينفتح من البداية (يمين في العربي) فوق المحادثة (على الكمبيوتر واجهة SeeWork بدلها) */
+  drawer: { open: boolean; onClose: () => void };
   sessions: SessionInfo[];
   activeId: string | null;
   lost: Record<string, true>;
@@ -268,63 +266,17 @@ export function Sidebar(props: {
   /** صفحة الاستهلاك */
   onOpenUsage?: () => void;
 }) {
-  const [collapsedPref, setCollapsedState] = useState(() => lsGet(COLLAPSED_KEY) === "1");
-  // الدرج دايماً كامل: الطي (rail) لسطح المكتب بس، وتفضيله المحفوظ ما يتغيّر
   const drawer = props.drawer;
-  const collapsed = collapsedPref && !drawer;
   const closeRef = useRef<HTMLButtonElement>(null);
-  const drawerOpen = !!drawer?.open;
+  const drawerOpen = drawer.open;
   useEffect(() => {
     if (!drawerOpen) return;
     closeRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && drawer?.onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && drawer.onClose();
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [drawerOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const [query, setQuery] = useState("");
-  const [width, setWidthState] = useState(() => parseSidebarWidth(lsGet(SIDEBAR_WIDTH_KEY)));
-  const [dragging, setDragging] = useState(false);
-  const asideRef = useRef<HTMLElement>(null);
-  const setWidth = (w: number, save = true) => {
-    const v = clampSidebarWidth(w);
-    setWidthState(v);
-    if (save) lsSet(SIDEBAR_WIDTH_KEY, String(v));
-  };
-  const isRtl = () => (asideRef.current ? getComputedStyle(asideRef.current).direction === "rtl" : true);
-  // أثناء السحب: لا تحديد نص، ومؤشر الفاصل، والمحادثة لا تستقبل مؤشراً (class على الجذر)
-  useEffect(() => {
-    document.documentElement.classList.toggle("sb-resizing", dragging);
-    return () => document.documentElement.classList.remove("sb-resizing");
-  }, [dragging]);
-  const dragRef = useRef<{ anchor: number; rtl: boolean; w: number } | null>(null);
-  const onHandleDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !asideRef.current) return;
-    const r = asideRef.current.getBoundingClientRect();
-    const rtl = isRtl();
-    dragRef.current = { anchor: rtl ? r.right : r.left, rtl, w: width };
-    e.currentTarget.setPointerCapture(e.pointerId);
-    setDragging(true);
-    e.preventDefault();
-  };
-  const onHandleMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const d = dragRef.current;
-    if (!d) return;
-    d.w = widthFromPointer(e.clientX, d.anchor, d.rtl);
-    setWidth(d.w, false);
-  };
-  const endDrag = () => {
-    const d = dragRef.current;
-    if (!d) return;
-    dragRef.current = null;
-    setDragging(false);
-    setWidth(d.w);
-  };
-  const onHandleKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    const next = widthFromKey(width, e.key, isRtl());
-    if (next === null) return;
-    e.preventDefault();
-    setWidth(next);
-  };
   const [aboutOpen, setAboutOpen] = useState(false);
   const [open, setOpenState] = useState<Record<string, boolean>>(() => loadOpen());
   const [sections, setSectionsState] = useState<Record<string, boolean>>(() => loadOpen(SECTIONS_KEY));
@@ -335,7 +287,6 @@ export function Sidebar(props: {
   const aboutRef = useRef<HTMLDivElement>(null);
   const treeRef = useRef<HTMLElement>(null);
   const [scrolled, setScrolled] = useState(false);
-  const pending = useRef<Pending>(null);
 
   // الأوقات النسبية تتحدث كل دقيقة
   useEffect(() => {
@@ -343,43 +294,19 @@ export function Sidebar(props: {
     return () => window.clearInterval(t);
   }, []);
 
-  const setCollapsed = (v: boolean) => {
-    setCollapsedState(v);
-    lsSet(COLLAPSED_KEY, v ? "1" : "0");
-    setAboutOpen(false);
-  };
   const sectionOpen = (k: Section) => sections[k] ?? true;
   const setSection = (k: Section, v: boolean) => {
     const next = { ...sections, [k]: v };
     setSectionsState(next);
     lsSet(SECTIONS_KEY, JSON.stringify(next));
   };
-  const revealSection = (k: Section) => {
-    setSection(k, true);
-    requestAnimationFrame(() => document.getElementById(`sb-sec-${k}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
-  };
-
-  /** من الشريط المطوي: نفتح القائمة ثم ننفّذ الإجراء */
-  const expandAnd = (what: Exclude<Pending, null>) => {
-    pending.current = what;
-    setCollapsed(false);
-  };
-  useEffect(() => {
-    if (collapsed || !pending.current) return;
-    const what = pending.current;
-    pending.current = null;
-    if (what === "search") searchRef.current?.focus();
-    else revealSection(what);
-  }, [collapsed]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Ctrl+K يركّز البحث (ويفتح القائمة لو كانت مطوية)
+  // Ctrl+K يركّز البحث
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // داخل الطرفية Ctrl+K للصدفة (مسح السطر)، مو للبحث
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && !inTerminal(e.target)) {
         e.preventDefault();
-        if (collapsed) expandAnd("search");
-        else searchRef.current?.focus();
+        searchRef.current?.focus();
       }
     };
     window.addEventListener("keydown", onKey);
@@ -431,13 +358,13 @@ export function Sidebar(props: {
 
   // الجلسة المفتوحة تنزل لها منطقة التمرير لو كانت ظاهرة؛ ما ننفتح لها مشروع مطوي
   useEffect(() => {
-    if (!props.activeId || collapsed) return;
+    if (!props.activeId) return;
     const id = props.activeId;
     requestAnimationFrame(() => {
       const el = treeRef.current?.querySelector(`[data-session="${CSS.escape(id)}"]`);
       el?.scrollIntoView({ block: "nearest" });
     });
-  }, [props.activeId, collapsed]);
+  }, [props.activeId]);
 
   // ساعة وحدة للقائمة كلها، وتشتغل بس لو فيه دور شغّال
   const anyRunning = props.sessions.some((s) => s.turnStartedAt !== undefined && isBusy(s.status));
@@ -452,7 +379,7 @@ export function Sidebar(props: {
   const settingsLabel = props.updateVersion ? tx(`الإعدادات (إصدار جديد ${props.updateVersion})`, `Settings (new version ${props.updateVersion})`) : tx("الإعدادات", "Settings");
 
   const about = aboutOpen && (
-    <div ref={aboutRef} role="dialog" aria-label={tx("حول Kecode", "About Kecode")} className={`about-card ${collapsed ? "rail" : ""}`}>
+    <div ref={aboutRef} role="dialog" aria-label={tx("حول Kecode", "About Kecode")} className="about-card">
       <div className="row">
         <KecodeIcon size={56} />
         <div className="about-title">
@@ -479,68 +406,12 @@ export function Sidebar(props: {
     </div>
   );
 
-  if (collapsed) {
-    return (
-      <aside aria-label={tx("القائمة الجانبية (مطوية)", "Sidebar (collapsed)")} className="sidebar rail">
-        <span className="rail-logo">
-          <KecodeMark size={28} label="Kecode" />
-        </span>
-        <button type="button" className="icon-btn" aria-label={tx("فتح القائمة الجانبية", "Open sidebar")} aria-expanded="false" onClick={() => setCollapsed(false)}>
-          <IconSidebarExpand size={20} />
-        </button>
-        <button type="button" className="icon-btn" aria-label={tx("بحث", "Search")} title={tx("بحث (Ctrl+K)", "Search (Ctrl+K)")} onClick={() => expandAnd("search")}>
-          <IconSearch size={20} />
-        </button>
-        <NewProjectMenu connected={props.connected} size={20} onPickFolder={props.onPickFolder} onClone={props.onClone} />
-        <button type="button" className="icon-btn" aria-label={tx("محادثة سريعة", "Quick chat")} title={tx("محادثة سريعة (بلا مشروع)", "Quick chat (no project)")} disabled={!props.connected} onClick={props.onQuickChat}>
-          <IconChat size={20} />
-        </button>
-        <span className="rail-sep" aria-hidden="true" />
-        <button type="button" className="icon-btn" aria-label={tx("المشاريع", "Projects")} title={tx("المشاريع", "Projects")} onClick={() => expandAnd("projects")}>
-          <IconFolder size={20} />
-        </button>
-        <div className="grow" />
-        {props.onOpenUsage && (
-          <button type="button" className="icon-btn" aria-label={tx("الاستهلاك", "Usage")} title={tx("الاستهلاك وحدود الخطة", "Usage and plan limits")} disabled={!props.connected} onClick={props.onOpenUsage}>
-            <IconGauge size={20} />
-          </button>
-        )}
-        <div className="rail-about" ref={aboutRef}>
-          <button type="button" className="icon-btn" aria-label={tx("حول Kecode", "About Kecode")} aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>
-            <IconInfo size={20} />
-          </button>
-          {about}
-        </div>
-        <button type="button" className={`icon-btn${props.updateVersion ? " has-dot" : ""}`} aria-label={settingsLabel} title={settingsLabel} onClick={props.onOpenSettings}>
-          <IconSettings size={20} />
-        </button>
-      </aside>
-    );
-  }
-
   const nothing = projects.length === 0 && totalChats === 0;
   const noMatch = searching && shown.length === 0 && chats.length === 0;
 
   const sidebar = (
-    <aside ref={asideRef} aria-label={tx("القائمة الجانبية", "Sidebar")} className={`sidebar ${dragging ? "dragging" : ""}${drawer ? ` drawer${drawer.open ? " open" : ""}` : ""}`} style={{ "--sb-w": `${width}px` } as React.CSSProperties}
-      {...(drawer ? { role: "dialog", "aria-modal": drawer.open, inert: drawer.open ? undefined : ("" as unknown as boolean) } : {})}>
-      <div
-        className="sb-resizer"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={tx("تغيير عرض القائمة الجانبية", "Resize sidebar")}
-        aria-valuenow={width}
-        aria-valuemin={SIDEBAR_MIN}
-        aria-valuemax={SIDEBAR_MAX}
-        tabIndex={0}
-        title={tx("اسحب لتغيير العرض · نقرتان للرجوع للافتراضي", "Drag to resize · double-click to reset")}
-        onPointerDown={onHandleDown}
-        onPointerMove={onHandleMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onDoubleClick={() => setWidth(SIDEBAR_DEFAULT)}
-        onKeyDown={onHandleKey}
-      />
+    <aside aria-label={tx("القائمة الجانبية", "Sidebar")} className={`sidebar drawer${drawer.open ? " open" : ""}`}
+      {...{ role: "dialog", "aria-modal": drawer.open, inert: drawer.open ? undefined : ("" as unknown as boolean) }}>
       {/* 1 · الهوية */}
       <div className="sb-identity">
         <KecodeMark size={28} />
@@ -548,15 +419,9 @@ export function Sidebar(props: {
           <span className="brand-name">Kecode</span>
           <span className="brand-by">by Oluza</span>
         </div>
-        {drawer ? (
-          <button ref={closeRef} type="button" className="icon-btn" aria-label={tx("إغلاق القائمة", "Close menu")} onClick={drawer.onClose}>
-            <IconClose size={20} />
-          </button>
-        ) : (
-          <button type="button" className="icon-btn" aria-label={tx("طي القائمة الجانبية", "Collapse sidebar")} aria-expanded="true" onClick={() => setCollapsed(true)}>
-            <IconSidebarCollapse size={20} />
-          </button>
-        )}
+        <button ref={closeRef} type="button" className="icon-btn" aria-label={tx("إغلاق القائمة", "Close menu")} onClick={drawer.onClose}>
+          <IconClose size={20} />
+        </button>
       </div>
 
       {/* 2 · البدء والبحث */}

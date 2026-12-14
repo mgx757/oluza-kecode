@@ -1,5 +1,5 @@
 /* The experimental skin inherits the classic layout, fonts and interaction semantics. */
-:root:is([data-skin="v2"], [data-skin="seework"]) {
+:root[data-skin="seework"] {
   --surface: #10151b;
   --canvas-inset: #0c1015;
   --panel: #171d25;
@@ -29,7 +29,7 @@
   --speed: 160ms;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"])[data-theme="light"] {
+:root[data-skin="seework"][data-theme="light"] {
   --surface: #f4f6f8;
   --canvas-inset: #edf1f3;
   --panel: #fbfcfd;
@@ -54,62 +54,62 @@
   --edge: rgb(255 255 255 / 76%);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) body {
+:root[data-skin="seework"] body {
   accent-color: var(--oluza);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :where(button, .seg label, .choice, .sb-session, .sb-project-head) {
+:root[data-skin="seework"] :where(button, .seg label, .choice, .sb-session, .sb-project-head) {
   transition: background-color var(--speed), border-color var(--speed), color var(--speed), box-shadow var(--speed);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :focus-visible {
+:root[data-skin="seework"] :focus-visible {
   outline: 2px solid var(--oluza);
   outline-offset: 2px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn {
+:root[data-skin="seework"] .btn {
   border-radius: 6px;
   background-color: var(--raised);
   font-weight: 500;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn:hover:enabled {
+:root[data-skin="seework"] .btn:hover:enabled {
   background-color: var(--hover);
   border-color: var(--line-strong);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn.primary {
+:root[data-skin="seework"] .btn.primary {
   background-color: var(--oluza);
   color: var(--on-oluza);
   font-weight: 600;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn.primary:hover:enabled {
+:root[data-skin="seework"] .btn.primary:hover:enabled {
   background-color: var(--oluza);
   border-color: var(--oluza);
   filter: none;
   box-shadow: 0 0 0 3px var(--soft);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn.danger-solid,
-:root:is([data-skin="v2"], [data-skin="seework"]) .btn.danger-solid:hover:enabled {
+:root[data-skin="seework"] .btn.danger-solid,
+:root[data-skin="seework"] .btn.danger-solid:hover:enabled {
   background-color: var(--danger);
   color: var(--on-danger);
 }
 
 /* Project tree and application chrome */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sidebar {
+:root[data-skin="seework"] .sidebar {
   background: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-identity {
+:root[data-skin="seework"] .sb-identity {
   min-height: 60px;
   padding-inline: 18px 12px;
   gap: 12px;
   box-shadow: inset 0 1px var(--edge);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-identity > svg {
+:root[data-skin="seework"] .sb-identity > svg {
   flex: none;
   width: 40px;
   height: 40px;
@@ -120,69 +120,69 @@
   box-shadow: var(--shadow-sm);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .brand .brand-name {
+:root[data-skin="seework"] .brand .brand-name {
   font-size: 22px;
   line-height: 24px;
   letter-spacing: -.045em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .brand-by {
+:root[data-skin="seework"] .brand-by {
   font-size: 11px;
   line-height: 15px;
   letter-spacing: .045em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-search {
+:root[data-skin="seework"] .sb-search {
   border: 1px solid var(--control-line);
   border-radius: 6px;
   background: var(--surface);
   transition: border-color var(--speed), box-shadow var(--speed);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-search:focus-within {
+:root[data-skin="seework"] .sb-search:focus-within {
   border-color: var(--oluza);
   box-shadow: 0 0 0 2px var(--soft);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-search input:focus-visible {
+:root[data-skin="seework"] .sb-search input:focus-visible {
   outline: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-search:has(input:focus-visible) {
+:root[data-skin="seework"] .sb-search:has(input:focus-visible) {
   outline: 2px solid var(--oluza);
   outline-offset: -1px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(input, textarea)::placeholder {
+:root[data-skin="seework"] :is(input, textarea)::placeholder {
   color: var(--muted);
   opacity: 1;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-kbd {
+:root[data-skin="seework"] .sb-kbd {
   background: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree {
+:root[data-skin="seework"] .sb-tree {
   padding-inline: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-head {
+:root[data-skin="seework"] .sb-sec-head {
   background: var(--panel);
   padding-block: 9px 5px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-toggle {
+:root[data-skin="seework"] .sb-sec-toggle {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: normal;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec + .sb-sec {
+:root[data-skin="seework"] .sb-sec + .sb-sec {
   margin-block-start: 16px;
   border-block-start: 1px solid var(--line);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-count {
+:root[data-skin="seework"] .sb-count {
   height: 18px;
   padding-inline: 5px;
   border: 1px solid var(--line);
@@ -191,21 +191,21 @@
   line-height: 16px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-project-head {
+:root[data-skin="seework"] .sb-project-head {
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-project-toggle {
+:root[data-skin="seework"] .sb-project-toggle {
   min-height: 38px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-pname {
+:root[data-skin="seework"] .sb-pname {
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: -.015em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-pfolder {
+:root[data-skin="seework"] .sb-pfolder {
   display: grid;
   place-items: center;
   width: 26px;
@@ -215,22 +215,22 @@
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session {
+:root[data-skin="seework"] .sb-session {
   position: relative;
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.sb-project-head, .sb-session):hover {
+:root[data-skin="seework"] :is(.sb-project-head, .sb-session):hover {
   background: var(--hover);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active,
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active:hover {
+:root[data-skin="seework"] .sb-session.active,
+:root[data-skin="seework"] .sb-session.active:hover {
   background: var(--soft);
   border-color: var(--soft);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active::before {
+:root[data-skin="seework"] .sb-session.active::before {
   position: absolute;
   content: "";
   inset-inline-start: 0;
@@ -241,38 +241,38 @@
   pointer-events: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sessions {
+:root[data-skin="seework"] .sb-sessions {
   padding-block: 2px;
   gap: 3px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-s-title {
+:root[data-skin="seework"] .sb-s-title {
   font-size: 14px;
 }
 
 /* Keep the fixed-position session menu anchored to the viewport. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-s-menu {
+:root[data-skin="seework"] .sb-s-menu {
   inset-block: 0;
   display: flex;
   align-items: center;
   transform: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session-main {
+:root[data-skin="seework"] .sb-session-main {
   min-height: 36px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-day-label {
+:root[data-skin="seework"] .sb-day-label {
   font-size: 12px;
   opacity: 1;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-foot {
+:root[data-skin="seework"] .sb-foot {
   background: var(--panel);
   padding-inline: 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-empty-card {
+:root[data-skin="seework"] .sb-empty-card {
   border-style: solid;
   border-radius: 10px;
   padding: 16px;
@@ -280,7 +280,7 @@
   background: var(--surface);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.popover, .menu, .about-card) {
+:root[data-skin="seework"] :is(.popover, .menu, .about-card) {
   border-color: var(--line-strong);
   background: var(--glass);
   border-radius: 10px;
@@ -289,37 +289,37 @@
   transition: opacity var(--speed), translate var(--speed);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.menu-row, .menu-item) {
+:root[data-skin="seework"] :is(.menu-row, .menu-item) {
   border-radius: 6px;
 }
 
 @starting-style {
-  :root:is([data-skin="v2"], [data-skin="seework"]) :is(.popover, .menu, .about-card) {
+  :root[data-skin="seework"] :is(.popover, .menu, .about-card) {
     opacity: 0;
     translate: 0 3px;
   }
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.topbar, .panel) {
+:root[data-skin="seework"] :is(.topbar, .panel) {
   background: var(--panel);
 }
 
 @media (max-width: 760px) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .sb-actions { padding-block: 5px; }
-  :root:is([data-skin="v2"], [data-skin="seework"]) .sb-identity { min-height: 44px; height: 44px; }
-  :root:is([data-skin="v2"], [data-skin="seework"]) .sb-identity > svg { width: 32px; height: 32px; padding: 4px; }
-  :root:is([data-skin="v2"], [data-skin="seework"]) .sb-foot { padding-block: 4px; }
+  :root[data-skin="seework"] .sb-actions { padding-block: 5px; }
+  :root[data-skin="seework"] .sb-identity { min-height: 44px; height: 44px; }
+  :root[data-skin="seework"] .sb-identity > svg { width: 32px; height: 32px; padding: 4px; }
+  :root[data-skin="seework"] .sb-foot { padding-block: 4px; }
 }
 
 /* Conversation */
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat {
+:root[data-skin="seework"] .chat {
   --chat-width: 47rem;
   --chat-gutter: clamp(14px, 3vw, 36px);
   --signal-wash: color-mix(in srgb, var(--signal) 8%, var(--raised));
   --signal-line: color-mix(in srgb, var(--signal) 48%, var(--line));
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat-tools {
+:root[data-skin="seework"] .chat-tools {
   position: relative;
   inset: auto;
   flex: none;
@@ -334,35 +334,35 @@
   box-shadow: var(--shadow-sm);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat-tools .icon-btn {
+:root[data-skin="seework"] .chat-tools .icon-btn {
   background: var(--clear);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat-tools .icon-btn:is(.on, :hover:not(:disabled)) {
+:root[data-skin="seework"] .chat-tools .icon-btn:is(.on, :hover:not(:disabled)) {
   background: var(--hover);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat-col {
+:root[data-skin="seework"] .chat-col {
   gap: 22px;
   max-width: calc(var(--chat-width) + 2 * var(--chat-gutter));
   padding: 24px var(--chat-gutter) 16px;
   line-height: 1.85;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .session-empty {
+:root[data-skin="seework"] .session-empty {
   margin-block: auto;
   min-height: min(48vh, 400px);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .session-empty::before,
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.assistant::before {
+:root[data-skin="seework"] .session-empty::before,
+:root[data-skin="seework"] .msg.assistant::before {
   content: "";
   display: block;
   flex: none;
   background: url("/favicon.svg") center / cover;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .session-empty::before {
+:root[data-skin="seework"] .session-empty::before {
   width: 54px;
   height: 54px;
   margin: 0 auto 18px;
@@ -370,19 +370,19 @@
   box-shadow: 0 0 0 5px var(--surface), 0 0 0 6px var(--line);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .session-empty strong {
+:root[data-skin="seework"] .session-empty strong {
   font-size: clamp(21px, 3vw, 30px);
   line-height: 1.55;
   font-weight: 600;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .session-empty span {
+:root[data-skin="seework"] .session-empty span {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.7;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.user {
+:root[data-skin="seework"] .msg.user {
   max-width: min(85%, 62ch);
   padding: 11px 18px;
   border: 1px solid var(--line);
@@ -392,18 +392,18 @@
 }
 
 /* التفكير يصطف مع نص الرد (بعد عمود الأيقونة) */
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.thinking {
+:root[data-skin="seework"] .msg.thinking {
   padding-inline-start: 38px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.assistant {
+:root[data-skin="seework"] .msg.assistant {
   display: grid;
   grid-template-columns: 26px minmax(0, 1fr);
   align-items: start;
   gap: 12px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.assistant::before {
+:root[data-skin="seework"] .msg.assistant::before {
   inline-size: 26px;
   block-size: 26px;
   margin-block-start: 3px;
@@ -411,16 +411,16 @@
   outline: 1px solid var(--line);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .rich p {
+:root[data-skin="seework"] .rich p {
   max-inline-size: 68ch;
   margin-block-end: 12px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .rich p:last-child {
+:root[data-skin="seework"] .rich p:last-child {
   margin-block-end: 0;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .code-block {
+:root[data-skin="seework"] .code-block {
   background: var(--canvas-inset);
   padding: 12px 16px;
   border-radius: 10px;
@@ -428,7 +428,7 @@
   tab-size: 2;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .code-block[data-lang]::before {
+:root[data-skin="seework"] .code-block[data-lang]::before {
   content: attr(data-lang);
   display: block;
   margin: -12px -16px 10px;
@@ -439,34 +439,34 @@
   font: 500 12px/1.6 var(--mono);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .inline-code {
+:root[data-skin="seework"] .inline-code {
   padding: 1px 5px;
   border: 1px solid var(--line);
   background: var(--panel);
   font-size: 0.85em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .turn-actions {
+:root[data-skin="seework"] .turn-actions {
   margin-block-start: -16px;
   padding-inline-start: 36px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg:is(.notice, .error) {
+:root[data-skin="seework"] .msg:is(.notice, .error) {
   border-radius: 8px;
   border-inline-start: 3px solid;
   padding: 10px 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .msg.notice {
+:root[data-skin="seework"] .msg.notice {
   background: var(--signal-wash);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .tools {
+:root[data-skin="seework"] .tools {
   align-items: flex-start;
   gap: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .tools-toggle {
+:root[data-skin="seework"] .tools-toggle {
   gap: 10px;
   height: auto;
   min-height: 30px;
@@ -477,19 +477,19 @@
   font-size: 13px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .tools-toggle:is(:hover, [aria-expanded="true"]) {
+:root[data-skin="seework"] .tools-toggle:is(:hover, [aria-expanded="true"]) {
   border-color: var(--line-strong);
   color: var(--ink);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .tools-list {
+:root[data-skin="seework"] .tools-list {
   max-width: 100%;
   border-inline-start: 2px solid var(--line-strong);
   margin-inline-start: 6px;
   padding-block: 3px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .shell {
+:root[data-skin="seework"] .shell {
   gap: 8px;
   padding: 12px 14px;
   border: 1px solid var(--line);
@@ -497,42 +497,42 @@
   background: var(--raised);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .shell-cmd {
+:root[data-skin="seework"] .shell-cmd {
   max-width: 100%;
   background: var(--canvas-inset);
   border: 1px solid var(--line);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.edit-card, .install-card-box) {
+:root[data-skin="seework"] :is(.edit-card, .install-card-box) {
   background: var(--raised);
   border-radius: 10px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-card {
+:root[data-skin="seework"] .edit-card {
   line-height: 1.65;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-card.pending {
+:root[data-skin="seework"] .edit-card.pending {
   border-color: var(--signal-line);
   border-inline-start: 3px solid var(--signal);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-card.danger.pending {
+:root[data-skin="seework"] .edit-card.danger.pending {
   border-color: var(--danger);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.edit-card, .reads-row):is(.rejected, .cancelled, .restart),
-:root:is([data-skin="v2"], [data-skin="seework"]) .shell.undone {
+:root[data-skin="seework"] :is(.edit-card, .reads-row):is(.rejected, .cancelled, .restart),
+:root[data-skin="seework"] .shell.undone {
   opacity: 1;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-card[tabindex]:focus-visible:not([data-auto-focus]) {
+:root[data-skin="seework"] .edit-card[tabindex]:focus-visible:not([data-auto-focus]) {
   outline: 2px solid var(--oluza);
   outline-offset: 2px;
   box-shadow: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-head {
+:root[data-skin="seework"] .edit-head {
   flex-wrap: wrap;
   gap: 6px 10px;
   min-height: 44px;
@@ -540,139 +540,139 @@
   background: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .approval-card .edit-head {
+:root[data-skin="seework"] .approval-card .edit-head {
   min-height: 38px;
   padding: 5px 10px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-path {
+:root[data-skin="seework"] .edit-path {
   max-width: 100%;
   font-weight: 600;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-state {
+:root[data-skin="seework"] .edit-state {
   padding: 1px 7px;
   border-radius: 5px;
   background: var(--canvas-inset);
   line-height: 1.65;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-state.pending {
+:root[data-skin="seework"] .edit-state.pending {
   background: var(--signal-wash);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-state.approved {
+:root[data-skin="seework"] .edit-state.approved {
   background: var(--add-bg);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.edit-state.rejected, .risk-badge:not(.outside), .risk-list) {
+:root[data-skin="seework"] :is(.edit-state.rejected, .risk-badge:not(.outside), .risk-list) {
   background: var(--del-bg);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .risk-badge {
+:root[data-skin="seework"] .risk-badge {
   border-radius: 5px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .risk-list {
+:root[data-skin="seework"] .risk-list {
   list-style-position: inside;
   padding-inline: 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .risk-badge.outside {
+:root[data-skin="seework"] .risk-badge.outside {
   background: var(--signal-wash);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-foot {
+:root[data-skin="seework"] .edit-foot {
   padding: 10px 12px;
   background: var(--raised);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-foot .btn {
+:root[data-skin="seework"] .edit-foot .btn {
   height: 34px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-foot input {
+:root[data-skin="seework"] .edit-foot input {
   min-width: min(10rem, 100%);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-file-head {
+:root[data-skin="seework"] .edit-file-head {
   flex-wrap: wrap;
   background: var(--panel);
   overflow-wrap: anywhere;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.diff-body, .tool-input, .q-block) {
+:root[data-skin="seework"] :is(.diff-body, .tool-input, .q-block) {
   background: var(--canvas-inset);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-body {
+:root[data-skin="seework"] .diff-body {
   line-height: 24px;
   padding-block: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-row {
+:root[data-skin="seework"] .diff-row {
   width: max-content;
   grid-template-columns: 3.5ch 2.5ch max-content;
   padding-inline: 8px 16px;
   tab-size: 2;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-row .ln {
+:root[data-skin="seework"] .diff-row .ln {
   padding-inline-end: 7px;
   text-align: end;
   font-variant-numeric: tabular-nums;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-row .sign {
+:root[data-skin="seework"] .diff-row .sign {
   border-inline-start: 1px solid var(--line);
   text-align: center;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-row code {
+:root[data-skin="seework"] .diff-row code {
   padding: 0;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .diff-stats {
+:root[data-skin="seework"] .diff-stats {
   font-weight: 500;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .reads-head[aria-expanded="true"] {
+:root[data-skin="seework"] .reads-head[aria-expanded="true"] {
   background: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-block {
+:root[data-skin="seework"] .q-block {
   padding: 10px 14px 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-legend {
+:root[data-skin="seework"] .q-legend {
   padding-block-start: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-option {
+:root[data-skin="seework"] .q-option {
   padding: 8px 12px;
   border-radius: 6px;
   background: var(--raised);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-option.on {
+:root[data-skin="seework"] .q-option.on {
   background: var(--soft);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-option input {
+:root[data-skin="seework"] .q-option input {
   accent-color: var(--oluza);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .q-block:disabled .q-option:not(.on) {
+:root[data-skin="seework"] .q-block:disabled .q-option:not(.on) {
   opacity: 1;
   color: var(--muted);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .attach-chip {
+:root[data-skin="seework"] .attach-chip {
   background: var(--panel);
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .bulk {
+:root[data-skin="seework"] .bulk {
   gap: 8px;
   flex-wrap: wrap;
   padding: 7px 10px;
@@ -681,29 +681,29 @@
   background: var(--signal-wash);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .pending-approval-bar { padding-block: 3px; }
+:root[data-skin="seework"] .pending-approval-bar { padding-block: 3px; }
 
 @media (max-width: 760px) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .chat-col {
+  :root[data-skin="seework"] .chat-col {
     gap: 16px;
     padding-block: 16px 8px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .chat-tools {
+  :root[data-skin="seework"] .chat-tools {
     margin-block-start: 6px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .msg.assistant {
+  :root[data-skin="seework"] .msg.assistant {
     grid-template-columns: 22px minmax(0, 1fr);
     gap: 8px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .msg.assistant::before {
+  :root[data-skin="seework"] .msg.assistant::before {
     inline-size: 22px;
     block-size: 22px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .turn-actions {
+  :root[data-skin="seework"] .turn-actions {
     margin-block-start: -12px;
     padding-inline-start: 30px;
   }
@@ -711,13 +711,13 @@
 }
 
 /* Welcome. The app icon sits on a layered socket above an etched routing grid. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome {
+:root[data-skin="seework"] .welcome {
   position: relative;
   isolation: isolate;
   padding: clamp(24px, 5vh, 58px) clamp(16px, 3.4vw, 60px) 48px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome::before {
+:root[data-skin="seework"] .welcome::before {
   content: "";
   position: fixed;
   inset: 0;
@@ -731,25 +731,25 @@
   mask-image: radial-gradient(ellipse at 35% 45%, var(--ink), var(--clear) 80%);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .engine-card-title {
+:root[data-skin="seework"] .engine-card-title {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-card-title strong {
+:root[data-skin="seework"] .welcome-sec .engine-card-title strong {
   font: 600 21px/1.4 var(--font-brand);
   letter-spacing: -.035em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-in {
+:root[data-skin="seework"] .welcome-in {
   max-inline-size: 1016px;
   min-inline-size: 0;
   gap: clamp(24px, 3.8vh, 40px);
   container: welcome / inline-size;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero {
+:root[data-skin="seework"] .welcome-hero {
   --art-center: 21%;
   --chip-size: clamp(100px, 15cqi, 146px);
   --socket-size: calc(var(--chip-size) * 1.28);
@@ -773,14 +773,14 @@
   border-radius: 16px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::before,
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::after,
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero > svg {
+:root[data-skin="seework"] .welcome-hero::before,
+:root[data-skin="seework"] .welcome-hero::after,
+:root[data-skin="seework"] .welcome-hero > svg {
   position: absolute;
   pointer-events: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::before {
+:root[data-skin="seework"] .welcome-hero::before {
   content: "";
   inline-size: var(--grid-size);
   block-size: var(--grid-size);
@@ -799,7 +799,7 @@
   mask-image: radial-gradient(ellipse, var(--ink) 35%, var(--clear) 72%);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::after {
+:root[data-skin="seework"] .welcome-hero::after {
   content: "";
   inline-size: var(--socket-size);
   block-size: var(--socket-size);
@@ -814,7 +814,7 @@
   box-shadow: 0 3px var(--line), 0 7px var(--canvas-inset), 0 8px var(--trace);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero > svg {
+:root[data-skin="seework"] .welcome-hero > svg {
   z-index: 1;
   inline-size: var(--chip-size);
   block-size: var(--chip-size);
@@ -824,99 +824,99 @@
   filter: drop-shadow(0 1px 0 var(--line-strong)) drop-shadow(0 5px 0 var(--canvas-inset)) drop-shadow(0 1px 0 var(--trace));
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero h1 {
+:root[data-skin="seework"] .welcome-hero h1 {
   font-size: clamp(30px, 4.7cqi, 50px);
   font-weight: 600;
   line-height: 1.36;
   text-wrap: balance;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero h1 .brand-name {
+:root[data-skin="seework"] .welcome-hero h1 .brand-name {
   letter-spacing: -.055em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero p {
+:root[data-skin="seework"] .welcome-hero p {
   max-inline-size: 43ch;
   font-size: clamp(15px, 1.75cqi, 18px);
   line-height: 1.8;
   text-wrap: pretty;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero p.hint {
+:root[data-skin="seework"] .welcome-hero p.hint {
   font-size: 13px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-actions {
+:root[data-skin="seework"] .welcome-actions {
   justify-content: flex-start;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero .btn.large {
+:root[data-skin="seework"] .welcome-hero .btn.large {
   height: 44px;
   padding-inline: 18px;
   font-size: 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec {
+:root[data-skin="seework"] .welcome-sec {
   gap: 14px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec h2 {
+:root[data-skin="seework"] .welcome-sec h2 {
   font-size: 19px;
   line-height: 1.5;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-cards {
+:root[data-skin="seework"] .welcome-sec .engine-cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 182px), 1fr));
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-card {
+:root[data-skin="seework"] .welcome-sec .engine-card {
   padding: 18px;
   gap: 7px;
   background: var(--panel);
   border-radius: 10px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-card > strong {
+:root[data-skin="seework"] .welcome-sec .engine-card > strong {
   font: 600 21px/1.4 var(--font-brand);
   letter-spacing: -.035em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-card > .mono {
+:root[data-skin="seework"] .welcome-sec .engine-card > .mono {
   align-self: flex-start;
   font-size: 12px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-card.soon {
+:root[data-skin="seework"] .welcome-sec .engine-card.soon {
   background: var(--surface);
   border-color: var(--line-strong);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .engine-hint {
+:root[data-skin="seework"] .welcome-sec .engine-hint {
   padding: 9px 12px;
   background: var(--canvas-inset);
   overflow-wrap: anywhere;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .cmd-row {
+:root[data-skin="seework"] .welcome-sec .cmd-row {
   flex-wrap: wrap;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent {
+:root[data-skin="seework"] .welcome-sec .recent {
   background: var(--panel);
   border-radius: 10px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent li {
+:root[data-skin="seework"] .welcome-sec .recent li {
   padding: 12px 16px;
   transition: background-color 140ms ease;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent li:focus-within,
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent li:hover {
+:root[data-skin="seework"] .welcome-sec .recent li:focus-within,
+:root[data-skin="seework"] .welcome-sec .recent li:hover {
   background: var(--hover);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent li > svg {
+:root[data-skin="seework"] .welcome-sec .recent li > svg {
   inline-size: 36px;
   block-size: 36px;
   padding: 8px;
@@ -927,90 +927,90 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::before {
+  :root[data-skin="seework"] .welcome-hero::before {
     animation: kecode-pulse 4s ease-in-out;
   }
 }
 
 @container welcome (max-width: 610px) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero {
+  :root[data-skin="seework"] .welcome-hero {
     --art-center: 66px;
     --chip-size: 58px;
     padding: 24px;
     min-block-size: auto;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero h1 {
+  :root[data-skin="seework"] .welcome-hero h1 {
     min-block-size: 75px;
     align-content: center;
     padding-inline-end: 86px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::before,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero > svg {
+  :root[data-skin="seework"] .welcome-hero::before,
+  :root[data-skin="seework"] .welcome-hero > svg {
     inset-block-start: 59px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero::after {
+  :root[data-skin="seework"] .welcome-hero::after {
     inset-block-start: 64px;
   }
 }
 
 @container welcome (max-width: 370px) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero {
+  :root[data-skin="seework"] .welcome-hero {
     --art-center: 51px;
     --chip-size: 46px;
     padding: 18px;
     gap: 10px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-hero h1 {
+  :root[data-skin="seework"] .welcome-hero h1 {
     max-inline-size: 100%;
     min-block-size: 72px;
     padding-inline-end: 68px;
     font-size: 25px;
   }
 
-  :root:is([data-skin="v2"], [data-skin="seework"]) .welcome-sec .recent li {
+  :root[data-skin="seework"] .welcome-sec .recent li {
     gap: 8px;
     padding-inline: 10px;
   }
 }
 
 /* Settings and dialogs */
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-backdrop {
+:root[data-skin="seework"] .modal-backdrop {
   backdrop-filter: blur(4px);
   transition: opacity 140ms ease;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal {
+:root[data-skin="seework"] .modal {
   border-color: var(--line-strong);
   border-radius: 16px;
   background: var(--panel);
   transition: translate var(--speed) ease;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-backdrop[data-closing] {
+:root[data-skin="seework"] .modal-backdrop[data-closing] {
   opacity: 0;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-backdrop[data-closing] .modal {
+:root[data-skin="seework"] .modal-backdrop[data-closing] .modal {
   translate: 0 4px;
 }
 
 @starting-style {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .modal-backdrop { opacity: 0; }
-  :root:is([data-skin="v2"], [data-skin="seework"]) .modal { translate: 0 4px; }
+  :root[data-skin="seework"] .modal-backdrop { opacity: 0; }
+  :root[data-skin="seework"] .modal { translate: 0 4px; }
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-head {
+:root[data-skin="seework"] .modal-head {
   gap: 12px;
   padding-block: 12px;
   background: var(--raised);
   box-shadow: inset 0 1px var(--edge);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-head::before {
+:root[data-skin="seework"] .modal-head::before {
   content: "";
   width: 4px;
   height: 18px;
@@ -1018,188 +1018,122 @@
   background: var(--oluza);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-head .icon-btn {
+:root[data-skin="seework"] .modal-head .icon-btn {
   width: 32px;
   height: 32px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-foot {
+:root[data-skin="seework"] .modal-foot {
   background: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .settings .modal-body {
+:root[data-skin="seework"] .settings .modal-body {
   gap: 20px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .settings .field {
+:root[data-skin="seework"] .settings .field {
   gap: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .settings .field + .field {
+:root[data-skin="seework"] .settings .field + .field {
   padding-block-start: 16px;
   border-block-start: 1px solid var(--line);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .settings :is(h3, legend) {
+:root[data-skin="seework"] .settings :is(h3, legend) {
   font-size: 16px;
   line-height: 1.65;
   font-weight: 600;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .settings legend {
+:root[data-skin="seework"] .settings legend {
   padding: 0;
   margin-block-end: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .seg {
+:root[data-skin="seework"] .seg {
   max-inline-size: 100%;
   border-radius: 8px;
   background: var(--canvas-inset);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .seg label {
+:root[data-skin="seework"] .seg label {
   padding: 5px clamp(8px, 2vw, 16px);
   text-align: center;
   line-height: 1.6;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .seg label.on {
+:root[data-skin="seework"] .seg label.on {
   background: var(--raised);
   color: var(--ink);
   box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-sm);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .seg label:has(:focus-visible) {
+:root[data-skin="seework"] .seg label:has(:focus-visible) {
   outline: 2px solid var(--oluza);
   outline-offset: 1px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.input, .textarea, .q-other, .edit-foot input) {
+:root[data-skin="seework"] :is(.input, .textarea, .q-other, .edit-foot input) {
   border-color: var(--control-line);
   background: var(--canvas-inset);
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .choice {
+:root[data-skin="seework"] .choice {
   border-radius: 10px;
   background: var(--surface);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .choice.on {
+:root[data-skin="seework"] .choice.on {
   background: var(--soft);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.box, .modal .engine-card, .total-cost) {
+:root[data-skin="seework"] :is(.box, .modal .engine-card, .total-cost) {
   border-radius: 10px;
   background: var(--raised);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .note {
+:root[data-skin="seework"] .note {
   border-inline-start: 2px solid var(--signal);
   background: var(--canvas-inset);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .note.info {
+:root[data-skin="seework"] .note.info {
   border-color: var(--line-strong);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .main {
+:root[data-skin="seework"] .main {
   min-block-size: 0;
 }
 
 @media (max-width: 560px) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) .modal-body,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .modal-head,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .modal-foot { padding-inline: 16px; }
+  :root[data-skin="seework"] .modal-body,
+  :root[data-skin="seework"] .modal-head,
+  :root[data-skin="seework"] .modal-foot { padding-inline: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) *,
-  :root:is([data-skin="v2"], [data-skin="seework"]) *::before,
-  :root:is([data-skin="v2"], [data-skin="seework"]) *::after {
+  :root[data-skin="seework"] *,
+  :root[data-skin="seework"] *::before,
+  :root[data-skin="seework"] *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }
 }
 
-/* ==========================================================================
-   Glass system (v2 only). Containers get the frosted look; repeated rows
-   (sessions, diff rows, messages) never get backdrop-filter. Code and diff
-   blocks stay solid. Three ways back to solid surfaces: no backdrop-filter
-   support, prefers-reduced-transparency, or Settings › «تقليل الشفافية»
-   (data-glass="off" on the root).
-   ========================================================================== */
-:root:is([data-skin="v2"], [data-skin="seework"]) {
-  --glass-bg: rgb(23 29 37 / 64%);
-  --glass-bg-strong: rgb(27 34 43 / 84%);
-  --glass-border: rgb(237 242 246 / 11%);
-  --glass-blur: blur(20px) saturate(150%);
-  --glass-highlight: inset 0 1px rgb(255 255 255 / 7%);
-  --glass-shadow: 0 18px 48px -16px rgb(0 4 9 / 55%), 0 2px 8px rgb(0 4 9 / 22%);
-  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 4%), rgb(255 255 255 / 0%) 60%);
-  --glass-backdrop:
-    radial-gradient(38rem 28rem at 12% 8%, rgb(46 230 200 / 15%), transparent 70%),
-    radial-gradient(44rem 34rem at 88% 92%, rgb(46 108 230 / 17%), transparent 70%),
-    radial-gradient(30rem 22rem at 70% 18%, rgb(30 80 160 / 12%), transparent 72%);
-}
-
-:root:is([data-skin="v2"], [data-skin="seework"])[data-theme="light"] {
-  --glass-bg: rgb(255 255 255 / 62%);
-  --glass-bg-strong: rgb(255 255 255 / 86%);
-  --glass-border: rgb(25 38 48 / 12%);
-  --glass-highlight: inset 0 1px rgb(255 255 255 / 85%);
-  --glass-shadow: 0 18px 44px -18px rgb(33 54 72 / 26%), 0 2px 8px rgb(33 54 72 / 8%);
-  --glass-tint: linear-gradient(180deg, rgb(255 255 255 / 50%), rgb(255 255 255 / 0%) 60%);
-  --glass-backdrop:
-    radial-gradient(38rem 28rem at 12% 8%, rgb(0 160 138 / 13%), transparent 70%),
-    radial-gradient(44rem 34rem at 88% 92%, rgb(40 96 210 / 12%), transparent 70%),
-    radial-gradient(30rem 22rem at 70% 18%, rgb(60 120 220 / 8%), transparent 72%);
-}
-
-/* Solid fallbacks: same tokens, opaque values, no blur. */
-:root:is([data-skin="v2"], [data-skin="seework"])[data-glass="off"] {
-  --glass-bg: var(--panel);
-  --glass-bg-strong: var(--raised);
-  --glass-border: var(--line);
-  --glass-blur: none;
-  --glass-highlight: inset 0 1px var(--edge);
-  --glass-tint: none;
-  --glass-backdrop: none;
-}
-
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) {
-    --glass-bg: var(--panel);
-    --glass-bg-strong: var(--raised);
-    --glass-border: var(--line);
-    --glass-blur: none;
-    --glass-tint: none;
-    --glass-backdrop: none;
-  }
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  :root:is([data-skin="v2"], [data-skin="seework"]) {
-    --glass-bg: var(--panel);
-    --glass-bg-strong: var(--raised);
-    --glass-border: var(--line);
-    --glass-blur: none;
-    --glass-tint: none;
-    --glass-backdrop: none;
-  }
-}
-
+/* Glass tokens (--glass-*): values come from skin-seework.css (solid surfaces, no blur). */
 /* The static layered backdrop the glass shows through. */
-:root:is([data-skin="v2"], [data-skin="seework"]) body {
+:root[data-skin="seework"] body {
   background: var(--glass-backdrop), var(--surface);
   background-attachment: fixed;
 }
 
 /* Containers. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sidebar {
+:root[data-skin="seework"] .sidebar {
   background: var(--glass-tint), var(--glass-bg);
   border-inline-end-color: var(--glass-border);
   box-shadow: var(--glass-highlight);
@@ -1207,18 +1141,18 @@
   backdrop-filter: var(--glass-blur);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.sb-foot, .sb-sec-head, .sb-kbd, .sb-count) {
+:root[data-skin="seework"] :is(.sb-foot, .sb-sec-head, .sb-kbd, .sb-count) {
   background: transparent;
 }
 
 /* Sticky section headers: the sidebar's own glass, so no darker band shows in either theme. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-head {
+:root[data-skin="seework"] .sb-sec-head {
   background: var(--glass-bg);
   -webkit-backdrop-filter: var(--glass-blur);
   backdrop-filter: var(--glass-blur);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.popover, .menu, .about-card) {
+:root[data-skin="seework"] :is(.popover, .menu, .about-card) {
   border-color: var(--glass-border);
   background: var(--glass-tint), var(--glass-bg-strong);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -1226,7 +1160,7 @@
   backdrop-filter: var(--glass-blur);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal {
+:root[data-skin="seework"] .modal {
   border-color: var(--glass-border);
   background: var(--glass-tint), var(--glass-bg-strong);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -1234,15 +1168,15 @@
   backdrop-filter: var(--glass-blur);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.modal-head, .modal-foot) {
+:root[data-skin="seework"] :is(.modal-head, .modal-foot) {
   background: transparent;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .modal-head {
+:root[data-skin="seework"] .modal-head {
   border-block-end-color: var(--glass-border);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .chat-tools {
+:root[data-skin="seework"] .chat-tools {
   border-color: var(--glass-border);
   background: var(--glass-tint), var(--glass-bg);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -1251,13 +1185,13 @@
 }
 
 /* Approval card headers: a frosted strip without backdrop-filter (cards repeat). */
-:root:is([data-skin="v2"], [data-skin="seework"]) .edit-head {
+:root[data-skin="seework"] .edit-head {
   background: var(--glass-tint), color-mix(in srgb, var(--panel) 82%, var(--oluza) 3%);
   box-shadow: var(--glass-highlight);
 }
 
 /* Readability: diff and code blocks stay solid. */
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.diff-body, .tool-input, .code-block, .shell-cmd) {
+:root[data-skin="seework"] :is(.diff-body, .tool-input, .code-block, .shell-cmd) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -1265,7 +1199,7 @@
 /* ==========================================================================
    Sidebar rhythm: 4px grid, 34px rows, 16px icons, clear hierarchy.
    ========================================================================== */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree {
+:root[data-skin="seework"] .sb-tree {
   gap: 4px;
   padding: 0 4px 12px 8px;
   scrollbar-width: thin;
@@ -1273,39 +1207,39 @@
   transition: scrollbar-color var(--speed);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree:is(:hover, :focus-within) {
+:root[data-skin="seework"] .sb-tree:is(:hover, :focus-within) {
   scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree::-webkit-scrollbar {
+:root[data-skin="seework"] .sb-tree::-webkit-scrollbar {
   width: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree::-webkit-scrollbar-thumb {
+:root[data-skin="seework"] .sb-tree::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 8px;
   background: transparent;
   background-clip: padding-box;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree:hover::-webkit-scrollbar-thumb {
+:root[data-skin="seework"] .sb-tree:hover::-webkit-scrollbar-thumb {
   background-color: color-mix(in srgb, var(--ink) 24%, transparent);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree {
+:root[data-skin="seework"] .sb-tree {
   scrollbar-width: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-tree::-webkit-scrollbar {
+:root[data-skin="seework"] .sb-tree::-webkit-scrollbar {
   display: none;
 }
 
 /* Section labels: small and muted. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-head {
+:root[data-skin="seework"] .sb-sec-head {
   padding: 8px 0 4px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-toggle {
+:root[data-skin="seework"] .sb-sec-toggle {
   height: 24px;
   gap: 4px;
   padding-inline: 8px;
@@ -1315,17 +1249,17 @@
   letter-spacing: .02em;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec + .sb-sec {
+:root[data-skin="seework"] .sb-sec + .sb-sec {
   margin-block-start: 12px;
   padding-block-start: 4px;
   border-block-start-color: var(--glass-border);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sec-body {
+:root[data-skin="seework"] .sb-sec-body {
   gap: 0;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-count {
+:root[data-skin="seework"] .sb-count {
   height: 16px;
   min-width: 16px;
   padding-inline: 4px;
@@ -1338,24 +1272,24 @@
 }
 
 /* Project rows: medium weight. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-project-head {
+:root[data-skin="seework"] .sb-project-head {
   gap: 0;
   border-radius: 6px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-project-toggle {
+:root[data-skin="seework"] .sb-project-toggle {
   min-height: 34px;
   height: 34px;
   gap: 8px;
   padding-inline: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-chev {
+:root[data-skin="seework"] .sb-chev {
   width: 16px;
   justify-content: center;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-pfolder {
+:root[data-skin="seework"] .sb-pfolder {
   width: 16px;
   height: 16px;
   border: 0;
@@ -1363,20 +1297,20 @@
   background: none;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-pname {
+:root[data-skin="seework"] .sb-pname {
   font-family: var(--font);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: normal;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-p-add {
+:root[data-skin="seework"] .sb-p-add {
   width: 28px;
   height: 28px;
 }
 
 /* Session rows: regular weight, one height, one icon size. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sessions {
+:root[data-skin="seework"] .sb-sessions {
   gap: 0;
   margin-block: 0 4px;
   margin-inline-start: 15px;
@@ -1385,69 +1319,69 @@
   border-inline-start-color: var(--glass-border);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sessions.flat {
+:root[data-skin="seework"] .sb-sessions.flat {
   margin-inline-start: 0;
   padding-inline-start: 0;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session-main {
+:root[data-skin="seework"] .sb-session-main {
   min-height: 34px;
   height: 34px;
   gap: 8px;
   padding-inline: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-s-ico,
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-s-ico .eng-ico {
+:root[data-skin="seework"] .sb-s-ico,
+:root[data-skin="seework"] .sb-s-ico .eng-ico {
   width: 16px;
   height: 16px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-s-title,
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active .sb-s-title {
+:root[data-skin="seework"] .sb-s-title,
+:root[data-skin="seework"] .sb-session.active .sb-s-title {
   font-size: 13px;
   font-weight: 400;
   line-height: 20px;
 }
 
 /* Hover: a soft tint only. Active: glass highlight + 2px brand bar. */
-:root:is([data-skin="v2"], [data-skin="seework"]) :is(.sb-project-head, .sb-session):hover {
+:root[data-skin="seework"] :is(.sb-project-head, .sb-session):hover {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active,
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active:hover {
+:root[data-skin="seework"] .sb-session.active,
+:root[data-skin="seework"] .sb-session.active:hover {
   border-color: transparent;
   background: var(--glass-tint), color-mix(in srgb, var(--oluza) 11%, var(--glass-bg-strong));
   box-shadow: var(--glass-highlight), inset 0 0 0 1px color-mix(in srgb, var(--oluza) 20%, transparent);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active::before,
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-sessions.flat .sb-session.active::before {
+:root[data-skin="seework"] .sb-session.active::before,
+:root[data-skin="seework"] .sb-sessions.flat .sb-session.active::before {
   inset-inline-start: 0;
   inset-block: 8px;
   width: 2px;
   border-radius: 2px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active .sb-s-more {
+:root[data-skin="seework"] .sb-session.active .sb-s-more {
   background: transparent;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-session.active .eng-dot {
+:root[data-skin="seework"] .sb-session.active .eng-dot {
   border-color: var(--panel);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-more {
+:root[data-skin="seework"] .sb-more {
   height: 28px;
   padding-inline: 8px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-day + .sb-day {
+:root[data-skin="seework"] .sb-day + .sb-day {
   margin-block-start: 4px;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-day-label {
+:root[data-skin="seework"] .sb-day-label {
   padding: 4px 8px;
   color: var(--muted);
   font-size: 11px;
@@ -1455,7 +1389,7 @@
 }
 
 /* Empty states: one line, one action. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-empty-card {
+:root[data-skin="seework"] .sb-empty-card {
   align-items: flex-start;
   gap: 8px;
   margin: 8px 4px;
@@ -1464,22 +1398,22 @@
   background: transparent;
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .sb-empty-card .btn {
+:root[data-skin="seework"] .sb-empty-card .btn {
   gap: 4px;
 }
 
 /* Usage page cards sit on the glass modal: a soft inset surface, never transparent text backgrounds. */
-:root:is([data-skin="v2"], [data-skin="seework"]) .plan-card {
+:root[data-skin="seework"] .plan-card {
   border-color: var(--glass-border);
   background: color-mix(in srgb, var(--surface) 70%, var(--clear));
   box-shadow: var(--glass-highlight);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .plan-engine + .plan-engine {
+:root[data-skin="seework"] .plan-engine + .plan-engine {
   border-top-color: var(--glass-border);
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .plan-bar {
+:root[data-skin="seework"] .plan-bar {
   border-color: var(--glass-border);
   background: var(--canvas-inset);
 }
@@ -1513,7 +1447,7 @@
   .clone-two { grid-template-columns: 1fr; }
 }
 
-:root:is([data-skin="v2"], [data-skin="seework"]) .clone-progress {
+:root[data-skin="seework"] .clone-progress {
   padding: 12px 14px;
   border: 1px solid var(--glass-border);
   border-radius: 10px;

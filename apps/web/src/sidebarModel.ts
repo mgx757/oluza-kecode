@@ -117,33 +117,3 @@ export function projectPulse(sessions: SessionInfo[]): "wait" | "run" | null {
 
 /** المشروع مطوي افتراضياً؛ ينفتح فقط لو المستخدم فتحه بنفسه (open) أو أثناء البحث */
 export const isProjectOpen = (open: Record<string, boolean>, key: string, searching = false) => searching || (open[key] ?? false);
-
-/** عرض القائمة الجانبية: حدّاه وافتراضيه وخطوة الأسهم */
-export const SIDEBAR_MIN = 240;
-export const SIDEBAR_MAX = 480;
-export const SIDEBAR_DEFAULT = 288;
-export const SIDEBAR_STEP = 16;
-export const SIDEBAR_WIDTH_KEY = "kecode.sidebar.width";
-
-export const clampSidebarWidth = (w: number) => (Number.isFinite(w) ? Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(w))) : SIDEBAR_DEFAULT);
-
-/** القيمة المحفوظة (نص من localStorage) إلى عرض صالح؛ التالف أو الغائب = الافتراضي */
-export function parseSidebarWidth(raw: string | null): number {
-  if (raw === null || raw.trim() === "") return SIDEBAR_DEFAULT;
-  return clampSidebarWidth(Number(raw));
-}
-
-/**
- * عرض جديد من موضع المؤشر. القائمة ملتصقة بحافة البداية: في RTL حافتها اليمنى (anchor = right)
- * فالسحب لليسار يوسّعها، وفي LTR حافتها اليسرى فالسحب لليمين يوسّعها.
- */
-export const widthFromPointer = (clientX: number, anchor: number, rtl: boolean) => clampSidebarWidth(rtl ? anchor - clientX : clientX - anchor);
-
-/** عرض جديد من سهم لوحة المفاتيح: السهم اللي يشير بعيداً عن القائمة يوسّعها (RTL: يسار، LTR: يمين) */
-export function widthFromKey(current: number, key: string, rtl: boolean): number | null {
-  if (key === "Home") return SIDEBAR_MIN;
-  if (key === "End") return SIDEBAR_MAX;
-  if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
-  const widen = rtl ? key === "ArrowLeft" : key === "ArrowRight";
-  return clampSidebarWidth(current + (widen ? SIDEBAR_STEP : -SIDEBAR_STEP));
-}

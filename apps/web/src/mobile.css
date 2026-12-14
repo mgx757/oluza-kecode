@@ -1,8 +1,9 @@
 /*
- * واجهة الجوال (3.2). يتحمّل بعد styles.css وskin-v2.css وcommandComposer.css.
+ * واجهة الجوال (3.2): الهيكل القديم (v2) بألوان SeeWork، لأن SeeWork ما له تخطيط جوال بعد.
+ * يتحمّل بعد styles.css وskin-v2.css وcommandComposer.css.
  * القاعدة: كل شي هنا تحت max-width: 760px (نفس MOBILE_MAX_WIDTH في mobile.ts)، عشان سطح المكتب ما يتغيّر.
  * الاستثناءات خارج الـ media فوق تحت: عناصر ما تنرسم إلا على الجوال، أو حالة «التسليح» (500ms) اللي في كل الأحجام.
- * الثيمين (classic وv2) والوضعين: الألوان كلها متغيرات، فما فيه ألوان ثابتة هنا إلا ظل الخلفية.
+ * الوضعين: الألوان كلها متغيرات، فما فيه ألوان ثابتة هنا إلا ظل الخلفية.
  */
 
 /* كلمة جنب أيقونة زر القرار: تبان على الجوال بس */
@@ -70,7 +71,7 @@
   .m-tools { display: flex; flex: none; max-inline-size: 62%; overflow-x: auto; scrollbar-width: none; }
   .m-tools::-webkit-scrollbar { display: none; }
   .m-tools .chat-tools,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .m-tools .chat-tools {
+  :root[data-skin="seework"] .m-tools .chat-tools {
     position: static;
     margin: 0;
     padding: 0;
@@ -85,7 +86,7 @@
 
   /* ===== الدرج (القائمة الجانبية) ===== */
   .sidebar.drawer,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .sidebar.drawer {
+  :root[data-skin="seework"] .sidebar.drawer {
     position: fixed;
     z-index: 50;
     inset-block: 0;
@@ -103,9 +104,9 @@
     transition: transform .22s cubic-bezier(.2, 0, 0, 1), visibility 0s linear .22s;
   }
   :root[dir="ltr"] .sidebar.drawer { transform: translateX(-100%); }
-  /* حالة الفتح لازم تغلب قاعدة الإغلاق بكل ثيم: v2 أعلى خصوصية (0,4,0)، فبدون سطره هنا يبقى الدرج مخفي وتطلع الخلفية المعتمة بس */
+  /* حالة الفتح لازم تغلب قاعدة الإغلاق: قاعدة الثيم أعلى خصوصية (0,4,0)، فبدون سطره هنا يبقى الدرج مخفي وتطلع الخلفية المعتمة بس */
   .sidebar.drawer.open,
-  :root[data-skin="v2"] .sidebar.drawer.open,
+  :root[data-skin="seework"] .sidebar.drawer.open,
   :root[dir="ltr"] .sidebar.drawer.open { transform: none; visibility: visible; transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
   .drawer-backdrop { position: fixed; z-index: 49; inset: 0; background: rgb(0 0 0 / .45); }
   /* قوائم الدرج (⋯ للجلسة، مشروع جديد): ورقة من تحت داخل الدرج */
@@ -234,7 +235,7 @@
 
   /* لوحات المهام والتغييرات: شاشة كاملة فوق المحادثة (فيها زر الإغلاق) */
   .panel,
-  :root:is([data-skin="v2"], [data-skin="seework"]) .panel {
+  :root[data-skin="seework"] .panel {
     position: fixed;
     z-index: 45;
     inset: 0;

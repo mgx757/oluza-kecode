@@ -271,7 +271,7 @@ function readOpen(): Record<string, boolean> {
 
 const HIDDEN_KEY = "kecode.hiddenProjects";
 
-/** المشاريع المزالة من القائمة (نفس مفتاح الشريط الجانبي الكلاسيكي): المشروع يرجع لو صارت له جلسة جديدة */
+/** المشاريع المزالة من القائمة (نفس مفتاح درج الجوال): المشروع يرجع لو صارت له جلسة جديدة */
 function readHidden(): Record<string, string[]> {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");

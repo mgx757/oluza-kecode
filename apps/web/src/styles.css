@@ -120,10 +120,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 /* ===== القائمة الجانبية ===== */
 .sidebar { flex: 0 0 var(--sb-w, 288px); width: var(--sb-w, 288px); height: 100%; background: var(--raised); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; position: relative; min-height: 0; }
-.sidebar.rail { flex-basis: 64px; width: 64px; align-items: center; gap: 6px; padding: 16px 0 12px; }
-.rail-logo { display: flex; }
-.rail-sep { width: 24px; height: 1px; background: var(--line); margin: 4px 0; flex: none; }
-.rail-about { position: relative; }
 
 .sb-identity { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; height: var(--chrome-h); flex: none; border-bottom: 1px solid var(--line); }
 .brand { display: flex; flex-direction: column; align-items: flex-end; line-height: 18px; flex-grow: 1; text-align: right; }
@@ -240,7 +236,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .sb-foot { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 12px; border-top: 1px solid var(--line); flex: none; }
 .about-card { position: absolute; bottom: calc(100% + 8px); inset-inline: 12px; z-index: 10; background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); text-align: start; }
-.about-card.rail { position: fixed; bottom: 60px; inset-inline-start: 72px; inset-inline-end: auto; width: 264px; }
 .about-title { display: flex; flex-direction: column; line-height: 20px; }
 .about-title .brand-name { font-size: 16px; }
 .about-list { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 13px; }
@@ -620,7 +615,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 760px) {
   .app { flex-direction: column; }
   .sidebar { flex-basis: auto; width: 100%; height: auto; max-height: 40vh; border-inline-end: 0; border-bottom: 1px solid var(--line); }
-  .sidebar.rail { flex-direction: row; width: 100%; max-height: none; padding: 8px 12px; overflow-x: auto; }
   .chat-col { padding-inline: 16px; }
   .choice-grid, .engine-cards { grid-template-columns: 1fr; }
   .panel { max-width: none; flex-basis: 100%; }
@@ -640,13 +634,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .plan-bar { height: 8px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
 .plan-bar > i { display: block; height: 100%; background: var(--oluza); }
 
-/* ===== تغيير عرض القائمة الجانبية ===== */
-.sb-resizer { position: absolute; inset-block: 0; inset-inline-end: -3px; width: 6px; z-index: 6; cursor: col-resize; touch-action: none; background: transparent; transition: background 0.15s; }
-.sb-resizer:hover, .sb-resizer:focus-visible, .sidebar.dragging .sb-resizer { background: var(--oluza); outline: none; }
-html.sb-resizing, html.sb-resizing * { user-select: none !important; cursor: col-resize !important; }
-/* أثناء السحب المحادثة لا تستقبل مؤشراً ولا تعيد حساب تخطيطها داخلياً */
-html.sb-resizing .main { pointer-events: none; contain: layout paint; }
-@media (max-width: 760px) { .sb-resizer { display: none; } }
 
 .plan-card { margin-block: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; }
 .plan-card h3 { margin: 0 0 8px; font-size: 1rem; }

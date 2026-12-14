@@ -8,7 +8,7 @@ import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-500.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
 // SeeWork: خط الكود Red Hat Mono (المتصفح ما ينزّله إلا لو انستخدم).
-// ما نضيف وزن 700 لـ IBM Plex: يغيّر رسم الخط العريض في classic وv2 (اللي يستخدم 600 مكبّر الحين)
+// ما نضيف وزن 700 لـ IBM Plex: يغيّر رسم الخط العريض في تخطيط الجوال (اللي يستخدم 600 مكبّر الحين)
 import "@fontsource/red-hat-mono/latin-400.css";
 import "@fontsource/red-hat-mono/latin-500.css";
 import "@fontsource/space-grotesk/latin-500.css";
@@ -21,12 +21,12 @@ import { PairPage, UnpairedScreen } from "./RemotePair";
 import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
-import { initGlass, initSkin } from "./skin";
+import { initSkin } from "./skin";
 import { initLocale } from "./locale";
 import { registerServiceWorker } from "./pwa";
 import "./styles.css";
 import "./skin-v2.css";
-// SeeWork بعد v2: يغيّر المتغيّرات بس، وقواعد المكوّنات من skin-v2.css
+// قواعد المكوّنات المشتركة (النوافذ والبطاقات وتخطيط الجوال)، وSeeWork بعدها يغيّر المتغيّرات
 import "./skin-seework.css";
 import "./commandComposer.css";
 // الجوال آخر شي: كل قواعده تحت max-width: 760px، فسطح المكتب ما يتأثر
@@ -38,7 +38,6 @@ installGlobalErrorHandlers();
 initLocale();
 initTheme();
 initSkin();
-initGlass();
 // الإنتاج بس، ومو داخل Electron ولا iframe (pwa.ts)
 registerServiceWorker();
 

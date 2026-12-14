@@ -7,7 +7,6 @@ import { useEffect, useState } from "react";
 import "./design-preview.css";
 import { IconCheck, IconClose, IconFolder, IconSearch, IconSettings, IconTerminal } from "./icons";
 import { applyTheme, type Theme } from "./theme";
-import { activeSkin, selectSkin, SKINS, type Skin } from "./skin";
 
 export const DESIGN_PREVIEW_MARKER = "seework-design-preview";
 
@@ -33,29 +32,12 @@ function Swatch(props: { name: string; text?: string }) {
 
 export function DesignPreview() {
   const [theme, setTheme] = useState<Theme>(() => (document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark"));
-  const [skin, setSkin] = useState<Skin>(activeSkin);
   useEffect(() => applyTheme(theme), [theme]);
 
   return (
     <main className="dp" data-marker={DESIGN_PREVIEW_MARKER} dir="rtl" lang="ar">
       <header className="dp-head">
         <h1>نظام التصميم</h1>
-        <div className="seg" role="group" aria-label="الثيم">
-          {SKINS.map((value) => (
-            <label key={value} className={skin === value ? "on" : ""}>
-              <input
-                type="radio"
-                name="dp-skin"
-                checked={skin === value}
-                onChange={() => {
-                  selectSkin(value);
-                  setSkin(value);
-                }}
-              />
-              {value}
-            </label>
-          ))}
-        </div>
         <div className="seg" role="group" aria-label="الوضع">
           {(["dark", "light"] as const).map((value) => (
             <label key={value} className={theme === value ? "on" : ""}>

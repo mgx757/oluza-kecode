@@ -127,7 +127,7 @@ describe("قسم التحديثات في الإعدادات", () => {
 });
 
 describe("الشريط الجانبي", () => {
-  const props = { sessions: [], activeId: null, lost: {}, connected: true, titleOf: () => "t", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, sessionPreferences: {}, projectPreferences: {}, onSessionPreference: () => {}, onProjectPreference: () => {}, onOpenSettings: () => {} };
+  const props = { drawer: { open: false, onClose: () => {} }, sessions: [], activeId: null, lost: {}, connected: true, titleOf: () => "t", onSelect: () => {}, onNewSession: () => {}, onQuickChat: () => {}, onPickFolder: () => {}, onDeleteSession: () => {}, sessionPreferences: {}, projectPreferences: {}, onSessionPreference: () => {}, onProjectPreference: () => {}, onOpenSettings: () => {} };
 
   it("نقطة على الإعدادات وسطر «إصدار جديد X.Y.Z» لما فيه إصدار، وولا شي بدونه", () => {
     const html = renderToStaticMarkup(createElement(Sidebar, { ...props, updateVersion: "0.3.0", onOpenUpdate: () => {} }));
