@@ -86,3 +86,11 @@ describe("تعطيل أزرار القرار أول 500ms", () => {
     expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-arming=""[^>]*>تنفيذ الخطة/);
   });
 });
+
+describe("بطاقة السؤال تتسلّح مثل بطاقة الموافقة", () => {
+  const question = (key: string): FeedItem => ({ kind: "question", key, state: "pending", questions: [{ question: "Delete the branch?", header: "", multiSelect: false, options: [{ label: "Yes", description: "" }, { label: "No", description: "" }] }] });
+  it("أول ما تطلع: data-arming (الضغطة على خيار ما ترسل)، وبعد التسليح بدونه", () => {
+    expect(feedHtml([question("q1")])).toMatch(/<article[^>]*data-arming=""/);
+    expect(feedHtml([question("q1")], 0)).not.toContain("data-arming");
+  });
+});

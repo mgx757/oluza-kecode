@@ -679,6 +679,8 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   const sub = useContext(SubAgent);
   const sw = useSeework();
   useFocusWhenIdle(ref, pending);
+  // نفس تسليح بطاقة الموافقة: سؤال طلع تحت المؤشر أو الإصبع ما يتجاوب أول 500ms (الخيار الواحد يرسل بضغطة)
+  const armed = useArmed(pending, item.key);
   const [drafts, setDrafts] = useState<Draft[]>(() => item.questions.map(emptyDraft));
   const shown = pending ? drafts : item.questions.map((q) => parseAnswer(q, item.answers?.[q.question]));
   const instant = item.questions.length === 1 && !item.questions[0].multiSelect;
@@ -691,7 +693,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 
   const submit = async (ds: Draft[]) => {
     const answers = buildAnswers(item.questions, ds);
-    if (!answers || lock || sending) return;
+    if (!answers || lock || sending || !armed) return;
     setSending(true);
     try {
       const attachments = await buildAttachments(item.questions, ds);
@@ -715,6 +717,8 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     setNote(notes.join(" — "));
   };
   const update = (qi: number, next: Draft, send = false) => {
+    // ضغطة ترسل الجواب (خيار في سؤال واحد) أول 500ms: تنرمى كلها، حتى الاختيار ما يتغيّر
+    if (send && !armed) return;
     const all = drafts.map((d, i) => (i === qi ? next : d));
     setDrafts(all);
     if (send) void submit(all);
@@ -727,7 +731,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
     // Enter في «إجابة أخرى» يرسل بس لو الحقل فيه نص (Enter في حقل فاضي ما يرسل شي)، وما فيه إرسال عند ترك الحقل
     const title = item.questions.length > 1 ? tx(`${num(item.questions.length)} أسئلة من الوكيل`, `${item.questions.length} questions from the agent`) : tx("سؤال من الوكيل", "Question from the agent");
     return (
-      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`}>
+      <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} aria-label={title} className={`${SW_CARD} sw-bidi`} data-arming={pending && !armed ? "" : undefined}>
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
             <Ms n="help" className="text-[15px] text-warning" />
@@ -853,7 +857,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
   }
 
   return (
-    <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} className={`edit-card q-card ${item.state}`}>
+    <article ref={ref} id={`card-${item.key}`} tabIndex={pending ? 0 : undefined} className={`edit-card q-card ${item.state}`} data-arming={pending && !armed ? "" : undefined}>
       <header className="edit-head">
         <span className="muted">
           <IconInfo size={16} />
