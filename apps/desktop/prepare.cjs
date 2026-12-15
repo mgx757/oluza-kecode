@@ -17,10 +17,10 @@ if (signed && !process.env.WIN_CSC_LINK?.trim() && !process.env.CSC_LINK?.trim()
 }
 if (signed && certificateSha1 && !/^[\da-f]{40}$/i.test(certificateSha1)) throw new Error("KECODE_SIGN_CERT_SHA1 must be a 40-character certificate thumbprint.");
 
-function run(command, args) {
+function run(command, args, cwd = root) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (/^(npm_|pnpm_|INIT_CWD$)/i.test(key)) delete env[key];
-  const result = spawnSync(command, args, { cwd: root, env, stdio: ["ignore", "inherit", "inherit"], shell: process.platform === "win32" && command === "pnpm" });
+  const result = spawnSync(command, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"], shell: process.platform === "win32" && command === "pnpm" });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} failed with exit code ${result.status}`);
 }
@@ -38,7 +38,8 @@ try {
 } catch {
   run("pnpm", [...install, "--prefer-offline", "--fetch-retries=1"]);
 }
-run(process.execPath, ["apps/web/node_modules/vite/bin/vite.js", "build", "apps/web", "--config", "apps/web/vite.config.ts"]);
+// من داخل apps/web: مسارات Tailwind (postcss.config وcontent) نسبية لمجلد التشغيل، ومن الجذر يفشل البناء
+run(process.execPath, ["node_modules/vite/bin/vite.js", "build"], path.join(root, "apps", "web"));
 run(process.execPath, [
   "apps/server/node_modules/esbuild/bin/esbuild",
   "apps/server/src/server.ts",

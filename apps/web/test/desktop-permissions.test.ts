@@ -53,3 +53,10 @@ describe("أذونات نافذة سطح المكتب", () => {
     expect(main).toContain("installPermissionHandlers(session.defaultSession)");
   });
 });
+
+describe("بناء سطح المكتب", () => {
+  it("واجهة الويب تنبني من داخل apps/web (مسارات Tailwind نسبية لمجلد التشغيل)", () => {
+    const prepare = readFileSync(new URL("../../desktop/prepare.cjs", import.meta.url), "utf8");
+    expect(prepare).toContain('["node_modules/vite/bin/vite.js", "build"], path.join(root, "apps", "web")');
+  });
+});
