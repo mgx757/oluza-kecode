@@ -1,8 +1,18 @@
-import { isReadRequest, requestCommand, requestPath, requestRisks, type PendingTool } from "@kecode/shared";
+import { isInside, isReadRequest, requestCommand, requestPath, requestRisks, type PendingTool } from "@kecode/shared";
 import { inTerminal } from "./keys";
 
 // requestCommand وrequestPath وrequestRisks انتقلت لـ shared (الخادم يحتاجها لوضع الموافقات)
 export { requestCommand, requestPath, requestRisks };
+
+/**
+ * يدخل في موافقة جماعية (شريط «موافقة على القراءات» وزر «موافقة على الكل» في بطاقة القراءات)؟
+ * طلب قراءة، داخل مجلد الجلسة (المسار ومجلد العمل)، وبدون أي خطر. غير كذا: قرار لحاله.
+ */
+export function bulkApprovable(request: PendingTool, cwd: string): boolean {
+  const own = request.input.cwd;
+  if (typeof own === "string" && own.trim() && !isInside(own, cwd)) return false;
+  return isReadRequest(request.tool, request.input) && requestRisks(request, cwd).length === 0;
+}
 
 /**
  * «موافقة على الكل» تشمل طلبات القراءة بس (أدوات القراءة وأوامر الطرفية للقراءة) داخل مجلد الجلسة.
@@ -10,7 +20,7 @@ export { requestCommand, requestPath, requestRisks };
  * التفويض والأسئلة ما تدخل الشريط أصلاً (isPendingApproval).
  */
 export function splitBulk<T extends { kind: string; request?: PendingTool }>(pending: T[], cwd: string): { bulk: T[]; risky: T[] } {
-  const bulk = pending.filter((p) => p.kind === "request" && !!p.request && isReadRequest(p.request.tool, p.request.input) && requestRisks(p.request, cwd).length === 0);
+  const bulk = pending.filter((p) => p.kind === "request" && !!p.request && bulkApprovable(p.request, cwd));
   return { bulk, risky: pending.filter((p) => !bulk.includes(p)) };
 }
 

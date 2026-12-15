@@ -3,7 +3,7 @@ import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, mode
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
-import { cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
+import { bulkApprovable, cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
@@ -254,23 +254,27 @@ export function ApprovalActionButton({ action, label, text, disabled, lock, arme
   );
 }
 
-function ApprovalActions({ disabled, lock, danger = false, group = false, target, foot = false, onApprove, onReject }: {
+function ApprovalActions({ disabled, lock, danger = false, group = false, groupApprove, target, foot = false, onApprove, onReject }: {
   disabled: boolean;
   /** الجوال: صف أسفل البطاقة، «رفض» في البداية و«موافق» في النهاية وبينهم المسافة كاملة */
   foot?: boolean;
   lock: string | null;
   danger?: boolean;
   group?: boolean;
+  /** بطاقة القراءات: كم من المعلّق يدخل في «موافقة على الكل» */
+  groupApprove?: GroupApprove;
   target?: string;
   onApprove: () => void;
   onReject: () => void;
 }) {
-  const approveLabel = danger ? tx("موافقة رغم الخطر", "Approve despite risk") : group ? tx("موافقة على كل الطلبات المتاحة", "Approve all available requests") : target ? tx(`موافقة على ${target}`, `Approve ${target}`) : tx("موافقة", "Approve");
+  const approveLabel = danger ? tx("موافقة رغم الخطر", "Approve despite risk") : group ? groupApprove && groupApprove.count < groupApprove.of ? tx(`موافقة على ${num(groupApprove.count)} من ${num(groupApprove.of)} طلبات`, `Approve ${groupApprove.count} of ${groupApprove.of} requests`) : tx("موافقة على كل الطلبات المتاحة", "Approve all available requests") : target ? tx(`موافقة على ${target}`, `Approve ${target}`) : tx("موافقة", "Approve");
   const rejectLabel = group ? tx("رفض كل الطلبات المتاحة", "Reject all available requests") : target ? tx(`رفض ${target}`, `Reject ${target}`) : tx("رفض", "Reject");
   const approve = <ApprovalActionButton key="approve" action="approve" label={approveLabel} text={danger ? tx("موافقة رغم الخطر", "Approve anyway") : tx("موافق", "Approve")} disabled={disabled} lock={lock} onClick={onApprove} />;
   const reject = <ApprovalActionButton key="reject" action="reject" label={rejectLabel} text={tx("رفض", "Reject")} disabled={disabled} lock={lock} onClick={onReject} />;
-  if (foot) return <div className="approval-foot" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{[reject, approve]}</div>;
-  return <div className="approval-actions" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{danger ? [reject, approve] : [approve, reject]}</div>;
+  // ولا طلب يدخل في الموافقة الجماعية: زر الرفض بس، والموافقة من صف كل طلب
+  const yes = groupApprove?.count === 0 ? null : approve;
+  if (foot) return <div className="approval-foot" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{[reject, yes]}</div>;
+  return <div className="approval-actions" role="group" aria-label={tx("قرار الطلب", "Request decision")}>{danger ? [reject, yes] : [yes, reject]}</div>;
 }
 
 function ApprovalMeta({ cwd, engine, worktree, nav }: { cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav }) {
@@ -305,6 +309,8 @@ function OutsideBadge({ paths }: { paths: string[] }) {
   );
 }
 
+type GroupApprove = { count: number; of: number };
+
 export function ApprovalFrame(props: {
   cardKey: string;
   state: Decision;
@@ -320,6 +326,7 @@ export function ApprovalFrame(props: {
   auto?: boolean;
   submitted?: boolean;
   group?: boolean;
+  groupApprove?: GroupApprove;
   details?: React.ReactNode;
   onApprove: () => void;
   onReject: () => void;
@@ -341,6 +348,9 @@ export function ApprovalFrame(props: {
   const detailsId = `approval-details-${props.cardKey}`;
   useFocusWhenIdle(ref, pending && !props.submitted);
   const armed = useArmed(pending && !props.submitted && !queued);
+  /** ولا طلب في بطاقة القراءات يدخل في «موافقة على الكل»: بدون زر موافقة وبدون Y */
+  const noApprove = props.groupApprove?.count === 0;
+  const partial = props.groupApprove && props.groupApprove.count < props.groupApprove.of ? props.groupApprove : undefined;
   // على الجوال الأزرار تنزل لأسفل البطاقة (بعد التفاصيل)، كبيرة ومتباعدة
   const mobile = useMobile();
   const sw = useSeework();
@@ -361,9 +371,9 @@ export function ApprovalFrame(props: {
         id={`card-${props.cardKey}`}
         className="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md space-y-gutter-md"
         tabIndex={pending && !props.submitted ? 0 : undefined}
-        aria-keyshortcuts={pending && !disabled && armed ? (danger ? "N" : "Y N") : undefined}
+        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
         data-arming={pending && !armed ? "" : undefined}
-        onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger)}
+        onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
       >
         <header className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm min-w-0">
@@ -404,9 +414,9 @@ export function ApprovalFrame(props: {
                 <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
                   <span>{tx("رفض (N)", "Reject (N)")}</span>
                 </button>
-                <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={danger ? "rounded-sm bg-light-error dark:bg-dark-error px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-error dark:text-dark-on-error hover:opacity-90 transition-opacity duration-state-change" : "rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change"}>
-                  <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : props.group ? tx("موافقة على الكل (Y)", "Approve all (Y)") : tx("موافقة مرة واحدة (Y)", "Approve once (Y)")}</span>
-                </button>
+                {!noApprove && <button type="button" disabled={btnDisabled} aria-disabled={!btnDisabled && !armed ? true : undefined} data-arming={!btnDisabled && !armed ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={danger ? "rounded-sm bg-light-error dark:bg-dark-error px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-error dark:text-dark-on-error hover:opacity-90 transition-opacity duration-state-change" : "rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md py-gutter-xs font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change"}>
+                  <span>{danger ? tx("موافقة رغم الخطر", "Approve anyway") : partial ? tx(`موافقة على ${num(partial.count)} من ${num(partial.of)} (Y)`, `Approve ${partial.count} of ${partial.of} (Y)`) : props.group ? tx("موافقة على الكل (Y)", "Approve all (Y)") : tx("موافقة مرة واحدة (Y)", "Approve once (Y)")}</span>
+                </button>}
               </>
             )}
           </div>
@@ -423,9 +433,9 @@ export function ApprovalFrame(props: {
       id={`card-${props.cardKey}`}
       className={`edit-card approval-card ${props.group ? "reads" : ""} ${props.state} ${danger ? "danger" : ""} ${auto ? "auto" : ""}`}
       tabIndex={pending && !props.submitted ? 0 : undefined}
-      aria-keyshortcuts={pending && !disabled && armed ? (danger ? "N" : "Y N") : undefined}
+      aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
       data-arming={pending && !armed ? "" : undefined}
-      onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger)}
+      onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
     >
       <header className="edit-head">
         <span className="muted approval-operation-icon">{props.icon ?? <IconFile size={16} />}</span>
@@ -446,7 +456,7 @@ export function ApprovalFrame(props: {
             {showDetails ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
           </button>
         )}
-        {pending && (queued ? <UndoDecision item={queued} /> : !mobile && <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />)}
+        {pending && (queued ? <UndoDecision item={queued} /> : !mobile && <ApprovalActions disabled={disabled} lock={lock} danger={danger} group={props.group} groupApprove={props.groupApprove} onApprove={props.onApprove} onReject={props.onReject} />)}
       </header>
       <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
       {danger && pending && (
@@ -461,7 +471,7 @@ export function ApprovalFrame(props: {
       {props.children}
       {props.details && <div id={detailsId} className="approval-details" hidden={!showDetails}>{showDetails && props.details}</div>}
       {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
-      {pending && mobile && !queued && <ApprovalActions foot disabled={disabled} lock={lock} danger={danger} group={props.group} onApprove={props.onApprove} onReject={props.onReject} />}
+      {pending && mobile && !queued && <ApprovalActions foot disabled={disabled} lock={lock} danger={danger} group={props.group} groupApprove={props.groupApprove} onApprove={props.onApprove} onReject={props.onReject} />}
     </article>
     </DecisionArmed.Provider>
   );
@@ -605,6 +615,8 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
   const pendingItems = items.filter((i) => i.state === "pending");
   const pending = pendingItems.length > 0;
   const remaining = pendingItems.filter((i) => !i.submitted);
+  // «موافقة على الكل» ما تشمل القراءة برا المشروع: كل وحدة من صفها
+  const together = remaining.filter((i) => bulkApprovable(i.request, props.cwd));
   const [open, setOpen] = useState<string | null>(null);
   const lock = useContext(ActionLock);
   const risks = useMemo(() => items.map((i) => requestRisks(i.request, props.cwd)), [items, props.cwd]);
@@ -630,7 +642,8 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
       worktree={props.worktree}
       risks={risks.flat()}
       nav={props.nav}
-      onApprove={() => decide("approve", remaining)}
+      groupApprove={{ count: together.length, of: remaining.length }}
+      onApprove={() => decide("approve", together)}
       onReject={() => decide("reject", remaining)}
     >
       <HiddenCharsWarning texts={items.flatMap((it) => [requestCommand(it.request) ?? JSON.stringify(it.request.input), requestCwd(it.request, props.cwd)])} />

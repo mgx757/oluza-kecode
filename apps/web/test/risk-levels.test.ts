@@ -170,18 +170,19 @@ describe("تجميع طلبات القراءة", () => {
     expect(reads.kind === "reads" && reads.items.map((i) => i.key)).toEqual(["g1", "g2", "g3"]);
   });
 
-  it("البطاقة المجمّعة: قائمة الطلبات، موافقة على الكل ورفض، والموافقة الأساسية", () => {
+  it("البطاقة المجمّعة برا المشروع: قائمة الطلبات ورفض الكل، والموافقة لكل صف بس", () => {
     const html = render(feed.slice(0, 5));
     expect(html).toContain("2 طلبات قراءة");
     expect(html).toContain('id="card-g1"');
     expect(html).not.toContain('id="card-g2"');
     expect(html.match(/class="reads-row/g)).toHaveLength(2);
-    expect(html).toContain('aria-label="موافقة على كل الطلبات المتاحة"');
+    // القراءة برا المشروع ما تدخل في «موافقة على الكل» (test/group-approve.test.ts)
+    expect(html).not.toContain('aria-label="موافقة على كل الطلبات المتاحة"');
     expect(html).toContain('aria-label="رفض كل الطلبات المتاحة"');
-    expect(html.match(/approval-action approve/g)).toHaveLength(3);
+    expect(html.match(/approval-action approve/g)).toHaveLength(2);
     expect(html.match(/approval-action reject/g)).toHaveLength(3);
     expect(html).toContain("خارج المشروع");
-    expect(html).toContain('aria-keyshortcuts="Y N"');
+    expect(html).toContain('aria-keyshortcuts="N"');
   });
 
   it("طلب واحد ما يتجمّع، وبعد الحسم تبقى المجموعة بحالتها", () => {
@@ -191,7 +192,7 @@ describe("تجميع طلبات القراءة", () => {
     expect(done).not.toContain("approval-action");
     const mixed = render([grep("a", "approved"), grep("b")]);
     expect(mixed).toContain("1 من 2 تنتظر");
-    expect(mixed.match(/approval-action approve/g)).toHaveLength(2);
+    expect(mixed.match(/approval-action approve/g)).toHaveLength(1);
   });
 
   it("المجموعة تنحسب طلباً واحداً في «التالي»", () => {
