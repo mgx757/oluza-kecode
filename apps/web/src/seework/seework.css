@@ -124,5 +124,39 @@
 html:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label),
 html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; }
 
+/* ===== الجوال (design/stitch-phone): تحت 760px، فوق قواعد mobile.css (v2) بخصوصية أعلى ===== */
+.sw-root.sw-phone { --sw-tab: calc(3.25rem + max(0.25rem, env(safe-area-inset-bottom))); }
+/* 16px: iOS ما يكبّر الصفحة لما يتركز الحقل */
+.sw-root.sw-phone :is(input, textarea) { font-size: 16px; }
+/* الكيبورد مفتوح: الشريط السفلي يختفي ومربع الكتابة يلصق بالكيبورد (الشريط والحاجز ما لهم لزوم) */
+:root.kb-open .sw-root.sw-phone .sw-tabbar { display: none; }
+:root.kb-open .sw-root.sw-phone { --sw-tab: 0px; }
+.sw-root.sw-phone .sw-main { min-height: 0; }
+.sw-root.sw-phone .sw-chat .chat-scroll { padding: 12px; overscroll-behavior: contain; }
+.sw-root.sw-phone .sw-chat .chat-col { gap: 16px; max-width: none; padding: 0; line-height: normal; }
+.sw-root.sw-phone .approval-meta .pending-nav .btn { min-inline-size: 0; padding-inline: 12px; font-size: 12px; }
+/* مربع الكتابة: بدون حاجز تحته (الشريط السفلي يحمل مساحة الأمان)، ولما يطلع الكيبورد يحمل هو مساحة الأمان المتبقية */
+.sw-root.sw-phone .sw-chat footer.composer { padding: 4px 12px 8px; }
+.sw-root.sw-phone .sw-chat footer.composer > * { max-width: none; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-textarea textarea { max-block-size: min(160px, 24dvh); }
+/* اللمس: أزرار المربع 44px (التصميم 36px) */
+.sw-root.sw-phone .sw-chat .command-composer :is(.composer-tool, .composer-submit),
+.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-end :is(.composer-tool, .composer-submit) { width: 44px; height: 44px; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-end { padding: 0 4px 6px; }
+.sw-root.sw-phone .sw-chat .command-composer :is(.composer-selector, .composer-tool[aria-pressed]:has(.composer-selector-label)) { min-height: 44px; min-width: 44px; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-selector-label { display: inline; }
+/* الصف الثاني (الأدوات): شريط يتمرر أفقياً بدل ما يتداخل، والجذر في صف ثالث صغير */
+.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 4; justify-self: stretch; overflow-x: auto; scrollbar-width: none; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-center::-webkit-scrollbar { display: none; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-sw-info { grid-column: 1 / -1; grid-row: 3 / 4; justify-self: start; padding: 0 4px 2px; }
+/* اللمس داخل بطاقات المحادثة (الموافقة، والسؤال، والخطة، والتفويض): أزرار وخيارات وحقول 44px على الأقل (التصميم 36px) */
+.sw-root.sw-phone .sw-chat :is(button, label) { min-height: 44px; }
+.sw-root.sw-phone .sw-chat button { min-width: 44px; justify-content: center; }
+.sw-root.sw-phone .sw-chat input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
+.sw-root.sw-phone .sw-chat label { align-items: center; }
+/* الطرفية: ورقة فوق الشريط السفلي (مثل التصميم) */
+.sw-root.sw-phone .term-panel { inset-block-end: calc(var(--kb, 0px) + var(--sw-tab)); box-shadow: none; border-radius: 0; border-block-start: 1px solid var(--line); }
+.sw-root.sw-phone .term-panel { block-size: min(45dvh, 420px) !important; }
+
 @tailwind components;
 @tailwind utilities;

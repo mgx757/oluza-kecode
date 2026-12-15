@@ -46,6 +46,8 @@ export function SwOverview(props: {
   onPage: (p: SwPage) => void;
   onOpenSession: (id: string) => void;
   onOpenProject: (dir: string) => void;
+  /** الجوال (design/stitch-phone/seework_2): عمود واحد بترتيب التصميم */
+  phone?: boolean;
 }) {
   const now = Date.now();
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
@@ -137,11 +139,155 @@ export function SwOverview(props: {
       return false;
     }
   });
+  const hideTips = () => {
+    setTipsHidden(true);
+    try {
+      localStorage.setItem(TIPS_KEY, "1");
+    } catch {
+      /* التخزين ممنوع */
+    }
+  };
   const tips = [
     { done: projects.length > 0, text: L.tipLink },
     { done: props.sessions.length > 0, text: L.tipChat },
     { done: props.sessions.some((s) => !!s.workspace?.pr), text: L.tipMerge },
   ];
+
+  if (props.phone) {
+    return (
+      <main className="flex-1 min-w-0 overflow-y-auto overscroll-contain px-gutter-md py-gutter-md space-y-gutter-md bg-light-surface dark:bg-dark-surface">
+        <section aria-label={L.workStats} className="grid grid-cols-2 gap-gutter-sm">
+          <Kpi compact label={L.projects} icon="folder_open" value={projects.length} note={L.localAndGithub(local, github)} />
+          <Kpi compact label={L.sessions} icon="chat_bubble" value={props.sessions.length} note={L.activeSessions(active.length)} />
+          <Kpi compact label={L.openTasks} icon="checklist" value={openTasks.length} note={L.tasksInProgress(inProgress)} />
+          <Kpi compact label={L.awaitingYou} icon="verified_user" iconClass="text-warning" value={decisions.length || waiting.length} note={decision ? decisionTitle(decision) : L.noRequests} />
+        </section>
+
+        {decision && <PendingDecision phone key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
+
+        <section aria-label={L.now} className={CARD}>
+          <div className={HEAD}>
+            <div className="flex items-center gap-gutter-xs">
+              <span className={`size-2 rounded-full ${active.length ? "bg-success" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />
+              <h2 className={`font-title text-title-md ${TS}`}>{L.now}</h2>
+            </div>
+            <span className={`font-label text-label-sm ${TV}`}>{L.activeSessions(active.length)}</span>
+          </div>
+          <div className={DIVIDE}>
+            {active.map((s) => (
+              <button key={s.id} type="button" onClick={() => props.onOpenSession(s.id)} className="w-full min-h-11 text-start p-gutter-md space-y-gutter-xs">
+                <div className="flex items-center justify-between gap-gutter-sm">
+                  <span className={`font-label text-label-lg ${TS} truncate`} dir="auto">{props.titleOf(s)}</span>
+                  {s.status === "running"
+                    ? <span className="shrink-0 rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container">{L.inProgress}</span>
+                    : <span className="shrink-0 rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">{L.awaitingDecision}</span>}
+                </div>
+                <span className={`inline-flex items-center gap-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-0.5 font-label text-label-sm ${TV}`}>
+                  <EngineIcon engine={s.engine} size={12} />
+                  <span>{engineLabel(s.engine)}</span>
+                </span>
+                <p className={`font-body text-body-sm ${TV} truncate`} dir="ltr">{s.workspace?.originalDir ?? s.cwd}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section aria-label={L.activity} className={`${CARD} p-gutter-md`}>
+          <div className="flex items-center justify-between mb-gutter-md">
+            <div>
+              <h2 className={`font-title text-title-md ${TS}`}>{rangeInfo.label}</h2>
+              <p className={`font-body text-body-sm ${TV}`}>{rangeInfo.sub}</p>
+            </div>
+            <span className={`font-mono text-mono-sm ${TS} tabular-nums`} dir="ltr">{total} sessions</span>
+          </div>
+          <div role="tablist" aria-label={L.activityRange} className="grid grid-cols-3 gap-gutter-xs mb-gutter-sm rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs">
+            {RANGES.map((r) => (
+              <button key={r.id} type="button" role="tab" aria-selected={range === r.id} onClick={() => pickRange(r.id)} className={range === r.id ? `min-h-11 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-sm font-label text-label-sm ${TS}` : `min-h-11 rounded-sm px-gutter-sm font-label text-label-sm ${TV}`}>{r.label}</button>
+            ))}
+          </div>
+          <div className={`grid ${GRID_COLS[bars.length]} gap-gutter-xs items-end h-36 pt-gutter-sm`}>
+            {bars.map((d, i) => {
+              const h = BAR_HEIGHTS[Math.max(0, Math.round((d.count / max) * (BAR_HEIGHTS.length - 1)))]!;
+              const top = d.count === max && d.count > 0;
+              return (
+                <div key={i} className="flex flex-col items-center gap-gutter-xs h-full justify-end min-w-0">
+                  <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{d.count}</span>
+                  <div className={`w-full max-w-[20px] ${d.count ? h : "h-1"} rounded-t-sm ${top || d.current ? "bg-light-primary dark:bg-dark-primary" : "bg-light-surface-container-highest dark:bg-dark-surface-container-highest"}${d.current && !top ? " opacity-80" : ""}`} />
+                  <span className={`font-label text-label-sm ${TV} whitespace-nowrap`}>{d.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section aria-label={L.activeProjects} className={CARD}>
+          <div className={HEAD}>
+            <h2 className={`font-title text-title-md ${TS}`}>{L.projects}</h2>
+            <button type="button" onClick={() => props.onPage("projects")} className={`min-h-11 min-w-11 -my-gutter-sm font-label text-label-sm ${TV}`}>{L.viewAll}</button>
+          </div>
+          <div className={DIVIDE}>
+            {projects.slice(0, 3).map((p) => {
+              const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;
+              return (
+                <div key={p.key} className="ps-gutter-md pe-gutter-xs py-gutter-xs flex items-center justify-between gap-gutter-md">
+                  <div className="flex items-center gap-gutter-sm min-w-0">
+                    <Ms n="folder" className={`text-[16px] ${TV}`} />
+                    <div className="min-w-0">
+                      <p className={`font-label text-label-lg ${TS} truncate`} dir="auto">{p.name}</p>
+                      <p className={`font-mono text-mono-sm ${TV} truncate`} dir="ltr">{branch ? `${branch} · ` : ""}{p.sessions.length} {p.sessions.length === 1 ? "session" : "sessions"}</p>
+                    </div>
+                  </div>
+                  <button type="button" title={L.open} aria-label={L.open} onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-11 shrink-0 items-center justify-center rounded-sm ${TV}`}>
+                    <Ms n="open_in_new" className="text-[16px]" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section aria-label={L.teamMessages} className={CARD}>
+          <div className={HEAD}>
+            <h2 className={`font-title text-title-md ${TS}`}>{L.teamMessages}</h2>
+            <span className={`font-label text-label-sm ${TV}`}>{L.updates}</span>
+          </div>
+          <div className={DIVIDE}>
+            {updates.map((u) => (
+              <button key={u.id} type="button" onClick={() => props.onOpenSession(u.id)} className="w-full min-h-11 text-start p-gutter-md space-y-gutter-xs">
+                <div className="flex items-center justify-between">
+                  <span className={`font-label text-label-lg ${TS}`}>{u.who}</span>
+                  <span className={`font-label text-label-sm ${TV}`}>{u.when}</span>
+                </div>
+                <p className={`font-body text-body-sm ${TV}`} dir="auto">{u.text}</p>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {!tipsHidden && (
+          <section aria-label={L.getStarted} className={`${CARD} ps-gutter-md pe-gutter-xs py-gutter-xs space-y-gutter-xs`}>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-gutter-xs">
+                <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
+                <h2 className={`font-title text-title-md ${TS}`}>{L.getStarted}</h2>
+              </div>
+              <button type="button" aria-label={L.hideTips} onClick={hideTips} className={`inline-flex size-11 items-center justify-center rounded-sm ${TV}`}>
+                <Ms n="close" className="text-[15px]" />
+              </button>
+            </div>
+            <ul className={`space-y-gutter-xs pb-gutter-sm pe-gutter-sm font-body text-body-sm ${TV}`}>
+              {tips.map((t) => (
+                <li key={t.text} className="flex items-center gap-gutter-sm">
+                  <Ms n={t.done ? "check_circle" : "radio_button_unchecked"} className={`text-[14px] ${t.done ? "text-success" : TV}`} />
+                  <span>{t.text}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
@@ -333,21 +479,21 @@ export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
   return requestRisks(r, cwd).length === 0;
 }
 
-function Kpi(props: { label: string; icon: "folder_open" | "chat_bubble" | "checklist" | "verified_user"; iconClass?: string; value: number; note: string }) {
+function Kpi(props: { compact?: boolean; label: string; icon: "folder_open" | "chat_bubble" | "checklist" | "verified_user"; iconClass?: string; value: number; note: string }) {
   return (
     <div className={`${CARD} p-gutter-md`}>
       <div className="flex items-center justify-between">
         <span className={`font-label text-label-sm ${TV}`}>{props.label}</span>
         <Ms n={props.icon} className={`text-[15px] ${props.iconClass ?? TV}`} />
       </div>
-      <p className={`font-title text-headline-lg ${TS} tabular-nums mt-gutter-xs`}>{props.value}</p>
+      <p className={`font-title ${props.compact ? "text-headline-md" : "text-headline-lg"} ${TS} tabular-nums mt-gutter-xs`}>{props.value}</p>
       <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>{props.note}</p>
     </div>
   );
 }
 
 /** «تنتظر قرارك»: أول طلب معلّق، بنفس حمايات بطاقة الموافقة (التسليح نص ثانية) */
-export function PendingDecision(props: { decision: Decision; title: string; send: (cmd: ClientCommand) => boolean | void; onOpen: () => void }) {
+export function PendingDecision(props: { phone?: boolean; decision: Decision; title: string; send: (cmd: ClientCommand) => boolean | void; onOpen: () => void }) {
   const { session, item } = props.decision;
   const armed = useArmed(true, item.key);
   const engine = engineLabel(session.engine);
@@ -363,12 +509,29 @@ export function PendingDecision(props: { decision: Decision; title: string; send
         </div>
         <span className="rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">{L.pendingCount}</span>
       </div>
-      <button type="button" onClick={props.onOpen} className="block w-full text-start">
+      <button type="button" onClick={props.onOpen} className={`block w-full text-start${props.phone ? " min-h-11" : ""}`}>
         <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
         <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>{L.requestFrom(engine, session.workspace?.originalDir?.split(/[\\/]/).pop() ?? L.chat)}</p>
       </button>
       <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}><Reveal text={command} /></div>
       <HiddenCharsWarning texts={[command]} />
+      {props.phone ? (
+        // الجوال: «رفض» في بداية الصف و«موافقة» (أو «مراجعة») في نهايته، بينهم المسافة؛ 44px، والتسليح نص ثانية، وبدون سحب
+        <div className="flex items-center justify-between gap-gutter-md pt-gutter-xs" data-decision-row="apart" data-arming={armed ? undefined : ""}>
+          <button type="button" aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`h-11 min-w-[38%] inline-flex items-center justify-center gap-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container ${TV} font-label text-label-lg`}>
+            <Ms n="close" className="text-[16px]" />
+            <span>{L.reject}</span>
+          </button>
+          {approvable ? (
+            <button type="button" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="h-11 min-w-[38%] inline-flex items-center justify-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">
+              <Ms n="check" className="text-[16px]" />
+              <span>{L.approve}</span>
+            </button>
+          ) : (
+            <button type="button" data-inbox-review="" onClick={props.onOpen} className="h-11 min-w-[38%] inline-flex items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg">{L.review}</button>
+          )}
+        </div>
+      ) : (
       <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
         {approvable ? (
           <button type="button" title={L.approve} aria-label={L.approve} aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
@@ -384,6 +547,7 @@ export function PendingDecision(props: { decision: Decision; title: string; send
           <Ms n="close" className="text-[15px]" />
         </button>
       </div>
+      )}
     </section>
   );
 }

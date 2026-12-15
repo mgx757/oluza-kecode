@@ -566,6 +566,7 @@ export function App() {
             : swPage === "overview" ? (
               <SwOverview
                 sessions={list}
+                phone={mobile}
                 notices={pendingNotices(list, feeds, lost, titleOf)}
                 feeds={feeds}
                 lost={lost}
