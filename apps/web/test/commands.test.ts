@@ -244,7 +244,8 @@ describe("زر الأوامر في مربع الكتابة", () => {
     expect(html).toContain("notes.txt");
     expect(html).toMatch(/class="composer-command-badge">.*?\/compact/);
     expect(html).toMatch(/<textarea[^>]*>keep this<\/textarea>/);
-    expect(html).toContain('aria-label="الإملاء الصوتي"');
+    // زر الإملاء ما يبان قبل ما يثبت إنه متاح (test/voice-button.test.ts)
+    expect(html).not.toContain('aria-label="الإملاء الصوتي"');
   });
 
   it("يتبع اتجاه المستند ويعرض تسميات إنجليزية في مستند إنجليزي", () => {

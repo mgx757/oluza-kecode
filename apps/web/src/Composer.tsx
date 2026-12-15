@@ -545,11 +545,11 @@ export function Composer(props: {
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
         <div className="composer-toolbar-end">
-          <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
+          {voice.available && <button type="button" className="composer-tool" aria-pressed={voice.active} aria-label={tx("الإملاء الصوتي", "Voice dictation")} title={tx("الإملاء الصوتي", "Voice dictation")} disabled={!canAttach} onClick={() => {
             setNotice(null);
             inputRef.current?.focus();
             void voice.toggle();
-          }}>{sw ? <Ms n="mic" className="text-[15px]" /> : <IconMic size={17} />}</button>
+          }}>{sw ? <Ms n="mic" className="text-[15px]" /> : <IconMic size={17} />}</button>}
           {showStop && steerable && (
             <div className="steer-toggle" role="radiogroup" aria-label={tx("وقت إرسال الرسالة", "When to deliver the message")}>
               <button type="button" role="radio" aria-checked={delivery === "steer"} className={delivery === "steer" ? "active" : ""} title={tx("الرسالة تدخل الدور الشغّال الحين", "The message joins the running turn now")} onClick={() => setDelivery("steer")}>{tx("وجّه الحين", "Steer now")}</button>

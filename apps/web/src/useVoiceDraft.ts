@@ -20,11 +20,46 @@ type RecognitionConstructor = {
   install?: (options: RecognitionOptions) => Promise<boolean>;
 };
 
+type SpeechRuntime = { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
+
+const speechLocale = () => {
+  const locale = document.documentElement.lang || navigator.language;
+  return locale === "ar" ? "ar-SA" : locale === "en" ? "en-US" : locale;
+};
+
+/**
+ * الإملاء المحلي يشتغل هنا؟ وجود SpeechRecognition ما يكفي: سطح المكتب (Electron) فيه الواجهة بس ما فيه نموذج،
+ * فنسأل available() للغة. "downloadable" و"downloading" = المتصفح ينزّله أول ضغطة. بدون available() ما نقدر نتأكد.
+ */
+export async function localSpeechAvailable(runtime: SpeechRuntime, lang: string): Promise<boolean> {
+  const Speech = runtime.SpeechRecognition ?? runtime.webkitSpeechRecognition;
+  if (!Speech?.available) return false;
+  try {
+    if (!("processLocally" in new Speech())) return false;
+    const state = await Speech.available({ langs: [lang], processLocally: true });
+    return state === "available" || state === "downloadable" || state === "downloading";
+  } catch {
+    return false;
+  }
+}
+
 /** Put completed dictation in the draft. The user still sends it through the normal composer. */
 export function useVoiceDraft(blocked: boolean, onText: (text: string) => void, onError: () => void) {
   const [active, setActive] = useState(false);
   const current = useRef<LocalRecognition | null>(null);
   const started = useRef(false);
+  // الزر ما يبان إلا بعد ما يثبت إن الإملاء متاح
+  const [available, setAvailable] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    void localSpeechAvailable(window as unknown as SpeechRuntime, speechLocale()).then((ok) => {
+      if (live) setAvailable(ok);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!blocked) return;
@@ -51,7 +86,7 @@ export function useVoiceDraft(blocked: boolean, onText: (text: string) => void, 
       setActive(false);
       return;
     }
-    const runtime = window as Window & { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
+    const runtime = window as unknown as SpeechRuntime;
     const Speech = runtime.SpeechRecognition ?? runtime.webkitSpeechRecognition;
     const recognition = Speech && new Speech();
     if (!Speech || !recognition || !("processLocally" in recognition)) return onError();
@@ -60,8 +95,7 @@ export function useVoiceDraft(blocked: boolean, onText: (text: string) => void, 
       current.current = null;
       setActive(false);
     };
-    const locale = document.documentElement.lang || navigator.language;
-    recognition.lang = locale === "ar" ? "ar-SA" : locale === "en" ? "en-US" : locale;
+    recognition.lang = speechLocale();
     recognition.processLocally = true;
     recognition.continuous = true;
     recognition.onend = finish;
@@ -97,5 +131,5 @@ export function useVoiceDraft(blocked: boolean, onText: (text: string) => void, 
     }
   };
 
-  return { active, toggle };
+  return { available, active, toggle };
 }
