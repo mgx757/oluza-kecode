@@ -38,6 +38,8 @@ import {
 } from "@kecode/shared";
 import { isScratchPath } from "./datadir.js";
 import { buildEdit, buildEditFromProposals } from "./edit.js";
+import { DepsError, inspectDeps, linkDeps, readDepsChoice, writeDepsChoice } from "./deps.js";
+import { dependencyNote } from "./engines/instructions.js";
 import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
 import { buildDiff, changesFromHistory, changesFromWorkspace, reviewPrompt, runReview, ReviewCancelled } from "./review.js";
 import { CHECK_ARG, ChecksError, parseCheck, readChecks, suggestChecks, turnChangedFiles } from "./checks.js";
@@ -207,6 +209,8 @@ export class Session {
   private deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   private installProc: RunningProc | null = null;
+  /** المستخدم ضغط «تجاهل» في بطاقة الحزم (لهذي الجلسة) */
+  private depsDismissed = false;
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   private checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** مراجعة بمحرّك ثاني شغّالة */
@@ -437,12 +441,27 @@ export class Session {
     this.publish({ type: "notice", sessionId: this.id, text: forEngine(ENGINE_RESTARTED_NOTICE, this.engine) });
   }
 
-  /** زر «تثبيت الحزم»: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه) */
+  /** حالة حزم النسخة (null لو مو نسخة شغّالة أو ما فيها ملف lock) */
+  private depsPlan() {
+    if (!this.hasActiveWorktree || !this.workspace.worktreePath) return null;
+    return inspectDeps(this.workspace.worktreePath, this.cwd, this.workspace.originalDir);
+  }
+
+  /**
+   * زر «تثبيت الحزم» وبطاقة الحزم: لنسخة شغّالة فيها ملف lock فقط (نفحص القرص كل مرة: الوكيل ممكن يضيف الملف أو يحذفه).
+   * البطاقة تنعرض لما node_modules ناقص، إلا لو المستخدم تجاهلها في هذي الجلسة أو اختار «تجاهل» وتذكّره للمشروع
+   */
   private installInfo(): InstallInfo | undefined {
-    if (!this.hasActiveWorktree || !this.workspace.worktreePath) return undefined;
-    const plan = detectInstall(this.workspace.worktreePath, this.cwd);
+    const plan = this.depsPlan();
     if (!plan) return undefined;
-    return { manager: plan.manager, command: plan.command, dir: plan.dir, ...(this.installProc ? { running: true } : {}) };
+    const prompt = plan.state === "missing" && !this.depsDismissed && readDepsChoice(this.memory.scope) !== "ignore";
+    return {
+      manager: plan.manager,
+      command: plan.command,
+      dir: plan.dir,
+      ...(this.installProc ? { running: true } : {}),
+      deps: { state: plan.state, canLink: !!plan.linkTarget, ...(plan.linkReason ? { linkReason: plan.linkReason } : {}), prompt },
+    };
   }
 
   info(): SessionInfo {
@@ -1083,9 +1102,10 @@ export class Session {
   // ---------------------------------------------------------------- تثبيت الحزم
 
   /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
-  async installPackages(): Promise<void> {
+  async installPackages(remember = false): Promise<void> {
     if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
     this.guardWorkspaceOp();
+    if (remember) this.rememberDeps("install");
     const plan = this.workspace.worktreePath ? detectInstall(this.workspace.worktreePath, this.cwd) : null;
     if (!plan) throw new Error("ما لقيت ملف lock في النسخة (pnpm-lock.yaml أو package-lock.json أو yarn.lock أو bun.lockb).");
     this.log.info("بدأ تثبيت الحزم بطلب المستخدم", { data: { command: plan.command, dir: plan.dir } });
@@ -1105,6 +1125,65 @@ export class Session {
     this.log[ok ? "info" : "warn"]("انتهى تثبيت الحزم", { data: { command: plan.command, result: r.kind, code: r.code, ms: Date.now() - started } });
     this.publish({ type: "install-result", sessionId: this.id, command: plan.command, ok, ...(r.code !== undefined ? { code: r.code } : {}), output: r.output, message });
     this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** سطر حالة الحزم لتعليمات الوكيل (نسخة فيها ملف lock فقط) */
+  private depsNote(): string {
+    try {
+      const plan = this.depsPlan();
+      return plan ? dependencyNote(plan.state) : "";
+    } catch {
+      return "";
+    }
+  }
+
+  /** «تذكّر اختياري لهذا المشروع» من بطاقة الحزم */
+  private rememberDeps(choice: "link" | "install" | "ignore") {
+    writeDepsChoice(this.memory.scope, this.memory.dir, choice);
+    this.log.info("حُفظ اختيار الحزم للمشروع", { data: { choice } });
+  }
+
+  /** «اربط من المشروع الأصلي»: رابط لـ node_modules الأصلي داخل النسخة (junction في ويندوز) */
+  async linkPackages(remember = false): Promise<void> {
+    if (this.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
+    this.guardWorkspaceOp();
+    if (!this.workspace.worktreePath) throw new Error("الجلسة ما لها نسخة.");
+    try {
+      const plan = await linkDeps(this.workspace.worktreePath, this.cwd, this.workspace.originalDir);
+      this.log.info("رُبطت الحزم من المشروع الأصلي", { data: { dir: plan.dir, manager: plan.manager } });
+    } catch (err) {
+      if (err instanceof DepsError) throw new Error(err.message);
+      throw err;
+    }
+    if (remember) this.rememberDeps("link");
+    this.publish({ type: "notice", sessionId: this.id, text: "ربطت node_modules من المشروع الأصلي. المكتبات مشتركة معه، فلازم نفس إصدار Node. حذف النسخة يحذف الرابط بس." });
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /** «تجاهل» في بطاقة الحزم */
+  dismissPackages(remember = false) {
+    this.depsDismissed = true;
+    if (remember) this.rememberDeps("ignore");
+    this.emitLive({ type: "session", session: this.info() });
+  }
+
+  /**
+   * عند بدء جلسة نسخة: لو المستخدم تذكّر اختياراً لهذا المشروع والحزم ناقصة، ننفّذه بدل البطاقة.
+   * «اربط» لو الربط غير متاح الحين (الـ lock تغيّر مثلاً) تبقى البطاقة. ما يرمي: الفشل ينسجّل والبطاقة تبقى
+   */
+  async applyRememberedDeps(): Promise<void> {
+    try {
+      const choice = readDepsChoice(this.memory.scope);
+      const plan = this.depsPlan();
+      if (!choice || choice === "ignore" || plan?.state !== "missing") return;
+      if (choice === "link") {
+        if (plan.linkTarget) await this.linkPackages();
+      } else {
+        await this.installPackages();
+      }
+    } catch (err) {
+      this.log.warn("تعذّر تنفيذ اختيار الحزم المحفوظ", { err });
+    }
   }
 
   /** يوقف التثبيت الشغّال (العملية وأبناءها) */
@@ -1446,7 +1525,7 @@ export class Session {
     try {
       const text = memoryPrompt(readMemory(this.memory.scope), { exclude: this.id });
       if (text) this.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
-      return text;
+      return [text, this.depsNote()].filter(Boolean).join("\n\n");
     } catch (err) {
       this.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
       return "";

@@ -612,6 +612,8 @@ export async function startServer({
       const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
       addSession(s);
       broadcast({ type: "session", session: s.info() });
+      // اختيار الحزم المحفوظ للمشروع (اربط/ثبّت) بدل البطاقة؛ التثبيت طويل فما ننتظره
+      if (isolation === "worktree") void s.applyRememberedDeps();
       if (task && taskScope) {
         const tasks = updateTask(taskScope, dir, task.id, { sessionId: s.id });
         log.info("بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8) } });
@@ -840,7 +842,11 @@ export async function startServer({
       }
       case "install-packages":
         // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
-        return s.installPackages();
+        return s.installPackages(cmd.remember === true);
+      case "link-deps":
+        return s.linkPackages(cmd.remember === true);
+      case "dismiss-deps":
+        return s.dismissPackages(cmd.remember === true);
       case "stop-install":
         return s.stopInstall();
       case "delete-session": {

@@ -500,6 +500,67 @@ describe("تثبيت الحزم بزر", () => {
   });
 });
 
+// ================================================================ 2ب) بطاقة الحزم: اربط / ثبّت / تجاهل
+
+/** يحوّل مستودع الاختبار لمشروع npm، والمجلد الأصلي فيه node_modules بحزمة */
+function useNpm(dir: string) {
+  sh(dir, "rm", "-q", "pnpm-lock.yaml");
+  writeFileSync(path.join(dir, "package-lock.json"), '{"lockfileVersion":3}\n');
+  sh(dir, "add", "-A");
+  sh(dir, "commit", "-q", "-m", "npm");
+  mkdirSync(path.join(dir, "node_modules", "pkg"), { recursive: true });
+  writeFileSync(path.join(dir, "node_modules", "pkg", "index.js"), "module.exports = 1;\n");
+}
+
+describe("بطاقة الحزم", () => {
+  it("npm: البطاقة تعرض الربط، والربط ينشئ رابطاً وحذف الجلسة ما يمس الحزم الأصلية", async () => {
+    useNpm(repo);
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    expect(c.session(s.id).install?.deps).toEqual({ state: "missing", canLink: true, prompt: true });
+
+    c.send({ type: "link-deps", sessionId: s.id });
+    await waitFor(() => c.session(s.id).install?.deps?.state === "linked", "الربط");
+    expect(c.session(s.id).install?.deps?.prompt).toBe(false);
+    expect(readFileSync(path.join(s.cwd, "node_modules", "pkg", "index.js"), "utf8")).toContain("module.exports");
+    // الرابط ما يظهر كتغيير في النسخة
+    expect(status(s.cwd)).toBe("");
+    expect(c.of("notice").some((e) => e.text.includes("نفس إصدار Node"))).toBe(true);
+
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => !existsSync(s.cwd), "حذف النسخة");
+    expect(readFileSync(path.join(repo, "node_modules", "pkg", "index.js"), "utf8")).toContain("module.exports");
+  });
+
+  it("pnpm: التثبيت فقط؛ «تجاهل» مع التذكّر يخفي البطاقة في الجلسات الجاية", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    expect(c.session(s.id).install?.deps).toMatchObject({ state: "missing", canLink: false, prompt: true });
+    expect(c.session(s.id).install?.deps?.linkReason).toMatch(/pnpm/);
+    c.send({ type: "link-deps", sessionId: s.id });
+    await waitFor(() => c.of("error").length > 0, "رفض الربط");
+    expect(c.of("error").at(-1)!.message).toMatch(/pnpm/);
+
+    c.send({ type: "dismiss-deps", sessionId: s.id, remember: true });
+    await waitFor(() => c.session(s.id).install?.deps?.prompt === false, "التجاهل");
+    const s2 = await startIn(c, repo);
+    expect(c.session(s2.id).install?.deps).toMatchObject({ state: "missing", prompt: false });
+  });
+
+  it("«تذكّر» الربط: الجلسة الجاية تنربط لحالها", async () => {
+    useNpm(repo);
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    c.send({ type: "link-deps", sessionId: s.id, remember: true });
+    await waitFor(() => c.session(s.id).install?.deps?.state === "linked", "الربط");
+    const s2 = await startIn(c, repo);
+    await waitFor(() => c.session(s2.id).install?.deps?.state === "linked", "الربط التلقائي");
+  });
+});
+
 // ================================================================ 3) تخفيف شرط الدمج
 
 describe("الدمج: الملفات غير المتتبَّعة", () => {
