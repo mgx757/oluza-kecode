@@ -31,6 +31,16 @@ export const L = catalog({
   settings: ["الإعدادات", "Settings"],
   activityLog: ["سجل النشاط", "Activity log"],
 
+  /* الجوال */
+  menu: ["القائمة الجانبية", "Menu"],
+  closeMenu: ["إغلاق القائمة", "Close menu"],
+  home: ["الرئيسية", "Home"],
+  mobileNav: ["التنقل الرئيسي للجوال", "Main navigation"],
+  search: ["بحث", "Search"],
+  agentChanges: ["تعديلات الوكيل", "Agent changes"],
+  recentChats: ["المحادثات الأخيرة", "Recent chats"],
+  noChats: ["ما فيه محادثات بعد", "No chats yet"],
+
   /* مشتركة */
   all: ["الكل", "All"],
   open: ["فتح", "Open"],

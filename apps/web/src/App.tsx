@@ -41,6 +41,7 @@ import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
+import { SeeworkMobileShell } from "./seework/MobileShell";
 import { SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
 import { SwActivity } from "./seework/ActivityPage";
@@ -341,8 +342,9 @@ export function App() {
   const deleteChanges = deleteFor ? changes[deleteFor.id] : undefined;
   const deleteLoading = deleteAskedAt > (deleteChanges?.at ?? 0);
 
-  // واجهة SeeWork (تصميم Stitch) على الكمبيوتر؛ الجوال يبقى بتخطيط 3.2 بألوان SeeWork لين يجهز تخطيط SeeWork للجوال
-  const seework = !mobile;
+  // واجهة SeeWork (تصميم Stitch): هيكل سطح المكتب فوق 760px، وهيكل الجوال (MobileShell) تحته. هيكل v2 القديم تحت (ينحذف في الجزء الثاني)
+  const seework = true;
+  const Shell = mobile ? SeeworkMobileShell : SeeworkShell;
   /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
   const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
   const swPage = swNav.stack[swNav.i] ?? "chat";
@@ -511,7 +513,7 @@ export function App() {
           />
         </SeeworkBare>
       ) : seework ? (
-        <SeeworkShell
+        <Shell
           page={swPage}
           onPage={goPage}
           canBack={swNav.i > 0}
@@ -546,6 +548,18 @@ export function App() {
             terminal: swTerminal,
             onTerminal: () => setSwTerminal(!swTerminal),
             terminalDisabled: swTerminalBlock,
+          } : undefined}
+          chatTitle={active ? titleOf(active) : undefined}
+          changeCount={active && activeWorktree(active) && !lost[active.id] ? changes[active.id]?.files.length ?? 0 : undefined}
+          phoneTerminal={active ? {
+            open: swTerminal && swPage === "chat",
+            disabled: swTerminalBlock,
+            onToggle: () => {
+              if (swPage !== "chat") {
+                goPage("chat");
+                setSwTerminal(true);
+              } else setSwTerminal(!swTerminal);
+            },
           } : undefined}
         >
           {swPage === "chat" ? <div className="main sw-main">{chatContent}</div>
@@ -700,7 +714,7 @@ export function App() {
               />
             )
             : <SwPagePending page={swPage} />}
-        </SeeworkShell>
+        </Shell>
       ) : (
         // الجوال: الهيكل القديم (v2) بألوان SeeWork، القائمة درج والأدوات في الشريط العلوي
         <>

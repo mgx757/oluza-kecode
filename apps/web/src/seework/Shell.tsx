@@ -87,6 +87,10 @@ export interface ShellProps {
   notices: SwNotice[];
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null };
+  /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
+  chatTitle?: string;
+  changeCount?: number;
+  phoneTerminal?: { open: boolean; disabled: string | null; onToggle: () => void };
   children: ReactNode;
 }
 
@@ -507,7 +511,7 @@ function ProjectNode(props: {
   );
 }
 
-function Notifications(props: { notices: SwNotice[]; readIds: string[]; onReadAll: () => void; onOpen: (n: SwNotice) => void; onActivity: () => void; onClose: () => void }) {
+export function Notifications(props: { phone?: boolean; notices: SwNotice[]; readIds: string[]; onReadAll: () => void; onOpen: (n: SwNotice) => void; onActivity: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => {
@@ -522,21 +526,21 @@ function Notifications(props: { notices: SwNotice[]; readIds: string[]; onReadAl
     };
   }, [props]);
   return (
-    <div ref={ref} className="absolute top-9 end-0 z-50 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden">
+    <div ref={ref} className={`${props.phone ? "fixed inset-x-gutter-md top-[calc(3rem+env(safe-area-inset-top))] z-50 max-h-[70dvh] overflow-y-auto" : "absolute top-9 end-0 z-50 w-80"} rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden`}>
       <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
         <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{L.notifications}</span>
         <div className="flex items-center gap-gutter-xs">
-          <button type="button" title={L.markAllRead} aria-label={L.markAllRead} onClick={props.onReadAll} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <button type="button" title={L.markAllRead} aria-label={L.markAllRead} onClick={props.onReadAll} className={`inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
             <Ms n="done_all" className="text-[15px]" />
           </button>
-          <button type="button" title={L.activityLog} aria-label={L.activityLog} onClick={props.onActivity} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <button type="button" title={L.activityLog} aria-label={L.activityLog} onClick={props.onActivity} className={`inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
             <Ms n="history" className="text-[15px]" />
           </button>
         </div>
       </div>
       <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
         {props.notices.map((n) => (
-          <button key={n.id} type="button" onClick={() => props.onOpen(n)} className="w-full text-start px-gutter-md py-gutter-sm flex items-start gap-gutter-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+          <button key={n.id} type="button" onClick={() => props.onOpen(n)} className={`w-full ${props.phone ? "min-h-11 " : ""}text-start px-gutter-md py-gutter-sm flex items-start gap-gutter-sm hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
             <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${props.readIds.includes(n.id) ? "bg-light-outline-variant dark:bg-dark-outline-variant" : n.tone === "success" ? "bg-success" : "bg-warning"}`} />
             <div className="min-w-0 flex-1">
               <p className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{n.title}</p>
@@ -561,7 +565,7 @@ const SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];
 
-function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
+export function QuickSearch(props: { phone?: boolean; sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -571,7 +575,7 @@ function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo)
     ...SEARCH_PAGES.map((p) => ({ key: `p:${p.page}`, title: p.title, sub: p.sub, run: () => props.onPage(p.page) })),
   ].filter((i) => !term || i.title.toLowerCase().includes(term) || i.sub.toLowerCase().includes(term));
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center pt-24" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
+    <div className={`fixed inset-0 z-50 bg-black/40 flex items-start justify-center ${props.phone ? "pt-[calc(3rem+env(safe-area-inset-top))] px-gutter-md" : "pt-24"}`} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
       <div className="w-full max-w-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
         <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm">
           <Ms n="search" className="text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
@@ -585,7 +589,7 @@ function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo)
         </div>
         <div className="max-h-72 overflow-y-auto divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
           {items.map((i) => (
-            <button key={i.key} type="button" onClick={() => { i.run(); props.onClose(); }} className="w-full text-start px-gutter-md py-gutter-sm flex items-center justify-between hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
+            <button key={i.key} type="button" onClick={() => { i.run(); props.onClose(); }} className={`w-full ${props.phone ? "min-h-11 gap-gutter-sm " : ""}text-start px-gutter-md py-gutter-sm flex items-center justify-between hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
               <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface truncate">{i.title}</span>
               <span className="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{i.sub}</span>
             </button>
