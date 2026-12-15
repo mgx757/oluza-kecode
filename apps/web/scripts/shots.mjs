@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * لقطات شاشة للواجهة بخادم وهمي (WebSocket مزيّف داخل المتصفح، بدون خادم Kecode ولا محرّك):
- * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، بواجهة SeeWork (الجوال: الهيكل القديم بألوان SeeWork):
+ * 390×844 و768×1024 و1440×900، عربي، فاتح وداكن، بواجهة SeeWork (الجوال: هيكل SeeWork للجوال):
  * المحادثة، بطاقة الموافقة، الـ diff، والدرج وقائمة من مربع الكتابة كورقة من تحت (الجوال)،
  * وبطاقات SeeWork (السؤال، والخطة، والتفويض) بلقطة لكل بطاقة (card-*.png).
  *
@@ -183,7 +183,7 @@ try {
       await page.waitForTimeout(150);
     }
 
-    const menu = page.getByRole("button", { name: "القائمة", exact: true });
+    const menu = page.getByRole("button", { name: "القائمة الجانبية", exact: true });
     if (mobile && !(await menu.count())) {
       failures++;
       console.log(`✗ زر القائمة مو موجود على الجوال: ${stem}`);
@@ -193,7 +193,7 @@ try {
       await page.waitForTimeout(300);
       await page.screenshot({ path: file("drawer") });
       shots.push(file("drawer"));
-      await expectPanel(page, ".sidebar.drawer.open", "لوحة الدرج", file("drawer"));
+      await expectPanel(page, "aside[role=dialog]", "لوحة الدرج", file("drawer"));
     }
 
     // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
