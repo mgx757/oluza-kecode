@@ -1,4 +1,5 @@
 import { isInside, isReadRequest, requestCommand, requestPath, requestRisks, sensitiveTargets, type PendingTool } from "@kecode/shared";
+import { hasHiddenChars } from "./hiddenChars";
 import { inTerminal } from "./keys";
 
 // requestCommand وrequestPath وrequestRisks انتقلت لـ shared (الخادم يحتاجها لوضع الموافقات)
@@ -6,11 +7,13 @@ export { requestCommand, requestPath, requestRisks };
 
 /**
  * يدخل في موافقة جماعية (شريط «موافقة على القراءات» وزر «موافقة على الكل» في بطاقة القراءات)؟
- * طلب قراءة، داخل مجلد الجلسة (المسار ومجلد العمل)، بدون أي خطر وبدون ملف حساس. غير كذا: قرار لحاله.
+ * طلب قراءة، داخل مجلد الجلسة (المسار ومجلد العمل)، بدون أي خطر وبدون ملف حساس وبدون حروف مخفية أو متشابهة. غير كذا: قرار لحاله.
  */
 export function bulkApprovable(request: PendingTool, cwd: string): boolean {
   const own = request.input.cwd;
   if (typeof own === "string" && own.trim() && !isInside(own, cwd)) return false;
+  // البطاقة عليها تنبيه: ما ينوافق عليها وأنت ما قريتها
+  if (hasHiddenChars(requestCommand(request), requestPath(request))) return false;
   return isReadRequest(request.tool, request.input) && requestRisks(request, cwd).length === 0 && sensitiveTargets(request).length === 0;
 }
 

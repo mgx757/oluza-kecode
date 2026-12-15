@@ -51,6 +51,8 @@ function charName(c: string): string {
   if (cp >= 0xe0000 && cp <= 0xe007f) return "TAG CHARACTER";
   if (/\p{Zs}/u.test(c)) return "SPACE VARIANT";
   if (/\p{Cc}/u.test(c)) return "CONTROL CHARACTER";
+  if (/\p{Script=Cyrillic}/u.test(c)) return "CYRILLIC LETTER";
+  if (/\p{Script=Greek}/u.test(c)) return "GREEK LETTER";
   return "INVISIBLE CHARACTER";
 }
 
@@ -61,8 +63,36 @@ export function hiddenChars(text: string): string[] {
   return out;
 }
 
-/** فيه حروف مخفية في أي نص من هذي */
-export const hasHiddenChars = (...texts: (string | null | undefined)[]) => texts.some((t) => !!t && hiddenChars(t).length > 0);
+const WORD = /[\p{L}\p{M}\p{N}_]+/gu;
+const LATIN = /\p{Script=Latin}/u;
+const LOOKALIKE = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
+
+/**
+ * حروف سيريلية أو يونانية داخل كلمة فيها لاتيني (مثل «а» السيريلية في «pаypal»): تبان مثل اللاتينية وهي غيرها.
+ * الكلمة السيريلية أو اليونانية الكاملة، والعربي مع أي شي، ما تتعلّم.
+ */
+export function lookalikes(text: string): { index: number; char: string }[] {
+  const out: { index: number; char: string }[] = [];
+  // «\n» المكتوبة حرفياً (مدخلات الأداة بصيغة JSON) تفصل الكلمات، ما تنحسب حرف لاتيني
+  for (const word of text.replace(/\\[ntrbfv]/g, "  ").matchAll(WORD)) {
+    if (!LATIN.test(word[0]) || !LOOKALIKE.test(word[0])) continue;
+    let index = word.index!;
+    for (const char of word[0]) {
+      if (LOOKALIKE.test(char)) out.push({ index, char });
+      index += char.length;
+    }
+  }
+  return out;
+}
+
+/** كل اللي ينعرض كعلامة بترتيبه: المخفي (وTab) وحروف التشابه */
+function marks(text: string): { index: number; char: string }[] {
+  const hidden = Array.from(text.matchAll(HIDDEN), (m) => ({ index: m.index!, char: m[0] })).filter((m) => !isVisibleWhitespace(m.char));
+  return [...hidden, ...lookalikes(text)].sort((a, b) => a.index - b.index);
+}
+
+/** فيه حروف مخفية أو حروف تشابه في أي نص من هذي */
+export const hasHiddenChars = (...texts: (string | null | undefined)[]) => texts.some((t) => !!t && (hiddenChars(t).length > 0 || lookalikes(t).length > 0));
 
 /**
  * يعرض النص وكل حرف مخفي فيه علامة ظاهرة ⟨U+202E⟩ (الاسم في title)، فما يقدر يقلب ترتيب العرض ولا يخبّي شي.
@@ -73,10 +103,9 @@ export function Reveal({ text }: { text: string }) {
   const parts: React.ReactNode[] = [];
   let last = 0;
   let i = 0;
-  for (const m of text.matchAll(HIDDEN)) {
-    const c = m[0];
-    if (isVisibleWhitespace(c)) continue;
-    if (m.index! > last) parts.push(<Fragment key={`t${i}`}>{text.slice(last, m.index)}</Fragment>);
+  for (const m of marks(text)) {
+    const c = m.char;
+    if (m.index > last) parts.push(<Fragment key={`t${i}`}>{text.slice(last, m.index)}</Fragment>);
     parts.push(
       c === "\t" ? (
         <Fragment key={`h${i}`}>
@@ -89,7 +118,7 @@ export function Reveal({ text }: { text: string }) {
         </span>
       ),
     );
-    last = m.index! + c.length;
+    last = m.index + c.length;
     i++;
   }
   if (!parts.length) return <>{text}</>;
@@ -97,19 +126,33 @@ export function Reveal({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
-/** تنبيه البطاقة: فيه حروف مخفية أو تغيّر الاتجاه، وانعرضت كعلامات */
+const codeList = (chars: string[], separator: string) => {
+  const codes = [...new Set(chars.map(codeLabel))];
+  return codes.slice(0, 4).join(separator) + (codes.length > 4 ? "…" : "");
+};
+
+/** تنبيه البطاقة: فيه حروف مخفية أو تغيّر الاتجاه، أو حروف تشابه، وانعرضت كعلامات */
 export function HiddenCharsWarning({ texts }: { texts: (string | null | undefined)[] }) {
   const found = texts.flatMap((t) => (t ? hiddenChars(t) : []));
-  if (!found.length) return null;
-  const codes = [...new Set(found.map(codeLabel))];
-  const list = codes.slice(0, 4).join("، ") + (codes.length > 4 ? "…" : "");
-  const listEn = codes.slice(0, 4).join(", ") + (codes.length > 4 ? "…" : "");
+  const mixed = texts.flatMap((t) => (t ? lookalikes(t).map((m) => m.char) : []));
   return (
-    <p className="hidden-chars-warning" role="alert" data-hidden-warning="">
-      {tx(
-        `تنبيه: فيه ${found.length} حرف مخفي أو يغيّر اتجاه النص (${list}). انعرضت كعلامات ⟨U+…⟩: تأكد إن الأمر هو اللي تبيه قبل الموافقة.`,
-        `Warning: ${found.length} invisible or direction-changing ${found.length === 1 ? "character" : "characters"} (${listEn}). They're shown as ⟨U+…⟩ markers: make sure this is what you mean to approve.`,
+    <>
+      {found.length > 0 && (
+        <p className="hidden-chars-warning" role="alert" data-hidden-warning="">
+          {tx(
+            `تنبيه: فيه ${found.length} حرف مخفي أو يغيّر اتجاه النص (${codeList(found, "، ")}). انعرضت كعلامات ⟨U+…⟩: تأكد إن الأمر هو اللي تبيه قبل الموافقة.`,
+            `Warning: ${found.length} invisible or direction-changing ${found.length === 1 ? "character" : "characters"} (${codeList(found, ", ")}). They're shown as ⟨U+…⟩ markers: make sure this is what you mean to approve.`,
+          )}
+        </p>
       )}
-    </p>
+      {mixed.length > 0 && (
+        <p className="hidden-chars-warning" role="alert" data-hidden-warning="" data-lookalike-warning="">
+          {tx(
+            `تنبيه: فيه ${mixed.length} حرف سيريلي أو يوناني داخل كلمة لاتينية (${codeList(mixed, "، ")})، يشبه حرف إنجليزي وهو غيره. انعرضت كعلامات ⟨U+…⟩.`,
+            `Warning: ${mixed.length} Cyrillic or Greek ${mixed.length === 1 ? "letter" : "letters"} inside a Latin word (${codeList(mixed, ", ")}): it looks like a Latin letter but isn't. Shown as ⟨U+…⟩ markers.`,
+          )}
+        </p>
+      )}
+    </>
   );
 }
