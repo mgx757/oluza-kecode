@@ -1301,7 +1301,7 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
           </div>
         ) : null}
         {item.checkpoint && (
-          <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} className="absolute -bottom-3 left-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
+          <button type="button" disabled={props.running} onClick={props.onRewind} title={props.running ? tx("أوقف الدور الحالي أول", "Stop the current turn first") : tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} aria-label={tx("رجّع الملفات لحالتها قبل هذي الرسالة", "Restore files to before this message")} className="absolute -bottom-3 end-2 hidden group-hover:inline-flex size-6 items-center justify-center rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant">
             <Ms n="history" className="text-[13px]" />
           </button>
         )}

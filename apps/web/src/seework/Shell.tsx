@@ -57,7 +57,7 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
     if (!pending && !waiting) continue;
     const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
-    out.push({ id: s.id, sessionId: s.id, tone: "warning", title: L.approvalNeeded(engine), detail: `${titleOf(s)} · ${relTime(s.lastActivity, now)}` });
+    out.push({ id: s.id, sessionId: s.id, tone: "warning", title: L.approvalNeeded(engine), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
   }
   return out;
 }
@@ -174,7 +174,7 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
         <div className="relative">
           <button type="button" aria-label={L.notifications} aria-expanded={notifOpen} className={`relative ${TOP_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
             <Ms n="notifications" className="text-[15px]" />
-            {unread && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
+            {unread && <span className="absolute top-1 start-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
           </button>
           {notifOpen && (
             <Notifications
@@ -474,7 +474,7 @@ function ProjectNode(props: {
           </button>
         )}
         {menu && (
-          <div role="menu" aria-label={L.optionsFor(p.name)} className="absolute top-full left-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+          <div role="menu" aria-label={L.optionsFor(p.name)} className="absolute top-full end-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNew)}>
               <Ms n="add" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.newChatInProject}
             </button>
@@ -522,7 +522,7 @@ function Notifications(props: { notices: SwNotice[]; readIds: string[]; onReadAl
     };
   }, [props]);
   return (
-    <div ref={ref} className="absolute top-9 left-0 z-50 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden">
+    <div ref={ref} className="absolute top-9 end-0 z-50 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden">
       <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
         <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{L.notifications}</span>
         <div className="flex items-center gap-gutter-xs">

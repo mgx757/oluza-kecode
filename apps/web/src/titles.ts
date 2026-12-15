@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { lsGet, lsSet } from "./sessionUi";
 import type { FeedItem } from "./useServer";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, isEnglish } from "./composerLocale";
 
 const KEY = "kecode.titles";
 const MAX_TITLES = 500;
@@ -49,7 +49,7 @@ function load(): Record<string, string> {
 
 /** بديل لما ما نعرف أول رسالة (الجلسة ما انفتحت بعد، أو ما كتب شي): تاريخ بدايتها */
 export function fallbackTitle(s: SessionInfo): string {
-  const when = new Date(s.createdAt).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+  const when = new Date(s.createdAt).toLocaleString(isEnglish() ? "en-US" : "en-GB", { day: "2-digit", month: isEnglish() ? "short" : "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
   // عزل اتجاه التاريخ (LTR) حتى ما تنقلب أجزاؤه وسط الجملة العربية
   return tx(`جلسة ⁦${when}⁩`, `Session ${when}`);
 }

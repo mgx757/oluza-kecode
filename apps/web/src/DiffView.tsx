@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { diffLines } from "diff";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, isEnglish } from "./composerLocale";
 import { Reveal } from "./hiddenChars";
 
 interface Row {
@@ -111,7 +111,7 @@ export function DiffView({ before, after, pending = false }: { before: string; a
     <div ref={box} className={pending ? "diff-body wrap" : "diff-body"} dir="ltr">
       {rows.map((r, i) =>
         r.type === "gap" ? (
-          <div key={i} className="diff-gap" dir="rtl">
+          <div key={i} className="diff-gap" dir={isEnglish() ? "ltr" : "rtl"}>
             ⋯ {r.text}
           </div>
         ) : (

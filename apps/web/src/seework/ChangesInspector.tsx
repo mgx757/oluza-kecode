@@ -19,7 +19,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
   const ready = !!props.changes && !props.changes.error && !props.loading;
   const local = props.session.workspace?.mode !== "worktree";
   return (
-    <aside aria-label={L.agentEdits} className="absolute top-4 left-4 z-10 w-60 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg flex flex-col overflow-hidden">
+    <aside aria-label={L.agentEdits} className="absolute top-4 end-4 z-10 w-60 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg flex flex-col overflow-hidden">
       <header className="h-9 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm flex items-center justify-between gap-gutter-xs">
         <div className="flex items-center gap-gutter-xs min-w-0">
           <Ms n="analytics" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />

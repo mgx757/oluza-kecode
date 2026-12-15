@@ -105,6 +105,9 @@ export const L = catalog({
   searchPlaceholder: ["ابحث في المشاريع، المحادثات، أو الصفحات…", "Search projects, chats or pages…"],
   approvalNeeded: (engine: string) => tx(`موافقة مطلوبة: ${engine}`, `Approval needed: ${engine}`),
 
+  /** نص المستخدم داخل سطر واجهة: معزول الاتجاه في الإنجليزي (العربي كما هو) */
+  isolate: (text: string) => tx(text, `\u2068${text}\u2069`),
+
   /* النظرة العامة */
   day: (i: number) => tx(["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"][i], ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i]),
   rangeNow: ["النشاط الحالي", "Current activity"],

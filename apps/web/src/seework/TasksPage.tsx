@@ -266,7 +266,7 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
         e.preventDefault();
         submit();
       }}
-      className="absolute top-full left-0 mt-gutter-xs z-40 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
+      className="absolute top-full end-0 mt-gutter-xs z-40 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-md space-y-gutter-sm"
     >
       <h2 className={`font-title text-title-md ${TS}`}>{L.newTask}</h2>
       {props.projects.length > 1 && (
