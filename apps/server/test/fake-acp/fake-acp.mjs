@@ -176,8 +176,8 @@ const app = acp
       await say(client, sid, w.ok ? "wrote" : `write failed: ${w.message}`);
       return { stopReason: "end_turn" };
     }
-    if (cmd === "read" || cmd === "read-outside") {
-      const path = cmd === "read" ? `${s.cwd}/a.txt` : `${s.cwd}/../outside.txt`;
+    if (cmd === "read" || cmd === "read-outside" || cmd === "read-secret") {
+      const path = cmd === "read" ? `${s.cwd}/a.txt` : cmd === "read-secret" ? `${s.cwd}/server.pem` : `${s.cwd}/../outside.txt`;
       const r = await tryClient(() => client.request(acp.methods.client.fs.readTextFile, { sessionId: sid, path, line: 2, limit: 1 }));
       log({ read: { path, ok: r.ok, content: r.value?.content, message: r.message } });
       await say(client, sid, r.ok ? `read: ${r.value.content}` : `read failed`);

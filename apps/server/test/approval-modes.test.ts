@@ -210,3 +210,23 @@ describe("autoApprove (القواعد)", () => {
     expect(autoApprove(undefined, { kind: "edit", files: [{ filePath: "a" }] }, cwd)).toBe(false);
   });
 });
+
+describe("الوصول الجزئي: الملف الحساس ما ينوافق عليه تلقائياً", () => {
+  const cwd = process.cwd();
+  const tool = (name: string, input: Record<string, unknown>) => autoApprove("partial", { kind: "tool", tool: name, input }, cwd);
+  const inside = (p: string) => `${cwd}/${p}`;
+
+  it("Read وGrep وNotebookRead على ملف أسرار أو مفتاح يسألون", () => {
+    for (const file of [".env", "server.pem", "id_rsa", ".npmrc", "credentials.json", ".ssh/key"]) expect(tool("Read", { file_path: inside(file) }), file).toBe(false);
+    expect(tool("Grep", { pattern: "KEY", glob: "*.env" })).toBe(false);
+    expect(tool("Grep", { pattern: "KEY", path: inside("certs/server.key") })).toBe(false);
+    for (const command of ["cat .env", "type server.pem", "Get-Content .npmrc"]) expect(tool("Bash", { command }), command).toBe(false);
+  });
+
+  it("الملف العادي مثل قبل، والوصول الكامل ما تغيّر", () => {
+    expect(tool("Read", { file_path: inside("src/a.ts") })).toBe(true);
+    expect(tool("Grep", { pattern: ".env", path: inside("src") })).toBe(true);
+    expect(autoApprove("full", { kind: "tool", tool: "Read", input: { file_path: inside(".env") } }, cwd)).toBe(true);
+    expect(autoApprove("full", { kind: "tool", tool: "Bash", input: { command: "cat .env" } }, cwd)).toBe(true);
+  });
+});

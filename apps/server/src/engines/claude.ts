@@ -6,7 +6,7 @@ import {
   query,
   resolveSettings,
   tool,
-  type CanUseTool,
+  type CanUseTool, type HookCallback,
   type McpServerConfig,
   type Query,
   type Settings,
@@ -15,7 +15,7 @@ import {
   type SpawnedProcess,
   type SpawnOptions,
 } from "@anthropic-ai/claude-agent-sdk";
-import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
+import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
@@ -450,6 +450,16 @@ export class ClaudeAdapter implements EngineAdapter {
       : { behavior: "deny", message: decision.reason ?? "رفض المستخدم هذا الإجراء." };
   };
 
+  /**
+   * Claude Code يسمح لنفسه بالقراءة داخل المجلد (Read، cat…) بدون ما ينادي canUseTool، فما يوصلنا طلب ولا بطاقة.
+   * للملف الحساس نرجّع "ask" من PreToolUse، فيمر على canUseTool مثل أي طلب (ما عدا الوصول الكامل). يشتغل حتى في وضع التخطيط.
+   */
+  private gateSensitiveReads: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse" || this.options.askSensitiveReads?.() === false) return {};
+    if (!isSensitiveRead(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>)) return {};
+    return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask" } };
+  };
+
   private launch() {
     // المفتاح للعملية هذي بس (env حق SDK يستبدل بيئتها كاملة)؛ process.env حق الخادم ما يتغيّر
     const auth = this.auth?.();
@@ -508,6 +518,7 @@ export class ClaudeAdapter implements EngineAdapter {
           planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. Kecode stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
         } : {}),
         canUseTool: this.canUseTool,
+        hooks: { PreToolUse: [{ hooks: [this.gateSensitiveReads] }] },
         spawnClaudeCodeProcess: this.spawnClaude,
         ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
         ...(Object.keys(settings).length ? { settings } : {}),

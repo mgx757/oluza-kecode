@@ -128,6 +128,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     memory: () => (s.adapter === adapter ? s.memoryText() : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     delegate: () => (s.adapter === adapter ? delegateToolFor(s) : null),
+    askSensitiveReads: () => s.approvalMode !== "full",
   }, s.engineHost(adapter));
 }
 

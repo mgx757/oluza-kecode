@@ -1731,6 +1731,12 @@ export function sensitiveTargets(r: { tool: string; input: Record<string, unknow
   return [...new Set(found)];
 }
 
+/** قراءة ممكن تطلّع سر: أداة قراءة، أو أمر طرفية، يذكر ملفاً حساساً */
+export function isSensitiveRead(tool: string, input: Record<string, unknown>): boolean {
+  if (!(READ_REQUEST_TOOLS as readonly string[]).includes(tool) && !(SHELL_TOOLS as readonly string[]).includes(tool)) return false;
+  return sensitiveTargets({ tool, input }).length > 0;
+}
+
 // ---------------------------------------------------------------- الموافقة التلقائية (وضع الموافقات)
 
 /** أدوات الشبكة (Claude)؛ في الوصول الجزئي تسأل دائماً */
@@ -1775,6 +1781,8 @@ export function autoApprove(mode: ApprovalMode | undefined, req: AutoApprovalReq
   const execDir = typeof input.cwd === "string" && input.cwd ? input.cwd : null;
   if (path && (!isInside(path, cwd) || touchesGitDir(path))) return false;
   if (execDir && !isInside(execDir, cwd)) return false;
+  // ملف أسرار أو مفتاح: يسأل دائماً، ولو داخل المجلد
+  if (isSensitiveRead(tool, input)) return false;
   if ((READ_REQUEST_TOOLS as readonly string[]).includes(tool)) return (tool !== "Read" && tool !== "NotebookRead") || !!path;
   // الأوامر والشبكة تسأل في الوصول الجزئي
   return false;

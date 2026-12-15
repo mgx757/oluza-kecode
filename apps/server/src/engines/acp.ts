@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import * as acp from "@agentclientprotocol/sdk";
-import { ASK_TOOL, type Engine, type EngineCommand, type ReasoningEffort } from "@kecode/shared";
+import { ASK_TOOL, isSensitivePath, type Engine, type EngineCommand, type ReasoningEffort } from "@kecode/shared";
 import { atomicWriteFileSync } from "../atomic.js";
 import { resolveInProject } from "../edit.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
@@ -434,7 +434,7 @@ export class AcpAdapter implements EngineAdapter {
         if (gen === this.generation) this.onUpdate(params);
       })
       .onRequest(acp.methods.client.session.requestPermission, ({ params, signal }) => this.onPermission(params, signal, gen))
-      .onRequest(acp.methods.client.fs.readTextFile, ({ params }) => this.onRead(params))
+      .onRequest(acp.methods.client.fs.readTextFile, ({ params, signal }) => this.onRead(params, signal, gen))
       .onRequest(acp.methods.client.fs.writeTextFile, ({ params, signal }) => this.onWrite(params, signal, gen))
       .onRequest(acp.methods.client.elicitation.create, ({ params, signal }) => this.onElicitation(params, signal, gen))
       .onNotification(acp.methods.client.elicitation.complete, ({ params }) => {
@@ -865,9 +865,10 @@ export class AcpAdapter implements EngineAdapter {
   // ------------------------------------------------------------------ الملفات
 
   /** قراءة داخل مجلد الجلسة أو مجلد المرفقات بس */
-  private async onRead(p: acp.ReadTextFileRequest): Promise<acp.ReadTextFileResponse> {
+  private async onRead(p: acp.ReadTextFileRequest, signal: AbortSignal, gen: number): Promise<acp.ReadTextFileResponse> {
     if (p.sessionId !== this.sessionId) throw acp.RequestError.invalidParams(undefined, "جلسة غير معروفة");
     const abs = this.allowedReadPath(p.path);
+    await this.confirmSensitiveRead(abs, signal, gen);
     let content: string;
     try {
       content = await readFile(abs, "utf8");
@@ -876,6 +877,32 @@ export class AcpAdapter implements EngineAdapter {
       throw acp.RequestError.internalError(undefined, (err as Error).message);
     }
     return { content: sliceLines(content, p.line, p.limit) };
+  }
+
+  /**
+   * القراءة عن طريقنا ما تطلب إذن؛ لملف أسرار أو مفتاح داخل المجلد نطلع بطاقة (ما عدا الوصول الكامل).
+   * مرفقات المستخدم (uploadsDir) هو اللي أرسلها. نفحص المسار الحقيقي كمان (رابط رمزي باسم عادي).
+   */
+  private async confirmSensitiveRead(abs: string, signal: AbortSignal, gen: number) {
+    if (this.options.askSensitiveReads?.() === false || inside(this.options.uploadsDir, abs) || !existsSync(abs)) return;
+    if (!isSensitivePath(abs) && !isSensitivePath(realOrSelf(abs))) return;
+    this.flush();
+    const ac = new AbortController();
+    const key = `read:${abs}:${this.pending.size}`;
+    this.pending.set(key, ac);
+    const onAbort = () => ac.abort();
+    signal.addEventListener("abort", onAbort);
+    try {
+      const decision = await this.host.requestApproval({ kind: "tool", tool: "Read", input: { file_path: abs }, signal: ac.signal, origin: { sessionId: this.sessionId } });
+      if (gen !== this.generation || ac.signal.aborted) throw acp.RequestError.requestCancelled();
+      if (!decision.approved) {
+        if (decision.reason) this.rejectionNotes.push(clip(decision.reason, 1000));
+        throw new acp.RequestError(-32603, `The user rejected this file read in Kecode.${decision.reason ? ` Reason: ${decision.reason}` : ""}`);
+      }
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      if (this.pending.get(key) === ac) this.pending.delete(key);
+    }
   }
 
   private allowedReadPath(file: string): string {

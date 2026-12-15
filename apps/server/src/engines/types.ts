@@ -183,6 +183,11 @@ export interface EngineStartOptions {
    * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
    */
   delegate?: () => DelegateTool | null;
+  /**
+   * القراءة اللي المحرّك يسمح بها لنفسه بدون طلب: لو تذكر ملف أسرار أو مفتاح (isSensitiveRead) لازم تمر على requestApproval.
+   * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها
+   */
+  askSensitiveReads?: () => boolean;
 }
 
 /**

@@ -329,6 +329,7 @@ async function driveSub(s: Session, run: DelegationRun, req: DelegateRequest, pr
       cwd: s.cwd, uploadsDir: s.uploadsDir, log, planMode: planning,
       ...(req.model ? { model: req.model } : {}),
       memory: () => s.memoryText(),
+      askSensitiveReads: () => s.approvalMode !== "full",
     }, host);
     await req.adapter.send(prompt, []);
     return await done;

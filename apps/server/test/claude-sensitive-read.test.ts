@@ -1,0 +1,77 @@
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { ApprovalMode, ServerEvent } from "@kecode/shared";
+import { ClaudeAdapter } from "../src/engines/claude.js";
+import { Session } from "../src/session.js";
+import { startFakeAnthropic, type ScriptedCall } from "./fake-anthropic.js";
+
+/**
+ * Claude Code الحقيقي (المرفق مع SDK) على خادم Anthropic وهمي: قراءاته داخل المجلد ما تمر على canUseTool،
+ * فنتأكد إن الملف الحساس يطلع له طلب (PreToolUse → ask) والعادي يبقى بدون طلب.
+ */
+let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
+const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-sensitive-")));
+const saved: Record<string, string | undefined> = {};
+
+beforeAll(async () => {
+  fake = await startFakeAnthropic();
+  const cfg = path.join(root, "cfg");
+  mkdirSync(cfg, { recursive: true });
+  const env = { CLAUDE_CONFIG_DIR: cfg, ANTHROPIC_API_KEY: "sk-ant-api03-fake", ANTHROPIC_BASE_URL: fake.url, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1", CLAUDE_CODE_OAUTH_TOKEN: undefined, CLAUDECODE: undefined, ENABLE_TOOL_SEARCH: "false" };
+  for (const [k, v] of Object.entries(env)) {
+    saved[k] = process.env[k];
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+}, 30_000);
+
+afterAll(async () => {
+  for (const [k, v] of Object.entries(saved)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  await fake?.stop();
+});
+
+/** دور واحد يستدعي فيه Claude الأدوات بالترتيب؛ كل طلب يوصلنا نرفضه */
+async function run(approvalMode: ApprovalMode, calls: (dir: string) => ScriptedCall[]) {
+  const dir = path.join(root, `p-${Math.random().toString(36).slice(2)}`);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, ".env"), "FAKE_VALUE=kecode-probe\n");
+  writeFileSync(path.join(dir, "server.pem"), "FAKE-KEY-kecode-probe\n");
+  writeFileSync(path.join(dir, "notes.txt"), "hello\n");
+  fake.reset(calls(dir), "انتهى");
+  const events: ServerEvent[] = [];
+  let s!: Session;
+  const emit = (e: ServerEvent) => {
+    events.push(e);
+    if (e.type === "tool-request") queueMicrotask(() => void s.reject(e.request.id, "لا"));
+  };
+  s = new Session(dir, emit, "claude-code", new ClaudeAdapter(), { workspace: { mode: "direct", originalDir: dir, git: false }, approvalMode });
+  await s.send("read the files");
+  for (let i = 0; i < 900 && !events.some((e) => e.type === "turn-done" || e.type === "error"); i++) await new Promise((r) => setTimeout(r, 50));
+  await s.close();
+  expect(events.find((e) => e.type === "error")).toBeUndefined();
+  const asked = events.flatMap((e) => (e.type === "tool-request" ? [`${e.request.tool} ${path.basename(String(e.request.input.file_path ?? e.request.input.command))}`] : []));
+  return { asked, bodies: fake.bodies.join("\n") };
+}
+
+const read = (dir: string, name: string): ScriptedCall => ({ name: "Read", input: { file_path: path.join(dir, name) } });
+const bash = (command: string): ScriptedCall => ({ name: "Bash", input: { command } });
+
+describe("Claude الحقيقي: قراءة الملفات الحساسة", () => {
+  it.each(["ask", "partial"] as const)("وضع %s: Read وcat لملف حساس يطلع لهم طلب، والمحتوى ما يوصل للنموذج بعد الرفض", async (mode) => {
+    const r = await run(mode, (dir) => [read(dir, "server.pem"), bash("cat .env"), read(dir, "notes.txt")]);
+    expect(r.asked).toEqual(["Read server.pem", "Bash cat .env"]);
+    expect(r.bodies).not.toContain("FAKE-KEY-kecode-probe");
+    expect(r.bodies).not.toContain("FAKE_VALUE=kecode-probe");
+  }, 90_000);
+
+  it("الوصول الكامل ما تغيّر: بدون أي طلب", async () => {
+    const r = await run("full", (dir) => [read(dir, "server.pem"), bash("cat .env")]);
+    expect(r.asked).toEqual([]);
+    expect(r.bodies).toContain("FAKE-KEY-kecode-probe");
+  }, 90_000);
+});

@@ -555,3 +555,43 @@ describe("ACP: بدون توجيه", () => {
     expect(t.session.info().queue).toBeUndefined();
   });
 });
+
+describe("ACP: قراءة ملف حساس عن طريقنا (fs/read_text_file)", () => {
+  const secret = () => writeFileSync(path.join(project, "server.pem"), "first\nFAKE-KEY\n");
+
+  it.each(["ask", "partial"] as const)("وضع %s: بطاقة قبل القراءة، والرفض ما يطلّع المحتوى", async (approvalMode) => {
+    secret();
+    const t = setup({ approvalMode });
+    await t.session.send("read-secret");
+    await waitFor(() => t.of("tool-request").length === 1, "بطاقة القراءة");
+    const { request } = t.of("tool-request")[0];
+    expect(request.tool).toBe("Read");
+    expect(path.basename(request.input.file_path as string)).toBe("server.pem");
+    expect(t.of("approval-resolved")).toHaveLength(0);
+    await t.session.reject(request.id);
+    await t.idleAfterTurn();
+    expect(t.fake().find((l) => l.read)!.read).toMatchObject({ ok: false });
+    expect(t.fake().find((l) => l.read)!.read.content).toBeUndefined();
+  });
+
+  it("الموافقة تقرأ، والوصول الكامل بدون بطاقة، والملف العادي بدون بطاقة", async () => {
+    secret();
+    const ok = setup({ approvalMode: "partial" });
+    await ok.session.send("read-secret");
+    await waitFor(() => ok.of("tool-request").length === 1, "بطاقة القراءة");
+    await ok.session.approve(ok.of("tool-request")[0].request.id);
+    await ok.idleAfterTurn();
+    expect(ok.fake().find((l) => l.read)!.read).toMatchObject({ ok: true, content: "FAKE-KEY" });
+
+    const full = setup({ approvalMode: "full" });
+    await full.session.send("read-secret");
+    await full.idleAfterTurn();
+    expect(full.of("tool-request")).toHaveLength(0);
+    expect(full.fake().find((l) => l.read)!.read).toMatchObject({ ok: true });
+
+    const plain = setup();
+    await plain.session.send("read");
+    await plain.idleAfterTurn();
+    expect(plain.of("tool-request")).toHaveLength(0);
+  });
+});
