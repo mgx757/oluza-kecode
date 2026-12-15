@@ -1,9 +1,10 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require("electron");
 const { readFile } = require("node:fs/promises");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { isAllowedReleaseUrl } = require("./release-url.cjs");
+const { installPermissionHandlers } = require("./permissions.cjs");
 
 let window;
 let backend;
@@ -104,6 +105,7 @@ async function start() {
   // الوصول البعيد (مطفّي افتراضياً) يقدّم نفس الواجهة المغلّفة للجوال عبر HTTPS
   backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   serveFrontend(backend.port);
+  installPermissionHandlers(session.defaultSession);
   await openWindow(savedWindowStyle());
 }
 
