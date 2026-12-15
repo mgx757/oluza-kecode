@@ -3,7 +3,7 @@
  * اللي ما له بيانات في Kecode (رسائل الفريق) ينعرض من آخر ردود الوكلاء، والباقي من الجلسات والمشاريع والطلبات.
  */
 import { useMemo, useState } from "react";
-import { ENGINES, isReadRequest, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isReadRequest, sensitiveTargets, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import { groupProjects, isScratch, relTime } from "../sidebarModel";
 import { extraCommandInput, requestCommand, requestPath, requestRisks } from "../risk";
@@ -329,6 +329,8 @@ export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
   if (command !== null && extraCommandInput(r.input)) return false;
   // حروف مخفية أو تغيّر الاتجاه: البطاقة فيها التنبيه
   if (hasHiddenChars(command, requestPath(r))) return false;
+  // ملف أسرار أو مفتاح: البطاقة فيها شارة «ملف حساس»
+  if (sensitiveTargets(r).length) return false;
   return requestRisks(r, cwd).length === 0;
 }
 

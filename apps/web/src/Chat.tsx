@@ -1,5 +1,5 @@
 import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
+import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
@@ -8,6 +8,7 @@ import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, p
 import { formatSize } from "./attachments";
 import { RichText } from "./RichText";
 import { HiddenCharsWarning, Reveal } from "./hiddenChars";
+import { SensitiveBadge } from "./SensitiveBadge";
 import { num } from "./sessionUi";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
@@ -531,6 +532,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
           <li key={i}>
             <bdi dir="ltr" className="mono" title={filePathLabel(file)}><Reveal text={filePathLabel(file)} /></bdi>
             {!single && <span className="muted">{editTitle(file)}</span>}
+            <SensitiveBadge targets={[file.filePath, file.movePath ?? ""].filter(isSensitivePath)} />
             {stats[i] && <DiffStats {...stats[i]!} />}
           </li>
         ))}
@@ -574,6 +576,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
       <HiddenCharsWarning texts={[command, target, input, extraText, requestCwd(request, props.cwd)]} />
+      <SensitiveBadge targets={sensitiveTargets(request)} />
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
       {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
@@ -661,6 +664,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   <bdi className="mono reads-tool">{it.request.tool}</bdi>
                   <bdi dir="ltr" className="mono reads-target" title={target}><Reveal text={target} /></bdi>
                   {riskLevel(risks[i]) === "outside" && <span className="reads-out">{tx("خارج المشروع", "Outside the project")}</span>}
+                  <SensitiveBadge targets={sensitiveTargets(it.request)} />
                   {(it.state !== "pending" || it.submitted) && <ReadsRowState it={it} />}
                 </button>
                 {it.state === "pending" && <ReadsRowActions it={it} label={rowLabel} lock={lock} decide={decide} />}

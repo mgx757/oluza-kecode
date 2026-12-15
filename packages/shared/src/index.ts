@@ -1655,6 +1655,82 @@ export function requestRisks(r: { id?: string; tool: string; input: Record<strin
   return risks;
 }
 
+// ---------------------------------------------------------------- الملفات الحساسة (أسرار ومفاتيح)
+
+/**
+ * أسماء ملفات فيها أسرار (بعد تصغير الحروف): ما تدخل في أي موافقة جماعية، وتبان عليها شارة «ملف حساس».
+ * القائمة الوحيدة؛ أي ملف جديد يتضاف هنا ومعه حالة في apps/web/test/sensitive-files.test.ts.
+ */
+export const SENSITIVE_FILE_NAMES: readonly RegExp[] = [
+  /^\.env(\..*)?$/,
+  /^(?!(process|import\.meta)\.env$).*\.env$/,
+  /^\.envrc$/,
+  /\.(pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/,
+  // مفاتيح SSH (بدون .pub)
+  /^(?!.*\.pub$)id_(rsa|dsa|ecdsa|ed25519|xmss)(_sk)?([_.-].*)?$/,
+  /^(\.npmrc|\.netrc|_netrc|\.pypirc|\.git-credentials|\.pgpass|\.htpasswd|\.dockercfg|\.token|token\.txt|dev-token)$/,
+  /^\.credentials$|^\.?credentials\.(json|ya?ml|toml|ini|xml|db)$|[_-]credentials\.json$/,
+  /^(client_secret.*|service[-_]?account.*|secrets?|tokens?|auth)\.(json|ya?ml|toml)$/,
+];
+
+/** مسارات حساسة بمجلدها (بشرطات أمامية وحروف صغيرة) */
+export const SENSITIVE_PATHS: readonly RegExp[] = [
+  // أي شي في .ssh ما عدا المفاتيح العامة وknown_hosts
+  /(^|\/)\.ssh(\/(?!.*\.pub$|known_hosts$).*)?$/,
+  /(^|\/)\.aws\/(credentials|config)$/,
+  /(^|\/)\.docker\/config\.json$/,
+  /(^|\/)\.kube\/config$/,
+  /(^|\/)\.config\/gh\/hosts\.yml$/,
+];
+
+export function isSensitivePath(p: string): boolean {
+  const path = p.replace(/\\/g, "/").toLowerCase().replace(/\/+$/, "");
+  // ويندوز يتجاهل النقاط والمسافات في آخر الاسم، و«::$DATA» نفس الملف
+  const name = path.slice(path.lastIndexOf("/") + 1).split(":")[0].replace(/[. ]+$/, "");
+  if (!name) return false;
+  return SENSITIVE_FILE_NAMES.some((r) => r.test(name)) || SENSITIVE_PATHS.some((r) => r.test(path));
+}
+
+/** أسماء نجرّب عليها نمط فيه * أو ?: لو النمط ممكن يطابق واحد منها فهو حساس */
+const SENSITIVE_SAMPLES = [".env", ".env.local", ".envrc", "server.pem", "server.key", "cert.p12", "cert.pfx", "id_rsa", "id_ed25519", "id_ecdsa", ".npmrc", ".netrc", ".pypirc", ".git-credentials", "credentials.json"];
+
+function globMayBeSensitive(token: string): boolean {
+  const name = token.replace(/\\/g, "/").toLowerCase().split("/").pop() ?? "";
+  if (!/[*?[{]/.test(name)) return false;
+  const body = name.replace(/\[[^\]]*\]|\{[^}]*\}|\*+|\?|[.+^$()|\\[\]{}]/g, (m) => {
+    if (m[0] === "*") return ".*";
+    if (m === "?") return ".";
+    if (m.length > 1 && m[0] === "[") return m.replace(/^\[!/, "[^");
+    if (m.length > 1 && m[0] === "{") return `(${m.slice(1, -1).split(",").map((x) => x.replace(/[.*+?^$()|[\]\\]/g, "\\$&")).join("|")})`;
+    return `\\${m}`;
+  });
+  try {
+    const re = new RegExp(`^${body}$`);
+    return SENSITIVE_SAMPLES.some((s) => re.test(s));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * الملفات الحساسة اللي يذكرها طلب أداة: مسار الأداة، وglob الـ Grep، وكل كلمة في أمر الطرفية.
+ * يقرأ النص بس: أمر يقرأ مجلد كامل (grep -r، git diff) ممكن يطلّع سر بدون ما يذكر اسمه.
+ */
+export function sensitiveTargets(r: { tool: string; input: Record<string, unknown> }): string[] {
+  const found: string[] = [];
+  const check = (value: string) => {
+    if (isSensitivePath(value) || globMayBeSensitive(value)) found.push(value);
+  };
+  for (const k of ["file_path", "notebook_path", "path", ...(r.tool === "Grep" ? ["glob"] : [])]) {
+    const v = r.input[k];
+    if (typeof v === "string" && v) check(v);
+  }
+  const command = requestCommand(r);
+  // علامات التنصيص تنشال (.e"n"v)، والفاصلة داخل {a,b} تبقى
+  if (command) command.replace(/["'`]/g, "").split(/[\s;|&<>()=:]+|,(?![^{}]*\})/).filter(Boolean).forEach(check);
+  return [...new Set(found)];
+}
+
 // ---------------------------------------------------------------- الموافقة التلقائية (وضع الموافقات)
 
 /** أدوات الشبكة (Claude)؛ في الوصول الجزئي تسأل دائماً */
