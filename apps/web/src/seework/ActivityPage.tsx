@@ -12,6 +12,8 @@ import { requestCommand, requestPath } from "../risk";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
 import type { SwPage } from "./Shell";
+import { dateLocale } from "../composerLocale";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -41,30 +43,32 @@ interface Activity {
   open: { page: SwPage; session?: boolean };
 }
 
-const DAY = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { weekday: "long", day: "numeric", month: "long" });
-const CLOCK = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { hour: "numeric", minute: "2-digit" });
+// وقت العرض مو وقت الاستيراد: اللغة تنضبط بعد تحميل الوحدات
+const dateFormat = (options: Intl.DateTimeFormatOptions) => ({ format: (t: number) => new Intl.DateTimeFormat(dateLocale(), options).format(t) });
+const DAY = dateFormat({ weekday: "long", day: "numeric", month: "long" });
+const CLOCK = dateFormat({ hour: "numeric", minute: "2-digit" });
 
 function dayLabel(t: number, now: number): string {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   const d = DAY.format(t);
-  if (t >= start.getTime()) return `اليوم — ${d}`;
-  if (t >= start.getTime() - 86_400_000) return `أمس — ${d}`;
+  if (t >= start.getTime()) return L.todayHeading(d);
+  if (t >= start.getTime() - 86_400_000) return L.yesterdayHeading(d);
   return d;
 }
 
 function timeLabel(t: number, now: number): string {
   const m = Math.round((now - t) / 60_000);
-  if (m < 1) return "الآن";
-  if (m < 60) return `منذ ${m} د`;
-  if (m < 120) return "منذ ساعة";
+  if (m < 1) return L.justNow;
+  if (m < 60) return L.minutesAgo(m);
+  if (m < 120) return L.hourAgo;
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
-  return t >= start.getTime() ? `منذ ${Math.floor(m / 60)} س` : CLOCK.format(t);
+  return t >= start.getTime() ? L.hoursAgo(Math.floor(m / 60)) : CLOCK.format(t);
 }
 
 function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo) => string): Activity[] {
-  const project = isScratch(s) ? "محادثة" : folderName(projectDir(s));
+  const project = isScratch(s) ? L.chat : folderName(projectDir(s));
   const engine = engineLabel(s.engine);
   const out: Activity[] = [];
   const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
@@ -76,7 +80,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
     iconTone: waiting ? "text-warning" : TS,
     title: `${engine} — ${titleOf(s)}`,
     meta: [{ text: project }, ...(s.workspace?.branch ? [{ text: s.workspace.branch, mono: true }] : [])],
-    badge: s.status === "running" ? { text: "يعمل", cls: OK } : waiting ? { text: "بانتظار موافقة", cls: WARN } : { text: "مكتمل", cls: OK },
+    badge: s.status === "running" ? { text: L.running, cls: OK } : waiting ? { text: L.awaitingApproval, cls: WARN } : { text: L.completed, cls: OK },
     at: s.lastActivity,
     open: { page: "chat", session: true },
   });
@@ -87,9 +91,9 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
       session: s,
       icon: <Ms n="commit" className="text-[15px]" />,
       iconTone: TS,
-      title: `حفظ ودمج: ${titleOf(s)}`,
+      title: L.saveAndMergeTitle(titleOf(s)),
       meta: [{ text: project }, ...(s.workspace.branch ? [{ text: `${s.workspace.branch}${s.workspace.baseBranch ? ` → ${s.workspace.baseBranch}` : ""}`, mono: true }] : [])],
-      badge: { text: "مكتمل", cls: OK },
+      badge: { text: L.completed, cls: OK },
       at: s.lastActivity,
       open: { page: "git" },
     });
@@ -101,9 +105,9 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
       session: s,
       icon: <Ms n="cloud_upload" className="text-[15px]" />,
       iconTone: TS,
-      title: "فتح طلب دمج",
+      title: L.openPullRequest,
       meta: [{ text: project }, { text: s.workspace.pr.url.replace(/^https?:\/\//, ""), mono: true }],
-      badge: { text: "مفتوح", cls: NEUTRAL },
+      badge: { text: L.openBadge, cls: NEUTRAL },
       open: { page: "git" },
     });
   }
@@ -117,9 +121,9 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
         session: s,
         icon: <Ms n="edit_document" className="text-[15px]" />,
         iconTone: TV,
-        title: files.length > 1 ? `تعديل ${files.length} ملفات` : `${added ? "إنشاء" : "تعديل"} ${baseName(it.edit.filePath)}`,
-        meta: [{ text: project }, { text: files.map((f) => baseName(f.filePath)).join("، "), mono: true }],
-        badge: { text: added ? "جديد" : "معدّل", cls: NEUTRAL },
+        title: files.length > 1 ? L.filesChangedTitle(files.length) : L.fileChangeTitle(added, baseName(it.edit.filePath)),
+        meta: [{ text: project }, { text: files.map((f) => baseName(f.filePath)).join(L.listSep), mono: true }],
+        badge: { text: added ? L.isNew : L.modified, cls: NEUTRAL },
         open: { page: "chat", session: true },
       });
     }
@@ -131,9 +135,9 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
         session: s,
         icon: <Ms n="verified_user" className="text-[15px]" />,
         iconTone: it.state === "approved" ? "text-success" : it.state === "pending" ? "text-warning" : "text-light-error dark:text-dark-error",
-        title: `${it.state === "approved" ? "اعتماد" : it.state === "rejected" ? "رفض" : "طلب"} ${it.request.tool} في ${engine}`,
+        title: L.requestTitle(it.state, it.request.tool, engine),
         meta: [{ text: project }, ...(target ? [{ text: target, mono: true }] : [])],
-        badge: it.state === "approved" ? { text: it.auto ? "تلقائي" : "معتمد", cls: OK } : it.state === "rejected" ? { text: "مرفوض", cls: BAD } : { text: "معلّق", cls: WARN },
+        badge: it.state === "approved" ? { text: it.auto ? L.auto : L.approved, cls: OK } : it.state === "rejected" ? { text: L.rejected, cls: BAD } : { text: L.pendingBadge, cls: WARN },
         open: { page: "chat", session: true },
       });
     }
@@ -175,16 +179,16 @@ export function SwActivity(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-5xl mx-auto space-y-gutter-md">
         <div className={`flex flex-wrap items-center justify-between gap-gutter-md border-b ${BOV} pb-gutter-sm`}>
-          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="تصفية سجل النشاط">
-            {tab("all", "الكل")}
-            {tab("agents", "الوكلاء")}
-            {tab("files", "الملفات")}
+          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterActivity}>
+            {tab("all", L.all)}
+            {tab("agents", L.agents)}
+            {tab("files", L.files)}
             {tab("git", "Git")}
-            {tab("approvals", "الموافقات")}
+            {tab("approvals", L.approvals)}
           </div>
           <div className="flex items-center gap-gutter-xs">
-            <span className={`font-label text-label-sm ${TV} tabular-nums`}>{shown.length} {shown.length === 1 ? "حدث" : "أحداث"}</span>
-            <button type="button" title="تحديث السجل" aria-label="تحديث السجل" onClick={load} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change`}>
+            <span className={`font-label text-label-sm ${TV} tabular-nums`}>{shown.length} {L.eventWord(shown.length)}</span>
+            <button type="button" title={L.refreshLog} aria-label={L.refreshLog} onClick={load} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors duration-state-change`}>
               <Ms n="sync" className="text-[15px]" />
             </button>
           </div>
@@ -213,7 +217,7 @@ export function SwActivity(props: {
                   <div className="flex items-center gap-gutter-sm shrink-0">
                     {a.badge && <span className={a.badge.cls}>{a.badge.text}</span>}
                     {a.at !== undefined && <span className={`font-label text-label-sm ${TV} tabular-nums`}>{timeLabel(a.at, now)}</span>}
-                    <button type="button" title="فتح" aria-label={`فتح: ${a.title}`} onClick={() => props.onOpen(a.open.page, a.open.session ? a.session.id : undefined)} className={`inline-flex size-7 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+                    <button type="button" title={L.open} aria-label={L.openItem(a.title)} onClick={() => props.onOpen(a.open.page, a.open.session ? a.session.id : undefined)} className={`inline-flex size-7 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
                       <Ms n="open_in_new" className="text-[15px]" />
                     </button>
                   </div>

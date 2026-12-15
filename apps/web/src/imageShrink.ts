@@ -3,6 +3,8 @@
  * إعادة الرسم على canvas ما تنقل أي بيانات وصفية، فـ EXIF (الموقع، الجهاز، الوقت) يروح مع الترميز.
  * الاتجاه من EXIF يتطبّق على البكسلات قبل ما يروح، فالصورة ما تنقلب.
  */
+import { composerText as tx } from "./composerLocale";
+
 export const REMOTE_IMAGE_MAX_DIM = 2048;
 export const REMOTE_JPEG_QUALITY = 0.85;
 
@@ -66,12 +68,12 @@ export const browserCodec: ImageCodec = async (file, maxDim, quality) => {
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("canvas غير متاح");
+    if (!ctx) throw new Error(tx("canvas غير متاح", "Canvas is unavailable"));
     // JPEG بدون شفافية: الشفاف يصير أبيض بدل أسود
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(image, 0, 0, width, height);
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("تعذّر ترميز الصورة"))), "image/jpeg", quality));
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(tx("تعذّر ترميز الصورة", "Couldn't encode the image")))), "image/jpeg", quality));
   } finally {
     release();
   }

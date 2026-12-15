@@ -451,6 +451,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .file-letter.added { color: var(--oluza); }
 .file-letter.deleted { color: var(--danger); }
 .path-end { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 13px; }
+html:lang(en) .path-end { text-align: left; }
 .file-list .path-end { color: var(--ink); }
 .file-diff { margin: 2px 0 6px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 /* حذف الجلسة: الملفات اللي ما اندمجت */

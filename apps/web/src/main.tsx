@@ -7,6 +7,11 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-400.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-500.css";
 import "@fontsource/ibm-plex-sans-arabic/latin-600.css";
+// الواجهة الإنجليزية: IBM Plex Sans (محلي مثل الباقي؛ المتصفح ما ينزّله إلا لو انستخدم)
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-sans/latin-700.css";
 // SeeWork: خط الكود Red Hat Mono (المتصفح ما ينزّله إلا لو انستخدم).
 // ما نضيف وزن 700 لـ IBM Plex: يغيّر رسم الخط العريض في تخطيط الجوال (اللي يستخدم 600 مكبّر الحين)
 import "@fontsource/red-hat-mono/latin-400.css";

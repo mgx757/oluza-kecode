@@ -12,24 +12,24 @@ import { EngineIcon } from "../icons";
 import { hasHiddenChars, HiddenCharsWarning, Reveal } from "../hiddenChars";
 import { Ms } from "./Ms";
 import type { SwNotice, SwPage } from "./Shell";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
 const CARD = "rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low";
 const HEAD = "px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between";
 const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-variant";
-const DAYS = ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
 const BAR_HEIGHTS = ["h-2", "h-4", "h-6", "h-8", "h-10", "h-12", "h-14", "h-16", "h-20", "h-24"];
 const TIPS_KEY = "seework.overviewTipsHidden";
 const RANGE_KEY = "seework.overviewActivityRange";
 const GRID_COLS: Record<number, string> = { 6: "grid-cols-6", 7: "grid-cols-7", 8: "grid-cols-8" };
 type Range = "now" | "today" | "week";
 const RANGES: Array<{ id: Range; label: string; sub: string }> = [
-  { id: "now", label: "النشاط الحالي", sub: "الجلسات النشطة خلال آخر ساعة" },
-  { id: "today", label: "نشاط اليوم", sub: "الجلسات النشطة اليوم كل 3 ساعات" },
-  { id: "week", label: "نشاط الأسبوع", sub: "عدد الجلسات النشطة خلال آخر 7 أيام" },
+  { id: "now", get label() { return L.rangeNow; }, get sub() { return L.rangeNowSub; } },
+  { id: "today", get label() { return L.rangeToday; }, get sub() { return L.rangeTodaySub; } },
+  { id: "week", get label() { return L.rangeWeek; }, get sub() { return L.rangeWeekSub; } },
 ];
-const hourLabel = (h: number) => `${h % 12 || 12}${h < 12 ? "ص" : "م"}`;
+const hourLabel = (h: number) => L.hour(h);
 
 type Decision = { session: SessionInfo; item: Extract<FeedItem, { kind: "edit" | "request" }> };
 
@@ -68,7 +68,7 @@ export function SwOverview(props: {
     return out;
   }, [live, props.feeds]); // eslint-disable-line react-hooks/exhaustive-deps
   const decision = decisions[0];
-  const decisionTitle = (d: Decision) => (d.item.kind === "request" ? `تشغيل ${d.item.request.tool}` : d.item.edit.more?.length ? `تعديل ${d.item.edit.more.length + 1} ملفات` : "تعديل ملف");
+  const decisionTitle = (d: Decision) => (d.item.kind === "request" ? L.runTool(d.item.request.tool) : d.item.edit.more?.length ? L.editFiles(d.item.edit.more.length + 1) : L.editOneFile);
 
   // النشاط: الجلسات حسب آخر نشاط لكل جلسة، على ثلاث مدد (آخر ساعة، اليوم، آخر 7 أيام)
   const [range, setRange] = useState<Range>(() => {
@@ -94,7 +94,7 @@ export function SwOverview(props: {
       const step = 10 * 60_000;
       for (let i = 5; i >= 0; i--) {
         const to = now - i * step;
-        out.push({ label: i === 0 ? "الحين" : `قبل ${i * 10}د`, count: count(to - step, i === 0 ? Infinity : to), current: i === 0 });
+        out.push({ label: i === 0 ? L.now : L.minutesBack(i * 10), count: count(to - step, i === 0 ? Infinity : to), current: i === 0 });
       }
       return out;
     }
@@ -110,7 +110,7 @@ export function SwOverview(props: {
     }
     for (let i = 6; i >= 0; i--) {
       const from = start.getTime() - i * 86_400_000;
-      out.push({ label: DAYS[new Date(from).getDay()]!, count: count(from, from + 86_400_000), current: i === 0 });
+      out.push({ label: L.day(new Date(from).getDay())!, count: count(from, from + 86_400_000), current: i === 0 });
     }
     return out;
   }, [props.sessions, range, now]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -139,30 +139,30 @@ export function SwOverview(props: {
     }
   });
   const tips = [
-    { done: projects.length > 0, text: "اربط مجلد مشروعك المحلي أو استورد مستودعًا من GitHub." },
-    { done: props.sessions.length > 0, text: "وجّه Claude أو Codex في محادثة مباشرة مع مراجعة التغييرات." },
-    { done: props.sessions.some((s) => !!s.workspace?.pr), text: "راجع الفروقات في مساحة العمل واعتمد الدمج بأمان." },
+    { done: projects.length > 0, text: L.tipLink },
+    { done: props.sessions.length > 0, text: L.tipChat },
+    { done: props.sessions.some((s) => !!s.workspace?.pr), text: L.tipMerge },
   ];
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
-        <section aria-label="إحصائيات العمل" className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-          <Kpi label="المشاريع" icon="folder_open" value={projects.length} note={`${local} محلي · ${github} GitHub`} />
-          <Kpi label="الجلسات" icon="chat_bubble" value={props.sessions.length} note={running.length === 1 ? "وكيل واحد يعمل الآن" : `${running.length} وكيل يعملون الآن`} />
-          <Kpi label="المهام المفتوحة" icon="checklist" value={openTasks.length} note={`${inProgress} مهام قيد التنفيذ`} />
-          <Kpi label="تنتظر قرارك" icon="verified_user" iconClass="text-warning" value={decisions.length || waiting.length} note={decision ? decisionTitle(decision) : "ما فيه طلبات"} />
+        <section aria-label={L.workStats} className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+          <Kpi label={L.projects} icon="folder_open" value={projects.length} note={L.localAndGithub(local, github)} />
+          <Kpi label={L.sessions} icon="chat_bubble" value={props.sessions.length} note={L.agentsRunning(running.length)} />
+          <Kpi label={L.openTasks} icon="checklist" value={openTasks.length} note={L.tasksInProgress(inProgress)} />
+          <Kpi label={L.awaitingYou} icon="verified_user" iconClass="text-warning" value={decisions.length || waiting.length} note={decision ? decisionTitle(decision) : L.noRequests} />
         </section>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
           <div className="lg:col-span-7 space-y-gutter-lg">
-            <section aria-label="الحين" className={CARD}>
+            <section aria-label={L.now} className={CARD}>
               <div className={HEAD}>
                 <div className="flex items-center gap-gutter-xs">
                   <span className={`size-2 rounded-full ${active.length ? "bg-success" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />
-                  <h2 className={`font-title text-title-md ${TS}`}>الحين</h2>
+                  <h2 className={`font-title text-title-md ${TS}`}>{L.now}</h2>
                 </div>
-                <span className={`font-label text-label-sm ${TV}`}>{active.length} جلسات نشطة</span>
+                <span className={`font-label text-label-sm ${TV}`}>{L.activeSessions(active.length)}</span>
               </div>
               <div className={DIVIDE}>
                 {active.map((s) => (
@@ -178,17 +178,17 @@ export function SwOverview(props: {
                       <p className={`font-body text-body-sm ${TV} truncate`} dir="ltr">{s.workspace?.originalDir ?? s.cwd}</p>
                     </div>
                     {s.status === "running"
-                      ? <span className="shrink-0 rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container">قيد التنفيذ</span>
-                      : <span className="shrink-0 rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">ينتظر قرارًا</span>}
+                      ? <span className="shrink-0 rounded-sm bg-success-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-success-container">{L.inProgress}</span>
+                      : <span className="shrink-0 rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">{L.awaitingDecision}</span>}
                   </button>
                 ))}
               </div>
             </section>
 
-            <section aria-label="المشاريع النشطة" className={CARD}>
+            <section aria-label={L.activeProjects} className={CARD}>
               <div className={HEAD}>
-                <h2 className={`font-title text-title-md ${TS}`}>المشاريع</h2>
-                <button type="button" onClick={() => props.onPage("projects")} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>عرض الكل</button>
+                <h2 className={`font-title text-title-md ${TS}`}>{L.projects}</h2>
+                <button type="button" onClick={() => props.onPage("projects")} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>{L.viewAll}</button>
               </div>
               <div className={DIVIDE}>
                 {projects.slice(0, 3).map((p) => {
@@ -202,7 +202,7 @@ export function SwOverview(props: {
                           <p className={`font-mono text-mono-sm ${TV}`} dir="ltr">{branch ? `${branch} · ` : ""}{p.sessions.length} {p.sessions.length === 1 ? "session" : "sessions"}</p>
                         </div>
                       </div>
-                      <button type="button" title="فتح" aria-label="فتح" onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+                      <button type="button" title={L.open} aria-label={L.open} onClick={() => props.onOpenProject(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
                         <Ms n="open_in_new" className="text-[15px]" />
                       </button>
                     </div>
@@ -211,13 +211,13 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label="النشاط" className={`${CARD} p-gutter-md`}>
+            <section aria-label={L.activity} className={`${CARD} p-gutter-md`}>
               <div className="flex flex-wrap items-start justify-between gap-gutter-sm mb-gutter-md">
                 <div>
                   <h2 className={`font-title text-title-md ${TS}`}>{rangeInfo.label}</h2>
                   <p className={`font-body text-body-sm ${TV}`}>{rangeInfo.sub} · <span className="font-mono text-mono-sm tabular-nums" dir="ltr">{total} sessions</span></p>
                 </div>
-                <div role="tablist" aria-label="مدة النشاط" className="inline-flex rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs gap-gutter-xs">
+                <div role="tablist" aria-label={L.activityRange} className="inline-flex rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container p-gutter-xs gap-gutter-xs">
                   {RANGES.map((r) => (
                     <button key={r.id} type="button" role="tab" aria-selected={range === r.id} onClick={() => pickRange(r.id)} className={range === r.id ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-sm py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>{r.label}</button>
                   ))}
@@ -242,10 +242,10 @@ export function SwOverview(props: {
           <div className="lg:col-span-5 space-y-gutter-lg">
             {decision && <PendingDecision key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
 
-            <section aria-label="التنبيهات" className={CARD}>
+            <section aria-label={L.notifications} className={CARD}>
               <div className={HEAD}>
-                <h2 className={`font-title text-title-md ${TS}`}>التنبيهات</h2>
-                <span className={`font-label text-label-sm ${TV}`}>{props.notices.length ? `${props.notices.length} جديد` : "ما فيه تنبيهات"}</span>
+                <h2 className={`font-title text-title-md ${TS}`}>{L.notifications}</h2>
+                <span className={`font-label text-label-sm ${TV}`}>{props.notices.length ? L.newNotices(props.notices.length) : L.noNotices}</span>
               </div>
               {/* خمسة تنبيهات ظاهرة (السطر 54px + فاصل 1px) والباقي بالتمرير */}
               <div className={`${DIVIDE} max-h-[274px] overflow-y-auto`}>
@@ -261,10 +261,10 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label="آخر رسائل الفريق" className={CARD}>
+            <section aria-label={L.teamMessages} className={CARD}>
               <div className={HEAD}>
-                <h2 className={`font-title text-title-md ${TS}`}>آخر رسائل الفريق</h2>
-                <span className={`font-label text-label-sm ${TV}`}>تحديثات</span>
+                <h2 className={`font-title text-title-md ${TS}`}>{L.teamMessages}</h2>
+                <span className={`font-label text-label-sm ${TV}`}>{L.updates}</span>
               </div>
               <div className={DIVIDE}>
                 {updates.map((u) => (
@@ -280,13 +280,13 @@ export function SwOverview(props: {
             </section>
 
             {!tipsHidden && (
-              <section aria-label="ابدأ مع SeeWork" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+              <section aria-label={L.getStarted} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-gutter-xs">
                     <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
-                    <h2 className={`font-title text-title-md ${TS}`}>ابدأ مع SeeWork</h2>
+                    <h2 className={`font-title text-title-md ${TS}`}>{L.getStarted}</h2>
                   </div>
-                  <button type="button" aria-label="إخفاء النصائح" onClick={() => {
+                  <button type="button" aria-label={L.hideTips} onClick={() => {
                     setTipsHidden(true);
                     try {
                       localStorage.setItem(TIPS_KEY, "1");
@@ -356,32 +356,32 @@ export function PendingDecision(props: { decision: Decision; title: string; send
   const decide = (type: "approve" | "reject") => guardDecision(armed, () => props.send({ type, sessionId: session.id, id: item.key }));
   const approvable = inboxApprovable(item, session.cwd);
   return (
-    <section aria-label="تنتظر قرارك" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+    <section aria-label={L.awaitingYou} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-gutter-xs">
           <Ms n="verified_user" className="text-[15px] text-warning" />
-          <h2 className={`font-title text-title-md ${TS}`}>تنتظر قرارك</h2>
+          <h2 className={`font-title text-title-md ${TS}`}>{L.awaitingYou}</h2>
         </div>
-        <span className="rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">معلق</span>
+        <span className="rounded-sm bg-warning-container px-gutter-sm py-gutter-xs font-label text-label-sm text-on-warning-container">{L.pendingCount}</span>
       </div>
       <button type="button" onClick={props.onOpen} className="block w-full text-start">
         <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
-        <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>طلب من {engine} في «{session.workspace?.originalDir?.split(/[\\/]/).pop() ?? "محادثة"}».</p>
+        <p className={`font-body text-body-sm ${TV} mt-gutter-xs`}>{L.requestFrom(engine, session.workspace?.originalDir?.split(/[\\/]/).pop() ?? L.chat)}</p>
       </button>
       <div dir="ltr" className={`rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TS} whitespace-pre-wrap break-all`}><Reveal text={command} /></div>
       <HiddenCharsWarning texts={[command]} />
       <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
         {approvable ? (
-          <button type="button" title="موافقة" aria-label="موافقة" aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
+          <button type="button" title={L.approve} aria-label={L.approve} aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
             <Ms n="check" className="text-[15px]" />
           </button>
         ) : (
           // الطلب كامل (الـ diff، مدخلات الأداة، أو تنبيه الخطر) في بطاقته بس: الموافقة من هناك
           <button type="button" data-inbox-review="" onClick={props.onOpen} className="inline-flex h-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-lg text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
-            مراجعة
+            {L.review}
           </button>
         )}
-        <button type="button" title="رفض" aria-label="رفض" aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+        <button type="button" title={L.reject} aria-label={L.reject} aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
           <Ms n="close" className="text-[15px]" />
         </button>
       </div>

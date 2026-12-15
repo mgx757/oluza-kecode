@@ -19,6 +19,7 @@ import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
 import { Ms } from "./Ms";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -31,24 +32,24 @@ type ClaudeAuthState = Parameters<typeof ClaudeSection>[0]["auth"];
 type KeyTestState = Parameters<typeof ClaudeSection>[0]["keyTest"];
 
 const CATEGORIES = [
-  { id: "sw-set-general", label: "عام والمظهر" },
-  { id: "sw-set-agents", label: "الوكلاء والنماذج" },
-  { id: "sw-set-security", label: "الأمان والصلاحيات" },
-  { id: "sw-set-git", label: "حساب GitHub" },
-  { id: "sw-set-shortcuts", label: "الاختصارات" },
-  { id: "sw-set-updates", label: "التحديثات والتكلفة" },
+  { id: "sw-set-general", get label() { return L.generalAndTheme; } },
+  { id: "sw-set-agents", get label() { return L.agentsAndModels; } },
+  { id: "sw-set-security", get label() { return L.securityAndPermissions; } },
+  { id: "sw-set-git", get label() { return L.githubAccount; } },
+  { id: "sw-set-shortcuts", get label() { return L.shortcuts; } },
+  { id: "sw-set-updates", get label() { return L.updatesAndCost; } },
 ] as const;
 
-const SHORTCUTS: Array<[string, string]> = [
-  ["Ctrl+K", "بحث سريع في المشاريع والمحادثات"],
-  ["Y", "موافقة على الطلب المعروض"],
-  ["N", "رفض الطلب المعروض"],
-  ["Enter", "إرسال الرسالة"],
-  ["Shift+Enter", "سطر جديد في الرسالة"],
-  ["Ctrl+`", "فتح الطرفية أو إخفاؤها"],
-  ["Ctrl+Shift+C", "نسخ من الطرفية"],
-  ["Ctrl+Shift+V", "لصق في الطرفية"],
-  ["Esc", "إغلاق النافذة أو القائمة المفتوحة"],
+const SHORTCUTS: Array<[string, () => string]> = [
+  ["Ctrl+K", () => L.keySearch],
+  ["Y", () => L.keyApprove],
+  ["N", () => L.keyReject],
+  ["Enter", () => L.keySend],
+  ["Shift+Enter", () => L.keyNewLine],
+  ["Ctrl+`", () => L.keyTerminal],
+  ["Ctrl+Shift+C", () => L.keyCopy],
+  ["Ctrl+Shift+V", () => L.keyPaste],
+  ["Esc", () => L.keyEscape],
 ];
 
 export function SwSettings(props: {
@@ -82,25 +83,25 @@ export function SwSettings(props: {
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
-        <aside aria-label="أقسام الإعدادات" className="lg:col-span-3 space-y-gutter-xs lg:sticky lg:top-0 self-start">
+        <aside aria-label={L.settingsSections} className="lg:col-span-3 space-y-gutter-xs lg:sticky lg:top-0 self-start">
           {CATEGORIES.map((c) => (
             <button key={c.id} type="button" aria-current={current === c.id || undefined} onClick={() => go(c.id)} className={current === c.id ? `w-full px-gutter-md py-gutter-sm rounded-sm bg-light-surface-container-low dark:bg-dark-surface-container-low border ${BOV} text-start font-label text-label-lg ${TS}` : `w-full px-gutter-md py-gutter-sm rounded-sm border border-transparent text-start font-label text-label-lg ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{c.label}</button>
           ))}
         </aside>
 
         <div className="lg:col-span-9 space-y-gutter-md">
-          <Panel id="sw-set-general" title="عام والمظهر">
+          <Panel id="sw-set-general" title={L.generalAndTheme}>
             <div className={DIVIDE}>
-              <Row title="لغة الواجهة" sub="تفعيل الاتجاه العربي الأصلي (RTL)">
-                <select aria-label="لغة الواجهة" value={lang} onChange={(e) => selectLang(e.target.value as "ar" | "en")} className={SELECT}>
-                  <option value="ar">العربية (RTL)</option>
+              <Row title={L.interfaceLanguage} sub={L.interfaceLanguageSub}>
+                <select aria-label={L.interfaceLanguage} value={lang} onChange={(e) => selectLang(e.target.value as "ar" | "en")} className={SELECT}>
+                  <option value="ar">{L.arabicOption}</option>
                   <option value="en">English (LTR)</option>
                 </select>
               </Row>
-              <Row title="المظهر الافتراضي" sub="ألوان SeeWork الداكنة أو الفاتحة">
-                <select aria-label="المظهر الافتراضي" value={props.theme} onChange={(e) => props.onTheme(e.target.value as Theme)} className={SELECT}>
-                  <option value="dark">داكن</option>
-                  <option value="light">فاتح</option>
+              <Row title={L.defaultTheme} sub={L.defaultThemeSub}>
+                <select aria-label={L.defaultTheme} value={props.theme} onChange={(e) => props.onTheme(e.target.value as Theme)} className={SELECT}>
+                  <option value="dark">{L.dark}</option>
+                  <option value="light">{L.light}</option>
                 </select>
               </Row>
             </div>
@@ -111,13 +112,13 @@ export function SwSettings(props: {
             </div>
           </Panel>
 
-          <Panel id="sw-set-agents" title="الوكلاء والنماذج">
+          <Panel id="sw-set-agents" title={L.agentsAndModels}>
             <Legacy>
               <section aria-labelledby="set-eng" className="field">
                 <div className="row">
-                  <h3 id="set-eng">المحرّكات</h3>
+                  <h3 id="set-eng">{L.engines}</h3>
                   <button type="button" className="btn small push" disabled={props.checking} onClick={props.onRecheck}>
-                    {props.checking ? "جارٍ الفحص…" : "إعادة الفحص"}
+                    {props.checking ? L.rechecking : L.recheck}
                   </button>
                 </div>
                 <EngineCards engines={props.engines} inSettings />
@@ -125,17 +126,17 @@ export function SwSettings(props: {
               <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
               <section aria-labelledby="set-handoff" className="field">
-                <h3 id="set-handoff">تبديل المحرّك</h3>
+                <h3 id="set-handoff">{L.engineSwitching}</h3>
                 <label className="check-row">
                   <input type="checkbox" checked={props.preferences?.handoff ?? true} disabled={!props.connected || !props.preferences} onChange={(e) => props.send({ type: "set-preference", key: "handoff", value: e.target.checked })} />
-                  انقل سياق المحادثة للمحرّك الجديد (المهمة والخطة والتعديلات والأوامر والرسائل، بدون مخرجات الأدوات)
+                  {L.carryContext}
                 </label>
               </section>
               <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
             </Legacy>
           </Panel>
 
-          <Panel id="sw-set-security" title="الأمان والصلاحيات">
+          <Panel id="sw-set-security" title={L.securityAndPermissions}>
             <Legacy>
               <ApprovalDefaultSection />
               <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
@@ -143,39 +144,39 @@ export function SwSettings(props: {
             </Legacy>
           </Panel>
 
-          <section id="sw-set-git" aria-label="حساب GitHub" className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
+          <section id="sw-set-git" aria-label={L.githubAccount} className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
             <div className="flex items-center gap-gutter-sm">
               <Ms n="commit" className={`text-[18px] ${TS}`} />
               <div>
                 <p className={`font-label text-label-lg ${TS}`}>Git</p>
                 <p className={`font-mono text-mono-sm ${TV}`}>
-                  {!git ? "جاري الفحص…" : git.installed ? <><span dir="ltr">{git.version ?? ""}</span> · مثبّت</> : (git.message ?? "غير مثبّت")}
+                  {!git ? L.checking : git.installed ? <><span dir="ltr">{git.version ?? ""}</span> · {L.gitInstalled}</> : (git.message ?? L.gitMissing)}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-gutter-xs">
-              <button type="button" title="إعادة الفحص" aria-label="إعادة الفحص" disabled={props.checking || !props.connected} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40`}>
+              <button type="button" title={L.recheck} aria-label={L.recheck} disabled={props.checking || !props.connected} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40`}>
                 <Ms n="sync" className="text-[15px]" />
               </button>
             </div>
           </section>
 
-          <Panel id="sw-set-shortcuts" title="الاختصارات">
+          <Panel id="sw-set-shortcuts" title={L.shortcuts}>
             <div className={DIVIDE}>
               {SHORTCUTS.map(([keys, label]) => (
                 <div key={keys} className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
-                  <span className={`font-body text-body-sm ${TS}`}>{label}</span>
+                  <span className={`font-body text-body-sm ${TS}`}>{label()}</span>
                   <kbd dir="ltr" className={`rounded-sm border ${BOV} bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs font-mono text-mono-sm ${TV}`}>{keys}</kbd>
                 </div>
               ))}
             </div>
           </Panel>
 
-          <Panel id="sw-set-updates" title="التحديثات والتكلفة">
+          <Panel id="sw-set-updates" title={L.updatesAndCost}>
             <Legacy>
               <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate} />
               <section aria-labelledby="set-cost" className="field">
-                <h3 id="set-cost">التكلفة</h3>
+                <h3 id="set-cost">{L.cost}</h3>
                 <TotalCost sessions={props.sessions} />
               </section>
             </Legacy>

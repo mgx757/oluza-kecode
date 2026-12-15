@@ -1,5 +1,5 @@
 import { ENGINES, type SessionInfo } from "@kecode/shared";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, dateLocale } from "./composerLocale";
 
 /** المجلد اللي اختاره المستخدم (مو مسار النسخة داخل مجلد البيانات) */
 export const projectDir = (s: SessionInfo) => s.workspace?.originalDir ?? s.cwd;
@@ -94,7 +94,7 @@ export function bucketByDay<T extends { lastActivity: number }>(items: T[], now 
   return out;
 }
 
-/** وقت نسبي قصير بالعربي: «الآن»، «٥ د»، «٣ س»، «أمس»، «٤ أيام»، أو التاريخ */
+/** وقت نسبي قصير بلغة الواجهة: «الآن»، «٥ د»، «٣ س»، «أمس»، «٤ أيام»، أو التاريخ */
 export function relTime(t: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - t) / 1000));
   if (s < 60) return tx("الآن", "now");
@@ -105,7 +105,7 @@ export function relTime(t: number, now = Date.now()): string {
   const days = Math.round(h / 24);
   if (days === 1) return tx("أمس", "yesterday");
   if (days < 7) return tx(`${days} أيام`, `${days}d`);
-  return new Date(t).toLocaleDateString("ar-SA-u-nu-latn-ca-gregory", { day: "numeric", month: "short" });
+  return new Date(t).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" });
 }
 
 /** أهم حالة بين جلسات المشروع: ينتظرك > يعمل > لا شي (لنقطة جنب اسم المشروع) */

@@ -14,6 +14,7 @@ import { folderName, projectDir, projectKey, relTime } from "../sidebarModel";
 import { activeWorktree } from "../sessionUi";
 import { suggestMessage } from "../Workspace";
 import { Ms } from "./Ms";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -80,16 +81,16 @@ export function SwGit(props: {
                 <span dir="ltr" className={`inline-flex items-center gap-gutter-xs rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-sm ${TV}`}>
                   <Ms n="commit" className="text-[13px]" /> {ws?.branch}{ws?.baseBranch ? ` → ${ws.baseBranch}` : ""}
                 </span>
-                <span className={`font-label text-label-sm ${TV}`}>{files.length} {files.length === 1 ? "ملف معدّل" : "ملفات معدّلة"}</span>
+                <span className={`font-label text-label-sm ${TV}`}>{files.length} {L.modifiedFilesWord(files.length)}</span>
               </>
             )}
-            {!s && <span className={`font-label text-label-sm ${TV}`}>ما فيه جلسة بنسخة مستقلة</span>}
+            {!s && <span className={`font-label text-label-sm ${TV}`}>{L.noIsolatedSession}</span>}
           </div>
           <div className="flex items-center gap-gutter-xs">
-            <button type="button" title="تحديث التغييرات" aria-label="تحديث التغييرات" disabled={!s || !props.connected} onClick={refresh} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <button type="button" title={L.refreshChanges} aria-label={L.refreshChanges} disabled={!s || !props.connected} onClick={refresh} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
               <Ms n="sync" className="text-[16px]" />
             </button>
-            <button type="button" title="رفع التغييرات وفتح طلب دمج" aria-label="رفع التغييرات" disabled={!s || !props.connected} onClick={() => s && props.onPullRequest(s)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+            <button type="button" title={L.pushAndOpenPr} aria-label={L.pushChanges} disabled={!s || !props.connected} onClick={() => s && props.onPullRequest(s)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="cloud_upload" className="text-[16px]" />
             </button>
           </div>
@@ -97,16 +98,16 @@ export function SwGit(props: {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
           <div className="lg:col-span-5 space-y-gutter-md">
-            <section aria-label="الملفات المتغيرة" className={CARD}>
+            <section aria-label={L.changedFiles} className={CARD}>
               <div className={HEAD}>
-                <h2 className={`font-title text-title-md ${TS}`}>التغييرات المعلقة</h2>
+                <h2 className={`font-title text-title-md ${TS}`}>{L.pendingChanges}</h2>
                 <span dir="ltr" className="font-mono text-mono-sm text-on-success-container bg-success-container px-gutter-xs rounded-sm tabular-nums">+{added} / -{removed}</span>
               </div>
               <div className={DIVIDE}>
                 {files.map((f, i) => {
                   const on = f.path === sel?.path;
                   return (
-                    <button key={f.path} type="button" title="الدمج يشمل كل الملفات" onClick={() => setSelected(f.path)} className={`w-full px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-start ${on ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container dark:hover:bg-dark-surface-container"}`}>
+                    <button key={f.path} type="button" title={L.mergeIncludesAll} onClick={() => setSelected(f.path)} className={`w-full px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-start ${on ? "bg-light-surface-container dark:bg-dark-surface-container" : "hover:bg-light-surface-container dark:hover:bg-dark-surface-container"}`}>
                       <span className="flex items-center gap-gutter-sm min-w-0">
                         <input type="checkbox" checked readOnly tabIndex={-1} aria-hidden="true" className="pointer-events-none size-4 shrink-0 accent-current" />
                         <span dir="ltr" className={`font-mono text-mono-sm ${on ? TS : TV} truncate`}>{f.path}</span>
@@ -118,12 +119,12 @@ export function SwGit(props: {
               </div>
             </section>
 
-            <section aria-label="رسالة الالتزام" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+            <section aria-label={L.commitMessage} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
               <textarea
                 rows={2}
                 dir="auto"
-                aria-label="رسالة الالتزام"
-                placeholder="اكتب وصف التعديلات للالتزام…"
+                aria-label={L.commitMessage}
+                placeholder={L.commitPlaceholder}
                 value={message}
                 disabled={!s}
                 onChange={(e) => {
@@ -135,8 +136,8 @@ export function SwGit(props: {
               <div className="flex items-center justify-end gap-gutter-xs">
                 <button
                   type="button"
-                  title={s?.status === "running" ? "انتظر الوكيل يخلص دوره" : `اعتماد الالتزام ودمجه في ${ws?.baseBranch ?? "الفرع الأصلي"}`}
-                  aria-label="اعتماد الالتزام"
+                  title={s?.status === "running" ? L.waitForAgent : L.commitAndMergeInto(ws?.baseBranch)}
+                  aria-label={L.approveCommit}
                   disabled={!canCommit}
                   onClick={() => s && props.onCommit(s, message.trim())}
                   className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change disabled:opacity-40"
@@ -146,9 +147,9 @@ export function SwGit(props: {
               </div>
             </section>
 
-            <section aria-label="سجل الالتزامات" className={CARD}>
+            <section aria-label={L.commitLog} className={CARD}>
               <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>
-                <h2 className={`font-title text-title-md ${TS}`}>آخر الالتزامات</h2>
+                <h2 className={`font-title text-title-md ${TS}`}>{L.latestCommits}</h2>
               </div>
               <div className={DIVIDE}>
                 {merged.map((m) => (
@@ -165,13 +166,13 @@ export function SwGit(props: {
           </div>
 
           <div className="lg:col-span-7">
-            <section aria-label="معاينة الفروقات" className={`${CARD} overflow-hidden`}>
+            <section aria-label={L.diffPreview} className={`${CARD} overflow-hidden`}>
               <div className={HEAD}>
                 <span dir="ltr" className={`font-mono text-mono-sm ${TS} truncate`}>{sel?.path ?? ""}</span>
                 {checks && (
                   <div className={`flex items-center gap-gutter-sm font-label text-label-sm ${TV} shrink-0`}>
                     <span className="inline-flex items-center gap-gutter-xs">
-                      <Ms n={checks.ok ? "check_circle" : "error"} className={`text-[13px] ${checks.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {checks.ok ? "الفحوص ناجحة" : "فشل فحص"}
+                      <Ms n={checks.ok ? "check_circle" : "error"} className={`text-[13px] ${checks.ok ? "text-success" : "text-light-error dark:text-dark-error"}`} /> {checks.ok ? L.checksPassed : L.checkFailed}
                     </span>
                   </div>
                 )}

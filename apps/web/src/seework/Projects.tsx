@@ -7,6 +7,7 @@ import type { SessionInfo } from "@kecode/shared";
 import type { TasksInfo } from "../useServer";
 import { groupProjects, projectKey, type Project } from "../sidebarModel";
 import { Ms } from "./Ms";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -41,26 +42,26 @@ export function SwProjects(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
         <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-sm">
-          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="تصفية المشاريع">
-            {tab("all", "الكل")}
-            {tab("local", "محلي")}
+          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterProjects}>
+            {tab("all", L.all)}
+            {tab("local", L.local)}
             {tab("github", "GitHub")}
-            {tab("imported", "مستورد")}
+            {tab("imported", L.imported)}
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
-            <button type="button" title="رابط GitHub" aria-label="رابط GitHub" onClick={props.onClone} className={ICON_BTN}>
+            <button type="button" title={L.githubLink} aria-label={L.githubLink} onClick={props.onClone} className={ICON_BTN}>
               <Ms n="link" className="text-[16px]" />
             </button>
-            <button type="button" title="استنساخ مستودع" aria-label="استنساخ مستودع" onClick={props.onClone} className={ICON_BTN}>
+            <button type="button" title={L.cloneRepo} aria-label={L.cloneRepo} onClick={props.onClone} className={ICON_BTN}>
               <Ms n="cloud_download" className="text-[16px]" />
             </button>
-            <button type="button" title="إضافة مجلد محلي" aria-label="إضافة مجلد محلي" onClick={props.onAddFolder} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+            <button type="button" title={L.addLocalFolder} aria-label={L.addLocalFolder} onClick={props.onAddFolder} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
               <Ms n="create_new_folder" className="text-[16px]" />
             </button>
           </div>
         </div>
 
-        <section aria-label="قائمة المشاريع" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+        <section aria-label={L.projectList} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
           {shown.map((p) => {
             const kind = kindOf(p);
             const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;
@@ -75,19 +76,19 @@ export function SwProjects(props: {
                         : <Ms n="folder" className={`text-[15px] ${TV}`} />}
                       <h2 className={`font-title text-title-md ${TS} truncate`} dir="auto">{p.name}</h2>
                     </div>
-                    <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{kind === "github" ? "GitHub" : "محلي"}</span>
+                    <span className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{kind === "github" ? "GitHub" : L.local}</span>
                   </div>
                   <p dir="ltr" className={`font-mono text-mono-sm ${TV} truncate`} title={p.dir}>{p.dir}</p>
                   <div className={`flex flex-wrap items-center gap-gutter-md pt-gutter-xs font-label text-label-sm ${TV}`}>
-                    <span className="inline-flex items-center gap-gutter-xs"><Ms n="chat_bubble" className="text-[13px]" /> {p.sessions.length} محادثات</span>
-                    {tasks !== undefined && <span className="inline-flex items-center gap-gutter-xs"><Ms n="checklist" className="text-[13px]" /> {tasks} مهام</span>}
+                    <span className="inline-flex items-center gap-gutter-xs"><Ms n="chat_bubble" className="text-[13px]" /> {L.chatCount(p.sessions.length)}</span>
+                    {tasks !== undefined && <span className="inline-flex items-center gap-gutter-xs"><Ms n="checklist" className="text-[13px]" /> {L.taskCount(tasks)}</span>}
                     {branch && <span className="inline-flex items-center gap-gutter-xs" dir="ltr"><Ms n="commit" className="text-[13px]" /> {branch}</span>}
                   </div>
                 </div>
                 <div className="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
-                  <button type="button" onClick={() => props.onStart(p.dir)} className="h-7 rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90">بدء العمل</button>
+                  <button type="button" onClick={() => props.onStart(p.dir)} className="h-7 rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90">{L.startWork}</button>
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" title="إعدادات المشروع" aria-label="إعدادات المشروع" onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+                    <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
                       <Ms n="settings" className="text-[14px]" />
                     </button>
                   </div>

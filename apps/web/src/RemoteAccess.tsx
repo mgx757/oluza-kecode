@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import qrcode from "qrcode-generator";
 import type { ClientCommand, RemoteDeviceInfo, RemoteProblem, RemoteStatus } from "@kecode/shared";
 import { useArmed } from "./armDelay";
-import { composerText as tx, serverText } from "./composerLocale";
+import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import { isRemoteMode } from "./deviceAuth";
 import { Modal } from "./Modal";
 import { remoteStore, useRemote } from "./remoteStore";
@@ -46,7 +46,7 @@ const timeAgo = (t?: number) => {
   if (m < 60) return tx(`قبل ${m} د`, `${m} min ago`);
   const h = Math.round(m / 60);
   if (h < 48) return tx(`قبل ${h} س`, `${h} h ago`);
-  return new Date(t).toLocaleDateString();
+  return new Date(t).toLocaleDateString(isEnglish() ? "en-US" : undefined);
 };
 
 /** عدّاد ثواني لين وقت معيّن */

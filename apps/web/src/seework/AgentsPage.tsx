@@ -10,10 +10,11 @@ import type { EnginesInfo } from "../useServer";
 import { engineSetupStore, setupActionFor } from "../engineSetupStore";
 import { stateLabel } from "../EngineUi";
 import { effortLabel } from "../EffortSelector";
-import { SW_MODE_LABELS } from "../ApprovalModeUi";
+import { swModeLabel } from "../ApprovalModeUi";
 import { lastModel } from "../models";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
+import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -28,10 +29,10 @@ type Filter = "all" | "on" | "off";
 /** وش يصير مع كل نوع عمل في وضع الموافقة (نفس وصف الأوضاع في Kecode) */
 function policy(mode: ApprovalMode): Array<{ label: string; auto: boolean }> {
   return [
-    { label: "قراءة ملفات المشروع", auto: true },
-    { label: "تعديل الملفات داخل مجلد المشروع", auto: mode !== "ask" },
-    { label: "تنفيذ أوامر الطرفية والبناء", auto: mode === "full" },
-    { label: "الدفع والدمج على GitHub", auto: false },
+    { get label() { return L.permRead; }, auto: true },
+    { get label() { return L.permEdit; }, auto: mode !== "ask" },
+    { get label() { return L.permRun; }, auto: mode === "full" },
+    { get label() { return L.permPush; }, auto: false },
   ];
 }
 
@@ -59,28 +60,28 @@ export function SwAgents(props: {
   const tab = (f: Filter, label: string) => (
     <button key={f} type="button" role="tab" aria-selected={filter === f} onClick={() => setFilter(f)} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-md py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-md py-gutter-xs font-label text-label-sm ${TV} hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low`}>{label} ({count(f)})</button>
   );
-  const modeLabel = SW_MODE_LABELS[props.defaultMode];
+  const modeLabel = swModeLabel(props.defaultMode);
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
         <div className={`flex flex-wrap items-center justify-between gap-gutter-md border-b ${BOV} pb-gutter-sm`}>
-          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label="تصفية الوكلاء">
-            {tab("all", "الكل")}
-            {tab("on", "متصل")}
-            {tab("off", "غير متصل")}
+          <div className="flex flex-wrap items-center gap-gutter-xs" role="tablist" aria-label={L.filterAgents}>
+            {tab("all", L.all)}
+            {tab("on", L.connected)}
+            {tab("off", L.disconnected)}
           </div>
           <div className="flex items-center gap-gutter-xs">
-            <button type="button" title="فحص الاتصال" aria-label="فحص الاتصال" disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+            <button type="button" title={L.checkConnection} aria-label={L.checkConnection} disabled={!props.connected || props.checking} onClick={props.onRecheck} className={`inline-flex size-8 items-center justify-center rounded ${TV} ${HV} hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
               <Ms n="refresh" className={`text-[16px]${props.checking ? " animate-spin" : ""}`} />
             </button>
-            <button type="button" title="إضافة وكيل" aria-label="إضافة وكيل" onClick={props.onAddAgent} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
+            <button type="button" title={L.addAgent} aria-label={L.addAgent} onClick={props.onAddAgent} className={`inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary ${HV}`}>
               <Ms n="add" className="text-[16px]" />
             </button>
           </div>
         </div>
 
-        <section aria-label="الوكلاء المتاحون" className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+        <section aria-label={L.availableAgents} className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
           {shown.map(({ e, st, on, active, total, effort }) => {
             const setup = st ? setupActionFor(st) : null;
             return (
@@ -91,26 +92,26 @@ export function SwAgents(props: {
                     <h2 className={`font-title text-title-md ${TS} truncate`}>{e.label}</h2>
                   </div>
                   {on
-                    ? <span className={OK}>متصل</span>
-                    : <span title={st?.message ?? (st ? stateLabel(st.state) : undefined)} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? "غير متصل" : "جاري الفحص…"}</span>}
+                    ? <span className={OK}>{L.connected}</span>
+                    : <span title={st?.message ?? (st ? stateLabel(st.state) : undefined)} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
                 </div>
                 <div className={`space-y-gutter-xs font-body text-body-sm ${TV}`}>
-                  <div className="flex justify-between gap-gutter-sm"><span>النموذج</span>{e.models && lastModel(e.id) !== DEFAULT_MODEL ? <span dir="ltr" className={`font-mono text-mono-sm ${TS} truncate`}>{lastModel(e.id)}</span> : <span className={TS}>الافتراضي</span>}</div>
-                  <div className="flex justify-between gap-gutter-sm"><span>مستوى التفكير</span><span className={TS}>{effort !== undefined ? effortLabel(effort) : ""}</span></div>
-                  <div className="flex justify-between gap-gutter-sm"><span>الصلاحيات</span><span className={TS}>{modeLabel}</span></div>
+                  <div className="flex justify-between gap-gutter-sm"><span>{L.model}</span>{e.models && lastModel(e.id) !== DEFAULT_MODEL ? <span dir="ltr" className={`font-mono text-mono-sm ${TS} truncate`}>{lastModel(e.id)}</span> : <span className={TS}>{L.defaultValue}</span>}</div>
+                  <div className="flex justify-between gap-gutter-sm"><span>{L.thinkingLevel}</span><span className={TS}>{effort !== undefined ? effortLabel(effort) : ""}</span></div>
+                  <div className="flex justify-between gap-gutter-sm"><span>{L.permissions}</span><span className={TS}>{modeLabel}</span></div>
                 </div>
                 <div className={`pt-gutter-sm border-t ${BOV} flex items-center justify-between`}>
-                  <span className={`font-label text-label-sm ${TV}`}>{active ? `${active} ${active === 1 ? "جلسة نشطة" : "جلسات نشطة"}` : `${total} ${total === 1 ? "جلسة" : "جلسات"}`}</span>
+                  <span className={`font-label text-label-sm ${TV}`}>{active ? L.agentActiveSessions(active) : L.agentSessions(total)}</span>
                   <div className="flex items-center gap-gutter-xs">
-                    <button type="button" title="إعدادات الوكيل" aria-label={`إعدادات ${e.label}`} onClick={props.onSettings} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV}`}>
+                    <button type="button" title={L.agentSettings} aria-label={L.settingsFor(e.label)} onClick={props.onSettings} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV}`}>
                       <Ms n="tune" className="text-[15px]" />
                     </button>
                     {on ? (
-                      <button type="button" title={`محادثة سريعة بـ ${e.label}`} aria-label={`محادثة سريعة بـ ${e.label}`} disabled={!props.connected} onClick={() => props.onQuickChat(e.id)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV} disabled:opacity-40`}>
+                      <button type="button" title={L.quickChatWith(e.label)} aria-label={L.quickChatWith(e.label)} disabled={!props.connected} onClick={() => props.onQuickChat(e.id)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV} disabled:opacity-40`}>
                         <Ms n="terminal" className="text-[15px]" />
                       </button>
                     ) : (
-                      <button type="button" title={setup ? (setup.action === "install" ? "تثبيت" : setup.action === "login" ? "تسجيل الدخول" : "تحديث") : "تشغيل"} aria-label={`تشغيل ${e.label}`} disabled={!setup || !props.connected} onClick={() => setup && engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })} className={`inline-flex size-7 items-center justify-center rounded-sm text-light-primary dark:text-dark-primary ${HV} disabled:opacity-40`}>
+                      <button type="button" title={setup ? (setup.action === "install" ? L.install : setup.action === "login" ? L.signIn : L.update) : L.run} aria-label={L.runAgent(e.label)} disabled={!setup || !props.connected} onClick={() => setup && engineSetupStore.ask({ engine: e.id, label: e.label, ...setup })} className={`inline-flex size-7 items-center justify-center rounded-sm text-light-primary dark:text-dark-primary ${HV} disabled:opacity-40`}>
                         <Ms n="power_settings_new" className="text-[15px]" />
                       </button>
                     )}
@@ -121,15 +122,15 @@ export function SwAgents(props: {
           })}
         </section>
 
-        <section aria-label="سياسة الصلاحيات الافتراضية" className={CARD} title={APPROVAL_MODES.find((m) => m.id === props.defaultMode)?.hint}>
+        <section aria-label={L.defaultPolicy} className={CARD} title={APPROVAL_MODES.find((m) => m.id === props.defaultMode)?.hint}>
           <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>
-            <h2 className={`font-title text-title-md ${TS}`}>سياسة الصلاحيات الافتراضية</h2>
+            <h2 className={`font-title text-title-md ${TS}`}>{L.defaultPolicy}</h2>
           </div>
           <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant font-body text-body-sm">
             {policy(props.defaultMode).map((p) => (
               <div key={p.label} className="px-gutter-md py-gutter-sm flex items-center justify-between">
                 <span className={TS}>{p.label}</span>
-                <span className={p.auto ? OK : ASK}>{p.auto ? "تلقائي" : "يطلب موافقة"}</span>
+                <span className={p.auto ? OK : ASK}>{p.auto ? L.auto : L.asksFirst}</span>
               </div>
             ))}
           </div>

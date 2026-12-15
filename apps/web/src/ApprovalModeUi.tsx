@@ -73,7 +73,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         onClick={() => setOpen((v) => !v)}
       >
         {sw ? <Ms n="verified_user" className={`text-[13px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : props.mode === "partial" ? "text-success" : "text-warning"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
-        <span className="composer-selector-label">{sw ? SW_MODE_LABELS[props.mode] : label}</span>
+        <span className="composer-selector-label">{sw ? swModeLabel(props.mode) : label}</span>
         {!sw && <IconChevron size={14} />}
       </button>
       {open && (
@@ -123,4 +123,5 @@ export function FullAccessDialog(props: { direct: boolean; folder: string; onCon
 }
 
 /** أسماء أوضاع الموافقة في تصميم SeeWork (يدوي = يسأل دائماً) */
-export const SW_MODE_LABELS: Record<string, string> = { ask: "يدوي", partial: "جزئي", full: "كامل" };
+const SW_MODE_NAMES: Record<string, [string, string]> = { ask: ["يدوي", "Manual"], partial: ["جزئي", "Partial"], full: ["كامل", "Full"] };
+export const swModeLabel = (mode: string) => tx(...SW_MODE_NAMES[mode]);

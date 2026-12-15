@@ -83,6 +83,12 @@
   --signal-wash: color-mix(in srgb, var(--signal) 14%, transparent);
 }
 
+/* الإنجليزي: IBM Plex Sans، وأي عربي داخله (اسم مشروع مثلاً) يرجع لخط Plex العربي */
+:root[data-skin="seework"]:lang(en) {
+  --font: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-brand: "IBM Plex Sans", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-skin="seework"] {
     --speed: 0ms;

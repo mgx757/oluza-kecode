@@ -1,3 +1,4 @@
+import { composerText as tx2 } from "./composerLocale";
 import { authMessage, pairingCode, REMOTE_API, REMOTE_WS_PATH, toBase64Url, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_RESUME_PROTOCOL } from "@kecode/shared";
 
 /**
@@ -66,8 +67,8 @@ export async function pairedDeviceId(): Promise<string | null> {
 
 /** نوع الجهاز والمتصفح للكمبيوتر (بدون أي معرّف ثابت) */
 export function deviceKind(ua = navigator.userAgent): string {
-  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : "جهاز";
-  const browser = /EdgA?\//.test(ua) ? "Edge" : /SamsungBrowser\//.test(ua) ? "Samsung Internet" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /CriOS\/|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "متصفح";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "Mac" : /Linux/.test(ua) ? "Linux" : tx2("جهاز", "Device");
+  const browser = /EdgA?\//.test(ua) ? "Edge" : /SamsungBrowser\//.test(ua) ? "Samsung Internet" : /Firefox\/|FxiOS\//.test(ua) ? "Firefox" : /CriOS\/|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : tx2("متصفح", "Browser");
   return `${os} · ${browser}`;
 }
 
@@ -105,9 +106,9 @@ export async function pollPairing(requestId: string): Promise<PollStatus> {
 /** البروتوكولات الفرعية لاتصال جديد: challenge جديد من الخادم موقّع بمفتاح الجهاز */
 export async function deviceProtocols(): Promise<string[]> {
   const device = await loadDevice();
-  if (!device?.deviceId) throw new Error("هذا الجهاز مو مربوط.");
+  if (!device?.deviceId) throw new Error(tx2("هذا الجهاز مو مربوط.", "This device isn't linked."));
   const res = await fetch(REMOTE_API.challenge, { cache: "no-store", credentials: "omit" });
-  if (!res.ok) throw new Error(`تعذّر بدء الاتصال (${res.status})`);
+  if (!res.ok) throw new Error(tx2(`تعذّر بدء الاتصال (${res.status})`, `Couldn't start the connection (${res.status})`));
   const { challenge } = (await res.json()) as { challenge: string };
   const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, device.keyPair.privateKey, new TextEncoder().encode(authMessage(challenge, signedHost(), device.deviceId))));
   return [WS_PROTOCOL, `${WS_DEVICE_PREFIX}${device.deviceId}.${challenge}.${toBase64Url(sig)}`, WS_RESUME_PROTOCOL];

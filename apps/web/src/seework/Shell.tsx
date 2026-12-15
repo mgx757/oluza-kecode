@@ -10,6 +10,7 @@ import { isScratch, relTime, visibleProjects, type Project } from "../sidebarMod
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
+import { L } from "./strings";
 
 export type SwPage = "overview" | "projects" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
 
@@ -26,17 +27,17 @@ const TREE_ROW_ON = "w-full flex items-center gap-gutter-sm rounded bg-light-sur
 const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 const RAIL_TOP: Array<{ page: SwPage; icon: MsName; label: string }> = [
-  { page: "overview", icon: "home", label: "نظرة عامة" },
-  { page: "projects", icon: "folder_open", label: "المشاريع" },
-  { page: "chat", icon: "chat_bubble", label: "المحادثات" },
-  { page: "workspace", icon: "view_quilt", label: "مساحة العمل" },
-  { page: "tasks", icon: "checklist", label: "المهام" },
-  { page: "git", icon: "commit", label: "المراجعة وGit" },
-  { page: "agents", icon: "smart_toy", label: "الوكلاء" },
+  { page: "overview", icon: "home", get label() { return L.overview; } },
+  { page: "projects", icon: "folder_open", get label() { return L.projects; } },
+  { page: "chat", icon: "chat_bubble", get label() { return L.chats; } },
+  { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },
+  { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
+  { page: "git", icon: "commit", get label() { return L.reviewGit; } },
+  { page: "agents", icon: "smart_toy", get label() { return L.agents; } },
 ];
 const RAIL_BOTTOM: Array<{ page: SwPage; icon: MsName; label: string }> = [
-  { page: "usage", icon: "data_usage", label: "استهلاك خطط الوكلاء" },
-  { page: "settings", icon: "settings", label: "الإعدادات" },
+  { page: "usage", icon: "data_usage", get label() { return L.usage; } },
+  { page: "settings", icon: "settings", get label() { return L.settings; } },
 ];
 
 export interface SwNotice {
@@ -56,7 +57,7 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
     if (!pending && !waiting) continue;
     const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
-    out.push({ id: s.id, sessionId: s.id, tone: "warning", title: `موافقة مطلوبة: ${engine}`, detail: `${titleOf(s)} · ${relTime(s.lastActivity, now)}` });
+    out.push({ id: s.id, sessionId: s.id, tone: "warning", title: L.approvalNeeded(engine), detail: `${titleOf(s)} · ${relTime(s.lastActivity, now)}` });
   }
   return out;
 }
@@ -130,14 +131,14 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
     <header className={`h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg${frameless ? " sw-drag" : ""}`}>
       {/* يمين: طي القائمة، والتنقل، واسم التطبيق */}
       <div className="flex items-center gap-gutter-sm">
-        <button type="button" aria-label="طي أو فتح القائمة الجانبية" aria-pressed={props.treeOpen} className={TOP_BTN} onClick={props.onToggleTree}>
+        <button type="button" aria-label={L.toggleSidebar} aria-pressed={props.treeOpen} className={TOP_BTN} onClick={props.onToggleTree}>
           <Ms n="dock_to_right" className="text-[15px] ms-flip" />
         </button>
-        <div className="flex items-center gap-gutter-xs" aria-label="سجل التنقل">
-          <button type="button" aria-label="السابق" disabled={!props.canBack} className={props.canBack ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onBack}>
+        <div className="flex items-center gap-gutter-xs" aria-label={L.navHistory}>
+          <button type="button" aria-label={L.back} disabled={!props.canBack} className={props.canBack ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onBack}>
             <Ms n="chevron_right" className="text-[15px] ms-flip" />
           </button>
-          <button type="button" aria-label="التالي" disabled={!props.canForward} className={props.canForward ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onForward}>
+          <button type="button" aria-label={L.forward} disabled={!props.canForward} className={props.canForward ? TOP_BTN : `${TOP_BTN} opacity-40 cursor-not-allowed`} onClick={props.onForward}>
             <Ms n="chevron_left" className="text-[15px] ms-flip" />
           </button>
         </div>
@@ -151,27 +152,27 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
         <button type="button" onClick={props.onSearch} className="w-full h-7 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm flex items-center justify-between gap-gutter-sm text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:border-light-outline dark:hover:border-dark-outline hover:text-light-on-surface dark:hover:text-dark-on-surface">
           <span className="flex items-center gap-gutter-sm">
             <Ms n="search" className="text-[14px]" />
-            <span className="font-body text-body-sm">بحث سريع في المشاريع والمحادثات…</span>
+            <span className="font-body text-body-sm">{L.quickSearchBar}</span>
           </span>
           <kbd className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-xs rounded-sm" dir="ltr">Ctrl+K</kbd>
         </button>
       </div>
       {/* يسار: أدوات المحادثة، والتنبيهات، والمظهر، وأزرار النافذة */}
       <div className="flex items-center gap-gutter-sm">
-        <div className="flex items-center gap-gutter-xs" role="group" aria-label="أدوات المحادثة">
-          <button type="button" title="الكود" aria-label="الكود" className={TOP_BTN} disabled={!tools?.code} onClick={tools?.code}>
+        <div className="flex items-center gap-gutter-xs" role="group" aria-label={L.chatTools}>
+          <button type="button" title={L.code} aria-label={L.code} className={TOP_BTN} disabled={!tools?.code} onClick={tools?.code}>
             <Ms n="code" className="text-[15px]" />
           </button>
-          <button type="button" title="التغييرات" aria-label="التغييرات" aria-pressed={!!tools?.changes} className={tools?.changes ? TOP_BTN_ON : TOP_BTN} disabled={!tools} onClick={tools?.onChanges}>
+          <button type="button" title={L.changes} aria-label={L.changes} aria-pressed={!!tools?.changes} className={tools?.changes ? TOP_BTN_ON : TOP_BTN} disabled={!tools} onClick={tools?.onChanges}>
             <Ms n="difference" className="text-[15px]" />
           </button>
-          <button type="button" title={tools?.terminalDisabled ?? "الطرفية"} aria-label="الطرفية" aria-pressed={!!tools?.terminal} className={tools?.terminal ? TOP_BTN_ON : TOP_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
+          <button type="button" title={tools?.terminalDisabled ?? L.terminal} aria-label={L.terminal} aria-pressed={!!tools?.terminal} className={tools?.terminal ? TOP_BTN_ON : TOP_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
             <Ms n="terminal" className="text-[15px]" />
           </button>
         </div>
         <div className={SEP} />
         <div className="relative">
-          <button type="button" aria-label="التنبيهات" aria-expanded={notifOpen} className={`relative ${TOP_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
+          <button type="button" aria-label={L.notifications} aria-expanded={notifOpen} className={`relative ${TOP_BTN}`} onClick={() => setNotifOpen((v) => !v)}>
             <Ms n="notifications" className="text-[15px]" />
             {unread && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" aria-hidden="true" />}
           </button>
@@ -194,7 +195,7 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
             />
           )}
         </div>
-        <button type="button" aria-label="تبديل المظهر" className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
+        <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
           <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
         </button>
         <WindowControls />
@@ -209,14 +210,14 @@ function WindowControls() {
   return (
     <>
     <div className={SEP} />
-    <div className="flex items-center gap-gutter-xs" aria-label="أزرار النافذة">
-      <button type="button" title="تصغير" aria-label="تصغير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
+    <div className="flex items-center gap-gutter-xs" aria-label={L.windowButtons}>
+      <button type="button" title={L.minimize} aria-label={L.minimize} className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
         <Ms n="remove" className="text-[15px]" />
       </button>
-      <button type="button" title="تكبير" aria-label="تكبير" className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("toggle-maximize")}>
+      <button type="button" title={L.maximize} aria-label={L.maximize} className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("toggle-maximize")}>
         <Ms n="crop_square" className="text-[14px]" />
       </button>
-      <button type="button" title="إغلاق" aria-label="إغلاق" className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container" onClick={() => void bridge()?.windowControl?.("close")}>
+      <button type="button" title={L.close} aria-label={L.close} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-error-container dark:hover:bg-dark-error-container hover:text-light-on-error-container dark:hover:text-dark-on-error-container" onClick={() => void bridge()?.windowControl?.("close")}>
         <Ms n="close" className="text-[15px]" />
       </button>
     </div>
@@ -233,7 +234,7 @@ export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; 
         <header className={`h-11 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-md flex items-center justify-between gap-gutter-lg${frameless ? " sw-drag" : ""}`}>
           <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">SeeWork</span>
           <div className="flex items-center gap-gutter-sm">
-            <button type="button" aria-label="تبديل المظهر" className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
+            <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
               <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
             </button>
             <WindowControls />
@@ -252,7 +253,7 @@ function Rail(props: { page: SwPage; onPage: (p: SwPage) => void }) {
     </button>
   );
   return (
-    <nav aria-label="أقسام SeeWork" className="w-12 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
+    <nav aria-label={L.sections} className="w-12 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
       <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_TOP.map(btn)}</div>
       <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_BOTTOM.map(btn)}</div>
     </nav>
@@ -293,7 +294,7 @@ function Tree(props: ShellProps) {
     [props.sessions, props.sessionPreferences, props.projectPreferences, hidden], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const removeProject = (p: Project) => {
-    if (!window.confirm(`إزالة «${p.name}» من القائمة؟ تبقى ملفات المشروع وجلساته محفوظة.`)) return;
+    if (!window.confirm(L.removeProject(p.name))) return;
     const next = { ...hidden, [p.key]: p.sessions.map((s) => s.id) };
     setHidden(next);
     try {
@@ -325,20 +326,20 @@ function Tree(props: ShellProps) {
     );
   };
   return (
-    <aside aria-label="المشاريع والمحادثات" className="w-56 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col">
+    <aside aria-label={L.projectsAndChats} className="w-56 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col">
       <div className="p-gutter-sm flex items-center gap-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
         <button type="button" onClick={props.onNewChat} className="flex-1 h-8 inline-flex items-center justify-center gap-gutter-xs rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-lg text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high">
           <Ms n="add_comment" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-          <span>محادثة جديدة</span>
+          <span>{L.newChat}</span>
         </button>
-        <button type="button" title="مشروع جديد" aria-label="إضافة مشروع جديد" onClick={props.onNewProject} className="inline-flex size-8 shrink-0 items-center justify-center rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+        <button type="button" title={L.newProject} aria-label={L.addProject} onClick={props.onNewProject} className="inline-flex size-8 shrink-0 items-center justify-center rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
           <Ms n="create_new_folder" className="text-[14px]" />
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-lg">
-        <section aria-label="المشاريع">
+        <section aria-label={L.projects}>
           <div className="px-gutter-sm pb-gutter-xs flex items-center justify-between">
-            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">المشاريع</span>
+            <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.projects}</span>
             <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">{projects.length}</span>
           </div>
           <div className="space-y-gutter-xs">
@@ -361,18 +362,18 @@ function Tree(props: ShellProps) {
           </div>
         </section>
         {pinnedList.length > 0 && (
-          <section aria-label="المحادثات المثبتة">
+          <section aria-label={L.pinnedChats}>
             <div className="px-gutter-sm pb-gutter-xs flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
               <Ms n="push_pin" className="text-[12px]" />
-              <span className="font-label text-label-sm">مثبتة</span>
+              <span className="font-label text-label-sm">{L.pinned}</span>
             </div>
             <div className="space-y-gutter-xs">{pinnedList.map((s) => row(s, "push_pin"))}</div>
           </section>
         )}
         {chats.length > 0 && (
-          <section aria-label="المحادثات المستقلة">
+          <section aria-label={L.standaloneChats}>
             <div className="px-gutter-sm pb-gutter-xs">
-              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">المحادثات</span>
+              <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.chats}</span>
             </div>
             <div className="space-y-gutter-xs">{chats.map((s) => row(s, "chat_bubble_outline"))}</div>
           </section>
@@ -433,7 +434,7 @@ function ProjectNode(props: {
   return (
     <>
       <div ref={wrap} className="group relative flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
-        <button type="button" aria-expanded={props.open} aria-label={props.open ? `طي محادثات ${p.name}` : `إظهار محادثات ${p.name}`} onClick={props.onToggle} className="size-5 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <button type="button" aria-expanded={props.open} aria-label={props.open ? L.collapseProject(p.name) : L.expandProject(p.name)} onClick={props.onToggle} className="size-5 flex items-center justify-center text-light-on-surface-variant dark:text-dark-on-surface-variant">
           <Ms n={props.open ? "expand_more" : "chevron_left"} className="text-[14px] ms-flip" />
         </button>
         {renaming ? (
@@ -449,7 +450,7 @@ function ProjectNode(props: {
             <Ms n="folder" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
             <input
               name="name"
-              aria-label={`اسم المشروع ${p.name}`}
+              aria-label={L.projectName(p.name)}
               defaultValue={p.name}
               maxLength={96}
               dir="auto"
@@ -468,27 +469,27 @@ function ProjectNode(props: {
           </button>
         )}
         {!renaming && (
-          <button ref={trigger} type="button" aria-label={`خيارات ${p.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} size-5 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+          <button ref={trigger} type="button" aria-label={L.optionsFor(p.name)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} size-5 flex items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
             <Ms n="more_horiz" className="text-[14px]" />
           </button>
         )}
         {menu && (
-          <div role="menu" aria-label={`خيارات ${p.name}`} className="absolute top-full left-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
+          <div role="menu" aria-label={L.optionsFor(p.name)} className="absolute top-full left-0 mt-gutter-xs z-50 w-48 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg p-gutter-xs">
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNew)}>
-              <Ms n="add" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> محادثة جديدة في المشروع
+              <Ms n="add" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.newChatInProject}
             </button>
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => setRenaming(true))}>
-              <Ms n="edit" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> إعادة تسمية
+              <Ms n="edit" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.rename}
             </button>
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
-              <Ms n="push_pin" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {props.pinned ? "إلغاء التثبيت" : "تثبيت في الأعلى"}
+              <Ms n="push_pin" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {props.pinned ? L.unpin : L.pinToTop}
             </button>
             <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onSettings)}>
-              <Ms n="settings" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> إعدادات المشروع
+              <Ms n="settings" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" /> {L.projectSettings}
             </button>
             <div className="my-gutter-xs border-t border-light-outline-variant dark:border-dark-outline-variant" />
             <button type="button" role="menuitem" className={`${MENU_ROW} !text-light-error dark:!text-dark-error`} onClick={() => choose(props.onRemove)}>
-              <Ms n="visibility_off" className="text-[14px]" /> إزالة من القائمة
+              <Ms n="visibility_off" className="text-[14px]" /> {L.removeFromList}
             </button>
           </div>
         )}
@@ -498,7 +499,7 @@ function ProjectNode(props: {
           {props.children}
           <button type="button" onClick={props.onNew} className={TREE_ROW}>
             <Ms n="add" className="text-[13px] shrink-0" />
-            <span className="flex-1 truncate font-label text-label-sm">محادثة جديدة في المشروع</span>
+            <span className="flex-1 truncate font-label text-label-sm">{L.newChatInProject}</span>
           </button>
         </div>
       )}
@@ -523,12 +524,12 @@ function Notifications(props: { notices: SwNotice[]; readIds: string[]; onReadAl
   return (
     <div ref={ref} className="absolute top-9 left-0 z-50 w-80 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg overflow-hidden">
       <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
-        <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">التنبيهات</span>
+        <span className="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">{L.notifications}</span>
         <div className="flex items-center gap-gutter-xs">
-          <button type="button" title="تمييز الكل كمقروء" aria-label="تمييز الكل كمقروء" onClick={props.onReadAll} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <button type="button" title={L.markAllRead} aria-label={L.markAllRead} onClick={props.onReadAll} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
             <Ms n="done_all" className="text-[15px]" />
           </button>
-          <button type="button" title="سجل النشاط" aria-label="سجل النشاط" onClick={props.onActivity} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
+          <button type="button" title={L.activityLog} aria-label={L.activityLog} onClick={props.onActivity} className="inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface">
             <Ms n="history" className="text-[15px]" />
           </button>
         </div>
@@ -549,15 +550,15 @@ function Notifications(props: { notices: SwNotice[]; readIds: string[]; onReadAl
 }
 
 const SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
-  { page: "overview", title: "نظرة عامة", sub: "الصفحة الرئيسية" },
-  { page: "projects", title: "المشاريع", sub: "كل المشاريع" },
-  { page: "chat", title: "المحادثات", sub: "المحادثات" },
-  { page: "workspace", title: "مساحة العمل", sub: "الوكلاء والتغييرات" },
-  { page: "tasks", title: "المهام", sub: "لوحة المهام" },
-  { page: "git", title: "المراجعة وGit", sub: "التغييرات والالتزامات" },
-  { page: "agents", title: "الوكلاء", sub: "المحرّكات والصلاحيات" },
-  { page: "settings", title: "الإعدادات", sub: "الإعدادات" },
-  { page: "activity", title: "سجل النشاط", sub: "أحداث الجلسات" },
+  { page: "overview", title: L.overview, sub: L.homePage },
+  { page: "projects", title: L.projects, sub: L.allProjects },
+  { page: "chat", title: L.chats, sub: L.chats },
+  { page: "workspace", title: L.workspace, sub: L.agentsAndChanges },
+  { page: "tasks", title: L.tasks, sub: L.taskBoard },
+  { page: "git", title: L.reviewGit, sub: L.changesAndCommits },
+  { page: "agents", title: L.agents, sub: L.enginesAndPermissions },
+  { page: "settings", title: L.settings, sub: L.settings },
+  { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];
 
 function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
@@ -566,11 +567,11 @@ function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo)
   useEffect(() => input.current?.focus(), []);
   const term = q.trim().toLowerCase();
   const items = [
-    ...props.sessions.map((s) => ({ key: `s:${s.id}`, title: props.titleOf(s), sub: s.workspace?.scratch ? "محادثة" : (s.workspace?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? "", run: () => { props.onSelectSession(s.id); props.onPage("chat"); } })),
+    ...props.sessions.map((s) => ({ key: `s:${s.id}`, title: props.titleOf(s), sub: s.workspace?.scratch ? L.chat : (s.workspace?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? "", run: () => { props.onSelectSession(s.id); props.onPage("chat"); } })),
     ...SEARCH_PAGES.map((p) => ({ key: `p:${p.page}`, title: p.title, sub: p.sub, run: () => props.onPage(p.page) })),
   ].filter((i) => !term || i.title.toLowerCase().includes(term) || i.sub.toLowerCase().includes(term));
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center pt-24" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label="بحث سريع">
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center pt-24" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
       <div className="w-full max-w-lg rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low overflow-hidden">
         <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex items-center gap-gutter-sm">
           <Ms n="search" className="text-[15px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
@@ -579,7 +580,7 @@ function QuickSearch(props: { sessions: SessionInfo[]; titleOf: (s: SessionInfo)
               items[0].run();
               props.onClose();
             }
-          }} placeholder="ابحث في المشاريع، المحادثات، أو الصفحات…" className="flex-1 border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none" />
+          }} placeholder={L.searchPlaceholder} className="flex-1 border-0 bg-transparent p-0 font-body text-body-md text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant dark:placeholder:text-dark-on-surface-variant focus:outline-none" />
           <kbd className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="ltr">Esc</kbd>
         </div>
         <div className="max-h-72 overflow-y-auto divide-y divide-light-outline-variant dark:divide-dark-outline-variant">

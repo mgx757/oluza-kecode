@@ -391,7 +391,7 @@ export function Sidebar(props: {
       </div>
       <dl className="about-list">
         <dt>{tx("المطوّر", "Developer")}</dt>
-        <dd>Oluza · أولوزا</dd>
+        <dd>{tx("Oluza · أولوزا", "Oluza")}</dd>
         <dt>{tx("التخصص", "Focus")}</dt>
         <dd>{tx("برمجيات، ذكاء اصطناعي، أمن سيبراني", "Software, AI, cybersecurity")}</dd>
         <dt>{tx("الموقع", "Website")}</dt>

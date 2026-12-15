@@ -120,5 +120,9 @@
 .sw-root .sw-term .term-xterm { inset: 8px 0 0 16px; }
 .sw-root .sw-term .term-xterm .xterm-viewport { background-color: var(--term-bg) !important; }
 
+/* الإنجليزي: خط التصميم IBM Plex Sans بدل العربي (خصوصية أعلى من أدوات Tailwind) */
+html:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label),
+html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans", "IBM Plex Sans Arabic", sans-serif; }
+
 @tailwind components;
 @tailwind utilities;

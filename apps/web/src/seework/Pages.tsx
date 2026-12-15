@@ -1,16 +1,17 @@
 import type { SwPage } from "./Shell";
+import { L } from "./strings";
 
 const TITLES: Record<SwPage, string> = {
-  overview: "نظرة عامة",
-  projects: "المشاريع",
-  chat: "المحادثات",
-  workspace: "مساحة العمل",
-  tasks: "المهام",
-  git: "المراجعة وGit",
-  agents: "الوكلاء",
-  usage: "استهلاك خطط الوكلاء",
-  settings: "الإعدادات",
-  activity: "سجل النشاط",
+  get overview() { return L.overview; },
+  get projects() { return L.projects; },
+  get chat() { return L.chats; },
+  get workspace() { return L.workspace; },
+  get tasks() { return L.tasks; },
+  get git() { return L.reviewGit; },
+  get agents() { return L.agents; },
+  get usage() { return L.usage; },
+  get settings() { return L.settings; },
+  get activity() { return L.activityLog; },
 };
 
 /** صفحة ما انبنت بعد (مرحلة لاحقة من تطبيق التصميم) */
