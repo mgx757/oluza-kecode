@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { diffLines } from "diff";
 import { composerText as tx } from "./composerLocale";
 import { Reveal } from "./hiddenChars";
@@ -69,12 +69,46 @@ export function diffText(before: string, after: string): string {
     .join("\n");
 }
 
-/** رقم السطر: الجديد للمضاف والسياق، والقديم للمحذوف */
-export function DiffView({ before, after }: { before: string; after: string }) {
+/** كم سطر نهايته تحت الجزء الظاهر من الصندوق (هامش بكسل للكسور) */
+export function linesBelow(rowBottoms: readonly number[], visibleBottom: number): number {
+  return rowBottoms.filter((bottom) => bottom > visibleBottom + 1).length;
+}
+
+/** يعدّ الأسطر المخفية تحت صندوق الـ diff، ويتحدّث مع التمرير وتغيّر المقاس (طي البطاقة، تدوير الجوال) */
+function useLinesBelow(box: React.RefObject<HTMLDivElement | null>, active: boolean, rows: unknown): number {
+  const [below, setBelow] = useState(0);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !active) return;
+    const measure = () => {
+      const visibleBottom = el.getBoundingClientRect().top + el.clientTop + el.clientHeight;
+      setBelow(linesBelow(Array.from(el.querySelectorAll(".diff-row"), (row) => row.getBoundingClientRect().bottom), visibleBottom));
+    };
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    void document.fonts?.ready.then(measure);
+    return () => {
+      el.removeEventListener("scroll", measure);
+      observer.disconnect();
+    };
+  }, [box, active, rows]);
+  return active ? below : 0;
+}
+
+/**
+ * رقم السطر: الجديد للمضاف والسياق، والقديم للمحذوف.
+ * pending (بطاقة تنتظر قرار): الأسطر الطويلة تلتف بدل التمرير الأفقي، ولو الصندوق أطول من الظاهر يبان «N سطر إضافي تحت».
+ */
+export function DiffView({ before, after, pending = false }: { before: string; after: string; pending?: boolean }) {
   const rows = useMemo(() => buildRows(before, after), [before, after]);
+  const box = useRef<HTMLDivElement>(null);
+  const below = useLinesBelow(box, pending, rows);
   return (
-    // الكود دائماً من اليسار لليمين حتى داخل واجهة عربية
-    <div className="diff-body" dir="ltr">
+    <>
+    {/* الكود دائماً من اليسار لليمين حتى داخل واجهة عربية */}
+    <div ref={box} className={pending ? "diff-body wrap" : "diff-body"} dir="ltr">
       {rows.map((r, i) =>
         r.type === "gap" ? (
           <div key={i} className="diff-gap" dir="rtl">
@@ -89,6 +123,12 @@ export function DiffView({ before, after }: { before: string; after: string }) {
         ),
       )}
     </div>
+    {below > 0 && (
+      <div className="diff-more" role="status" data-diff-more={below}>
+        ↓ {tx(`${below} سطر إضافي تحت`, `${below} more ${below === 1 ? "line" : "lines"} below`)}
+      </div>
+    )}
+    </>
   );
 }
 

@@ -154,7 +154,7 @@ function editCopyText(f: EditFile): string {
 }
 
 /** محتوى ملف واحد في بطاقة التعديل: diff، أو ملخص لو مقطوع، أو التغيير الخام لو ما قدرنا نطبّقه */
-function EditBody({ file }: { file: EditFile }) {
+function EditBody({ file, pending }: { file: EditFile; pending: boolean }) {
   const cut = file.truncated;
   if (cut) {
     return (
@@ -173,7 +173,7 @@ function EditBody({ file }: { file: EditFile }) {
       </>
     );
   }
-  return <DiffView before={file.before} after={file.after} />;
+  return <DiffView before={file.before} after={file.after} pending={pending} />;
 }
 
 const STATE_TEXT: Record<Decision, string> = { pending: "ينتظر موافقتك", approved: "تمت الموافقة", rejected: "مرفوض", cancelled: "أُلغي", restart: "أُلغي بسبب إعادة التشغيل" };
@@ -489,7 +489,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
       details={single ? (
-        <EditBody file={files[0]} />
+        <EditBody file={files[0]} pending={item.state === "pending"} />
       ) : (
         <>
           {files.map((f, i) => mobile ? (
@@ -499,7 +499,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
                 <bdi dir="ltr" className="mono"><Reveal text={filePathLabel(f)} /></bdi>
                 {stats[i] && <DiffStats {...stats[i]!} />}
               </summary>
-              <EditBody file={f} />
+              <EditBody file={f} pending={item.state === "pending"} />
             </details>
           ) : (
             <section key={i} className="edit-file">
@@ -509,7 +509,7 @@ function EditCard(props: { item: Extract<FeedItem, { kind: "edit" }>; worktree: 
                 </bdi>
                 <span className="muted small-text">{editTitle(f)}</span>
               </div>
-              <EditBody file={f} />
+              <EditBody file={f} pending={item.state === "pending"} />
             </section>
           ))}
         </>
