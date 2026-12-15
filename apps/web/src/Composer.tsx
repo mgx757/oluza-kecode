@@ -539,7 +539,7 @@ export function Composer(props: {
           {sw && props.onLoadEffort && props.onPickEffort && (
             <button type="button" className="composer-selector sw-effort" title={tx("مستوى الاستدلال", "Reasoning effort")} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onClick={() => setModelOpen(true)}>
               <Ms n="psychology" className="text-[13px]" />
-              <span className="composer-selector-label">{effortLabel(props.effort ?? null)}</span>
+              <span className="composer-selector-label">{tx(`الاستدلال: ${effortLabel(props.effort ?? null)}`, `Effort: ${effortLabel(props.effort ?? null)}`)}</span>
             </button>
           )}
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}

@@ -72,9 +72,9 @@ export function SwOnboarding(props: {
                 <button key={e.id} type="button" aria-pressed={engine === e.id} disabled={!ok} title={ok ? undefined : st ? stateLabel(st.state) : L.checking} onClick={() => setEngine(e.id)} className={`rounded-sm border p-gutter-sm text-start space-y-gutter-xs disabled:opacity-50 disabled:cursor-not-allowed ${engine === e.id ? ON : OFF}`}>
                   <div className="flex items-center justify-between gap-gutter-xs">
                     <EngineIcon engine={e.id} size={14} />
-                    {ok && model !== DEFAULT_MODEL
+                    {ok && engine !== e.id && model !== DEFAULT_MODEL
                       ? <span className={`font-mono text-mono-sm ${TV} truncate`} dir="ltr">{model}</span>
-                      : <span className={`font-label text-label-sm ${TV} truncate`}>{ok ? L.isDefault : st ? stateLabel(st.state) : ""}</span>}
+                      : <span className={`font-label text-label-sm ${TV} truncate`}>{ok ? (engine === e.id ? L.isDefault : "") : st ? stateLabel(st.state) : ""}</span>}
                   </div>
                   <p className={`font-label text-label-lg ${TS}`}>{e.label}</p>
                 </button>

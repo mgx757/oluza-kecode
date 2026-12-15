@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import { ENGINES, isReadRequest, sensitiveTargets, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
-import { groupProjects, isScratch, relTime } from "../sidebarModel";
+import { groupProjects, isActiveSession, isScratch, relTime } from "../sidebarModel";
 import { extraCommandInput, requestCommand, requestPath, requestRisks } from "../risk";
 import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
@@ -50,9 +50,8 @@ export function SwOverview(props: {
   const now = Date.now();
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
   const live = props.sessions.filter((s) => !props.lost[s.id]);
-  const running = live.filter((s) => s.status === "running");
   const waiting = live.filter((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer");
-  const active = [...running, ...waiting];
+  const active = live.filter(isActiveSession);
   const github = projects.filter((p) => p.sessions.some((s) => !!s.workspace?.pr)).length;
   const local = projects.length - github;
   const allTasks = Object.values(props.tasks).flatMap((t) => t?.tasks ?? []);
@@ -149,7 +148,7 @@ export function SwOverview(props: {
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
         <section aria-label={L.workStats} className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
           <Kpi label={L.projects} icon="folder_open" value={projects.length} note={L.localAndGithub(local, github)} />
-          <Kpi label={L.sessions} icon="chat_bubble" value={props.sessions.length} note={L.agentsRunning(running.length)} />
+          <Kpi label={L.sessions} icon="chat_bubble" value={props.sessions.length} note={L.activeSessions(active.length)} />
           <Kpi label={L.openTasks} icon="checklist" value={openTasks.length} note={L.tasksInProgress(inProgress)} />
           <Kpi label={L.awaitingYou} icon="verified_user" iconClass="text-warning" value={decisions.length || waiting.length} note={decision ? decisionTitle(decision) : L.noRequests} />
         </section>

@@ -108,6 +108,9 @@ export function relTime(t: number, now = Date.now()): string {
   return new Date(t).toLocaleDateString(dateLocale(), { day: "numeric", month: "short" });
 }
 
+/** الجلسة النشطة في كل عدّادات SeeWork: شغّالة، أو تنتظر موافقة أو إجابة */
+export const isActiveSession = (s: Pick<SessionInfo, "status">) => s.status === "running" || s.status === "awaiting-approval" || s.status === "awaiting-answer";
+
 /** أهم حالة بين جلسات المشروع: ينتظرك > يعمل > لا شي (لنقطة جنب اسم المشروع) */
 export function projectPulse(sessions: SessionInfo[]): "wait" | "run" | null {
   if (sessions.some((s) => s.status === "awaiting-approval" || s.status === "awaiting-answer")) return "wait";

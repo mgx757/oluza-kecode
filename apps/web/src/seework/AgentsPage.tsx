@@ -15,6 +15,7 @@ import { lastModel } from "../models";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
+import { isActiveSession } from "../sidebarModel";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -53,7 +54,7 @@ export function SwAgents(props: {
   const agents = ENGINES.filter((e) => e.available).map((e) => {
     const st = props.engines?.statuses.find((x) => x.engine === e.id);
     const mine = props.sessions.filter((s) => s.engine === e.id && !props.lost[s.id]).sort((a, b) => b.lastActivity - a.lastActivity);
-    const active = mine.filter((s) => s.status === "running" || s.status === "awaiting-approval" || s.status === "awaiting-answer").length;
+    const active = mine.filter(isActiveSession).length;
     return { e, st, on: st?.state === "ready", active, total: mine.length, effort: mine.find((s) => s.effort !== undefined)?.effort };
   });
   const count = (f: Filter) => agents.filter((a) => f === "all" || (f === "on") === a.on).length;
@@ -102,7 +103,7 @@ export function SwAgents(props: {
                   <div className="flex justify-between gap-gutter-sm"><span>{L.permissions}</span><span className={TS}>{modeLabel}</span></div>
                 </div>
                 <div className={`pt-gutter-sm border-t ${BOV} flex items-center justify-between`}>
-                  <span className={`font-label text-label-sm ${TV}`}>{active ? L.agentActiveSessions(active) : L.agentSessions(total)}</span>
+                  <span className={`font-label text-label-sm ${TV}`}>{active ? L.activeSessions(active) : L.agentSessions(total)}</span>
                   <div className="flex items-center gap-gutter-xs">
                     <button type="button" title={L.agentSettings} aria-label={L.settingsFor(e.label)} onClick={props.onSettings} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} ${HV}`}>
                       <Ms n="tune" className="text-[15px]" />

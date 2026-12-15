@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { diffCounts, diffText } from "../DiffView";
 import type { ChangesInfo, FeedItem, TasksInfo } from "../useServer";
-import { projectDir, projectKey } from "../sidebarModel";
+import { isActiveSession, projectDir, projectKey } from "../sidebarModel";
 import { activeWorktree } from "../sessionUi";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
@@ -42,7 +42,7 @@ export function SwWorkspace(props: {
   }, [s?.id, worktree]); // eslint-disable-line react-hooks/exhaustive-deps
   const project = s ? projectKey(projectDir(s)) : null;
   const peers = project ? props.sessions.filter((x) => projectKey(projectDir(x)) === project && !props.lost[x.id]) : [];
-  const running = props.sessions.filter((x) => x.status === "running" && !props.lost[x.id]);
+  const active = peers.filter(isActiveSession);
   const tasks = (project && Object.values(props.tasks).find((t) => t && projectKey(t.dir) === project)?.tasks) || [];
   const files = props.changes?.files ?? [];
   const stats = useMemo(() => files.map((f) => (f.binary || f.truncated ? { added: 0, removed: 0 } : diffCounts(f.before, f.after))), [files]);
@@ -73,7 +73,7 @@ export function SwWorkspace(props: {
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-md">
         <section aria-label={L.sessionMetrics} className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-md">
-          <Metric label={L.runningAgents} value={running.length} side={<Ms n="bolt" className="text-[15px] text-success" />} />
+          <Metric label={L.activeSessionsTitle} value={active.length} side={<Ms n="bolt" className="text-[15px] text-success" />} />
           <Metric label={L.tasksRunning} value={tasks.filter((t) => t.sessionId && !t.doneAt).length} side={<Ms n="checklist" className={`text-[15px] ${TV}`} />} />
           <Metric label={L.filesChanged} value={files.length} side={<span dir="ltr" className="font-mono text-mono-sm text-on-success-container bg-success-container px-gutter-xs rounded-sm tabular-nums">+{added} / -{removed}</span>} />
           <Metric label={L.needsApproval} value={pending} side={<Ms n="verified_user" className="text-[15px] text-warning" />} />
@@ -84,7 +84,7 @@ export function SwWorkspace(props: {
             <section aria-label={L.agentsAndSessions} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
               <div className="flex items-center justify-between">
                 <h2 className={`font-title text-title-md ${TS}`}>{L.agentsAndSessions}</h2>
-                <span className={`font-label text-label-sm ${TV}`}>{L.activeCount(peers.filter((x) => x.status === "running").length)}</span>
+                <span className={`font-label text-label-sm ${TV}`}>{L.activeCount(active.length)}</span>
               </div>
               <div className="space-y-gutter-sm">
                 {peers.map((x) => {

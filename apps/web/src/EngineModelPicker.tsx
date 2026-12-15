@@ -152,7 +152,7 @@ export function EngineModelPicker(props: {
           onOpenChange(!open);
         }}>
           {!sw && <IconChip size={16} />}
-          <bdi className="composer-selector-label">{props.modelSupported ? selectedModel : tx("النموذج", "Model")}</bdi>
+          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? modelTitle : selectedModel) : tx("النموذج", "Model")}</bdi>
           {!sw && <IconChevron size={14} />}
         </button>
         {props.modelSupported && open && <div className="composer-popover composer-popover-end">
