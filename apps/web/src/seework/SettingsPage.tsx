@@ -19,6 +19,7 @@ import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
 import { Ms } from "./Ms";
+import { serverText } from "../composerLocale";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -150,7 +151,7 @@ export function SwSettings(props: {
               <div>
                 <p className={`font-label text-label-lg ${TS}`}>Git</p>
                 <p className={`font-mono text-mono-sm ${TV}`}>
-                  {!git ? L.checking : git.installed ? <><span dir="ltr">{git.version ?? ""}</span> · {L.gitInstalled}</> : (git.message ?? L.gitMissing)}
+                  {!git ? L.checking : git.installed ? <><span dir="ltr">{git.version ?? ""}</span> · {L.gitInstalled}</> : (serverText(git.message) ?? L.gitMissing)}
                 </p>
               </div>
             </div>

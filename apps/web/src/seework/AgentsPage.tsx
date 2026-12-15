@@ -14,6 +14,7 @@ import { swModeLabel } from "../ApprovalModeUi";
 import { lastModel } from "../models";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
+import { serverText } from "../composerLocale";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -93,7 +94,7 @@ export function SwAgents(props: {
                   </div>
                   {on
                     ? <span className={OK}>{L.connected}</span>
-                    : <span title={st?.message ?? (st ? stateLabel(st.state) : undefined)} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
+                    : <span title={serverText(st?.message) ?? (st ? stateLabel(st.state) : undefined)} className={`shrink-0 rounded-sm bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{st ? L.disconnected : L.checking}</span>}
                 </div>
                 <div className={`space-y-gutter-xs font-body text-body-sm ${TV}`}>
                   <div className="flex justify-between gap-gutter-sm"><span>{L.model}</span>{e.models && lastModel(e.id) !== DEFAULT_MODEL ? <span dir="ltr" className={`font-mono text-mono-sm ${TS} truncate`}>{lastModel(e.id)}</span> : <span className={TS}>{L.defaultValue}</span>}</div>
