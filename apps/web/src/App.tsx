@@ -83,6 +83,7 @@ export function App() {
   useKeyboardInset(mobile);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
+  const [connSlot, setConnSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!mobile) setDrawerOpen(false);
   }, [mobile]);
@@ -489,7 +490,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={mobile && !showOnboarding} slot={connSlot} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
@@ -549,6 +550,7 @@ export function App() {
             onTerminal: () => setSwTerminal(!swTerminal),
             terminalDisabled: swTerminalBlock,
           } : undefined}
+          connSlot={setConnSlot}
           chatTitle={active ? titleOf(active) : undefined}
           changeCount={active && activeWorktree(active) && !lost[active.id] ? changes[active.id]?.files.length ?? 0 : undefined}
           phoneTerminal={active ? {

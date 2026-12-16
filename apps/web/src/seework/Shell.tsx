@@ -88,6 +88,8 @@ export interface ShellProps {
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
+  /** الجوال: مكان نقطة حالة الاتصال في الشريط العلوي */
+  connSlot?: (el: HTMLElement | null) => void;
   chatTitle?: string;
   changeCount?: number;
   phoneTerminal?: { open: boolean; disabled: string | null; onToggle: () => void };

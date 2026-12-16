@@ -70,3 +70,77 @@ describe("SeeWork للجوال: «تنتظر قرارك» والموافقة ب�
     expect(html).not.toMatch(/onTouch|swipe|draggable/i);
   });
 });
+
+/* ===== سلامة اللمس: «رفض» و«موافقة» ما يكونون جنب بعض ===== */
+import { Feed } from "../src/Chat";
+import { ArmDelay } from "../src/armDelay";
+import { SeeworkUi } from "../src/seework/ui";
+import { Reveal } from "../src/hiddenChars";
+import { Welcome } from "../src/Welcome";
+import { ConnectionStatus } from "../src/OutboxView";
+
+const CWD = "D:\\work\\proj";
+const read = (key: string, name: string): FeedItem => ({ kind: "request", key, state: "pending", request: { id: key, tool: "Read", input: { file_path: `${CWD}\\src\\${name}` } } });
+const reads = (delay?: number) => renderToStaticMarkup(createElement(SeeworkUi.Provider, { value: true }, createElement(ArmDelay.Provider, { value: delay ?? 500 }, createElement(Feed, { feed: [read("a", "a.ts"), read("b", "b.ts")], sessionId: "s", cwd: CWD, engine: "claude-code", worktree: false, running: false, send() {} }))));
+
+describe("صفوف القراءة: رفض في البداية، المسار بينهم، موافقة في النهاية", () => {
+  it.each(["ar", "en"] as const)("%s: في كل صف رفض ثم المسار ثم موافقة", (lang) => {
+    stubLang(lang);
+    const rows = reads().split('<li class="reads-row pending">').slice(1);
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      const reject = row.indexOf("approval-action reject");
+      const head = row.indexOf('class="reads-head"');
+      const approve = row.indexOf("approval-action approve");
+      expect(reject, "reject").toBeGreaterThan(-1);
+      expect(reject).toBeLessThan(head);
+      expect(head).toBeLessThan(approve);
+      expect(row).toContain('data-decision-row="apart"');
+    }
+  });
+
+  it("التسليح 500ms باقي على أزرار الصف (aria-disabled لين تتسلّح)", () => {
+    stubLang("en");
+    const rows = reads().split('<li class="reads-row pending">').slice(1);
+    for (const row of rows) expect(row.match(/approval-action (reject|approve)[^>]*aria-disabled="true"/g) ?? row.match(/aria-disabled="true"[^>]*approval-action|approval-action[^>]*aria-disabled="true"/g)).toBeTruthy();
+    expect(reads(0)).not.toMatch(/approval-action[^>]*aria-disabled/);
+  });
+
+  it("«تنتظر قرارك» على سطح المكتب: رفض قبل موافقة", () => {
+    stubLang("en");
+    const session = { id: "s", cwd: "D:\\p", engine: "claude-code" } as SessionInfo;
+    const item = { kind: "request", key: "r", state: "pending", request: { id: "r", tool: "Bash", input: { command: "npm test" } } } as Extract<FeedItem, { kind: "request" }>;
+    const html = renderToStaticMarkup(createElement(PendingDecision, { decision: { session, item }, title: "t", send() {}, onOpen() {} }));
+    expect(html.indexOf('aria-label="Reject"')).toBeGreaterThan(0);
+    expect(html.indexOf('aria-label="Reject"')).toBeLessThan(html.indexOf('aria-label="Approve"'));
+    expect(html).toContain("justify-between");
+  });
+});
+
+describe("المسارات الطويلة: تنكسر عند حدود المجلدات", () => {
+  it("<wbr> بعد كل \\ و/ والنص نفسه ما يتغيّر", () => {
+    const html = renderToStaticMarkup(createElement(Reveal, { text: "C:\\projects\\kecode-demo\\src/styles\\mobile.css" }));
+    expect(html).toBe("C:\\<wbr/>projects\\<wbr/>kecode-demo\\<wbr/>src/<wbr/>styles\\<wbr/>mobile.css");
+    expect(html.replaceAll("<wbr/>", "")).toBe("C:\\projects\\kecode-demo\\src/styles\\mobile.css");
+  });
+
+  it("نص بلا فواصل يبقى كما هو", () => {
+    expect(renderToStaticMarkup(createElement(Reveal, { text: "npm test" }))).toBe("npm test");
+  });
+});
+
+describe("هوية SeeWork وحالة الاتصال", () => {
+  it.each(["ar", "en"] as const)("%s: شاشة الترحيب تقول SeeWork مو Kecode", (lang) => {
+    stubLang(lang);
+    const html = renderToStaticMarkup(createElement(Welcome, { sessions: [], engines: null, checking: false, connected: true, onPickFolder: noop, onQuickChat: noop, onRecheck: noop, onOpenProject: noop }));
+    expect(html).toContain("SeeWork");
+    expect(html).not.toMatch(/<bdi[^>]*>Kecode<\/bdi>/);
+  });
+
+  it("على الجوال نقطة الاتصال ما تنرسم لين يجهز مكانها في الشريط العلوي، وما هي ثابتة بالزاوية", () => {
+    stubLang("en");
+    const dot = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(ConnectionStatus, { connection: { state: "connected" } as never, onRetryNow: noop, ...props }));
+    expect(dot({ inline: true, slot: null })).toBe("");
+    expect(dot({})).toContain('class="conn-status connected"');
+  });
+});

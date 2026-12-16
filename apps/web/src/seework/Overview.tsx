@@ -532,7 +532,10 @@ export function PendingDecision(props: { phone?: boolean; decision: Decision; ti
           )}
         </div>
       ) : (
-      <div className="flex items-center justify-end gap-gutter-xs pt-gutter-xs" data-arming={armed ? undefined : ""}>
+      <div className="flex items-center justify-between gap-gutter-xs pt-gutter-xs" data-decision-row="apart" data-arming={armed ? undefined : ""}>
+        <button type="button" title={L.reject} aria-label={L.reject} aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+          <Ms n="close" className="text-[15px]" />
+        </button>
         {approvable ? (
           <button type="button" title={L.approve} aria-label={L.approve} aria-disabled={!armed || undefined} onClick={() => decide("approve")} className="inline-flex size-8 items-center justify-center rounded-sm bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change">
             <Ms n="check" className="text-[15px]" />
@@ -543,9 +546,6 @@ export function PendingDecision(props: { phone?: boolean; decision: Decision; ti
             {L.review}
           </button>
         )}
-        <button type="button" title={L.reject} aria-label={L.reject} aria-disabled={!armed || undefined} onClick={() => decide("reject")} className={`inline-flex size-8 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-          <Ms n="close" className="text-[15px]" />
-        </button>
       </div>
       )}
     </section>

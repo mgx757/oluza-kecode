@@ -94,6 +94,13 @@ function marks(text: string): { index: number; char: string }[] {
 /** فيه حروف مخفية أو حروف تشابه في أي نص من هذي */
 export const hasHiddenChars = (...texts: (string | null | undefined)[]) => texts.some((t) => !!t && (hiddenChars(t).length > 0 || lookalikes(t).length > 0));
 
+/** يكسر المسار عند حدود المجلدات: <wbr> بعد كل \\ و/ (بدون أي حرف في النص المنسوخ)، فيلتف قبل ما يتقطّع وسط كلمة */
+function breakable(text: string, key: string): React.ReactNode {
+  const pieces = text.split(/(?<=[\\/])/);
+  if (pieces.length < 2) return text;
+  return pieces.map((p, i) => <Fragment key={`${key}${i}`}>{i > 0 && <wbr />}{p}</Fragment>);
+}
+
 /**
  * يعرض النص وكل حرف مخفي فيه علامة ظاهرة ⟨U+202E⟩ (الاسم في title)، فما يقدر يقلب ترتيب العرض ولا يخبّي شي.
  * Tab يصير ⇥ قبل المسافة نفسها. النسخ يستخدم النص الأصلي، مو هذا العرض.
@@ -105,7 +112,7 @@ export function Reveal({ text }: { text: string }) {
   let i = 0;
   for (const m of marks(text)) {
     const c = m.char;
-    if (m.index > last) parts.push(<Fragment key={`t${i}`}>{text.slice(last, m.index)}</Fragment>);
+    if (m.index > last) parts.push(<Fragment key={`t${i}`}>{breakable(text.slice(last, m.index), `t${i}-`)}</Fragment>);
     parts.push(
       c === "\t" ? (
         <Fragment key={`h${i}`}>
@@ -121,8 +128,8 @@ export function Reveal({ text }: { text: string }) {
     last = m.index + c.length;
     i++;
   }
-  if (!parts.length) return <>{text}</>;
-  if (last < text.length) parts.push(<Fragment key="end">{text.slice(last)}</Fragment>);
+  if (!parts.length) return <>{breakable(text, "p")}</>;
+  if (last < text.length) parts.push(<Fragment key="end">{breakable(text.slice(last), "e")}</Fragment>);
   return <>{parts}</>;
 }
 

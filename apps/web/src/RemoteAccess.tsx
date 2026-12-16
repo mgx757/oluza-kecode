@@ -181,9 +181,10 @@ export function PairRequestDialog(props: { send: Send }) {
       </p>
       <p className="remote-code" aria-label={tx("رمز التحقق", "Verification code")}>{req.code.slice(0, 3)} {req.code.slice(3)}</p>
       <p><strong>{tx("تأكد إن جوالك يعرض نفس الأرقام. لو جوالك ما يعرض رقم أو يعرض رقم ثاني، ارفض.", "Make sure your phone shows the same numbers. If your phone shows no number or a different one, decline.")}</strong></p>
-      <div className="row">
-        <button type="button" className="btn primary" disabled={!armed} onClick={() => decide(true)}>{tx("موافقة", "Approve")}</button>
+      {/* «رفض» في البداية و«موافقة» في النهاية: مو جنب بعض (الطلب يطلع فجأة، واللمس) */}
+      <div className="row" data-decision-row="apart" style={{ justifyContent: "space-between" }}>
         <button type="button" className="btn danger" disabled={!armed} onClick={() => decide(false)}>{tx("رفض", "Decline")}</button>
+        <button type="button" className="btn primary" disabled={!armed} onClick={() => decide(true)}>{tx("موافقة", "Approve")}</button>
       </div>
     </Modal>
   );

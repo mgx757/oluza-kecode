@@ -74,6 +74,7 @@ export function SeeworkMobileShell(props: ShellProps) {
               )}
             </div>
             <div className="flex items-center shrink-0">
+              <span ref={props.connSlot} className="flex items-center px-gutter-xs empty:hidden" />
               {chat ? (
                 props.changeCount !== undefined && tools && (
                   <button type="button" title={L.agentChanges} aria-label={L.agentChanges} aria-pressed={tools.changes} onClick={tools.onChanges} className={`inline-flex h-11 min-w-11 items-center justify-center gap-gutter-xs rounded-sm border px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface ${tools.changes ? "border-light-outline dark:border-dark-outline bg-light-surface-container-high dark:bg-dark-surface-container-high" : "border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low"}`}>

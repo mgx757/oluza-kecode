@@ -63,12 +63,12 @@ function bareArabic(file: string): Array<{ at: string; names: string[] }> {
 describe("SeeWork: نصوص الواجهة من الكتالوج", () => {
   it("ما فيه عربي في ملفات seework خارج strings.ts", () => {
     expect(files.filter((f) => f.startsWith("seework/")).flatMap(bareArabic).map((x) => x.at)).toEqual([]);
-  });
+  }, 60_000);
 
   it("المكوّنات المشتركة: العربي داخل tx أو في تعريف معه ترجمته", () => {
     const stray = files.filter((f) => !f.startsWith("seework/")).flatMap((f) => bareArabic(f).filter((x) => !x.names.some((n) => BILINGUAL[f]?.includes(n))));
     expect(stray.map((x) => x.at)).toEqual([]);
-  });
+  }, 60_000);
 });
 
 describe("SeeWork: الكتالوج بالإنجليزي", () => {

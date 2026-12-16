@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { createContext, useContext, useEffect, useState } from "react";
 import { composerText as tx } from "./composerLocale";
 import type { OutboxItem } from "./outbox";
@@ -75,7 +76,8 @@ export function OutboxBubbles(props: { sessionId: string; onRestore: (item: Outb
 }
 
 /** مؤشر حالة الاتصال: متصل (نقطة صغيرة)، يعيد الاتصال (مع العدّ وزر الحين)، منقطع (بدون شبكة) */
-export function ConnectionStatus(props: { connection: ConnectionState; onRetryNow: () => void; onRelink?: () => void }) {
+/** inline: على الجوال نقطة «متصل» داخل الشريط العلوي (slot من MobileShell) بدل ما تلصق بزاوية الشاشة؛ ما ترسم لين يجهز المكان */
+export function ConnectionStatus(props: { connection: ConnectionState; onRetryNow: () => void; onRelink?: () => void; inline?: boolean; slot?: HTMLElement | null }) {
   const { connection } = props;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -85,7 +87,9 @@ export function ConnectionStatus(props: { connection: ConnectionState; onRetryNo
     return () => clearInterval(t);
   }, [connection]);
   if (connection.state === "connected") {
-    return <span className="conn-status connected" role="status" title={tx("متصل بالخادم", "Connected to the server")} aria-label={tx("متصل", "Connected")} />;
+    const dot = <span className={`conn-status connected${props.inline ? " inline" : ""}`} role="status" title={tx("متصل بالخادم", "Connected to the server")} aria-label={tx("متصل", "Connected")} />;
+    if (!props.inline) return dot;
+    return props.slot ? createPortal(dot, props.slot) : null;
   }
   // نفس الرسالة للجهاز المسحوب وللتوقيع الغلط: الجوال ما يعرف الفرق
   if (connection.state === "unverified") {

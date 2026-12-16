@@ -145,10 +145,13 @@ html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans"
 .sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-end { padding: 0 4px 6px; }
 .sw-root.sw-phone .sw-chat .command-composer :is(.composer-selector, .composer-tool[aria-pressed]:has(.composer-selector-label)) { min-height: 44px; min-width: 44px; }
 .sw-root.sw-phone .sw-chat .command-composer .composer-selector-label { display: inline; }
-/* الصف الثاني (الأدوات): شريط يتمرر أفقياً بدل ما يتداخل، والجذر في صف ثالث صغير */
-.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 4; justify-self: stretch; overflow-x: auto; scrollbar-width: none; }
-.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-center::-webkit-scrollbar { display: none; }
-.sw-root.sw-phone .sw-chat .command-composer .composer-sw-info { grid-column: 1 / -1; grid-row: 3 / 4; justify-self: start; padding: 0 4px 2px; }
+/* الشريط يتمرر: كل أداة بعرض نصها كامل، مو مضغوطة لين تتقطّع الكلمة */
+.sw-root.sw-phone .sw-chat .command-composer :is(.composer-toolbar-start, .composer-toolbar-center) > * { flex: none; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-selector { inline-size: auto; max-inline-size: none; white-space: nowrap; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-selector-label { overflow: visible; text-overflow: clip; max-inline-size: none; }
+/* الصف الثاني: المرفقات ووضع التخطيط والجذر. الثالث: المحرّك والنموذج والاستدلال والموافقات، يلتف بدل ما تتقطّع كلمة */
+.sw-root.sw-phone .sw-chat .command-composer .composer-toolbar-center { grid-column: 1 / -1; grid-row: 3 / 4; justify-self: stretch; justify-content: flex-start; flex-wrap: wrap; padding-inline: 4px; }
+.sw-root.sw-phone .sw-chat .command-composer .composer-sw-info { grid-column: 2 / 4; grid-row: 2 / 3; justify-self: end; align-self: center; padding: 4px 4px 0; min-width: 0; }
 /* اللمس داخل بطاقات المحادثة (الموافقة، والسؤال، والخطة، والتفويض): أزرار وخيارات وحقول 44px على الأقل (التصميم 36px) */
 .sw-root.sw-phone .sw-chat :is(button, label) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat button { min-width: 44px; justify-content: center; }

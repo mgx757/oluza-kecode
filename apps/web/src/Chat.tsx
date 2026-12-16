@@ -603,11 +603,18 @@ function ReadsRowState(props: { it: RequestItem }) {
 }
 
 /** أزرار صف القراءة، أو «تراجع» لو قراره ينتظر الاتصال */
-function ReadsRowActions(props: { it: RequestItem; label: string; lock: string | null; decide: (type: "approve" | "reject", list: RequestItem[]) => void }) {
+/**
+ * قرار صف قراءة: «رفض» قبل المسار (البداية) و«موافقة» بعده (النهاية)، مو جنب بعض (اللمس). التسليح 500ms من بطاقة الإطار (DecisionArmed).
+ * `slot` يحدد أي زر ينرسم هنا؛ التراجع عن قرار محفوظ (غير متصل) في النهاية.
+ */
+function ReadsRowActions(props: { slot: "start" | "end"; it: RequestItem; label: string; lock: string | null; decide: (type: "approve" | "reject", list: RequestItem[]) => void }) {
   const { it } = props;
   const queued = useQueuedDecision(it.key);
-  if (queued) return <UndoDecision item={queued} />;
-  return <ApprovalActions target={props.label} disabled={!!props.lock || !!it.submitted} lock={props.lock} onApprove={() => props.decide("approve", [it])} onReject={() => props.decide("reject", [it])} />;
+  if (queued) return props.slot === "end" ? <UndoDecision item={queued} /> : null;
+  const disabled = !!props.lock || !!it.submitted;
+  return props.slot === "start"
+    ? <ApprovalActionButton action="reject" label={tx(`رفض ${props.label}`, `Reject ${props.label}`)} disabled={disabled} lock={props.lock} onClick={() => props.decide("reject", [it])} />
+    : <ApprovalActionButton action="approve" label={tx(`موافقة على ${props.label}`, `Approve ${props.label}`)} disabled={disabled} lock={props.lock} onClick={() => props.decide("approve", [it])} />;
 }
 
 /**
@@ -658,7 +665,8 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
           const rowLabel = `${it.request.tool} ${target}`.trim();
           return (
             <li key={it.key} className={`reads-row ${it.state}`}>
-              <div className="approval-read-row">
+              <div className="approval-read-row" data-decision-row="apart">
+                {it.state === "pending" && <ReadsRowActions slot="start" it={it} label={rowLabel} lock={lock} decide={decide} />}
                 <button type="button" className="reads-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : it.key)}>
                   {isOpen ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
                   <bdi className="mono reads-tool">{it.request.tool}</bdi>
@@ -667,7 +675,7 @@ function ReadsCard(props: { items: RequestItem[]; sessionId: string; cwd: string
                   <SensitiveBadge targets={sensitiveTargets(it.request)} />
                   {(it.state !== "pending" || it.submitted) && <ReadsRowState it={it} />}
                 </button>
-                {it.state === "pending" && <ReadsRowActions it={it} label={rowLabel} lock={lock} decide={decide} />}
+                {it.state === "pending" && <ReadsRowActions slot="end" it={it} label={rowLabel} lock={lock} decide={decide} />}
               </div>
               {isOpen && (
                 <div className="reads-detail">

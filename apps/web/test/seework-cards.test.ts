@@ -84,7 +84,7 @@ describe("بطاقات SeeWork: كل بطاقة تنرسم بشكل التصمي
     expect(to).toBeGreaterThan(-1);
     expect(task).toBeGreaterThan(to);
     expect(row).toBeGreaterThan(task);
-    for (const t of ["Delegate a task to Codex", "Receives the task", "Requested by", "Claude", "Execute", longEn, "pnpm test"]) expect(html).toContain(t);
+    for (const t of ["Delegate a task to Codex", "Receives the task", "Requested by", "Claude", "Execute", longEn, "pnpm test"]) expect(html.replaceAll("<wbr/>", "")).toContain(t); // <wbr/> = نقاط كسر المسارات (Reveal)
   });
 
   it("كتلة التفويض: الحالة والنوع والمدة والنتيجة", () => {

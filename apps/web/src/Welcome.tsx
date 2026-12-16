@@ -25,7 +25,7 @@ export function Welcome(props: {
         <div className="welcome-hero">
           <KecodeIcon size={96} />
           <h1>
-            {tx("أهلاً بك في", "Welcome to")} <bdi className="brand-name">Kecode</bdi>
+            {tx("أهلاً بك في", "Welcome to")} <bdi className="brand-name">SeeWork</bdi>
           </h1>
           <p>{tx("مساحة واحدة لأفكارك ومشاريعك، يعمل فيها وكلاء الذكاء الاصطناعي معك خطوة بخطوة.", "One space for your ideas and projects, where AI agents work with you step by step.")}</p>
           <div className="welcome-actions">
