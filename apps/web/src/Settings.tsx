@@ -225,6 +225,9 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
+const logoutConfirm = () =>
+  tx("تسجيل الخروج من Claude في Kecode؟ جلسات Claude هنا تتوقف لين تسجّل الدخول من جديد. الطرفية وClaude Desktop ما يتأثرون.", "Sign out of Claude in Kecode? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
+
 /**
  * حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج.
  * تسجيل الدخول يفتح نفس تأكيد «تسجيل الدخول» في إدارة المحرّكات (EngineSetupDialog)، ما يبدأ شي من هنا مباشرة
@@ -251,7 +254,7 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
           {account?.loggedIn ? tx("تسجيل الدخول بحساب آخر", "Sign in with another account") : tx("تسجيل الدخول", "Sign in")}
         </button>
         {account?.loggedIn && (
-          <button type="button" className="btn small danger" disabled={offline} onClick={() => run({ type: "claude-logout" })}>
+          <button type="button" className="btn small danger" disabled={offline} onClick={() => window.confirm(logoutConfirm()) && run({ type: "claude-logout" })}>
             {tx("تسجيل الخروج", "Sign out")}
           </button>
         )}
