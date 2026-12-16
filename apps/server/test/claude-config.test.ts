@@ -222,6 +222,22 @@ describe("الجلسات القديمة", () => {
     expect(snapshot(shared)).toEqual(before);
   });
 
+  it("نسخ فقط: الأصل للقراءة فقط وفيه رابط، والكتابة في نسختنا ما توصل له", () => {
+    put(shared, `projects/D--w/${id}.jsonl`, "old");
+    put(shared, "elsewhere/out.txt", "out");
+    mkdirSync(path.join(shared, `projects/D--w/${id}`));
+    symlinkSync(path.join(shared, "elsewhere"), path.join(shared, `projects/D--w/${id}/linked`), "junction");
+    const source = path.join(shared, `projects/D--w/${id}.jsonl`);
+    chmodSync(source, 0o444);
+    const before = { files: snapshot(shared), ino: statSync(source).ino };
+    expect(importTranscript(id)).toBe(true);
+    writeFileSync(path.join(own, `projects/D--w/${id}.jsonl`), "new turn", { flag: "a" });
+    writeFileSync(path.join(own, `projects/D--w/${id}/linked/out.txt`), "changed");
+    expect(read(own, `projects/D--w/${id}.jsonl`)).toBe("oldnew turn");
+    expect({ files: snapshot(shared), ino: statSync(source).ino }).toEqual(before);
+    chmodSync(source, 0o644);
+  });
+
   it("معرّف مو UUID أو مو موجود: ما يسوي شي", () => {
     put(shared, "projects/D--w/x.jsonl", "x");
     expect(importTranscript("../D--w/x")).toBe(false);

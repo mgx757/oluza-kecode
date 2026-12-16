@@ -276,7 +276,7 @@ function findTranscript(root: string, id: string): string | null {
 
 /**
  * جلسة Kecode من قبل الفصل: محادثتها في ~/.claude/projects. ننسخها (ما ننقلها) لمجلدنا أول ما تُستأنف، فيكمّل Claude بنفس
- * الذاكرة. المعرّف من سجل جلسات Kecode بس، فما ننسخ جلسات تطبيق ثاني. يرجع true لو نسخ.
+ * الذاكرة، والأصل ما ينكتب فيه ولا ينحذف (والروابط تنتسخ كملفات، حتى ما يكتب Claude في الأصل عن طريقها). المعرّف من سجل جلسات Kecode بس، فما ننسخ جلسات تطبيق ثاني. يرجع true لو نسخ.
  */
 export function importTranscript(id: string): boolean {
   if (!SESSION_ID.test(id)) return false;
@@ -290,10 +290,11 @@ export function importTranscript(id: string): boolean {
     const to = path.join(own, "projects", project);
     mkdirSync(to, { recursive: true });
     // مخرجات الأدوات الكبيرة (لو فيه) قبل المحادثة: وجود ملف المحادثة = النسخ اكتمل
-    if (existsSync(path.join(from, id))) cpSync(path.join(from, id), path.join(to, id), { recursive: true });
+    if (existsSync(path.join(from, id))) cpSync(path.join(from, id), path.join(to, id), { recursive: true, dereference: true });
     const tmp = path.join(to, `${id}.${randomUUID()}.tmp`);
     try {
       copyFileSync(path.join(from, `${id}.jsonl`), tmp);
+      chmodSync(tmp, 0o600);
       renameSync(tmp, path.join(to, `${id}.jsonl`));
     } finally {
       rmSync(tmp, { force: true });
