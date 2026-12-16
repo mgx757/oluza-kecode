@@ -87,7 +87,7 @@ export function SwAgents(props: {
           {shown.map(({ e, st, on, active, total, effort }) => {
             const setup = st ? setupActionFor(st) : null;
             return (
-              <article key={e.id} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+              <article key={e.id} data-sw-glass="tint" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
                 <div className="flex items-center justify-between gap-gutter-sm">
                   <div className="flex items-center gap-gutter-sm min-w-0">
                     <EngineIcon engine={e.id} size={16} />
@@ -124,7 +124,7 @@ export function SwAgents(props: {
           })}
         </section>
 
-        <section aria-label={L.defaultPolicy} className={CARD} title={APPROVAL_MODES.find((m) => m.id === props.defaultMode)?.hint}>
+        <section aria-label={L.defaultPolicy} data-sw-glass="panel" className={CARD} title={APPROVAL_MODES.find((m) => m.id === props.defaultMode)?.hint}>
           <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>
             <h2 className={`font-title text-title-md ${TS}`}>{L.defaultPolicy}</h2>
           </div>

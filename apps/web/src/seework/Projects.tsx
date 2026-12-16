@@ -67,7 +67,7 @@ export function SwProjects(props: {
             const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;
             const tasks = tasksFor(p);
             return (
-              <article key={p.key} className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md flex flex-col justify-between gap-gutter-md">
+              <article key={p.key} data-sw-glass="tint" className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md flex flex-col justify-between gap-gutter-md">
                 <div className="space-y-gutter-sm">
                   <div className="flex items-start justify-between gap-gutter-sm">
                     <div className="flex items-center gap-gutter-sm min-w-0">

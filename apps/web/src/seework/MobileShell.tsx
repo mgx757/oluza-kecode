@@ -57,8 +57,8 @@ export function SeeworkMobileShell(props: ShellProps) {
 
   return (
     <div className="sw-root sw-phone">
-      <div className="fixed inset-x-0 top-0 bottom-[var(--kb,0px)] z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body" style={{ maxHeight: "100dvh" }}>
-        <header className="shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-[env(safe-area-inset-top)] ps-[max(0.5rem,env(safe-area-inset-right))] pe-[max(0.5rem,env(safe-area-inset-left))]" data-sw-topbar="">
+      <div data-sw-canvas="" className="fixed inset-x-0 top-0 bottom-[var(--kb,0px)] z-0 flex flex-col overflow-hidden bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body" style={{ maxHeight: "100dvh" }}>
+        <header className="shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-[env(safe-area-inset-top)] ps-[max(0.5rem,env(safe-area-inset-right))] pe-[max(0.5rem,env(safe-area-inset-left))]" data-sw-topbar="" data-sw-glass="bar">
           <div className="h-12 flex items-center justify-between gap-gutter-xs">
             <div className="flex items-center min-w-0">
               <button type="button" title={L.menu} aria-label={L.menu} aria-expanded={drawer} className={ICON_BTN} onClick={() => setDrawer(true)}>
@@ -126,7 +126,7 @@ export function SeeworkMobileShell(props: ShellProps) {
 
         <div className="flex-1 min-h-0 min-w-0 flex flex-col">{props.children}</div>
 
-        <nav aria-label={L.mobileNav} data-sw-tabbar="" className="sw-tabbar shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-gutter-xs pb-[max(0.25rem,env(safe-area-inset-bottom))] px-gutter-sm grid grid-cols-3 gap-gutter-xs items-center">
+        <nav aria-label={L.mobileNav} data-sw-tabbar="" data-sw-glass="bar" className="sw-tabbar shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-gutter-xs pb-[max(0.25rem,env(safe-area-inset-bottom))] px-gutter-sm grid grid-cols-3 gap-gutter-xs items-center">
           <button type="button" aria-current={props.page === "overview" ? "page" : undefined} className={props.page === "overview" ? TAB_ON : TAB_OFF} onClick={() => go("overview")}>
             <Ms n="home" className="text-[18px]" />
             <span className="font-label text-label-sm">{L.home}</span>

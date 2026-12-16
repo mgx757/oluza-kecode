@@ -197,7 +197,7 @@ export function SwActivity(props: {
         {groups.map((g) => (
           <section key={g.label} aria-label={g.label} className="space-y-gutter-xs">
             <h2 className={`font-label text-label-sm ${TV} px-gutter-xs`}>{g.label}</h2>
-            <div className={`rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant`}>
+            <div data-sw-glass="tint" className={`rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant`}>
               {g.items.map((a) => (
                 <article key={a.key} className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-state-change">
                   <div className="flex items-center gap-gutter-sm min-w-0">

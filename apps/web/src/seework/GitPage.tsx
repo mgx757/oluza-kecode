@@ -98,7 +98,7 @@ export function SwGit(props: {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
           <div className="lg:col-span-5 space-y-gutter-md">
-            <section aria-label={L.changedFiles} className={CARD}>
+            <section aria-label={L.changedFiles} data-sw-glass="panel" className={CARD}>
               <div className={HEAD}>
                 <h2 className={`font-title text-title-md ${TS}`}>{L.pendingChanges}</h2>
                 <span dir="ltr" className="font-mono text-mono-sm text-on-success-container bg-success-container px-gutter-xs rounded-sm tabular-nums">+{added} / -{removed}</span>
@@ -119,7 +119,7 @@ export function SwGit(props: {
               </div>
             </section>
 
-            <section aria-label={L.commitMessage} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+            <section aria-label={L.commitMessage} data-sw-glass="panel" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
               <textarea
                 rows={2}
                 dir="auto"
@@ -147,7 +147,7 @@ export function SwGit(props: {
               </div>
             </section>
 
-            <section aria-label={L.commitLog} className={CARD}>
+            <section aria-label={L.commitLog} data-sw-glass="panel" className={CARD}>
               <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>
                 <h2 className={`font-title text-title-md ${TS}`}>{L.latestCommits}</h2>
               </div>
@@ -166,7 +166,7 @@ export function SwGit(props: {
           </div>
 
           <div className="lg:col-span-7">
-            <section aria-label={L.diffPreview} className={`${CARD} overflow-hidden`}>
+            <section aria-label={L.diffPreview} data-sw-glass="panel" className={`${CARD} overflow-hidden`}>
               <div className={HEAD}>
                 <span dir="ltr" className={`font-mono text-mono-sm ${TS} truncate`}>{sel?.path ?? ""}</span>
                 {checks && (

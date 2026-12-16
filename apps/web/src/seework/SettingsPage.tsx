@@ -21,6 +21,7 @@ import type { EnginesInfo } from "../useServer";
 import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
 import { L } from "./strings";
+import { useGlass } from "./glass";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -74,6 +75,7 @@ export function SwSettings(props: {
   onOpenUpdate: () => void;
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
+  const [glass, setGlass] = useGlass();
   const lang = activeLang();
   const git = props.engines?.git;
   const go = (id: string) => {
@@ -103,6 +105,12 @@ export function SwSettings(props: {
                 <select aria-label={L.defaultTheme} value={props.theme} onChange={(e) => props.onTheme(e.target.value as Theme)} className={SELECT}>
                   <option value="dark">{L.dark}</option>
                   <option value="light">{L.light}</option>
+                </select>
+              </Row>
+              <Row title={L.glassEffect} sub={L.glassEffectSub} setting="glass">
+                <select aria-label={L.glassEffect} value={glass ? "on" : "off"} onChange={(e) => setGlass(e.target.value === "on")} className={SELECT}>
+                  <option value="off">{L.glassOff}</option>
+                  <option value="on">{L.glassOn}</option>
                 </select>
               </Row>
             </div>
@@ -145,7 +153,7 @@ export function SwSettings(props: {
             </Legacy>
           </Panel>
 
-          <section id="sw-set-git" aria-label={L.githubAccount} className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
+          <section id="sw-set-git" aria-label={L.githubAccount} data-sw-glass="panel" className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>
             <div className="flex items-center gap-gutter-sm">
               <Ms n="commit" className={`text-[18px] ${TS}`} />
               <div>
@@ -190,7 +198,7 @@ export function SwSettings(props: {
 
 function Panel(props: { id: string; title: string; children: ReactNode }) {
   return (
-    <section id={props.id} aria-label={props.title} className={`${CARD} scroll-mt-gutter-md`}>
+    <section id={props.id} aria-label={props.title} data-sw-glass="panel" className={`${CARD} scroll-mt-gutter-md`}>
       <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>
         <h2 className={`font-title text-title-md ${TS}`}>{props.title}</h2>
       </div>
@@ -199,9 +207,9 @@ function Panel(props: { id: string; title: string; children: ReactNode }) {
   );
 }
 
-function Row(props: { title: string; sub: string; children: ReactNode }) {
+function Row(props: { title: string; sub: string; setting?: string; children: ReactNode }) {
   return (
-    <div className="p-gutter-md flex items-center justify-between gap-gutter-md">
+    <div data-setting={props.setting} className="p-gutter-md flex items-center justify-between gap-gutter-md">
       <div>
         <p className={`font-label text-label-lg ${TS}`}>{props.title}</p>
         <p className={`font-body text-body-sm ${TV}`}>{props.sub}</p>

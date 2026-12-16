@@ -105,7 +105,8 @@
 .sw-root .sw-chat .command-composer .composer-submit:hover:not(:disabled) { opacity: 0.9; }
 .sw-root .sw-chat .command-composer .composer-submit:disabled { opacity: 0.4; }
 .sw-root .sw-chat .command-composer .composer-status { margin: 8px 0 0; font-size: 13px; }
-.sw-root .sw-chat footer.composer { padding-bottom: 12px; }
+/* الزاوية قيمتها من glass.css لما تأثير الزجاج شغّال بس */
+.sw-root .sw-chat footer.composer { padding-bottom: 12px; border-radius: var(--sw-composer-radius, 0); }
 
 /* إعدادات Kecode داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */
 .sw-root .sw-legacy .field { margin: 0; }

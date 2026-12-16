@@ -165,7 +165,7 @@ export function SwOverview(props: {
 
         {decision && <PendingDecision phone key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
 
-        <section aria-label={L.now} className={CARD}>
+        <section aria-label={L.now} data-sw-glass="panel" className={CARD}>
           <div className={HEAD}>
             <div className="flex items-center gap-gutter-xs">
               <span className={`size-2 rounded-full ${active.length ? "bg-success" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />
@@ -192,7 +192,7 @@ export function SwOverview(props: {
           </div>
         </section>
 
-        <section aria-label={L.activity} className={`${CARD} p-gutter-md`}>
+        <section aria-label={L.activity} data-sw-glass="panel" className={`${CARD} p-gutter-md`}>
           <div className="flex items-center justify-between mb-gutter-md">
             <div>
               <h2 className={`font-title text-title-md ${TS}`}>{rangeInfo.label}</h2>
@@ -220,7 +220,7 @@ export function SwOverview(props: {
           </div>
         </section>
 
-        <section aria-label={L.activeProjects} className={CARD}>
+        <section aria-label={L.activeProjects} data-sw-glass="panel" className={CARD}>
           <div className={HEAD}>
             <h2 className={`font-title text-title-md ${TS}`}>{L.projects}</h2>
             <button type="button" onClick={() => props.onPage("projects")} className={`min-h-11 min-w-11 -my-gutter-sm font-label text-label-sm ${TV}`}>{L.viewAll}</button>
@@ -246,7 +246,7 @@ export function SwOverview(props: {
           </div>
         </section>
 
-        <section aria-label={L.teamMessages} className={CARD}>
+        <section aria-label={L.teamMessages} data-sw-glass="panel" className={CARD}>
           <div className={HEAD}>
             <h2 className={`font-title text-title-md ${TS}`}>{L.teamMessages}</h2>
             <span className={`font-label text-label-sm ${TV}`}>{L.updates}</span>
@@ -265,7 +265,7 @@ export function SwOverview(props: {
         </section>
 
         {!tipsHidden && (
-          <section aria-label={L.getStarted} className={`${CARD} ps-gutter-md pe-gutter-xs py-gutter-xs space-y-gutter-xs`}>
+          <section aria-label={L.getStarted} data-sw-glass="panel" className={`${CARD} ps-gutter-md pe-gutter-xs py-gutter-xs space-y-gutter-xs`}>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-gutter-xs">
                 <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
@@ -301,7 +301,7 @@ export function SwOverview(props: {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg">
           <div className="lg:col-span-7 space-y-gutter-lg">
-            <section aria-label={L.now} className={CARD}>
+            <section aria-label={L.now} data-sw-glass="panel" className={CARD}>
               <div className={HEAD}>
                 <div className="flex items-center gap-gutter-xs">
                   <span className={`size-2 rounded-full ${active.length ? "bg-success" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />
@@ -330,7 +330,7 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label={L.activeProjects} className={CARD}>
+            <section aria-label={L.activeProjects} data-sw-glass="panel" className={CARD}>
               <div className={HEAD}>
                 <h2 className={`font-title text-title-md ${TS}`}>{L.projects}</h2>
                 <button type="button" onClick={() => props.onPage("projects")} className={`font-label text-label-sm ${TV} hover:text-light-on-surface dark:hover:text-dark-on-surface`}>{L.viewAll}</button>
@@ -356,7 +356,7 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label={L.activity} className={`${CARD} p-gutter-md`}>
+            <section aria-label={L.activity} data-sw-glass="panel" className={`${CARD} p-gutter-md`}>
               <div className="flex flex-wrap items-start justify-between gap-gutter-sm mb-gutter-md">
                 <div>
                   <h2 className={`font-title text-title-md ${TS}`}>{rangeInfo.label}</h2>
@@ -387,7 +387,7 @@ export function SwOverview(props: {
           <div className="lg:col-span-5 space-y-gutter-lg">
             {decision && <PendingDecision key={decision.item.key} decision={decision} title={decisionTitle(decision)} send={props.send} onOpen={() => props.onOpenSession(decision.session.id)} />}
 
-            <section aria-label={L.notifications} className={CARD}>
+            <section aria-label={L.notifications} data-sw-glass="panel" className={CARD}>
               <div className={HEAD}>
                 <h2 className={`font-title text-title-md ${TS}`}>{L.notifications}</h2>
                 <span className={`font-label text-label-sm ${TV}`}>{props.notices.length ? L.newNotices(props.notices.length) : L.noNotices}</span>
@@ -406,7 +406,7 @@ export function SwOverview(props: {
               </div>
             </section>
 
-            <section aria-label={L.teamMessages} className={CARD}>
+            <section aria-label={L.teamMessages} data-sw-glass="panel" className={CARD}>
               <div className={HEAD}>
                 <h2 className={`font-title text-title-md ${TS}`}>{L.teamMessages}</h2>
                 <span className={`font-label text-label-sm ${TV}`}>{L.updates}</span>
@@ -425,7 +425,7 @@ export function SwOverview(props: {
             </section>
 
             {!tipsHidden && (
-              <section aria-label={L.getStarted} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+              <section aria-label={L.getStarted} data-sw-glass="panel" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-gutter-xs">
                     <Ms n="lightbulb" className={`text-[15px] ${TV}`} />
@@ -481,7 +481,7 @@ export function inboxApprovable(item: Decision["item"], cwd: string): boolean {
 
 function Kpi(props: { compact?: boolean; label: string; icon: "folder_open" | "chat_bubble" | "checklist" | "verified_user"; iconClass?: string; value: number; note: string }) {
   return (
-    <div className={`${CARD} p-gutter-md`}>
+    <div data-sw-glass="panel" className={`${CARD} p-gutter-md`}>
       <div className="flex items-center justify-between">
         <span className={`font-label text-label-sm ${TV}`}>{props.label}</span>
         <Ms n={props.icon} className={`text-[15px] ${props.iconClass ?? TV}`} />

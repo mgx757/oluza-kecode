@@ -81,7 +81,7 @@ export function SwWorkspace(props: {
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
           <div className="lg:col-span-4 space-y-gutter-md">
-            <section aria-label={L.agentsAndSessions} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+            <section aria-label={L.agentsAndSessions} data-sw-glass="panel" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
               <div className="flex items-center justify-between">
                 <h2 className={`font-title text-title-md ${TS}`}>{L.agentsAndSessions}</h2>
                 <span className={`font-label text-label-sm ${TV}`}>{L.activeCount(active.length)}</span>
@@ -112,7 +112,7 @@ export function SwWorkspace(props: {
               </div>
             </section>
 
-            <section aria-label={L.currentTasks} className={`${CARD} p-gutter-md space-y-gutter-sm`}>
+            <section aria-label={L.currentTasks} data-sw-glass="panel" className={`${CARD} p-gutter-md space-y-gutter-sm`}>
               <h2 className={`font-title text-title-md ${TS}`}>{L.currentTasks}</h2>
               <ul className="space-y-gutter-sm font-body text-body-sm">
                 {tasks.map((t) => (
@@ -129,7 +129,7 @@ export function SwWorkspace(props: {
           </div>
 
           <div className="lg:col-span-8 space-y-gutter-md">
-            <section aria-label={L.sessionProgress} className={`${CARD} p-gutter-md`}>
+            <section aria-label={L.sessionProgress} data-sw-glass="panel" className={`${CARD} p-gutter-md`}>
               <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
                 <div className="flex flex-wrap items-center gap-gutter-xs">
                   {steps.map((st, i) => st.done ? (
@@ -144,7 +144,7 @@ export function SwWorkspace(props: {
               </div>
             </section>
 
-            <section aria-label={L.changedFiles} className={`${CARD} overflow-hidden`}>
+            <section aria-label={L.changedFiles} data-sw-glass="panel" className={`${CARD} overflow-hidden`}>
               <div className="px-gutter-md py-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
                 <div className="flex items-center gap-gutter-xs">
                   {tab("all", L.all)}
@@ -182,7 +182,7 @@ export function SwWorkspace(props: {
               </div>
             </section>
 
-            <section aria-label={L.reviewAndMerge} className={`${CARD} p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md`}>
+            <section aria-label={L.reviewAndMerge} data-sw-glass="panel" className={`${CARD} p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md`}>
               <div className="space-y-gutter-xs">
                 <div className="flex items-center gap-gutter-sm">
                   <h2 className={`font-title text-title-md ${TS}`}>{L.reviewAndMerge}</h2>
@@ -221,7 +221,7 @@ export function SwWorkspace(props: {
 
 function Metric(props: { label: string; value: number; side: React.ReactNode }) {
   return (
-    <div className={`${CARD} px-gutter-md py-gutter-sm flex items-center justify-between`}>
+    <div data-sw-glass="panel" className={`${CARD} px-gutter-md py-gutter-sm flex items-center justify-between`}>
       <div>
         <p className={`font-label text-label-sm ${TV}`}>{props.label}</p>
         <p className={`font-title text-headline-md ${TS} tabular-nums`}>{props.value}</p>

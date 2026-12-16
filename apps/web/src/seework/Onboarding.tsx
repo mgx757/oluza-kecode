@@ -44,7 +44,7 @@ export function SwOnboarding(props: {
 
   return (
     <main className="flex-1 flex items-center justify-center px-gutter-xl py-gutter-xl overflow-y-auto">
-      <div className={`w-full max-w-2xl rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-xl space-y-gutter-lg`}>
+      <div data-sw-glass="panel" className={`w-full max-w-2xl rounded-md border ${BOV} bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-xl space-y-gutter-lg`}>
         <div className={`flex items-center justify-between border-b ${BOV} pb-gutter-md`}>
           <div>
             <h1 className={`font-title text-headline-md ${TS}`}>{L.welcome}</h1>

@@ -57,6 +57,7 @@ import { openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import "./seework/seework.css";
+import "./seework/glass.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
 import { composerText as tx, serverText } from "./composerLocale";

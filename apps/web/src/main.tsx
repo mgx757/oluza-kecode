@@ -27,6 +27,7 @@ import { installGlobalErrorHandlers } from "./clientLog";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { initTheme } from "./theme";
 import { initSkin } from "./skin";
+import { initGlass } from "./seework/glass";
 import { initLocale } from "./locale";
 import { registerServiceWorker } from "./pwa";
 import "./styles.css";
@@ -43,6 +44,7 @@ installGlobalErrorHandlers();
 initLocale();
 initTheme();
 initSkin();
+initGlass();
 // الإنتاج بس، ومو داخل Electron ولا iframe (pwa.ts)
 registerServiceWorker();
 

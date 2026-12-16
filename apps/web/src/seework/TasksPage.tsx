@@ -135,7 +135,7 @@ export function SwTasks(props: {
             {columns.map((c) => {
               const list = shown.filter((r) => r.column === c.id);
               return (
-                <section key={c.id} aria-label={c.title} className={COL}>
+                <section key={c.id} aria-label={c.title} data-sw-glass="panel" className={COL}>
                   <div className="flex items-center justify-between pb-gutter-xs border-b border-light-outline-variant dark:border-dark-outline-variant">
                     <h2 className={`font-title text-title-md ${TS}`}>{c.title}</h2>
                     <span className={`font-mono text-mono-sm ${TV} tabular-nums`}>{list.length}</span>
@@ -146,7 +146,7 @@ export function SwTasks(props: {
             })}
           </div>
         ) : (
-          <section aria-label={L.tasks} className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
+          <section aria-label={L.tasks} data-sw-glass="panel" className="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
             {shown.map((r) => (
               <div key={`${r.scope}:${r.task.id}`} className="group px-gutter-md py-gutter-sm flex items-center gap-gutter-md">
                 <Ms n={r.column === "done" ? "check_circle" : r.column === "progress" ? "pending" : "radio_button_unchecked"} className={`text-[15px] shrink-0 ${r.column === "done" ? "text-success" : r.column === "progress" ? "text-warning" : TV}`} />

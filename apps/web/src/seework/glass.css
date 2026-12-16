@@ -1,0 +1,108 @@
+/*
+ * تأثير الزجاج (الإعدادات ← عام والمظهر): ألواح زجاجية فوق تدرّج هادئ. مطفي افتراضياً.
+ * كل قاعدة هنا تحت :root[data-glass="on"]، وglass.ts يكتب السمة بس لما الإعداد شغّال والنظام والمتصفح يسمحون؛
+ * بدونها الواجهة صلبة مثل قبل حرفياً.
+ *
+ * - الأسطح تتحدد بسمة data-sw-glass في الـ markup (مو بكلاسات)، فأي سطح ما عليه السمة يبقى صلباً:
+ *   بطاقات الموافقة والـ diff والسؤال والخطة والتفويض، والكود، والطرفية، ومربع الكتابة، والقوائم والنوافذ.
+ * - الـ blur على ::before خلف المحتوى (z-index: -1 داخل الهيكل) مو على العنصر نفسه: backdrop-filter على العنصر
+ *   يحبس القوائم والنوافذ الثابتة (position: fixed) اللي داخله ويغيّر ترتيبها.
+ * - "tint" للبطاقات المتكررة في شبكة (المشاريع، الوكلاء، أيام النشاط): نفس التعبئة بدون blur.
+ *
+ * الألوان من لوحة SeeWork (tailwind.seework.config.cjs). test/glass-theme.test.ts يقرا المتغيّرات تحت
+ * ويحسب التباين على أسوأ نقطة ممكنة في الخلفية، فكل لون هنا rgb صريح.
+ */
+
+/* ===== الداكن ===== */
+:root[data-glass="on"] {
+  --sw-canvas: rgb(25 23 22);
+  /* التوهّجات: warning، وoutline، وsecondary */
+  --sw-glow-a: rgb(245 158 11 / 0.2);
+  --sw-glow-b: rgb(120 113 108 / 0.3);
+  --sw-glow-c: rgb(168 162 158 / 0.18);
+  /* التعبئة: surface-container، وsurface-container-low، وsurface-bright */
+  --sw-glass-bar: rgb(48 43 41 / 0.55);
+  --sw-glass-tree: rgb(39 36 34 / 0.5);
+  --sw-glass-panel: rgb(58 52 49 / 0.42);
+  --sw-glass-line: rgb(234 232 230 / 0.12);
+  --sw-glass-edge: rgb(234 232 230 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(34 197 94);
+  --sw-glass-warning: rgb(245 158 11);
+  --sw-glass-error: rgb(248 113 113);
+  --sw-glass-added: rgb(134 239 172);
+  --sw-glass-blur: 20px;
+  /* تذييل مربع الكتابة صلب: زاويتين بس عشان ما يبان مقصوص فوق التدرّج (seework.css) */
+  --sw-composer-radius: 10px 10px 0 0;
+}
+
+/* ===== الفاتح ===== */
+:root[data-glass="on"][data-theme="light"] {
+  --sw-canvas: rgb(245 244 243);
+  --sw-glow-a: rgb(245 158 11 / 0.2);
+  --sw-glow-b: rgb(168 162 158 / 0.2);
+  --sw-glow-c: rgb(255 255 255 / 0.85);
+  --sw-glass-bar: rgb(255 255 255 / 0.5);
+  --sw-glass-tree: rgb(255 255 255 / 0.4);
+  --sw-glass-panel: rgb(255 255 255 / 0.55);
+  --sw-glass-line: rgb(255 255 255 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(44 42 40 / 0.12);
+  /* ألوان المعاني على الزجاج الفاتح: نفس --success و--signal و--danger (ألوان الأيقونات الفاتحة ما تحقق AA كنص) */
+  --sw-glass-success: rgb(22 101 52);
+  --sw-glass-warning: rgb(154 74 6);
+  --sw-glass-error: rgb(185 28 28);
+  --sw-glass-added: rgb(22 101 52);
+}
+
+/* ===== الخلفية: طبقة واحدة ثابتة بدون حركة (تنرسم مرة، والتمرير ما يعيد رسمها) ===== */
+:root[data-glass="on"] .sw-root [data-sw-canvas] { background: var(--sw-canvas); }
+:root[data-glass="on"] [data-sw-canvas]::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(60vmax 50vmax at 88% -8%, var(--sw-glow-a), transparent 70%),
+    radial-gradient(70vmax 60vmax at 8% 22%, var(--sw-glow-b), transparent 70%),
+    radial-gradient(65vmax 55vmax at 72% 105%, var(--sw-glow-c), transparent 70%),
+    var(--sw-canvas);
+}
+/* الصفحات وعمود المحادثة يبيّنون الخلفية؛ تذييل مربع الكتابة (footer.composer) يبقى صلباً */
+:root[data-glass="on"] .sw-root :is(main, .sw-main, .sw-chat) { background: transparent; }
+
+/* ===== الزجاج ===== */
+:root[data-glass="on"] .sw-root [data-sw-glass] {
+  position: relative;
+  background: transparent;
+  border-color: var(--sw-glass-line);
+}
+:root[data-glass="on"] [data-sw-glass]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--sw-glass-panel);
+  -webkit-backdrop-filter: blur(var(--sw-glass-blur)) saturate(1.25);
+  backdrop-filter: blur(var(--sw-glass-blur)) saturate(1.25);
+}
+:root[data-glass="on"] [data-sw-glass="bar"]::before { background: var(--sw-glass-bar); }
+:root[data-glass="on"] [data-sw-glass="tree"]::before { background: var(--sw-glass-tree); }
+:root[data-glass="on"] [data-sw-glass="tint"]::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass="on"] [data-sw-glass="bar"] { box-shadow: inset 0 1px var(--sw-glass-edge); }
+:root[data-glass="on"] :is([data-sw-glass="panel"], [data-sw-glass="tint"]) {
+  box-shadow: inset 0 1px var(--sw-glass-edge), 0 8px 24px -12px var(--sw-glass-shadow);
+}
+/* ألوان المعاني المكتوبة على الزجاج مباشرة (داخل شارة ملوّنة الشارة لها خلفيتها) */
+:root[data-glass="on"] .sw-root [data-sw-glass] .text-success { color: var(--sw-glass-success); }
+:root[data-glass="on"] .sw-root [data-sw-glass] .text-warning { color: var(--sw-glass-warning); }
+:root[data-glass="on"] .sw-root [data-sw-glass] .text-light-error { color: var(--sw-glass-error); }
+:root[data-glass="on"] .sw-root [data-sw-glass] .text-on-success-container:not(.bg-success-container) { color: var(--sw-glass-added); }
+
+/* الجوال: نصف قطر أصغر (شاشة 2x-3x، ومعالج رسوم أضعف) */
+@media (max-width: 760px) {
+  :root[data-glass="on"] { --sw-glass-blur: 12px; }
+}
