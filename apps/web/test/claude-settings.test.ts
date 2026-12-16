@@ -2,8 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClaudeAuthInfo } from "@kecode/shared";
+import { DEFAULT_PREFERENCES } from "@kecode/shared";
 import { hintFor } from "../src/EngineUi";
-import { ClaudeSection, SCRUB_NOTE } from "../src/Settings";
+import { ClaudeExtrasSection, ClaudeSection, SCRUB_NOTE } from "../src/Settings";
 
 const render = (info: ClaudeAuthInfo, extra: Partial<Parameters<typeof ClaudeSection>[0]> = {}) =>
   renderToStaticMarkup(createElement(ClaudeSection, { auth: { info, at: 0 }, keyTest: null, onClearKeyTest: () => {}, connected: true, send: () => true, ...extra }));
@@ -25,6 +26,14 @@ describe("دخول Claude المستقل", () => {
     expect(hint?.command).toBeUndefined();
     expect(hint?.title).toContain("مستقل");
     expect(hintFor({ engine: "codex", state: "needs-login", loginCommand: "codex login" })?.command).toBe("codex login");
+  });
+
+  it("خيار نسخ السكلز يتبع الإعداد، ومعطّل بدون اتصال", () => {
+    const html = (shareClaudeExtras: boolean, connected = true) =>
+      tagWith(renderToStaticMarkup(createElement(ClaudeExtrasSection, { preferences: { ...DEFAULT_PREFERENCES, shareClaudeExtras }, connected, send: () => true })), 'type="checkbox"');
+    expect(html(true)).toContain("checked");
+    expect(html(false)).not.toContain("checked");
+    expect(html(true, false)).toContain("disabled");
   });
 });
 

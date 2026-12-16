@@ -182,7 +182,7 @@ export async function startServer({
   // الوكلاء المضافين قبل فحص المحرّكات واستعادة الجلسات: جلساتهم المحفوظة تحتاج تعريفهم
   const agents = customAgents ?? new CustomAcpAgents().load();
   /** كل محوّل يعرف طريقة الاتصال بـ Claude الحالية (المفتاح يوصل لعملية Claude بس، عبر env حق SDK) */
-  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd) });
+  const createAdapter = (engine: Engine) => buildAdapter(engine, { claudeAuth: () => auth.launch(), claudeEndpoint: (cwd) => auth.endpointProblem(cwd), claudeShareExtras: () => preferences.get().shareClaudeExtras });
   const sessions = new Map<string, Session>();
   /** آخر حدود خطة ناجحة لكل محرّك (تنعرض كقيم قديمة لو ما فيه جلسة حيّة أو فشل التحديث) */
   const planCache = new Map<Engine, EnginePlan>();

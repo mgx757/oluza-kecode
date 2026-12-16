@@ -17,7 +17,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
-import { ownRemoteSettings } from "../claudeConfig.js";
+import { ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
@@ -192,6 +192,8 @@ export class ClaudeAdapter implements EngineAdapter {
     private readonly auth?: () => ClaudeLaunch,
     /** طريقة المفتاح: يتأكد إن المفتاح ما يروح إلا لـ api.anthropic.com (الإعدادات المُدارة تغلب --settings) */
     private readonly endpoint?: (cwd: string) => Promise<string | null>,
+    /** ينسخ سكلز المستخدم ووكلاءه وCLAUDE.md من ~/.claude لمجلد Kecode؛ يُقرأ عند كل تشغيل للعملية */
+    private readonly shareExtras: () => boolean = () => true,
   ) {}
 
   /** سبب يمنع تشغيل Claude الحين (طريقة المفتاح بدون مفتاح محفوظ) */
@@ -471,6 +473,8 @@ export class ClaudeAdapter implements EngineAdapter {
     this.authMode = auth?.mode;
     mkdirSync(this.options.uploadsDir, { recursive: true });
     const resume = this.resumeId;
+    // مجلد Claude المستقل (claudeLoginEnv وclaudeKeyEnv يوجّهون العملية له)
+    if (auth) syncClaudeConfig(this.shareExtras());
     this.resuming = !!resume;
     this.modelPending = false;
     this.effortPending = this.options.effort !== undefined;

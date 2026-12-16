@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ClientCommand, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
-import { AlertsSection, ApprovalDefaultSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
+import { AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { RemoteSection } from "../RemoteAccess";
 import { EngineCards } from "../EngineUi";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
@@ -133,6 +133,7 @@ export function SwSettings(props: {
                 <EngineCards engines={props.engines} inSettings />
               </section>
               <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+              <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
               <section aria-labelledby="set-handoff" className="field">
                 <h3 id="set-handoff">{L.engineSwitching}</h3>

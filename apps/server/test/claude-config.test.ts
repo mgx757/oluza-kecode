@@ -1,17 +1,18 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { claudeKeyEnv, claudeLoginEnv, sdkSettingsResolver } from "../src/claudeAuth.js";
-import { claudeConfigDir, ownClaudeEnv } from "../src/claudeConfig.js";
+import { claudeConfigDir, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { scope } from "../src/log.js";
 import { startFakeAnthropic } from "./fake-anthropic.js";
 
-/** مجلد Claude المستقل: كله على مجلدات مؤقتة */
+/** مجلد Claude المستقل: كله على مجلدات مؤقتة، و«~/.claude» هنا مجلد وهمي */
 const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "kecode-claude-config-")));
 const prevData = process.env.KECODE_DATA_DIR;
+let shared: string;
 let own: string;
 let n = 0;
 
@@ -21,14 +22,25 @@ const put = (base: string, rel: string, text: string) => {
   writeFileSync(f, text);
 };
 const read = (base: string, rel: string) => readFileSync(path.join(base, rel), "utf8");
+/** كل ملفات المجلد بمحتواها ووقت تعديلها: نتأكد إن ~/.claude ما انلمس */
+const snapshot = (dir: string): string[] =>
+  (readdirSync(dir, { recursive: true }) as string[]).sort().map((f) => {
+    const st = statSync(path.join(dir, f));
+    return st.isFile() ? `${f}:${st.mtimeMs}:${readFileSync(path.join(dir, f), "utf8")}` : f;
+  });
+
 beforeEach(() => {
   const dir = path.join(root, String(++n));
+  shared = path.join(dir, "shared");
+  mkdirSync(shared, { recursive: true });
   process.env.KECODE_DATA_DIR = path.join(dir, "data");
   own = claudeConfigDir();
+  setDefaultSharedClaudeDir(shared);
 });
 
 afterAll(() => {
   process.env.KECODE_DATA_DIR = prevData;
+  setDefaultSharedClaudeDir(path.join(root, "none"));
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
@@ -57,6 +69,63 @@ describe("بيئة Claude المستقلة", () => {
     put(own, "remote-settings.json", JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://gw.example" } }));
     const managed = (await sdkSettingsResolver(root)).find((s) => s.source === "managed");
     expect(managed?.settings.env?.ANTHROPIC_BASE_URL).toBe("https://gw.example");
+  });
+});
+
+describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
+  it("ينسخ المطلوب بس: ولا بيانات دخول ولا إعدادات ولا جلسات، وما يلمس الأصل", () => {
+    put(shared, "skills/a/SKILL.md", "skill a");
+    put(shared, "skills/a/scripts/run.mjs", "run");
+    put(shared, "skills/a/.git/config", "git");
+    put(shared, "agents/b.md", "agent b");
+    put(shared, "commands/x/c.md", "cmd c");
+    put(shared, "rules/r.md", "rule");
+    put(shared, "CLAUDE.md", "hi @RTK.md and @docs/more.md, mail me@x.md @~/else.md @../outside.md");
+    put(shared, "RTK.md", "rtk");
+    put(shared, "docs/more.md", "more");
+    put(path.dirname(shared), "outside.md", "outside");
+    for (const f of [".credentials.json", ".claude.json", "settings.json", "settings.local.json", "projects/p/s.jsonl", "plugins/p.json", "history.jsonl", "other.md"]) put(shared, f, "{}");
+    const before = snapshot(shared);
+    syncClaudeConfig(true);
+    const copied = (readdirSync(own, { recursive: true }) as string[]).filter((f) => statSync(path.join(own, f)).isFile()).map((f) => f.split(path.sep).join("/")).sort();
+    expect(copied).toEqual([".kecode-copied.json", "CLAUDE.md", "RTK.md", "agents/b.md", "commands/x/c.md", "docs/more.md", "rules/r.md", "skills/a/SKILL.md", "skills/a/scripts/run.mjs"]);
+    expect(snapshot(shared)).toEqual(before);
+  });
+
+  it("يحدّث اللي تغيّر ويشيل اللي انحذف من الأصل، ومجلده الفاضي", () => {
+    put(shared, "skills/a/SKILL.md", "v1");
+    put(shared, "skills/gone/SKILL.md", "x");
+    syncClaudeConfig(true);
+    put(shared, "skills/a/SKILL.md", "version 2");
+    rmSync(path.join(shared, "skills/gone"), { recursive: true });
+    syncClaudeConfig(true);
+    expect(read(own, "skills/a/SKILL.md")).toBe("version 2");
+    expect(existsSync(path.join(own, "skills/gone"))).toBe(false);
+  });
+
+  it("اللي انشأه أو عدّله المستخدم في مجلد Kecode يبقى، حتى مع إيقاف النسخ", () => {
+    put(own, "skills/mine/SKILL.md", "mine");
+    put(own, "agents/same.md", "my own");
+    put(shared, "agents/same.md", "shared");
+    put(shared, "CLAUDE.md", "v1");
+    put(shared, "skills/a/SKILL.md", "a");
+    syncClaudeConfig(true);
+    expect(read(own, "agents/same.md")).toBe("my own");
+    put(own, "CLAUDE.md", "edited here");
+    put(shared, "CLAUDE.md", "v2 from shared");
+    syncClaudeConfig(true);
+    expect(read(own, "CLAUDE.md")).toBe("edited here");
+    syncClaudeConfig(false);
+    expect(read(own, "CLAUDE.md")).toBe("edited here");
+    expect(read(own, "skills/mine/SKILL.md")).toBe("mine");
+    expect(read(own, "agents/same.md")).toBe("my own");
+    expect(existsSync(path.join(own, "skills/a"))).toBe(false);
+  });
+
+  it("بدون ~/.claude أصلاً: المجلد ينشأ وما فيه خطأ", () => {
+    rmSync(shared, { recursive: true });
+    syncClaudeConfig(true);
+    expect(existsSync(own)).toBe(true);
   });
 });
 
@@ -102,18 +171,24 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     return out;
   }
 
-  it("يستخدم دخول مجلده، ويكتب جلساته عنده", async () => {
+  it("يستخدم دخول مجلده، ويحمّل النسخ، ويكتب جلساته عنده", async () => {
     const cwd = path.join(root, "proj");
     mkdirSync(cwd, { recursive: true });
+    put(shared, "CLAUDE.md", "SHARED_MEMORY_PROBE");
+    put(shared, "skills/pskill/SKILL.md", "---\nname: pskill\ndescription: SKILL_PROBE\n---\nhi\n");
+    put(shared, ".credentials.json", JSON.stringify({ claudeAiOauth: null }));
     put(own, ".credentials.json", JSON.stringify({ claudeAiOauth: { accessToken: "fake-access", refreshToken: "fake-refresh", expiresAt: 4102444800000, scopes: ["user:inference", "user:profile"], subscriptionType: "pro" } }));
+    const before = snapshot(shared);
     fake.reset([], "تم");
     const first = await turn(cwd, "FIRST_MESSAGE_PROBE");
     expect(first.errors).toEqual([]);
-    expect(fake.bodies.join("\n")).toContain("FIRST_MESSAGE_PROBE");
+    expect(fake.bodies.join("\n")).toContain("SHARED_MEMORY_PROBE");
+    expect(fake.bodies.join("\n")).toContain("SKILL_PROBE");
     const projects = path.join(own, "projects");
     const slug = readdirSync(projects).find((p) => existsSync(path.join(projects, p, `${first.id}.jsonl`)));
     expect(slug).toBeTruthy();
     // هوية الجلسة حقنا، مو claude-desktop الموروثة من البيئة
     expect(read(projects, `${slug}/${first.id}.jsonl`)).not.toContain("claude-desktop");
+    expect(snapshot(shared)).toEqual(before);
   }, 90_000);
 });

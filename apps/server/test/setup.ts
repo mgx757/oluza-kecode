@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
+import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
 import { setReapOnExit } from "../src/procs.js";
 import { setDefaultEngineCli } from "../src/engineLogin.js";
 
@@ -24,6 +25,9 @@ setDefaultKeyStore(() => {
     delete: () => void (value = null),
   };
 });
+
+// ولا تنسخ سكلز المستخدم وجلساته من ~/.claude الحقيقي: مجلد فاضي
+setDefaultSharedClaudeDir(mkdtempSync(path.join(os.tmpdir(), "kecode-shared-claude-")));
 
 // ولا تقرأ إعدادات Claude الحقيقية على الجهاز (فحص عنوان API): بدون أي طبقة إعدادات
 setDefaultSettingsResolver(async () => []);

@@ -393,6 +393,8 @@ export function SettingsDialog(props: {
           </label>
         </section>
 
+        <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
+
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
@@ -403,6 +405,21 @@ export function SettingsDialog(props: {
         </section>
       </div>
     </Modal>
+  );
+}
+
+/** نسخ سكلز المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ Kecode (باتجاه واحد) */
+export function ClaudeExtrasSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-claude-extras" className="field">
+      <h3 id="set-claude-extras">{tx("سكلز Claude ووكلاؤه", "Claude skills and agents")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.shareClaudeExtras ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "shareClaudeExtras", value: e.target.checked })} />
+        {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
+      </label>
+      <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+    </section>
   );
 }
 
