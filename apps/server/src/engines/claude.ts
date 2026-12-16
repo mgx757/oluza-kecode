@@ -17,7 +17,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
-import { ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
+import { importTranscript, ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
@@ -474,7 +474,10 @@ export class ClaudeAdapter implements EngineAdapter {
     mkdirSync(this.options.uploadsDir, { recursive: true });
     const resume = this.resumeId;
     // مجلد Claude المستقل (claudeLoginEnv وclaudeKeyEnv يوجّهون العملية له)
-    if (auth) syncClaudeConfig(this.shareExtras());
+    if (auth) {
+      syncClaudeConfig(this.shareExtras());
+      if (resume) importTranscript(resume);
+    }
     this.resuming = !!resume;
     this.modelPending = false;
     this.effortPending = this.options.effort !== undefined;

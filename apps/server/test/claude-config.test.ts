@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { claudeKeyEnv, claudeLoginEnv, sdkSettingsResolver } from "../src/claudeAuth.js";
-import { claudeConfigDir, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
+import { claudeConfigDir, importTranscript, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { scope } from "../src/log.js";
@@ -129,6 +129,31 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
   });
 });
 
+describe("الجلسات القديمة", () => {
+  const id = "11111111-2222-4333-8444-555555555555";
+
+  it("تنتسخ مرة وحدة مع مجلد مخرجاتها، والنسخة اللي عندنا ما تنكتب فوقها", () => {
+    put(shared, `projects/D--w/${id}.jsonl`, "old");
+    put(shared, `projects/D--w/${id}/tool-results/1.txt`, "out");
+    put(shared, "projects/D--w/99999999-2222-4333-8444-555555555555.jsonl", "someone else");
+    const before = snapshot(shared);
+    expect(importTranscript(id)).toBe(true);
+    expect(read(own, `projects/D--w/${id}/tool-results/1.txt`)).toBe("out");
+    expect(readdirSync(path.join(own, "projects/D--w")).sort()).toEqual([id, `${id}.jsonl`]);
+    put(own, `projects/D--w/${id}.jsonl`, "old + new turns");
+    expect(importTranscript(id)).toBe(false);
+    expect(read(own, `projects/D--w/${id}.jsonl`)).toBe("old + new turns");
+    expect(snapshot(shared)).toEqual(before);
+  });
+
+  it("معرّف مو UUID أو مو موجود: ما يسوي شي", () => {
+    put(shared, "projects/D--w/x.jsonl", "x");
+    expect(importTranscript("../D--w/x")).toBe(false);
+    expect(importTranscript("x")).toBe(false);
+    expect(importTranscript(id)).toBe(false);
+  });
+});
+
 /** Claude Code الحقيقي (المرفق مع SDK) على خادم وهمي وتوكن وهمي: الفصل كامل من أوله لآخره */
 describe("Claude الحقيقي في المجلد المستقل", () => {
   let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
@@ -171,7 +196,7 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     return out;
   }
 
-  it("يستخدم دخول مجلده، ويحمّل النسخ، ويكتب جلساته عنده", async () => {
+  it("يستخدم دخول مجلده، ويحمّل النسخ، ويكتب جلساته عنده، ويكمّل جلسة قديمة من ~/.claude", async () => {
     const cwd = path.join(root, "proj");
     mkdirSync(cwd, { recursive: true });
     put(shared, "CLAUDE.md", "SHARED_MEMORY_PROBE");
@@ -190,5 +215,15 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     // هوية الجلسة حقنا، مو claude-desktop الموروثة من البيئة
     expect(read(projects, `${slug}/${first.id}.jsonl`)).not.toContain("claude-desktop");
     expect(snapshot(shared)).toEqual(before);
+
+    // نحاكي جلسة من قبل الفصل: محادثتها في المجلد العام بس
+    put(shared, `projects/${slug}/${first.id}.jsonl`, read(projects, `${slug}/${first.id}.jsonl`));
+    rmSync(projects, { recursive: true, force: true });
+    const old = snapshot(shared);
+    fake.reset([], "تم");
+    const second = await turn(cwd, "SECOND", first.id);
+    expect(second).toMatchObject({ errors: [], resumeFailed: false, id: first.id });
+    expect(fake.bodies.join("\n")).toContain("FIRST_MESSAGE_PROBE");
+    expect(snapshot(shared)).toEqual(old);
   }, 90_000);
 });

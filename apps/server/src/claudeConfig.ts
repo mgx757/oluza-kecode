@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { createHash, randomUUID } from "node:crypto";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atomicWriteFileSync } from "./atomic.js";
@@ -9,7 +9,8 @@ import { scope } from "./log.js";
 /**
  * مجلد إعدادات Claude الخاص بـ Kecode (CLAUDE_CONFIG_DIR)، منفصل عن ~/.claude اللي تستخدمه الطرفية وClaude Desktop:
  * - تسجيل الدخول والخروج والجلسات والإعدادات هنا ما تأثر على أي Claude Code ثاني، ولا العكس.
- * - ~/.claude للقراءة فقط: ننسخ منه السكلز والوكلاء والأوامر والقواعد وCLAUDE.md (لو المستخدم ما طفّاها).
+ * - ~/.claude للقراءة فقط: ننسخ منه السكلز والوكلاء والأوامر والقواعد وCLAUDE.md (لو المستخدم ما طفّاها)، وملف محادثة
+ *   جلسة قديمة من Kecode لما تُستأنف أول مرة.
  * - ما ننسخ أبداً بيانات الدخول (نسختين من نفس refresh token تبطل وحدة منهم الثانية)، ولا settings.json ولا ‎.claude.json
  *   (قواعد allow وhooks وخوادم MCP).
  */
@@ -199,6 +200,48 @@ function removeEmptyParents(dir: string, root: string) {
     } catch {
       return; // فيه ملفات ثانية
     }
+  }
+}
+
+// ------------------------------------------------------------------ الجلسات القديمة
+
+const SESSION_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function findTranscript(root: string, id: string): string | null {
+  const projects = path.join(root, "projects");
+  if (!existsSync(projects)) return null;
+  return readdirSync(projects).find((p) => existsSync(path.join(projects, p, `${id}.jsonl`))) ?? null;
+}
+
+/**
+ * جلسة Kecode من قبل الفصل: محادثتها في ~/.claude/projects. ننسخها (ما ننقلها) لمجلدنا أول ما تُستأنف، فيكمّل Claude بنفس
+ * الذاكرة. المعرّف من سجل جلسات Kecode بس، فما ننسخ جلسات تطبيق ثاني. يرجع true لو نسخ.
+ */
+export function importTranscript(id: string): boolean {
+  if (!SESSION_ID.test(id)) return false;
+  const own = claudeConfigDir();
+  const shared = sharedClaudeDir();
+  try {
+    if (sameDir(shared, own) || findTranscript(own, id)) return false;
+    const project = findTranscript(shared, id);
+    if (!project) return false;
+    const from = path.join(shared, "projects", project);
+    const to = path.join(own, "projects", project);
+    mkdirSync(to, { recursive: true });
+    // مخرجات الأدوات الكبيرة (لو فيه) قبل المحادثة: وجود ملف المحادثة = النسخ اكتمل
+    if (existsSync(path.join(from, id))) cpSync(path.join(from, id), path.join(to, id), { recursive: true });
+    const tmp = path.join(to, `${id}.${randomUUID()}.tmp`);
+    try {
+      copyFileSync(path.join(from, `${id}.jsonl`), tmp);
+      renameSync(tmp, path.join(to, `${id}.jsonl`));
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+    log.info("نُسخت محادثة جلسة قديمة لمجلد Claude الخاص بـ Kecode", { data: { engineSessionId: id } });
+    return true;
+  } catch (err) {
+    log.warn("تعذّر نسخ محادثة جلسة قديمة", { err, data: { engineSessionId: id } });
+    return false;
   }
 }
 
