@@ -1,5 +1,6 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atomicWriteFileSync } from "./atomic.js";
@@ -27,6 +28,37 @@ export function setDefaultSharedClaudeDir(dir: string) {
 /** مجلد Claude Code العام على الجهاز (للقراءة فقط) */
 export const sharedClaudeDir = () => sharedOverride ?? (process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"));
 
+// ------------------------------------------------------------------ صلاحيات المجلد
+
+let securedDir: string | null = null;
+
+/**
+ * ينشئ المجلد ويقصر قراءته على المستخدم الحالي (فيه ‎.credentials.json والمحادثات). Claude يكتب الملف بوضع 0600 وهذا ما له
+ * مفعول على ويندوز: الملف هناك يرث صلاحيات المجلد، فنضبط المجلد نفسه قبل أي تشغيل لـ Claude، وكل ملف جديد يرثها.
+ */
+export function ensureClaudeDir(): string {
+  const dir = claudeConfigDir();
+  try {
+    const created = mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (process.platform !== "win32") {
+      chmodSync(dir, 0o700);
+      const credentials = path.join(dir, ".credentials.json");
+      if (existsSync(credentials)) chmodSync(credentials, 0o600);
+    } else if (created || securedDir !== dir) {
+      const run = (exe: string, args: string[]) => execFileSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", exe), args, { encoding: "utf8", windowsHide: true, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"] });
+      // بالمعرّف (SID) مو بالاسم: الاسم ممكن يتكرر بين الجهاز والدومين
+      const sid = /S-1-[\d-]+/.exec(run("whoami.exe", ["/user", "/fo", "csv", "/nh"]))?.[0];
+      if (!sid) throw new Error("ما انعرف معرّف المستخدم الحالي");
+      run("icacls.exe", [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`, "/q"]);
+      securedDir = dir;
+    }
+  } catch (err) {
+    // نظام ملفات بدون صلاحيات (FAT مثلاً): نكمل، ونحاول مرة ثانية في التشغيل الجاي
+    log.warn("تعذّر قصر مجلد Claude الخاص بـ Kecode على المستخدم الحالي", { err });
+  }
+  return dir;
+}
+
 // ------------------------------------------------------------------ البيئة
 
 /**
@@ -46,7 +78,7 @@ export function ownClaudeEnv(source: NodeJS.ProcessEnv): Record<string, string |
     if (INHERITED.test(k) || (hosted && /^CLAUDE_CODE_OAUTH_(TOKEN|SCOPES)$/i.test(k))) continue;
     env[k] = v;
   }
-  env.CLAUDE_CONFIG_DIR = claudeConfigDir();
+  env.CLAUDE_CONFIG_DIR = ensureClaudeDir();
   return env;
 }
 
@@ -143,10 +175,9 @@ const sameDir = (a: string, b: string) => {
  * هنا) يبقى كما هو. share=false يشيل اللي نسخناه. الفشل ما يمنع التشغيل: أسوأ شي سكل ناقص أو قديم.
  */
 export function syncClaudeConfig(share: boolean): void {
-  const dest = claudeConfigDir();
+  const dest = ensureClaudeDir();
   const src = sharedClaudeDir();
   try {
-    mkdirSync(dest, { recursive: true, mode: 0o700 });
     if (sameDir(src, dest)) return;
     const prev = readManifest(dest);
     const next: Manifest = {};

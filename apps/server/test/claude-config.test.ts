@@ -1,12 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { claudeKeyEnv, claudeLoginEnv, sdkSettingsResolver } from "../src/claudeAuth.js";
-import { claudeConfigDir, importTranscript, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
+import { claudeConfigDir, ensureClaudeDir, importTranscript, ownClaudeEnv, setDefaultSharedClaudeDir, syncClaudeConfig } from "../src/claudeConfig.js";
 import { ClaudeAdapter } from "../src/engines/claude.js";
 import type { EngineHost } from "../src/engines/types.js";
-import { scope } from "../src/log.js";
+import { isSensitivePath } from "@kecode/shared";
+import { getLogger, Logger, scope, setLogger } from "../src/log.js";
 import { startFakeAnthropic } from "./fake-anthropic.js";
 
 /** مجلد Claude المستقل: كله على مجلدات مؤقتة، و«~/.claude» هنا مجلد وهمي */
@@ -28,6 +30,11 @@ const snapshot = (dir: string): string[] =>
     const st = statSync(path.join(dir, f));
     return st.isFile() ? `${f}:${st.mtimeMs}:${readFileSync(path.join(dir, f), "utf8")}` : f;
   });
+
+// توكنات وهمية بشكل الحقيقية (مجمّعة حتى ما يحسبها فاحص الأسرار تسريباً)
+const ACCESS = ["sk", "ant", "oat01", "FakeAccess0".repeat(8)].join("-");
+const REFRESH = ["sk", "ant", "ort01", "FakeRefresh0".repeat(8)].join("-");
+const CREDENTIALS = { claudeAiOauth: { accessToken: ACCESS, refreshToken: REFRESH, expiresAt: 4102444800000, scopes: ["user:inference", "user:profile"], subscriptionType: "pro" } };
 
 beforeEach(() => {
   const dir = path.join(root, String(++n));
@@ -154,6 +161,47 @@ describe("الجلسات القديمة", () => {
   });
 });
 
+describe("ملف الدخول", () => {
+  it.runIf(process.platform === "win32")("ويندوز: المستخدم الحالي وحده له صلاحية، للملف الموجود من قبل وللجديد", () => {
+    put(own, ".credentials.json", "{}");
+    ensureClaudeDir();
+    put(own, "later.json", "{}");
+    // المسار كامل: PATH ممكن يكون فيه whoami حق Git
+    const sys = (exe: string) => path.join(process.env.SystemRoot!, "System32", exe);
+    const sid = /S-1-[\d-]+/.exec(execFileSync(sys("whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" }))![0];
+    for (const f of [own, path.join(own, ".credentials.json"), path.join(own, "later.json")]) {
+      const out = path.join(path.dirname(own), "acl.txt");
+      execFileSync(sys("icacls.exe"), [f, "/save", out], { stdio: "ignore" });
+      const aces = [...readFileSync(out, "utf16le").matchAll(/\(([^)]*)\)/g)].map((m) => m[1].split(";"));
+      // صف واحد: سماح كامل للمستخدم (LA = حساب المدير المحلي كما يكتبه ويندوز في SDDL)
+      expect(aces).toHaveLength(1);
+      expect([aces[0][0], aces[0][2]]).toEqual(["A", "FA"]);
+      expect([sid, "LA"]).toContain(aces[0][5]);
+    }
+  });
+
+  it.runIf(process.platform !== "win32")("غير ويندوز: المجلد 0700 والملف 0600", () => {
+    put(own, ".credentials.json", "{}");
+    chmodSync(own, 0o755);
+    chmodSync(path.join(own, ".credentials.json"), 0o644);
+    ensureClaudeDir();
+    expect(statSync(own).mode & 0o777).toBe(0o700);
+    expect(statSync(path.join(own, ".credentials.json")).mode & 0o777).toBe(0o600);
+  });
+
+  it("التوكنات تنمسح من السجل بأي شكل، والملف مصنّف حساس", () => {
+    const dir = path.join(root, "redact-logs");
+    const logger = new Logger({ dir, level: "debug", console: false });
+    const text = JSON.stringify(CREDENTIALS);
+    logger.write("error", "server", text, { err: new Error(text), data: { note: text, body: `Bearer ${ACCESS}` } });
+    logger.write("debug", "engine:claude", `stderr ${ACCESS} ${REFRESH}`);
+    const logged = readdirSync(dir).map((f) => readFileSync(path.join(dir, f), "utf8")).join("");
+    expect(logged).toContain("stderr");
+    for (const t of [ACCESS, REFRESH]) expect(logged).not.toContain(t);
+    expect(isSensitivePath(path.join(own, ".credentials.json"))).toBe(true);
+  });
+});
+
 /** Claude Code الحقيقي (المرفق مع SDK) على خادم وهمي وتوكن وهمي: الفصل كامل من أوله لآخره */
 describe("Claude الحقيقي في المجلد المستقل", () => {
   let fake: Awaited<ReturnType<typeof startFakeAnthropic>>;
@@ -202,7 +250,9 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     put(shared, "CLAUDE.md", "SHARED_MEMORY_PROBE");
     put(shared, "skills/pskill/SKILL.md", "---\nname: pskill\ndescription: SKILL_PROBE\n---\nhi\n");
     put(shared, ".credentials.json", JSON.stringify({ claudeAiOauth: null }));
-    put(own, ".credentials.json", JSON.stringify({ claudeAiOauth: { accessToken: "fake-access", refreshToken: "fake-refresh", expiresAt: 4102444800000, scopes: ["user:inference", "user:profile"], subscriptionType: "pro" } }));
+    put(own, ".credentials.json", JSON.stringify(CREDENTIALS));
+    const prevLogger = getLogger();
+    setLogger(new Logger({ dir: path.join(path.dirname(own), "logs"), level: "debug", console: false }));
     const before = snapshot(shared);
     fake.reset([], "تم");
     const first = await turn(cwd, "FIRST_MESSAGE_PROBE");
@@ -225,5 +275,13 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     expect(second).toMatchObject({ errors: [], resumeFailed: false, id: first.id });
     expect(fake.bodies.join("\n")).toContain("FIRST_MESSAGE_PROBE");
     expect(snapshot(shared)).toEqual(old);
+
+    // بعد دورين حقيقيين بسجل debug: التوكن في ملف الدخول بس، مو في السجلات ولا المحادثات ولا أي ملف ثاني
+    setLogger(prevLogger);
+    const data = path.dirname(own);
+    const all = (readdirSync(data, { recursive: true }) as string[]).filter((f) => statSync(path.join(data, f)).isFile());
+    expect(all.some((f) => f.startsWith("logs"))).toBe(true);
+    const leaked = all.filter((f) => [ACCESS, REFRESH].some((t) => readFileSync(path.join(data, f)).includes(t)));
+    expect(leaked).toEqual([path.join("claude", ".credentials.json")]);
   }, 90_000);
 });
