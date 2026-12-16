@@ -56,6 +56,7 @@ import { SwSettings } from "./seework/SettingsPage";
 import { openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
+import { useGlass } from "./seework/glass";
 import "./seework/seework.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
@@ -83,6 +84,7 @@ export function App() {
   useKeyboardInset(mobile);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [toolsSlot, setToolsSlot] = useState<HTMLElement | null>(null);
+  const glass = useGlass();
   const [connSlot, setConnSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!mobile) setDrawerOpen(false);
@@ -685,6 +687,7 @@ export function App() {
                 updates={server.updates}
                 preferences={server.preferences}
                 onOpenUpdate={() => setUpdateOpen(true)}
+                glass={glass}
               />
             )
             : swPage === "activity" ? (

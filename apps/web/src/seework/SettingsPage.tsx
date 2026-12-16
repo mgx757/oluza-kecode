@@ -19,6 +19,8 @@ import type { AlertSettings } from "../alerts";
 import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
 import { Ms } from "./Ms";
+import type { GlassMode, GlassState } from "./glass";
+import { useMobile } from "../mobile";
 import { serverText } from "../composerLocale";
 import { L } from "./strings";
 
@@ -72,7 +74,10 @@ export function SwSettings(props: {
   updates?: UpdateInfo | null;
   preferences?: Preferences | null;
   onOpenUpdate: () => void;
+  /** شفافية النافذة: null = متصفح (بدون جسر سطح المكتب)، فالصف ما ينعرض */
+  glass?: { state: GlassState | null; set: (mode: GlassMode) => void };
 }) {
+  const phone = useMobile();
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
   const lang = activeLang();
   const git = props.engines?.git;
@@ -105,6 +110,7 @@ export function SwSettings(props: {
                   <option value="light">{L.light}</option>
                 </select>
               </Row>
+              {props.glass?.state && !phone && <TransparencyRow state={props.glass.state} onChange={props.glass.set} />}
             </div>
             <div className={`border-t ${BOV}`}>
               <Legacy>
@@ -214,4 +220,21 @@ function Row(props: { title: string; sub: string; children: ReactNode }) {
 /** مكوّنات إعدادات Kecode نفسها داخل بطاقة التصميم (تنسيقها في seework.css تحت .sw-legacy) */
 function Legacy(props: { children: ReactNode }) {
   return <div className="sw-legacy p-gutter-md space-y-gutter-md">{props.children}</div>;
+}
+
+/** شفافية النافذة: تظهر في تطبيق سطح المكتب بس. بدون دعم (ويندوز 10 أو غيره) الخيار معطّل مع السبب؛ وتأثيرات الشفافية المطفية في النظام تنعرض كسبب مؤقت */
+function TransparencyRow(props: { state: GlassState; onChange: (mode: GlassMode) => void }) {
+  const { state } = props;
+  const note = !state.supported ? (state.reason === "windows10" ? L.transparencyNeedsWin11 : L.transparencyWindowsOnly)
+    : state.fallback === "reduced-transparency" ? L.transparencyReduced
+      : state.fallback === "forced-colors" ? L.transparencyForced : null;
+  return (
+    <Row title={L.windowTransparency} sub={note ? `${L.windowTransparencySub} ${note}` : L.windowTransparencySub}>
+      <select aria-label={L.windowTransparency} value={state.supported ? state.mode : "off"} disabled={!state.supported} onChange={(e) => props.onChange(e.target.value as GlassMode)} className={`${SELECT} disabled:opacity-60`}>
+        <option value="off">{L.transparencyOff}</option>
+        <option value="mica">{L.transparencyMica}</option>
+        <option value="acrylic">{L.transparencyAcrylic}</option>
+      </select>
+    </Row>
+  );
 }

@@ -1,10 +1,12 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session, shell } = require("electron");
+const os = require("node:os");
 const { readFile } = require("node:fs/promises");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { isAllowedReleaseUrl } = require("./release-url.cjs");
 const { installPermissionHandlers } = require("./permissions.cjs");
+const glass = require("./glass.cjs");
 
 let window;
 let backend;
@@ -65,6 +67,39 @@ function savedWindowStyle() {
   }
 }
 
+/**
+ * شفافية النافذة (Mica/Acrylic): الاختيار ينحفظ في userData، والحالة الفعلية تنحسب من النظام (glass.cjs) وتنرسل للواجهة.
+ * التغيير ينطبق مباشرة بـ setBackgroundMaterial (بدون إعادة فتح)، وتأثيرات الشفافية في ويندوز تتابَع من nativeTheme.
+ */
+function transparencyFile() {
+  return path.join(app.getPath("userData"), "window-transparency.json");
+}
+function savedTransparency() {
+  try {
+    return glass.parseMode(JSON.parse(readFileSync(transparencyFile(), "utf8")).mode);
+  } catch {
+    return "off";
+  }
+}
+function transparencyState(mode = savedTransparency(), frameless = true) {
+  return glass.resolve({ mode, platform: process.platform, release: os.release(), frameless, reducedTransparency: nativeTheme.prefersReducedTransparency, forcedColors: nativeTheme.inForcedColorsMode });
+}
+const SOLID_BACKGROUND = "#201e1c";
+function applyTransparency(win, state) {
+  if (!win || win.isDestroyed()) return;
+  if (process.platform === "win32" && state.supported) {
+    try {
+      win.setBackgroundMaterial(state.material);
+    } catch (error) {
+      console.error("setBackgroundMaterial", error);
+    }
+  }
+  win.setBackgroundColor(state.effective ? "#00000000" : SOLID_BACKGROUND);
+  if (!win.webContents.isDestroyed()) win.webContents.send("kecode:transparency", state);
+}
+nativeTheme.on("updated", () => applyTransparency(window, transparencyState(savedTransparency(), windowIsFrameless)));
+let windowIsFrameless = true;
+
 const fromOurWindow = (event) => !!window && event.sender === window.webContents;
 
 ipcMain.handle("kecode:window-control", (event, action) => {
@@ -74,6 +109,19 @@ ipcMain.handle("kecode:window-control", (event, action) => {
   else if (action === "close") window.close();
   else return false;
   return true;
+});
+
+ipcMain.handle("kecode:transparency-get", (event) => (fromOurWindow(event) ? transparencyState(savedTransparency(), windowIsFrameless) : null));
+ipcMain.handle("kecode:transparency-set", (event, mode) => {
+  if (!fromOurWindow(event) || !glass.MODES.has(mode)) return null;
+  try {
+    writeFileSync(transparencyFile(), JSON.stringify({ mode }));
+  } catch {
+    return null;
+  }
+  const state = transparencyState(mode, windowIsFrameless);
+  applyTransparency(window, state);
+  return state;
 });
 
 ipcMain.handle("kecode:set-window-style", (event, style) => {
@@ -112,6 +160,8 @@ async function start() {
 async function openWindow(style, bounds) {
   const origin = "kecode://app";
   const frameless = style === "seework";
+  windowIsFrameless = frameless;
+  const transparency = transparencyState(savedTransparency(), frameless);
   const next = new BrowserWindow({
     width: bounds?.width ?? 1440,
     height: bounds?.height ?? 960,
@@ -121,7 +171,8 @@ async function openWindow(style, bounds) {
     show: false,
     frame: !frameless,
     title: frameless ? "SeeWork" : "Kecode",
-    backgroundColor: frameless ? "#201e1c" : "#10151b",
+    backgroundColor: transparency.effective ? "#00000000" : frameless ? SOLID_BACKGROUND : "#10151b",
+    ...(process.platform === "win32" && transparency.supported ? { backgroundMaterial: transparency.material } : {}),
     icon: path.join(__dirname, "icon.ico"),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),

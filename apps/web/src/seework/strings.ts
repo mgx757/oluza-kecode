@@ -265,6 +265,15 @@ export const L = catalog({
 
   /* الإعدادات */
   generalAndTheme: ["عام والمظهر", "General & appearance"],
+  windowTransparency: ["شفافية النافذة", "Window transparency"],
+  windowTransparencySub: ["تظهر خلفية سطح المكتب من خلف الشريط الجانبي والشريط العلوي والمساحات الفارغة. البطاقات والنوافذ والطرفية تبقى معتمة.", "Lets the desktop show through the sidebar, top bar and empty areas. Cards, dialogs and the terminal stay opaque."],
+  transparencyOff: ["إيقاف", "Off"],
+  transparencyMica: ["Mica", "Mica"],
+  transparencyAcrylic: ["Acrylic", "Acrylic"],
+  transparencyNeedsWin11: ["يتطلب Windows 11 (الإصدار 22H2 أو أحدث).", "Requires Windows 11 (22H2 or later)."],
+  transparencyWindowsOnly: ["متاح على Windows 11 فقط.", "Available on Windows 11 only."],
+  transparencyReduced: ["مؤقتًا بدون شفافية: تأثيرات الشفافية متوقفة في Windows.", "Temporarily solid: transparency effects are turned off in Windows."],
+  transparencyForced: ["مؤقتًا بدون شفافية: وضع التباين العالي في Windows مفعّل.", "Temporarily solid: Windows high contrast is on."],
   agentsAndModels: ["الوكلاء والنماذج", "Agents & models"],
   securityAndPermissions: ["الأمان والصلاحيات", "Security & permissions"],
   githubAccount: ["حساب GitHub", "GitHub account"],

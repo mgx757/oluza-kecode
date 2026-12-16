@@ -11,4 +11,14 @@ contextBridge.exposeInMainWorld("kecode", {
   windowControl: (action) => ipcRenderer.invoke("kecode:window-control", String(action)),
   /** "native" أو "seework": يحفظ الشكل ويعيد فتح النافذة لو تغيّر */
   setWindowStyle: (style) => ipcRenderer.invoke("kecode:set-window-style", String(style)),
+  /** شفافية النافذة (Mica/Acrylic): الحالة، والتغيير ("off" | "mica" | "acrylic")، والاشتراك في تغيّر الحالة (النظام يطفّي التأثيرات مثلاً) */
+  transparency: {
+    get: () => ipcRenderer.invoke("kecode:transparency-get"),
+    set: (mode) => ipcRenderer.invoke("kecode:transparency-set", String(mode)),
+    onState: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("kecode:transparency", listener);
+      return () => ipcRenderer.removeListener("kecode:transparency", listener);
+    },
+  },
 });
