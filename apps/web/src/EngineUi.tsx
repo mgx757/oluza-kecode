@@ -39,7 +39,9 @@ export function hintFor(s: EngineStatus): { title: string; command?: string; set
   if (s.state === "needs-api-key") return { title: tx("أدخل مفتاح API في الإعدادات.", "Add an API key in Settings."), settings: true };
   // وكيل ACP مضاف ما له أمر تثبيت: سبب الفحص نفسه (مثل «ما لقينا الأمر …»)
   if (s.state === "not-installed") return { title: !s.installCommand && s.message ? s.message : engineErrorText("missing_dependency"), command: s.installCommand || undefined };
-  // Claude وCodex: زر «تسجيل الدخول» يسجّل بدون طرفية (والأمر للي يفضّل الطرفية)
+  // دخول خاص بـ Kecode: الأمر في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه للنسخ
+  if (s.state === "needs-login" && ENGINES.find((e) => e.id === s.engine)?.caps.ownLogin) return { title: tx("سجّل الدخول لتستخدم المحرّك. دخوله في Kecode مستقل عن الطرفية وClaude Desktop.", "Sign in to use this engine. Its sign-in in Kecode is separate from your terminal and Claude Desktop.") };
+  // Codex: زر «تسجيل الدخول» يسجّل بدون طرفية (والأمر للي يفضّل الطرفية)
   if (s.state === "needs-login" && canLoginInApp(s.engine)) return { title: tx("سجّل الدخول لتستخدم المحرّك.", "Sign in to use this engine."), command: s.loginCommand };
   if (s.state === "needs-login") return { title: tx("سجّل الدخول من الطرفية ثم أعد الفحص.", "Sign in from the terminal, then recheck."), command: s.loginCommand };
   if (s.state === "unsupported") return { title: engineErrorText("unsupported_version"), command: s.installCommand };

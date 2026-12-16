@@ -114,6 +114,8 @@ export interface TerminalOpenExtra {
   /** بدل الصدفة الافتراضية */
   shell?: { file: string; args: string[] };
   setup?: TerminalSetup;
+  /** بيئة الخادم بعد تعديلها (دخول Claude في مجلد Kecode)؛ نفس تنظيف بيئة الطرفيات ينطبق عليها. الافتراضي process.env */
+  env?: NodeJS.ProcessEnv;
   /** بعد خروج الصدفة (لحالها أو بالقتل)، مرة وحدة */
   onExit?: (code: number | null) => void;
 }
@@ -158,7 +160,7 @@ export class TerminalManager {
     const id = randomUUID();
     let pty: PtyProcess;
     try {
-      pty = this.spawn(shell.file, shell.args, { cwd, env: terminalEnv(process.env, this.opts.secrets ?? []), cols, rows });
+      pty = this.spawn(shell.file, shell.args, { cwd, env: terminalEnv(extra.env ?? process.env, this.opts.secrets ?? []), cols, rows });
     } catch (err) {
       log.warn("تعذّر فتح الطرفية", { sessionId, err, data: { shell: path.basename(shell.file) } });
       throw new Error(`تعذّر تشغيل الصدفة ${path.basename(shell.file)}: ${(err as Error).message}`);

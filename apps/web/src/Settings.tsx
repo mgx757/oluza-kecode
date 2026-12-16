@@ -146,7 +146,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
         {(["claudeLogin", "apiKey"] as const).map((m) => (
           <label key={m} className={info.mode === m ? "on" : ""}>
             <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
-            {m === "apiKey" ? tx("مفتاح API", "API key") : tx("تسجيل دخول Claude Code", "Sign in with Claude Code")}
+            {m === "apiKey" ? tx("مفتاح API", "API key") : tx("تسجيل دخول Claude", "Sign in with Claude")}
           </label>
         ))}
       </div>
@@ -240,8 +240,11 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
             ? <>{tx("مسجّل في Claude باسم:", "Signed in to Claude as:")} <bdi dir="ltr" className="mono">{who}</bdi></>
             : tx("مسجّل في Claude.", "Signed in to Claude.")
           : account
-            ? tx("Claude غير مسجّل على هذا الجهاز. سجّل الدخول من هنا.", "Claude isn't signed in on this device. Sign in here.")
-            : tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}
+            ? tx("Claude غير مسجّل في Kecode. سجّل الدخول من هنا.", "Claude isn't signed in to Kecode. Sign in here.")
+            : tx("حساب Claude في Kecode ما انعرف بعد.", "The Claude account signed in to Kecode isn't known yet.")}
+      </p>
+      <p className="muted small-text">
+        {tx("هذا الدخول خاص بـ Kecode: تغييره هنا ما يأثر على Claude في الطرفية أو Claude Desktop.", "This sign-in belongs to Kecode: changing it here doesn't affect Claude in your terminal or Claude Desktop.")}
       </p>
       <div className="row">
         <button type="button" className={`btn small ${account?.loggedIn ? "" : "primary"}`} disabled={offline} onClick={() => askInAppLogin("claude-code")}>

@@ -16,7 +16,7 @@ import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEn
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
-import { ClaudeAuth } from "./claudeAuth.js";
+import { ClaudeAuth, claudeLoginEnv } from "./claudeAuth.js";
 import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
 import { CloneManager, GIT_MISSING } from "./clone.js";
@@ -708,6 +708,8 @@ export async function startServer({
     const opened = terminals.open(ENGINE_SETUP_SCOPE, os.homedir(), 100, 30, {
       shell: setupShell(command),
       setup: { engine, action, command },
+      // «claude auth login» في الطرفية يسجّل في مجلد Kecode مثل الدخول بدون طرفية
+      ...(engine === "claude-code" && action === "login" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {}),
       onExit: (code) => {
         setupLog.info("انتهى أمر إعداد المحرّك", { engine, data: { action, startedAt, code } });
         // إيقاف الخادم يقتل الطرفية: ما نفحص وهو يطفي

@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ClaudeAuthInfo } from "@kecode/shared";
+import { hintFor } from "../src/EngineUi";
 import { ClaudeSection, SCRUB_NOTE } from "../src/Settings";
 
 const render = (info: ClaudeAuthInfo, extra: Partial<Parameters<typeof ClaudeSection>[0]> = {}) =>
@@ -18,12 +19,21 @@ const button = (html: string, label: string) => {
   return end < 0 ? null : html.slice(html.lastIndexOf("<button", end), end + 1);
 };
 
+describe("دخول Claude المستقل", () => {
+  it("يحتاج دخول: ما نعرض أمر الطرفية (يسجّل في الأداة نفسها مو في Kecode)، وباقي المحرّكات يبقى أمرها", () => {
+    const hint = hintFor({ engine: "claude-code", state: "needs-login", loginCommand: "claude auth login" });
+    expect(hint?.command).toBeUndefined();
+    expect(hint?.title).toContain("مستقل");
+    expect(hintFor({ engine: "codex", state: "needs-login", loginCommand: "codex login" })?.command).toBe("codex login");
+  });
+});
+
 describe("قسم Claude في الإعدادات", () => {
   it("اختيار الطريقة يظهر دائماً بالخيارين، وتسجيل الدخول الأول والمختار حسب الحالة", () => {
     const login = render({ mode: "claudeLogin", keySaved: false });
-    expect(login.indexOf("تسجيل دخول Claude Code")).toBeLessThan(login.indexOf("مفتاح API"));
+    expect(login.indexOf("تسجيل دخول Claude")).toBeLessThan(login.indexOf("مفتاح API"));
     expect(tagWith(login, 'name="claude-auth"')).toContain("checked");
-    expect(login).toContain("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.");
+    expect(login).toContain("هذا الدخول خاص بـ Kecode: تغييره هنا ما يأثر على Claude في الطرفية أو Claude Desktop.");
     // طريقة الدخول ما فيها حقل مفتاح
     expect(login).not.toContain('id="set-claude-key"');
   });

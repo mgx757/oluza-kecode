@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
+import { claudeConfigDir } from "./claudeConfig.js";
 import { userDataDir } from "./datadir.js";
 import { AGENT_KEYS, SKILL_KEYS } from "./engines/frontmatter-allowlist.js";
 import type { ProjectLaunch } from "./engines/types.js";
@@ -509,11 +509,12 @@ export function buildCleanConfig(src: string, dest: string): BuildResult {
 /**
  * CLAUDE.md اللي يحمّله Claude بنفسه لما settingSources فيه "project": كل ما داخل مجلد الجلسة، وملفات المجلدات الأعلى.
  * نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه (instructions.ts، والاستيراد محصور داخل المجلد)، فينحمّل مرة وحدة.
- * مجلد إعدادات المستخدم (~/.claude) ما نلمسه: CLAUDE.md حق المستخدم يبقى.
+ * مجلد إعدادات Claude اللي تشتغل به الجلسة (userConfigDir) ما نلمسه: نسخة CLAUDE.md حق المستخدم فيه تبقى. أما ~/.claude
+ * نفسه فهو مجلد أعلى عادي للمشاريع تحت مجلد المستخدم، وينستبعد حتى ما ينحمّل CLAUDE.md مرتين.
  */
-export function claudeMdExcludes(cwd: string): string[] {
+export function claudeMdExcludes(cwd: string, userConfigDir = claudeConfigDir()): string[] {
   const real = realOr(cwd);
-  const userDir = realOr(process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), ".claude"));
+  const userDir = realOr(userConfigDir);
   const inUser = (p: string) => {
     const rel = path.relative(userDir, p);
     return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));

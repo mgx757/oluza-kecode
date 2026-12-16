@@ -17,6 +17,7 @@ import {
 } from "@anthropic-ai/claude-agent-sdk";
 import { classifyEngineError, DEFAULT_MODEL, engineToolName, isReasoningEffort, isSensitiveRead, terminalOnlyMessage, type EngineCommand, type ModelChoice, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type ClaudeLaunch } from "../claudeAuth.js";
+import { ownRemoteSettings } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
@@ -133,7 +134,7 @@ const LOGIN_SOURCE = "none";
 
 export const AUTH_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «مفتاح API» لكن Claude اشتغل بمصدر مصادقة ثاني. تأكد من المفتاح في الإعدادات وجرّب مرة ثانية.";
 
-export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude Code» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في ~/.claude/settings.json). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
+export const LOGIN_MISMATCH_MESSAGE = "أوقفنا الجلسة: Kecode مضبوط على «تسجيل دخول Claude» لكن Claude اشتغل بمفتاح أو مصدر مصادقة ثاني (مثل apiKeyHelper في إعدادات Claude). أزل هذا المصدر أو اختر «مفتاح API» في الإعدادات.";
 
 /** محوّل Claude عبر Claude Agent SDK */
 export class ClaudeAdapter implements EngineAdapter {
@@ -212,7 +213,7 @@ export class ClaudeAdapter implements EngineAdapter {
   async preflight(): Promise<string | null> {
     if (this.options.planMode && !this.q) {
       try {
-        const { sources } = await resolveSettings({ cwd: this.options.cwd, settingSources: ["user"] });
+        const { sources } = await resolveSettings({ cwd: this.options.cwd, settingSources: [], serverManagedSettings: ownRemoteSettings() });
         const managed = sources.find((source) => source.source === "managed")?.settings;
         if (hasManagedMcp() || managed?.policyHelper || Object.keys(managed?.hooks ?? {}).length || Object.keys(managed?.managedMcpServers ?? {}).length) return PLAN_POLICY_ERROR;
       } catch (err) {
