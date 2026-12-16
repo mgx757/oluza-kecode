@@ -1,5 +1,8 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -8,6 +11,11 @@ const perms = require("../../desktop/permissions.cjs") as {
   allowCheck: (permission: string, origin: string, details: Record<string, unknown>) => boolean;
   installPermissionHandlers: (session: unknown) => void;
 };
+const prepareModule = require("../../desktop/prepare.cjs") as {
+  desktopFilesIn: (dir: string) => string[];
+  assertLocalRequires: (dir: string, files: string[]) => void;
+};
+const desktopDir = fileURLToPath(new URL("../../desktop/", import.meta.url));
 const APP = "kecode://app/";
 const request = (permission: string, extra: Record<string, unknown> = {}) => perms.allowRequest(permission, { requestingUrl: APP, isMainFrame: true, ...extra });
 const check = (permission: string, extra: Record<string, unknown> = {}, origin = APP) => perms.allowCheck(permission, origin, { isMainFrame: true, ...extra });
@@ -47,8 +55,7 @@ describe("أذونات نافذة سطح المكتب", () => {
     set.request(null, "geolocation", (ok: boolean) => (answer = ok), { requestingUrl: APP, isMainFrame: true });
     expect(answer).toBe(false);
     expect(set.check(null, "notifications", APP, { isMainFrame: true })).toBe(true);
-    const prepare = readFileSync(new URL("../../desktop/prepare.cjs", import.meta.url), "utf8");
-    expect(prepare.match(/"permissions\.cjs"/g)).toHaveLength(2);
+    expect(prepareModule.desktopFilesIn(desktopDir)).toContain("permissions.cjs");
     const main = readFileSync(new URL("../../desktop/main.cjs", import.meta.url), "utf8");
     expect(main).toContain("installPermissionHandlers(session.defaultSession)");
   });
@@ -58,5 +65,30 @@ describe("بناء سطح المكتب", () => {
   it("واجهة الويب تنبني من داخل apps/web (مسارات Tailwind نسبية لمجلد التشغيل)", () => {
     const prepare = readFileSync(new URL("../../desktop/prepare.cjs", import.meta.url), "utf8");
     expect(prepare).toContain('["node_modules/vite/bin/vite.js", "build"], path.join(root, "apps", "web")');
+  });
+
+  it("كل .cjs في apps/desktop ينتقل (عدا prepare)، ونفس القائمة لـ electron-builder", () => {
+    const files = prepareModule.desktopFilesIn(desktopDir);
+    expect(files).toEqual(expect.arrayContaining(["main.cjs", "permissions.cjs", "preload.cjs", "release-url.cjs"]));
+    expect(files).not.toContain("prepare.cjs");
+    const prepare = readFileSync(path.join(desktopDir, "prepare.cjs"), "utf8");
+    expect(prepare).toContain("for (const file of desktopFiles) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file))");
+    expect(prepare).toContain('files: [...desktopFiles, "icon.ico"');
+    expect(prepare).not.toMatch(/\["main\.cjs"/);
+  });
+
+  it("require لملف ناقص يفشّل التجهيز، وملفات المشروع الحالية سليمة", () => {
+    expect(() => prepareModule.assertLocalRequires(desktopDir, prepareModule.desktopFilesIn(desktopDir))).not.toThrow();
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-prepare-"));
+    try {
+      writeFileSync(path.join(dir, "main.cjs"), 'require("electron"); require("./a.cjs"); require("./b");');
+      writeFileSync(path.join(dir, "a.cjs"), "");
+      expect(() => prepareModule.assertLocalRequires(dir, prepareModule.desktopFilesIn(dir))).toThrow("main.cjs requires ./b");
+      writeFileSync(path.join(dir, "b.cjs"), "");
+      expect(prepareModule.desktopFilesIn(dir)).toEqual(["a.cjs", "b.cjs", "main.cjs"]);
+      expect(() => prepareModule.assertLocalRequires(dir, prepareModule.desktopFilesIn(dir))).not.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

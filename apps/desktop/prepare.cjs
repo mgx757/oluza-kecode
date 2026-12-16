@@ -2,6 +2,29 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
+/** كل ملفات .cjs في apps/desktop عدا هذا السكربت. نفس القائمة للنسخ ولـ electron-builder، فملف جديد يطلبه main.cjs ما ينسى */
+function desktopFilesIn(dir) {
+  return fs.readdirSync(dir).filter((file) => file.endsWith(".cjs") && file !== path.basename(__filename)).sort();
+}
+/**
+ * كل require("./...") لازم يكون ملفاً من القائمة، وإلا يفشل التجهيز هنا بدل ما يتعطل التطبيق عند التشغيل.
+ * نقارن بالقائمة نفسها لا بمجلد .desktop-build: ملف قديم باقٍ فيه من تجهيز سابق يخفي النقص.
+ */
+function assertLocalRequires(dir, files) {
+  for (const file of files) {
+    for (const [, request] of fs.readFileSync(path.join(dir, file), "utf8").matchAll(/require\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g)) {
+      const target = path.posix.normalize(request);
+      if (!files.includes(target) && !files.includes(`${target}.cjs`)) throw new Error(`${file} requires ${request}, which is not copied to the desktop app (add it as a .cjs file next to main.cjs in apps/desktop).`);
+    }
+  }
+}
+module.exports = { desktopFilesIn, assertLocalRequires };
+// الاختبارات تطلب الدالتين بس، والتجهيز يشتغل لما ينشغّل السكربت مباشرة
+if (require.main !== module) return;
+
+const desktopFiles = desktopFilesIn(__dirname);
+assertLocalRequires(__dirname, desktopFiles);
+
 const root = path.resolve(__dirname, "../..");
 const stage = path.join(root, ".desktop-build");
 const runtime = path.join(stage, "runtime");
@@ -53,7 +76,7 @@ run(process.execPath, [
 // خادم MCP المحلي لأداة التفويض (Codex ووكلاء ACP): الخادم يدوّر عليه جنب desktop-server.mjs
 fs.copyFileSync(path.join(root, "apps", "server", "src", "kecode-mcp.mjs"), path.join(runtime, "kecode-mcp.mjs"));
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
-for (const file of ["main.cjs", "preload.cjs", "release-url.cjs", "permissions.cjs"]) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
+for (const file of desktopFiles) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "kecode-desktop",
@@ -69,7 +92,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     forceCodeSigning: signed,
     asar: true,
     npmRebuild: false,
-    files: ["main.cjs", "preload.cjs", "release-url.cjs", "permissions.cjs", "icon.ico", "web/**/*"],
+    files: [...desktopFiles, "icon.ico", "web/**/*"],
     extraResources: [
       { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-mcp.mjs", "package.json"] },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
