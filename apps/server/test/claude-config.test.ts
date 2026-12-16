@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -103,11 +104,79 @@ describe("نسخ السكلز والوكلاء وCLAUDE.md", () => {
     put(shared, "skills/a/SKILL.md", "v1");
     put(shared, "skills/gone/SKILL.md", "x");
     syncClaudeConfig(true);
+    // ما نسخناها: ما تنلمس مهما صار في الأصل
+    const untouched = { ".credentials.json": "cred", "settings.json": "{}", "projects/p/s.jsonl": "s", "plugins/x.md": "p", "notes.md": "n", "skills/mine/SKILL.md": "mine" };
+    for (const [f, text] of Object.entries(untouched)) put(own, f, text);
     put(shared, "skills/a/SKILL.md", "version 2");
     rmSync(path.join(shared, "skills/gone"), { recursive: true });
     syncClaudeConfig(true);
     expect(read(own, "skills/a/SKILL.md")).toBe("version 2");
     expect(existsSync(path.join(own, "skills/gone"))).toBe(false);
+    for (const [f, text] of Object.entries(untouched)) expect(read(own, f)).toBe(text);
+    // الأصل انحذف كله: نسخنا تروح، والباقي مكانه
+    rmSync(shared, { recursive: true });
+    syncClaudeConfig(true);
+    expect(existsSync(path.join(own, "skills/a"))).toBe(false);
+    for (const [f, text] of Object.entries(untouched)) expect(read(own, f)).toBe(text);
+  });
+
+  it("تغيير الاسم: القديم يروح والجديد يجي من أول تشغيل، حتى لو الفرق بس في حالة الأحرف", () => {
+    for (const d of ["skills/old", "skills/Case"]) put(shared, `${d}/SKILL.md`, d);
+    for (const f of ["agents/old.md", "commands/old.md", "rules/old.md"]) put(shared, f, f);
+    syncClaudeConfig(true);
+    renameSync(path.join(shared, "skills/old"), path.join(shared, "skills/new"));
+    renameSync(path.join(shared, "skills/Case"), path.join(shared, "skills/case"));
+    for (const d of ["agents", "commands", "rules"]) renameSync(path.join(shared, d, "old.md"), path.join(shared, d, "new.md"));
+    syncClaudeConfig(true);
+    expect(readdirSync(path.join(own, "skills")).sort()).toEqual(["case", "new"]);
+    expect(read(own, "skills/case/SKILL.md")).toBe("skills/Case");
+    for (const d of ["agents", "commands", "rules"]) expect(readdirSync(path.join(own, d))).toEqual(["new.md"]);
+  });
+
+  it("نسخة تعدّلت في مجلد Kecode: ما تمنع المرآة (تنحذف مع الأصل وتتحدّث معه)", () => {
+    put(shared, "skills/a/SKILL.md", "a");
+    put(shared, "skills/b/SKILL.md", "b");
+    syncClaudeConfig(true);
+    put(own, "skills/a/SKILL.md", "edited");
+    put(own, "skills/b/SKILL.md", "edited");
+    rmSync(path.join(shared, "skills/a"), { recursive: true });
+    put(shared, "skills/b/SKILL.md", "b version 2");
+    syncClaudeConfig(true);
+    expect(existsSync(path.join(own, "skills/a"))).toBe(false);
+    expect(read(own, "skills/b/SKILL.md")).toBe("b version 2");
+  });
+
+  it("سجل النسخ انفقد: النسخ المطابقة ترجع له فتنحذف مع أصلها", () => {
+    put(shared, "skills/a/SKILL.md", "a");
+    syncClaudeConfig(true);
+    rmSync(path.join(own, ".kecode-copied.json"));
+    syncClaudeConfig(true);
+    rmSync(path.join(shared, "skills/a"), { recursive: true });
+    syncClaudeConfig(true);
+    expect(existsSync(path.join(own, "skills/a"))).toBe(false);
+  });
+
+  it("سجل تالف يذكر ملفات مو حقنا: ما ينحذف شي", () => {
+    const outside = path.join(path.dirname(own), "outside.md");
+    const keys = [".credentials.json", "settings.json", "projects/p/s.jsonl", "../outside.md", "skills/../../outside.md", "skills\\..\\..\\outside.md", outside];
+    for (const f of keys.slice(0, 3)) put(own, f, "x");
+    writeFileSync(outside, "x");
+    put(own, ".kecode-copied.json", JSON.stringify({ v: 1, files: Object.fromEntries(keys.map((k) => [k, { size: 1, mtimeMs: 1, hash: createHash("sha256").update("x").digest("hex") }])) }));
+    syncClaudeConfig(true);
+    syncClaudeConfig(false);
+    for (const f of keys.slice(0, 3)) expect(read(own, f)).toBe("x");
+    expect(readFileSync(outside, "utf8")).toBe("x");
+  });
+
+  it("المستخدم ربط skills في مجلد Kecode بالأصل: الأصل ما ينحذف ولا ينكتب فيه", () => {
+    put(shared, "skills/a/SKILL.md", "a");
+    syncClaudeConfig(true);
+    rmSync(path.join(own, "skills"), { recursive: true });
+    symlinkSync(path.join(shared, "skills"), path.join(own, "skills"), "junction");
+    const before = snapshot(shared);
+    syncClaudeConfig(true);
+    syncClaudeConfig(false);
+    expect(snapshot(shared)).toEqual(before);
   });
 
   it("اللي انشأه أو عدّله المستخدم في مجلد Kecode يبقى، حتى مع إيقاف النسخ", () => {

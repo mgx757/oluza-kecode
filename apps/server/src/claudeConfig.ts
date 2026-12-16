@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
+import { chmodSync, copyFileSync, cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, rmSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atomicWriteFileSync } from "./atomic.js";
@@ -92,7 +92,7 @@ const MAX_ITEM_BYTES = 50 * 1024 * 1024;
 const MAX_DEPTH = 12;
 const MAX_IMPORT_DEPTH = 5;
 
-/** سجل اللي نسخناه: نعرف منه وش نحدّث ونحذف، وما نلمس شي أنشأه المستخدم أو Claude في مجلدنا */
+/** سجل اللي نسخناه: نعرف منه وش نحدّث ونحذف، فما نلمس شي أنشأه المستخدم أو Claude في مجلدنا */
 const MANIFEST = ".kecode-copied.json";
 interface Copied {
   size: number;
@@ -170,57 +170,87 @@ const sameDir = (a: string, b: string) => {
   }
 };
 
+/** مجلداتنا: مرآة لـ ~/.claude (CLAUDE.md واستيراداته خارجها: تعديل المستخدم لها هنا يبقى) */
+const isMirrored = (key: string) => COPIED_DIRS.includes(key.split("/")[0]);
+
 /**
- * يجهّز مجلدنا قبل تشغيل Claude ويحدّث النسخ من ~/.claude. باتجاه واحد: الملف اللي تغيّر عندنا بعد نسخه (أو أنشأه المستخدم
- * هنا) يبقى كما هو. share=false يشيل اللي نسخناه. الفشل ما يمنع التشغيل: أسوأ شي سكل ناقص أو قديم.
+ * مسار نقدر نكتبه أو نحذفه: من اللي ننسخه فقط (مو بيانات الدخول ولا الإعدادات، حتى لو السجل تالف)، وبدون أي رابط في
+ * الطريق، لأن رابطاً في مجلدنا ممكن يوصل لـ ~/.claude نفسه فنحذف الأصل.
+ */
+function isOurs(dest: string, key: string): boolean {
+  if (!isMirrored(key) && !/\.md$/i.test(key)) return false;
+  if (fwd(path.relative(dest, path.resolve(dest, key))) !== key || key.startsWith("../")) return false;
+  let p = dest;
+  for (const part of key.split("/")) {
+    p = path.join(p, part);
+    const st = lstatSync(p, { throwIfNoEntry: false });
+    if (!st) return true;
+    if (st.isSymbolicLink()) return false;
+  }
+  return true;
+}
+
+/**
+ * يجهّز مجلدنا قبل تشغيل Claude ويحدّث النسخ من ~/.claude، باتجاه واحد. مجلدات COPIED_DIRS مرآة: اللي انحذف أو تغيّر اسمه
+ * في الأصل تنحذف نسخته، والأصل يغلب لو تغيّر. اللي ما نسخناه (أنشأه المستخدم أو Claude هنا) ما ينلمس.
+ * share=false يشيل اللي نسخناه إلا المعدّل هنا. الفشل ما يمنع التشغيل: أسوأ شي سكل ناقص أو قديم.
  */
 export function syncClaudeConfig(share: boolean): void {
   const dest = ensureClaudeDir();
   const src = sharedClaudeDir();
   try {
     if (sameDir(src, dest)) return;
-    const prev = readManifest(dest);
-    const next: Manifest = {};
+    const files = readManifest(dest);
+    const want = share ? wantedFiles(src).map(fwd) : [];
+    const wanted = new Set(want);
     let changed = 0;
-    for (const rel of share ? wantedFiles(src) : []) {
-      const key = fwd(rel);
-      const from = path.join(src, rel);
-      const to = path.join(dest, rel);
+    // الحذف قبل النسخ: تغيير حالة أحرف الاسم (Foo ← foo) نفس الملف على ويندوز، فلو نسخنا أول حذفنا الجديد
+    for (const [key, old] of Object.entries(files)) {
+      if (wanted.has(key)) continue;
+      const file = path.join(dest, key);
       try {
-        const st = statSync(from);
-        const old = prev[key];
-        const there = existsSync(to);
-        if (old && there && old.size === st.size && old.mtimeMs === st.mtimeMs) {
-          next[key] = old;
-          continue;
+        if (isOurs(dest, key) && existsSync(file)) {
+          if (!(share && isMirrored(key)) && hashFile(file) !== old.hash) continue;
+          rmSync(file, { force: true });
+          removeEmptyParents(path.dirname(file), dest);
         }
-        if (there && (!old || hashFile(to) !== old.hash)) {
-          // نسخة المستخدم عندنا تغلب؛ نبقي السطر القديم حتى ما ننساها ولا نحذفها
-          if (old) next[key] = old;
-          continue;
+        delete files[key];
+        changed++;
+      } catch (err) {
+        // ملف مقفول: يبقى في السجل ونحاول في التشغيل الجاي
+        log.warn("تعذّر حذف نسخة قديمة من مجلد Claude الخاص بـ Kecode", { err, data: { file: key } });
+      }
+    }
+    for (const key of want) {
+      const from = path.join(src, key);
+      const to = path.join(dest, key);
+      try {
+        if (!isOurs(dest, key)) continue;
+        const st = statSync(from);
+        const old = files[key];
+        const there = existsSync(to);
+        if (old && there && old.size === st.size && old.mtimeMs === st.mtimeMs) continue;
+        if (there) {
+          const hash = hashFile(to);
+          // موجود قبلنا بنفس الاسم: حق المستخدم، إلا لو مطابق للأصل (السجل انفقد)
+          if (!old && hash !== hashFile(from)) continue;
+          if (old && hash !== old.hash && !isMirrored(key)) continue;
         }
         mkdirSync(path.dirname(to), { recursive: true });
         copyFileSync(from, to);
-        next[key] = { size: st.size, mtimeMs: st.mtimeMs, hash: hashFile(to) };
+        // ملف للقراءة فقط في الأصل ينتسخ بنفس الخاصية، وبعدها ما نقدر نحدّثه
+        chmodSync(to, st.mode | 0o200);
+        files[key] = { size: st.size, mtimeMs: st.mtimeMs, hash: hashFile(to) };
         changed++;
       } catch (err) {
-        if (prev[key]) next[key] = prev[key];
         log.warn("تعذّر نسخ ملف من إعدادات Claude", { err, data: { file: key } });
       }
     }
-    for (const [key, old] of Object.entries(prev)) {
-      if (next[key]) continue;
-      changed++;
-      const file = path.resolve(dest, key);
-      if (!file.startsWith(path.resolve(dest) + path.sep) || !existsSync(file) || hashFile(file) !== old.hash) continue;
-      rmSync(file, { force: true });
-      removeEmptyParents(path.dirname(file), dest);
-    }
     if (!changed) return;
-    atomicWriteFileSync(path.join(dest, MANIFEST), JSON.stringify({ v: 1, files: next }));
-    log.info("حُدّثت نسخة السكلز والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ Kecode", { data: { changed, files: Object.keys(next).length } });
+    atomicWriteFileSync(path.join(dest, MANIFEST), JSON.stringify({ v: 1, files }));
+    log.info("حُدّثت نسخة السكلز والوكلاء وCLAUDE.md في مجلد Claude الخاص بـ Kecode", { data: { changed, files: Object.keys(files).length } });
   } catch (err) {
-    log.warn("تعذّر تجهيز مجلد Claude الخاص بـ Kecode", { err });
+    log.warn("تعذّر تحديث نسخة السكلز والوكلاء وCLAUDE.md", { err });
   }
 }
 

@@ -421,7 +421,7 @@ export function ClaudeExtrasSection(props: { preferences?: Preferences | null; c
         <input type="checkbox" checked={p?.shareClaudeExtras ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "shareClaudeExtras", value: e.target.checked })} />
         {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
       </label>
-      <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+      <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
     </section>
   );
 }
