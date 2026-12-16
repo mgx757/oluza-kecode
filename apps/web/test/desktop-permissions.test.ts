@@ -48,7 +48,9 @@ describe("أذونات نافذة سطح المكتب", () => {
     expect(answer).toBe(false);
     expect(set.check(null, "notifications", APP, { isMainFrame: true })).toBe(true);
     const prepare = readFileSync(new URL("../../desktop/prepare.cjs", import.meta.url), "utf8");
-    expect(prepare.match(/"permissions\.cjs"/g)).toHaveLength(2);
+    // prepare ينسخ كل .cjs في apps/desktop (ومنها permissions.cjs) بدون قائمة يدوية، وبنفس الاسم تدخل ملفات electron-builder
+    expect(prepare).toMatch(/readdirSync\(__dirname\)\.filter\(\(file\) => file\.endsWith\("\.cjs"\)/);
+    expect(prepare).toContain("files: [...desktopFiles");
     const main = readFileSync(new URL("../../desktop/main.cjs", import.meta.url), "utf8");
     expect(main).toContain("installPermissionHandlers(session.defaultSession)");
   });
