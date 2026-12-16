@@ -58,6 +58,7 @@ import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import { useGlass } from "./seework/glass";
 import "./seework/seework.css";
+import "./seework/glass.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
 import { composerText as tx, serverText } from "./composerLocale";

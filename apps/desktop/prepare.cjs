@@ -53,7 +53,16 @@ run(process.execPath, [
 // خادم MCP المحلي لأداة التفويض (Codex ووكلاء ACP): الخادم يدوّر عليه جنب desktop-server.mjs
 fs.copyFileSync(path.join(root, "apps", "server", "src", "kecode-mcp.mjs"), path.join(runtime, "kecode-mcp.mjs"));
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
-for (const file of ["main.cjs", "preload.cjs", "release-url.cjs", "permissions.cjs"]) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
+// كل ملفات .cjs في apps/desktop (عدا هذا السكربت) تنتقل للنافذة: ما فيه قائمة تنحفظ يدوياً، فملف جديد يطلبه main.cjs ما ينسى
+const desktopFiles = fs.readdirSync(__dirname).filter((file) => file.endsWith(".cjs") && file !== path.basename(__filename)).sort();
+for (const file of desktopFiles) fs.copyFileSync(path.join(__dirname, file), path.join(stage, file));
+// فحص: كل require("./...") في الملفات المنسوخة لازم يكون موجود في المجلد، وإلا يفشل التجهيز هنا بدل ما يتعطل التطبيق عند التشغيل
+for (const file of desktopFiles) {
+  for (const [, request] of fs.readFileSync(path.join(stage, file), "utf8").matchAll(/require\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g)) {
+    const target = path.resolve(stage, path.dirname(file), request);
+    if (![target, `${target}.cjs`, `${target}.js`, `${target}.json`].some((candidate) => fs.existsSync(candidate))) throw new Error(`${file} requires ${request}, which is not in .desktop-build (add it next to main.cjs in apps/desktop).`);
+  }
+}
 fs.copyFileSync(path.join(root, "brand", "favicon.ico"), path.join(stage, "icon.ico"));
 fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
   name: "kecode-desktop",
@@ -69,7 +78,7 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     forceCodeSigning: signed,
     asar: true,
     npmRebuild: false,
-    files: ["main.cjs", "preload.cjs", "release-url.cjs", "permissions.cjs", "icon.ico", "web/**/*"],
+    files: [...desktopFiles, "icon.ico", "web/**/*"],
     extraResources: [
       { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-mcp.mjs", "package.json"] },
       { from: "runtime/node_modules", to: "runtime/node_modules" },

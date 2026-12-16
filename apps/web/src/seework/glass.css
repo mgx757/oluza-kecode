@@ -1,0 +1,42 @@
+/*
+ * شفافية نافذة SeeWork (Mica/Acrylic) في تطبيق سطح المكتب: كل شي هنا تحت :root[data-glass] اللي يكتبه useGlass لما تكون الشفافية فعّالة،
+ * فبدونه (مطفية، أو متصفح، أو الجوال، أو النظام مطفّي التأثيرات) الواجهة صلبة بالضبط مثل قبل.
+ *
+ * الشفاف: خلفية النافذة، والشريط العلوي، وشريط الأقسام، وشجرة المشاريع، ومساحات الصفحات الفارغة (وخلفية المحادثة).
+ * المعتم: بطاقات الموافقة والـ diff والسؤال والخطة والتفويض، والكود، والطرفية، ومربع الكتابة، والقوائم والنوافذ (ألوانها الصلبة ما تتغيّر).
+ *
+ * القراءة: كل طبقة فيها نص تحمل لون السطح بشفافية (alpha) محسوبة بحيث النص يحقق WCAG AA على أسوأ خلفية ممكنة (أبيض تحت الثيم الداكن، أسود تحت الفاتح)،
+ * ولون النص الثانوي (muted) يفتح شوي داخلها. test/glass.test.ts يحسب هذا من القيم تحت.
+ */
+:root[data-glass] {
+  /* الثيم الداكن: لون السطح (#201e1c) والحاوية (#302b29) والحاوية المنخفضة (#272422) */
+  --glass-page: rgb(32 30 28 / 0.8);
+  --glass-bar: rgb(48 43 41 / 0.86);
+  --glass-tree: rgb(39 36 34 / 0.84);
+  --glass-rail: rgb(48 43 41 / 0.72);
+  --glass-muted: #c9c4bf;
+}
+:root[data-glass][data-theme="light"] {
+  /* الفاتح: السطح (#f5f4f3) والحاوية (#dad8d6) والحاوية المنخفضة (#eceae8) */
+  --glass-page: rgb(245 244 243 / 0.74);
+  --glass-bar: rgb(218 216 214 / 0.8);
+  --glass-tree: rgb(236 234 232 / 0.78);
+  --glass-rail: rgb(218 216 214 / 0.7);
+  --glass-muted: #3f3b37;
+}
+@media not (prefers-reduced-transparency: reduce) {
+  /* النافذة نفسها: ما ترسم خلفية، فمادة النظام تبان */
+  :root[data-glass][data-skin], :root[data-glass][data-skin] body, :root[data-glass][data-skin] #root, :root[data-glass][data-skin] .app { background: transparent; }
+  :root[data-glass] .sw-root .sw-g-root.sw-g-root { background: transparent; }
+  :root[data-glass] .sw-root .sw-g-bar.sw-g-bar { background: var(--glass-bar); }
+  :root[data-glass] .sw-root .sw-g-rail.sw-g-rail { background: var(--glass-rail); }
+  :root[data-glass] .sw-root .sw-g-tree.sw-g-tree { background: var(--glass-tree); }
+  /* مساحات الصفحات الفارغة: العنصر اللي خلفيته سطح الصفحة (bg-surface) بالضبط، مو الحاويات (البطاقات تبقى صلبة) */
+  :root[data-glass] .sw-root .sw-g-content [class~="bg-light-surface"] { background: var(--glass-page); }
+  :root[data-glass] .sw-root .sw-g-content :is(.sw-main, .sw-chat, .sw-work),
+  :root[data-glass] .sw-root .sw-g-content .sw-chat footer.composer { background: var(--glass-page); }
+  /* النص الثانوي (muted) أفتح شوي فوق الزجاج عشان يحقق التباين */
+  :root[data-glass] .sw-root { --muted: var(--glass-muted); }
+  :root[data-glass]:not([data-theme="light"]) .sw-root :is(.sw-g-bar, .sw-g-rail, .sw-g-tree, .sw-g-content) [class~="dark:text-dark-on-surface-variant"] { color: var(--glass-muted); }
+  :root[data-glass][data-theme="light"] .sw-root :is(.sw-g-bar, .sw-g-rail, .sw-g-tree, .sw-g-content) [class~="text-light-on-surface-variant"] { color: var(--glass-muted); }
+}
