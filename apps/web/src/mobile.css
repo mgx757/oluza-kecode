@@ -163,7 +163,8 @@
   .menu-row, .menu-item, .dir-item, .q-option, .file-row-head, .reads-head, .queue-item { min-block-size: 44px; }
   .sb-session-main, .sb-project-toggle, .sb-sec-toggle, .sb-more, .sb-update { min-block-size: 44px; }
   .sb-search { min-block-size: 44px; }
-  .tools-toggle, .msg.thinking > summary, .term-tab-btn { min-block-size: 44px; }
+  .tools-toggle, .activity-row-head, .msg.thinking > summary, .term-tab-btn { min-block-size: 44px; }
+  .turn-summary-list > summary { padding-block: 12px; }
   .approval-meta .pending-nav .btn { block-size: 44px; min-inline-size: 64px; font-size: 13px; }
   .sb-kbd { display: none; }
   /* ما فيه hover في اللمس: اللي يطلع بالـ hover يبان دايماً */

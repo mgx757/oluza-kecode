@@ -1,6 +1,6 @@
-import { Fragment, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
-import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, feedWindowStart, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeTools, type Block, type RequestItem, type ToolItem } from "./chatModel";
+import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
 import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconClose, IconCopy, IconFile, IconInfo, IconPaperclip, IconPin, IconSearch, IconTerminal, IconWarn, KecodeMark } from "./icons";
 import { bulkApprovable, cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
@@ -16,7 +16,7 @@ import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
 import { ReviewCard } from "./Review";
-import { TurnSummaryCard, turnSummaries } from "./TurnSummary";
+import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
@@ -65,7 +65,6 @@ export function CopyIconButton({ text, label = tx("نسخ", "Copy") }: { text: s
   );
 }
 
-/** خطوات الأدوات المتتالية في سطر مطوي واحد */
 /** سطر «انتقل السياق من X إلى Y»: تضغطه فيبيّن النص اللي انرسل للمحرّك الجديد بالضبط */
 export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }> }) {
   const { item } = props;
@@ -107,31 +106,124 @@ function RestartNotice(props: { text: string; onRestart: () => void }) {
   );
 }
 
-function ToolsGroup({ items }: { items: ToolItem[] }) {
-  const [open, setOpen] = useState(false);
+/** داخل سطر نشاط مفتوح: تفاصيل البطاقة (الـ diff والمدخلات) مفتوحة من البداية، الضغطة على السطر تكفي */
+const InActivity = createContext(false);
+
+/** مسار في سطر واحد: نسبي لمجلد الجلسة، ولو طويل ينقص من أوله (اسم الملف يبقى ظاهراً)؛ الكامل في title */
+function LinePath({ path, cwd, text }: { path: string; cwd: string; text?: string }) {
+  return <span className="path-end mono tools-sum" dir="rtl" title={path}><bdi dir="ltr"><Reveal text={text ?? relPath(path, cwd)} /></bdi></span>;
+}
+
+/** أيقونة استخدام أداة واسمها وهدفها، في سطر واحد (سطر نشاط، أو النشاط الشغّال الآن) */
+function ToolLine({ tool, target, cwd }: { tool: string; target: string; cwd: string }) {
   return (
-    <div className="tools">
-      <button type="button" className="tools-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <span>{summarizeTools(items)}</span>
-        {open ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
+    <>
+      {isSearchTool(tool) ? <IconSearch size={14} /> : isReadTool(tool) ? <IconFile size={14} /> : <IconTerminal size={14} />}
+      {isReadTool(tool) ? <span>{tx("قراءة", "Read")}</span> : isSearchTool(tool) ? <span>{tx("بحث عن", "Search for")}</span> : <bdi className="mono">{tool}</bdi>}
+      {target && (isReadTool(tool) ? <LinePath path={target} cwd={cwd} /> : <bdi dir="ltr" className="mono tools-sum" title={target}><Reveal text={target} /></bdi>)}
+    </>
+  );
+}
+
+/** سطر نشاط منتهي داخل الملخص: عنوانه، والضغط عليه يفتح بطاقته كاملة (الـ diff، أو الأمر، أو الملفات مع «تراجع») */
+function ActivityRow({ item, cwd, renderItem }: { item: FeedItem; cwd: string; renderItem: (item: FeedItem) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const stats = useMemo(() => {
+    if (item.kind !== "edit") return null;
+    const all = [item.edit, ...(item.edit.more ?? [])].map(editStats);
+    return all.some((s) => !s) ? null : all.reduce((a, s) => ({ added: a!.added + s!.added, removed: a!.removed + s!.removed }), { added: 0, removed: 0 });
+  }, [item]);
+  // استخدام أداة بدون طلب موافقة: ما عندنا عنه غير هذا السطر
+  if (item.kind === "tool") return <li className="activity-row"><ToolLine tool={item.tool} target={item.summary} cwd={cwd} /></li>;
+  const failed = isFailedCommand(item);
+  const state = item.kind === "edit" || item.kind === "request" || item.kind === "delegation-request" ? item.state : "approved";
+  const code = item.kind === "request" ? item.exit?.code : undefined;
+  let line: React.ReactNode = null;
+  if (item.kind === "request") line = <ToolLine tool={item.request.tool} target={readTarget(item.request)} cwd={cwd} />;
+  else if (item.kind === "edit") {
+    const files = 1 + (item.edit.more?.length ?? 0);
+    const { filePath, movePath } = item.edit;
+    line = (
+      <>
+        <IconFile size={14} />
+        <span>{files > 1 ? tx(`تغييرات في ${num(files)} ملفات`, `Changes in ${files} files`) : editTitle(item.edit)}</span>
+        <LinePath path={filePathLabel(item.edit)} cwd={cwd} text={movePath ? `${relPath(filePath, cwd)} → ${relPath(movePath, cwd)}` : relPath(filePath, cwd)} />
+        {stats && <DiffStats {...stats} />}
+      </>
+    );
+  } else if (item.kind === "shell") {
+    line = (
+      <>
+        <IconTerminal size={14} />
+        <span>{item.note === "changed" ? tx(`ملفات غيّرها الأمر: ${num(item.files.length)}`, `Files changed by the command: ${item.files.length}`) : tx("تغييرات الأمر غير معروفة", "Command changes unknown")}</span>
+        <bdi dir="ltr" className="mono tools-sum" title={item.command}><Reveal text={item.command} /></bdi>
+      </>
+    );
+  } else if (item.kind === "thinking") line = <><IconInfo size={14} /><span>{tx("التفكير", "Thinking")}</span></>;
+  else if (item.kind === "delegation-request") line = <><EngineIcon engine={item.engine} size={14} /><span>{tx("طلب تفويض", "Delegation request")}</span><bdi className="tools-sum" dir="auto">{item.task}</bdi></>;
+  return (
+    <li className={`activity-row ${failed ? "failed" : ""}`}>
+      <button type="button" className="activity-row-head" aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
+        {line}
+        {failed && <span className="edit-state rejected">{code ? tx(`فشل (رمز ${code})`, `Failed (exit ${code})`) : tx("فشل", "Failed")}</span>}
+        {state !== "approved" && <span className={`edit-state ${state}`}>{stateText(state)}</span>}
+        {open ? <IconChevron size={14} /> : <IconChevronStart size={14} />}
       </button>
       {open && (
-        <ol className="tools-list">
-          {items.map((t) => (
-            <li key={t.key}>
-              {isSearchTool(t.tool) ? <IconSearch size={14} /> : isReadTool(t.tool) ? <IconFile size={14} /> : <IconTerminal size={14} />}
-              {isReadTool(t.tool) ? tx("قراءة", "Read") : isSearchTool(t.tool) ? tx("بحث عن", "Search for") : <span className="mono">{t.tool}</span>}
-              {t.summary && (
-                <bdi dir="ltr" className="mono tools-sum">
-                  {t.summary}
-                </bdi>
-              )}
-            </li>
-          ))}
+        <div id={id} className="activity-detail">
+          <InActivity.Provider value={true}>
+            {item.kind === "thinking" ? <div className="thinking-body" dir="auto"><RichText text={item.text} /></div> : renderItem(item)}
+          </InActivity.Provider>
+        </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * أنشطة الدور المنتهية في سطر ملخص واحد؛ الضغط يفتح سطراً لكل نشاط، وكل سطر يفتح تفاصيله.
+ * وهي مطوية تبقى سطور الأوامر الفاشلة ظاهرة، وشارة لو انوافق تلقائياً على أمر خطر
+ */
+function ActivityGroup({ items, cwd, renderItem }: { items: FeedItem[]; cwd: string; renderItem: (item: FeedItem) => React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const failed = items.filter(isFailedCommand);
+  const risky = useMemo(() => items.filter((it) => it.kind === "request" && it.auto && it.state === "approved" && riskLevel(requestRisks(it.request, cwd)) === "danger").length, [items, cwd]);
+  const shown = open ? items : failed;
+  return (
+    <div className="tools activity">
+      <button type="button" className="tools-toggle" aria-expanded={open} aria-controls={shown.length ? id : undefined} onClick={() => setOpen((v) => !v)}>
+        <span>{summarizeActivity(items)}</span>
+        {risky > 0 && <span className="risk-badge"><IconWarn size={14} />{tx(`${num(risky)} خطر، انوافق عليه تلقائياً`, `${risky} risky, auto-approved`)}</span>}
+        {open ? <IconChevron size={16} /> : <IconChevronStart size={16} />}
+      </button>
+      {shown.length > 0 && (
+        <ol id={id} className="tools-list" aria-label={open ? tx("أنشطة الدور", "Turn activity") : tx("أوامر فشلت", "Failed commands")}>
+          {shown.map((it) => <ActivityRow key={it.key} item={it} cwd={cwd} renderItem={renderItem} />)}
         </ol>
       )}
     </div>
   );
+}
+
+/** كم ننتظر قبل عرض بطاقة معلّقة والجلسة «تعمل» */
+export const SETTLE_MS = 400;
+
+/**
+ * الموافقة التلقائية: الطلب يوصل معلّقاً وينحل بعده بلحظة، فبطاقة كاملة تطلع وتختفي مع كل أداة وتنقز المحادثة.
+ * طول ما الجلسة «تعمل» (الخادم ما أعلن انتظار قرارك) ننتظر لحظة قبل عرضها. طلب ينتظرك فعلاً يغيّر الحالة فتنعرض فوراً،
+ * وبعد المهلة تنعرض في كل الأحوال. مؤقّت تسليح الأزرار يبدأ من ظهورها
+ */
+function Settle({ hold, children }: { hold: boolean; children: React.ReactNode }) {
+  const [waiting, setWaiting] = useState(() => hold && typeof window !== "undefined");
+  useEffect(() => {
+    if (!waiting) return;
+    if (!hold) return setWaiting(false);
+    const t = setTimeout(() => setWaiting(false), SETTLE_MS);
+    return () => clearTimeout(t);
+  }, [hold, waiting]);
+  return waiting && hold ? null : children;
 }
 
 function editTitle(f: EditFile | PendingEdit): string {
@@ -334,6 +426,7 @@ export function ApprovalFrame(props: {
   children: React.ReactNode;
 }) {
   const [expanded, setExpanded] = useState<boolean>();
+  const inActivity = useContext(InActivity);
   const ref = useRef<HTMLElement>(null);
   const lock = useContext(ActionLock);
   // القرار انحفظ والاتصال مقطوع: البطاقة مقفلة عليه، وتبيّن «ينتظر الاتصال» مع «تراجع»
@@ -341,7 +434,7 @@ export function ApprovalFrame(props: {
   const queued = props.group ? undefined : queuedItem;
   const pending = props.state === "pending";
   const auto = !!props.auto && props.state === "approved";
-  const showDetails = expanded ?? !auto;
+  const showDetails = expanded ?? (!auto || inActivity);
   const disabled = !!lock || !!props.submitted;
   const level = riskLevel(props.risks ?? []);
   const danger = level === "danger";
@@ -1083,7 +1176,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
         </details>
       );
     case "tool":
-      return <ToolsGroup items={[item]} />;
+      return <div className="tools"><ol className="tools-list"><ActivityRow item={item} cwd={props.cwd ?? ""} renderItem={() => null} /></ol></div>;
     case "turn":
       return null;
     case "error":
@@ -1157,7 +1250,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
 export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
-  const blocks = useMemo(() => buildBlocks(props.feed), [props.feed]);
+  const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
   const summaries = useMemo(() => turnSummaries(props.feed), [props.feed]);
@@ -1209,7 +1302,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     setShown({ sessionId: props.sessionId, limit: current.limit + windowSize });
   };
   const feedBlock = (b: Block): React.ReactNode => {
-    if (b.kind === "tools") return <ToolsGroup key={b.key} items={b.items} />;
+    if (b.kind === "activity" || b.kind === "tools") return <ActivityGroup key={b.key} items={b.items} cwd={props.cwd} renderItem={(item) => feedBlock({ kind: "item", item })} />;
     if (b.kind === "delegation") return <DelegationBlock key={b.item.key} item={b.item} items={b.items} running={props.delegation} sessionId={props.sessionId} send={props.send} renderBlock={feedBlock} />;
     if (b.kind === "turn") {
       const summary = summaries.get(b.item.key);
@@ -1239,8 +1332,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         </Fragment>
       );
     }
-    if (b.kind === "reads") return <ReadsCard key={b.key} items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} />;
-    return (
+    if (b.kind === "reads") return <Settle key={b.key} hold={props.running}><ReadsCard items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} /></Settle>;
+    const entry = (
       <FeedEntry
         key={b.item.key}
         item={b.item}
@@ -1255,7 +1348,9 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         head={heads.get(b.item.key)}
       />
     );
+    return isPendingApproval(b.item) ? <Settle key={b.item.key} hold={props.running}>{entry}</Settle> : entry;
   };
+  const now = props.running ? currentActivity(props.feed) : null;
   return (
     <>
       {start > 0 && (
@@ -1273,6 +1368,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           </span>
           <span>{working}</span>
           {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}
+          {/* يتغيّر مع كل أداة: قارئ الشاشة ما يقاطع المستخدم فيه */}
+          {now && <span className="working-now" aria-live="off">{now.kind === "tool" ? <ToolLine tool={now.tool} target={now.summary} cwd={props.cwd} /> : <ToolLine tool={now.request.tool} target={readTarget(now.request)} cwd={props.cwd} />}</span>}
         </div>
       )}
     </>

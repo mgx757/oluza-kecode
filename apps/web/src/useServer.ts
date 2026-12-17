@@ -93,7 +93,8 @@ type FeedItemBase =
   | { kind: "tool"; key: string; tool: string; summary: string }
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
-  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true }
+  /** exit = نهاية الأمر الموافق عليه (command-exit)؛ ما وصلت = الأمر لسا شغّال أو المحرّك ما بلّغ */
+  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true; exit?: { code?: number; failed?: true } }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
@@ -217,9 +218,13 @@ export function reducer(state: State, action: Action): State {
       }
       return push({ ...state, feeds: { ...state.feeds, [e.sessionId]: feed } }, e.sessionId, { kind: "handoff", key: key(), from: e.from, to: e.to, messages: e.messages, chars: e.chars, text: e.text, ...(e.since ? { since: true as const } : {}) });
     }
-    // حالة خروج أمر: للنقل بين المحرّكات بس، ما لها سطر في المحادثة
-    case "command-exit":
-      return state;
+    // حالة خروج أمر: ما لها سطر لحالها، تنكتب على طلب الأمر نفسه (الفاشل يبقى ظاهراً في المحادثة)
+    case "command-exit": {
+      const feed = state.feeds[e.sessionId];
+      if (!feed?.some((it) => it.kind === "request" && it.key === e.id)) return state;
+      const exit = { ...(e.exitCode !== undefined ? { code: e.exitCode } : {}), ...(e.failed ? { failed: true as const } : {}) };
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed.map((it) => (it.kind === "request" && it.key === e.id ? { ...it, exit } : it)) } };
+    }
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {

@@ -1,4 +1,4 @@
-import { isReadRequest } from "@kecode/shared";
+import { SHELL_TOOLS, isReadOnlyCommand, isReadRequest } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 
@@ -19,7 +19,9 @@ export type Block =
   | { kind: "reads"; key: string; items: RequestItem[] }
   | { kind: "turn"; item: TurnItem; reply: string }
   /** تفويض لوكيل فرعي: items = أحداثه (sub) بترتيبها، تنعرض داخل الكتلة */
-  | { kind: "delegation"; item: DelegationItem; items: FeedItem[] };
+  | { kind: "delegation"; item: DelegationItem; items: FeedItem[] }
+  /** كل أنشطة الدور المنتهية في سطر ملخص واحد ينفتح (foldActivity) */
+  | { kind: "activity"; key: string; items: FeedItem[] };
 
 const isReadItem = (it: FeedItem): it is RequestItem => it.kind === "request" && isReadRequest(it.request.tool, it.request.input);
 
@@ -97,6 +99,96 @@ export function buildBlocks(feed: FeedItem[], nested = false): Block[] {
   return out;
 }
 
+const isShellTool = (t: string) => (SHELL_TOOLS as readonly string[]).includes(t);
+
+/** أمر وافقت عليه وفشل. أوامر القراءة ما تنحسب: رمز 1 من بحث بدون نتائج مو فشل يحتاج انتباه */
+export const isFailedCommand = (it: FeedItem): it is RequestItem =>
+  it.kind === "request" && !!it.exit && (!!it.exit.failed || !!it.exit.code) && !(typeof it.request.input.command === "string" && isReadOnlyCommand(it.request.input.command));
+
+/**
+ * نشاط منتهي ينطوي في ملخص الدور. ما ينطوي: طلب ينتظر قرارك، وسؤال الوكيل، والخطأ، ورد الوكيل، ونتائج الفحوص والمراجعة
+ * والتثبيت والتفويض، وتراجع فشل. الأمر الفاشل داخل الكتلة، بس سطره يبقى ظاهراً وهي مطوية (failedCommands في العرض)
+ */
+export function isFoldable(it: FeedItem): boolean {
+  switch (it.kind) {
+    case "tool":
+    case "thinking":
+      return true;
+    case "edit":
+    case "request":
+    case "delegation-request":
+      return it.state !== "pending";
+    case "shell":
+      // أمر قراءة من سجل قديم ما ينعرض أصلاً (shellModes)، فما ينحسب نشاطاً
+      return it.note === "changed" ? it.undo?.ok !== false : !isReadOnlyCommand(it.command);
+    default:
+      return false;
+  }
+}
+
+/** نفس النشاط يوصل مرتين: استخدام الأداة، ثم طلب الموافقة عليها */
+function sameCall(tool: ToolItem, req: RequestItem): boolean {
+  const { input } = req.request;
+  const command = typeof input.command === "string" ? input.command : null;
+  if (command !== null && isShellTool(tool.tool)) return !!tool.summary.trim() && command.includes(tool.summary.trim());
+  if (tool.tool !== req.request.tool) return false;
+  const target = input.file_path ?? input.pattern ?? input.path ?? input.url ?? input.description;
+  return typeof target === "string" && target.slice(0, 160) === tool.summary;
+}
+
+/**
+ * يجمع أنشطة كل دور في كتلة وحدة مكان أول نشاط، فالدور الطويل ياخذ سطراً واحداً مهما كثرت أدواته.
+ * المفتاح من بداية الدور مو من أول نشاط: الكتلة المفتوحة تبقى مفتوحة والأنشطة تزيد
+ */
+export function foldActivity(blocks: Block[]): Block[] {
+  const out: Block[] = [];
+  let turn = "start";
+  let activity: Extract<Block, { kind: "activity" }> | null = null;
+  /** طلبات الدور كلها (حتى المعلّق): سطر الأداة المكرر لها ينشال */
+  let requests: RequestItem[] = [];
+  const close = (next: string) => {
+    if (activity) {
+      for (const r of requests) {
+        const i = activity.items.findIndex((it) => it.kind === "tool" && sameCall(it, r));
+        if (i >= 0) activity.items.splice(i, 1);
+      }
+      const at = out.indexOf(activity);
+      const [only] = activity.items;
+      if (!only) out.splice(at, 1);
+      // تفكير لحاله مطوي أصلاً: ما يحتاج ملخصاً فوقه
+      else if (activity.items.length === 1 && only.kind === "thinking") out[at] = { kind: "item", item: only };
+    }
+    activity = null;
+    requests = [];
+    turn = next;
+  };
+  for (const b of blocks) {
+    if (b.kind === "turn") {
+      close(b.item.key);
+      out.push(b);
+      continue;
+    }
+    if (b.kind === "item" && b.item.kind === "user" && !b.item.steered) close(b.item.key);
+    const items: FeedItem[] = b.kind === "item" ? [b.item] : b.kind === "tools" || b.kind === "reads" ? b.items : [];
+    for (const it of items) if (it.kind === "request") requests.push(it);
+    if (!items.length || !items.every(isFoldable)) {
+      out.push(b);
+      continue;
+    }
+    if (!activity) out.push((activity = { kind: "activity", key: `activity-${turn}`, items: [] }));
+    activity.items.push(...items);
+  }
+  close("");
+  return out;
+}
+
+/** النشاط الشغّال الآن (آخر عنصر في المحادثة)، أو null لو النموذج يفكر أو يكتب */
+export function currentActivity(feed: FeedItem[]): ToolItem | RequestItem | null {
+  const last = feed[feed.length - 1];
+  if (last?.kind === "tool") return last;
+  return last?.kind === "request" && last.state === "approved" && !last.exit ? last : null;
+}
+
 /** صيغة العدد بالعربي: مفرد، مثنى، جمع (3-10)، وتمييز مفرد (11+) */
 export function plural(n: number, one: string, two: string, few: string, many: string): string {
   if (n === 1) return `${one}`;
@@ -111,15 +203,51 @@ export const isReadTool = (t: string) => READ_TOOLS.has(t);
 export const isSearchTool = (t: string) => SEARCH_TOOLS.has(t);
 
 /** ملخص سطر واحد لخطوات الأدوات، مثل «قرأ ملفين وبحث في المشروع» */
-export function summarizeTools(items: { tool: string }[]): string {
-  const reads = items.filter((i) => isReadTool(i.tool)).length;
-  const searches = items.filter((i) => isSearchTool(i.tool)).length;
-  const others = items.length - reads - searches;
+export const summarizeTools = (items: { tool: string }[]): string => summaryText(countTools(items.map((i) => i.tool)));
+
+interface ActivityCounts { reads: number; searches: number; commands: number; others: number; edits?: number; rejected?: number; cancelled?: number }
+
+function countTools(tools: string[]): ActivityCounts {
+  const reads = tools.filter(isReadTool).length;
+  const searches = tools.filter(isSearchTool).length;
+  const commands = tools.filter(isShellTool).length;
+  return { reads, searches, commands, others: tools.length - reads - searches - commands };
+}
+
+/** ملخص أنشطة دور، مثل «قرأ 12 ملفاً، شغّل 5 أوامر، عدّل 3 ملفات»: اللي انقبل بس، والمرفوض والملغي لحاله */
+export function summarizeActivity(items: FeedItem[]): string {
+  const tools: string[] = [];
+  const edited = new Set<string>();
+  const requested = new Set<string>();
+  let rejected = 0;
+  let cancelled = 0;
+  for (const it of items) {
+    if (it.kind === "tool") tools.push(it.tool);
+    else if (it.kind === "edit" || it.kind === "request" || it.kind === "delegation-request") {
+      requested.add(`shell-${it.key}`);
+      if (it.state === "rejected") rejected++;
+      else if (it.state !== "approved") cancelled++;
+      else if (it.kind === "edit") for (const f of [it.edit, ...(it.edit.more ?? [])]) edited.add(f.movePath ?? f.filePath);
+      else tools.push(it.kind === "delegation-request" ? "" : typeof it.request.input.command === "string" ? SHELL_TOOLS[0] : it.request.tool);
+    }
+  }
+  // نتيجة أمر بدون طلبه (طلب الأمر برا هذا الدور)
+  for (const it of items) if (it.kind === "shell" && !requested.has(it.key)) tools.push(SHELL_TOOLS[0]);
+  return summaryText({ ...countTools(tools), edits: edited.size, rejected, cancelled }) || tx("التفكير", "Thinking");
+}
+
+function summaryText({ reads, searches, commands, others, edits = 0, rejected = 0, cancelled = 0 }: ActivityCounts): string {
   const parts: string[] = [];
   if (reads) parts.push(tx(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `read ${reads === 1 ? "a file" : `${reads} files`}`));
   if (searches) parts.push(tx("بحث في المشروع", "searched the project"));
+  if (commands) parts.push(tx(`شغّل ${plural(commands, "أمراً", "أمرين", "أوامر", "أمراً")}`, `ran ${commands === 1 ? "a command" : `${commands} commands`}`));
+  if (edits) parts.push(tx(`عدّل ${plural(edits, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `edited ${edits === 1 ? "a file" : `${edits} files`}`));
   if (others) parts.push(tx(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`, `ran ${others === 1 ? "a step" : `${others} steps`}`));
-  const joined = parts.reduce((acc, p, i) => (i === 0 ? p : tx(`${acc} و${p}`, `${acc} and ${p}`)), "");
+  if (rejected) parts.push(tx(`رفضت ${plural(rejected, "طلباً", "طلبين", "طلبات", "طلباً")}`, `you rejected ${rejected === 1 ? "a request" : `${rejected} requests`}`));
+  if (cancelled) parts.push(tx(`أُلغي ${plural(cancelled, "طلب", "طلبان", "طلبات", "طلباً")}`, `${cancelled === 1 ? "a request was" : `${cancelled} requests were`} cancelled`));
+  const joined = parts.length > 2
+    ? tx(parts.join("، "), `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`)
+    : parts.join(tx(" و", " and "));
   return tx(joined, joined.charAt(0).toUpperCase() + joined.slice(1));
 }
 
@@ -128,7 +256,7 @@ export const FEED_WINDOW = 150;
 /** الجوال: نافذة أصغر (أجهزة أضعف وشاشة أصغر)؛ «عرض الأقدم» يزيد بنفس المقدار */
 export const FEED_WINDOW_MOBILE = 60;
 
-export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" ? b.key : b.item.key);
+export const blockKey = (b: Block): string => (b.kind === "tools" || b.kind === "reads" || b.kind === "activity" ? b.key : b.item.key);
 /** مفاتيح البطاقات اللي جوّا الكتلة (طلبات الوكيل الفرعي) */
 export const blockInnerKeys = (b: Block): string[] => (b.kind === "delegation" ? b.items.map((it) => it.key) : []);
 
