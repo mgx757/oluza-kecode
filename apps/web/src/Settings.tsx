@@ -146,7 +146,7 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
         {(["claudeLogin", "apiKey"] as const).map((m) => (
           <label key={m} className={info.mode === m ? "on" : ""}>
             <input type="radio" name="claude-auth" checked={info.mode === m} disabled={offline} onChange={() => run({ type: "set-claude-auth", mode: m })} />
-            {m === "apiKey" ? tx("مفتاح API", "API key") : tx("تسجيل دخول Claude Code", "Sign in with Claude Code")}
+            {m === "apiKey" ? tx("مفتاح API", "API key") : tx("تسجيل دخول Claude", "Sign in with Claude")}
           </label>
         ))}
       </div>
@@ -225,6 +225,9 @@ export function ClaudeSection(props: { auth: ClaudeAuthState; keyTest: KeyTestSt
   );
 }
 
+const logoutConfirm = () =>
+  tx("تسجيل الخروج من Claude في Kecode؟ جلسات Claude هنا تتوقف لين تسجّل الدخول من جديد. الطرفية وClaude Desktop ما يتأثرون.", "Sign out of Claude in Kecode? Claude sessions here stop working until you sign in again. Your terminal and Claude Desktop aren't affected.");
+
 /**
  * حساب Claude المسجّل، وتسجيل الدخول (أو بحساب آخر) وتسجيل الخروج.
  * تسجيل الدخول يفتح نفس تأكيد «تسجيل الدخول» في إدارة المحرّكات (EngineSetupDialog)، ما يبدأ شي من هنا مباشرة
@@ -240,15 +243,18 @@ function ClaudeLoginPanel({ info, offline, run }: { info: ClaudeAuthInfo; offlin
             ? <>{tx("مسجّل في Claude باسم:", "Signed in to Claude as:")} <bdi dir="ltr" className="mono">{who}</bdi></>
             : tx("مسجّل في Claude.", "Signed in to Claude.")
           : account
-            ? tx("Claude غير مسجّل على هذا الجهاز. سجّل الدخول من هنا.", "Claude isn't signed in on this device. Sign in here.")
-            : tx("يستخدم Kecode تسجيل دخول Claude Code الموجود على هذا الجهاز.", "Kecode uses the Claude Code sign-in already on this device.")}
+            ? tx("Claude غير مسجّل في Kecode. سجّل الدخول من هنا.", "Claude isn't signed in to Kecode. Sign in here.")
+            : tx("حساب Claude في Kecode ما انعرف بعد.", "The Claude account signed in to Kecode isn't known yet.")}
+      </p>
+      <p className="muted small-text">
+        {tx("هذا الدخول خاص بـ Kecode: تغييره هنا ما يأثر على Claude في الطرفية أو Claude Desktop.", "This sign-in belongs to Kecode: changing it here doesn't affect Claude in your terminal or Claude Desktop.")}
       </p>
       <div className="row">
         <button type="button" className={`btn small ${account?.loggedIn ? "" : "primary"}`} disabled={offline} onClick={() => askInAppLogin("claude-code")}>
           {account?.loggedIn ? tx("تسجيل الدخول بحساب آخر", "Sign in with another account") : tx("تسجيل الدخول", "Sign in")}
         </button>
         {account?.loggedIn && (
-          <button type="button" className="btn small danger" disabled={offline} onClick={() => run({ type: "claude-logout" })}>
+          <button type="button" className="btn small danger" disabled={offline} onClick={() => window.confirm(logoutConfirm()) && run({ type: "claude-logout" })}>
             {tx("تسجيل الخروج", "Sign out")}
           </button>
         )}
@@ -390,6 +396,8 @@ export function SettingsDialog(props: {
           </label>
         </section>
 
+        <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
+
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
@@ -400,6 +408,21 @@ export function SettingsDialog(props: {
         </section>
       </div>
     </Modal>
+  );
+}
+
+/** نسخ سكلز المستخدم ووكلائه وأوامره وCLAUDE.md من Claude Code لمجلد Claude الخاص بـ Kecode (باتجاه واحد) */
+export function ClaudeExtrasSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-claude-extras" className="field">
+      <h3 id="set-claude-extras">{tx("سكلز Claude ووكلاؤه", "Claude skills and agents")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.shareClaudeExtras ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "shareClaudeExtras", value: e.target.checked })} />
+        {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
+      </label>
+      <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+    </section>
   );
 }
 

@@ -3,12 +3,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { ANTHROPIC_KEY_PATTERN, type ClaudeAuthInfo, type ClaudeAuthMode, type ClaudeKeyTest } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
+import { ownClaudeEnv, ownRemoteSettings } from "./claudeConfig.js";
 import { userDataDir } from "./datadir.js";
 import { getLogger, scope } from "./log.js";
 
 /**
  * طريقة اتصال Kecode بـ Claude. القواعد:
- * - الافتراضي تسجيل دخول Claude Code الموجود على الجهاز (claudeLogin)، و«مفتاح API» خيار في الإعدادات.
+ * - الافتراضي تسجيل دخول Claude الخاص بـ Kecode (claudeLogin، في مجلده المستقل: claudeConfig.ts)، و«مفتاح API» خيار في الإعدادات.
  * - المفتاح ينحفظ في مخزن كلمات المرور حق النظام فقط (Windows Credential Manager، Keychain في ماك، Secret Service في لينكس).
  *   ما يُكتب في ملف ولا سجل، وما يرجع للواجهة (آخر 4 أحرف بس)، وما يدخل process.env: ينمرّر لعملية Claude وحدها عبر env حق SDK.
  */
@@ -225,7 +226,7 @@ export const SUBPROCESS_SCRUB = "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB";
  */
 export function claudeKeyEnv(source: NodeJS.ProcessEnv, key: string): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(source)) if (!AUTH_OVERRIDES.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(ownClaudeEnv(source))) if (!AUTH_OVERRIDES.test(k)) env[k] = v;
   env.ANTHROPIC_API_KEY = key;
   env[SUBPROCESS_SCRUB] = "1";
   return env;
@@ -259,10 +260,14 @@ export function isAnthropicUrl(value: string): boolean {
 export type SettingsSources = { source: string; settings: { env?: Record<string, unknown> } }[];
 export type SettingsResolver = (cwd: string) => Promise<SettingsSources>;
 
-/** resolveSettings حق SDK: نفس محرك دمج الإعدادات حق Claude، بدون ما يشغّله (يشمل managed من الملف والسجل وMDM) */
-const sdkSettingsResolver: SettingsResolver = async (cwd) => {
+/**
+ * resolveSettings حق SDK: نفس محرك دمج الإعدادات حق Claude، بدون ما يشغّله (يشمل managed من الملف والسجل وMDM).
+ * بدون "user": يشتغل داخل الخادم فيقرأ ~/.claude مو مجلدنا، وقيمة المستخدم أصلاً تنغلب بطبقة --settings
+ */
+export const sdkSettingsResolver: SettingsResolver = async (cwd) => {
   const { resolveSettings } = await import("@anthropic-ai/claude-agent-sdk");
-  return (await resolveSettings({ cwd, settingSources: ["user"] })).sources;
+  const serverManagedSettings = ownRemoteSettings();
+  return (await resolveSettings({ cwd, settingSources: [], ...(serverManagedSettings ? { serverManagedSettings } : {}) })).sources;
 };
 let defaultResolver: SettingsResolver = sdkSettingsResolver;
 export function setDefaultSettingsResolver(r: SettingsResolver) {
@@ -315,6 +320,6 @@ const LOGIN_OVERRIDES = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/i;
 /** بيئة عملية Claude في طريقة تسجيل الدخول: نسخة من بيئة الخادم بدون مفاتيح، فيستخدم Claude تسجيل الدخول فعلاً */
 export function claudeLoginEnv(source: NodeJS.ProcessEnv): Record<string, string | undefined> {
   const env: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(source)) if (!LOGIN_OVERRIDES.test(k)) env[k] = v;
+  for (const [k, v] of Object.entries(ownClaudeEnv(source))) if (!LOGIN_OVERRIDES.test(k)) env[k] = v;
   return env;
 }

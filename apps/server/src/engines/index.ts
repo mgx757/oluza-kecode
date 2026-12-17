@@ -15,13 +15,15 @@ export interface AdapterDeps {
   claudeAuth?: () => ClaudeLaunch;
   /** طريقة المفتاح: سبب يمنع تشغيل Claude في المجلد لأن المفتاح ممكن يروح لغير Anthropic (null = سليم) */
   claudeEndpoint?: (cwd: string) => Promise<string | null>;
+  /** ينسخ سكلز المستخدم ووكلاءه وCLAUDE.md من Claude Code (إعداد shareClaudeExtras) */
+  claudeShareExtras?: () => boolean;
 }
 
 /** يبني محوّل المحرّك المطلوب، أو يرمي خطأ عربي واضح إذا لم يكن مدعوماً */
 export function createAdapter(engine: Engine, deps: AdapterDeps = {}): EngineAdapter {
   const info = ENGINES.find((e) => e.id === engine);
   if (!info) throw new Error(`المحرّك غير معروف: ${String(engine)}`);
-  if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth, deps.claudeEndpoint);
+  if (engine === "claude-code" && info.available) return new ClaudeAdapter(deps.claudeAuth, deps.claudeEndpoint, deps.claudeShareExtras);
   if (engine === "codex" && info.available) return new CodexAdapter();
   if (engine === "opencode" && info.available) return new OpenCodeAdapter();
   // أي وكيل ACP (Cursor، Gemini CLI، …) بنفس المحوّل

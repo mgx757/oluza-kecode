@@ -281,7 +281,7 @@ describe("بيئة عملية Claude والتنقية", () => {
     const source = { PATH: "/bin", ANTHROPIC_API_KEY: "old", ANTHROPIC_AUTH_TOKEN: "t", CLAUDE_CODE_OAUTH_TOKEN: "o", CLAUDE_CODE_USE_BEDROCK: "1", ANTHROPIC_BASE_URL: "http://proxy", HOME: "/h" };
     const env = claudeKeyEnv(source, KEY);
     // والأوامر اللي يشغّلها الوكيل ما تشوف المفتاح (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB)
-    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" });
+    expect(env).toEqual({ PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1", CLAUDE_CONFIG_DIR: path.join(process.env.KECODE_DATA_DIR!, "claude") });
     expect(source.ANTHROPIC_API_KEY).toBe("old");
   });
 
