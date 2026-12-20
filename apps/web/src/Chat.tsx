@@ -24,6 +24,7 @@ import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxVie
 import { guardDecision, useArmed } from "./armDelay";
 import { useMobile } from "./mobile";
 import { useSeework } from "./seework/ui";
+import { ArtkUi } from "./seework/design";
 import { Ms } from "./seework/Ms";
 import { SW_BADGE, SW_BODY_MUTED, SW_CARD, SW_CHIP, SW_ICON_BTN, SW_INPUT, SW_INSET, SW_LABEL, SW_OPTION, SW_TITLE, SW_BTN_PRIMARY } from "./seework/cardUi";
 
@@ -448,6 +449,85 @@ export function ApprovalFrame(props: {
   // على الجوال الأزرار تنزل لأسفل البطاقة (بعد التفاصيل)، كبيرة ومتباعدة
   const mobile = useMobile();
   const sw = useSeework();
+  const artk = useContext(ArtkUi);
+  if (sw && artk) {
+    // ARTK1 (stitch_/_1 Compact Approval Card): صف واحد فيه الدرع والعنوان وزرّي القرار، والتفاصيل تحته.
+    // نفس منطق SeeWork بالضبط: التسليح، والقفل، والصندوق، والمخاطر، والاختصارات Y وN.
+    const statusText = pending && queued ? queuedDecisionText(queued) : pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto);
+    const badge = pending
+      ? "shrink-0 rounded-md bg-warning-container px-1.5 py-0.5 font-label text-label-sm text-on-warning-container"
+      : props.state === "approved"
+        ? "shrink-0 rounded-md bg-success-container px-1.5 py-0.5 font-label text-label-sm text-on-success-container"
+        : "shrink-0 rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant";
+    const decide = (fn: () => void) => () => guardDecision(armed, fn);
+    // مثل التصميم: الـ diff مقفول من البداية (الملفات وأعداد الأسطر ظاهرة في جسم البطاقة)، وينفتح من الزر جنب العنوان
+    const artkOpen = expanded ?? false;
+    const arming = !disabled && !armed;
+    const approveText = danger ? tx("موافقة رغم الخطر", "Approve anyway") : partial ? tx(`موافقة على ${num(partial.count)} من ${num(partial.of)}`, `Approve ${partial.count} of ${partial.of}`) : props.group ? tx("موافقة على الكل", "Approve all") : tx("موافقة", "Approve");
+    return (
+      <DecisionArmed.Provider value={armed}>
+      <article
+        ref={ref}
+        id={`card-${props.cardKey}`}
+        data-artk1-approval=""
+        className={`rounded-xl border ${danger && pending ? "border-light-error/60 dark:border-dark-error/60" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-md overflow-hidden`}
+        tabIndex={pending && !props.submitted ? 0 : undefined}
+        aria-keyshortcuts={pending && !disabled && armed ? (danger || noApprove ? "N" : "Y N") : undefined}
+        data-arming={pending && !armed ? "" : undefined}
+        onKeyDown={(e) => onCardKey(e, pending && !disabled, armed, props.onApprove, props.onReject, danger || noApprove)}
+      >
+        <header className="px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm min-w-0">
+            <span className={`inline-flex size-6 items-center justify-center rounded-md shrink-0 ${danger ? "bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container" : "bg-warning-container/80 text-on-warning-container"}`} aria-hidden="true">
+              <Ms n="shield" className="text-[14px]" />
+            </span>
+            <h3 className="min-w-0 font-label text-label-lg text-light-on-surface dark:text-dark-on-surface [overflow-wrap:anywhere]" data-approval-head="">{props.head}</h3>
+            {props.details && (
+              <button type="button" aria-controls={detailsId} aria-expanded={artkOpen} onClick={() => setExpanded(!artkOpen)} title={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} aria-label={artkOpen ? tx("إخفاء التفاصيل", "Hide details") : tx("عرض التفاصيل", "Show details")} className="inline-flex items-center gap-1 rounded-md border border-light-outline-variant/70 dark:border-dark-outline-variant/70 bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors shrink-0">
+                <Ms n={artkOpen ? "expand_less" : "expand_more"} className="text-[13px]" />
+              </button>
+            )}
+          </div>
+          {pending && !queued ? (
+            <div className="flex items-center gap-gutter-xs shrink-0" data-decision-row="compact">
+              <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onReject)} className="h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change">
+                <span>{tx("رفض", "Reject")}</span>
+                <kbd className="font-mono text-[10px] opacity-65" dir="ltr">N</kbd>
+              </button>
+              {!noApprove && (
+                <button type="button" disabled={disabled} aria-disabled={arming ? true : undefined} data-arming={arming ? "" : undefined} title={lock ?? undefined} onClick={decide(props.onApprove)} className={`h-7 inline-flex items-center gap-1 rounded-lg px-gutter-sm font-label text-label-sm hover:opacity-90 transition-opacity duration-state-change ${danger ? "bg-light-error dark:bg-dark-error text-light-on-error dark:text-dark-on-error" : "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary"}`}>
+                  <Ms n="check" className="text-[13px]" />
+                  <span>{approveText}</span>
+                  {!danger && <kbd className="font-mono text-[10px] opacity-80" dir="ltr">Y</kbd>}
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className={badge} role="status">{statusText}</span>
+          )}
+        </header>
+        <div className="px-gutter-sm pb-gutter-sm pt-0.5 space-y-gutter-sm">
+          {danger && pending && (
+            <ul className="space-y-gutter-xs rounded-lg bg-light-error-container dark:bg-dark-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-error-container dark:text-dark-on-error-container" aria-label={tx("ليش هذا الأمر خطر", "Why this command is risky")}>
+              {props.risks!.map((r) => <li key={r.kind + r.label} dir="auto">{serverText(r.label)}</li>)}
+            </ul>
+          )}
+          {level === "outside" && <OutsideBadge paths={outsidePaths} />}
+          <div className="sw-approval-body">{props.children}</div>
+          {props.details && artkOpen && <div id={detailsId} className="sw-approval-details">{props.details}</div>}
+          {pending && lock && <div className="approval-lock"><LockNote lock={lock} /></div>}
+          <div className="flex items-center justify-between gap-gutter-sm">
+            <span className="min-w-0 font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant [overflow-wrap:anywhere]" data-approval-meta="">
+              <ApprovalMeta cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={pending ? props.nav : undefined} />
+            </span>
+            {pending && queued && <UndoDecision item={queued} />}
+            {pending && !queued && <span className={badge} role="status">{statusText}</span>}
+          </div>
+        </div>
+      </article>
+      </DecisionArmed.Provider>
+    );
+  }
   if (sw) {
     // تصميم SeeWork (seework_1: card-action): نفس المنطق (التسليح، والصندوق، والقفل، والمخاطر)، markup التصميم
     const statusText = pending && queued ? queuedDecisionText(queued) : pending && props.submitted ? submittedText() : props.statusText ?? stateText(props.state, auto);
@@ -1392,15 +1472,16 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; running?: boolean; onRewind: () => void }) {
   const { item } = props;
   const phone = useMobile();
+  const artk = useContext(ArtkUi);
   return (
     <div className="flex justify-start">
-      <div className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} rounded bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
+      <div className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
         {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
         <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-wrap" dir="auto">{item.text}</p>
         {item.files?.length ? (
           <div className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
             {item.files.map((f, i) => (
-              <span key={i} className="inline-flex items-center gap-gutter-xs rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm py-gutter-xs font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="ltr" title={f.missing ? tx("المرفق غير متوفر", "Attachment unavailable") : undefined}>
+              <span key={i} className={`inline-flex items-center gap-gutter-xs ${artk ? "rounded-md py-1" : "rounded-sm py-gutter-xs"} border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant`} dir="ltr" title={f.missing ? tx("المرفق غير متوفر", "Attachment unavailable") : undefined}>
                 <Ms n="attach_file" className="text-[13px]" /> {f.name}
               </span>
             ))}
@@ -1418,15 +1499,16 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
 
 function SwAssistantMessage(props: { text: string; head?: { engine: Engine; models?: string[] } }) {
   const head = props.head;
+  const artk = useContext(ArtkUi);
   return (
     <article className="space-y-gutter-md">
       {head && (
         <div className="flex items-center gap-gutter-sm">
-          <span className="inline-flex size-5 items-center justify-center rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface">
+          <span className={`inline-flex ${artk ? "size-6 rounded-lg" : "size-5 rounded-sm"} items-center justify-center bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface`}>
             <EngineIcon engine={head.engine} size={14} />
           </span>
           <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{ENGINES.find((e) => e.id === head.engine)?.label ?? head.engine}</span>
-          {head.models?.length ? <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{head.models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
+          {head.models?.length ? <span className={artk ? "rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-2 py-0.5 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant" : "font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"}>{head.models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
         </div>
       )}
       <div className="sw-prose space-y-gutter-sm pe-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">

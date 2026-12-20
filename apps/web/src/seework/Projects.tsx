@@ -2,12 +2,13 @@
  * المشاريع (docs/seework-design/stitch/seework_3): بطاقات المشاريع الحقيقية من الجلسات.
  * قسم «مستودعات حساب GitHub» ما ينعرض: Kecode ما يعرف حسابك في GitHub (بيانات غير متوفرة).
  */
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import type { TasksInfo } from "../useServer";
 import { groupProjects, projectKey, type Project } from "../sidebarModel";
 import { Ms } from "./Ms";
 import { L } from "./strings";
+import { ArtkUi } from "./design";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -20,14 +21,26 @@ const kindOf = (p: Project): Kind => (p.sessions.some((s) => !!s.workspace?.pr) 
 
 export function SwProjects(props: {
   sessions: SessionInfo[];
-  names: Record<string, { name?: string } | undefined>;
+  names: Record<string, { name?: string; pinned?: boolean } | undefined>;
   tasks: Record<string, TasksInfo | undefined>;
   onStart: (dir: string) => void;
   onSettings: (dir: string) => void;
+  /** تثبيت المشروع أو إلغاؤه (نفس تفضيل التثبيت في القائمة الجانبية) */
+  onPin: (key: string) => void;
   onAddFolder: () => void;
   onClone: () => void;
+  /** مشروع الجلسة المفتوحة: إطار مميّز على بطاقته (ARTK1) */
+  activeDir?: string;
 }) {
-  const projects = useMemo(() => groupProjects(props.sessions).map((p) => ({ ...p, name: props.names[p.key]?.name ?? p.name })), [props.sessions, props.names]);
+  const artk = useContext(ArtkUi);
+  // المثبّتة أولاً، والباقي بترتيبه (الأحدث نشاطاً)
+  const projects = useMemo(
+    () => groupProjects(props.sessions)
+      .map((p) => ({ ...p, name: props.names[p.key]?.name ?? p.name }))
+      .sort((a, b) => Number(!!props.names[b.key]?.pinned) - Number(!!props.names[a.key]?.pinned)),
+    [props.sessions, props.names],
+  );
+  const isPinned = (p: Project) => !!props.names[p.key]?.pinned;
   const [filter, setFilter] = useState<Filter>("all");
   // «مستورد»: Kecode ما يحفظ مصدر المشروع (مستنسخ أو لا)، فالعدد صفر لين يتوفر
   const count = (f: Filter) => (f === "all" ? projects.length : projects.filter((p) => kindOf(p) === f).length);
@@ -38,6 +51,7 @@ export function SwProjects(props: {
       {label} ({count(f)})
     </button>
   );
+  if (artk) return <ArtkProjects shown={shown} tab={tab} tasksFor={tasksFor} isPinned={isPinned} {...props} />;
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
@@ -86,10 +100,110 @@ export function SwProjects(props: {
                   </div>
                 </div>
                 <div className="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-gutter-sm">
-                  <button type="button" onClick={() => props.onStart(p.dir)} className="h-7 rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90">{L.startWork}</button>
+                  <button type="button" onClick={() => props.onStart(p.dir)} className="h-7 rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90">{L.openProject}</button>
                   <div className="flex items-center gap-gutter-xs">
+                    <PinButton pinned={isPinned(p)} onClick={() => props.onPin(p.key)} className="size-7 rounded-sm" />
                     <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
                       <Ms n="settings" className="text-[14px]" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+/** زر الدبوس جنب قائمة المشروع: مضاء لما يكون مثبّتاً */
+export function PinButton(props: { pinned: boolean; onClick: () => void; className: string }) {
+  const label = props.pinned ? L.unpinProject : L.pinProject;
+  // المثبّت: خلفية فاتحة بإطار وأيقونة بلون النص (بدل الأيقونة البيضاء على الأساس الغامق)
+  const tone = props.pinned
+    ? "bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest"
+    : `${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`;
+  return (
+    <button type="button" aria-pressed={props.pinned} title={label} aria-label={label} onClick={props.onClick} className={`inline-flex items-center justify-center ${props.className} ${tone} transition-colors duration-state-change`}>
+      <Ms n="push_pin" className="text-[14px]" />
+    </button>
+  );
+}
+
+/* ===== ARTK1 (stitch_/_2): أزرار بنص، وبطاقات أعرض بأيقونة في صندوق، وإطار على المشروع النشط ===== */
+const SOFT_BTN = `size-8 inline-flex items-center justify-center rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change`;
+const PRIMARY_BTN = "size-8 inline-flex items-center justify-center rounded-lg bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change";
+
+function ArtkProjects(props: {
+  shown: Project[];
+  tab: (f: Filter, label: string) => JSX.Element;
+  tasksFor: (p: Project) => number | undefined;
+  isPinned: (p: Project) => boolean;
+  activeDir?: string;
+  onStart: (dir: string) => void;
+  onSettings: (dir: string) => void;
+  onPin: (key: string) => void;
+  onAddFolder: () => void;
+  onClone: () => void;
+}) {
+  const activeKey = props.activeDir ? projectKey(props.activeDir) : null;
+  return (
+    <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
+      <div className="mx-auto max-w-[880px] space-y-gutter-lg">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
+          <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterProjects}>
+            {props.tab("all", L.all)}
+            {props.tab("local", L.local)}
+            {props.tab("github", "GitHub")}
+            {props.tab("imported", L.imported)}
+          </div>
+          <div className="flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" title={L.connectGithub} aria-label={L.connectGithub} onClick={props.onClone} className={SOFT_BTN}>
+              <Ms n="link" className="text-[15px]" />
+            </button>
+            <button type="button" title={L.newProject} aria-label={L.newProject} onClick={props.onAddFolder} className={PRIMARY_BTN}>
+              <Ms n="create_new_folder" className="text-[15px]" />
+            </button>
+          </div>
+        </div>
+
+        <section aria-label={L.projectList} className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md">
+          {props.shown.map((p) => {
+            const kind = kindOf(p);
+            const branch = p.sessions.find((s) => s.workspace?.branch)?.workspace?.branch;
+            const tasks = props.tasksFor(p);
+            const active = p.key === activeKey;
+            return (
+              <article key={p.key} data-sw-glass="tint" className={`rounded-xl border ${active ? "border-light-primary/50 dark:border-dark-primary/50" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md flex flex-col justify-between gap-gutter-md shadow-sm transition-colors duration-state-change`}>
+                <div className="space-y-gutter-sm">
+                  <div className="flex items-start justify-between gap-gutter-sm">
+                    <div className="flex items-center gap-gutter-sm min-w-0">
+                      <span className={`inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant ${TS}`}>
+                        {kind === "github" ? <svg className="size-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={GITHUB} /></svg> : <Ms n="folder" className="text-[16px]" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-gutter-xs">
+                          <h2 className={`font-title text-title-md ${TS} truncate`} dir="auto">{p.name}</h2>
+                          {active && <span className="size-1.5 rounded-full bg-success shrink-0" title={L.activeProject} />}
+                        </div>
+                        <p dir="ltr" className={`font-mono text-mono-sm ${TV} truncate`} title={p.dir}>{p.dir}</p>
+                      </div>
+                    </div>
+                    <span className={`shrink-0 rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-2 py-0.5 font-label text-label-sm ${TV}`}>{kind === "github" ? "GitHub" : L.local}</span>
+                  </div>
+                  <div className={`flex flex-wrap items-center gap-gutter-md pt-gutter-xs font-label text-label-sm ${TV}`}>
+                    <span className="inline-flex items-center gap-gutter-xs"><Ms n="chat_bubble_outline" className="text-[13px]" /> {L.chatCount(p.sessions.length)}</span>
+                    {tasks !== undefined && <span className="inline-flex items-center gap-gutter-xs"><Ms n="checklist" className="text-[13px]" /> {L.taskCount(tasks)}</span>}
+                    {branch && <span className="inline-flex items-center gap-gutter-xs font-mono text-mono-sm" dir="ltr"><Ms n="commit" className="text-[13px]" /> {branch}</span>}
+                  </div>
+                </div>
+                <div className="pt-gutter-sm border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between gap-gutter-sm">
+                  <button type="button" onClick={() => props.onStart(p.dir)} className="h-7 rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity">{L.openProject}</button>
+                  <div className="flex items-center gap-gutter-xs">
+                    <PinButton pinned={props.isPinned(p)} onClick={() => props.onPin(p.key)} className="size-7 rounded-md" />
+                    <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={() => props.onSettings(p.dir)} className={`inline-flex size-7 items-center justify-center rounded-md ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+                      <Ms n="more_horiz" className="text-[15px]" />
                     </button>
                   </div>
                 </div>

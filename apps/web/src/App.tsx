@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
@@ -42,12 +42,13 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { SeeworkMobileShell } from "./seework/MobileShell";
-import { SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
+import { HOME_PAGE, SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
 import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
 import { SwActivity } from "./seework/ActivityPage";
 import { SwPagePending } from "./seework/Pages";
 import { SwOverview } from "./seework/Overview";
 import { SwProjects } from "./seework/Projects";
+import { SwProjectPage } from "./seework/ProjectPage";
 import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
 import { SwGit } from "./seework/GitPage";
@@ -56,6 +57,11 @@ import { SwSettings } from "./seework/SettingsPage";
 import { openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
+import { useDesign } from "./seework/design";
+import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
+import { ArtkUi } from "./seework/design";
+import { isPendingApproval, pendingCardKeys } from "./chatModel";
+import "./seework/artk1.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
@@ -116,7 +122,8 @@ export function App() {
   /** إعدادات المشروع (المجلد الأصلي) */
   const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
-  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean } | null>(null);
+  /** بدء مباشر في مشروع؛ model وapprovalMode وplanMode من مربع الكتابة في صفحة المشروع (بدونها: آخر نموذج والوضع الافتراضي) */
+  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean; model?: string; approvalMode?: ApprovalMode; planMode?: boolean } | null>(null);
   /** نافذة «استنساخ من Git…» */
   const [cloneOpen, setCloneOpen] = useState(false);
   /** نافذة الثقة لمستودع استنسخناه للتو (تطلع دائماً قبل أول جلسة) */
@@ -155,6 +162,7 @@ export function App() {
   // «فتح الإعدادات» من بطاقة محرّك (مثل «يحتاج مفتاح API»)
   useEffect(() => onOpenSettingsRequest(() => setSettingsOpen(true)), []);
   const [theme, setTheme] = useTheme();
+  const [design, setDesign] = useDesign();
   const [alerts, setAlertsState] = useState(loadAlertSettings);
   const setAlerts = (a: AlertSettings) => {
     setAlertsState(a);
@@ -196,13 +204,36 @@ export function App() {
     postAttention(pendingTotal, working);
   }, [pendingTotal, working]);
 
-  // الجلسة تنفتح تلقائياً فقط لما المستخدم ينشئها بنفسه (البدء من نافذة الجلسة الجديدة)؛ التحميل والاتصال يبقون على الشاشة الرئيسية
+  // الجلسة تنفتح تلقائياً (وتنتقل الواجهة لصفحة المحادثة) فقط لما المستخدم ينشئها بنفسه؛ التحميل والاتصال يبقون على الصفحة الحالية
   const count = useRef(0);
   const startedAt = useRef(0);
+  /**
+   * أول رسالة من مربع الكتابة في صفحة المشروع: الخادم ما يبدأ جلسة برسالة، فنبدأ الجلسة ولما توصل نرسل لها الرسالة
+   * وننتقل للمحادثة. المهلة تغطي نافذة الثقة؛ لو انتهت أو انقفلت النافذة يرجع النص للمربع مع خطأ
+   */
+  const firstPrompt = useRef<{ text: string; attachments: Attachment[]; fullAccess: boolean; at: number; resolve: () => void; reject: (e: Error) => void } | null>(null);
+  const dropFirstPrompt = (error: Error) => {
+    const pending = firstPrompt.current;
+    firstPrompt.current = null;
+    pending?.reject(error);
+  };
   useEffect(() => {
     if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
       startedAt.current = 0;
-      setActiveId(Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id);
+      const newest = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
+      setActiveId(newest);
+      const pending = firstPrompt.current;
+      firstPrompt.current = null;
+      if (pending) {
+        // «وصول كامل» يمر بنافذة التأكيد المعتادة على الجلسة الجديدة (الجلسة بدأت بالوضع الافتراضي)
+        const created = sessions[newest];
+        if (pending.fullAccess && created) setApprovalMode(created, "full");
+        server.sendPrompt(newest, pending.text, pending.attachments).then(() => {
+          pending.resolve();
+          goPage("chat");
+        }, pending.reject);
+        // بدون رسالة أولى (محادثة جديدة من القائمة الجانبية، نافذة البدء، …): المحادثة تنفتح فوراً من أي صفحة
+      } else goPage("chat");
     }
     count.current = total;
   }, [total]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -270,23 +301,40 @@ export function App() {
   };
 
   /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: آخر محرّك شغّال ونموذجه الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
-  const startProject = (dir: string, opts: { cloned?: boolean } = {}) => {
+  const startProject = (dir: string, opts: { cloned?: boolean; engine?: Engine; model?: string; approvalMode?: ApprovalMode; planMode?: boolean } = {}): boolean => {
     const d = dir.trim();
-    if (!d) return;
-    const engine = quickEngine();
-    if (!engineReady(engine)) return;
+    if (!d) return false;
+    const engine = opts.engine ?? quickEngine();
+    if (!engineReady(engine)) return false;
     setCwd(d);
     lsSet("kecode.cwd", d);
-    setDirectStart({ dir: d, engine, ...(opts.cloned ? { cloned: true } : {}) });
+    setDirectStart({
+      dir: d,
+      engine,
+      ...(opts.cloned ? { cloned: true } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.approvalMode ? { approvalMode: opts.approvalMode } : {}),
+      ...(opts.planMode ? { planMode: true } : {}),
+    });
     send({ type: "inspect-folder", path: d });
+    return true;
   };
   useEffect(() => {
     if (!directStart || !folderInfo) return;
     const engine = directStart.engine;
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-    const cmd: Extract<ClientCommand, { type: "start-session" }> = { type: "start-session", cwd: directStart.dir, engine, ...(withModel ? { model: lastModel(engine) } : {}), approvalMode: defaultApprovalMode() };
+    const model = directStart.model ?? lastModel(engine);
+    const cmd: Extract<ClientCommand, { type: "start-session" }> = {
+      type: "start-session",
+      cwd: directStart.dir,
+      engine,
+      ...(withModel ? { model } : {}),
+      approvalMode: directStart.approvalMode ?? defaultApprovalMode(),
+      ...(directStart.planMode ? { planMode: true } : {}),
+    };
     setDirectStart(null);
     rememberEngine(engine);
+    if (withModel && directStart.model) rememberModel(directStart.model, engine);
     // نافذة الثقة حسب قدرة المحرّك (محرّك بدون قرار ثقة ما تطلع له)
     const trustKind = engineCaps(engine).trust;
     const trust = trustKind === "project" ? folderInfo.openCodeTrust : trustKind === "claude" ? folderInfo.trust : undefined;
@@ -297,6 +345,12 @@ export function App() {
     startedAt.current = Date.now();
     send(cmd);
   }, [folderInfo]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** إعدادات المشروع تحتاج فحص المجلد (folderInfo) */
+  const openProjectSettings = (dir: string) => {
+    send({ type: "inspect-folder", path: dir });
+    setProjectSettingsFor(dir);
+  };
 
   /** «فتح مجلد آخر…»: نافذة Windows الأصلية (من آخر مجلد استُخدم)؛ لو ما اشتغلت (غير ويندوز أو فشل) نفتح متصفح المجلدات الداخلي */
   const openFolder = () => {
@@ -350,6 +404,13 @@ export function App() {
   /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
   const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
   const swPage = swNav.stack[swNav.i] ?? "chat";
+  /** مجلد المشروع المعروض في صفحة المشروع */
+  const [swProjectDir, setSwProjectDir] = useState("");
+  /** مربع الكتابة في صفحة المشروع (قبل ما توجد جلسة): المحرّك والنموذج ووضع الموافقات والتخطيط للمحادثة اللي تبدأ منه */
+  const [projEngine, setProjEngine] = useState<Engine | null>(null);
+  const [projModel, setProjModel] = useState<string | null>(null);
+  const [projMode, setProjMode] = useState<ApprovalMode | null>(null);
+  const [projPlan, setProjPlan] = useState(false);
   const goPage = (page: SwPage) => {
     // الاستهلاك نافذة فوق الصفحة الحالية، والإعدادات صفحة
     if (page === "usage") return setUsageOpen({});
@@ -381,6 +442,69 @@ export function App() {
   const setApprovalMode = (s: SessionInfo, mode: ApprovalMode) => {
     if (needsFullAccessConfirm(s.id, mode)) return setFullFor(s);
     send({ type: "set-approval-mode", sessionId: s.id, mode });
+  };
+
+  /**
+   * مربع الكتابة الفعلي (نفس مربع المحادثة) في صفحة المشروع: أول رسالة تبدأ محادثة جديدة في المشروع بالمحرّك والنموذج والأوضاع
+   * المختارة فيه، وتنرسل لها مع مرفقاتها. ينحل بعد ما تنرسل؛ الرفض يبقي النص في المربع مع رسالة الخطأ
+   */
+  const projectComposer = (dir: string) => {
+    const engine = projEngine ?? quickEngine();
+    const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+    const model = projModel ?? lastModel(engine);
+    const mode = projMode ?? defaultApprovalMode();
+    const plan = engineCaps(engine).planMode ? projPlan : undefined;
+    const notStarted = () => new Error(tx("ما بدأت المحادثة. حاول مرة ثانية", "The chat didn't start. Try again"));
+    return (
+      <Composer
+        busy={false}
+        offline={!connected}
+        cwd={dir}
+        engine={engine}
+        onSend={(text, attachments) => new Promise<void>((resolve, reject) => {
+          if (firstPrompt.current) return reject(notStarted());
+          const at = Date.now();
+          firstPrompt.current = { text, attachments, fullAccess: mode === "full", at, resolve, reject };
+          const started = startProject(dir, {
+            engine,
+            ...(withModel ? { model } : {}),
+            ...(mode !== "full" ? { approvalMode: mode } : {}),
+            ...(plan ? { planMode: true } : {}),
+          });
+          if (!started) return dropFirstPrompt(notStarted());
+          // الجلسة ما وصلت (فشل البدء في الخادم أو بقت نافذة الثقة مفتوحة طويلاً)
+          setTimeout(() => {
+            if (firstPrompt.current?.at === at) dropFirstPrompt(notStarted());
+          }, 120_000);
+        })}
+        onStop={() => {}}
+        onPickFolder={() => goPage("projects")}
+        sessions={list}
+        projectPreferences={projectPreferences}
+        onSelectSession={(id) => {
+          setActiveId(id);
+          goPage("chat");
+        }}
+        onPickEngine={(e) => {
+          if (!engineReady(e)) return;
+          setProjEngine(e);
+          setProjModel(null);
+        }}
+        engines={engines}
+        {...(withModel ? { model } : {})}
+        models={modelsFor(engine, modelsByEngine)}
+        onPickModel={setProjModel}
+        loadCommands={() => Promise.resolve([])}
+        onKecodeCommand={(name) => {
+          // بدون جلسة: الإعدادات والاستهلاك بس (باقي الأوامر تخص جلسة)
+          if (name === "settings") setSettingsOpen(true);
+          else if (name === "usage") setUsageOpen({});
+        }}
+        approvalMode={mode}
+        {...(plan !== undefined ? { planMode: plan, onTogglePlan: () => setProjPlan((v) => !v) } : {})}
+        onPickApprovalMode={setProjMode}
+      />
+    );
   };
 
   /** محتوى المحادثة: الأخطاء، والجلسة المفتوحة أو شاشة الترحيب (مشترك بين الهيكل القديم وSeeWork) */
@@ -504,13 +628,13 @@ export function App() {
             onStart={(source, engine) => {
               rememberEngine(engine);
               markOnboarded();
-              goPage("overview");
+              goPage(HOME_PAGE);
               if (source === "local") openFolder();
               else setCloneOpen(true);
             }}
             onSkip={() => {
               markOnboarded();
-              goPage("overview");
+              goPage(HOME_PAGE);
             }}
           />
         </SeeworkBare>
@@ -540,9 +664,16 @@ export function App() {
           onNewChat={() => startQuickChat()}
           onNewProject={openFolder}
           onNewSessionIn={(dir) => startProject(dir)}
+          onOpenProject={(dir) => {
+            setSwProjectDir(dir);
+            goPage("project");
+          }}
           onDeleteSession={requestDelete}
           theme={theme}
           onTheme={setTheme}
+          design={design}
+          onDesign={setDesign}
+          tasks={server.tasks}
           notices={pendingNotices(list, feeds, lost, titleOf)}
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,
@@ -593,14 +724,41 @@ export function App() {
                 sessions={list}
                 names={projectPreferences}
                 tasks={server.tasks}
-                onStart={(dir) => startProject(dir)}
-                onSettings={(dir) => {
-                  // إعدادات المشروع تحتاج فحص المجلد (folderInfo)
-                  send({ type: "inspect-folder", path: dir });
-                  setProjectSettingsFor(dir);
+                onStart={(dir) => {
+                  // «بدء العمل» يفتح صفحة المشروع: محادثاته وزر محادثة جديدة
+                  setSwProjectDir(dir);
+                  goPage("project");
                 }}
+                onSettings={openProjectSettings}
+                onPin={(key) => updateProjectPreference(key, { pinned: !projectPreferences[key]?.pinned })}
                 onAddFolder={openFolder}
                 onClone={() => setCloneOpen(true)}
+                {...(active ? { activeDir: projectDir(active) } : {})}
+              />
+            )
+            : swPage === "project" && swProjectDir ? (
+              <SwProjectPage
+                dir={swProjectDir}
+                sessions={list}
+                {...(projectPreferences[projectKey(swProjectDir)]?.name ? { name: projectPreferences[projectKey(swProjectDir)]!.name! } : {})}
+                pinned={!!projectPreferences[projectKey(swProjectDir)]?.pinned}
+                lost={lost}
+                activeId={activeId}
+                titleOf={titleOf}
+                chatPinned={(s) => !!sessionPreferences[s.id]?.pinned}
+                onOpenSession={(id) => {
+                  setActiveId(id);
+                  goPage("chat");
+                }}
+                composer={projectComposer(swProjectDir)}
+                onPinChat={(s) => updateSessionPreference(s.id, { pinned: !sessionPreferences[s.id]?.pinned })}
+                onRenameChat={(s, name) => updateSessionPreference(s.id, { name })}
+                onDeleteChat={requestDelete}
+                onPin={() => {
+                  const key = projectKey(swProjectDir);
+                  updateProjectPreference(key, { pinned: !projectPreferences[key]?.pinned });
+                }}
+                onSettings={() => openProjectSettings(swProjectDir)}
               />
             )
             : swPage === "tasks" ? (
@@ -673,6 +831,8 @@ export function App() {
                 checking={checking}
                 theme={theme}
                 onTheme={setTheme}
+                design={design}
+                onDesign={setDesign}
                 alerts={alerts}
                 onAlerts={setAlerts}
                 onRecheck={() => send({ type: "check-engines" })}
@@ -811,6 +971,7 @@ export function App() {
           onClose={() => {
             setTrustPending(null);
             setTrustCloned(false);
+            dropFirstPrompt(new Error(""));
           }}
           onDecide={(decision, mcp) => {
             startedAt.current = Date.now();
@@ -1102,6 +1263,11 @@ export function SessionView(props: {
   const worktree = activeWorktree(session) && !props.lost;
   const mergeBlock = mergeBlockReason(session, props.connected) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null);
   const { showChanges, onShowChanges: setShowChanges } = props;
+  // ARTK1: صندوق «تعديلات الوكيل» داخل لوحة البيئة يسار المحادثة بدل ما يطفو فوقها
+  const inspectorSlot = useContext(InspectorSlot);
+  // ARTK1: الطلب المعلّق فوق مربع الكتابة، واحد واحد (ApprovalFrame يرسم فيه أول طلب)
+  const artk = useContext(ArtkUi) && !!props.seework;
+  const [approvalDockEl, setApprovalDockEl] = useState<HTMLDivElement | null>(null);
   /** لوحة مهام المشروع (للمشاريع، مو للمحادثات السريعة) */
   const [showTasks, setShowTasks] = useState(false);
   const canTasks = !ws?.scratch && !!props.onStartTask;
@@ -1259,11 +1425,14 @@ export function SessionView(props: {
       {showHelp && <HelpDialog items={buildMenu(session.planMode ? [] : props.commands ?? [])} engineLabel={engineLabel} loading={!session.planMode && !props.commands} onClose={() => setShowHelp(false)} />}
 
       <SeeworkUi.Provider value={!!props.seework}>
+      <ApprovalDock.Provider value={artk && approvalDockEl ? { slot: approvalDockEl, keys: pendingCardKeys(feed, isPendingApproval) } : null}>
       <div className={props.seework ? "work sw-work" : "work"}>
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
-            {props.seework && showChanges && worktree && <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />}
+            {props.seework && showChanges && worktree && (inspectorSlot
+              ? createPortal(<SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />, inspectorSlot)
+              : <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />)}
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
@@ -1308,7 +1477,7 @@ export function SessionView(props: {
           </div>
 
           <footer className="composer">
-            <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />
+            {artk ? <div ref={setApprovalDockEl} className="artk-approval-dock empty:hidden" /> : <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />}
             {session.queue?.length ? (
               <QueueList
                 sessionId={session.id}
@@ -1383,6 +1552,7 @@ export function SessionView(props: {
         )}
         {!props.seework && showChanges && worktree && <ChangesPanel session={session} changes={props.changes} loading={loadingChanges} busy={busy || !!session.planMode} send={send} onRefresh={requestChanges} onClose={() => setShowChanges(false)} />}
       </div>
+      </ApprovalDock.Provider>
       </SeeworkUi.Provider>
     </>
   );

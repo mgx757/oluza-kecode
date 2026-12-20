@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
-import { Notifications, QuickSearch, type ShellProps, type SwPage } from "./Shell";
+import { HOME_PAGE, navOn, Notifications, QuickSearch, type ShellProps, type SwPage } from "./Shell";
 import { L } from "./strings";
 
 const ICON_BTN = "inline-flex size-11 shrink-0 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -33,6 +33,7 @@ const PAGES_BOTTOM: Array<{ page: SwPage; icon: MsName; label: () => string }> =
 const PAGE_TITLE: Partial<Record<SwPage, () => string>> = {
   overview: () => L.overview,
   projects: () => L.projects,
+  project: () => L.projects,
   workspace: () => L.workspace,
   tasks: () => L.tasks,
   git: () => L.reviewGit,
@@ -127,9 +128,9 @@ export function SeeworkMobileShell(props: ShellProps) {
         <div className="flex-1 min-h-0 min-w-0 flex flex-col">{props.children}</div>
 
         <nav aria-label={L.mobileNav} data-sw-tabbar="" data-sw-glass="bar" className="sw-tabbar shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-gutter-xs pb-[max(0.25rem,env(safe-area-inset-bottom))] px-gutter-sm grid grid-cols-3 gap-gutter-xs items-center">
-          <button type="button" aria-current={props.page === "overview" ? "page" : undefined} className={props.page === "overview" ? TAB_ON : TAB_OFF} onClick={() => go("overview")}>
-            <Ms n="home" className="text-[18px]" />
-            <span className="font-label text-label-sm">{L.home}</span>
+          <button type="button" aria-current={navOn(props.page, HOME_PAGE) ? "page" : undefined} className={navOn(props.page, HOME_PAGE) ? TAB_ON : TAB_OFF} onClick={() => go(HOME_PAGE)}>
+            <Ms n={HOME_PAGE === "overview" ? "home" : "folder_open"} className="text-[18px]" />
+            <span className="font-label text-label-sm">{HOME_PAGE === "overview" ? L.home : L.projects}</span>
           </button>
           <button type="button" aria-current={chat ? "page" : undefined} className={chat ? TAB_ON : TAB_OFF} onClick={() => go("chat")}>
             <Ms n="chat_bubble" className="text-[18px]" />
@@ -158,7 +159,7 @@ function Drawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => 
     return () => document.removeEventListener("keydown", esc);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (item: { page: SwPage; icon: MsName; label: () => string }) => (
-    <button key={item.page} type="button" aria-current={props.page === item.page ? "page" : undefined} className={props.page === item.page ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => props.onGo(item.page)}>
+    <button key={item.page} type="button" aria-current={navOn(props.page, item.page) ? "page" : undefined} className={navOn(props.page, item.page) ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => props.onGo(item.page)}>
       <Ms n={item.icon} className="text-[18px]" />
       <span className="font-label text-label-lg">{item.label()}</span>
     </button>

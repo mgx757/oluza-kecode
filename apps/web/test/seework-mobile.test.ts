@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
 import { PendingDecision } from "../src/seework/Overview";
 import { SeeworkMobileShell } from "../src/seework/MobileShell";
-import type { ShellProps } from "../src/seework/Shell";
+import { HOME_PAGE, type ShellProps } from "../src/seework/Shell";
 import { L } from "../src/seework/strings";
 import type { FeedItem } from "../src/useServer";
 
@@ -25,7 +25,9 @@ describe("SeeWork للجوال: الهيكل", () => {
     const html = shell();
     expect(html).toContain("SeeWork");
     expect(html).not.toMatch(/Kecode|Oluza|OLUZA/i);
-    for (const label of [L.home, L.chats, L.terminal, L.menu]) expect(html).toContain(label);
+    // تبويب البداية: «الرئيسية»، أو «المشاريع» لما «نظرة عامة» مخفية مؤقتاً (HIDDEN_PAGES)
+    const homeTab = HOME_PAGE === "overview" ? L.home : L.projects;
+    for (const label of [homeTab, L.chats, L.terminal, L.menu]) expect(html).toContain(label);
     expect(L.home).toBe(lang === "ar" ? "الرئيسية" : "Home");
     expect(L.menu).toBe(lang === "ar" ? "القائمة الجانبية" : "Menu");
   });

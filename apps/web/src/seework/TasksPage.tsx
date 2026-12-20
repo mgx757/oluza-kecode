@@ -4,7 +4,7 @@
  * - الأولوية (عالية/متوسطة) ونسبة التقدّم ما لها بيانات في Kecode، فما تنعرض.
  * - أزرار البطاقة (ابدأ، افتح الجلسة، تمت، حذف) تظهر عند المرور أو التركيز، والإضافة من زر +.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, type ClientCommand, type ProjectTask, type SessionInfo } from "@kecode/shared";
 import type { TasksInfo } from "../useServer";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
@@ -12,6 +12,7 @@ import { taskStatus } from "../Tasks";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
 import { L } from "./strings";
+import { ArtkUi } from "./design";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -21,7 +22,7 @@ const FIELD = `w-full rounded-sm border border-light-outline-variant dark:border
 const VIEW_KEY = "seework.tasksView";
 const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
 
-type Filter = "all" | "progress" | "approval" | "done";
+type Filter = "all" | "todo" | "progress" | "approval" | "done";
 type Column = "todo" | "progress" | "done";
 type Row = { task: ProjectTask; scope: string; project: string; sessionId: string; session?: SessionInfo; column: Column; approval: boolean; running: boolean };
 
@@ -34,6 +35,7 @@ export function SwTasks(props: {
   onOpenSession: (id: string) => void;
   onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"]) => void;
 }) {
+  const artk = useContext(ArtkUi);
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
   // جلسة حيّة لكل مشروع: أوامر المهام تمر عبر جلسة من نفس المشروع
   const anchors = useMemo(() => {
@@ -87,7 +89,7 @@ export function SwTasks(props: {
     }
   };
   const [adding, setAdding] = useState(false);
-  const match = (r: Row, f: Filter) => f === "all" || (f === "progress" ? r.column === "progress" : f === "approval" ? r.approval : r.column === "done");
+  const match = (r: Row, f: Filter) => f === "all" || (f === "todo" ? r.column === "todo" : f === "progress" ? r.column === "progress" : f === "approval" ? r.approval : r.column === "done");
   const shown = rows.filter((r) => match(r, filter));
   const count = (f: Filter) => rows.filter((r) => match(r, f)).length;
   const tab = (f: Filter, label: string) => (
@@ -109,6 +111,31 @@ export function SwTasks(props: {
     { id: "done", get title() { return L.done; } },
   ];
 
+  if (artk) {
+    return (
+      <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
+        <div className="mx-auto max-w-[880px] space-y-gutter-lg">
+          <div className="relative flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant/70 dark:border-dark-outline-variant/70 pb-gutter-sm">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label={L.filterTasks}>
+              {tab("all", L.all)}
+              {tab("todo", L.notStarted)}
+              {tab("progress", L.inProgress)}
+              {tab("approval", L.needsApproval)}
+              {tab("done", L.done)}
+            </div>
+            <button type="button" title={anchors.size ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
+              <Ms n="add" className="text-[15px]" />
+              <span>{L.newTask}</span>
+            </button>
+            {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
+          </div>
+          <section aria-label={L.tasks} className="space-y-gutter-sm">
+            {shown.map((r) => <ArtkTaskRow key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
+          </section>
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
       <div className="max-w-6xl mx-auto space-y-gutter-lg">
@@ -284,5 +311,60 @@ function AddTask(props: { projects: Array<{ key: string; name: string; sessionId
         </div>
       </div>
     </form>
+  );
+}
+
+/* ===== ARTK1 (stitch_/_3): صف لكل مهمة بنقطة حالة، والمحرّك والمشروع على الطرف، وزر بدء ظاهر ===== */
+function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const linked = r.session?.id;
+  const dot = r.column === "done"
+    ? <Ms n="check_circle" className="text-[15px] text-success shrink-0" />
+    : <span className={`size-2.5 rounded-full shrink-0 ${r.approval ? "bg-warning" : r.running ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline"}`} aria-hidden="true" />;
+  const badge = r.column === "done"
+    ? <span className="shrink-0 rounded-md bg-success-container px-1.5 py-0.5 font-label text-label-sm text-on-success-container">{L.done}</span>
+    : r.approval
+      ? <span className="shrink-0 rounded-md bg-warning-container px-1.5 py-0.5 font-label text-label-sm text-on-warning-container">{L.waitingApproval}</span>
+      : r.running
+        ? <span className={`shrink-0 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-1.5 py-0.5 font-label text-label-sm ${TS}`}>{L.running}</span>
+        : r.column === "progress"
+          ? <span className={`shrink-0 rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-label text-label-sm ${TV}`}>{L.waitingForYou}</span>
+          : <span className={`shrink-0 rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 font-label text-label-sm ${TV}`}>{L.notStarted}</span>;
+  return (
+    <article className={`group rounded-xl border ${r.running ? "border-light-primary/50 dark:border-dark-primary/50" : "border-light-outline-variant dark:border-dark-outline-variant"} bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md shadow-sm`}>
+      <div className="min-w-0 flex-1 flex items-start gap-gutter-sm">
+        <span className="mt-1.5 inline-flex">{dot}</span>
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-gutter-xs">
+            <h3 className={`font-title text-title-md ${TS} truncate`} dir="auto">{r.task.title}</h3>
+            {badge}
+          </div>
+          {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
+        </div>
+      </div>
+      <div className="flex items-center gap-gutter-sm shrink-0">
+        <span className={`font-mono text-mono-sm ${TV} truncate max-w-40`} dir="auto">{r.project}</span>
+        {r.session && <EngineTag session={r.session} />}
+        <div className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-state-change">
+          <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
+            <Ms n="check" className="text-[14px]" />
+          </button>
+          <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
+            <Ms n="delete" className="text-[14px]" />
+          </button>
+        </div>
+        {linked ? (
+          <button type="button" aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={`h-7 inline-flex items-center gap-1 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm font-label text-label-sm ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+            <Ms n="open_in_new" className="text-[13px]" />
+            <span>{L.openShort}</span>
+          </button>
+        ) : r.column !== "done" ? (
+          <button type="button" aria-label={L.startSessionFor(r.task.title)} disabled={props.off} onClick={() => props.actions.start(r)} className="h-7 inline-flex items-center gap-1 rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">
+            <Ms n="play_arrow" className="text-[13px]" />
+            <span>{L.startShort}</span>
+          </button>
+        ) : null}
+      </div>
+    </article>
   );
 }
