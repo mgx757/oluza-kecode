@@ -2,6 +2,7 @@
  * صفحة المشروع: تنفتح من «بدء العمل» في صفحة المشاريع أو من مشروع مثبّت في القائمة الجانبية.
  * تعرض محادثات المشروع (الأحدث نشاطاً أولاً) مع وقت البدء وآخر نشاط، ولكل محادثة قائمة (تثبيت، إعادة تسمية، حذف).
  * تحت: مربع الكتابة الفعلي نفسه اللي في المحادثة (يجي من App)؛ أول رسالة تبدأ محادثة جديدة في المشروع وتنرسل لها.
+ * phone: على الجوال كل صف سطرين (العنوان وآخر نشاط، ثم الحالة ووقت البدء)، وزر ⋯ ظاهر دائماً (ما فيه hover)، والأزرار 44px.
  */
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@kecode/shared";
@@ -49,8 +50,13 @@ export function SwProjectPage(props: {
   onDeleteChat: (s: SessionInfo) => void;
   onPin: () => void;
   onSettings: () => void;
+  /** هيكل الجوال (تحت 760px) */
+  phone?: boolean;
 }) {
   const artk = useContext(ArtkUi);
+  const phone = !!props.phone;
+  // أزرار الرأس: 44px على الجوال (عناصر اللمس)
+  const headBtn = phone ? "size-11" : "size-8";
   const key = projectKey(props.dir);
   const chats = useMemo(() => groupProjects(props.sessions).find((p) => p.key === key)?.sessions ?? [], [props.sessions, key]);
   const name = props.name ?? baseName(props.dir);
@@ -60,9 +66,9 @@ export function SwProjectPage(props: {
 
   return (
     <main className="flex-1 min-w-0 flex flex-col bg-light-surface dark:bg-dark-surface">
-      <div className="flex-1 min-h-0 overflow-y-auto px-gutter-xl py-gutter-lg">
+      <div className={`flex-1 min-h-0 overflow-y-auto ${phone ? "px-gutter-md py-gutter-md" : "px-gutter-xl py-gutter-lg"}`}>
         <div className={`mx-auto ${width} space-y-gutter-lg`}>
-          <header className="flex flex-wrap items-start justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
+          <header className="flex items-start justify-between gap-gutter-md border-b border-light-outline-variant dark:border-dark-outline-variant pb-gutter-md">
             <div className="flex items-center gap-gutter-sm min-w-0">
               <span className={`inline-flex size-10 shrink-0 items-center justify-center ${round} bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant ${TS}`}>
                 <Ms n="folder_open" className="text-[18px]" />
@@ -72,9 +78,9 @@ export function SwProjectPage(props: {
                 <p dir="ltr" className={`font-mono text-mono-sm ${TV} truncate`} title={props.dir}>{props.dir}</p>
               </div>
             </div>
-            <div className="flex items-center gap-gutter-xs">
-              <PinButton pinned={props.pinned} onClick={props.onPin} className={`size-8 ${round}`} />
-              <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex size-8 items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
+            <div className="flex shrink-0 items-center gap-gutter-xs">
+              <PinButton pinned={props.pinned} onClick={props.onPin} className={`${headBtn} ${round}`} />
+              <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
                 <Ms n="settings" className="text-[15px]" />
               </button>
             </div>
@@ -97,6 +103,7 @@ export function SwProjectPage(props: {
                     pinned={props.chatPinned(s)}
                     lost={!!props.lost[s.id]}
                     active={s.id === props.activeId}
+                    phone={phone}
                     onOpen={() => props.onOpenSession(s.id)}
                     onPin={() => props.onPinChat(s)}
                     onRename={(n) => props.onRenameChat(s, n)}
@@ -126,6 +133,7 @@ function ProjectChatRow(props: {
   pinned: boolean;
   lost: boolean;
   active: boolean;
+  phone: boolean;
   onOpen: () => void;
   onPin: () => void;
   onRename: (name: string) => void;
@@ -137,6 +145,13 @@ function ProjectChatRow(props: {
   const badge = statusBadge(s, props.lost);
   // ما تنحذف وهي تبدّل محرّكها أو فيه عملية على نسختها
   const deleteDisabled = !!s.workspaceOp || !!s.switchingEngine;
+  const statusChip = <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>;
+  const lastActive = (
+    <span className={`shrink-0 inline-flex items-center gap-gutter-xs font-label text-label-sm ${TV} ${props.phone ? "" : "min-w-[4.5rem] justify-end"}`} title={`${L.lastActive}: ${fullDate(s.lastActivity)}`}>
+      <Ms n="schedule" className="text-[13px]" />
+      {relTime(s.lastActivity)}
+    </span>
+  );
   return (
     <li className={`group relative flex items-center first:rounded-t-[inherit] last:rounded-b-[inherit] hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors duration-state-change ${props.active ? "bg-light-surface-container dark:bg-dark-surface-container" : ""}`}>
       <div ref={wrap} className="contents">
@@ -165,24 +180,38 @@ function ProjectChatRow(props: {
             />
           </form>
         ) : (
-          <button type="button" onClick={props.onOpen} aria-current={props.active ? "true" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm ps-gutter-md pe-gutter-xs py-gutter-sm text-start">
+          <button type="button" onClick={props.onOpen} aria-current={props.active ? "true" : undefined} className={`flex-1 min-w-0 flex items-center gap-gutter-sm ps-gutter-md pe-gutter-xs text-start ${props.phone ? "py-gutter-sm min-h-14" : "py-gutter-sm"}`}>
             <span className="shrink-0"><EngineIcon engine={s.engine} size={16} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-gutter-xs min-w-0">
-                {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
-                <span className={`font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
+            {props.phone ? (
+              // الجوال: سطرين بدل أعمدة جنب العنوان (ما يتقص العنوان ولا وقت البدء)
+              <span className="min-w-0 flex-1 space-y-0.5">
+                <span className="flex items-center gap-gutter-xs min-w-0">
+                  {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
+                  <span className={`flex-1 min-w-0 font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
+                  {lastActive}
+                </span>
+                <span className="flex items-center gap-gutter-xs min-w-0">
+                  {statusChip}
+                  <span className={`min-w-0 font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
+                </span>
               </span>
-              <span className={`block font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
-            </span>
-            <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>
-            <span className={`shrink-0 inline-flex items-center gap-gutter-xs font-label text-label-sm ${TV} min-w-[4.5rem] justify-end`} title={`${L.lastActive}: ${fullDate(s.lastActivity)}`}>
-              <Ms n="schedule" className="text-[13px]" />
-              {relTime(s.lastActivity)}
-            </span>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-gutter-xs min-w-0">
+                    {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
+                    <span className={`font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
+                  </span>
+                  <span className={`block font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
+                </span>
+                {statusChip}
+                {lastActive}
+              </>
+            )}
           </button>
         )}
         {!renaming && (
-          <button ref={trigger} type="button" title={L.optionsFor(props.title)} aria-label={L.optionsFor(props.title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-highest dark:bg-dark-surface-container-highest" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} me-gutter-sm shrink-0 inline-flex size-7 items-center justify-center rounded-md ${TV} hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest hover:text-light-on-surface dark:hover:text-dark-on-surface transition-all`}>
+          <button ref={trigger} type="button" title={L.optionsFor(props.title)} aria-label={L.optionsFor(props.title)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-highest dark:bg-dark-surface-container-highest" : props.phone ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} me-gutter-sm shrink-0 inline-flex ${props.phone ? "size-11" : "size-7"} items-center justify-center rounded-md ${TV} hover:bg-light-surface-container-highest dark:hover:bg-dark-surface-container-highest hover:text-light-on-surface dark:hover:text-dark-on-surface transition-all`}>
             <Ms n="more_horiz" className="text-[15px]" />
           </button>
         )}

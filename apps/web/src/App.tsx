@@ -754,6 +754,7 @@ export function App() {
             )
             : swPage === "project" && swProjectDir ? (
               <SwProjectPage
+                phone={mobile}
                 dir={swProjectDir}
                 sessions={list}
                 {...(projectPreferences[projectKey(swProjectDir)]?.name ? { name: projectPreferences[projectKey(swProjectDir)]!.name! } : {})}
