@@ -543,7 +543,8 @@ export async function startServer({
         done(false, (err as Error).message);
         const sessionId = "sessionId" in command ? command.sessionId : undefined;
         log.error("فشل تنفيذ أمر من الواجهة", { sessionId, err, data: { command: command.type } });
-        const clientId = command.type === "prompt" && typeof command.clientId === "string" ? command.clientId : undefined;
+        // رسالة تنتظر تأكيدها: prompt، أو start-session برسالة أولى (فشل البدء أو الإرسال يرجع النص للمربع)
+        const clientId = (command.type === "prompt" || command.type === "start-session") && typeof command.clientId === "string" ? command.clientId : undefined;
         reply({ type: "error", sessionId, message: (err as Error).message, ...(clientId ? { clientId } : {}), ...(isEngineFailure(err) ? { engineFailure: true as const } : {}) });
       });
     });
@@ -809,7 +810,7 @@ export async function startServer({
     }
 
     if (isRemoteCommand(cmd)) return handleRemoteCommand(cmd, reply, origin);
-    if (cmd.type === "start-session") return handleStartSession(ctx, cmd);
+    if (cmd.type === "start-session") return handleStartSession(ctx, cmd, reply);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
     if (cmd.type === "resume" || cmd.type === "pong") return;

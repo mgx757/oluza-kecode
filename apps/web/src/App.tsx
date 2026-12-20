@@ -123,7 +123,7 @@ export function App() {
   const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
   /** بدء مباشر في مشروع؛ model وapprovalMode وplanMode من مربع الكتابة في صفحة المشروع (بدونها: آخر نموذج والوضع الافتراضي) */
-  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean; model?: string; approvalMode?: ApprovalMode; planMode?: boolean } | null>(null);
+  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean } | null>(null);
   /** نافذة «استنساخ من Git…» */
   const [cloneOpen, setCloneOpen] = useState(false);
   /** نافذة الثقة لمستودع استنسخناه للتو (تطلع دائماً قبل أول جلسة) */
@@ -208,14 +208,27 @@ export function App() {
   const count = useRef(0);
   const startedAt = useRef(0);
   /**
-   * أول رسالة من مربع الكتابة في صفحة المشروع: الخادم ما يبدأ جلسة برسالة، فنبدأ الجلسة ولما توصل نرسل لها الرسالة
-   * وننتقل للمحادثة. المهلة تغطي نافذة الثقة؛ لو انتهت أو انقفلت النافذة يرجع النص للمربع مع خطأ
+   * أول رسالة من مربع الكتابة في صفحة المشروع: تروح مع start-session نفسه (الخادم يرسلها أول ما تنشأ الجلسة ويأكّد).
+   * بعد التأكيد ننتقل للمحادثة؛ الفشل أو قفل نافذة الثقة يرجع النص للمربع مع الخطأ.
+   * handedOff: انبنى أمر البدء (انرسل أو ينتظر نافذة الثقة)، فالمهلة ما عادت تخصه
    */
-  const firstPrompt = useRef<{ text: string; attachments: Attachment[]; fullAccess: boolean; at: number; resolve: () => void; reject: (e: Error) => void } | null>(null);
+  const firstPrompt = useRef<{ text: string; attachments: Attachment[]; fullAccess: boolean; at: number; handedOff: boolean; resolve: () => void; reject: (e: Error) => void } | null>(null);
   const dropFirstPrompt = (error: Error) => {
     const pending = firstPrompt.current;
     firstPrompt.current = null;
     pending?.reject(error);
+  };
+  const finishFirstPrompt = () => {
+    const pending = firstPrompt.current;
+    firstPrompt.current = null;
+    if (!pending) return;
+    pending.resolve();
+    goPage("chat");
+  };
+  /** يرسل أمر البدء: برسالة أولى ينتظر تأكيد الخادم، وبدونها إرسال عادي */
+  const dispatchStart = (cmd: Extract<ClientCommand, { type: "start-session" }>) => {
+    if (!cmd.prompt) return void send(cmd);
+    server.startWithPrompt({ ...cmd, prompt: cmd.prompt }).then(finishFirstPrompt, (err: unknown) => dropFirstPrompt(err instanceof Error ? err : new Error(String(err))));
   };
   useEffect(() => {
     if (total > count.current && startedAt.current && Date.now() - startedAt.current < 30_000) {
@@ -223,15 +236,10 @@ export function App() {
       const newest = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
       setActiveId(newest);
       const pending = firstPrompt.current;
-      firstPrompt.current = null;
       if (pending) {
-        // «وصول كامل» يمر بنافذة التأكيد المعتادة على الجلسة الجديدة (الجلسة بدأت بالوضع الافتراضي)
+        // برسالة أولى: ننتقل للمحادثة بعد تأكيد الخادم (dispatchStart). «وصول كامل» يمر بنافذة التأكيد المعتادة على الجلسة الجديدة
         const created = sessions[newest];
         if (pending.fullAccess && created) setApprovalMode(created, "full");
-        server.sendPrompt(newest, pending.text, pending.attachments).then(() => {
-          pending.resolve();
-          goPage("chat");
-        }, pending.reject);
         // بدون رسالة أولى (محادثة جديدة من القائمة الجانبية، نافذة البدء، …): المحادثة تنفتح فوراً من أي صفحة
       } else goPage("chat");
     }
@@ -301,7 +309,7 @@ export function App() {
   };
 
   /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: آخر محرّك شغّال ونموذجه الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
-  const startProject = (dir: string, opts: { cloned?: boolean; engine?: Engine; model?: string; approvalMode?: ApprovalMode; planMode?: boolean } = {}): boolean => {
+  const startProject = (dir: string, opts: { cloned?: boolean; engine?: Engine; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean } = {}): boolean => {
     const d = dir.trim();
     if (!d) return false;
     const engine = opts.engine ?? quickEngine();
@@ -315,6 +323,7 @@ export function App() {
       ...(opts.model ? { model: opts.model } : {}),
       ...(opts.approvalMode ? { approvalMode: opts.approvalMode } : {}),
       ...(opts.planMode ? { planMode: true } : {}),
+      ...(opts.withPrompt ? { withPrompt: true } : {}),
     });
     send({ type: "inspect-folder", path: d });
     return true;
@@ -332,6 +341,12 @@ export function App() {
       approvalMode: directStart.approvalMode ?? defaultApprovalMode(),
       ...(directStart.planMode ? { planMode: true } : {}),
     };
+    // الرسالة الأولى (صفحة المشروع) تروح مع الأمر نفسه
+    const pending = directStart.withPrompt ? firstPrompt.current : null;
+    if (pending) {
+      pending.handedOff = true;
+      cmd.prompt = { text: pending.text, ...(pending.attachments.length ? { attachments: pending.attachments } : {}) };
+    }
     setDirectStart(null);
     rememberEngine(engine);
     if (withModel && directStart.model) rememberModel(directStart.model, engine);
@@ -343,7 +358,7 @@ export function App() {
     setTrustCloned(fresh);
     if (trust && (fresh || needsTrustPrompt(trust))) return setTrustPending({ cmd, info: trust });
     startedAt.current = Date.now();
-    send(cmd);
+    dispatchStart(cmd);
   }, [folderInfo]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** إعدادات المشروع تحتاج فحص المجلد (folderInfo) */
@@ -464,18 +479,19 @@ export function App() {
         onSend={(text, attachments) => new Promise<void>((resolve, reject) => {
           if (firstPrompt.current) return reject(notStarted());
           const at = Date.now();
-          firstPrompt.current = { text, attachments, fullAccess: mode === "full", at, resolve, reject };
+          firstPrompt.current = { text, attachments, fullAccess: mode === "full", at, handedOff: false, resolve, reject };
           const started = startProject(dir, {
             engine,
             ...(withModel ? { model } : {}),
             ...(mode !== "full" ? { approvalMode: mode } : {}),
             ...(plan ? { planMode: true } : {}),
+            withPrompt: true,
           });
           if (!started) return dropFirstPrompt(notStarted());
-          // الجلسة ما وصلت (فشل البدء في الخادم أو بقت نافذة الثقة مفتوحة طويلاً)
+          // فحص المجلد ما رجع (قبل ما ينبني أمر البدء)؛ بعده التأكيد له مهلته، ونافذة الثقة تنتظر المستخدم
           setTimeout(() => {
-            if (firstPrompt.current?.at === at) dropFirstPrompt(notStarted());
-          }, 120_000);
+            if (firstPrompt.current?.at === at && !firstPrompt.current.handedOff) dropFirstPrompt(notStarted());
+          }, 60_000);
         })}
         onStop={() => {}}
         onPickFolder={() => goPage("projects")}
@@ -975,7 +991,7 @@ export function App() {
           }}
           onDecide={(decision, mcp) => {
             startedAt.current = Date.now();
-            send({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && engineCaps(trustPending.info.engine ?? "claude-code").trust === "claude" ? { mcp } : {}) } });
+            dispatchStart({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && engineCaps(trustPending.info.engine ?? "claude-code").trust === "claude" ? { mcp } : {}) } });
             setTrustPending(null);
             setTrustCloned(false);
           }}

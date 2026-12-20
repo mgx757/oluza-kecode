@@ -19,6 +19,8 @@ const OPEN = 1;
 
 type Socket = { readyState: number; send(data: string): void };
 type Prompt = Omit<Extract<ClientCommand, { type: "prompt" }>, "clientId">;
+/** بدء جلسة برسالتها الأولى (صفحة المشروع): نفس التأكيد بنفس clientId */
+type StartWithPrompt = Omit<Extract<ClientCommand, { type: "start-session" }>, "clientId"> & { prompt: { text: string } };
 
 /**
  * يرسل فقط والاتصال مفتوح. false = ما انرسل: الاتصال يتصل (send() كان يرمي InvalidStateError)
@@ -30,8 +32,8 @@ export function sendIfOpen(ws: Socket | null, cmd: ClientCommand): boolean {
   return true;
 }
 
-/** تأكيد الخادم: queued = رسالة توجيه ما وصلت للدور فراحت لقائمة الانتظار */
-export type PromptAck = { queued?: true };
+/** تأكيد الخادم: queued = رسالة توجيه ما وصلت للدور فراحت لقائمة الانتظار؛ sessionId = الجلسة اللي استلمتها */
+export type PromptAck = { queued?: true; sessionId?: string };
 
 /** رسائل المستخدم اللي أرسلناها وننتظر تأكيد الخادم (prompt-ack) أو رفضه (error بنفس clientId) */
 export class PromptTracker {
@@ -40,7 +42,7 @@ export class PromptTracker {
   constructor(private timeoutMs = ACK_TIMEOUT_MS) {}
 
   /** ينحل بعد تأكيد الخادم، ويُرفض برسالة عربية لو ما انرسلت أو رفضها الخادم أو انقطع الاتصال قبل التأكيد */
-  send(ws: Socket | null, prompt: Prompt): Promise<PromptAck> {
+  send(ws: Socket | null, prompt: Prompt | StartWithPrompt): Promise<PromptAck> {
     // نفس المعرّف للتأكيد (clientId) ولمنع التكرار في الخادم (clientMsgId)
     const clientId = newMsgId();
     const cmd = { ...prompt, clientId, clientMsgId: clientId };
@@ -51,11 +53,16 @@ export class PromptTracker {
     });
   }
 
+  /** رسالة بهذا المعرّف تنتظر تأكيدها هنا (لتوجيه التأكيد بين أكثر من متتبّع) */
+  has(clientId: string): boolean {
+    return this.pending.has(clientId);
+  }
+
   /** true = الحدث يخص رسالة ننتظرها (تأكيد أو رفض) وما يحتاج يمر على باقي الواجهة */
   handle(event: ServerEvent): boolean {
     if (event.type === "prompt-ack") {
       // تأكيد متأخر بعد المهلة ما له أحد ينتظره، وما يخص باقي الواجهة
-      this.settle(event.clientId, undefined, event.queued ? { queued: true } : {});
+      this.settle(event.clientId, undefined, { sessionId: event.sessionId, ...(event.queued ? { queued: true as const } : {}) });
       return true;
     }
     if (event.type === "error" && event.clientId) {

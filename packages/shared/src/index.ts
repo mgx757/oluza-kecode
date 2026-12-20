@@ -1205,6 +1205,12 @@ type ClientCommandBody =
       planMode?: boolean;
       /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
       task?: { id: string; lang?: "ar" | "en" };
+      /**
+       * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
+       * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال
+       */
+      prompt?: { text: string; attachments?: Attachment[] };
+      clientId?: string;
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
