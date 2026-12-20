@@ -257,9 +257,10 @@ describe("ملف الدخول", () => {
     for (const f of [own, path.join(own, ".credentials.json"), path.join(own, "later.json")]) {
       const out = path.join(path.dirname(own), "acl.txt");
       execFileSync(sys("icacls.exe"), [f, "/save", out], { stdio: "ignore" });
-      const aces = [...readFileSync(out, "utf16le").matchAll(/\(([^)]*)\)/g)].map((m) => m[1].split(";"));
-      // صف واحد: سماح كامل للمستخدم (LA = حساب المدير المحلي كما يكتبه ويندوز في SDDL)
-      expect(aces).toHaveLength(1);
+      const acl = readFileSync(out, "utf16le");
+      const aces = [...acl.matchAll(/\(([^)]*)\)/g)].map((m) => m[1].split(";"));
+      // صف واحد: سماح كامل للمستخدم (LA = حساب المدير المحلي كما يكتبه ويندوز في SDDL). الرسالة فيها الصلاحيات كاملة لو فشل
+      expect(aces, `${path.basename(f)} (user ${sid}): ${acl.replace(/\0/g, "").trim()}`).toHaveLength(1);
       expect([aces[0][0], aces[0][2]]).toEqual(["A", "FA"]);
       expect([sid, "LA"]).toContain(aces[0][5]);
     }

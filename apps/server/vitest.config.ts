@@ -1,7 +1,15 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+
+// مجلد المؤقت بصيغته الطويلة: على أجهزة GitHub لويندوز TEMP قصير (C:\Users\RUNNER~1\…)، وgit وويندوز يرجّعون المسار الطويل،
+// فتفشل مقارنات المسارات في الاختبارات. نضبطه هنا قبل ما تنشأ مجلدات الاختبار، والعمّال يرثونه
+if (process.platform === "win32") {
+  const long = realpathSync.native(os.tmpdir());
+  process.env.TEMP = long;
+  process.env.TMP = long;
+}
 
 // الاختبارات لا تكتب في مجلد بيانات المستخدم الحقيقي ولا تطبع سجلات في الطرفية
 // الاختبارات اللي تشغّل أدوات حقيقية أو node-pty تفشل (مهلة أو AttachConsole failed) على ويندوز لما تتوازى، فتشتغل ملف ورا ملف
