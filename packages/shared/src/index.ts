@@ -822,6 +822,9 @@ export interface CheckRun {
 }
 
 /** مهمة في لوحة مهام المشروع (من خطة أو يضيفها المستخدم)؛ حالتها تنحسب من الجلسة المربوطة */
+/** أقصى محاولات متوازية لمهمة وحدة */
+export const MAX_TASK_ATTEMPTS = 4;
+
 export interface ProjectTask {
   id: string;
   title: string;
@@ -829,8 +832,10 @@ export interface ProjectTask {
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
   plan?: string;
   createdAt: number;
-  /** الجلسة اللي بدأت لهذي المهمة */
+  /** الجلسة اللي بدأت لهذي المهمة (أول محاولة) */
   sessionId?: string;
+  /** محاولات متوازية لنفس المهمة (كل وحدة جلسة بنسختها المستقلة، غالباً بمحرّكات مختلفة)؛ فيها sessionId */
+  attempts?: string[];
   /** علّمها المستخدم «تمت» */
   doneAt?: number;
 }
@@ -1224,8 +1229,11 @@ type ClientCommandBody =
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
-      /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
-      task?: { id: string; lang?: "ar" | "en" };
+      /**
+       * تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة.
+       * attempt = محاولة إضافية جنب اللي قبلها (تنضاف لـ attempts بدل ما تحل محل الجلسة المربوطة)، بحد MAX_TASK_ATTEMPTS
+       */
+      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean };
       /**
        * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
        * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال

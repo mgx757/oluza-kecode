@@ -789,14 +789,16 @@ export function App() {
                   setActiveId(id);
                   goPage("chat");
                 }}
-                onStartTask={(task, dir, sessionEngine) => {
-                  // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً
-                  const engine = engines?.statuses.find((x) => x.engine === sessionEngine)?.state === "ready" ? sessionEngine : quickEngine();
+                readyEngines={(engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine)}
+                onStartTask={(task, dir, sessionEngine, opts) => {
+                  // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
+                  // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)
+                  const engine = opts?.attempt || engines?.statuses.find((x) => x.engine === sessionEngine)?.state === "ready" ? sessionEngine : quickEngine();
                   if (!engineReady(engine)) return;
                   const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-                  startedAt.current = Date.now();
-                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
-                  goPage("chat");
+                  if (!opts?.background) startedAt.current = Date.now();
+                  send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
+                  if (!opts?.background) goPage("chat");
                 }}
               />
             )

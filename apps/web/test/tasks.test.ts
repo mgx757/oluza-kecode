@@ -3,7 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PendingPlan, ProjectTask, SessionInfo } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
-import { TasksPanel, taskStart, taskStatus } from "../src/Tasks";
+import { TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
+import { SwTasks } from "../src/seework/TasksPage";
 import { reducer } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -62,5 +63,56 @@ describe("لوحة مهام المشروع في الواجهة", () => {
     const base = { plan, sessionId: "s", disabled: false, send: () => {} };
     expect(renderToStaticMarkup(createElement(PlanCard, { ...base, onSplit: () => {} }))).toContain("Split into tasks");
     expect(renderToStaticMarkup(createElement(PlanCard, base))).not.toContain("Split into tasks");
+  });
+});
+
+describe("محاولات متوازية والتشغيل في الخلفية", () => {
+  const sessions = {
+    r: sess("r", { status: "running", engine: "codex" }),
+    a: sess("a", { status: "awaiting-approval", engine: "claude-code" }),
+    i: sess("i", { engine: "gemini" }),
+    m: sess("m", { workspace: { state: "merged" } as SessionInfo["workspace"] }),
+  };
+
+  it("الحالة من كل المحاولات: شغّالة لو وحدة شغّالة، تمت لو وحدة اندمجت، والمحذوفة ما تنحسب", () => {
+    expect(taskStatus(task("1", { sessionId: "i", attempts: ["i", "r"] }), sessions)).toBe("running");
+    expect(taskStatus(task("2", { sessionId: "a", attempts: ["a", "m"] }), sessions)).toBe("done");
+    expect(taskStatus(task("3", { sessionId: "gone", attempts: ["gone", "i"] }), sessions)).toBe("waiting");
+    expect(taskStatus(task("4", { attempts: ["gone"] }), sessions)).toBe("todo");
+    expect(taskSessions(task("5", { sessionId: "i", attempts: ["i", "gone", "r"] }), sessions).map((s) => s.id)).toEqual(["i", "r"]);
+    // مهمة قديمة بدون attempts
+    expect(taskSessions(task("6", { sessionId: "r" }), sessions).map((s) => s.id)).toEqual(["r"]);
+    expect(taskStart(task("7"), true)).toMatchObject({ id: "7", attempt: true });
+    expect(taskStart(task("7"))).not.toHaveProperty("attempt");
+  });
+
+  it("اللوحة: المحاولات تحت المهمة بمحرّكها، وأزرار الخلفية والتجربة بأكثر من محرّك", () => {
+    stubLang("en");
+    const base = { cwd: "D:/proj", workspace: { mode: "direct", originalDir: "D:/proj", git: true }, lastActivity: 1, createdAt: 1, title: "x" };
+    const list = [
+      sess("anchor", { ...base, engine: "claude-code" } as Partial<SessionInfo>),
+      sess("r", { ...base, status: "running", engine: "codex" } as Partial<SessionInfo>),
+      sess("a", { ...base, status: "awaiting-approval", engine: "claude-code" } as Partial<SessionInfo>),
+    ];
+    const html = renderToStaticMarkup(createElement(SwTasks, {
+      sessions: list,
+      lost: {},
+      tasks: { scope: { dir: "D:/proj", at: 1, tasks: [task("t1", { title: "Fix login", sessionId: "r", attempts: ["r", "a"] }), task("t2", { title: "Add tests", createdAt: 2 })] } },
+      connected: true,
+      send: () => true,
+      onOpenSession: () => {},
+      onStartTask: () => {},
+      readyEngines: ["claude-code", "codex"],
+    }));
+    expect(html).toContain('aria-label="Attempts"');
+    expect(html).toContain('aria-label="Open the Codex attempt"');
+    expect(html).toContain('aria-label="Open the Claude attempt"');
+    // المهمة فيها محاولة تنتظر موافقة
+    expect(html).toContain("Awaiting approval");
+    expect(html).toContain('aria-label="Run in the background: Add tests"');
+    expect(html).toContain('aria-label="Try with several engines: Add tests"');
+    // المهمة الأولى بدأت: بدون «في الخلفية»، والتجربة باقية (محاولتين من 4)
+    expect(html).not.toContain('aria-label="Run in the background: Fix login"');
+    expect(html).toContain('aria-label="Try with several engines: Fix login"');
   });
 });
