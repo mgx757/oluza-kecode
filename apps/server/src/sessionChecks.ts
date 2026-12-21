@@ -10,6 +10,7 @@ import {
 import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
 import { cancelDelegation, checkCanDelegate, runDelegation } from "./delegation.js";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
+import { readTasks } from "./tasks.js";
 import {
   CHECK_ARG,
   ChecksError,
@@ -89,6 +90,8 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
   s.log[ok ? "info" : "warn"]("انتهت الفحوص", { data: { ok, failed: results.filter((r) => !r.ok).length, ms: Date.now() - started } });
   if (s.closed) return null;
   const durationMs = Date.now() - started;
+  s.lastChecks = { ok, failed: results.filter((r) => !r.ok).length, total: results.length, at: Date.now() };
+  s.saveMeta();
   s.publish({ type: "checks-result", sessionId: s.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), ...(opts.agent ? { agent: true as const } : {}), durationMs });
   s.emitLive({ type: "session", session: s.info() });
   return { ok, results, durationMs };
@@ -173,11 +176,15 @@ export function stopChecks(s: Session) {
   s.checksRun.proc?.stop();
 }
 
-/** بعد دور ناجح: لو المستخدم مفعّل التشغيل التلقائي والدور غيّر ملفات، نشغّل الفحوص */
+/**
+ * بعد دور ناجح: لو المستخدم مفعّل التشغيل التلقائي والدور غيّر ملفات، نشغّل الفحوص.
+ * محاولة متوازية لمهمة (المهمة فيها أكثر من محاولة) تنفحص دائماً لو للمشروع أوامر محفوظة: النتيجة تنعرض في المقارنة
+ */
 export function autoChecks(s: Session) {
   if (s.workspace.scratch || s.planning || !s.store) return;
   const saved = readChecks(s.memory.scope);
-  if (!saved?.auto || !saved.commands.length) return;
+  if (!saved?.commands.length) return;
+  if (!saved.auto && !isParallelAttempt(s)) return;
   if (!turnChangedFiles(s.store.readEvents(s.id))) return;
   s.runChecks({ auto: true }).catch((err) => s.log.warn("تعذّر تشغيل الفحوص التلقائية", { err }));
 }
@@ -218,4 +225,9 @@ export async function installPackages(s: Session): Promise<void> {
 /** يوقف التثبيت الشغّال (العملية وأبناءها) */
 export function stopInstall(s: Session) {
   s.installProc?.stop();
+}
+
+/** الجلسة محاولة من محاولات مهمة فيها أكثر من محاولة وحدة */
+export function isParallelAttempt(s: Session): boolean {
+  return readTasks(s.memory.scope).some((t) => (t.attempts?.length ?? 0) > 1 && t.attempts!.includes(s.id));
 }

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { ProjectTask } from "@kecode/shared";
+import { MAX_TASK_ATTEMPTS, type ProjectTask } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 
 /**
@@ -74,7 +74,14 @@ export function addTasks(scope: string, dir: string, items: unknown, plan?: unkn
   return tasks;
 }
 
-export function updateTask(scope: string, dir: string, id: unknown, patch: { title?: unknown; detail?: unknown; done?: unknown; sessionId?: string }): ProjectTask[] {
+/** جلسات المهمة: المحاولات، أو الجلسة المربوطة للمهام القديمة */
+export const taskSessions = (t: ProjectTask): string[] => t.attempts?.length ? t.attempts : t.sessionId ? [t.sessionId] : [];
+
+/**
+ * sessionId = جلسة جديدة تحل محل المربوطة (البدء العادي)؛ attempt = جلسة تنضاف كمحاولة متوازية.
+ * live = الجلسات اللي لسا موجودة (المحاولات المحذوفة تنشال قبل حساب الحد)
+ */
+export function updateTask(scope: string, dir: string, id: unknown, patch: { title?: unknown; detail?: unknown; done?: unknown; sessionId?: string; attempt?: string; live?: (id: string) => boolean }): ProjectTask[] {
   const tasks = readTasks(scope);
   const t = tasks.find((x) => x.id === id);
   if (!t) throw new TasksError("المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).");
@@ -89,7 +96,16 @@ export function updateTask(scope: string, dir: string, id: unknown, patch: { tit
     if (patch.done) t.doneAt = Date.now();
     else delete t.doneAt;
   }
-  if (patch.sessionId !== undefined) t.sessionId = patch.sessionId;
+  if (patch.sessionId !== undefined) {
+    t.sessionId = patch.sessionId;
+    t.attempts = [patch.sessionId];
+  }
+  if (patch.attempt !== undefined) {
+    const live = taskSessions(t).filter((x) => !patch.live || patch.live(x));
+    if (live.length >= MAX_TASK_ATTEMPTS) throw new TasksError(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الوحدة.`);
+    t.attempts = [...live, patch.attempt];
+    if (!t.sessionId || !live.includes(t.sessionId)) t.sessionId = live[0] ?? patch.attempt;
+  }
   writeTasks(scope, dir, tasks);
   return tasks;
 }

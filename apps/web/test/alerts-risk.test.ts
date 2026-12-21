@@ -5,7 +5,7 @@ import { commandRisks, emptyUsage, isReadOnlyCommand, normalizePath, type Sessio
 import { createSoundGate, DEFAULT_ALERTS, loadAlertSettings, saveAlertSettings, SOUND_GAP_MS, tonePlan } from "../src/alerts";
 import { FeedEntry, pendingNav, shellModes } from "../src/Chat";
 import { cardShortcut, requestRisks } from "../src/risk";
-import { pendingCount, tabTitle } from "../src/useAlerts";
+import { finishedLabel, pendingCount, statusAlerts, tabTitle, waitingLabel } from "../src/useAlerts";
 import type { FeedItem } from "../src/useServer";
 
 const CWD = "D:\\work\\proj";
@@ -202,5 +202,28 @@ describe("بطاقة «تغييرات الأمر غير معروفة»", () => {
     expect(compact).toContain("shell-compact");
     expect(compact).not.toContain("المجلد مو مستودع git");
     expect(renderToStaticMarkup(createElement(FeedEntry, { item: shell("s1", "ls"), sessionId: "s", shellMode: "hidden", send: () => {} }))).toBe("");
+  });
+});
+
+describe("تنبيهات الحالة (مهام الخلفية)", () => {
+  const st = (id: string, status: SessionInfo["status"]) => ({ id, status }) as SessionInfo;
+  it("دور خلص ينبّه، وجلسة سجلها مو محمّل صارت تنتظر تنبّه، والمحمّلة تتركها لبطاقتها، وأول ظهور ما ينبّه", () => {
+    const prev = new Map<string, SessionInfo["status"]>();
+    expect(statusAlerts(prev, [st("a", "running"), st("b", "running"), st("c", "running")], {}, {})).toEqual({ finished: [], waiting: [] });
+    const r = statusAlerts(prev, [st("a", "idle"), st("b", "awaiting-approval"), st("c", "awaiting-answer")], { c: [] }, {});
+    expect(r.finished.map((s) => s.id)).toEqual(["a"]);
+    expect(r.waiting.map((s) => s.id)).toEqual(["b"]);
+    // نفس الحالة ما تنبّه مرة ثانية، والمفقودة ما تنبّه
+    expect(statusAlerts(prev, [st("a", "idle"), st("b", "awaiting-approval")], {}, {})).toEqual({ finished: [], waiting: [] });
+    expect(statusAlerts(prev, [st("b", "error")], {}, { b: true }).finished).toEqual([]);
+    expect(statusAlerts(prev, [st("c", "error")], {}, {}).finished.map((s) => s.id)).toEqual(["c"]);
+  });
+  it("نصوص الإشعار", () => {
+    vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr", dataset: {} } });
+    expect(waitingLabel(st("a", "awaiting-approval"))).toBe("A request is waiting for your approval");
+    expect(waitingLabel(st("a", "awaiting-answer"))).toMatch(/question/);
+    expect(finishedLabel(st("a", "idle"))).toBe("Finished its turn");
+    expect(finishedLabel(st("a", "error"))).toMatch(/error/);
+    vi.unstubAllGlobals();
   });
 });

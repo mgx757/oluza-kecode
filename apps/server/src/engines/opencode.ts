@@ -10,6 +10,7 @@ import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
 import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, versionMessage, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
 import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo, UsageLimits } from "./opencode-protocol.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
@@ -51,7 +52,7 @@ const TOOL_NAMES: Record<string, string> = {
   question: ASK_TOOL,
   todowrite: "TodoWrite",
 };
-const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? raw : "Tool");
+const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? (raw.startsWith("kecode_") ? "MCP" : raw) : "Tool");
 
 export interface OpenCodeAdapterOptions {
   /** كيف نشغّل opencode؛ يُستبدل في الاختبارات بخادم وهمي */
@@ -256,7 +257,9 @@ export class OpenCodeAdapter implements EngineAdapter {
       mkdirSync(this.options.uploadsDir, { recursive: true });
       let server: RunningServer;
       try {
-        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+        // أدوات Kecode (مو في التخطيط): رمز جديد لكل تشغيل للخادم
+        const tools = this.options.planMode ? null : this.options.kecodeTools?.() ?? null;
+        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, kecode: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -613,11 +616,13 @@ export class OpenCodeAdapter implements EngineAdapter {
         this.instructionsSent = { sessionId, text: instructions };
         text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
       }
-      // ذاكرة المشروع من Kecode: مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
+      // ذاكرة المشروع من Kecode وCLAUDE.md (AGENTS.md فوق): مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
       if (starting && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
         if (memory) text = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${text}`;
+        const claudeMd = loadProjectInstructions(this.options.cwd, undefined, { skipAgents: true });
+        if (claudeMd) text = `[Project instructions]\n${claudeMd}\n[End of project instructions]\n\n${text}`;
       }
       // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
       if (command) await client.request("POST", `/api/session/${sessionId}/command`, { timeoutMs: 5000, body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });
@@ -769,8 +774,10 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "session.tool.called": {
         if (typeof d.id !== "string") return;
         const input = (d.input ?? {}) as Record<string, unknown>;
-        const name = toolName(this.tools.get(d.id));
-        this.host.onToolUse(name, toolSummary(name, input, this.options.cwd));
+        const raw = this.tools.get(d.id);
+        const name = toolName(raw);
+        // أدوات Kecode بنفس شكل Codex: «MCP: kecode/update_plan»
+        this.host.onToolUse(name, name === "MCP" && raw ? `kecode/${raw.slice("kecode_".length)}` : toolSummary(name, input, this.options.cwd));
         return;
       }
       case "session.tool.success":

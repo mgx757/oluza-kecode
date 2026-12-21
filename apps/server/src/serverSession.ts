@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
@@ -10,7 +10,7 @@ import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryS
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError } from "./pr.js";
-import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, updateTask } from "./tasks.js";
+import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns } from "./usage.js";
@@ -65,6 +65,9 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
     const taskScope = !scratch && cmd.task ? memoryScope(dir) : null;
     const task = taskScope ? readTasks(taskScope).find((t) => t.id === cmd.task?.id) : undefined;
     if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
+    // محاولة متوازية: الحد قبل ما تنشأ النسخة (المحاولات المحذوفة ما تنحسب)
+    const attempt = !!task && cmd.task?.attempt === true;
+    if (attempt && taskSessions(task!).filter((x) => sessions.has(x)).length >= MAX_TASK_ATTEMPTS) throw new Error(`أقصى ${MAX_TASK_ATTEMPTS} محاولات للمهمة الوحدة.`);
     if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
     if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
     // أول رسالة: نتحقق من شكلها قبل ما تنشأ الجلسة (محتواها يتحقق منه الإرسال نفسه، مثل أي رسالة)
@@ -116,8 +119,8 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
     addSession(s);
     broadcast({ type: "session", session: s.info() });
     if (task && taskScope) {
-      const tasks = updateTask(taskScope, dir, task.id, { sessionId: s.id });
-      log.info("بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8) } });
+      const tasks = updateTask(taskScope, dir, task.id, attempt ? { attempt: s.id, live: (x) => sessions.has(x) } : { sessionId: s.id });
+      log.info(attempt ? "بدأت محاولة متوازية لمهمة من لوحة المشروع" : "بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8), engine } });
       broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
       await s.send(taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
     }

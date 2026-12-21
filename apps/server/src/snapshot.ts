@@ -39,6 +39,19 @@ export interface RepoLocation {
   prefix: string;
 }
 
+/** أسماء أجهزة ويندوز المحجوزة: ملف بهذا الاسم (أو باسم + امتداد) ما يقدر git يقرأه على ويندوز */
+export const WINDOWS_RESERVED_NAMES = ["con", "prn", "aux", "nul", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`com${n}`, `lpt${n}`])] as const;
+
+/**
+ * استثناءات لـ git add على ويندوز: ملف اسمه nul (يطلع من أوامر مثل `2>nul` تشتغل في shell يكتب ملفات حقيقية) يكسر
+ * add -A كله («short read while indexing nul»)، فتتعطل لوحة التغييرات والدمج ونقاط الحفظ. الملف يبقى في النسخة غير متتبَّع.
+ * على غير ويندوز ما فيه استثناء: الاسم عادي هناك.
+ */
+export function reservedNameExcludes(platform: NodeJS.Platform = process.platform): string[] {
+  if (platform !== "win32") return [];
+  return WINDOWS_RESERVED_NAMES.flatMap((n) => [`:(top,exclude,glob,icase)**/${n}`, `:(top,exclude,glob,icase)**/${n}.*`]);
+}
+
 /** يرجع null لو المجلد مو داخل مستودع git */
 export async function locateRepo(cwd: string, timeoutMs = 10_000): Promise<RepoLocation | null> {
   const r = await git(["rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix"], { cwd, allowFail: true, timeoutMs });
@@ -67,7 +80,7 @@ export async function takeSnapshot(cwd: string, timeoutMs = SNAPSHOT_TIMEOUT_MS)
       // مستودع بدون index بعد: نبدأ من index فاضي (أبطأ، لكن صحيح)
     }
     const env = { GIT_INDEX_FILE: tmpIndex };
-    await git(["add", "-A", "--", "."], { cwd, env, timeoutMs: left() });
+    await git(["add", "-A", "--", ".", ...reservedNameExcludes()], { cwd, env, timeoutMs: left() });
     return assertSha(await gitText(["write-tree"], { cwd, env, timeoutMs: left() }));
   } catch (err) {
     if (err instanceof GitTimeout) throw new SnapshotTimeout(timeoutMs);

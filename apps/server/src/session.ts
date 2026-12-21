@@ -20,6 +20,8 @@ import {
   type QueuedPrompt,
   type QueuedFile,
   isKnownEngine,
+  isLastChecks,
+  type LastChecks,
   type ServerEvent,
   type SessionInfo,
   type WorkspaceOp,
@@ -165,6 +167,8 @@ export class Session {
   installProc: RunningProc | null = null;
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
+  /** ملخص آخر فحوص (ينحفظ في الملف الوصفي) */
+  lastChecks: LastChecks | undefined;
   /** مراجعة بمحرّك ثاني شغّالة (المسار القديم؛ المراجعة الحين تفويض review) */
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegationRun: dlg.DelegationRun | null = null;
@@ -241,6 +245,7 @@ export class Session {
     const hp = saved?.handoffPending;
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
+    if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;

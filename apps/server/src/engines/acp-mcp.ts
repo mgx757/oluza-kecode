@@ -44,11 +44,17 @@ const argsFit = (x: unknown, spec: KecodeToolSpec): boolean => {
  * الطلب لأداة من أدوات خادم kecode بالضبط؟ يرجع اسمها، أو null. مطابقة صارمة لاسم الخادم واسم أداة معروضة ومدخلاتها كما يرسلها
  * الوكيل نفسه، بالصيغ اللي تحققنا منها بتشغيل مباشر بس (أي صيغة ثانية = طلب عادي يمر على بطاقته أو ينرفض، ما ينسمح تلقائياً):
  *  - Antigravity 1.5.30: rawInput = { ServerName: "kecode", ToolName: "delegate", Arguments: {...} } (العنوان «MCP Tool delegate» ما فيه الخادم).
+ *  - Cursor 2026.10.22: rawInput = { providerIdentifier: "kecode", toolName: "update_plan", args: {...} } (العنوان «kecode-update_plan: update_plan»).
  * الأداة اللي تحتاج موافقة (تفويض، تشغيل أمر) تطلع بطاقتها من Kecode نفسه
  */
 export function kecodeToolCall(call: PermissionCall, tools: readonly KecodeToolSpec[]): string | null {
   const raw = call.rawInput as Record<string, unknown> | null | undefined;
-  if (!raw || typeof raw !== "object" || raw.ServerName !== SERVER) return null;
-  const spec = tools.find((t) => t.name === raw.ToolName);
-  return spec && argsFit(raw.Arguments, spec) ? spec.name : null;
+  if (!raw || typeof raw !== "object") return null;
+  // Antigravity: { ServerName, ToolName, Arguments }؛ Cursor: { providerIdentifier, toolName, args }
+  const shape = raw.ServerName !== undefined ? { server: raw.ServerName, tool: raw.ToolName, args: raw.Arguments }
+    : raw.providerIdentifier !== undefined ? { server: raw.providerIdentifier, tool: raw.toolName, args: raw.args }
+    : null;
+  if (!shape || shape.server !== SERVER) return null;
+  const spec = tools.find((t) => t.name === shape.tool);
+  return spec && argsFit(shape.args, spec) ? spec.name : null;
 }

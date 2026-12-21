@@ -152,6 +152,31 @@ describe("ClaudeAdapter: مجلد موثوق (options.project)", () => {
 });
 
 describe("loadProjectInstructions", () => {
+  it("AGENTS.md موحّد: agents يضيفه (مرة وحدة لو CLAUDE.md يستورده)، وskipAgents يشيله ولو استورده CLAUDE.md أو كان نسخة منه", () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
+    writeFileSync(path.join(dir, "AGENTS.md"), "AGENTS-RULES");
+    expect(loadProjectInstructions(dir)).toBeNull();
+    const agents = loadProjectInstructions(dir, undefined, { agents: true })!;
+    expect(agents).toContain("Contents of AGENTS.md (project instructions for coding agents (AGENTS.md), checked into the codebase):\n\nAGENTS-RULES");
+    expect(loadProjectInstructions(dir, undefined, { skipAgents: true })).toBeNull();
+    // CLAUDE.md يستورد AGENTS.md
+    writeFileSync(path.join(dir, "CLAUDE.md"), "CLAUDE-RULES\n@AGENTS.md\n");
+    const both = loadProjectInstructions(dir, undefined, { agents: true })!;
+    expect(both.split("AGENTS-RULES")).toHaveLength(2);
+    expect(both).toContain("CLAUDE-RULES");
+    const codex = loadProjectInstructions(dir, undefined, { skipAgents: true })!;
+    expect(codex).toContain("CLAUDE-RULES");
+    expect(codex).not.toContain("AGENTS-RULES");
+    // CLAUDE.md نسخة من AGENTS.md: ما يتكرر لـ Codex
+    writeFileSync(path.join(dir, "CLAUDE.md"), "AGENTS-RULES\r\n");
+    expect(loadProjectInstructions(dir, undefined, { skipAgents: true })).toBeNull();
+    // مجلد فرعي فيه AGENTS.md خاص فيه
+    mkdirSync(path.join(dir, "pkg"));
+    writeFileSync(path.join(dir, "pkg", "AGENTS.md"), "PKG-RULES");
+    const sub = loadProjectInstructions(path.join(dir, "pkg"), undefined, { agents: true })!;
+    expect(sub.indexOf("AGENTS-RULES")).toBeLessThan(sub.indexOf("PKG-RULES"));
+  });
+
   it("يقرأ .claude/CLAUDE.md ويتبع الاستيراد المتداخل", () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), "kecode-repo-"));
     mkdirSync(path.join(dir, ".claude"));

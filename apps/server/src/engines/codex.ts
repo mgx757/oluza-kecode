@@ -55,6 +55,7 @@ import type { GetAccountRateLimitsResponse } from "./codex-protocol/v2/GetAccoun
 import type { RateLimitSnapshot } from "./codex-protocol/v2/RateLimitSnapshot.js";
 import type { RateLimitWindow } from "./codex-protocol/v2/RateLimitWindow.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { loadProjectInstructions } from "./instructions.js";
 import { commandName, commandText } from "./command-metadata.js";
 
 /**
@@ -525,8 +526,8 @@ export class CodexAdapter implements EngineAdapter {
       } catch (err) {
         this.log.warn("تعذّر تحميل قائمة نماذج Codex", { err });
       }
-      // ذاكرة المشروع من Kecode: تعليمات مطوّر إضافية (AGENTS.md يقرأه Codex بنفسه)
-      const memory = this.options.memory?.() ?? "";
+      // تعليمات مطوّر إضافية: CLAUDE.md (AGENTS.md يقرأه Codex بنفسه، فما يتكرر) ثم ذاكرة المشروع من Kecode
+      const memory = [loadProjectInstructions(this.options.cwd, undefined, { skipAgents: true }), this.options.memory?.() ?? ""].filter(Boolean).join("\n\n");
       // أدوات Kecode (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
       const delegateOk = !!version && compareVersions(version, MIN_CODEX_DELEGATE_VERSION) >= 0;
       const delegate = planning || !delegateOk ? null : this.options.kecodeTools?.()?.stdio?.() ?? null;

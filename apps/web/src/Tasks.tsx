@@ -7,13 +7,20 @@ import type { TasksInfo } from "./useServer";
 /** حالة المهمة تنحسب من الجلسة المربوطة بها: ما بدأت، شغّالة، تنتظرك (موافقة أو سؤال أو خلص دورها)، تمت */
 export type TaskStatus = "todo" | "running" | "waiting" | "done";
 
+/** جلسات المهمة الموجودة: المحاولات المتوازية، أو الجلسة المربوطة للمهام القديمة */
+export function taskSessions(task: ProjectTask, sessions: Record<string, SessionInfo>): SessionInfo[] {
+  const ids = task.attempts?.length ? task.attempts : task.sessionId ? [task.sessionId] : [];
+  return ids.map((id) => sessions[id]).filter((s): s is SessionInfo => !!s);
+}
+
 export function taskStatus(task: ProjectTask, sessions: Record<string, SessionInfo>): TaskStatus {
   if (task.doneAt) return "done";
-  const s = task.sessionId ? sessions[task.sessionId] : undefined;
-  // الجلسة انحذفت: المهمة ترجع «ما بدأت» وتقدر تبدأ من جديد
-  if (!s) return "todo";
-  if (s.workspace?.state === "merged") return "done";
-  if (s.status === "running") return "running";
+  const list = taskSessions(task, sessions);
+  // الجلسات انحذفت: المهمة ترجع «ما بدأت» وتقدر تبدأ من جديد
+  if (!list.length) return "todo";
+  // محاولة اندمجت = المهمة تمت
+  if (list.some((s) => s.workspace?.state === "merged")) return "done";
+  if (list.some((s) => s.status === "running")) return "running";
   return "waiting";
 }
 
@@ -26,7 +33,7 @@ const STATUS_LABEL: Record<TaskStatus, [string, string]> = {
 export const statusLabel = (s: TaskStatus) => tx(...STATUS_LABEL[s]);
 
 /** أمر بدء جلسة لمهمة (المحرّك والنموذج يحددهم الأب) */
-export const taskStart = (task: ProjectTask) => ({ id: task.id, lang: isEnglish() ? ("en" as const) : ("ar" as const) });
+export const taskStart = (task: ProjectTask, attempt = false) => ({ id: task.id, lang: isEnglish() ? ("en" as const) : ("ar" as const), ...(attempt ? { attempt: true as const } : {}) });
 
 /** لوحة مهام المشروع جنب المحادثة: كل مهمة بحالتها وجلستها، وإضافة مهمة يدوياً */
 export function TasksPanel(props: {

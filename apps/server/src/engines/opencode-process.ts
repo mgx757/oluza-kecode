@@ -10,6 +10,7 @@ import { resolveCommand } from "./check.js";
 import { OpenCodeClient } from "./opencode-client.js";
 import { openCodeConfig, openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import type { PermissionRule, ServerInfo } from "./opencode-protocol.js";
+import type { DelegateStdio } from "./types.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
@@ -55,10 +56,12 @@ export const KECODE_RULES: PermissionRule[] = [
   { action: "websearch", resource: "*", effect: "ask" },
   { action: "external_directory", resource: "*", effect: "ask" },
   { action: "subagent", resource: "*", effect: "deny" },
+  // أدوات خادم kecode (الخادم الوحيد المسموح، kecodeMcpConfig): اللي تحتاج موافقة منها تطلع بطاقتها من Kecode نفسه
+  { action: "kecode_*", resource: "*", effect: "allow" },
 ];
 
 /** وضع التخطيط: قراءة فقط داخل المجلد؛ أي كتابة أو أمر أو شبكة أو مسار برا = deny (ما يوصل حتى كطلب) */
-export const PLAN_RULES: PermissionRule[] = KECODE_RULES.map((r) => r.effect === "ask" ? { ...r, effect: "deny" } : r);
+export const PLAN_RULES: PermissionRule[] = KECODE_RULES.map((r) => r.effect === "ask" || r.action === "kecode_*" ? { ...r, effect: "deny" } : r);
 
 /** القواعد موجودة كلها في صلاحيات الجلسة كما رجّعها OpenCode (ما انحذفت ولا تغيّرت) */
 export function hasRules(actual: PermissionRule[] | undefined, wanted: PermissionRule[]): boolean {
@@ -70,11 +73,23 @@ export function hasRules(actual: PermissionRule[] | undefined, wanted: Permissio
  * متغيرات ما نورثها لـ opencode: إعدادات Kecode الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
  * (حتى ما يطغى عليها شي من بيئة المستخدم، مثل OPENCODE_CONFIG_PROJECT_DISABLE=0 اللي له الأولوية في opencode)
  */
-export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv }): NodeJS.ProcessEnv {
+export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; kecode?: DelegateStdio | null }): NodeJS.ProcessEnv {
   const env = openCodeEnvironment(opts.source);
   env.OPENCODE_SERVER_PASSWORD = opts.password;
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, permissions: opts.rules });
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...kecodeMcpConfig(opts.kecode ?? null), permissions: opts.rules });
   return env;
+}
+
+/**
+ * أدوات Kecode لـ OpenCode: خادم MCP المحلي (kecode-mcp.mjs) باسم kecode، والسياسة تسمح بـ mcp.use له هو بس
+ * (بعد الرفض العام في openCodeConfig: آخر قاعدة مطابقة تحكم). أي خادم MCP ثاني يبقى مرفوض.
+ */
+export function kecodeMcpConfig(d: DelegateStdio | null): { mcp?: object; policies?: object[] } {
+  if (!d) return {};
+  return {
+    mcp: { servers: { kecode: { type: "local", command: [d.command, ...d.args], environment: d.env } } },
+    policies: [...openCodeConfig.policies, { action: "mcp.use", resource: "kecode", effect: "allow" }],
+  };
 }
 
 /** منفذ فاضي على 127.0.0.1 (ممكن ينأخذ قبل ما يستخدمه opencode؛ startServer يعيد المحاولة) */
@@ -117,6 +132,8 @@ export interface StartOptions {
   readyTimeoutMs?: number;
   /** بيئة إضافية (الاختبارات بس) */
   extraEnv?: NodeJS.ProcessEnv;
+  /** خادم أدوات Kecode لهذي الجلسة (null = بدون أدوات، مثل وضع التخطيط) */
+  kecode?: DelegateStdio | null;
   /** مهلة `opencode --version` (الافتراضي VERSION_TIMEOUT_MS؛ الاختبارات تقصّرها) */
   versionTimeoutMs?: number;
 }
@@ -219,7 +236,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
   const args = [...spec.args, "serve", "--hostname", "127.0.0.1", "--port", String(port)];
   const child = spawn(spec.file, args, {
     cwd: opts.cwd,
-    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv } }), ...profile.env },
+    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, kecode: opts.kecode }), ...profile.env },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
     // خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها

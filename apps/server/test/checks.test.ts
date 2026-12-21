@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,7 @@ import { memoryScope } from "../src/projectMemory.js";
 import { startServer } from "../src/server.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
+import { addTasks, updateTask } from "../src/tasks.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 let dataDir: string;
@@ -151,6 +153,53 @@ describe("تشغيل الفحوص في الجلسة", () => {
     s.approve(editId);
     await approval;
     adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => results().length === 1);
+    expect(results()[0]).toMatchObject({ ok: true, auto: true });
+  });
+
+  it("ملخص آخر فحوص على الجلسة، وينحفظ ويرجع بعد إعادة التحميل", async () => {
+    const { s } = setup();
+    expect(s.info().lastChecks).toBeUndefined();
+    writeChecks(memoryScope(projectDir), projectDir, ["node ok.js", "node fail.js"], false);
+    await s.runChecks();
+    expect(s.info().lastChecks).toMatchObject({ ok: false, failed: 1, total: 2 });
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const meta = store.listMeta().find((m) => m.id === s.id)!;
+    expect(meta.lastChecks).toMatchObject({ ok: false, failed: 1, total: 2 });
+    await s.close();
+    const again = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { store, restore: meta });
+    sessions.push(again);
+    expect(again.info().lastChecks).toEqual(meta.lastChecks);
+    // ملف تالف ما يطلع للواجهة
+    const broken = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { store, restore: { ...meta, id: randomUUID(), lastChecks: { ok: "yes" } as never } });
+    sessions.push(broken);
+    expect(broken.info().lastChecks).toBeUndefined();
+  });
+
+  it("محاولة متوازية لمهمة: الفحوص تنشغّل بعد دور غيّر ملفات حتى لو التلقائي مطفأ", async () => {
+    const { s, adapter, results } = setup();
+    writeChecks(memoryScope(projectDir), projectDir, ["node ok.js"], false);
+    const scope = memoryScope(projectDir);
+    const [task] = addTasks(scope, projectDir, [{ title: "اصلح" }]);
+    updateTask(scope, projectDir, task!.id, { sessionId: "other" });
+    const edits = () => s.history().filter((e) => e.type === "edit-request").length;
+    const runTurn = async () => {
+      const before = edits();
+      await s.send("عدّل");
+      const approval = adapter.host.requestApproval({ kind: "tool", tool: "Write", input: { file_path: `f${before}.txt`, content: "x" }, signal: new AbortController().signal });
+      await waitFor(() => edits() === before + 1);
+      const pending = s.history().filter((e): e is Extract<HistoryEvent, { type: "edit-request" }> => e.type === "edit-request").at(-1)!;
+      s.approve(pending.edit.id);
+      await approval;
+      adapter.host.onTurnDone({ isError: false });
+    };
+    // جلسة عادية لمهمة بمحاولة وحدة: ما تنفحص
+    await runTurn();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(results()).toHaveLength(0);
+    // صارت محاولة ثانية جنب الأولى: تنفحص
+    updateTask(scope, projectDir, task!.id, { attempt: s.id });
+    await runTurn();
     await waitFor(() => results().length === 1);
     expect(results()[0]).toMatchObject({ ok: true, auto: true });
   });

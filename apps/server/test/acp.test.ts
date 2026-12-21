@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, engineCaps, type ApprovalMode, type ServerEvent } from "@kecode/shared";
 import { AcpAdapter, acpCrash, acpNeedsLogin, acpUnsafeMode } from "../src/engines/acp.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, projectConfigNotice } from "../src/engines/acp-agents.js";
-import { editProposal, permissionOutcome, safeModeFor, toCommands } from "../src/engines/acp-map.js";
+import { editProposal, mcpTarget, permissionOutcome, safeModeFor, toCommands, toolLabel, toolSummary } from "../src/engines/acp-map.js";
 import { Logger, setLogger } from "../src/log.js";
 import { Session } from "../src/session.js";
 
@@ -593,5 +593,16 @@ describe("ACP: قراءة ملف حساس عن طريقنا (fs/read_text_file)"
     await plain.session.send("read");
     await plain.idleAfterTurn();
     expect(plain.of("tool-request")).toHaveLength(0);
+  });
+});
+
+describe("أدوات MCP في سطر المحادثة", () => {
+  it("Cursor وAntigravity: «MCP: خادم/أداة» بدل العنوان العام", () => {
+    const cursor = { toolCallId: "1", title: "MCP: tool", kind: "other" as const, rawInput: { providerIdentifier: "kecode", toolName: "update_plan", args: {} } };
+    const anti = { toolCallId: "2", title: "MCP Tool delegate", rawInput: { ServerName: "kecode", ToolName: "delegate", Arguments: {} } };
+    expect([toolLabel(cursor), toolSummary(cursor, "C:/p")]).toEqual(["MCP", "kecode/update_plan"]);
+    expect([toolLabel(anti), toolSummary(anti, "C:/p")]).toEqual(["MCP", "kecode/delegate"]);
+    expect(mcpTarget({ toolCallId: "3", title: "x", kind: "execute" as const, rawInput: { command: "ls" } })).toBeNull();
+    expect(mcpTarget({ toolCallId: "4", rawInput: { providerIdentifier: "kecode" } } as never)).toBeNull();
   });
 });

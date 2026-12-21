@@ -3,12 +3,15 @@
  * - المهام لكل مشروع (ProjectTask)، وحالتها تنحسب من الجلسة المربوطة بها (taskStatus).
  * - الأولوية (عالية/متوسطة) ونسبة التقدّم ما لها بيانات في Kecode، فما تنعرض.
  * - أزرار البطاقة (ابدأ، افتح الجلسة، تمت، حذف) تظهر عند المرور أو التركيز، والإضافة من زر +.
+ * - «شغّلها في الخلفية»: الجلسة تبدأ بنسختها المستقلة وتبقى في اللوحة (تقدر تشغّل كذا مهمة ورا بعض).
+ * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, type ClientCommand, type ProjectTask, type SessionInfo } from "@kecode/shared";
-import type { TasksInfo } from "../useServer";
+import { ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
+import type { ChangesInfo, TasksInfo } from "../useServer";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
-import { taskStatus } from "../Tasks";
+import { taskSessions, taskStatus } from "../Tasks";
+import { AttemptCompare } from "./AttemptCompare";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
 import { L } from "./strings";
@@ -24,7 +27,9 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 
 type Filter = "all" | "todo" | "progress" | "approval" | "done";
 type Column = "todo" | "progress" | "done";
-type Row = { task: ProjectTask; scope: string; project: string; sessionId: string; session?: SessionInfo; column: Column; approval: boolean; running: boolean };
+type Row = { task: ProjectTask; scope: string; project: string; sessionId: string; session?: SessionInfo; attempts: SessionInfo[]; column: Column; approval: boolean; running: boolean };
+export type StartTaskOptions = { background?: boolean; attempt?: boolean };
+const waitingOnUser = (s: SessionInfo) => s.status === "awaiting-approval" || s.status === "awaiting-answer";
 
 export function SwTasks(props: {
   sessions: SessionInfo[];
@@ -33,8 +38,15 @@ export function SwTasks(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean | void;
   onOpenSession: (id: string) => void;
-  onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"]) => void;
+  onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"], opts?: StartTaskOptions) => void;
+  /** المحرّكات الجاهزة للمحاولات المتوازية */
+  readyEngines?: Engine[];
+  /** آخر تغييرات كل جلسة (للمقارنة بين المحاولات) */
+  changes?: Record<string, ChangesInfo | undefined>;
+  /** «احفظ وادمج» لمحاولة: نافذة الدمج المعتادة */
+  onMerge?: (s: SessionInfo) => void;
 }) {
+  const [comparing, setComparing] = useState<{ scope: string; id: string } | null>(null);
   const artk = useContext(ArtkUi);
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
   // جلسة حيّة لكل مشروع: أوامر المهام تمر عبر جلسة من نفس المشروع
@@ -63,9 +75,10 @@ export function SwTasks(props: {
       const project = projects.find((p) => p.key === key)?.name ?? info.dir;
       for (const task of info.tasks) {
         const status = taskStatus(task, byId);
-        const session = task.sessionId ? byId[task.sessionId] : undefined;
-        const approval = status === "waiting" && (session?.status === "awaiting-approval" || session?.status === "awaiting-answer");
-        out.push({ task, scope, project, sessionId: anchor.id, ...(session ? { session } : {}), column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
+        const attempts = taskSessions(task, byId);
+        const session = (task.sessionId ? byId[task.sessionId] : undefined) ?? attempts[0];
+        const approval = status !== "done" && attempts.some(waitingOnUser);
+        out.push({ task, scope, project, sessionId: anchor.id, ...(session ? { session } : {}), attempts, column: status === "todo" ? "todo" : status === "done" ? "done" : "progress", approval, running: status === "running" });
       }
     }
     return out.sort((a, b) => a.task.createdAt - b.task.createdAt);
@@ -101,10 +114,32 @@ export function SwTasks(props: {
       const s = byId[r.sessionId];
       if (s) props.onStartTask(r.task, projectDir(s), s.engine);
     },
+    background: (r: Row) => {
+      const s = byId[r.sessionId];
+      if (s) props.onStartTask(r.task, projectDir(s), s.engine, { background: true });
+    },
+    tryEngines: (r: Row, engines: Engine[]) => {
+      const s = byId[r.sessionId];
+      if (s) for (const engine of engines) props.onStartTask(r.task, projectDir(s), engine, { background: true, attempt: true });
+    },
+    readyEngines: props.readyEngines ?? [],
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
+    compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
+  const compareRow = comparing ? rows.find((r) => r.scope === comparing.scope && r.task.id === comparing.id) : undefined;
+  const compare = compareRow && compareRow.attempts.length > 1 && (
+    <AttemptCompare
+      task={compareRow.task}
+      attempts={compareRow.attempts}
+      changes={props.changes ?? {}}
+      send={props.send}
+      onOpen={(id) => { setComparing(null); props.onOpenSession(id); }}
+      onMerge={(s) => { setComparing(null); props.onMerge?.(s); }}
+      onClose={() => setComparing(null)}
+    />
+  );
   const columns: Array<{ id: Column; title: string }> = [
     { id: "todo", get title() { return L.todo; } },
     { id: "progress", get title() { return L.inProgress; } },
@@ -133,6 +168,7 @@ export function SwTasks(props: {
             {shown.map((r) => <ArtkTaskRow key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
           </section>
         </div>
+        {compare}
       </main>
     );
   }
@@ -190,11 +226,103 @@ export function SwTasks(props: {
           </section>
         )}
       </div>
+      {compare}
     </main>
   );
 }
 
-type Actions = { start: (r: Row) => void; done: (r: Row) => void; remove: (r: Row) => void; open: (id: string) => void };
+type Actions = {
+  start: (r: Row) => void;
+  background: (r: Row) => void;
+  tryEngines: (r: Row, engines: Engine[]) => void;
+  readyEngines: Engine[];
+  done: (r: Row) => void;
+  remove: (r: Row) => void;
+  open: (id: string) => void;
+  compare: (r: Row) => void;
+};
+
+/** حالة محاولة: نقطة ملوّنة */
+const attemptDot = (s: SessionInfo) =>
+  s.workspace?.state === "merged" ? "bg-success" : waitingOnUser(s) ? "bg-warning" : s.status === "running" ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline";
+
+/** المحاولات المتوازية تحت المهمة: كل محرّك بحالته، والضغط يفتح جلستها */
+function AttemptList(props: { row: Row; actions: Actions }) {
+  if (props.row.attempts.length < 2) return null;
+  return (
+    <ul aria-label={L.attempts} className="flex flex-wrap gap-gutter-xs pt-gutter-xs">
+      {props.row.attempts.map((s) => (
+        <li key={s.id}>
+          <button type="button" aria-label={L.openAttempt(engineLabel(s.engine))} title={L.openAttempt(engineLabel(s.engine))} onClick={() => props.actions.open(s.id)} className={`inline-flex items-center gap-1 rounded-sm border border-light-outline-variant dark:border-dark-outline-variant px-gutter-xs py-0.5 font-label text-label-sm ${TS} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+            <span className={`size-2 rounded-full ${attemptDot(s)}`} aria-hidden="true" />
+            <EngineIcon engine={s.engine} size={12} />
+            {engineLabel(s.engine)}
+          </button>
+        </li>
+      ))}
+      <li>
+        <button type="button" aria-label={L.compareAttemptsFor(props.row.task.title)} onClick={() => props.actions.compare(props.row)} className={`inline-flex items-center gap-1 rounded-sm px-gutter-xs py-0.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+          <Ms n="difference" className="text-[13px]" />
+          {L.compareAttempts}
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** «شغّلها في الخلفية» و«جرّبها بأكثر من محرّك» (مع نافذة اختيار المحرّكات) */
+function AttemptTools(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const [picking, setPicking] = useState(false);
+  if (r.column === "done") return null;
+  const used = new Set(r.attempts.map((s) => s.engine));
+  const left = MAX_TASK_ATTEMPTS - r.attempts.length;
+  return (
+    <span className="relative inline-flex items-center">
+      {!r.attempts.length && (
+        <button type="button" title={L.runInBackground} aria-label={L.runInBackgroundFor(r.task.title)} disabled={props.off} onClick={() => props.actions.background(r)} className={ICON_BTN}>
+          <Ms n="schedule" className="text-[14px]" />
+        </button>
+      )}
+      {left > 0 && (
+        <button type="button" title={L.tryEngines} aria-label={L.tryEnginesFor(r.task.title)} aria-expanded={picking} disabled={props.off} onClick={() => setPicking((v) => !v)} className={ICON_BTN}>
+          <Ms n="call_split" className="text-[14px]" />
+        </button>
+      )}
+      {picking && <EnginePicker engines={props.actions.readyEngines.filter((e) => !used.has(e))} max={left} title={r.task.title} onStart={(list) => { setPicking(false); props.actions.tryEngines(r, list); }} onClose={() => setPicking(false)} />}
+    </span>
+  );
+}
+
+function EnginePicker(props: { engines: Engine[]; max: number; title: string; onStart: (engines: Engine[]) => void; onClose: () => void }) {
+  const [chosen, setChosen] = useState<Engine[]>(() => props.engines.slice(0, Math.min(2, props.max)));
+  const toggle = (e: Engine) => setChosen((c) => (c.includes(e) ? c.filter((x) => x !== e) : c.length < props.max ? [...c, e] : c));
+  return (
+    <div role="dialog" aria-label={L.tryEnginesFor(props.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm shadow-lg space-y-gutter-sm">
+      <p className={`font-body text-body-sm ${TV}`}>{L.tryEnginesHint}</p>
+      {props.engines.length ? (
+        <ul className="space-y-1">
+          {props.engines.map((e) => (
+            <li key={e}>
+              <label className={`flex items-center gap-gutter-xs font-label text-label-md ${TS}`}>
+                <input type="checkbox" checked={chosen.includes(e)} disabled={!chosen.includes(e) && chosen.length >= props.max} onChange={() => toggle(e)} />
+                <EngineIcon engine={e} size={14} />
+                {engineLabel(e)}
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={`font-body text-body-sm ${TV}`}>{L.noReadyEngines}</p>
+      )}
+      <p className={`font-label text-label-sm ${TV}`}>{L.attemptsLeft(props.max)}</p>
+      <div className="flex justify-end gap-gutter-xs">
+        <button type="button" onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
+        <button type="button" autoFocus disabled={!chosen.length} onClick={() => props.onStart(chosen)} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.startAttempts(chosen.length)}</button>
+      </div>
+    </div>
+  );
+}
 
 function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
@@ -205,6 +333,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
         <StatusBadge row={r} />
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
+      <AttemptList row={r} actions={props.actions} />
       <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
         <span className="truncate">{r.project}</span>
         <div className="flex items-center gap-gutter-xs">
@@ -249,6 +378,7 @@ function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
           <Ms n="play_arrow" className="text-[15px]" />
         </button>
       ) : null}
+      <AttemptTools row={r} off={props.off} actions={props.actions} />
       <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
         <Ms n="check" className="text-[14px]" />
       </button>
@@ -340,6 +470,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
             {badge}
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
+          <AttemptList row={r} actions={props.actions} />
         </div>
       </div>
       <div className="flex items-center gap-gutter-sm shrink-0">
@@ -349,6 +480,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
           <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
             <Ms n="check" className="text-[14px]" />
           </button>
+          <AttemptTools row={r} off={props.off} actions={props.actions} />
           <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
             <Ms n="delete" className="text-[14px]" />
           </button>

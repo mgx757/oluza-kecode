@@ -206,9 +206,9 @@ export const ENGINES: EngineInfo[] = [
   { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude", ownLogin: true, delegateTool: true } },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
-  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project", steer: true } },
+  { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "static", trust: "project", steer: true } },
   // وكلاء ACP (Agent Client Protocol): محوّل واحد لهم كلهم (apps/server/src/engines/acp.ts)، والتكلفة ضمن اشتراك المستخدم
-  { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
+  { id: "cursor", label: "Cursor", toolLabel: "Cursor CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { delegateTool: true, planMode: true, effort: "dynamic" } },
   { id: "gemini", label: "Gemini", toolLabel: "Gemini CLI", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   { id: "grok", label: "Grok Build", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "dynamic" } },
   // أداة التفويض لوكلاء ACP بعد تحقق مباشر بس (scripts/delegate-live-probe.mts): Antigravity نجح؛ Gemini وGrok ما انفحصوا (يحتاجون دخول على جهاز التحقق)
@@ -822,6 +822,9 @@ export interface CheckRun {
 }
 
 /** مهمة في لوحة مهام المشروع (من خطة أو يضيفها المستخدم)؛ حالتها تنحسب من الجلسة المربوطة */
+/** أقصى محاولات متوازية لمهمة وحدة */
+export const MAX_TASK_ATTEMPTS = 4;
+
 export interface ProjectTask {
   id: string;
   title: string;
@@ -829,8 +832,10 @@ export interface ProjectTask {
   /** الخطة اللي انقسمت منها (سياق لجلسة المهمة) */
   plan?: string;
   createdAt: number;
-  /** الجلسة اللي بدأت لهذي المهمة */
+  /** الجلسة اللي بدأت لهذي المهمة (أول محاولة) */
   sessionId?: string;
+  /** محاولات متوازية لنفس المهمة (كل وحدة جلسة بنسختها المستقلة، غالباً بمحرّكات مختلفة)؛ فيها sessionId */
+  attempts?: string[];
   /** علّمها المستخدم «تمت» */
   doneAt?: number;
 }
@@ -909,6 +914,8 @@ export interface SessionInfo {
   install?: InstallInfo;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
+  /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
+  lastChecks?: LastChecks;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegation?: DelegationRunning;
   engine: Engine;
@@ -939,6 +946,19 @@ export interface SessionInfo {
 }
 
 export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
+
+/** ملخص آخر فحوص: failed = عدد الأوامر اللي فشلت من total؛ at = وقت النهاية (ms) */
+export interface LastChecks {
+  ok: boolean;
+  failed: number;
+  total: number;
+  at: number;
+}
+
+export const isLastChecks = (x: unknown): x is LastChecks => {
+  const c = x as LastChecks;
+  return !!c && typeof c.ok === "boolean" && Number.isInteger(c.failed) && Number.isInteger(c.total) && typeof c.at === "number";
+};
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
@@ -1224,8 +1244,11 @@ type ClientCommandBody =
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
-      /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
-      task?: { id: string; lang?: "ar" | "en" };
+      /**
+       * تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة.
+       * attempt = محاولة إضافية جنب اللي قبلها (تنضاف لـ attempts بدل ما تحل محل الجلسة المربوطة)، بحد MAX_TASK_ATTEMPTS
+       */
+      task?: { id: string; lang?: "ar" | "en"; attempt?: boolean };
       /**
        * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
        * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال

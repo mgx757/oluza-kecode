@@ -32,11 +32,37 @@ export function pendingCount(sessions: SessionInfo[], feeds: Record<string, Feed
   return n;
 }
 
+const isWaiting = (st: SessionInfo["status"]) => st === "awaiting-approval" || st === "awaiting-answer";
+
+/** إشعار جلسة تنتظرك وسجلها مو محمّل (ما نعرف تفاصيل الطلب) */
+export const waitingLabel = (s: SessionInfo) =>
+  s.status === "awaiting-answer" ? tx("سؤال من الوكيل ينتظر إجابتك", "A question from the agent is waiting for your answer") : tx("طلب ينتظر موافقتك", "A request is waiting for your approval");
+
+/** إشعار نهاية الدور */
+export const finishedLabel = (s: SessionInfo) => (s.status === "error" ? tx("توقف الدور بخطأ", "The turn stopped with an error") : tx("خلص الدور", "Finished its turn"));
+
+/**
+ * تغيّرات الحالة اللي تستاهل تنبيه (ويحدّث prev): finished = دور خلص؛ waiting = جلسة سجلها مو محمّل صارت تنتظرك
+ * (الجلسة المحمّلة تنبّه من بطاقتها في feeds). أول ظهور للجلسة ما ينبّه.
+ */
+export function statusAlerts(prev: Map<string, SessionInfo["status"]>, sessions: SessionInfo[], feeds: Record<string, FeedItem[]>, lost: Record<string, true>) {
+  const finished: SessionInfo[] = [];
+  const waiting: SessionInfo[] = [];
+  for (const s of sessions) {
+    const before = prev.get(s.id);
+    prev.set(s.id, s.status);
+    if (!before || lost[s.id] || before === s.status) continue;
+    if (isBusy(before) && !isBusy(s.status)) finished.push(s);
+    else if (isWaiting(s.status) && !feeds[s.id]) waiting.push(s);
+  }
+  return { finished, waiting };
+}
+
 export const tabTitle = (count: number) => (count > 0 ? `(${count}) ${BASE_TITLE}` : BASE_TITLE);
 
 /**
  * التنبيهات: صوت لما توصل بطاقة موافقة أو سؤال، وصوت أخف لما يخلص دور جلسة (بحد صوت واحد كل ثانيتين)،
- * وإشعار متصفح لما النافذة مو ظاهرة، وعدد الطلبات المعلّقة في عنوان التبويب.
+ * وإشعار متصفح لما النافذة مو ظاهرة (طلب جديد، أو دور خلص، أو جلسة في الخلفية صارت تنتظرك)، وعدد الطلبات المعلّقة في عنوان التبويب.
  */
 export function useAlerts(opts: {
   sessions: SessionInfo[];
@@ -90,15 +116,16 @@ export function useAlerts(opts: {
     }
   }, [feeds]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // دور خلص: الجلسة كانت تعمل أو تنتظر، وصارت جاهزة أو خطأ
+  // دور خلص: الجلسة كانت تعمل أو تنتظر، وصارت جاهزة أو خطأ.
+  // وجلسة سجلها مو محمّل (مهمة في الخلفية) صارت تنتظر موافقة: بطاقتها ما توصل feeds، فالتنبيه من حالتها
   useEffect(() => {
-    let done = false;
-    for (const s of sessions) {
-      const before = prevStatus.current.get(s.id);
-      if (before && isBusy(before) && !isBusy(s.status) && !lost[s.id]) done = true;
-      prevStatus.current.set(s.id, s.status);
-    }
-    if (done) sound("done");
+    const { finished, waiting } = statusAlerts(prevStatus.current, sessions, feeds, lost);
+    if (!finished.length && !waiting.length) return;
+    sound(waiting.length ? "request" : "done");
+    const { settings: st, titleOf, onOpenSession } = latest.current;
+    if (!st.notify || document.visibilityState === "visible") return;
+    for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
+    for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
   }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { count };

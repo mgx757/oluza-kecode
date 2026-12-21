@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { MAX_TASK_ATTEMPTS, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { startServer } from "../src/server.js";
@@ -149,6 +149,23 @@ describe("لوحة المهام عبر الخادم", () => {
       await waitFor(() => sessions().slice(before).some((e) => e.session.id !== id));
       const newId = sessions().slice(before).find((e) => e.session.id !== id)!.session.id;
       await waitFor(() => tasks().some((e) => e.tasks[1]?.sessionId === newId));
+
+      // محاولات متوازية: تنضاف جنب الأولى بدل ما تحل محلها، والحد MAX_TASK_ATTEMPTS
+      const taskId = board.tasks[1]!.id;
+      for (let i = 0; i < MAX_TASK_ATTEMPTS - 1; i++) send({ type: "start-session", cwd: projectDir, isolation: "direct", task: { id: taskId, attempt: true } });
+      await waitFor(() => tasks().some((e) => e.tasks[1]?.attempts?.length === MAX_TASK_ATTEMPTS));
+      const linked = tasks().find((e) => e.tasks[1]?.attempts?.length === MAX_TASK_ATTEMPTS)!.tasks[1]!;
+      expect(linked.sessionId).toBe(newId);
+      expect(linked.attempts![0]).toBe(newId);
+      expect(new Set(linked.attempts).size).toBe(MAX_TASK_ATTEMPTS);
+      const count = adapters.length;
+      send({ type: "start-session", cwd: projectDir, isolation: "direct", task: { id: taskId, attempt: true } });
+      await waitFor(() => got.some((e) => e.type === "error" && e.message.includes(`أقصى ${MAX_TASK_ATTEMPTS} محاولات`)));
+      // الرفض قبل ما تنشأ الجلسة
+      expect(adapters.length).toBe(count);
+      // البدء العادي يرجّعها محاولة وحدة
+      send({ type: "start-session", cwd: projectDir, isolation: "direct", task: { id: taskId } });
+      await waitFor(() => tasks().at(-1)?.tasks[1]?.attempts?.length === 1);
 
       send({ type: "start-session", cwd: projectDir, isolation: "direct", task: { id: "missing" } });
       await waitFor(() => got.some((e) => e.type === "error" && e.message.includes("المهمة غير موجودة")));

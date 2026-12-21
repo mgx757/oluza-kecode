@@ -23,8 +23,20 @@ export function mergeToolCall(prev: KnownToolCall | undefined, update: acp.ToolC
   return out;
 }
 
+/**
+ * أداة MCP: «خادم/أداة» من مدخلاتها (Cursor عنوانه «MCP: tool» بدون اسم)، بالصيغتين اللي نعرفها:
+ * Antigravity { ServerName, ToolName } وCursor { providerIdentifier, toolName }. null = مو أداة MCP معروفة
+ */
+export function mcpTarget(call: KnownToolCall): string | null {
+  const raw = call.rawInput as Record<string, unknown> | null | undefined;
+  if (!raw || typeof raw !== "object") return null;
+  const [server, tool] = raw.ServerName !== undefined ? [raw.ServerName, raw.ToolName] : [raw.providerIdentifier, raw.toolName];
+  return typeof server === "string" && typeof tool === "string" && server && tool ? clip(`${server}/${tool}`, 80) : null;
+}
+
 /** اسم الأداة في سطر المحادثة (نفس أسماء Claude وCodex حتى تتوحّد الأيقونات والملخصات) */
 export function toolLabel(call: KnownToolCall): string {
+  if (mcpTarget(call)) return "MCP";
   switch (call.kind) {
     case "edit":
     case "delete":
@@ -56,6 +68,8 @@ export function commandOf(call: KnownToolCall): string {
 
 /** ملخص سطر الأداة: مسار نسبي للملفات، والأمر للـ shell، والعنوان لغيرها */
 export function toolSummary(call: KnownToolCall, cwd: string): string {
+  const mcp = mcpTarget(call);
+  if (mcp) return mcp;
   if (call.kind === "execute") return clip(commandOf(call), 160);
   const file = call.locations?.[0]?.path ?? diffsOf(call)[0]?.path;
   if (file) return relativeIfInside(cwd, file);

@@ -34,7 +34,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await new Promise((r) => server.close(r));
   setLogger(null);
-  for (const d of [dataDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+  // أبناء Chrome ممكن يمسكون ملف التعريف لحظات بعد القتل (ويندوز تحت الضغط): التنظيف ما يفشّل الاختبار
+  for (const d of [dataDir, logDir]) {
+    try {
+      rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    } catch {
+      /* مجلد مؤقت؛ النظام ينظّفه */
+    }
+  }
 });
 
 describe("preview_screenshot", () => {
@@ -69,7 +76,7 @@ describe("preview_screenshot", () => {
       expect(await call({ url: "https://example.com" })).toMatchObject({ isError: true, text: expect.stringContaining("Only local addresses") });
     } finally {
       await s.close();
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   }, 120_000);
 
@@ -86,7 +93,7 @@ describe("preview_screenshot", () => {
       expect(r).toMatchObject({ isError: true, text: `Could not open http://127.0.0.1:${port}/: net::ERR_CONNECTION_REFUSED. Is the server running?` });
     } finally {
       await s.close();
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
     }
   }, 60_000);
 });
