@@ -790,6 +790,8 @@ export function App() {
                   goPage("chat");
                 }}
                 readyEngines={(engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine)}
+                changes={changes}
+                onMerge={requestMerge}
                 onStartTask={(task, dir, sessionEngine, opts) => {
                   // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
                   // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)

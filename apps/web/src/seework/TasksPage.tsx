@@ -8,9 +8,10 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
-import type { TasksInfo } from "../useServer";
+import type { ChangesInfo, TasksInfo } from "../useServer";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
 import { taskSessions, taskStatus } from "../Tasks";
+import { AttemptCompare } from "./AttemptCompare";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
 import { L } from "./strings";
@@ -40,7 +41,12 @@ export function SwTasks(props: {
   onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"], opts?: StartTaskOptions) => void;
   /** المحرّكات الجاهزة للمحاولات المتوازية */
   readyEngines?: Engine[];
+  /** آخر تغييرات كل جلسة (للمقارنة بين المحاولات) */
+  changes?: Record<string, ChangesInfo | undefined>;
+  /** «احفظ وادمج» لمحاولة: نافذة الدمج المعتادة */
+  onMerge?: (s: SessionInfo) => void;
 }) {
+  const [comparing, setComparing] = useState<{ scope: string; id: string } | null>(null);
   const artk = useContext(ArtkUi);
   const projects = useMemo(() => groupProjects(props.sessions), [props.sessions]);
   // جلسة حيّة لكل مشروع: أوامر المهام تمر عبر جلسة من نفس المشروع
@@ -120,7 +126,20 @@ export function SwTasks(props: {
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
+    compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
+  const compareRow = comparing ? rows.find((r) => r.scope === comparing.scope && r.task.id === comparing.id) : undefined;
+  const compare = compareRow && compareRow.attempts.length > 1 && (
+    <AttemptCompare
+      task={compareRow.task}
+      attempts={compareRow.attempts}
+      changes={props.changes ?? {}}
+      send={props.send}
+      onOpen={(id) => { setComparing(null); props.onOpenSession(id); }}
+      onMerge={(s) => { setComparing(null); props.onMerge?.(s); }}
+      onClose={() => setComparing(null)}
+    />
+  );
   const columns: Array<{ id: Column; title: string }> = [
     { id: "todo", get title() { return L.todo; } },
     { id: "progress", get title() { return L.inProgress; } },
@@ -149,6 +168,7 @@ export function SwTasks(props: {
             {shown.map((r) => <ArtkTaskRow key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
           </section>
         </div>
+        {compare}
       </main>
     );
   }
@@ -206,6 +226,7 @@ export function SwTasks(props: {
           </section>
         )}
       </div>
+      {compare}
     </main>
   );
 }
@@ -218,6 +239,7 @@ type Actions = {
   done: (r: Row) => void;
   remove: (r: Row) => void;
   open: (id: string) => void;
+  compare: (r: Row) => void;
 };
 
 /** حالة محاولة: نقطة ملوّنة */
@@ -238,6 +260,12 @@ function AttemptList(props: { row: Row; actions: Actions }) {
           </button>
         </li>
       ))}
+      <li>
+        <button type="button" aria-label={L.compareAttemptsFor(props.row.task.title)} onClick={() => props.actions.compare(props.row)} className={`inline-flex items-center gap-1 rounded-sm px-gutter-xs py-0.5 font-label text-label-sm text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>
+          <Ms n="difference" className="text-[13px]" />
+          {L.compareAttempts}
+        </button>
+      </li>
     </ul>
   );
 }

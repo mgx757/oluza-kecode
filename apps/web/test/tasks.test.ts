@@ -5,6 +5,7 @@ import type { PendingPlan, ProjectTask, SessionInfo } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
 import { TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { SwTasks } from "../src/seework/TasksPage";
+import { AttemptCompare, attemptFiles } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -114,5 +115,50 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
     // المهمة الأولى بدأت: بدون «في الخلفية»، والتجربة باقية (محاولتين من 4)
     expect(html).not.toContain('aria-label="Run in the background: Fix login"');
     expect(html).toContain('aria-label="Try with several engines: Fix login"');
+  });
+});
+
+describe("مقارنة المحاولات", () => {
+  const usage = (cost?: number) => ({ inputTokens: 1000, outputTokens: 234, cacheReadTokens: 0, cacheCreationTokens: 0, ...(cost !== undefined ? { costUsd: cost } : {}) });
+  const ws = (state: "active" | "merged" = "active") => ({ mode: "worktree", originalDir: "D:/proj", git: true, state, worktreePath: "x", branch: "kecode/x" }) as SessionInfo["workspace"];
+  const file = (p: string, before: string, after: string) => ({ path: p, status: before ? "modified" : "added", before, after }) as const;
+
+  it("attemptFiles: عدد الأسطر لكل ملف، والملف الثنائي صفر، وبدون تغييرات = لسا ما وصلت", () => {
+    expect(attemptFiles(undefined)).toBeUndefined();
+    const out = attemptFiles({ at: 1, files: [file("a.ts", "x\ny\n", "x\nz\nw\n"), { path: "img.png", status: "added", before: "", after: "", binary: true }] })!;
+    expect(out[0]).toMatchObject({ path: "a.ts", added: 2, removed: 1 });
+    expect(out[1]).toMatchObject({ path: "img.png", added: 0, removed: 0 });
+  });
+
+  it("عمود لكل محاولة: الحالة والفحوص والتكلفة والملفات (مع «هنا بس»)، ودمج للنسخة الشغّالة فقط", () => {
+    stubLang("en");
+    const a = sess("a", { engine: "claude-code", model: "opus", workspace: ws(), usage: usage(0.42), lastChecks: { ok: true, failed: 0, total: 2, at: 1 } } as Partial<SessionInfo>);
+    const b = sess("b", { engine: "codex", status: "running", workspace: ws(), usage: usage(), lastChecks: { ok: false, failed: 1, total: 2, at: 1 } } as Partial<SessionInfo>);
+    const c = sess("c", { engine: "gemini", workspace: ws("merged"), usage: usage() } as Partial<SessionInfo>);
+    const html = renderToStaticMarkup(createElement(AttemptCompare, {
+      task: task("t", { title: "Fix login" }),
+      attempts: [a, b, c],
+      changes: { a: { at: 1, files: [file("src/login.ts", "a\n", "b\n"), file("src/new.ts", "", "x\ny\n")] }, b: { at: 1, files: [file("src/login.ts", "a\n", "c\n")] } },
+      send: () => true,
+      onOpen: () => {},
+      onMerge: () => {},
+      onClose: () => {},
+    }));
+    expect(html).toContain("Compare attempts: Fix login");
+    expect(html).toContain('aria-label="Claude attempt"');
+    expect(html).toContain('aria-label="Codex attempt"');
+    expect(html).toContain("Checks passed");
+    expect(html).toContain("1 of 2 failed");
+    expect(html).toContain("Not run");
+    expect(html).toContain("$0.42");
+    expect(html).toContain("1,234");
+    expect(html).toContain("Merged");
+    // new.ts بمحاولة وحدة بس، وlogin.ts بالثنتين
+    expect(html.match(/Only here/g)).toHaveLength(1);
+    // الدمج: Claude جاهز، Codex شغّال (معطّل)، والمدموجة بدون زر
+    const mergeBtn = (engine: string) => html.match(new RegExp(`<button[^>]*aria-label="Save and merge the ${engine} attempt"[^>]*>`))?.[0] ?? "";
+    expect(mergeBtn("Claude")).not.toContain('disabled=""');
+    expect(mergeBtn("Codex")).toContain('disabled=""');
+    expect(html).not.toContain("Save and merge the Gemini attempt");
   });
 });

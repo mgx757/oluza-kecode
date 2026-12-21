@@ -716,6 +716,10 @@ html:lang(en) .path-end { text-align: left; }
 
 /* ذاكرة المشروع */
 .modal.memory-dialog { width: min(720px, 100%); }
+.modal.attempt-compare { width: min(1180px, 100%); }
+/* عمود لكل محاولة؛ على الشاشة الضيقة تنرص تحت بعض */
+.attempt-grid { display: grid; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 768px) { .attempt-grid { grid-template-columns: repeat(var(--attempts), minmax(220px, 1fr)); } }
 .memory-dialog .modal-body { gap: 14px; }
 .memory-dialog p { margin: 0; }
 .memory-dialog textarea, .memory-search { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }

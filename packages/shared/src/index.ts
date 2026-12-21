@@ -914,6 +914,8 @@ export interface SessionInfo {
   install?: InstallInfo;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
+  /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
+  lastChecks?: LastChecks;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegation?: DelegationRunning;
   engine: Engine;
@@ -944,6 +946,19 @@ export interface SessionInfo {
 }
 
 export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
+
+/** ملخص آخر فحوص: failed = عدد الأوامر اللي فشلت من total؛ at = وقت النهاية (ms) */
+export interface LastChecks {
+  ok: boolean;
+  failed: number;
+  total: number;
+  at: number;
+}
+
+export const isLastChecks = (x: unknown): x is LastChecks => {
+  const c = x as LastChecks;
+  return !!c && typeof c.ok === "boolean" && Number.isInteger(c.failed) && Number.isInteger(c.total) && typeof c.at === "number";
+};
 
 /**
  * وضع الموافقات للجلسة (الخادم يطبّقه، مو الواجهة):
