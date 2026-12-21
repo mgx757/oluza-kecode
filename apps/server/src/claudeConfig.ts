@@ -50,6 +50,16 @@ export function ensureClaudeDir(): string {
       const sid = /S-1-[\d-]+/.exec(run("whoami.exe", ["/user", "/fo", "csv", "/nh"]))?.[0];
       if (!sid) throw new Error("ما انعرف معرّف المستخدم الحالي");
       run("icacls.exe", [dir, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`, "/q"]);
+      // ‎/inheritance:r يشيل الموروث بس: صلاحيات صريحة على المجلد (SYSTEM والمدراء مثلاً على حساب مدير) تبقى، فنشيلها
+      const others = otherTrustees(dir, sid, run);
+      if (others.length) {
+        run("icacls.exe", [dir, "/remove", ...others.map((t) => `*${t}`), "/q"]);
+        // لو واحد منهم كان المستخدم نفسه باسم مختصر (LA مثلاً) رجعت صلاحيته هنا
+        run("icacls.exe", [dir, "/grant:r", `*${sid}:(OI)(CI)F`, "/q"]);
+      }
+      // ملف الدخول الموجود من قبل: صلاحياته الصريحة تنشال ويرث من المجلد بس
+      const credentials = path.join(dir, ".credentials.json");
+      if (existsSync(credentials)) run("icacls.exe", [credentials, "/reset", "/q"]);
       securedDir = dir;
     }
   } catch (err) {
@@ -57,6 +67,21 @@ export function ensureClaudeDir(): string {
     log.warn("تعذّر قصر مجلد Claude الخاص بـ Kecode على المستخدم الحالي", { err });
   }
   return dir;
+}
+
+/**
+ * أصحاب الصلاحيات الصريحة على المجلد غير المستخدم الحالي، كما يكتبهم ويندوز في SDDL: معرّف (S-1-…) أو اسم مختصر (BA، SY…)،
+ * وicacls يقبل الاثنين بعد *. القراءة بـ ‎/save لأنها ما تحتاج صلاحيات خاصة، والنص ما يتأثر بلغة النظام
+ */
+function otherTrustees(dir: string, sid: string, run: (exe: string, args: string[]) => string): string[] {
+  const out = path.join(os.tmpdir(), `kecode-acl-${process.pid}-${randomUUID()}.txt`);
+  try {
+    run("icacls.exe", [dir, "/save", out, "/q"]);
+    const sddl = readFileSync(out, "utf16le");
+    return [...new Set([...sddl.matchAll(/\(([^)]*)\)/g)].map((m) => m[1]!.split(";")[5]).filter((t): t is string => !!t && /^[A-Z]{2}$|^S-1-[\d-]+$/.test(t) && t !== sid))];
+  } finally {
+    rmSync(out, { force: true });
+  }
 }
 
 // ------------------------------------------------------------------ البيئة

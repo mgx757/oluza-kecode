@@ -249,10 +249,13 @@ describe("الجلسات القديمة", () => {
 describe("ملف الدخول", () => {
   it.runIf(process.platform === "win32")("ويندوز: المستخدم الحالي وحده له صلاحية، للملف الموجود من قبل وللجديد", () => {
     put(own, ".credentials.json", "{}");
-    ensureClaudeDir();
-    put(own, "later.json", "{}");
     // المسار كامل: PATH ممكن يكون فيه whoami حق Git
     const sys = (exe: string) => path.join(process.env.SystemRoot!, "System32", exe);
+    // مثل حساب مدير (جهاز CI): صلاحيات صريحة لـ SYSTEM والمدراء على المجلد والملف، و‎/inheritance:r ما يشيلها
+    execFileSync(sys("icacls.exe"), [own, "/grant", "*S-1-5-18:(OI)(CI)F", "*S-1-5-32-544:(OI)(CI)F", "/q"], { stdio: "ignore" });
+    execFileSync(sys("icacls.exe"), [path.join(own, ".credentials.json"), "/grant", "*S-1-5-32-544:F", "/q"], { stdio: "ignore" });
+    ensureClaudeDir();
+    put(own, "later.json", "{}");
     const sid = /S-1-[\d-]+/.exec(execFileSync(sys("whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" }))![0];
     for (const f of [own, path.join(own, ".credentials.json"), path.join(own, "later.json")]) {
       const out = path.join(path.dirname(own), "acl.txt");
