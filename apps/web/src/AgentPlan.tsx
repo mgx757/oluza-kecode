@@ -39,3 +39,17 @@ export function AgentPlanCard({ item, live }: { item: Extract<FeedItem, { kind: 
     </article>
   );
 }
+
+/** سطر صغير في المحادثة: الوكيل حفظ نقطة رجوع، أو رجّع الملفات لها */
+export function CheckpointLine({ item }: { item: Extract<FeedItem, { kind: "checkpoint" }> }) {
+  const label = item.label ? <> · <bdi>{item.label}</bdi></> : null;
+  return (
+    <p className={`agent-checkpoint muted small-text ${item.action}`} role="note">
+      <span className="agent-checkpoint-mark" aria-hidden="true">{item.action === "saved" ? "⚑" : "↺"}</span>
+      {item.action === "saved"
+        ? tx(`الوكيل حفظ نقطة رجوع ${item.id}`, `The agent saved checkpoint ${item.id}`)
+        : tx(`الوكيل رجّع ${item.files ?? 0} ملف لنقطة الرجوع ${item.id}`, `The agent restored ${item.files ?? 0} file(s) to checkpoint ${item.id}`)}
+      {label}
+    </p>
+  );
+}

@@ -1029,6 +1029,8 @@ export type ServerEvent =
   | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string }
   /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
   | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
+  /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */
+  | { type: "agent-checkpoint"; sessionId: string; id: string; tree: string; action: "saved" | "restored"; label?: string; files?: number }
   /** خطة الوكيل الحية (أداة update_plan): كل تحديث يحل محل اللي قبله في نفس الدور */
   | { type: "agent-plan"; sessionId: string; steps: AgentPlanStep[]; explanation?: string }
   /**
@@ -1471,7 +1473,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
  */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "memory-proposal" | "memory-proposal-resolved" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "agent-checkpoint" | "memory-proposal" | "memory-proposal-resolved" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string; seq?: number };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1487,6 +1489,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "install-result",
   "checks-result",
   "agent-plan",
+  "agent-checkpoint",
   "memory-proposal",
   "memory-proposal-resolved",
   "review-result",

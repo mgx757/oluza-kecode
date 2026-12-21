@@ -64,7 +64,10 @@ async function call(id, params) {
   }, PROGRESS_MS);
   try {
     const r = await post({ op: "call", tool: name, args: params.arguments ?? {} }, ac.signal);
-    result(id, { content: [{ type: "text", text: String(r.text ?? "") }], ...(r.isError ? { isError: true } : {}) });
+    const images = Array.isArray(r.images)
+      ? r.images.filter((i) => i && typeof i.data === "string" && (i.mimeType === "image/png" || i.mimeType === "image/jpeg")).map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }))
+      : [];
+    result(id, { content: [{ type: "text", text: String(r.text ?? "") }, ...images], ...(r.isError ? { isError: true } : {}) });
   } catch (err) {
     if (ac.signal.aborted) return;
     result(id, { content: [{ type: "text", text: String(err?.message ?? err) }], isError: true });

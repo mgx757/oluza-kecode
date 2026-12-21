@@ -1,0 +1,277 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import path from "node:path";
+import WebSocket from "ws";
+import { userDataDir } from "./datadir.js";
+import { resolveCommand } from "./engines/check.js";
+import { killProcessTree, trackProcess } from "./procs.js";
+
+/**
+ * أداة preview_screenshot: لقطة لصفحة محلية (خادم التطوير) بمتصفح Chrome أو Edge المثبّت، بدون مكتبات إضافية:
+ * نشغّل المتصفح headless بملف تعريف مؤقت ونكلّمه ببروتوكول DevTools (CDP) على WebSocket محلي.
+ * ترجع اللقطة (JPEG) وأخطاء الـ console والصفحة، وهل فيه تمرير أفقي. العناوين المحلية بس (localhost وloopback).
+ */
+
+export const PREVIEW_TIMEOUT_MS = 45_000;
+const START_TIMEOUT_MS = 15_000;
+const MAX_PAGE_HEIGHT = 4000;
+const MAX_MESSAGES = 20;
+export const DEVICES = {
+  desktop: { width: 1280, height: 800, mobile: false },
+  mobile: { width: 390, height: 844, mobile: true },
+} as const;
+
+/** متصفح Chromium مثبّت (Chrome ثم Edge)، أو KECODE_BROWSER؛ null = ما فيه */
+export function findBrowser(env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string | null {
+  if (env.KECODE_BROWSER) return existsSync(env.KECODE_BROWSER) ? env.KECODE_BROWSER : null;
+  const candidates: string[] = [];
+  if (platform === "win32") {
+    const roots = [env.PROGRAMFILES, env["PROGRAMFILES(X86)"], env.LOCALAPPDATA].filter((x): x is string => !!x);
+    for (const r of roots) candidates.push(path.join(r, "Google", "Chrome", "Application", "chrome.exe"));
+    for (const r of roots) candidates.push(path.join(r, "Microsoft", "Edge", "Application", "msedge.exe"));
+  } else if (platform === "darwin") {
+    candidates.push("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Chromium.app/Contents/MacOS/Chromium");
+  } else {
+    for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"]) {
+      const p = resolveCommand(name, platform);
+      if (p) candidates.push(p);
+    }
+  }
+  return candidates.find((p) => existsSync(p)) ?? null;
+}
+
+/** عنوان محلي بس (http/https على localhost أو loopback)؛ يرجع سبب الرفض أو null */
+export function previewUrlProblem(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return "url is not a valid address.";
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return "Only http and https addresses are allowed.";
+  if (u.username || u.password) return "Addresses with a user name or password are not allowed.";
+  const h = u.hostname.toLowerCase();
+  const local = h === "localhost" || h.endsWith(".localhost") || h === "[::1]" || /^127(\.\d{1,3}){3}$/.test(h);
+  return local ? null : "Only local addresses are allowed (localhost, 127.0.0.1 or [::1]), such as a dev server you started.";
+}
+
+/** عميل CDP صغير: أوامر بمعرّف، وأحداث للمستمعين */
+class Cdp {
+  private seq = 0;
+  private pending = new Map<number, { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }>();
+  private listeners = new Set<(method: string, params: Record<string, unknown>, sessionId?: string) => void>();
+
+  constructor(private readonly ws: WebSocket) {
+    ws.on("message", (raw) => {
+      let msg: { id?: number; result?: Record<string, unknown>; error?: { message: string }; method?: string; params?: Record<string, unknown>; sessionId?: string };
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (msg.id !== undefined) {
+        const p = this.pending.get(msg.id);
+        this.pending.delete(msg.id);
+        if (msg.error) p?.reject(new Error(msg.error.message));
+        else p?.resolve(msg.result ?? {});
+      } else if (msg.method) for (const l of this.listeners) l(msg.method, msg.params ?? {}, msg.sessionId);
+    });
+    ws.on("close", () => {
+      for (const p of this.pending.values()) p.reject(new Error("The browser closed."));
+      this.pending.clear();
+    });
+  }
+
+  send(method: string, params: Record<string, unknown> = {}, sessionId?: string): Promise<Record<string, unknown>> {
+    const id = ++this.seq;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }));
+    });
+  }
+
+  on(l: (method: string, params: Record<string, unknown>, sessionId?: string) => void) {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+
+  /** ينتظر حدثاً (بمهلة) */
+  wait(method: string, sessionId: string, ms: number): Promise<boolean> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        off();
+        resolve(false);
+      }, ms);
+      const off = this.on((m, _p, sid) => {
+        if (m === method && sid === sessionId) {
+          clearTimeout(timer);
+          off();
+          resolve(true);
+        }
+      });
+    });
+  }
+}
+
+export interface PreviewOptions {
+  url: string;
+  device?: keyof typeof DEVICES;
+  width?: number;
+  height?: number;
+  fullPage?: boolean;
+  waitFor?: string;
+  signal?: AbortSignal;
+  browser?: string;
+}
+
+export interface PreviewResult {
+  title: string;
+  finalUrl: string;
+  width: number;
+  height: number;
+  mobile: boolean;
+  /** عرض الصفحة لو أعرض من الشاشة (تمرير أفقي)، وإلا null */
+  overflowWidth: number | null;
+  pageHeight: number;
+  waitedFor?: boolean;
+  messages: string[];
+  image: string;
+}
+
+/** ملف التعريف المؤقت: أبناء المتصفح ممكن يمسكونه لحظات بعد القتل (ويندوز)؛ لو فشل الحذف نعيده بعدين، وفشله ما يخرّب النتيجة */
+function removeProfile(dir: string, tries = 0) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  } catch {
+    if (tries < 5) setTimeout(() => removeProfile(dir, tries + 1), 2000).unref();
+  }
+}
+
+const clip = (t: string, n = 300) => (t.length > n ? `${t.slice(0, n)}…` : t);
+
+function describeArg(a: Record<string, unknown>): string {
+  if (a.value !== undefined) return typeof a.value === "string" ? a.value : JSON.stringify(a.value);
+  return String(a.description ?? a.type ?? "");
+}
+
+/** يشغّل المتصفح ويلتقط الصفحة؛ يرمي برسالة إنجليزية للوكيل */
+export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> {
+  const browser = o.browser ?? findBrowser();
+  if (!browser) throw new Error("No Chrome or Edge browser was found on this computer.");
+  const dev = DEVICES[o.device ?? "desktop"];
+  const width = Math.min(3840, Math.max(240, o.width ?? dev.width));
+  const height = Math.min(2160, Math.max(240, o.height ?? dev.height));
+  const tmpRoot = path.join(userDataDir(), "tmp");
+  mkdirSync(tmpRoot, { recursive: true });
+  const profile = mkdtempSync(path.join(tmpRoot, "preview-"));
+  const child = spawn(browser, [
+    "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", `--user-data-dir=${profile}`,
+    "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking",
+    "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--disable-gpu", "about:blank",
+  ], { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" });
+  trackProcess(child, browser);
+  let ws: WebSocket | null = null;
+  let timedOut = false;
+  // المهلة أو الإلغاء: نقفل الاتصال، فكل أمر معلّق يرفض وننظّف تحت
+  const stop = () => {
+    timedOut = true;
+    ws?.terminate();
+  };
+  const timer = setTimeout(stop, PREVIEW_TIMEOUT_MS);
+  o.signal?.addEventListener("abort", stop, { once: true });
+  const deadline = Date.now() + PREVIEW_TIMEOUT_MS;
+  const left = () => Math.max(0, deadline - Date.now());
+  try {
+    // المتصفح يكتب المنفذ في DevToolsActivePort
+    const portFile = path.join(profile, "DevToolsActivePort");
+    const started = Date.now();
+    let endpoint = "";
+    while (!endpoint) {
+      if (o.signal?.aborted) throw new Error("Cancelled.");
+      if (child.exitCode !== null) throw new Error("The browser exited before it started.");
+      if (Date.now() - started > START_TIMEOUT_MS) throw new Error("The browser did not start in time.");
+      try {
+        const [port, wsPath] = readFileSync(portFile, "utf8").split(/\r?\n/);
+        if (port && wsPath) endpoint = `ws://127.0.0.1:${Number(port)}${wsPath}`;
+      } catch {
+        /* لسا */
+      }
+      if (!endpoint) await new Promise((r) => setTimeout(r, 50));
+    }
+    ws = new WebSocket(endpoint, { perMessageDeflate: false, maxPayload: 64 * 1024 * 1024 });
+    await new Promise<void>((resolve, reject) => {
+      ws!.once("open", () => resolve());
+      ws!.once("error", reject);
+    });
+    const cdp = new Cdp(ws);
+    const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
+    const { sessionId } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+    const messages: string[] = [];
+    cdp.on((method, p, sid) => {
+      if (sid !== sessionId || messages.length >= MAX_MESSAGES) return;
+      if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning" || p.type === "assert")) {
+        messages.push(`console.${p.type}: ${clip(((p.args as Record<string, unknown>[]) ?? []).map(describeArg).join(" "))}`);
+      } else if (method === "Runtime.exceptionThrown") {
+        const d = p.exceptionDetails as { text?: string; exception?: { description?: string } };
+        messages.push(`page error: ${clip(d.exception?.description?.split("\n")[0] ?? d.text ?? "error")}`);
+      } else if (method === "Log.entryAdded") {
+        const e = p.entry as { level?: string; text?: string; url?: string };
+        if (e.level === "error") messages.push(`browser: ${clip(`${e.text ?? ""}${e.url ? ` (${e.url})` : ""}`)}`);
+      }
+    });
+    await Promise.all([cdp.send("Page.enable", {}, sessionId), cdp.send("Runtime.enable", {}, sessionId), cdp.send("Log.enable", {}, sessionId)]);
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: dev.mobile }, sessionId);
+    if (dev.mobile) await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, sessionId);
+    const loaded = cdp.wait("Page.loadEventFired", sessionId, Math.min(20_000, left()));
+    const nav = (await cdp.send("Page.navigate", { url: o.url }, sessionId)) as { errorText?: string };
+    if (nav.errorText) throw new Error(`Could not open ${o.url}: ${nav.errorText}. Is the server running?`);
+    await loaded;
+    const evaluate = async <T>(expression: string): Promise<T> => ((await cdp.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId)).result as { value: T }).value;
+    let waitedFor: boolean | undefined;
+    if (o.waitFor) {
+      const needle = JSON.stringify(o.waitFor.toLowerCase());
+      waitedFor = false;
+      while (left() > 3000 && !o.signal?.aborted) {
+        if (await evaluate<boolean>(`!!document.body && document.body.innerText.toLowerCase().includes(${needle})`)) {
+          waitedFor = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    } else await new Promise((r) => setTimeout(r, 400));
+    const m = await evaluate<{ title: string; url: string; sw: number; cw: number; sh: number }>(
+      "({ title: document.title, url: location.href, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight })",
+    );
+    const full = !!o.fullPage;
+    const shot = (await cdp.send("Page.captureScreenshot", {
+      format: "jpeg",
+      quality: 70,
+      ...(full ? { captureBeyondViewport: true, clip: { x: 0, y: 0, width: m.cw || width, height: Math.min(MAX_PAGE_HEIGHT, Math.max(m.sh, height)), scale: 1 } } : {}),
+    }, sessionId)) as { data: string };
+    return {
+      title: m.title,
+      finalUrl: m.url,
+      width,
+      height,
+      mobile: dev.mobile,
+      overflowWidth: m.sw > m.cw + 1 ? m.sw : null,
+      pageHeight: m.sh,
+      ...(waitedFor !== undefined ? { waitedFor } : {}),
+      messages,
+      image: shot.data,
+    };
+  } catch (err) {
+    if (timedOut) throw new Error(o.signal?.aborted ? "Cancelled." : `The page did not finish within ${PREVIEW_TIMEOUT_MS / 1000}s.`);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    o.signal?.removeEventListener("abort", stop);
+    try {
+      ws?.close();
+    } catch {
+      /* انقفل */
+    }
+    if (child.pid) await killProcessTree(child.pid).catch(() => {});
+    removeProfile(profile);
+  }
+}

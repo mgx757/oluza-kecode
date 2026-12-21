@@ -54,7 +54,7 @@ const waitFor = async (cond: () => boolean, ms = 10_000) => {
 describe("قائمة أدوات Kecode", () => {
   it("بدون التفويض: run_checks وupdate_plan وproc_*؛ بدون run_checks في المحادثة السريعة؛ ولا شي في التخطيط أو مع محرّك ما يدعم الخادم", async () => {
     const { s } = setup();
-    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose"]);
+    expect(kecodeToolsFor(s)!.tools.map((t) => t.name).filter((n) => n !== "preview_screenshot")).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose"]);
     const quick = setup({ scratch: true }).s;
     expect(kecodeToolsFor(quick)!.tools.map((t) => t.name)).not.toContain("run_checks");
     s.planning = true;

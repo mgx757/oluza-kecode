@@ -13,10 +13,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, type ProcExit } from "./agentProcs.js";
 import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
-import type { KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
+import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
 import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
+import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
+import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
 import type { Session } from "./session.js";
 
 /**
@@ -26,11 +28,12 @@ import type { Session } from "./session.js";
  * - run_checks: فحوص المشروع؛ أوامر المستخدم تنشغّل مباشرة، والمقترحة (من ملفات المستودع) تمر على بطاقة.
  * - update_plan: خطة الوكيل الحية، تنعرض في المحادثة.
  * - proc_start وproc_logs وproc_stop وproc_list: عمليات في الخلفية (proc_start يمر على بطاقة أمر مثل أي أمر shell).
+ * - checkpoint وdiff_since وrestore_checkpoint وrepo_map وfind_symbol (kecodeGitTools.ts): لو مجلد الجلسة مستودع git.
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
  */
 
-type Reply = { text: string; isError: boolean };
+type Reply = KecodeToolResult;
 const ok = (text: string): Reply => ({ text, isError: false });
 const fail = (text: string): Reply => ({ text, isError: true });
 
@@ -169,6 +172,30 @@ function specs(s: Session): KecodeToolSpec[] {
       },
     },
   );
+  if (s.workspace.git) out.push(...gitToolSpecs());
+  if (findBrowser()) {
+    out.push({
+      name: "preview_screenshot",
+      description: [
+        "Take a screenshot of a local web page, such as the dev server you started with proc_start, to check the UI you built.",
+        "Returns the image plus the page's console errors, page errors, and whether it scrolls sideways (a common mobile layout bug).",
+        "Only local addresses (localhost, 127.0.0.1, [::1]). Uses the Chrome or Edge installed on this computer, headless with a fresh profile.",
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "For example http://localhost:5173/settings." },
+          device: { type: "string", enum: ["desktop", "mobile"], description: `desktop (${DEVICES.desktop.width}x${DEVICES.desktop.height}, default) or mobile (${DEVICES.mobile.width}x${DEVICES.mobile.height}, touch).` },
+          width: { type: "integer", description: "Optional: viewport width in pixels, instead of the device's." },
+          height: { type: "integer", description: "Optional: viewport height in pixels." },
+          full_page: { type: "boolean", description: "Capture the whole page height (up to 4000px), not only the screen." },
+          wait_for: { type: "string", description: "Optional: wait until the page shows this text (case-insensitive) before the screenshot." },
+        },
+        required: ["url"],
+        additionalProperties: false,
+      },
+    });
+  }
   return out;
 }
 
@@ -220,6 +247,10 @@ export async function callKecodeTool(s: Session, name: string, args: unknown, si
         return memoryRead(s, obj(args));
       case "memory_propose":
         return memoryPropose(s, obj(args));
+      case "preview_screenshot":
+        return await previewScreenshot(s, obj(args), signal);
+      default:
+        if (GIT_TOOL_NAMES.has(name)) return await callGitTool(s, name, args, signal);
     }
   } catch (err) {
     s.log.warn("فشلت أداة Kecode", { data: { tool: name }, err });
@@ -407,4 +438,40 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
   s.publish({ type: "memory-proposal-resolved", sessionId: s.id, id, accepted: accept });
   s.log.info(accept ? "انحفظ اقتراح الوكيل في الذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind } });
   return entries;
+}
+
+// ------------------------------------------------------------------ preview_screenshot
+
+/** لقطة وحدة لكل جلسة في نفس الوقت */
+const previewing = new WeakSet<Session>();
+
+async function previewScreenshot(s: Session, a: Record<string, unknown>, signal: AbortSignal): Promise<Reply> {
+  const url = str(a.url)?.trim() ?? "";
+  const problem = previewUrlProblem(url);
+  if (problem) return fail(problem);
+  if (previewing.has(s)) return fail("Another screenshot is still running in this session.");
+  const device = a.device === "mobile" ? "mobile" : "desktop";
+  previewing.add(s);
+  const t0 = Date.now();
+  try {
+    const r = await capturePreview({
+      url,
+      device,
+      ...(int(a.width) !== undefined ? { width: int(a.width) } : {}),
+      ...(int(a.height) !== undefined ? { height: int(a.height) } : {}),
+      fullPage: a.full_page === true,
+      ...(str(a.wait_for)?.trim() ? { waitFor: str(a.wait_for)!.trim() } : {}),
+      signal,
+    });
+    s.log.info("التقط الوكيل صفحة محلية", { data: { device, ms: Date.now() - t0, messages: r.messages.length, overflow: r.overflowWidth !== null } });
+    const lines = [
+      `Screenshot of ${r.finalUrl}${r.title ? ` ("${r.title}")` : ""} at ${r.width}x${r.height}${r.mobile ? " (mobile)" : ""}${a.full_page === true ? `, full page (${r.pageHeight}px tall)` : ""}.`,
+      r.waitedFor === false ? `Did not see "${String(a.wait_for)}" on the page before the screenshot.` : "",
+      r.overflowWidth !== null ? `Horizontal overflow: the page is ${r.overflowWidth}px wide, wider than the ${r.width}px screen.` : "Horizontal overflow: none.",
+      r.messages.length ? `Console and page errors (${r.messages.length}):\n${r.messages.map((m) => `- ${redactSecrets(m)}`).join("\n")}` : "No console or page errors.",
+    ].filter(Boolean);
+    return { text: lines.join("\n"), isError: false, images: [{ data: r.image, mimeType: "image/jpeg" }] };
+  } finally {
+    previewing.delete(s);
+  }
 }

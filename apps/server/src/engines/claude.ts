@@ -56,7 +56,10 @@ function kecodeServer(t: KecodeTools) {
       return tool(spec.name, spec.description, shape, async (args, extra) => {
         const signal = (extra as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal;
         const r = await t.call(spec.name, args, signal);
-        return { content: [{ type: "text" as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
+        return {
+          content: [{ type: "text" as const, text: r.text }, ...(r.images ?? []).map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
+          ...(r.isError ? { isError: true } : {}),
+        };
       });
     }),
   });

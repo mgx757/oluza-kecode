@@ -145,7 +145,7 @@ export class DelegateEndpoint {
         if (!res.writableFinished) ac.abort();
       });
       void callKecodeTool(s, tool, body.args, ac.signal).then(
-        (r) => send(200, { text: r.text, isError: r.isError }),
+        (r) => send(200, { text: r.text, isError: r.isError, ...(r.images?.length ? { images: r.images } : {}) }),
         (err: unknown) => send(200, { text: `Kecode tool failed: ${(err as Error).message}`, isError: true }),
       );
     });

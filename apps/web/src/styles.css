@@ -739,6 +739,11 @@ html:lang(en) .path-end { text-align: left; }
 .checks-list li.bad .checks-mark { color: var(--danger); }
 .checks-foot { display: flex; justify-content: flex-end; padding: 0 12px 10px; }
 
+/* نقطة رجوع الوكيل (checkpoint) */
+.agent-checkpoint { margin: 2px 0; display: flex; align-items: baseline; gap: 6px; }
+.agent-checkpoint-mark { width: 1em; text-align: center; }
+.agent-checkpoint.restored .agent-checkpoint-mark { color: var(--oluza); }
+
 /* اقتراح الوكيل للذاكرة (memory_propose) */
 .memory-proposal-text { margin: 8px 12px 0; padding: 6px 10px; border-inline-start: 3px solid var(--oluza); white-space: pre-wrap; overflow-wrap: anywhere; }
 .memory-proposal-why { margin: 0; padding: 6px 12px 0; }

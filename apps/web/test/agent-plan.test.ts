@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentPlanStep, CheckRun, ServerEvent } from "@kecode/shared";
-import { AgentPlanCard } from "../src/AgentPlan";
+import { AgentPlanCard, CheckpointLine } from "../src/AgentPlan";
 import { ChecksCard } from "../src/Checks";
 import { MemoryProposalCard } from "../src/MemoryProposal";
 import { emptyState, reducer, type FeedItem, type State } from "../src/useServer";
@@ -79,5 +79,19 @@ describe("اقتراح الوكيل للذاكرة (memory_propose)", () => {
     st = ev(st, { type: "memory-proposal", sessionId: "s", id: "m2", kind: "note", text: "x" });
     st = ev(st, { type: "memory-proposal-resolved", sessionId: "s", id: "m2", accepted: false });
     expect((st.feeds.s![1] as Extract<FeedItem, { kind: "memory-proposal" }>).state).toBe("dismissed");
+  });
+});
+
+describe("نقاط رجوع الوكيل", () => {
+  it("سطر الحفظ والرجوع", () => {
+    let st = ev(emptyState(), { type: "agent-checkpoint", sessionId: "s", id: "c1", tree: "a".repeat(40), action: "saved", label: "before rewrite" });
+    st = ev(st, { type: "agent-checkpoint", sessionId: "s", id: "c1", tree: "a".repeat(40), action: "restored", files: 3 });
+    const [saved, restored] = st.feeds.s as Extract<FeedItem, { kind: "checkpoint" }>[];
+    expect(saved).toMatchObject({ kind: "checkpoint", id: "c1", action: "saved", label: "before rewrite" });
+    stubLang("en");
+    expect(renderToStaticMarkup(createElement(CheckpointLine, { item: saved! }))).toContain("The agent saved checkpoint c1 · <bdi>before rewrite</bdi>");
+    expect(renderToStaticMarkup(createElement(CheckpointLine, { item: restored! }))).toContain("The agent restored 3 file(s) to checkpoint c1");
+    stubLang("ar");
+    expect(renderToStaticMarkup(createElement(CheckpointLine, { item: restored! }))).toContain("الوكيل رجّع 3 ملف لنقطة الرجوع c1");
   });
 });

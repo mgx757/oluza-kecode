@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import { findBrowser } from "../src/agentPreview.js";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -110,6 +112,24 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
     const plan = await run({ planMode: true });
     expect(plan.tools.length).toBeGreaterThan(0);
     expect(plan.tools.filter((t) => t.startsWith("mcp__kecode__"))).toEqual([]);
+  }, 90_000);
+
+  it.skipIf(!findBrowser())("preview_screenshot من Claude الحقيقي: الصورة توصل للنموذج كمحتوى image", async () => {
+    const page = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/html" });
+      res.end("<title>Shot</title><h1>hi</h1>");
+    });
+    await new Promise<void>((r) => page.listen(0, "127.0.0.1", r));
+    try {
+      const url = `http://127.0.0.1:${(page.address() as { port: number }).port}/`;
+      const r = await run({ call: { name: "mcp__kecode__preview_screenshot", input: { url } } });
+      expect(r.events.find((e) => e.type === "error")).toBeUndefined();
+      const second = r.bodies.at(-1)!;
+      expect(second).toContain(`Screenshot of ${url} (\\"Shot\\")`);
+      expect(second).toMatch(/"type":"image","source":\{"data":"\/9j\/|"type":"image","source":\{"type":"base64","media_type":"image\/jpeg","data":"\/9j\//);
+    } finally {
+      await new Promise((r) => page.close(r));
+    }
   }, 90_000);
 
   it("update_plan من Claude الحقيقي: سماح تلقائي، خطة في المحادثة، ونتيجة الأداة ترجع له", async () => {

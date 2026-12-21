@@ -207,6 +207,13 @@ export type KecodeToolProp =
   | { type: "object"; description: string; properties: Record<string, KecodeToolProp>; required: readonly string[]; additionalProperties: false };
 
 /** أداة من أدوات Kecode كما تنعرض للنموذج */
+/** نتيجة أداة: نص، وصور اختيارية (base64، مثل لقطة preview_screenshot) */
+export interface KecodeToolResult {
+  text: string;
+  isError: boolean;
+  images?: { data: string; mimeType: "image/png" | "image/jpeg" }[];
+}
+
 export interface KecodeToolSpec {
   /** اسمها داخل خادم kecode (عند Claude: mcp__kecode__<name>) */
   name: string;
@@ -221,7 +228,7 @@ export interface KecodeToolSpec {
 export interface KecodeTools {
   tools: KecodeToolSpec[];
   /** ينفّذ الأداة ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
-  call(name: string, args: unknown, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
+  call(name: string, args: unknown, signal: AbortSignal): Promise<KecodeToolResult>;
   /** خادم MCP محلي (stdio) للمحرّكات اللي تشغّل خوادمها بنفسها (Codex ووكلاء ACP)؛ null = ما يتوفر */
   stdio?(): DelegateStdio | null;
 }
