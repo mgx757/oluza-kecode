@@ -34,6 +34,7 @@ import {
 } from "./acp-map.js";
 import { acpMcpServers, kecodeToolCall } from "./acp-mcp.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, KecodeToolSpec, SavedAttachment } from "./types.js";
+import { loadProjectInstructions } from "./instructions.js";
 
 /**
  * محوّل عام لأي وكيل يتكلم ACP (Agent Client Protocol، https://agentclientprotocol.com) على stdio.
@@ -298,6 +299,9 @@ export class AcpAdapter implements EngineAdapter {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
         if (memory) body = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${body}`;
+        // تعليمات المشروع الموحّدة: CLAUDE.md وAGENTS.md (الوكيل ما يقرأ CLAUDE.md بنفسه)
+        const instructions = loadProjectInstructions(this.options.cwd, undefined, { agents: true });
+        if (instructions) body = `[Project instructions]\n${instructions}\n[End of project instructions]\n\n${body}`;
       }
       const blocks = promptBlocks(body, attachments.map((a) => ({ ...a, data: this.imageData(a) })), this.caps.promptCapabilities);
       const res = await agent.request(acp.methods.agent.session.prompt, { sessionId, prompt: blocks });

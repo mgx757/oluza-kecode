@@ -101,6 +101,22 @@ describe("Codex Reasoning Effort", () => {
     expect(t.requests("thread/start")[0].params.developerInstructions).toContain("MEMORY_MARKER");
   });
 
+  it("CLAUDE.md يروح لـ Codex في developerInstructions، وAGENTS.md لا (يقرأه بنفسه)", async () => {
+    writeFileSync(path.join(project, "CLAUDE.md"), "CLAUDE_MARKER\n@AGENTS.md\n");
+    writeFileSync(path.join(project, "AGENTS.md"), "AGENTS_MARKER");
+    try {
+      const t = setup();
+      await t.session.send("hello");
+      await t.idleAfterTurn();
+      const dev = t.requests("thread/start")[0].params.developerInstructions as string;
+      expect(dev).toContain("CLAUDE_MARKER");
+      expect(dev).not.toContain("AGENTS_MARKER");
+    } finally {
+      rmSync(path.join(project, "CLAUDE.md"), { force: true });
+      rmSync(path.join(project, "AGENTS.md"), { force: true });
+    }
+  });
+
   it("بدون ذاكرة: ما نرسل developerInstructions", async () => {
     const t = setup();
     await t.session.send("hello");

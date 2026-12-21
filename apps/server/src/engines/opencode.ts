@@ -10,6 +10,7 @@ import { OpenCodeClient, OpenCodeHttpError } from "./opencode-client.js";
 import { hasRules, KECODE_RULES, opencodeLaunchSpec, PLAN_RULES, ServerStartError, startServer, versionMessage, type OpenCodeLaunchSpec, type RunningServer } from "./opencode-process.js";
 import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEvent, PermissionRequest, PermissionRule, ProviderInfo, SessionInfo, UsageLimits } from "./opencode-protocol.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 
 /**
@@ -613,11 +614,13 @@ export class OpenCodeAdapter implements EngineAdapter {
         this.instructionsSent = { sessionId, text: instructions };
         text = `[Workspace instructions from AGENTS.md]\n${instructions}\n[End of workspace instructions]\n\n${text}`;
       }
-      // ذاكرة المشروع من Kecode: مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
+      // ذاكرة المشروع من Kecode وCLAUDE.md (AGENTS.md فوق): مرة وحدة لكل جلسة OpenCode (أول رسالة بعد تشغيل المحوّل)
       if (starting && this.memorySentTo !== sessionId) {
         this.memorySentTo = sessionId;
         const memory = this.options.memory?.() ?? "";
         if (memory) text = `[Kecode project memory]\n${memory}\n[End of project memory]\n\n${text}`;
+        const claudeMd = loadProjectInstructions(this.options.cwd, undefined, { skipAgents: true });
+        if (claudeMd) text = `[Project instructions]\n${claudeMd}\n[End of project instructions]\n\n${text}`;
       }
       // steer: لو الدور شغّال تدخل الرسالة قبل نداء النموذج الجاي (مثل turn/steer في Codex)
       if (command) await client.request("POST", `/api/session/${sessionId}/command`, { timeoutMs: 5000, body: { name: command, text, ...(files.length ? { files } : {}), delivery: "steer" } });

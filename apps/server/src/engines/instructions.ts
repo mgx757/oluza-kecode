@@ -8,6 +8,18 @@ const DIR_FILES: readonly { name: string; label: string }[] = [
   { name: path.join(".claude", "CLAUDE.md"), label: "project instructions, checked into the codebase" },
   { name: "CLAUDE.local.md", label: "user's private project instructions, not checked in" },
 ];
+/** تعليمات الوكلاء الموحّدة (يقرأها Codex وOpenCode بأنفسهم): Kecode يعطيها لـ Claude ووكلاء ACP، ويعطي CLAUDE.md لـ Codex */
+const AGENTS_FILE = { name: "AGENTS.md", label: "project instructions for coding agents (AGENTS.md), checked into the codebase" };
+
+/**
+ * agents = نضيف AGENTS.md من كل مجلد (للمحرّكات اللي ما تقرأه بنفسها).
+ * skipAgents = المحرّك يقرأ AGENTS.md بنفسه: ما نضيفه ولو استورده CLAUDE.md بـ @، وCLAUDE.md اللي نصه نفس AGENTS.md ما يتكرر.
+ */
+export interface InstructionOptions {
+  agents?: boolean;
+  skipAgents?: boolean;
+}
+
 /** مجلد القواعد: ‎.claude/rules/**\/*.md */
 const RULES_DIR = path.join(".claude", "rules");
 /** نفس حد Claude Code لعمق الاستيراد بـ @ */
@@ -114,7 +126,7 @@ function chain(repoRoot: string, cwd: string): string[] {
  * المستودع (نفس الجذر اللي ينحفظ له قرار الثقة): مستودع غريب ما يقدر يسحب ملفات من خارجه (مثل ~/.ssh).
  * نصوص فقط: ما فيه أوامر ولا إعدادات، فتنقرأ بنفس الطريقة في المجلد الموثوق وغيره.
  */
-export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS_CHARS): string | null {
+export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS_CHARS, opts: InstructionOptions = {}): string | null {
   let root: string;
   try {
     root = realpathSync(cwd);
@@ -129,6 +141,21 @@ export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS
   }
   if (!inside(repoRoot, root)) repoRoot = root;
   const seen = new Set<string>();
+  /** نصوص AGENTS.md اللي يقرأها المحرّك بنفسه (skipAgents): ملف بنفس النص ما يتكرر */
+  const skipTexts = new Set<string>();
+  const norm = (t: string) => t.replace(/\r\n/g, "\n").trim();
+  if (opts.skipAgents) {
+    for (const dir of chain(repoRoot, root)) {
+      const file = realFile(path.join(dir, AGENTS_FILE.name));
+      if (!file || !inside(repoRoot, file)) continue;
+      seen.add(file);
+      try {
+        skipTexts.add(norm(readFileSync(file, "utf8")));
+      } catch {
+        /* ما ينقرأ */
+      }
+    }
+  }
   const parts: string[] = [];
   const display = (file: string) => {
     const rel = path.relative(root, file).split(path.sep).join("/");
@@ -144,6 +171,7 @@ export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS
     } catch {
       return;
     }
+    if (skipTexts.has(norm(text))) return;
     parts.push(`Contents of ${display(file)} (${label}):${scopeNote}\n\n${text.trim()}`);
     if (depth >= MAX_IMPORT_DEPTH) return;
     for (const ref of importsIn(text)) {
@@ -153,8 +181,9 @@ export function loadProjectInstructions(cwd: string, maxChars = MAX_INSTRUCTIONS
     }
   };
 
+  const files = opts.agents && !opts.skipAgents ? [...DIR_FILES, AGENTS_FILE] : DIR_FILES;
   for (const dir of chain(repoRoot, root)) {
-    for (const { name, label } of DIR_FILES) {
+    for (const { name, label } of files) {
       const file = realFile(path.join(dir, name));
       if (file && inside(repoRoot, file)) add(file, 0, label);
     }
