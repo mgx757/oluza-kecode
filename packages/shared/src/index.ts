@@ -600,6 +600,9 @@ export interface WorkspaceInfo {
 /** نوع مدخل ذاكرة المشروع: summary يكتبه Kecode (ملخص جلسة)، والباقي يكتبها المستخدم */
 export const MEMORY_KINDS = ["decision", "convention", "note", "summary"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
+/** الأنواع اللي يقدر الوكيل يقترحها (الملخص يكتبه Kecode بنفسه) */
+export const MEMORY_PROPOSAL_KINDS = ["decision", "convention", "note"] as const;
+export type MemoryProposalKind = (typeof MEMORY_PROPOSAL_KINDS)[number];
 export interface MemoryEntry {
   id: string;
   kind: MemoryKind;
@@ -800,6 +803,15 @@ export interface ChecksConfig {
 export const MAX_CHECK_COMMANDS = 8;
 
 /** نتيجة أمر فحص واحد؛ output = آخر جزء من المخرجات */
+/** خطوة في خطة الوكيل (update_plan) */
+export interface AgentPlanStep {
+  step: string;
+  status: "pending" | "in_progress" | "completed";
+}
+export const AGENT_PLAN_STATUSES = ["pending", "in_progress", "completed"] as const;
+export const MAX_AGENT_PLAN_STEPS = 20;
+export const MAX_AGENT_PLAN_STEP_CHARS = 200;
+
 export interface CheckRun {
   command: string;
   ok: boolean;
@@ -1011,7 +1023,16 @@ export type ServerEvent =
   /** وكيل الجلسة يطلب تفويضاً (أداة kecode_delegate): بطاقة موافقة، والقرار approval-resolved بنفس id. ما تنقبل تلقائياً أبداً */
   | { type: "delegation-request"; sessionId: string; id: string; from: Engine; engine: Engine; mode: DelegationMode; task: string }
   /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
-  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
+  /** agent = شغّلها الوكيل بأداة run_checks */
+  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; agent?: true; durationMs: number }
+  /** الوكيل يقترح ملاحظة لذاكرة المشروع (أداة memory_propose): ما تنحفظ إلا بموافقة المستخدم */
+  | { type: "memory-proposal"; sessionId: string; id: string; kind: MemoryProposalKind; text: string; reason?: string }
+  /** قرار المستخدم على الاقتراح (accepted = انحفظ في الذاكرة) */
+  | { type: "memory-proposal-resolved"; sessionId: string; id: string; accepted: boolean }
+  /** نقطة رجوع للوكيل (أداة checkpoint) أو رجوعه لها (restore_checkpoint، files = عدد الملفات)؛ tree = لقطة git بدون مرجع */
+  | { type: "agent-checkpoint"; sessionId: string; id: string; tree: string; action: "saved" | "restored"; label?: string; files?: number }
+  /** خطة الوكيل الحية (أداة update_plan): كل تحديث يحل محل اللي قبله في نفس الدور */
+  | { type: "agent-plan"; sessionId: string; steps: AgentPlanStep[]; explanation?: string }
   /**
    * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
    * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
@@ -1311,6 +1332,8 @@ type ClientCommandBody =
   | { type: "add-memory"; sessionId: string; kind: MemoryKind; text: string }
   | { type: "update-memory"; sessionId: string; id: string; text?: string; kind?: MemoryKind }
   | { type: "delete-memory"; sessionId: string; id: string }
+  /** بطاقة «الوكيل يقترح ملاحظة للذاكرة» (أداة memory_propose): accept = تنحفظ بنصها، وإلا تنتجاهل */
+  | { type: "resolve-memory-proposal"; sessionId: string; id: string; accept: boolean }
   | { type: "save-summary"; sessionId: string }
   /** clientId: الخادم يرد prompt-ack بنفس المعرّف بعد ما يستلم الرسالة، أو error فيه clientId لو رفضها */
   /** steer = وجّه الدور الشغّال الحين (المحرّك عنده caps.steer)؛ لو ما وصل ترجع الرسالة لقائمة الانتظار */
@@ -1450,7 +1473,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
  */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "agent-checkpoint" | "memory-proposal" | "memory-proposal-resolved" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string; seq?: number };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1465,6 +1488,10 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "shell-undone",
   "install-result",
   "checks-result",
+  "agent-plan",
+  "agent-checkpoint",
+  "memory-proposal",
+  "memory-proposal-resolved",
   "review-result",
   "delegation-start",
   "delegation-result",
@@ -2140,6 +2167,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "add-memory": "remote",
   "update-memory": "remote",
   "delete-memory": "remote",
+  "resolve-memory-proposal": "remote",
   "save-summary": "remote",
   prompt: "remote",
   "list-dir": "remote",

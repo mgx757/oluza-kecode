@@ -1,0 +1,477 @@
+import {
+  AGENT_PLAN_STATUSES,
+  engineCaps,
+  MAX_AGENT_PLAN_STEP_CHARS,
+  MAX_AGENT_PLAN_STEPS,
+  MEMORY_PROPOSAL_KINDS,
+  PLAN_READ_ONLY,
+  type AgentPlanStep,
+  type CheckRun,
+  type MemoryEntry,
+  type MemoryProposalKind,
+} from "@kecode/shared";
+import { randomUUID } from "node:crypto";
+import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, type ProcExit } from "./agentProcs.js";
+import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
+import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
+import { redactSecrets } from "./log.js";
+import { askApproval } from "./sessionAsk.js";
+import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
+import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
+import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
+import type { Session } from "./session.js";
+
+/**
+ * أدوات Kecode للوكيل (خادم MCP اسمه kecode): كل أداة تتنفّذ هنا في الجلسة، وتنعرض لكل المحرّكات اللي تدعم الخادم
+ * (Claude داخل العملية، وCodex ووكلاء ACP عبر kecode-mcp.mjs ونقطة /delegate).
+ * - delegate: تفويض لمحرّك ثاني (لو التفويض مفعّل في الإعدادات).
+ * - run_checks: فحوص المشروع؛ أوامر المستخدم تنشغّل مباشرة، والمقترحة (من ملفات المستودع) تمر على بطاقة.
+ * - update_plan: خطة الوكيل الحية، تنعرض في المحادثة.
+ * - proc_start وproc_logs وproc_stop وproc_list: عمليات في الخلفية (proc_start يمر على بطاقة أمر مثل أي أمر shell).
+ * - checkpoint وdiff_since وrestore_checkpoint وrepo_map وfind_symbol (kecodeGitTools.ts): لو مجلد الجلسة مستودع git.
+ * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
+ * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
+ */
+
+type Reply = KecodeToolResult;
+const ok = (text: string): Reply => ({ text, isError: false });
+const fail = (text: string): Reply => ({ text, isError: true });
+
+/** أقصى نص يرجع من memory_read */
+const MEMORY_READ_CHARS = 12_000;
+/** أقصى اقتراحات ذاكرة تنتظر قرار المستخدم في الجلسة */
+export const MAX_OPEN_PROPOSALS = 5;
+
+/** أقصى مخرجات أمر فاشل ترجع للوكيل من run_checks */
+const CHECK_OUTPUT_CHARS = 3000;
+
+const empty: KecodeToolSchema = { type: "object", properties: {}, additionalProperties: false };
+
+const shellName = () => (process.platform === "win32" ? "PowerShell" : "sh");
+
+function specs(s: Session): KecodeToolSpec[] {
+  const out: KecodeToolSpec[] = [];
+  const deps = s.delegationDeps;
+  if (deps?.prefs().allow) {
+    out.push({ name: "delegate", description: delegateToolDescription(s), inputSchema: DELEGATE_TOOL_SCHEMA });
+  }
+  if (!s.workspace.scratch) {
+    out.push({
+      name: "run_checks",
+      description: [
+        "Run this project's checks (the commands the user set up in Kecode, such as typecheck, lint and tests) in the session folder.",
+        "Returns pass or fail for each command, with the end of the output of the ones that failed. The user also sees the result in the chat.",
+        "Use it after you change code and before you say the work is done; fix failures and run it again.",
+        "If the user has not set up checks yet, Kecode suggests commands from the project files and asks the user to approve them first.",
+      ].join(" "),
+      inputSchema: empty,
+    });
+  }
+  out.push({
+    name: "update_plan",
+    description: [
+      "Show the user your plan for the current task and keep it up to date: Kecode displays it as a checklist in the chat.",
+      "Send the whole list every time. Keep exactly one step in_progress while you work, and mark finished steps completed.",
+      `Use it for tasks with three or more steps. Up to ${MAX_AGENT_PLAN_STEPS} short steps.`,
+    ].join(" "),
+    inputSchema: {
+      type: "object",
+      properties: {
+        steps: {
+          type: "array",
+          description: "The full plan, in order.",
+          items: {
+            type: "object",
+            description: "One step.",
+            properties: {
+              step: { type: "string", description: `What the step does, in a few words (up to ${MAX_AGENT_PLAN_STEP_CHARS} characters).` },
+              status: { type: "string", enum: AGENT_PLAN_STATUSES, description: "pending, in_progress or completed." },
+            },
+            required: ["step", "status"],
+            additionalProperties: false,
+          },
+        },
+        explanation: { type: "string", description: "Optional: one sentence on why the plan changed." },
+      },
+      required: ["steps"],
+      additionalProperties: false,
+    },
+  });
+  out.push(
+    {
+      name: "proc_start",
+      description: [
+        "Start a long-running command in the background, such as a dev server, a watcher, or a slow build, so it does not block you.",
+        `It runs in the session folder through ${shellName()} and needs the user's approval like any command.`,
+        `Optionally wait until its output contains wait_for (case-insensitive), for up to timeout_sec seconds (max ${MAX_PROC_WAIT_SEC}).`,
+        `Returns an id and the latest output. Read more with proc_logs, and stop it with proc_stop when you are done. Up to ${MAX_AGENT_PROCS} at once; they all stop when the session ends.`,
+        "For short commands that finish on their own, use your normal shell tool instead.",
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          command: { type: "string", description: `The command line (up to ${MAX_PROC_COMMAND} characters).` },
+          wait_for: { type: "string", description: 'Text to wait for in the output, for example "ready" or "Local:".' },
+          timeout_sec: { type: "integer", description: `How long to wait, in seconds (default 30 with wait_for, otherwise 5; max ${MAX_PROC_WAIT_SEC}).` },
+        },
+        required: ["command"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "proc_logs",
+      description: "Read the latest output of a background process started with proc_start, and whether it is still running.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          id: { type: "string", description: "The id from proc_start, for example p1." },
+          lines: { type: "integer", description: `How many of the last lines to return (default 60, max ${MAX_LOG_LINES}).` },
+          filter: { type: "string", description: "Only lines that contain this text (case-insensitive), for example error." },
+        },
+        required: ["id"],
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "proc_stop",
+      description: "Stop a background process started with proc_start, together with every process it started.",
+      inputSchema: { type: "object", properties: { id: { type: "string", description: "The id from proc_start." } }, required: ["id"], additionalProperties: false },
+    },
+    { name: "proc_list", description: "List the background processes of this session, with their status.", inputSchema: empty },
+    {
+      name: "memory_read",
+      description: [
+        "Read this project's memory in Kecode: decisions, conventions and notes the user keeps, plus summaries of earlier sessions.",
+        "Your instructions already include it as it was when the session started; use this to search it or to see what changed since.",
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Only entries that contain this text (case-insensitive)." },
+          kind: { type: "string", enum: ["decision", "convention", "note", "summary"], description: "Only entries of this kind." },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "memory_propose",
+      description: [
+        "Suggest a short entry for this project's memory: a decision that was made, a convention to follow, or a useful note for later sessions.",
+        "The user sees it as a card and saves or dismisses it; nothing is saved without them. You don't need to wait for the answer.",
+        `Propose only lasting, project-wide facts, not progress on the current task. Up to ${MAX_OPEN_PROPOSALS} waiting at a time.`,
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: MEMORY_PROPOSAL_KINDS, description: "decision, convention or note." },
+          text: { type: "string", description: "The entry itself, one or two sentences, written for a future reader." },
+          reason: { type: "string", description: "Optional: why it is worth keeping, in one sentence." },
+        },
+        required: ["kind", "text"],
+        additionalProperties: false,
+      },
+    },
+  );
+  if (s.workspace.git) out.push(...gitToolSpecs());
+  if (findBrowser()) {
+    out.push({
+      name: "preview_screenshot",
+      description: [
+        "Take a screenshot of a local web page, such as the dev server you started with proc_start, to check the UI you built.",
+        "Returns the image plus the page's console errors, page errors, and whether it scrolls sideways (a common mobile layout bug).",
+        "Only local addresses (localhost, 127.0.0.1, [::1]). Uses the Chrome or Edge installed on this computer, headless with a fresh profile.",
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "For example http://localhost:5173/settings." },
+          device: { type: "string", enum: ["desktop", "mobile"], description: `desktop (${DEVICES.desktop.width}x${DEVICES.desktop.height}, default) or mobile (${DEVICES.mobile.width}x${DEVICES.mobile.height}, touch).` },
+          width: { type: "integer", description: "Optional: viewport width in pixels, instead of the device's." },
+          height: { type: "integer", description: "Optional: viewport height in pixels." },
+          full_page: { type: "boolean", description: "Capture the whole page height (up to 4000px), not only the screen." },
+          wait_for: { type: "string", description: "Optional: wait until the page shows this text (case-insensitive) before the screenshot." },
+        },
+        required: ["url"],
+        additionalProperties: false,
+      },
+    });
+  }
+  return out;
+}
+
+/**
+ * الأدوات لتشغيل جديد لعملية محرّك الجلسة؛ null = بدونها: وضع التخطيط، أو المحرّك ما يدعم خادم kecode (caps.delegateTool)،
+ * أو الجلسة انقفلت
+ */
+export function kecodeToolsFor(s: Session): KecodeTools | null {
+  if (s.closed || s.planning || !engineCaps(s.engine).delegateTool) return null;
+  return {
+    tools: specs(s),
+    call: (name, args, signal) => callKecodeTool(s, name, args, signal),
+    stdio: () => s.delegationDeps?.stdio?.(s) ?? null,
+  };
+}
+
+/** وصف الأدوات لخادم MCP المحلي (نقطة /delegate) */
+export function kecodeToolList(s: Session): KecodeToolSpec[] {
+  return kecodeToolsFor(s)?.tools ?? [];
+}
+
+const obj = (args: unknown): Record<string, unknown> => (args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {});
+const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+const int = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : undefined);
+
+/** ينفّذ أداة؛ ما يرمي (أي فشل يرجع نصاً للوكيل) */
+export async function callKecodeTool(s: Session, name: string, args: unknown, signal: AbortSignal): Promise<Reply> {
+  if (s.closed) return fail("The session is closed.");
+  if (s.planning) return fail(PLAN_READ_ONLY);
+  if (!specs(s).some((t) => t.name === name)) return fail(`Unknown or unavailable Kecode tool: ${name}`);
+  s.log.info("استدعاء أداة Kecode من الوكيل", { data: { tool: name } });
+  try {
+    switch (name) {
+      case "delegate":
+        return await s.delegateTool(args, signal);
+      case "run_checks":
+        return await runChecksTool(s, signal);
+      case "update_plan":
+        return updatePlan(s, obj(args));
+      case "proc_start":
+        return await procStart(s, obj(args), signal);
+      case "proc_logs":
+        return procLogs(s, obj(args));
+      case "proc_stop":
+        return await procStop(s, obj(args));
+      case "proc_list":
+        return procList(s);
+      case "memory_read":
+        return memoryRead(s, obj(args));
+      case "memory_propose":
+        return memoryPropose(s, obj(args));
+      case "preview_screenshot":
+        return await previewScreenshot(s, obj(args), signal);
+      default:
+        if (GIT_TOOL_NAMES.has(name)) return await callGitTool(s, name, args, signal);
+    }
+  } catch (err) {
+    s.log.warn("فشلت أداة Kecode", { data: { tool: name }, err });
+    return fail((err as Error).message);
+  }
+  return fail(`Unknown Kecode tool: ${name}`);
+}
+
+/** بطاقة أمر shell عادية (نفس بطاقة Bash): تمشي مع وضع الموافقات (تسأل في اليدوي والجزئي، وما تسأل في الوصول الكامل) */
+function askCommand(s: Session, command: string, description: string, signal: AbortSignal) {
+  return askApproval(s, { kind: "tool", tool: "Bash", input: { command, description }, signal }, {
+    engine: s.engine,
+    planning: () => s.planning,
+    active: () => !s.closed,
+    engineSessionId: () => s.engineSessionId,
+  });
+}
+
+// ------------------------------------------------------------------ run_checks
+
+function formatChecks(r: { ok: boolean; results: CheckRun[]; durationMs: number }): string {
+  const lines = [`Checks ${r.ok ? "passed" : "failed"} (${Math.round(r.durationMs / 1000)}s).`];
+  for (const c of r.results) {
+    const status = c.ok ? "pass" : `FAIL${c.code !== undefined ? ` (exit ${c.code})` : ""}${c.message ? `: ${c.message}` : ""}`;
+    lines.push(`- ${c.command}: ${status}`);
+  }
+  for (const c of r.results.filter((x) => !x.ok && x.output.trim())) {
+    const out = c.output.trim();
+    lines.push("", `Output of \`${c.command}\` (end):`, out.length > CHECK_OUTPUT_CHARS ? `…${out.slice(out.length - CHECK_OUTPUT_CHARS)}` : out);
+  }
+  return lines.join("\n");
+}
+
+async function runChecksTool(s: Session, signal: AbortSignal): Promise<Reply> {
+  const config = s.checksConfig();
+  let commands = config.configured ? config.commands : [];
+  if (!commands.length) {
+    if (!config.suggested.length) return fail("This project has no checks set up, and Kecode found none to suggest. The user can add them in Kecode's check settings.");
+    // المقترحة جاية من ملفات المستودع والمستخدم ما شافها: بطاقة أمر
+    const decision = await askCommand(s, config.suggested.join("\n"), "Project checks suggested by Kecode (not set up yet)", signal);
+    if (!decision.approved) return fail(`The user did not approve running the suggested checks${decision.reason ? `: ${decision.reason}` : "."}`);
+    commands = config.suggested;
+  }
+  const r = await s.runChecks({ agent: { commands } });
+  if (!r) return fail("The session closed while the checks were running.");
+  return { text: formatChecks(r), isError: false };
+}
+
+// ------------------------------------------------------------------ update_plan
+
+function updatePlan(s: Session, a: Record<string, unknown>): Reply {
+  if (!Array.isArray(a.steps) || !a.steps.length) return fail("steps must be a non-empty list.");
+  if (a.steps.length > MAX_AGENT_PLAN_STEPS) return fail(`Up to ${MAX_AGENT_PLAN_STEPS} steps.`);
+  const steps: AgentPlanStep[] = [];
+  for (const raw of a.steps) {
+    const x = obj(raw);
+    const step = str(x.step)?.trim().replace(/\s+/g, " ");
+    const status = x.status;
+    if (!step) return fail("Every step needs a non-empty step text.");
+    if (!AGENT_PLAN_STATUSES.includes(status as AgentPlanStep["status"])) return fail('status must be "pending", "in_progress" or "completed".');
+    steps.push({ step: redactSecrets(step.slice(0, MAX_AGENT_PLAN_STEP_CHARS)), status: status as AgentPlanStep["status"] });
+  }
+  if (steps.filter((x) => x.status === "in_progress").length > 1) return fail("Keep at most one step in_progress.");
+  const explanation = str(a.explanation)?.trim().slice(0, 300);
+  s.publish({ type: "agent-plan", sessionId: s.id, steps, ...(explanation ? { explanation: redactSecrets(explanation) } : {}) });
+  const done = steps.filter((x) => x.status === "completed").length;
+  return ok(`Plan updated (${done}/${steps.length} done).`);
+}
+
+// ------------------------------------------------------------------ proc_*
+
+const exitText = (e: ProcExit | null) => (!e ? "running" : e.stopped ? "stopped" : `exited with code ${e.code ?? "unknown"}`);
+
+async function procStart(s: Session, a: Record<string, unknown>, signal: AbortSignal): Promise<Reply> {
+  const command = str(a.command)?.trim() ?? "";
+  if (!command) return fail("command is required.");
+  if (command.length > MAX_PROC_COMMAND) return fail(`command is longer than ${MAX_PROC_COMMAND} characters.`);
+  if (s.agentProcs.running() >= MAX_AGENT_PROCS) return fail(`Up to ${MAX_AGENT_PROCS} background processes can run at once. Stop one with proc_stop first.`);
+  const waitFor = str(a.wait_for)?.trim() || undefined;
+  const decision = await askCommand(s, command, `Background process (Kecode)${waitFor ? `, waits for "${waitFor}"` : ""}`, signal);
+  if (!decision.approved) return fail(`The user did not approve this command${decision.reason ? `: ${decision.reason}` : "."}`);
+  const timeoutSec = int(a.timeout_sec);
+  const r = await s.agentProcs.start(command, { ...(waitFor ? { waitFor } : {}), ...(timeoutSec !== undefined ? { timeoutSec } : {}), signal });
+  const head = [
+    `Started ${r.id}: ${r.status === "running" ? "running in the background" : exitText(r.exit)}.`,
+    waitFor ? (r.matched ? `Found "${waitFor}" after ${(r.waitedMs / 1000).toFixed(1)}s.` : `Did not see "${waitFor}" within ${Math.round(r.waitedMs / 1000)}s.`) : "",
+  ].filter(Boolean).join(" ");
+  return { text: `${head}\nLatest output:\n${r.tail || "(no output yet)"}`, isError: r.status === "exited" && !!r.exit && r.exit.code !== 0 };
+}
+
+function procLogs(s: Session, a: Record<string, unknown>): Reply {
+  const id = str(a.id) ?? "";
+  const r = s.agentProcs.logs(id, int(a.lines) ?? 60, str(a.filter)?.trim() || undefined);
+  if (!r) return fail(`No background process with id "${id}". Use proc_list.`);
+  const header = `${id} (${exitText(r.exit)}): ${r.command}\nShowing ${r.shown} of ${r.total} line(s)${a.filter ? ` matching "${String(a.filter)}"` : ""}:`;
+  return ok(`${header}\n${r.text || "(no output)"}`);
+}
+
+async function procStop(s: Session, a: Record<string, unknown>): Promise<Reply> {
+  const id = str(a.id) ?? "";
+  const r = await s.agentProcs.stop(id);
+  if (!r) return fail(`No background process with id "${id}". Use proc_list.`);
+  return ok(`${id} ${r.wasRunning ? "stopped" : `had already ${exitText(r.exit)}`}.${r.tail ? `\nLast output:\n${r.tail}` : ""}`);
+}
+
+function procList(s: Session): Reply {
+  const list = s.agentProcs.list();
+  if (!list.length) return ok("No background processes in this session.");
+  return ok(list.map((p) => `- ${p.id} (${exitText(p.exit)}, started ${Math.round((Date.now() - p.startedAt) / 1000)}s ago): ${p.command}`).join("\n"));
+}
+
+// ------------------------------------------------------------------ memory_*
+
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+function memoryRead(s: Session, a: Record<string, unknown>): Reply {
+  const query = str(a.query)?.trim().toLowerCase();
+  const kind = str(a.kind);
+  // ملخص الجلسة نفسها ما يفيدها (عندها سياقها)
+  const all = readMemory(s.memory.scope).filter((e) => !(e.kind === "summary" && e.sessionId === s.id));
+  const hits = all.filter((e) => (!kind || e.kind === kind) && (!query || e.text.toLowerCase().includes(query)));
+  if (!all.length) return ok("This project's memory is empty.");
+  if (!hits.length) return ok(`No memory entries match (${all.length} in total).`);
+  // الأحدث أول، والملخصات بعد الملاحظات
+  const sorted = [...hits].sort((x, y) => Number(x.kind === "summary") - Number(y.kind === "summary") || y.at - x.at);
+  let text = "";
+  let shown = 0;
+  for (const e of sorted) {
+    const line = `- [${e.kind}, ${day(e.at)}] ${e.text.replace(/\n+/g, " ")}\n`;
+    if (text.length + line.length > MEMORY_READ_CHARS) break;
+    text += line;
+    shown++;
+  }
+  return ok(`${shown} of ${hits.length} matching entr${hits.length === 1 ? "y" : "ies"}:\n${text.trimEnd()}`);
+}
+
+interface Proposal { kind: MemoryProposalKind; text: string; resolved: boolean }
+/** الاقتراحات لكل جلسة؛ بعد إعادة تشغيل الخادم تنقرا من سجلها */
+const proposals = new WeakMap<Session, Map<string, Proposal>>();
+
+function proposalsOf(s: Session): Map<string, Proposal> {
+  let map = proposals.get(s);
+  if (!map) {
+    map = new Map();
+    for (const e of s.store?.readEvents(s.id) ?? []) {
+      if (e.type === "memory-proposal") map.set(e.id, { kind: e.kind, text: e.text, resolved: false });
+      else if (e.type === "memory-proposal-resolved") {
+        const p = map.get(e.id);
+        if (p) p.resolved = true;
+      }
+    }
+    proposals.set(s, map);
+  }
+  return map;
+}
+
+function memoryPropose(s: Session, a: Record<string, unknown>): Reply {
+  const kind = str(a.kind) as MemoryProposalKind | undefined;
+  if (!kind || !MEMORY_PROPOSAL_KINDS.includes(kind)) return fail('kind must be "decision", "convention" or "note".');
+  const text = str(a.text)?.replace(/\r\n/g, "\n").trim() ?? "";
+  if (!text) return fail("text is required.");
+  if (text.length > MEMORY_ENTRY_CHARS) return fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`);
+  const map = proposalsOf(s);
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ");
+  if (readMemory(s.memory.scope).some((e) => norm(e.text) === norm(text))) return ok("That is already in the project's memory.");
+  const open = [...map.values()].filter((p) => !p.resolved);
+  if (open.some((p) => norm(p.text) === norm(text))) return ok("You already proposed that; it is waiting for the user.");
+  if (open.length >= MAX_OPEN_PROPOSALS) return fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`);
+  const id = randomUUID();
+  const reason = str(a.reason)?.trim().slice(0, 300);
+  const clean = redactSecrets(text);
+  map.set(id, { kind, text: clean, resolved: false });
+  s.publish({ type: "memory-proposal", sessionId: s.id, id, kind, text: clean, ...(reason ? { reason: redactSecrets(reason) } : {}) });
+  return ok("Proposed to the user. It is saved to the project's memory only if they accept it; you don't need to wait.");
+}
+
+/** قرار المستخدم على اقتراح ذاكرة (من بطاقته): يرجع المدخلات الجديدة لو انحفظ، وإلا null. يرمي MemoryError برسالة للمستخدم */
+export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown): MemoryEntry[] | null {
+  if (typeof id !== "string" || typeof accept !== "boolean") throw new MemoryError("طلب غير صالح.");
+  const p = proposalsOf(s).get(id);
+  if (!p) throw new MemoryError("ما لقينا الاقتراح.");
+  if (p.resolved) throw new MemoryError("انحسم هذا الاقتراح من قبل.");
+  const entries = accept ? addMemory(s.memory.scope, s.memory.dir ?? "", p.kind, p.text, s.id) : null;
+  p.resolved = true;
+  s.publish({ type: "memory-proposal-resolved", sessionId: s.id, id, accepted: accept });
+  s.log.info(accept ? "انحفظ اقتراح الوكيل في الذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind } });
+  return entries;
+}
+
+// ------------------------------------------------------------------ preview_screenshot
+
+/** لقطة وحدة لكل جلسة في نفس الوقت */
+const previewing = new WeakSet<Session>();
+
+async function previewScreenshot(s: Session, a: Record<string, unknown>, signal: AbortSignal): Promise<Reply> {
+  const url = str(a.url)?.trim() ?? "";
+  const problem = previewUrlProblem(url);
+  if (problem) return fail(problem);
+  if (previewing.has(s)) return fail("Another screenshot is still running in this session.");
+  const device = a.device === "mobile" ? "mobile" : "desktop";
+  previewing.add(s);
+  const t0 = Date.now();
+  try {
+    const r = await capturePreview({
+      url,
+      device,
+      ...(int(a.width) !== undefined ? { width: int(a.width) } : {}),
+      ...(int(a.height) !== undefined ? { height: int(a.height) } : {}),
+      fullPage: a.full_page === true,
+      ...(str(a.wait_for)?.trim() ? { waitFor: str(a.wait_for)!.trim() } : {}),
+      signal,
+    });
+    s.log.info("التقط الوكيل صفحة محلية", { data: { device, ms: Date.now() - t0, messages: r.messages.length, overflow: r.overflowWidth !== null } });
+    const lines = [
+      `Screenshot of ${r.finalUrl}${r.title ? ` ("${r.title}")` : ""} at ${r.width}x${r.height}${r.mobile ? " (mobile)" : ""}${a.full_page === true ? `, full page (${r.pageHeight}px tall)` : ""}.`,
+      r.waitedFor === false ? `Did not see "${String(a.wait_for)}" on the page before the screenshot.` : "",
+      r.overflowWidth !== null ? `Horizontal overflow: the page is ${r.overflowWidth}px wide, wider than the ${r.width}px screen.` : "Horizontal overflow: none.",
+      r.messages.length ? `Console and page errors (${r.messages.length}):\n${r.messages.map((m) => `- ${redactSecrets(m)}`).join("\n")}` : "No console or page errors.",
+    ].filter(Boolean);
+    return { text: lines.join("\n"), isError: false, images: [{ data: r.image, mimeType: "image/jpeg" }] };
+  } finally {
+    previewing.delete(s);
+  }
+}

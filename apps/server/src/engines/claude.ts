@@ -25,28 +25,43 @@ import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
 import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { z } from "zod";
-import type { CloseOptions, DelegateTool, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
 
 const PLAN_POLICY_ERROR = "تعذّر تقييد أدوات Claude لوضع التخطيط.";
-/** أداة التفويض كما يسميها Claude: خادم SDK داخل العملية اسمه kecode */
-export const CLAUDE_DELEGATE_TOOL = "mcp__kecode__delegate";
+/** بادئة أدوات خادمنا كما يسميها Claude */
+const KECODE_PREFIX = "mcp__kecode__";
 
-/** خادم MCP داخل نفس العملية فيه أداة delegate بس (ما يحتاج عملية ولا شبكة) */
-function delegateServer(d: DelegateTool) {
+/** خاصية من مخطط الأداة (JSON Schema بسيط) كـ zod، لأن خادم SDK ياخذ zod */
+function zodProp(p: KecodeToolProp): z.ZodTypeAny {
+  const base =
+    p.type === "string" ? (p.enum?.length ? z.enum(p.enum as [string, ...string[]]) : z.string())
+    : p.type === "integer" ? z.number().int()
+    : p.type === "number" ? z.number()
+    : p.type === "boolean" ? z.boolean()
+    : p.type === "array" ? z.array(zodProp(p.items))
+    : z.object(Object.fromEntries(Object.entries(p.properties).map(([k, v]) => [k, p.required.includes(k) ? zodProp(v) : zodProp(v).optional()]))).strict();
+  return base.describe(p.description);
+}
+
+/** خادم MCP داخل نفس العملية فيه أدوات Kecode (ما يحتاج عملية ولا شبكة) */
+function kecodeServer(t: KecodeTools) {
   return createSdkMcpServer({
     name: "kecode",
     version: "1.0.0",
-    tools: [tool("delegate", d.description, {
-      engine: z.string().describe("Engine id to delegate to, from the list in the description."),
-      task: z.string().describe("The full task for the other agent. It also gets a summary of this conversation."),
-      mode: z.enum(["execute", "review"]).optional().describe("execute (default) or review."),
-    }, async (args, extra) => {
-      const signal = (extra as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal;
-      const r = await d.call(args, signal);
-      return { content: [{ type: "text" as const, text: r.text }], ...(r.isError ? { isError: true } : {}) };
-    })],
+    tools: t.tools.map((spec) => {
+      const required = new Set(spec.inputSchema.required ?? []);
+      const shape = Object.fromEntries(Object.entries(spec.inputSchema.properties).map(([k, p]) => [k, required.has(k) ? zodProp(p) : zodProp(p).optional()]));
+      return tool(spec.name, spec.description, shape, async (args, extra) => {
+        const signal = (extra as { signal?: AbortSignal } | undefined)?.signal ?? new AbortController().signal;
+        const r = await t.call(spec.name, args, signal);
+        return {
+          content: [{ type: "text" as const, text: r.text }, ...(r.images ?? []).map((i) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))],
+          ...(r.isError ? { isError: true } : {}),
+        };
+      });
+    }),
   });
 }
 const PROPOSED_PLAN = /<proposed_plan>([\s\S]+?)<\/proposed_plan>\s*$/;
@@ -179,7 +194,8 @@ export class ClaudeAdapter implements EngineAdapter {
   /** طريقة الاتصال اللي انطلقت بها العملية الحالية (undefined = بدون إعداد) */
   private authMode: ClaudeLaunch["mode"] | undefined;
   /** العملية الشغّالة فيها أداة التفويض (خادم kecode داخل العملية) */
-  private delegating = false;
+  /** أدوات خادم kecode في التشغيل الحالي لعملية Claude */
+  private kecodeToolNames = new Set<string>();
   private get log() {
     return this.options.log;
   }
@@ -439,9 +455,9 @@ export class ClaudeAdapter implements EngineAdapter {
 
   /** Session owns interactive approval decisions. */
   private canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID, agentID, mcpServer }) => {
-    // أداة التفويض من خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا Kecode): بطاقتها الحقيقية من الجلسة نفسها
-    if (toolName === CLAUDE_DELEGATE_TOOL && agentID === undefined && mcpServer?.name === "kecode" && mcpServer.source === "sdk" && this.delegating) {
-      this.log.info("سماح تلقائي لأداة التفويض (البطاقة من Kecode)", { data: { tool: toolName } });
+    // أدوات خادمنا داخل العملية بالضبط (المصدر sdk ما يقدر يسجّله إلا Kecode): اللي يحتاج موافقة يطلع بطاقته من الجلسة نفسها
+    if (toolName.startsWith(KECODE_PREFIX) && this.kecodeToolNames.has(toolName.slice(KECODE_PREFIX.length)) && agentID === undefined && mcpServer?.name === "kecode" && mcpServer.source === "sdk") {
+      this.log.info("سماح تلقائي لأداة Kecode (البطاقة، لو تحتاج، من Kecode)", { data: { tool: toolName } });
       return { behavior: "allow", updatedInput: input };
     }
     const decision = await this.host.requestApproval({
@@ -487,13 +503,13 @@ export class ClaudeAdapter implements EngineAdapter {
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;
-    // أداة التفويض: مو في التخطيط، والإعداد العام وقت تشغيل العملية
-    const delegate = planning ? null : this.options.delegate?.() ?? null;
-    this.delegating = !!delegate;
+    // أدوات Kecode: مو في التخطيط، والإعداد العام وقت تشغيل العملية
+    const kecode = planning ? null : this.options.kecodeTools?.() ?? null;
+    this.kecodeToolNames = new Set(kecode?.tools.map((t) => t.name) ?? []);
     const mcpServers: Record<string, McpServerConfig> = {
       ...(project ? project.mcpServers as Record<string, McpServerConfig> : {}),
       // خادمنا آخر شي: لو المشروع فيه خادم بنفس الاسم ما يحل محله
-      ...(delegate ? { kecode: delegateServer(delegate) } : {}),
+      ...(kecode?.tools.length ? { kecode: kecodeServer(kecode) } : {}),
     };
     const keyMode = auth?.mode === "apiKey" && !!auth.key;
     const settings: Settings = {

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { delegateToolDescription } from "./delegation.js";
+import { callKecodeTool, kecodeToolList } from "./kecodeTools.js";
 import type { DelegateStdio, EngineAdapter } from "./engines/types.js";
 import { getLogger, scope } from "./log.js";
 import type { Session } from "./session.js";
@@ -133,16 +133,20 @@ export class DelegateEndpoint {
         return refuse(400, "json", "Invalid JSON.");
       }
       const s = grant.session;
-      if (body?.op === "describe") return send(200, { description: delegateToolDescription(s) });
+      // describe: أدوات الجلسة الحين (تتغيّر مع الإعدادات ووضع التخطيط)
+      if (body?.op === "describe") return send(200, { tools: kecodeToolList(s) });
       if (body?.op !== "call") return refuse(400, "op", "Unknown operation.");
+      // بدون اسم = delegate (الاستدعاء القديم)
+      const tool = (body as { tool?: unknown }).tool ?? "delegate";
+      if (typeof tool !== "string" || !/^[a-z_]{1,40}$/.test(tool)) return refuse(400, "tool", "Unknown tool.");
       // العميل قطع الاتصال (مهلة أداته أو إلغاء): التفويض يكمّل ونتيجته تنضاف للرسالة الجاية
       const ac = new AbortController();
       res.on("close", () => {
         if (!res.writableFinished) ac.abort();
       });
-      void s.delegateTool(body.args, ac.signal).then(
-        (r) => send(200, { text: r.text, isError: r.isError }),
-        (err: unknown) => send(200, { text: `Delegation failed: ${(err as Error).message}`, isError: true }),
+      void callKecodeTool(s, tool, body.args, ac.signal).then(
+        (r) => send(200, { text: r.text, isError: r.isError, ...(r.images?.length ? { images: r.images } : {}) }),
+        (err: unknown) => send(200, { text: `Kecode tool failed: ${(err as Error).message}`, isError: true }),
       );
     });
     return true;

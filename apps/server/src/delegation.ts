@@ -11,7 +11,7 @@ import {
   type HistoryEvent,
   type ReviewScope,
 } from "@kecode/shared";
-import type { ApprovalDecision, DelegateStdio, DelegateTool, EngineAdapter, EngineHost } from "./engines/types.js";
+import type { ApprovalDecision, DelegateStdio, EngineAdapter, EngineHost, KecodeToolSchema } from "./engines/types.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
 import { clip, engineSource, redactSecrets, scope } from "./log.js";
@@ -396,21 +396,7 @@ export function delegateToolDescription(s: Session): string {
   ].join(" ");
 }
 
-/**
- * الأداة لتشغيل جديد لعملية محرّك الجلسة؛ null = بدونها: التفويض مطفّي في الإعدادات، أو وضع التخطيط،
- * أو المحرّك ما يدعمها (caps.delegateTool)، أو جلسة بدون خادم (اختبارات)
- */
-export function delegateToolFor(s: Session): DelegateTool | null {
-  const deps = s.delegationDeps;
-  if (!deps || s.closed || s.planning || !engineCaps(s.engine).delegateTool || !deps.prefs().allow) return null;
-  return {
-    description: delegateToolDescription(s),
-    call: (args, signal) => s.delegateTool(args, signal),
-    stdio: () => deps.stdio?.(s) ?? null,
-  };
-}
-
-export const DELEGATE_TOOL_SCHEMA = {
+export const DELEGATE_TOOL_SCHEMA: KecodeToolSchema = {
   type: "object",
   properties: {
     engine: { type: "string", description: "Engine id to delegate to, from the list in the description." },
@@ -419,7 +405,7 @@ export const DELEGATE_TOOL_SCHEMA = {
   },
   required: ["engine", "task"],
   additionalProperties: false,
-} as const;
+};
 
 /**
  * بطاقة «الوكيل يبي يفوّض»: موافقة المستخدم على كل استدعاء للأداة. ما تدخل أبداً في الموافقة التلقائية

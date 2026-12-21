@@ -139,7 +139,8 @@
   background: var(--success);
 }
 
-:root[data-skin="seework"] .checks-list li.ok .checks-mark {
+:root[data-skin="seework"] .checks-list li.ok .checks-mark,
+:root[data-skin="seework"] .agent-plan-step.completed .agent-plan-mark {
   color: var(--success);
 }
 
