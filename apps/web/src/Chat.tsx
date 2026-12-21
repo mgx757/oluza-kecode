@@ -15,6 +15,7 @@ import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
+import { AgentPlanCard } from "./AgentPlan";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
@@ -1275,6 +1276,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <InstallCard item={item} />;
     case "checks":
       return <ChecksCard item={item} sessionId={sessionId} running={props.running} send={send} />;
+    case "plan":
+      return <AgentPlanCard item={item} live={props.running} />;
     case "review":
       return <ReviewCard item={item} sessionId={sessionId} running={props.running} send={send} />;
     case "shell":

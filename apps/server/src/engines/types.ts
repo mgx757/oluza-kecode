@@ -179,10 +179,11 @@ export interface EngineStartOptions {
    */
   handoff?: () => string;
   /**
-   * أداة kecode_delegate: تُستدعى عند كل تشغيل لعملية المحرّك (الإعداد العام يطبّق من التشغيل الجاي). null أو غيابها = بدون الأداة.
+   * أدوات Kecode للوكيل (خادم MCP اسمه kecode): delegate وrun_checks وupdate_plan وأدوات العمليات. تُستدعى عند كل تشغيل
+   * لعملية المحرّك (الإعداد العام يطبّق من التشغيل الجاي). null أو غيابها = بدون الخادم.
    * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
    */
-  delegate?: () => DelegateTool | null;
+  kecodeTools?: () => KecodeTools | null;
   /**
    * القراءة اللي المحرّك يسمح بها لنفسه بدون طلب: لو تذكر ملف أسرار أو مفتاح (isSensitiveRead) لازم تمر على requestApproval.
    * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها
@@ -190,15 +191,37 @@ export interface EngineStartOptions {
   askSensitiveReads?: () => boolean;
 }
 
-/**
- * أداة kecode_delegate كما يعرضها المحوّل لوكيله: الوكيل يفوّض مهمة لمحرّك ثاني، والجلسة تعرض بطاقة وتشغّل التفويض.
- * خادم MCP اسمه kecode وأداته delegate (اسمها عند Claude: mcp__kecode__delegate)
- */
-export interface DelegateTool {
-  /** وصف الأداة للنموذج (المحرّكات الجاهزة الحين) */
+/** مخطط مدخلات أداة (JSON Schema): كائن بخصائص بسيطة (نص، رقم، منطقي، قائمة، enum) */
+export interface KecodeToolSchema {
+  type: "object";
+  properties: Record<string, KecodeToolProp>;
+  required?: readonly string[];
+  additionalProperties: false;
+}
+export type KecodeToolProp =
+  | { type: "string"; description: string; enum?: readonly string[] }
+  | { type: "number"; description: string }
+  | { type: "integer"; description: string }
+  | { type: "boolean"; description: string }
+  | { type: "array"; description: string; items: KecodeToolProp }
+  | { type: "object"; description: string; properties: Record<string, KecodeToolProp>; required: readonly string[]; additionalProperties: false };
+
+/** أداة من أدوات Kecode كما تنعرض للنموذج */
+export interface KecodeToolSpec {
+  /** اسمها داخل خادم kecode (عند Claude: mcp__kecode__<name>) */
+  name: string;
   description: string;
-  /** يشغّل التفويض ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
-  call(args: unknown, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
+  inputSchema: KecodeToolSchema;
+}
+
+/**
+ * أدوات Kecode كما يعرضها المحوّل لوكيله: خادم MCP اسمه kecode. كل استدعاء يتنفّذ في Kecode نفسه، وأي شي يحتاج موافقة
+ * (تفويض، تشغيل أمر) يطلع بطاقته من الجلسة، فالمحوّل يسمح للأداة تلقائياً بدون بطاقة ثانية
+ */
+export interface KecodeTools {
+  tools: KecodeToolSpec[];
+  /** ينفّذ الأداة ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */
+  call(name: string, args: unknown, signal: AbortSignal): Promise<{ text: string; isError: boolean }>;
   /** خادم MCP محلي (stdio) للمحرّكات اللي تشغّل خوادمها بنفسها (Codex ووكلاء ACP)؛ null = ما يتوفر */
   stdio?(): DelegateStdio | null;
 }

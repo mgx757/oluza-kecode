@@ -8,7 +8,8 @@ import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStatus, ty
 import { DelegateEndpoint, MAX_DELEGATE_BODY } from "../src/delegateEndpoint.js";
 import { AcpAdapter } from "../src/engines/acp.js";
 import { acpAgent } from "../src/engines/acp-agents.js";
-import { isKecodeDelegate } from "../src/engines/acp-mcp.js";
+import { kecodeToolCall } from "../src/engines/acp-mcp.js";
+import { DELEGATE_TOOL_SCHEMA } from "../src/delegation.js";
 import type { EngineHost } from "../src/engines/types.js";
 import { startServer } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -111,10 +112,11 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
       expect(reply).toContain("Codex wrote the tests.");
       expect(t.got.find((e) => e.type === "delegation-result")).toMatchObject({ engine: "codex", ok: true });
       const mcp = fakeLines().find((l) => l.mcp) as { mcp: { tools: { name: string; description: string }[] } };
-      expect(mcp.mcp.tools.map((x) => x.name)).toEqual(["delegate"]);
+      expect(mcp.mcp.tools.map((x) => x.name)).toEqual(["delegate", "run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list"]);
       expect(mcp.mcp.tools[0]!.description).toContain('"codex" (Codex)');
       expect(mcp.mcp.tools[0]!.description).not.toContain('"antigravity"');
-      expect(allLogs()).toContain("سماح تلقائي لأداة التفويض");
+      expect(allLogs()).toContain("سماح تلقائي لأداة Kecode");
+      expect(allLogs()).toContain("kecode/delegate");
 
       // نفس الطلب من خادم ثاني اسمه غير kecode: ما ينسمح تلقائياً، يطلع بطاقة عادية
       t.send({ type: "prompt", sessionId: t.id, text: "delegate-foreign" });
@@ -139,7 +141,8 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
       const describeOk = await post('{"op":"describe"}');
       expect(describeOk.status).toBe(200);
       expect(describeOk.headers.get("access-control-allow-origin")).toBeNull();
-      expect(((await describeOk.json()) as { description: string }).description).toContain("Delegate a task");
+      const listed = (await describeOk.json()) as { tools: { name: string; description: string }[] };
+      expect(listed.tools[0]).toMatchObject({ name: "delegate", description: expect.stringContaining("Delegate a task") });
 
       const bad = await post('{"op":"describe"}', { authorization: "Bearer wrong-token" });
       expect(bad.status).toBe(401);
@@ -179,18 +182,35 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
     expect(ep.handle({ ...req, url: "/" } as never, res as never)).toBe(false);
   });
 
-  it("مطابقة السماح التلقائي صارمة: اسم الخادم kecode والأداة delegate والمدخلات بشكلها بس", () => {
+  it("مطابقة السماح التلقائي صارمة: اسم الخادم kecode وأداة معروضة ومدخلاتها بأنواعها بس", () => {
+    const tools = [
+      { name: "delegate", description: "d", inputSchema: DELEGATE_TOOL_SCHEMA },
+      { name: "update_plan", description: "p", inputSchema: { type: "object" as const, additionalProperties: false as const, required: ["steps"], properties: {
+        steps: { type: "array" as const, description: "s", items: { type: "object" as const, description: "x", additionalProperties: false as const, required: ["step", "status"],
+          properties: { step: { type: "string" as const, description: "t" }, status: { type: "string" as const, enum: ["pending", "in_progress", "completed"], description: "u" } } } },
+      } } },
+    ];
+    const match = (raw: unknown) => kecodeToolCall({ toolCallId: "c", rawInput: raw }, tools);
     const args = { engine: "codex", task: "x" };
-    expect(isKecodeDelegate({ toolCallId: "c", rawInput: { ServerName: "kecode", ToolName: "delegate", Arguments: args } })).toBe(true);
-    expect(isKecodeDelegate({ toolCallId: "c", rawInput: { ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "review" } } })).toBe(true);
+    expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: args })).toBe("delegate");
+    expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "review" } })).toBe("delegate");
+    expect(match({ ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending" }] } })).toBe("update_plan");
     for (const raw of [
       { ServerName: "Kecode", ToolName: "delegate", Arguments: args },
       { ServerName: "kecode-evil", ToolName: "delegate", Arguments: args },
       { ServerName: "kecode", ToolName: "delegate2", Arguments: args },
+      // أداة ما انعرضت لهذي الجلسة
+      { ServerName: "kecode", ToolName: "proc_start", Arguments: { command: "x" } },
       { ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, command: "rm -rf /" } },
+      { ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "other" } },
+      { ServerName: "kecode", ToolName: "delegate", Arguments: { engine: 5, task: "x" } },
+      { ServerName: "kecode", ToolName: "delegate", Arguments: { engine: "codex" } },
+      { ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "done" }] } },
+      { ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending", extra: 1 }] } },
       { ServerName: "kecode", ToolName: "delegate" },
       args,
       null,
-    ]) expect(isKecodeDelegate({ toolCallId: "mcp__kecode__delegate", title: "delegate (kecode MCP Server)", rawInput: raw })).toBe(false);
+    ]) expect(match(raw)).toBeNull();
   });
+
 });

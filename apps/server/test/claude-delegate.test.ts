@@ -52,10 +52,10 @@ class SubAdapter extends FakeAdapter {
 
 const call: ScriptedCall = { name: "mcp__kecode__delegate", input: { engine: "codex", task: "write the tests", mode: "execute" } };
 
-async function run(opts: { allow?: boolean; planMode?: boolean; decide?: "approve" | "reject" } = {}) {
+async function run(opts: { allow?: boolean; planMode?: boolean; decide?: "approve" | "reject"; call?: ScriptedCall } = {}) {
   const dir = path.join(root, `p-${Math.random().toString(36).slice(2)}`);
   mkdirSync(dir, { recursive: true });
-  fake.reset(opts.planMode ? [] : [call], "انتهى");
+  fake.reset(opts.planMode ? [] : [opts.call ?? call], "انتهى");
   const events: ServerEvent[] = [];
   const subs: SubAdapter[] = [];
   let s!: Session;
@@ -103,11 +103,20 @@ describe("Claude الحقيقي: أداة kecode_delegate", () => {
     expect(r.bodies.join("\n")).toContain("The user did not approve the delegation");
   }, 60_000);
 
-  it("الإعداد مطفّي ووضع التخطيط: الأداة ما تنعرض أصلاً", async () => {
+  it("الإعداد مطفّي ووضع التخطيط: الأداة ما تنعرض أصلاً (وباقي أدوات Kecode تبقى بدون التفويض، وتختفي كلها في التخطيط)", async () => {
     const off = await run({ allow: false });
     expect(off.tools).not.toContain("mcp__kecode__delegate");
+    expect(off.tools).toEqual(expect.arrayContaining(["mcp__kecode__run_checks", "mcp__kecode__update_plan", "mcp__kecode__proc_start", "mcp__kecode__proc_logs", "mcp__kecode__proc_stop", "mcp__kecode__proc_list"]));
     const plan = await run({ planMode: true });
     expect(plan.tools.length).toBeGreaterThan(0);
-    expect(plan.tools).not.toContain("mcp__kecode__delegate");
+    expect(plan.tools.filter((t) => t.startsWith("mcp__kecode__"))).toEqual([]);
   }, 90_000);
+
+  it("update_plan من Claude الحقيقي: سماح تلقائي، خطة في المحادثة، ونتيجة الأداة ترجع له", async () => {
+    const r = await run({ call: { name: "mcp__kecode__update_plan", input: { steps: [{ step: "Write tests", status: "in_progress" }, { step: "Run them", status: "pending" }] } } });
+    expect(r.events.find((e) => e.type === "error")).toBeUndefined();
+    expect(r.events.some((e) => e.type === "tool-request")).toBe(false);
+    expect(r.events.find((e) => e.type === "agent-plan")).toMatchObject({ steps: [{ step: "Write tests", status: "in_progress" }, { step: "Run them", status: "pending" }] });
+    expect(r.bodies.join("\n")).toContain("Plan updated (0/2 done).");
+  }, 60_000);
 });

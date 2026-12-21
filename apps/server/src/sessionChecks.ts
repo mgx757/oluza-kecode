@@ -32,18 +32,20 @@ export function checksConfig(s: Session): { commands: string[]; auto: boolean; c
  * «شغّل الفحوص»: أوامر المشروع بالترتيب في مجلد الجلسة، كل أمر بدون shell وبمهلة. النتيجة بطاقة في السجل
  * (نجاح/فشل كل أمر وآخر جزء من مخرجاته). ما فيه إعداد = الأوامر المقترحة اللي يشوفها المستخدم جنب الزر.
  * auto = بعد دور غيّر ملفات والمستخدم مفعّل التشغيل التلقائي.
+ * agent = الوكيل نفسه طلبها (أداة run_checks) أثناء دوره، فالجلسة مشغولة بطبيعتها؛ commands = الأوامر اللي وافق عليها
+ * (المقترحة تمر على بطاقة قبل). ترجع النتائج (null = انقفلت الجلسة).
  */
-export async function runChecks(s: Session, opts: { auto?: boolean } = {}): Promise<void> {
+export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { commands: string[] } } = {}): Promise<{ ok: boolean; results: CheckRun[]; durationMs: number } | null> {
   if (s.checksRun) throw new Error("الفحوص شغّالة الحين.");
   if (s.workspace.scratch) throw new Error("الفحوص للمشاريع، مو للمحادثات السريعة.");
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
-  if (s.busy) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.");
+  if (s.busy && !opts.agent) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور أو أوقفه، وبعدها شغّل الفحوص.");
   if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
   if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
   const blocked = s.unusable;
   if (blocked) throw new Error(blocked);
   const config = s.checksConfig();
-  const commands = config.configured ? config.commands : config.suggested;
+  const commands = opts.agent?.commands ?? (config.configured ? config.commands : config.suggested);
   if (!commands.length) throw new Error("ما فيه أوامر فحص لهذا المشروع. أضفها من «إعداد الفحوص» (مثل pnpm test).");
   let argvs: string[][];
   try {
@@ -55,7 +57,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean } = {}): Prom
   const started = Date.now();
   const run = { proc: null as RunningProc | null, current: commands[0]!, index: 0, total: commands.length, stopped: false };
   s.checksRun = run;
-  s.log.info(opts.auto ? "بدأت الفحوص تلقائياً بعد الدور" : "بدأت الفحوص بطلب المستخدم", { data: { commands: commands.length } });
+  s.log.info(opts.agent ? "بدأت الفحوص بطلب الوكيل" : opts.auto ? "بدأت الفحوص تلقائياً بعد الدور" : "بدأت الفحوص بطلب المستخدم", { data: { commands: commands.length } });
   s.emitLive({ type: "session", session: s.info() });
   const results: CheckRun[] = [];
   try {
@@ -85,9 +87,11 @@ export async function runChecks(s: Session, opts: { auto?: boolean } = {}): Prom
   }
   const ok = results.every((r) => r.ok);
   s.log[ok ? "info" : "warn"]("انتهت الفحوص", { data: { ok, failed: results.filter((r) => !r.ok).length, ms: Date.now() - started } });
-  if (s.closed) return;
-  s.publish({ type: "checks-result", sessionId: s.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), durationMs: Date.now() - started });
+  if (s.closed) return null;
+  const durationMs = Date.now() - started;
+  s.publish({ type: "checks-result", sessionId: s.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), ...(opts.agent ? { agent: true as const } : {}), durationMs });
   s.emitLive({ type: "session", session: s.info() });
+  return { ok, results, durationMs };
 }
 
 /**

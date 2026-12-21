@@ -234,6 +234,11 @@ export class Logger {
     if (value.length >= 8) this.secrets.add(value);
   }
 
+  /** القيم السرية المسجّلة (رمز الاتصال ورموز الجلسات): تنشال من بيئة العمليات اللي يشغّلها الوكيل */
+  secretValues(): string[] {
+    return [...this.secrets];
+  }
+
   /** مسار ملف السجل الذي سيُكتب فيه الآن (يفيد لطباعته للمستخدم) */
   currentFile(): string | null {
     if (!this.dir) return null;

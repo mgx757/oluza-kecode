@@ -738,6 +738,19 @@ html:lang(en) .path-end { text-align: left; }
 .checks-list li.ok .checks-mark { color: var(--oluza); }
 .checks-list li.bad .checks-mark { color: var(--danger); }
 .checks-foot { display: flex; justify-content: flex-end; padding: 0 12px 10px; }
+
+/* خطة الوكيل (update_plan) */
+.agent-plan-why { margin: 0; padding: 6px 12px 0; }
+.agent-plan-steps { list-style: none; margin: 0; padding: 8px 12px 10px; display: grid; gap: 4px; }
+.agent-plan-step { display: flex; align-items: baseline; gap: 8px; }
+.agent-plan-mark { width: 1em; flex: none; text-align: center; color: var(--muted); }
+.agent-plan-step.completed .agent-plan-mark { color: var(--oluza); }
+.agent-plan-step.completed .agent-plan-text { color: var(--muted); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+.agent-plan-step.in_progress .agent-plan-text { font-weight: 600; }
+.agent-plan-step.in_progress .agent-plan-mark { color: var(--accent, var(--oluza)); }
+.agent-plan-step.live .agent-plan-mark { animation: agent-plan-pulse 1.4s ease-in-out infinite; }
+@keyframes agent-plan-pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .agent-plan-step.live .agent-plan-mark { animation: none; } }
 .modal.checks-dialog { width: min(640px, 100%); }
 .checks-dialog p { margin: 0; }
 .checks-input { width: 100%; box-sizing: border-box; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; resize: vertical; }

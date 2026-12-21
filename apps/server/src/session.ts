@@ -28,6 +28,7 @@ import {
   type WorkspaceInfo,
 } from "@kecode/shared";
 import { type RunningProc } from "./install.js";
+import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
@@ -171,6 +172,8 @@ export class Session {
   delegationContext: string | null = null;
   /** من الخادم: القفل والتحقق من المحرّكات والإعدادات؛ بدونه (اختبارات) التفويض بدون قفل */
   delegationDeps: dlg.DelegationDeps | undefined;
+  /** عمليات الوكيل في الخلفية (أدوات proc_*): تنوقف مع الجلسة وقبل حذف نسختها أو دمجها */
+  readonly agentProcs: AgentProcs;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -221,6 +224,8 @@ export class Session {
     this.projectTrustedFn = options.projectTrusted;
     this.delegationDeps = options.delegation;
     this.log = scope("session", { sessionId: this.id, engine });
+    this.agentProcs = new AgentProcs({ cwd: () => this.cwd, closed: () => this.closed, log: this.log });
+    this.onRelease(() => this.agentProcs.stopAll());
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
     this.writer = this.store?.writer(this.id) ?? null;
@@ -616,7 +621,7 @@ export class Session {
    * (نجاح/فشل كل أمر وآخر جزء من مخرجاته). ما فيه إعداد = الأوامر المقترحة اللي يشوفها المستخدم جنب الزر.
    * auto = بعد دور غيّر ملفات والمستخدم مفعّل التشغيل التلقائي.
    */
-  runChecks(opts: { auto?: boolean } = {}): Promise<void> { return checks.runChecks(this, opts); }
+  runChecks(opts: Parameters<typeof checks.runChecks>[1] = {}) { return checks.runChecks(this, opts); }
 
   // ---------------------------------------------------------------- مراجعة بمحرّك ثاني
 

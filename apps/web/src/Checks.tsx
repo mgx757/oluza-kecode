@@ -35,6 +35,7 @@ export function ChecksCard({ item, sessionId, running, send }: { item: Extract<F
           {item.ok ? tx("نجحت الفحوص", "Checks passed") : tx(`فشل ${failed} من ${item.results.length} فحوص`, `${failed} of ${item.results.length} checks failed`)}
         </strong>
         {item.auto && <span className="muted small-text">{tx("تلقائي بعد الدور", "automatic after the turn")}</span>}
+        {item.agent && <span className="muted small-text">{tx("طلبها الوكيل", "run by the agent")}</span>}
         <span className={`edit-state ${item.ok ? "approved" : "rejected"}`}>{item.ok ? tx("نجاح", "Passed") : tx("فشل", "Failed")}</span>
       </header>
       <ul className="checks-list">
@@ -60,7 +61,7 @@ export function ChecksCard({ item, sessionId, running, send }: { item: Extract<F
           </li>
         ))}
       </ul>
-      {!item.ok && (
+      {!item.ok && !item.agent && (
         <footer className="checks-foot">
           <button
             type="button"

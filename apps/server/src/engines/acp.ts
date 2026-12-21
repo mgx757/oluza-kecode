@@ -32,8 +32,8 @@ import {
   toolSummary,
   type KnownToolCall,
 } from "./acp-map.js";
-import { acpMcpServers, isKecodeDelegate } from "./acp-mcp.js";
-import type { EngineAdapter, EngineHost, EngineStartOptions, SavedAttachment } from "./types.js";
+import { acpMcpServers, kecodeToolCall } from "./acp-mcp.js";
+import type { EngineAdapter, EngineHost, EngineStartOptions, KecodeToolSpec, SavedAttachment } from "./types.js";
 
 /**
  * محوّل عام لأي وكيل يتكلم ACP (Agent Client Protocol، https://agentclientprotocol.com) على stdio.
@@ -106,7 +106,7 @@ export class AcpAdapter implements EngineAdapter {
 
   private generation = 0;
   /** جلسة الوكيل فيها أداة التفويض (خادم kecode المحلي) */
-  private delegating = false;
+  private kecodeTools: KecodeToolSpec[] = [];
   private child: ChildProcess | null = null;
   private conn: acp.ClientConnection | null = null;
   private starting: Promise<boolean> | null = null;
@@ -507,10 +507,11 @@ export class AcpAdapter implements EngineAdapter {
     this.reportSessionId(res.sessionId);
   }
 
-  /** خوادم MCP للجلسة: أداة التفويض بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
+  /** خوادم MCP للجلسة: أدوات Kecode بس (مو في التخطيط)، برمز جديد لكل جلسة وكيل */
   private mcpServers(): acp.McpServer[] {
-    const d = this.planning ? null : this.options.delegate?.()?.stdio?.() ?? null;
-    this.delegating = !!d;
+    const tools = this.planning ? null : this.options.kecodeTools?.() ?? null;
+    const d = tools?.stdio?.() ?? null;
+    this.kecodeTools = d ? tools!.tools : [];
     return acpMcpServers(d);
   }
 
@@ -775,8 +776,9 @@ export class AcpAdapter implements EngineAdapter {
     this.tools.set(call.toolCallId, call);
     this.log.debug("طلب إذن من الوكيل", { data: { toolCallId: clip(call.toolCallId, 120), kind: call.kind, title: clip(call.title ?? "", 120), meta: Object.keys(call._meta ?? {}).join(","), rawKeys: call.rawInput && typeof call.rawInput === "object" ? Object.keys(call.rawInput).join(",") : typeof call.rawInput } });
     // أداة التفويض من خادم kecode بالضبط: سماح تلقائي (البطاقة الحقيقية من Kecode نفسه)، وينكتب في السجل
-    if (this.delegating && isKecodeDelegate(call)) {
-      this.log.info("سماح تلقائي لأداة التفويض (البطاقة من Kecode)", { data: { tool: "kecode/delegate", title: clip(call.title ?? "", 80) } });
+    const kecodeTool = kecodeToolCall(call, this.kecodeTools);
+    if (kecodeTool) {
+      this.log.info("سماح تلقائي لأداة Kecode (البطاقة، لو تحتاج، من Kecode)", { data: { tool: `kecode/${kecodeTool}`, title: clip(call.title ?? "", 80) } });
       return { outcome: permissionOutcome(p.options, true) };
     }
     const ac = new AbortController();

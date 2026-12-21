@@ -1,5 +1,6 @@
-// خادم MCP محلي (stdio) فيه أداة delegate بس، للمحرّكات اللي تشغّل خوادم MCP بنفسها (Codex ووكلاء ACP).
-// ما يسوي شي بنفسه: كل استدعاء يروح لخادم Kecode (POST على 127.0.0.1) بالرمز الخاص بالجلسة، والجلسة تعرض البطاقة وتشغّل التفويض.
+// خادم MCP محلي (stdio) فيه أدوات Kecode (delegate وrun_checks وupdate_plan وproc_*)، للمحرّكات اللي تشغّل خوادم MCP بنفسها
+// (Codex ووكلاء ACP). ما يسوي شي بنفسه: القائمة وكل استدعاء من خادم Kecode (POST على 127.0.0.1) بالرمز الخاص بالجلسة،
+// والجلسة تنفّذ الأداة وتعرض بطاقتها لو تحتاج موافقة.
 // بيئته متغيّران بس: KECODE_DELEGATE_URL وKECODE_DELEGATE_TOKEN. JSON-RPC يدوي بدون مكتبات (سطر لكل رسالة).
 import { createInterface } from "node:readline";
 
@@ -39,28 +40,19 @@ async function post(body, signal) {
   return data ?? {};
 }
 
-async function describe() {
+/** أدوات الجلسة من Kecode؛ لو ما وصلنا له: قائمة فاضية (الوكيل ما يشوف أدوات ما تشتغل) */
+async function listTools() {
   try {
     const d = await post({ op: "describe" });
-    return typeof d.description === "string" ? d.description : "Delegate a task to another coding agent in this folder.";
+    return Array.isArray(d.tools) ? d.tools.filter((t) => t && typeof t.name === "string" && t.inputSchema) : [];
   } catch {
-    return "Delegate a task to another coding agent in this folder. (Kecode is not reachable right now.)";
+    return [];
   }
 }
 
-const schema = {
-  type: "object",
-  properties: {
-    engine: { type: "string", description: "Engine id to delegate to, from the list in the description." },
-    task: { type: "string", description: "The full task for the other agent. It also gets a summary of this conversation." },
-    mode: { type: "string", enum: ["execute", "review"], description: "execute (default) or review." },
-  },
-  required: ["engine", "task"],
-  additionalProperties: false,
-};
-
 async function call(id, params) {
-  if (params?.name !== "delegate") return error(id, -32602, `Unknown tool: ${String(params?.name)}`);
+  const name = params?.name;
+  if (typeof name !== "string" || !/^[a-z_]{1,40}$/.test(name)) return error(id, -32602, `Unknown tool: ${String(name)}`);
   const ac = new AbortController();
   running.set(id, ac);
   const token = params?._meta?.progressToken;
@@ -68,10 +60,10 @@ async function call(id, params) {
   // تقدّم كل 30 ثانية: العملاء اللي تعيد ضبط مهلة الأداة مع التقدّم ما تقطعها والتفويض شغّال
   const timer = token === undefined ? null : setInterval(() => {
     n++;
-    write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: n, message: "The delegated agent is still working." } });
+    write({ jsonrpc: "2.0", method: "notifications/progress", params: { progressToken: token, progress: n, message: "Still working." } });
   }, PROGRESS_MS);
   try {
-    const r = await post({ op: "call", args: params.arguments ?? {} }, ac.signal);
+    const r = await post({ op: "call", tool: name, args: params.arguments ?? {} }, ac.signal);
     result(id, { content: [{ type: "text", text: String(r.text ?? "") }], ...(r.isError ? { isError: true } : {}) });
   } catch (err) {
     if (ac.signal.aborted) return;
@@ -97,7 +89,7 @@ async function handle(msg) {
     case "ping":
       return result(id, {});
     case "tools/list":
-      return result(id, { tools: [{ name: "delegate", description: await describe(), inputSchema: schema }] });
+      return result(id, { tools: await listTools() });
     case "tools/call":
       return call(id, params);
     case "notifications/cancelled":

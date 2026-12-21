@@ -1,0 +1,178 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ServerEvent } from "@kecode/shared";
+import { tailLines } from "../src/agentProcs.js";
+import { writeChecks } from "../src/checks.js";
+import { callKecodeTool, kecodeToolsFor } from "../src/kecodeTools.js";
+import { Logger, setLogger } from "../src/log.js";
+import { memoryScope } from "../src/projectMemory.js";
+import { Session } from "../src/session.js";
+import { SessionStore } from "../src/store.js";
+import { FakeAdapter } from "./fake-adapter.js";
+
+let dataDir: string;
+let projectDir: string;
+let logDir: string;
+const sessions: Session[] = [];
+
+beforeEach(() => {
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-tools-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-tools-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-tools-log-"));
+  process.env.KECODE_DATA_DIR = dataDir;
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  for (const s of sessions.splice(0)) await s.close();
+  setLogger(null);
+  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5 });
+});
+
+function setup(opts: { approvalMode?: "ask" | "partial" | "full"; scratch?: boolean; engine?: "claude-code" | "gemini" } = {}) {
+  const store = new SessionStore(path.join(dataDir, "sessions"));
+  const events: ServerEvent[] = [];
+  const s = new Session(projectDir, (e) => events.push(e), opts.engine ?? "claude-code", new FakeAdapter(), {
+    store,
+    approvalMode: opts.approvalMode ?? "full",
+    workspace: { mode: "direct", originalDir: projectDir, git: false, ...(opts.scratch ? { scratch: true } : {}) },
+  });
+  sessions.push(s);
+  const call = (name: string, args: unknown = {}) => callKecodeTool(s, name, args, new AbortController().signal);
+  const ofType = <T extends ServerEvent["type"]>(t: T) => events.filter((e): e is Extract<ServerEvent, { type: T }> => e.type === t);
+  return { s, events, call, ofType };
+}
+
+const waitFor = async (cond: () => boolean, ms = 10_000) => {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+  expect(cond()).toBe(true);
+};
+
+describe("قائمة أدوات Kecode", () => {
+  it("بدون التفويض: run_checks وupdate_plan وproc_*؛ بدون run_checks في المحادثة السريعة؛ ولا شي في التخطيط أو مع محرّك ما يدعم الخادم", async () => {
+    const { s } = setup();
+    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list"]);
+    const quick = setup({ scratch: true }).s;
+    expect(kecodeToolsFor(quick)!.tools.map((t) => t.name)).not.toContain("run_checks");
+    s.planning = true;
+    expect(kecodeToolsFor(s)).toBeNull();
+    s.planning = false;
+    // محرّك بدون caps.delegateTool
+    expect(kecodeToolsFor(setup({ engine: "gemini" }).s)).toBeNull();
+  });
+
+  it("أداة غير معروفة أو غير متاحة، وفي التخطيط: خطأ للوكيل بدون رمي", async () => {
+    const { s, call } = setup();
+    expect(await call("delegate", { engine: "codex", task: "x" })).toMatchObject({ isError: true, text: expect.stringContaining("Unknown or unavailable") });
+    expect(await call("rm_rf")).toMatchObject({ isError: true });
+    s.planning = true;
+    expect((await call("proc_list")).isError).toBe(true);
+  });
+});
+
+describe("update_plan", () => {
+  it("ينشر خطة الوكيل وتنحفظ في السجل، ويرفض المدخلات الغلط", async () => {
+    const { s, call, ofType } = setup();
+    const r = await call("update_plan", { steps: [{ step: "Read the code", status: "completed" }, { step: "  Fix   the bug ", status: "in_progress" }, { step: "Run tests", status: "pending" }], explanation: "Found the cause" });
+    expect(r).toEqual({ isError: false, text: "Plan updated (1/3 done)." });
+    expect(ofType("agent-plan")).toEqual([expect.objectContaining({ steps: [
+      { step: "Read the code", status: "completed" }, { step: "Fix the bug", status: "in_progress" }, { step: "Run tests", status: "pending" },
+    ], explanation: "Found the cause" })]);
+    expect(s.history().some((e) => e.type === "agent-plan")).toBe(true);
+    for (const bad of [{}, { steps: [] }, { steps: [{ step: "", status: "pending" }] }, { steps: [{ step: "a", status: "done" }] },
+      { steps: [{ step: "a", status: "in_progress" }, { step: "b", status: "in_progress" }] }, { steps: Array.from({ length: 21 }, () => ({ step: "a", status: "pending" })) }]) {
+      expect((await call("update_plan", bad)).isError).toBe(true);
+    }
+    expect(ofType("agent-plan")).toHaveLength(1);
+  });
+});
+
+describe("run_checks", () => {
+  it("الأوامر المضبوطة تنشغّل بدون بطاقة حتى والدور شغّال، والنتيجة ملخّصة للوكيل ومنشورة كبطاقة", async () => {
+    writeFileSync(path.join(projectDir, "ok.js"), "console.log('all good')");
+    writeFileSync(path.join(projectDir, "fail.js"), "console.error('boom: 2 tests failed'); process.exit(2)");
+    writeChecks(memoryScope(projectDir), projectDir, ["node ok.js", "node fail.js"], false);
+    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    await s.send("ابدأ");
+    const r = await call("run_checks");
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Checks failed");
+    expect(r.text).toContain("- node ok.js: pass");
+    expect(r.text).toContain("- node fail.js: FAIL (exit 2)");
+    expect(r.text).toContain("boom: 2 tests failed");
+    expect(ofType("tool-request")).toHaveLength(0);
+    expect(ofType("checks-result")).toEqual([expect.objectContaining({ ok: false, agent: true })]);
+  });
+
+  it("المقترحة (بدون إعداد) تمر على بطاقة أمر؛ الرفض يرجع للوكيل، وبدون مقترح رسالة واضحة", async () => {
+    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    expect(await call("run_checks")).toMatchObject({ isError: true, text: expect.stringContaining("no checks set up") });
+    writeFileSync(path.join(projectDir, "package.json"), JSON.stringify({ scripts: { test: "node -e 0" } }));
+    const pending = call("run_checks");
+    await waitFor(() => ofType("tool-request").length === 1);
+    const card = ofType("tool-request")[0]!;
+    expect(card.request).toMatchObject({ tool: "Bash", input: { command: "npm run test" } });
+    s.reject(card.request.id);
+    expect(await pending).toMatchObject({ isError: true, text: expect.stringContaining("did not approve") });
+    expect(ofType("checks-result")).toHaveLength(0);
+  });
+});
+
+describe("عمليات الخلفية", () => {
+  const node = (code: string) => `node -e "${code}"`;
+
+  it("proc_start ينتظر النص ويكمّل في الخلفية، proc_logs يقرأ ويفلتر، proc_stop يوقف، proc_list يعرض", async () => {
+    const { call } = setup();
+    const start = await call("proc_start", {
+      command: node("console.log('booting'); setTimeout(() => console.log('Server READY on 4000'), 300); setInterval(() => console.log('tick'), 100)"),
+      wait_for: "ready",
+      timeout_sec: 20,
+    });
+    expect(start.isError).toBe(false);
+    expect(start.text).toMatch(/^Started p1: running in the background\. Found "ready" after/);
+    expect(start.text).toContain("Server READY on 4000");
+    const logs = await call("proc_logs", { id: "p1", filter: "ready" });
+    const [header, , ...lines] = logs.text.split("\n");
+    expect(header).toMatch(/^p1 \(running\): node -e/);
+    expect(lines).toEqual(["Server READY on 4000"]);
+    expect((await call("proc_list")).text).toMatch(/- p1 \(running, started \d+s ago\)/);
+    expect((await call("proc_stop", { id: "p1" })).text).toMatch(/^p1 stopped\./);
+    expect((await call("proc_list")).text).toContain("p1 (stopped");
+    expect((await call("proc_logs", { id: "nope" })).isError).toBe(true);
+  }, 30_000);
+
+  it("أمر ينتهي بخطأ قبل المهلة: exited بكوده ومخرجاته، وisError", async () => {
+    const { call } = setup();
+    const r = await call("proc_start", { command: node("console.error('bad config'); process.exit(3)"), wait_for: "ready", timeout_sec: 20 });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("exited with code 3");
+    expect(r.text).toContain("bad config");
+  }, 30_000);
+
+  it("يمر على بطاقة الأمر في الوضع اليدوي؛ الرفض ما يشغّل شي", async () => {
+    const { s, call, ofType } = setup({ approvalMode: "ask" });
+    const pending = call("proc_start", { command: node("setInterval(() => {}, 1000)") });
+    await waitFor(() => ofType("tool-request").length === 1);
+    expect(ofType("tool-request")[0]!.request).toMatchObject({ tool: "Bash" });
+    s.reject(ofType("tool-request")[0]!.request.id);
+    expect(await pending).toMatchObject({ isError: true, text: expect.stringContaining("did not approve") });
+    expect(s.agentProcs.list()).toHaveLength(0);
+  });
+
+  it("حد العمليات، وإغلاق الجلسة يوقفها كلها", async () => {
+    const { s, call } = setup();
+    for (let i = 0; i < 4; i++) expect((await call("proc_start", { command: node("setInterval(() => {}, 1000)"), timeout_sec: 0 })).isError).toBe(false);
+    expect(await call("proc_start", { command: node("0"), timeout_sec: 0 })).toMatchObject({ isError: true, text: expect.stringContaining("Up to 4") });
+    expect(s.agentProcs.running()).toBe(4);
+    await s.close();
+    expect(s.agentProcs.running()).toBe(0);
+    expect(s.agentProcs.list().every((p) => p.exit?.stopped)).toBe(true);
+  }, 30_000);
+
+  it("tailLines: آخر الأسطر بعد تنظيف رموز الطرفية، والفلتر بدون حساسية للحروف", () => {
+    expect(tailLines("a\n\x1b[31mERROR one\x1b[0m\nb\nerror two\n", 10, "error")).toEqual({ text: "ERROR one\nerror two", total: 2, shown: 2 });
+    expect(tailLines("1\n2\n3\n", 2)).toEqual({ text: "2\n3", total: 3, shown: 2 });
+  });
+});

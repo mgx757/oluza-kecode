@@ -800,6 +800,15 @@ export interface ChecksConfig {
 export const MAX_CHECK_COMMANDS = 8;
 
 /** نتيجة أمر فحص واحد؛ output = آخر جزء من المخرجات */
+/** خطوة في خطة الوكيل (update_plan) */
+export interface AgentPlanStep {
+  step: string;
+  status: "pending" | "in_progress" | "completed";
+}
+export const AGENT_PLAN_STATUSES = ["pending", "in_progress", "completed"] as const;
+export const MAX_AGENT_PLAN_STEPS = 20;
+export const MAX_AGENT_PLAN_STEP_CHARS = 200;
+
 export interface CheckRun {
   command: string;
   ok: boolean;
@@ -1011,7 +1020,10 @@ export type ServerEvent =
   /** وكيل الجلسة يطلب تفويضاً (أداة kecode_delegate): بطاقة موافقة، والقرار approval-resolved بنفس id. ما تنقبل تلقائياً أبداً */
   | { type: "delegation-request"; sessionId: string; id: string; from: Engine; engine: Engine; mode: DelegationMode; task: string }
   /** نتيجة «شغّل الفحوص» (id للبطاقة)؛ auto = انشغّلت تلقائياً بعد دور */
-  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; durationMs: number }
+  /** agent = شغّلها الوكيل بأداة run_checks */
+  | { type: "checks-result"; sessionId: string; id: string; ok: boolean; results: CheckRun[]; auto?: true; agent?: true; durationMs: number }
+  /** خطة الوكيل الحية (أداة update_plan): كل تحديث يحل محل اللي قبله في نفس الدور */
+  | { type: "agent-plan"; sessionId: string; steps: AgentPlanStep[]; explanation?: string }
   /**
    * إعداد فحوص مشروع الجلسة (ردّاً على get-checks وset-checks): configured = المستخدم حفظ إعداداً،
    * suggested = أوامر مقترحة من ملفات المشروع (package.json...)، error = سبب رفض آخر حفظ
@@ -1450,7 +1462,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
  */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string; seq?: number };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1465,6 +1477,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "shell-undone",
   "install-result",
   "checks-result",
+  "agent-plan",
   "review-result",
   "delegation-start",
   "delegation-result",

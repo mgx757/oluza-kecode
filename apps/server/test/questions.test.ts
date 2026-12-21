@@ -17,6 +17,9 @@ vi.mock("@anthropic-ai/claude-agent-sdk", () => ({
     })();
     return Object.assign(gen, { close() {}, interrupt: async () => {} });
   },
+  // أدوات Kecode (خادم MCP داخل العملية)
+  createSdkMcpServer: (o: object) => ({ type: "sdk", ...o }),
+  tool: (name: string, description: string, inputSchema: object, handler: unknown) => ({ name, description, inputSchema, handler }),
 }));
 
 const { ClaudeAdapter } = await import("../src/engines/claude.js");

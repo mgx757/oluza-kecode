@@ -527,9 +527,9 @@ export class CodexAdapter implements EngineAdapter {
       }
       // ذاكرة المشروع من Kecode: تعليمات مطوّر إضافية (AGENTS.md يقرأه Codex بنفسه)
       const memory = this.options.memory?.() ?? "";
-      // أداة التفويض (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
+      // أدوات Kecode (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
       const delegateOk = !!version && compareVersions(version, MIN_CODEX_DELEGATE_VERSION) >= 0;
-      const delegate = planning || !delegateOk ? null : this.options.delegate?.()?.stdio?.() ?? null;
+      const delegate = planning || !delegateOk ? null : this.options.kecodeTools?.()?.stdio?.() ?? null;
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
         ...(memory ? { developerInstructions: memory } : {}),
         ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : delegate ? { config: codexDelegateConfig(delegate) } : {}),
