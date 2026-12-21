@@ -2,6 +2,7 @@ import { spawn, execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus, type GitStatus } from "@kecode/shared";
+import { claudeLoginEnv } from "../claudeAuth.js";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
@@ -83,15 +84,18 @@ export const runWithTimeout = async (command: string, args: readonly string[], t
   return new Promise((resolve) => {
     // ملفات .cmd/.bat (مثل shims الـ npm) لا تُشغَّل مباشرة في Node الحديث؛ نمرّرها عبر cmd.exe
     // بوسائط ثابتة تحققنا منها أعلاه، ولا يدخل فيها أي نص من المستخدم
+    // حالة دخول Claude = حالة مجلد Kecode المستقل (اللي تشتغل به الجلسات)، مو ~/.claude
+    const claudeEnv = command === "claude" ? { env: claudeLoginEnv(process.env) as NodeJS.ProcessEnv } : {};
     const isBatch = process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved);
     const child = isBatch
       ? spawn(process.env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${resolved}" ${args.join(" ")}`], {
+          ...claudeEnv,
           windowsVerbatimArguments: true,
           windowsHide: true,
           stdio: ["ignore", "pipe", "pipe"],
         })
       : spawn(resolved, [...args], {
-          ...(profile ? { cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env } } : {}),
+          ...(profile ? { cwd: profile.cwd, env: { ...openCodeEnvironment(), ...profile.env } } : claudeEnv),
           windowsHide: true,
           detached: process.platform !== "win32",
           stdio: ["ignore", "pipe", "pipe"],

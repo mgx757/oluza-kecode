@@ -4,18 +4,27 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ENGINES, type SessionInfo } from "@kecode/shared";
-import type { FeedItem } from "../useServer";
+import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import type { Design } from "./design";
+import { ArtkShell } from "./ArtkShell";
 
-export type SwPage = "overview" | "projects" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
+export type SwPage = "overview" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
+/** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
+export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
+/** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
+export const HIDDEN_PAGES: readonly SwPage[] = ["overview"];
+export const shownPage = (page: SwPage) => !HIDDEN_PAGES.includes(page);
+/** الصفحة اللي تنفتح بعد التهيئة: «نظرة عامة» لو ظاهرة، وإلا «المشاريع» */
+export const HOME_PAGE: SwPage = shownPage("overview") ? "overview" : "projects";
 
 type Bridge = { frameless?: boolean; windowControl?: (action: string) => Promise<boolean> };
-const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { kecode?: Bridge }).kecode);
+export const bridge = (): Bridge | undefined => (typeof window === "undefined" ? undefined : (window as { kecode?: Bridge }).kecode);
 
 /* ===== كلاسات مكررة في التصميم (نفس النص حرفياً) ===== */
 const TOP_BTN = "inline-flex size-7 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -81,6 +90,8 @@ export interface ShellProps {
   onNewChat: () => void;
   onNewProject: () => void;
   onNewSessionIn: (dir: string) => void;
+  /** فتح صفحة المشروع (من المشاريع المثبّتة في القائمة الجانبية) */
+  onOpenProject?: (dir: string) => void;
   onDeleteSession: (s: SessionInfo) => void;
   theme: Theme;
   onTheme: (t: Theme) => void;
@@ -93,10 +104,20 @@ export interface ShellProps {
   chatTitle?: string;
   changeCount?: number;
   phoneTerminal?: { open: boolean; disabled: string | null; onToggle: () => void };
+  /** تصميم سطح المكتب: SeeWork (الافتراضي) أو ARTK1 */
+  design?: Design;
+  onDesign?: (d: Design) => void;
+  /** ARTK1: مهام المشاريع للوحة البيئة في صفحة المهام */
+  tasks?: Record<string, TasksInfo | undefined>;
   children: ReactNode;
 }
 
+/** هيكل سطح المكتب حسب التصميم المختار: ARTK1 (ArtkShell.tsx) أو SeeWork */
 export function SeeworkShell(props: ShellProps) {
+  return props.design === "artk1" ? <ArtkShell {...props} /> : <ClassicShell {...props} />;
+}
+
+function ClassicShell(props: ShellProps) {
   const [treeOpen, setTreeOpen] = useState(true);
   const [searchOpen, setSearchOpen] = useState(false);
   useEffect(() => {
@@ -204,18 +225,18 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
         <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
           <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
         </button>
-        <WindowControls />
+        <WindowControls bare={false} />
       </div>
     </header>
   );
 }
 
 /** أزرار النافذة (تصغير، تكبير، إغلاق) في نافذة Electron بدون إطار بس */
-function WindowControls() {
+export function WindowControls(props: { bare?: boolean }) {
   if (!bridge()?.frameless) return null;
   return (
     <>
-    <div className={SEP} />
+    {!props.bare && <div className={SEP} />}
     <div className="flex items-center gap-gutter-xs" aria-label={L.windowButtons}>
       <button type="button" title={L.minimize} aria-label={L.minimize} className={TOP_BTN} onClick={() => void bridge()?.windowControl?.("minimize")}>
         <Ms n="remove" className="text-[15px]" />
@@ -243,7 +264,7 @@ export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; 
             <button type="button" aria-label={L.toggleTheme} className={TOP_BTN} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
               <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[15px]" />
             </button>
-            <WindowControls />
+            <WindowControls bare={false} />
           </div>
         </header>
         <div className="flex-1 flex min-h-0">{props.children}</div>
@@ -254,13 +275,13 @@ export function SeeworkBare(props: { theme: Theme; onTheme: (t: Theme) => void; 
 
 function Rail(props: { page: SwPage; onPage: (p: SwPage) => void }) {
   const btn = (item: { page: SwPage; icon: MsName; label: string }) => (
-    <button key={item.page} type="button" title={item.label} aria-label={item.label} aria-current={props.page === item.page ? "page" : undefined} className={props.page === item.page ? RAIL_BTN_ON : RAIL_BTN} onClick={() => props.onPage(item.page)}>
+    <button key={item.page} type="button" title={item.label} aria-label={item.label} aria-current={navOn(props.page, item.page) ? "page" : undefined} className={navOn(props.page, item.page) ? RAIL_BTN_ON : RAIL_BTN} onClick={() => props.onPage(item.page)}>
       <Ms n={item.icon} className="text-[15px]" />
     </button>
   );
   return (
     <nav aria-label={L.sections} data-sw-glass="bar" className="w-12 shrink-0 border-e border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container py-gutter-sm flex flex-col items-center justify-between">
-      <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_TOP.map(btn)}</div>
+      <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_TOP.filter((x) => shownPage(x.page)).map(btn)}</div>
       <div className="flex flex-col items-center gap-gutter-xs w-full px-gutter-xs">{RAIL_BOTTOM.map(btn)}</div>
     </nav>
   );
@@ -288,7 +309,8 @@ function readHidden(): Record<string, string[]> {
   }
 }
 
-function Tree(props: ShellProps) {
+/** بيانات الشجرة (المشاريع، والمثبّتة، والمحادثات المستقلة) مشتركة بين هيكل SeeWork وARTK1 */
+export function useTreeModel(props: ShellProps) {
   const [open, setOpen] = useState(readOpen);
   const [hidden, setHidden] = useState(readHidden);
   const pinned = (s: SessionInfo) => !!props.sessionPreferences[s.id]?.pinned;
@@ -322,6 +344,11 @@ function Tree(props: ShellProps) {
       /* التخزين ممنوع */
     }
   };
+  return { projects, pinnedList, chats, isOpen, toggle, removeProject };
+}
+
+function Tree(props: ShellProps) {
+  const { projects, pinnedList, chats, isOpen, toggle, removeProject } = useTreeModel(props);
   const row = (s: SessionInfo, icon: MsName) => {
     const active = s.id === props.activeId;
     return (
@@ -389,23 +416,11 @@ function Tree(props: ShellProps) {
   );
 }
 
-const MENU_ROW = "w-full flex items-center gap-gutter-sm rounded-sm px-gutter-sm py-gutter-xs text-start font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none";
+export const MENU_ROW = "w-full flex items-center gap-gutter-sm rounded-sm px-gutter-sm py-gutter-xs text-start font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high focus:bg-light-surface-container-high dark:focus:bg-dark-surface-container-high focus:outline-none";
 
-function ProjectNode(props: {
-  project: Project;
-  open: boolean;
-  pinned: boolean;
-  onToggle: () => void;
-  onNew: () => void;
-  onRename: (name: string) => void;
-  onPin: () => void;
-  onSettings: () => void;
-  onRemove: () => void;
-  children: ReactNode;
-}) {
-  const p = props.project;
+/** قائمة خيارات صف (مشروع أو محادثة): تنقفل بالنقر برّا أو Esc، والأسهم تتنقل بين عناصرها */
+export function useRowMenu() {
   const [menu, setMenu] = useState(false);
-  const [renaming, setRenaming] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -437,6 +452,24 @@ function ProjectNode(props: {
     setMenu(false);
     run();
   };
+  return { menu, setMenu, wrap, trigger, choose };
+}
+
+export function ProjectNode(props: {
+  project: Project;
+  open: boolean;
+  pinned: boolean;
+  onToggle: () => void;
+  onNew: () => void;
+  onRename: (name: string) => void;
+  onPin: () => void;
+  onSettings: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  const p = props.project;
+  const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
+  const [renaming, setRenaming] = useState(false);
   return (
     <>
       <div ref={wrap} className="group relative flex items-center rounded px-gutter-xs py-gutter-xs hover:bg-light-surface-container dark:hover:bg-dark-surface-container">
@@ -555,7 +588,7 @@ export function Notifications(props: { phone?: boolean; notices: SwNotice[]; rea
   );
 }
 
-const SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
+const ALL_SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "overview", title: L.overview, sub: L.homePage },
   { page: "projects", title: L.projects, sub: L.allProjects },
   { page: "chat", title: L.chats, sub: L.chats },
@@ -566,6 +599,7 @@ const SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "settings", title: L.settings, sub: L.settings },
   { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];
+export const SEARCH_PAGES = ALL_SEARCH_PAGES.filter((p) => shownPage(p.page));
 
 export function QuickSearch(props: { phone?: boolean; sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");

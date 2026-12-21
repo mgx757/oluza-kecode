@@ -18,7 +18,9 @@ import { fileURLToPath } from "node:url";
 import { cardEvents, cardSessions, CARDS_SESSION_ID, changesFor, events, PLAN_SESSION_ID, SESSION_ID, seeworkEngines, seeworkSessions, sessions, tasksFor } from "./shots-fixture.mjs";
 
 const webDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(webDir, "screenshots");
+// SHOTS_DESIGN=artk1: نفس اللقطات بتصميم ARTK1 في screenshots/artk1 (بدون مقارنة بالمرجع)
+const DESIGN = process.env.SHOTS_DESIGN === "artk1" ? "artk1" : "seework";
+const outDir = DESIGN === "artk1" ? path.join(webDir, "screenshots", "artk1") : path.join(webDir, "screenshots");
 const baselineDir = path.join(outDir, "baseline-1440");
 const updateBaseline = process.argv.includes("--update-baseline");
 
@@ -39,6 +41,14 @@ for (const channel of ["chrome", "msedge"]) {
   } catch {
     /* نجرب اللي بعده */
   }
+}
+if (browser && DESIGN === "artk1") {
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (...args) => {
+    const ctx = await newContext(...args);
+    await ctx.addInitScript(() => localStorage.setItem("kecode.design", "artk1"));
+    return ctx;
+  };
 }
 if (!browser) {
   console.log("test:shots: تخطّي — ما لقيت Google Chrome ولا Microsoft Edge على الجهاز. ثبّت Chrome وأعد التشغيل.");
@@ -147,7 +157,7 @@ try {
       });
     });
     await page.goto(base + "/");
-    await page.waitForSelector("#card-r1", { timeout: 20000 });
+    await page.waitForSelector(DESIGN === "artk1" ? "[data-artk1-approval]" : "#card-r1", { timeout: 20000 });
     // أزرار القرار تتعطل أول 500ms (armDelay): ننتظر لين تتسلّح، والخطوط تخلص
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(800);
@@ -157,12 +167,13 @@ try {
     await page.screenshot({ path: file("chat") });
     shots.push(file("chat"));
 
-    await page.locator("#card-r1").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    if (await page.locator("#card-r1").count()) await page.locator("#card-r1").evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(150);
     await page.screenshot({ path: file("approval") });
     shots.push(file("approval"));
 
-    await page.locator("#card-e2").evaluate((el) => el.scrollIntoView({ block: "start" }));
+    // ARTK1: طلب واحد فوق مربع الكتابة، والباقي ينتظر (ما ينعرض)
+    if (await page.locator("#card-e2").count()) await page.locator("#card-e2").evaluate((el) => el.scrollIntoView({ block: "start" }));
     await page.waitForTimeout(150);
     await page.screenshot({ path: file("diff") });
     shots.push(file("diff"));
@@ -198,21 +209,37 @@ try {
 
     // صفحات SeeWork: كل زر في شريط الأقسام، لقطة لكل صفحة (1440 بس)
     if (size.w === 1440) {
-      for (const [name, label] of [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["agents", "الوكلاء"], ["settings", "الإعدادات"]]) {
-        await page.getByRole("button", { name: label, exact: true }).first().click();
+      // ARTK1: المحادثات ومساحة العمل والمراجعة مخفية مؤقتاً، والمحادثة ترجع من البحث السريع
+      const toChat = async () => {
+        if (DESIGN === "artk1") {
+          await page.keyboard.press("Control+k");
+          await page.waitForTimeout(150);
+          await page.keyboard.press("Enter");
+        } else await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
+      };
+      const pages = [["overview", "نظرة عامة"], ["projects", "المشاريع"], ["workspace", "مساحة العمل"], ["tasks", "المهام"], ["git", "المراجعة وGit"], ["agents", "الوكلاء"], ["settings", "الإعدادات"]]
+        .filter(([name]) => DESIGN !== "artk1" || !["workspace", "git"].includes(name));
+      for (const [name, label] of pages) {
+        // ARTK1: الإعدادات والوكلاء في قائمة المستخدم أسفل القائمة الجانبية
+        if (DESIGN === "artk1" && (name === "settings" || name === "agents")) {
+          await page.locator("button[aria-haspopup=menu]", { hasText: "Kecode" }).click();
+          await page.getByRole("menuitem", { name: label, exact: true }).click();
+        } else await page.getByRole("button", { name: label, exact: true }).first().click();
         await page.waitForTimeout(200);
         const out = path.join(outDir, `page-${name}-seework-${theme}.png`);
         await page.screenshot({ path: out });
         shots.push(out);
       }
       // درج الطرفية وقائمة خيارات المشروع في الشجرة
-      await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
+      await toChat();
       await page.getByRole("button", { name: "الطرفية", exact: true }).first().click();
       await page.waitForTimeout(600);
-      const projectRow = page.getByRole("button", { name: /^خيارات / }).first();
-      await projectRow.hover();
-      await projectRow.click();
-      await page.waitForTimeout(200);
+      if (DESIGN !== "artk1") {
+        const projectRow = page.getByRole("button", { name: /^خيارات / }).first();
+        await projectRow.hover();
+        await projectRow.click();
+        await page.waitForTimeout(200);
+      }
       const drawer = path.join(outDir, `page-terminal-seework-${theme}.png`);
       await page.screenshot({ path: drawer });
       shots.push(drawer);
@@ -226,14 +253,24 @@ try {
       const activity = path.join(outDir, `page-activity-seework-${theme}.png`);
       await page.screenshot({ path: activity });
       shots.push(activity);
-      await page.getByRole("button", { name: "المحادثات", exact: true }).first().click();
+      await toChat();
+
+      // ARTK1: البحث السريع (Ctrl+K)
+      if (DESIGN === "artk1") {
+        await page.keyboard.press("Control+k");
+        await page.waitForTimeout(200);
+        const search = path.join(outDir, `page-search-seework-${theme}.png`);
+        await page.screenshot({ path: search });
+        shots.push(search);
+        await page.keyboard.press("Escape");
+      }
     }
 
     if (size.w === 1440) {
       for (const scene of ["chat", "approval", "diff"]) {
         const ref = path.join(baselineDir, path.basename(file(scene)));
         if (updateBaseline) copyFileSync(file(scene), ref);
-        else if (existsSync(ref)) {
+        else if (DESIGN === "seework" && existsSync(ref)) {
           const n = await diffPixels(page, ref, file(scene));
           if (n !== 0) {
             failures++;
@@ -300,7 +337,7 @@ try {
           ? [["question", page.locator("#card-q1")], ["delegation-request", page.locator("#card-dq1")], ["delegation-block", page.getByRole("region", { name: en ? /Review by Codex/ : /مراجعة Codex/ })]]
           : sid === PLAN_SESSION_ID
             ? [["plan", page.getByRole("region", { name: en ? "Proposed plan" : "الخطة المقترحة" })]]
-            : [["approval", page.locator("#card-r1")], ["diff", page.locator("#card-e2")]];
+            : DESIGN === "artk1" ? [["approval", page.locator("[data-artk1-approval]").first()]] : [["approval", page.locator("#card-r1")], ["diff", page.locator("#card-e2")]];
         await targets[0][1].waitFor({ timeout: 20000 });
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(800);

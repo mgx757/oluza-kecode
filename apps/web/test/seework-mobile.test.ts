@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
 import { PendingDecision } from "../src/seework/Overview";
-import { SeeworkMobileShell } from "../src/seework/MobileShell";
-import type { ShellProps } from "../src/seework/Shell";
+import { MobileDrawer, SeeworkMobileShell } from "../src/seework/MobileShell";
+import { SwProjectPage } from "../src/seework/ProjectPage";
+import { projectKey } from "../src/sidebarModel";
+import { HOME_PAGE, type ShellProps } from "../src/seework/Shell";
 import { L } from "../src/seework/strings";
 import type { FeedItem } from "../src/useServer";
 
@@ -25,7 +27,9 @@ describe("SeeWork للجوال: الهيكل", () => {
     const html = shell();
     expect(html).toContain("SeeWork");
     expect(html).not.toMatch(/Kecode|Oluza|OLUZA/i);
-    for (const label of [L.home, L.chats, L.terminal, L.menu]) expect(html).toContain(label);
+    // تبويب البداية: «الرئيسية»، أو «المشاريع» لما «نظرة عامة» مخفية مؤقتاً (HIDDEN_PAGES)
+    const homeTab = HOME_PAGE === "overview" ? L.home : L.projects;
+    for (const label of [homeTab, L.chats, L.terminal, L.menu]) expect(html).toContain(label);
     expect(L.home).toBe(lang === "ar" ? "الرئيسية" : "Home");
     expect(L.menu).toBe(lang === "ar" ? "القائمة الجانبية" : "Menu");
   });
@@ -142,5 +146,43 @@ describe("هوية SeeWork وحالة الاتصال", () => {
     const dot = (props: Record<string, unknown>) => renderToStaticMarkup(createElement(ConnectionStatus, { connection: { state: "connected" } as never, onRetryNow: noop, ...props }));
     expect(dot({ inline: true, slot: null })).toBe("");
     expect(dot({})).toContain('class="conn-status connected"');
+  });
+});
+
+describe("SeeWork للجوال: المثبّت في الدرج وصفحة المشروع", () => {
+  const ses = (id: string, cwd: string, t: number) => ({ id, cwd, engine: "claude-code", createdAt: t, lastActivity: t, status: "idle", workspace: { originalDir: cwd, scratch: false } }) as unknown as SessionInfo;
+  const a = ses("a", "C:\\proj\\alpha", 3);
+  const b = ses("b", "C:\\proj\\beta", 2);
+  const drawer = (over: Partial<ShellProps>) =>
+    renderToStaticMarkup(createElement(MobileDrawer, { ...shellProps({ sessions: [a, b], titleOf: (s: SessionInfo) => `chat-${s.id}`, ...over }), onClose: noop, onGo: noop }));
+
+  it("بدون شي مثبّت ما يطلع قسم «مثبتة»", () => {
+    stubLang("ar");
+    expect(drawer({})).not.toContain(`aria-label="${L.pinned}"`);
+  });
+
+  it("المشروع والمحادثة المثبّتين يطلعون في «مثبتة»، والمحادثة المثبّتة ما تتكرر في «الأخيرة»", () => {
+    stubLang("ar");
+    const html = drawer({ sessionPreferences: { a: { pinned: true } }, projectPreferences: { [projectKey("C:\\proj\\beta")]: { pinned: true, name: "Beta!" } } });
+    const pinned = html.slice(html.indexOf(`aria-label="${L.pinned}"`), html.indexOf(L.recentChats));
+    expect(pinned).toContain("Beta!");
+    expect(pinned).toContain("chat-a");
+    expect(html.slice(html.indexOf(L.recentChats))).not.toContain("chat-a");
+    expect(html.slice(html.indexOf(L.recentChats))).toContain("chat-b");
+  });
+
+  it("صفحة المشروع على الجوال: زر ⋯ ظاهر وكل الأزرار 44px؛ وعلى سطح المكتب ⋯ يطلع مع hover", () => {
+    stubLang("ar");
+    const page = (phone: boolean) =>
+      renderToStaticMarkup(
+        createElement(SwProjectPage, {
+          phone, dir: "C:\\proj\\alpha", sessions: [a], pinned: false, lost: {}, titleOf: () => "t", chatPinned: () => false, onOpenSession: noop,
+          composer: null, onPinChat: noop, onRenameChat: noop, onDeleteChat: noop, onPin: noop, onSettings: noop,
+        }),
+      );
+    const phone = page(true);
+    expect(phone).not.toMatch(/size-(7|8)\b/);
+    expect(phone).not.toContain("opacity-0");
+    expect(page(false)).toContain("opacity-0 group-hover:opacity-100");
   });
 });

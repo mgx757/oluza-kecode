@@ -93,7 +93,8 @@ type FeedItemBase =
   | { kind: "tool"; key: string; tool: string; summary: string }
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
-  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true }
+  /** exit = نهاية الأمر الموافق عليه (command-exit)؛ ما وصلت = الأمر لسا شغّال أو المحرّك ما بلّغ */
+  | { kind: "request"; key: string; request: PendingTool; state: Decision; auto?: true; submitted?: true; exit?: { code?: number; failed?: true } }
   /** سؤال من الوكيل (AskUserQuestion)؛ state = approved بعد الإجابة، وanswers = الجواب (نص السؤال ← الجواب) */
   | { kind: "question"; key: string; questions: AskQuestion[]; state: Decision; answers?: Record<string, string> }
   /** نتيجة لقطتي أمر shell (key = معرّف طلب الموافقة)؛ undo = نتيجة زر التراجع */
@@ -217,9 +218,13 @@ export function reducer(state: State, action: Action): State {
       }
       return push({ ...state, feeds: { ...state.feeds, [e.sessionId]: feed } }, e.sessionId, { kind: "handoff", key: key(), from: e.from, to: e.to, messages: e.messages, chars: e.chars, text: e.text, ...(e.since ? { since: true as const } : {}) });
     }
-    // حالة خروج أمر: للنقل بين المحرّكات بس، ما لها سطر في المحادثة
-    case "command-exit":
-      return state;
+    // حالة خروج أمر: ما لها سطر لحالها، تنكتب على طلب الأمر نفسه (الفاشل يبقى ظاهراً في المحادثة)
+    case "command-exit": {
+      const feed = state.feeds[e.sessionId];
+      if (!feed?.some((it) => it.kind === "request" && it.key === e.id)) return state;
+      const exit = { ...(e.exitCode !== undefined ? { code: e.exitCode } : {}), ...(e.failed ? { failed: true as const } : {}) };
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed.map((it) => (it.kind === "request" && it.key === e.id ? { ...it, exit } : it)) } };
+    }
     case "notice":
       return push(state, e.sessionId, { kind: "notice", key: key(), text: e.text, ...(e.action ? { action: e.action } : {}) });
     case "history": {
@@ -434,6 +439,8 @@ export function useServer() {
   const requested = useRef(new Set<string>());
   /** رسائل المستخدم اللي تنتظر تأكيد الخادم؛ مربع الكتابة ما يمسح النص قبله */
   const prompts = useRef(new PromptTracker());
+  /** بدء جلسات برسالتها الأولى ننتظر تأكيدها؛ منفصلة عن prompts لأنها ما تكمّل من صندوق الصادر لو انقطع الاتصال */
+  const starts = useRef(new PromptTracker());
   /** آخر seq طبّقناه لكل جلسة محمّلة، ومعرّف تشغيل الخادم (epoch) في آخر اتصال */
   const seqs = useRef(new SeqTracker());
   const epochRef = useRef<string | null>(null);
@@ -578,6 +585,8 @@ export function useServer() {
           const prompt = cmd as Extract<ClientCommand, { type: "prompt" }> & { clientId: string };
           outbox.adopt({ id: prompt.clientId, sessionId: prompt.sessionId, kind: "prompt", cmd: prompt, text: prompt.text, ...(prompt.attachments?.length ? { attachments: prompt.attachments } : {}) });
         });
+        // بدء جلسة برسالة ما تأكد: يُرفض والنص يبقى في المربع (ما نعيد إنشاء جلسة تلقائياً)
+        starts.current.disconnected();
         outbox.disconnected();
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(deletingRef.current).length) {
@@ -632,7 +641,9 @@ export function useServer() {
         }
         if (event.type === "ack") return;
         // تأكيد أو رفض رسالة ننتظرها: الرفض ينعرض في مربع الكتابة جنب النص، مو في المحادثة
-        if (prompts.current.handle(event)) return;
+        // بدء جلسة برسالة أولى له متتبّعه؛ باقي التأكيدات (ومنها المتأخرة) لمتتبّع الرسائل
+        const startAck = (event.type === "prompt-ack" || event.type === "error") && !!event.clientId && starts.current.has(event.clientId);
+        if (startAck ? starts.current.handle(event) : prompts.current.handle(event)) return;
         if (event.type === "error" && !event.sessionId) setLastError(event);
         // الحذف ما تم (خطأ أو طلب تأكيد): ترجع الجلسة للقائمة. وبعد الحذف ما عاد فيه شي ننتظره
         if ((event.type === "error" || event.type === "workspace-confirm" || event.type === "session-deleted") && event.sessionId) {
@@ -776,6 +787,14 @@ export function useServer() {
     return prompts.current.send(wsRef.current, { type: "prompt", sessionId, text, attachments, steer: true }).then((ack) => !!ack.queued);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /**
+   * يبدأ جلسة ويرسل لها أول رسالة بأمر واحد (start-session مع prompt). ينحل بمعرّف الجلسة بعد ما يأكّد الخادم إن الرسالة انرسلت،
+   * ويُرفض برسالة الخطأ لو ما انرسل الأمر أو فشل البدء أو الإرسال أو انقطع الاتصال قبل التأكيد
+   */
+  const startWithPrompt = useCallback((cmd: Omit<Extract<ClientCommand, { type: "start-session" }>, "clientId"> & { prompt: { text: string } }): Promise<string | undefined> => {
+    return starts.current.send(wsRef.current, cmd).then((ack) => ack.sessionId);
+  }, []);
+
   /** الاتصال مقطوع: الرسالة تنحفظ في الصندوق («تنتظر الاتصال») والمربع ينمسح. false = الاتصال مفتوح، أرسلها عادي */
   const queueOffline = (prompt: Omit<Extract<ClientCommand, { type: "prompt" }>, "clientId">): boolean => {
     if (wsRef.current?.readyState === WebSocket.OPEN) return false;
@@ -872,6 +891,7 @@ export function useServer() {
     prResults,
     send,
     sendPrompt,
+    startWithPrompt,
     outbox: outboxItems,
     dropOutbox,
     steerPrompt,

@@ -109,6 +109,8 @@ export function relPath(p: string, cwd: string): string {
 
 /** الملفات اللي تنعرض قبل «و N غيرها» */
 export const SUMMARY_FILES = 8;
+/** أكثر من كذا: قائمة الملفات تنطوي وتنفتح بالضغط (الأعداد تبقى في رأس البطاقة) */
+export const SUMMARY_OPEN_FILES = 3;
 
 /** سطر الأرقام: الملفات والأسطر والأوامر والمرفوض والفحوص */
 export function summaryLine(s: TurnSummary): string {
@@ -119,6 +121,9 @@ export function summaryLine(s: TurnSummary): string {
   if (s.checks !== undefined) parts.push(s.checks ? tx("الفحوص نجحت", "checks passed") : tx("الفحوص فشلت", "checks failed"));
   return parts.join(" · ");
 }
+
+const FilesFold = ({ fold, children }: { fold: boolean; children: React.ReactNode }) =>
+  fold ? <details className="turn-summary-list"><summary>{tx("الملفات المتغيّرة", "Changed files")}</summary>{children}</details> : <>{children}</>;
 
 /** بطاقة «ملخص الدور» تحت الدور: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير */
 export function TurnSummaryCard({ summary, cwd }: { summary: TurnSummary; cwd: string }) {
@@ -140,7 +145,7 @@ export function TurnSummaryCard({ summary, cwd }: { summary: TurnSummary; cwd: s
           <bdi dir="auto">{summary.headline}</bdi>
         </p>
       )}
-      {shown.length > 0 && (
+      {shown.length > 0 && <FilesFold fold={summary.files.length > SUMMARY_OPEN_FILES}>
         <ul className="file-list turn-summary-files">
           {shown.map((f) => (
             <li key={f.path} className="turn-summary-file">
@@ -151,7 +156,7 @@ export function TurnSummaryCard({ summary, cwd }: { summary: TurnSummary; cwd: s
           ))}
           {more > 0 && <li className="muted">{tx(`و${plural(more, "ملف ثاني", "ملفين ثانيين", "ملفات ثانية", "ملفاً ثانياً")}`, `and ${more} more`)}</li>}
         </ul>
-      )}
+      </FilesFold>}
     </section>
   );
 }

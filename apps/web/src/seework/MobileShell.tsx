@@ -6,9 +6,10 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
+import { groupProjects } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
-import { Notifications, QuickSearch, type ShellProps, type SwPage } from "./Shell";
+import { HOME_PAGE, navOn, Notifications, QuickSearch, type ShellProps, type SwPage } from "./Shell";
 import { L } from "./strings";
 
 const ICON_BTN = "inline-flex size-11 shrink-0 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -33,6 +34,7 @@ const PAGES_BOTTOM: Array<{ page: SwPage; icon: MsName; label: () => string }> =
 const PAGE_TITLE: Partial<Record<SwPage, () => string>> = {
   overview: () => L.overview,
   projects: () => L.projects,
+  project: () => L.projects,
   workspace: () => L.workspace,
   tasks: () => L.tasks,
   git: () => L.reviewGit,
@@ -127,9 +129,9 @@ export function SeeworkMobileShell(props: ShellProps) {
         <div className="flex-1 min-h-0 min-w-0 flex flex-col">{props.children}</div>
 
         <nav aria-label={L.mobileNav} data-sw-tabbar="" data-sw-glass="bar" className="sw-tabbar shrink-0 border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container pt-gutter-xs pb-[max(0.25rem,env(safe-area-inset-bottom))] px-gutter-sm grid grid-cols-3 gap-gutter-xs items-center">
-          <button type="button" aria-current={props.page === "overview" ? "page" : undefined} className={props.page === "overview" ? TAB_ON : TAB_OFF} onClick={() => go("overview")}>
-            <Ms n="home" className="text-[18px]" />
-            <span className="font-label text-label-sm">{L.home}</span>
+          <button type="button" aria-current={navOn(props.page, HOME_PAGE) ? "page" : undefined} className={navOn(props.page, HOME_PAGE) ? TAB_ON : TAB_OFF} onClick={() => go(HOME_PAGE)}>
+            <Ms n={HOME_PAGE === "overview" ? "home" : "folder_open"} className="text-[18px]" />
+            <span className="font-label text-label-sm">{HOME_PAGE === "overview" ? L.home : L.projects}</span>
           </button>
           <button type="button" aria-current={chat ? "page" : undefined} className={chat ? TAB_ON : TAB_OFF} onClick={() => go("chat")}>
             <Ms n="chat_bubble" className="text-[18px]" />
@@ -141,15 +143,15 @@ export function SeeworkMobileShell(props: ShellProps) {
           </button>
         </nav>
 
-        {drawer && <Drawer {...props} onClose={() => setDrawer(false)} onGo={go} />}
+        {drawer && <MobileDrawer {...props} onClose={() => setDrawer(false)} onGo={go} />}
         {search && <QuickSearch phone sessions={props.sessions} titleOf={props.titleOf} onPage={props.onPage} onSelectSession={props.onSelectSession} onClose={() => setSearch(false)} />}
       </div>
     </div>
   );
 }
 
-/** الدرج: صفحات SeeWork الباقية، وتحتها المحادثات الأخيرة (على الجوال ما فيه شجرة جانبية) */
-function Drawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => void }) {
+/** الدرج: صفحات SeeWork الباقية، وتحتها المثبّت (مشاريع ثم محادثات) والمحادثات الأخيرة (على الجوال ما فيه شجرة جانبية) */
+export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => void }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     close.current?.focus();
@@ -158,12 +160,24 @@ function Drawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => 
     return () => document.removeEventListener("keydown", esc);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const row = (item: { page: SwPage; icon: MsName; label: () => string }) => (
-    <button key={item.page} type="button" aria-current={props.page === item.page ? "page" : undefined} className={props.page === item.page ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => props.onGo(item.page)}>
+    <button key={item.page} type="button" aria-current={navOn(props.page, item.page) ? "page" : undefined} className={navOn(props.page, item.page) ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => props.onGo(item.page)}>
       <Ms n={item.icon} className="text-[18px]" />
       <span className="font-label text-label-lg">{item.label()}</span>
     </button>
   );
-  const recent: SessionInfo[] = props.sessions.slice(0, 8);
+  const isPinned = (s: SessionInfo) => !!props.sessionPreferences[s.id]?.pinned;
+  // المثبّت ما يتكرر في «الأخيرة»
+  const recent: SessionInfo[] = props.sessions.filter((s) => !isPinned(s)).slice(0, 8);
+  const pinnedChats = props.sessions.filter(isPinned);
+  const pinnedProjects = groupProjects(props.sessions)
+    .filter((p) => props.projectPreferences[p.key]?.pinned)
+    .map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name }));
+  const chatRow = (s: SessionInfo, icon: MsName) => (
+    <button key={s.id} type="button" aria-current={props.page === "chat" && s.id === props.activeId ? "page" : undefined} className={props.page === "chat" && s.id === props.activeId ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => { props.onClose(); props.onSelectSession(s.id); }}>
+      <Ms n={icon} className="text-[15px]" />
+      <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{props.titleOf(s)}</span>
+    </button>
+  );
   return (
     <div className="fixed inset-0 z-50 bg-light-scrim/60 dark:bg-dark-scrim/70 flex justify-start" onMouseDown={(e) => e.target === e.currentTarget && props.onClose()}>
       <aside role="dialog" aria-modal="true" aria-label={L.menu} className="w-72 max-w-[82vw] h-full bg-light-surface-container dark:bg-dark-surface-container border-e border-light-outline-variant dark:border-dark-outline-variant flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
@@ -175,6 +189,28 @@ function Drawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => 
         </div>
         <div className="flex-1 min-h-0 overflow-y-auto p-gutter-sm space-y-gutter-xs">
           {PAGES.map(row)}
+          {(pinnedProjects.length > 0 || pinnedChats.length > 0) && (
+            <section aria-label={L.pinned} className="pt-gutter-md space-y-gutter-xs">
+              <p className="px-gutter-sm pb-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.pinned}</p>
+              {pinnedProjects.map((p) => (
+                <button
+                  key={p.key}
+                  type="button"
+                  title={p.dir}
+                  className={DRAWER_ROW}
+                  onClick={() => {
+                    props.onClose();
+                    if (props.onOpenProject) props.onOpenProject(p.dir);
+                    else props.onPage("projects");
+                  }}
+                >
+                  <Ms n="folder_open" className="text-[15px]" />
+                  <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{p.name}</span>
+                </button>
+              ))}
+              {pinnedChats.map((s) => chatRow(s, "push_pin"))}
+            </section>
+          )}
           <div className="pt-gutter-md">
             <div className="px-gutter-sm pb-gutter-xs flex items-center justify-between">
               <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.recentChats}</span>
@@ -184,12 +220,7 @@ function Drawer(props: ShellProps & { onClose: () => void; onGo: (p: SwPage) => 
               </button>
             </div>
             {recent.length === 0 && <p className="px-gutter-sm font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.noChats}</p>}
-            {recent.map((s) => (
-              <button key={s.id} type="button" aria-current={props.page === "chat" && s.id === props.activeId ? "page" : undefined} className={props.page === "chat" && s.id === props.activeId ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => { props.onClose(); props.onSelectSession(s.id); }}>
-                <Ms n="chat_bubble_outline" className="text-[15px]" />
-                <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{props.titleOf(s)}</span>
-              </button>
-            ))}
+            {recent.map((s) => chatRow(s, "chat_bubble_outline"))}
           </div>
         </div>
         <div className="shrink-0 p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-xs">{PAGES_BOTTOM.map(row)}</div>

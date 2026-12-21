@@ -174,6 +174,8 @@ export interface EngineInfo {
 export interface EngineCaps {
   /** وضع التخطيط الآمن (للقراءة فقط) */
   planMode: boolean;
+  /** دخوله خاص بـ Kecode (مجلد إعدادات مستقل): أمر الدخول في طرفية عادية يسجّل في الأداة نفسها مو هنا، فما نعرضه */
+  ownLogin?: boolean;
   /** مستويات التفكير: static = معروفة من المحرّك نفسه، dynamic = يعلنها الوكيل بعد ما يشتغل (وكلاء ACP) */
   effort?: "static" | "dynamic";
   /** قائمة نماذج احتياطية تنعرض قبل أول تشغيل */
@@ -201,7 +203,7 @@ export interface EngineCaps {
 export const engineCaps = (id: string): EngineCaps => ENGINES.find((e) => e.id === id)?.caps ?? { planMode: false };
 
 export const ENGINES: EngineInfo[] = [
-  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude", delegateTool: true } },
+  { id: "claude-code", label: "Claude", toolLabel: "Claude Code", available: true, reportsCost: true, models: true, caps: { planMode: true, effort: "static", fallbackModels: true, trust: "claude", ownLogin: true, delegateTool: true } },
   { id: "codex", label: "Codex", available: true, reportsCost: false, requiresReady: true, models: true, caps: { planMode: true, effort: "static", preloadModels: true, steer: true, delegateTool: true } },
   // OpenCode: واجهة V2 تجريبية ومرتبطة بإصدار (MIN_OPENCODE_VERSION)، والنماذج من مزوّديه بصيغة مزوّد/نموذج
   { id: "opencode", label: "OpenCode", available: true, reportsCost: true, requiresReady: true, models: true, caps: { planMode: true, effort: "static", trust: "project", steer: true } },
@@ -372,7 +374,7 @@ export type EngineState = "ready" | "not-installed" | "needs-login" | "needs-api
 
 /**
  * طريقة اتصال Kecode بـ Claude:
- * claudeLogin = تسجيل دخول Claude Code الموجود على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
+ * claudeLogin = تسجيل دخول Claude الخاص بـ Kecode، منفصل عن Claude Code على الجهاز (الافتراضي)؛ apiKey = مفتاح API يدخله المستخدم
  */
 export type ClaudeAuthMode = "apiKey" | "claudeLogin";
 
@@ -1167,10 +1169,12 @@ export interface Preferences {
   handoff: boolean;
   /** وكيل الجلسة يقدر يفوّض مهمة لمحرّك ثاني بأداة kecode_delegate (كل طلب ببطاقة). يطبّق من تشغيل المحرّك الجاي */
   allowAgentDelegation: boolean;
+  /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ Kecode. يطبّق من تشغيل المحرّك الجاي */
+  shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
   delegationTimeoutMin: number;
 }
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, delegationTimeoutMin: 30 };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, shareClaudeExtras: true, delegationTimeoutMin: 30 };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1201,6 +1205,12 @@ type ClientCommandBody =
       planMode?: boolean;
       /** تبدأ لمهمة من لوحة مهام المشروع: تنربط بها، وأول رسالة = المهمة؛ lang = لغة الرسالة */
       task?: { id: string; lang?: "ar" | "en" };
+      /**
+       * أول رسالة للجلسة (مربع الكتابة في صفحة المشروع): تنرسل أول ما تنشأ الجلسة، بنفس قيود رسائل prompt.
+       * ما تجتمع مع task. clientId: الخادم يرد prompt-ack بعد ما تنرسل، أو error بنفس المعرّف لو فشل البدء أو الإرسال
+       */
+      prompt?: { text: string; attachments?: Attachment[] };
+      clientId?: string;
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }

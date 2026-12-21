@@ -11,7 +11,7 @@ import { L } from "./strings";
 
 const MAX_LINES = 40;
 
-export function SwChangesInspector(props: { session: SessionInfo; changes?: ChangesInfo; loading: boolean; onClose: () => void; onReview?: () => void }) {
+export function SwChangesInspector(props: { session: SessionInfo; changes?: ChangesInfo; loading: boolean; onClose: () => void; onReview?: () => void; docked?: boolean }) {
   const files = props.changes?.files ?? [];
   const stats = useMemo(() => files.map((f) => (f.binary || f.truncated ? null : diffCounts(f.before, f.after))), [files]);
   const [open, setOpen] = useState<string | null>(null);
@@ -19,7 +19,17 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
   const ready = !!props.changes && !props.changes.error && !props.loading;
   const local = props.session.workspace?.mode !== "worktree";
   return (
-    <aside aria-label={L.agentEdits} className="absolute top-4 end-4 z-10 w-60 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low shadow-lg flex flex-col overflow-hidden">
+    <aside aria-label={L.agentEdits} className={props.docked ? "w-full flex flex-col space-y-gutter-sm" : "absolute top-4 end-4 z-10 w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
+      {props.docked ? (
+        // ARTK1 (stitch_/_1 changes): عنوان mono وعدد الملفات بالأخضر، وكل ملف بطاقة
+        <>
+          <div className={`border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60`} />
+          <div dir="ltr" className="px-gutter-xs flex items-center justify-between">
+            <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">changes</span>
+            <span className={`font-mono text-mono-sm tabular-nums ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{props.changes?.error ? "error" : !props.changes || props.loading ? "…" : `${files.length} ${files.length === 1 ? "file" : "files"}`}</span>
+          </div>
+        </>
+      ) : (
       <header className="h-9 shrink-0 border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm flex items-center justify-between gap-gutter-xs">
         <div className="flex items-center gap-gutter-xs min-w-0">
           <Ms n="analytics" className="text-[14px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
@@ -31,8 +41,9 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
           <span>{L.hide}</span>
         </button>
       </header>
-      <div className="p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto">
-        <div className="flex items-center justify-between gap-gutter-sm px-gutter-xs">
+      )}
+      <div className={props.docked ? "space-y-gutter-sm" : "p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto"}>
+        <div className={props.docked ? "hidden" : "flex items-center justify-between gap-gutter-sm px-gutter-xs"}>
           <div className="flex items-center gap-gutter-xs">
             <Ms n={ready ? "check_circle" : "pending"} className={`text-[14px] ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
             <span className="font-label text-label-sm text-light-on-surface dark:text-dark-on-surface">
@@ -41,7 +52,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
           </div>
           <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" dir="ltr">{ready ? "100%" : "…"}</span>
         </div>
-        <div className="h-1 w-full rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+        <div className={props.docked ? "hidden" : "h-1 w-full rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden"}>
           <div className={`h-full rounded-full bg-success ${ready ? "w-full" : "w-1/3"}`} />
         </div>
         {props.changes?.error && <p className="font-body text-body-sm text-light-error dark:text-dark-error px-gutter-xs">{serverText(props.changes.error)}</p>}
@@ -52,7 +63,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
             const name = f.path.split(/[\\/]/).pop() ?? f.path;
             const lines = expanded && !f.binary && !f.truncated ? diffText(f.before, f.after).split("\n").filter((l) => l.startsWith("+") || l.startsWith("-")).slice(0, MAX_LINES) : [];
             return (
-              <div key={f.path} className="rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden">
+              <div key={f.path} className={props.docked ? "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden" : "rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden"}>
                 <button type="button" aria-expanded={expanded} title={f.path} onClick={() => setOpen(expanded ? "" : f.path)} className="w-full px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs text-start hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="ltr">
                   <div className="flex items-center gap-gutter-xs min-w-0">
                     <Ms n={expanded ? "expand_more" : "chevron_right"} className="text-[13px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
@@ -78,8 +89,8 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
         </div>
       </div>
       {props.onReview && (
-        <footer className="p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
-          <button type="button" onClick={props.onReview} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-sm bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
+        <footer className={props.docked ? "" : "p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
+          <button type="button" onClick={props.onReview} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
             <Ms n="rate_review" className="text-[13px]" />
             <span>{L.sendForReview}</span>
           </button>

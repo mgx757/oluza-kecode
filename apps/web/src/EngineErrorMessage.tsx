@@ -81,8 +81,8 @@ const messages = {
     "The engine couldn’t run with the restrictions required for Plan mode.",
   ],
   managed_auth_blocked: [
-    "تعذّر استخدام مفتاح API مع إعدادات Claude الحالية. استخدم تسجيل دخول Claude Code أو راجع الإعدادات المُدارة.",
-    "The current Claude settings prevent API key use. Sign in with Claude Code or review the managed settings.",
+    "تعذّر استخدام مفتاح API مع إعدادات Claude الحالية. استخدم تسجيل دخول Claude أو راجع الإعدادات المُدارة.",
+    "The current Claude settings prevent API key use. Sign in with Claude or review the managed settings.",
   ],
   unexpected_engine_error: [
     "حدث خطأ غير متوقع في المحرّك. إذا تكرر، راجع سجل التشخيص.",

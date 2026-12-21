@@ -109,3 +109,26 @@ describe("صندوق الصادر", () => {
     expect(st.feeds.s1![0]).not.toHaveProperty("submitted", true);
   });
 });
+
+describe("بدء جلسة برسالتها الأولى: التأكيد", () => {
+  it("التأكيد يحمل معرّف الجلسة الجديدة، والرفض بنفس المعرّف يرجّع رسالة الخادم، وhas يوجّه التأكيد لمتتبّعه", async () => {
+    const starts = new PromptTracker();
+    const prompts = new PromptTracker();
+    const ws = socket(OPEN);
+    const ok = starts.send(ws, { type: "start-session", cwd: "C:\\p", prompt: { text: "ابدأ" } });
+    const sent = ws.sent[0]!;
+    expect(sent).toMatchObject({ type: "start-session", prompt: { text: "ابدأ" } });
+    expect(sent.clientMsgId).toBe(sent.clientId);
+    const id = sent.clientId as string;
+    expect(starts.has(id)).toBe(true);
+    expect(prompts.has(id)).toBe(false);
+    expect(starts.handle({ type: "prompt-ack", sessionId: "s-new", clientId: id })).toBe(true);
+    await expect(ok).resolves.toEqual({ sessionId: "s-new" });
+    expect(starts.has(id)).toBe(false);
+
+    const bad = starts.send(ws, { type: "start-session", cwd: "C:\\p", prompt: { text: "ابدأ" } });
+    const badId = ws.sent[1]!.clientId as string;
+    starts.handle({ type: "error", message: "الرسالة فاضية.", clientId: badId });
+    await expect(bad).rejects.toThrow("الرسالة فاضية.");
+  });
+});

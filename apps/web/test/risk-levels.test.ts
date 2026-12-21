@@ -185,10 +185,11 @@ describe("تجميع طلبات القراءة", () => {
     expect(html).toContain('aria-keyshortcuts="N"');
   });
 
-  it("طلب واحد ما يتجمّع، وبعد الحسم تبقى المجموعة بحالتها", () => {
+  it("طلب واحد ما يتجمّع، وبعد الحسم تنطوي المجموعة", () => {
     expect(readGroups([grep("a")]).size).toBe(0);
     const done = render([grep("a", "approved"), grep("b", "approved")]);
-    expect(done).toContain("تمت الموافقة");
+    // انحسمت كلها: تنطوي مع أنشطة الدور (activity-fold.test.ts)
+    expect(done).toContain('class="tools activity"');
     expect(done).not.toContain("approval-action");
     const mixed = render([grep("a", "approved"), grep("b")]);
     expect(mixed).toContain("1 من 2 تنتظر");

@@ -156,6 +156,7 @@ html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans"
 /* اللمس داخل بطاقات المحادثة (الموافقة، والسؤال، والخطة، والتفويض): أزرار وخيارات وحقول 44px على الأقل (التصميم 36px) */
 .sw-root.sw-phone .sw-chat :is(button, label) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat button { min-width: 44px; justify-content: center; }
+.sw-root.sw-phone .sw-chat :is(.tools-toggle, .activity-row-head) { justify-content: flex-start; }
 .sw-root.sw-phone .sw-chat input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat label { align-items: center; }
 /* الطرفية: ورقة فوق الشريط السفلي (مثل التصميم) */

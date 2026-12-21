@@ -9,7 +9,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ClientCommand, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
-import { AlertsSection, ApprovalDefaultSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
+import { AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { RemoteSection } from "../RemoteAccess";
 import { EngineCards } from "../EngineUi";
 import { AcpAgentsSection, type AcpAgentsState } from "../AcpAgents";
@@ -22,6 +22,7 @@ import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
 import { L } from "./strings";
 import { useGlass } from "./glass";
+import type { Design } from "./design";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -60,6 +61,8 @@ export function SwSettings(props: {
   checking: boolean;
   theme: Theme;
   onTheme: (t: Theme) => void;
+  design?: Design;
+  onDesign?: (d: Design) => void;
   alerts: AlertSettings;
   onAlerts: (a: AlertSettings) => void;
   onRecheck: () => void;
@@ -107,6 +110,14 @@ export function SwSettings(props: {
                   <option value="light">{L.light}</option>
                 </select>
               </Row>
+              {props.onDesign && (
+                <Row title={L.design} sub={L.designSub} setting="design">
+                  <select aria-label={L.design} value={props.design ?? "seework"} onChange={(e) => props.onDesign!(e.target.value as Design)} className={SELECT}>
+                    <option value="seework">{L.designSeework}</option>
+                    <option value="artk1">{L.designArtk1}</option>
+                  </select>
+                </Row>
+              )}
               <Row title={L.glassEffect} sub={L.glassEffectSub} setting="glass">
                 <select aria-label={L.glassEffect} value={glass ? "on" : "off"} onChange={(e) => setGlass(e.target.value === "on")} className={SELECT}>
                   <option value="off">{L.glassOff}</option>
@@ -133,6 +144,7 @@ export function SwSettings(props: {
                 <EngineCards engines={props.engines} inSettings />
               </section>
               <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+              <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
               <section aria-labelledby="set-handoff" className="field">
                 <h3 id="set-handoff">{L.engineSwitching}</h3>

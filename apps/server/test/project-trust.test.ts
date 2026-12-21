@@ -228,21 +228,16 @@ describe("claudeMdExcludes", () => {
     mkdirSync(userDir);
     const cwd = path.join(home, "work", "repo");
     mkdirSync(cwd, { recursive: true });
-    const prev = process.env.CLAUDE_CONFIG_DIR;
-    process.env.CLAUDE_CONFIG_DIR = userDir;
-    try {
-      const fwd = (p: string) => p.split(path.sep).join("/");
-      const list = claudeMdExcludes(cwd).map((p) => p.toLowerCase());
-      const has = (p: string) => list.includes(fwd(p).toLowerCase());
-      expect(list).toContain(`${fwd(cwd)}/**`.toLowerCase());
-      expect(has(path.join(home, "work", "CLAUDE.md"))).toBe(true);
-      expect(has(path.join(home, "CLAUDE.md"))).toBe(true);
-      // ~/.claude/CLAUDE.md حق المستخدم يبقى
-      expect(has(path.join(userDir, "CLAUDE.md"))).toBe(false);
-      expect(list.some((p) => p.startsWith(fwd(userDir).toLowerCase()))).toBe(false);
-    } finally {
-      if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR;
-      else process.env.CLAUDE_CONFIG_DIR = prev;
-    }
+    const fwd = (p: string) => p.split(path.sep).join("/");
+    const list = claudeMdExcludes(cwd, userDir).map((p) => p.toLowerCase());
+    const has = (p: string) => list.includes(fwd(p).toLowerCase());
+    expect(list).toContain(`${fwd(cwd)}/**`.toLowerCase());
+    expect(has(path.join(home, "work", "CLAUDE.md"))).toBe(true);
+    expect(has(path.join(home, "CLAUDE.md"))).toBe(true);
+    // ~/.claude/CLAUDE.md حق المستخدم يبقى
+    expect(has(path.join(userDir, "CLAUDE.md"))).toBe(false);
+    expect(list.some((p) => p.startsWith(fwd(userDir).toLowerCase()))).toBe(false);
+    // بمجلد Kecode المستقل: ~/.claude/CLAUDE.md ينستبعد، لأن نسخته في مجلدنا تنحمّل (مرة وحدة)
+    expect(claudeMdExcludes(cwd).map((p) => p.toLowerCase())).toContain(path.join(userDir, "CLAUDE.md").split(path.sep).join("/").toLowerCase());
   });
 });

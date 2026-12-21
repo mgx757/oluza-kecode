@@ -4,6 +4,7 @@ import { L } from "./strings";
 const TITLES: Record<SwPage, string> = {
   get overview() { return L.overview; },
   get projects() { return L.projects; },
+  get project() { return L.projects; },
   get chat() { return L.chats; },
   get workspace() { return L.workspace; },
   get tasks() { return L.tasks; },

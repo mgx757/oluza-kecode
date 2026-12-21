@@ -1,0 +1,96 @@
+/*
+ * تصميم ARTK1 (seework/ArtkShell.tsx): الإطار المُدمج. نفس ألوان SeeWork وخطوطه، والهيكل في ArtkShell.
+ * هنا تعديلات الأشكال على الصفحات والمكوّنات المشتركة داخل اللوح الأوسط: زوايا أنعم (8 و10px)، ومربع كتابة مرفوع.
+ * كل القواعد تحت :root[data-design="artk1"]، فتصميم SeeWork ما يتأثر.
+ */
+
+/* ===== الزوايا: lg (8px) للأزرار والحقول، xl (10px) للبطاقات والنوافذ ===== */
+:root[data-design="artk1"] {
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 12px;
+}
+:root[data-design="artk1"] .sw-root .rounded-sm { border-radius: 6px; }
+:root[data-design="artk1"] .sw-root .rounded { border-radius: 8px; }
+:root[data-design="artk1"] .sw-root :is([data-artk1-main], [role="dialog"], [role="menu"]) .rounded-md { border-radius: 10px; }
+
+/* ===== المحادثة داخل اللوح الأوسط ===== */
+:root[data-design="artk1"] .sw-root [data-artk1-main] .sw-chat .chat-scroll { padding: 24px 24px 16px; }
+:root[data-design="artk1"] .sw-root [data-artk1-main] .sw-chat footer.composer { padding: 4px 24px 12px; }
+
+/* مربع الكتابة المرفوع (Part 1): rounded-xl بخلفية surface-container-low وظل خفيف، والإطار يقوى مع التركيز */
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer::before {
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 1px 2px var(--shadow-ink);
+}
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer:has(.composer-input:focus-within)::before {
+  border-color: color-mix(in srgb, var(--ink) 60%, transparent);
+}
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer .composer-input { padding: 16px; padding-inline-end: 0; }
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer .composer-attachment { border-radius: 6px; }
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer :is(.composer-tool, .composer-submit, .composer-selector) { border-radius: 8px; }
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 16px 16px; }
+
+/* بطاقات المحادثة (الموافقة، والسؤال، والخطة) والأكواد: زوايا أنعم */
+:root[data-design="artk1"] .sw-root .sw-prose :not(pre) > code { border-radius: 6px; }
+:root[data-design="artk1"] .sw-root .sw-prose pre,
+:root[data-design="artk1"] .sw-root .sw-approval-body .approval-files,
+:root[data-design="artk1"] .sw-root .sw-approval-details .diff-body { border-radius: 8px; }
+
+/* الطرفية داخل اللوح: بدون حواف حادة عند الزوايا */
+:root[data-design="artk1"] .sw-root [data-artk1-main] .term-panel { border-radius: 0 0 10px 10px; }
+
+/* ===== الصفحات: أشرطة التصفية كمجموعة أزرار (segmented) ===== */
+:root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+  background: var(--panel);
+}
+:root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] > [role="tab"] { border-radius: 6px; }
+:root[data-design="artk1"] .sw-root [data-artk1-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line), 0 1px 2px var(--shadow-ink);
+}
+
+/* ===== شريط الموافقات المعلّقة فوق مربع الكتابة (stitch_/_1 Compact Approval Bar) =====
+ * نفس الشريط ونفس أزراره ومنطقه (القرار الفعلي في بطاقة كل طلب)، بشكل التصميم:
+ * بطاقة rounded-xl بخلفية surface-container-low، وأيقونة درع في صندوق تحذير صغير */
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-bar {
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: 0 4px 12px -4px var(--shadow-ink), 0 1px 2px var(--shadow-ink);
+}
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+}
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-count::before {
+  content: "";
+  flex: none;
+  inline-size: 24px;
+  block-size: 24px;
+  border-radius: 6px;
+  background-color: #332512;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 960' fill='%23FCD34D'%3E%3Cpath d='M480 864Q345 831 256.5 711.1571072319202Q168.0 591.3142144638405 168 445V216L480 96L792 216V445Q792.0 591.3142144638405 703.5 711.1571072319202Q615 831 480 864ZM480 789Q584.0 756.75 652.0 660.0Q720.0 563.25 720 445V265L480 173L240 265V445Q240.0 563.25 308.0 660.0Q376.0 756.75 480 789ZM480 481Q480 481 480.0 481.0Q480 481 480 481Q480 481 480.0 481.0Q480 481 480 481Z'/%3E%3C/svg%3E");
+  background-size: 14px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+:root[data-design="artk1"][data-theme="light"] .sw-root .sw-chat .pending-approval-count::before { background-color: #fef3c7; }
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-count strong { color: var(--signal); }
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-count small { font-size: 12px; font-weight: 400; }
+:root[data-design="artk1"] .sw-root .sw-chat .pending-approval-actions :is(.icon-btn, .btn) { border-radius: 8px; }

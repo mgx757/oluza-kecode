@@ -1,7 +1,7 @@
 import { createContext, useContext, useState } from "react";
 import { ENGINES, type ClientCommand, type DelegationRunning, type Engine } from "@kecode/shared";
 import { ActionLock, ApprovalFrame } from "./Chat";
-import { buildBlocks, isPendingDecision, type Block, type DelegationItem } from "./chatModel";
+import { buildBlocks, foldActivity, isPendingDecision, type Block, type DelegationItem } from "./chatModel";
 import { RichText } from "./RichText";
 import { EngineIcon, IconChevron, IconChevronStart, IconClose } from "./icons";
 import { formatElapsed } from "./turnTimer";
@@ -100,7 +100,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
         )}
         {shown && props.items.length > 0 && (
           <div id={bodyId} className="space-y-gutter-sm border-s-2 border-light-outline-variant dark:border-dark-outline-variant ps-gutter-md">
-            <SubAgent.Provider value={item.engine}>{buildBlocks(props.items, true).map(props.renderBlock)}</SubAgent.Provider>
+            <SubAgent.Provider value={item.engine}>{foldActivity(buildBlocks(props.items, true)).map(props.renderBlock)}</SubAgent.Provider>
           </div>
         )}
         {r?.error && !r.cancelled && <div className={`${SW_BADGE.error} block [overflow-wrap:anywhere]`} dir="auto">{serverText(r.error)}</div>}
@@ -158,7 +158,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
       )}
       {shown && props.items.length > 0 && (
         <div id={bodyId} className="delegation-sub">
-          <SubAgent.Provider value={item.engine}>{buildBlocks(props.items, true).map(props.renderBlock)}</SubAgent.Provider>
+          <SubAgent.Provider value={item.engine}>{foldActivity(buildBlocks(props.items, true)).map(props.renderBlock)}</SubAgent.Provider>
         </div>
       )}
       {r?.error && !r.cancelled && <div className="card-note">{serverText(r.error)}</div>}

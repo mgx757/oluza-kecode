@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, engineCaps, isApprovalMode, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
@@ -28,8 +28,22 @@ function reviewReply(v: unknown): MergeReviewReply | undefined {
   return { action, fingerprint };
 }
 
+/** أول رسالة في start-session: شكلها صحيح وما تجتمع مع مهمة؛ undefined = ما فيه رسالة */
+export function firstPrompt(cmd: Extract<ClientCommand, { type: "start-session" }>): { text: string; attachments: Attachment[] } | undefined {
+  if (cmd.prompt === undefined) return undefined;
+  const p = cmd.prompt as unknown;
+  if (!p || typeof p !== "object") throw new Error("الرسالة الأولى غير صالحة.");
+  const { text, attachments } = p as { text?: unknown; attachments?: unknown };
+  if (typeof text !== "string") throw new Error("الرسالة الأولى غير صالحة.");
+  if (attachments !== undefined && !Array.isArray(attachments)) throw new Error("مرفقات الرسالة الأولى غير صالحة.");
+  if (cmd.task) throw new Error("جلسة المهمة تبدأ برسالة المهمة، فما تقبل رسالة أولى ثانية.");
+  // رسالة فاضية بدون مرفقات: نرفضها هنا حتى ما تبقى جلسة فاضية
+  if (!text.trim() && !attachments?.length) throw new Error("الرسالة فاضية.");
+  return { text, attachments: (attachments ?? []) as Attachment[] };
+}
+
 /** «ابدأ جلسة»: يتحقق من المحرّك والمجلد والثقة وينشئ الجلسة (ونسختها) */
-export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientCommand, { type: "start-session" }>) {
+export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientCommand, { type: "start-session" }>, reply?: Reply) {
   const { sessions, broadcast, store, auth, createAdapter, sessionEmit, addSession, siblings, projectOpts, engines } = ctx;
   if (cmd.type === "start-session") {
     const engine = cmd.engine ?? "claude-code";
@@ -52,6 +66,8 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
     if (cmd.task && !task) throw new Error("المهمة غير موجودة في لوحة هذا المشروع.");
     if (cmd.approvalMode !== undefined && !isApprovalMode(cmd.approvalMode)) throw new Error("وضع الموافقات غير معروف.");
     if (cmd.planMode !== undefined && typeof cmd.planMode !== "boolean") throw new Error("وضع التخطيط غير معروف.");
+    // أول رسالة: نتحقق من شكلها قبل ما تنشأ الجلسة (محتواها يتحقق منه الإرسال نفسه، مثل أي رسالة)
+    const first = firstPrompt(cmd);
     // النموذج: نتحقق منه قبل النسخة، ومحرّك ما يدعم اختيار النموذج يتجاهله
     const model = info?.models ? normalizeModel(cmd.model) : undefined;
     // createAdapter يرمي خطأ عربي واضح إذا المحرّك غير معروف أو غير مدعوم؛ نبنيه قبل النسخة حتى ما تبقى نسخة يتيمة
@@ -103,6 +119,11 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
       log.info("بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8) } });
       broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
       await s.send(taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
+    }
+    if (first) {
+      await s.send(first.text, first.attachments);
+      log.info("بدأت جلسة برسالتها الأولى", { sessionId: s.id, data: { attachments: first.attachments.length } });
+      if (typeof cmd.clientId === "string") reply?.({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
     }
     return;
   }
