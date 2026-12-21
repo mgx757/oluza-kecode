@@ -5,7 +5,7 @@ import type { PendingPlan, ProjectTask, SessionInfo } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
 import { TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { SwTasks } from "../src/seework/TasksPage";
-import { AttemptCompare, attemptFiles } from "../src/seework/AttemptCompare";
+import { AttemptCompare, attemptFiles, leftoverAttempts } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -159,6 +159,25 @@ describe("مقارنة المحاولات", () => {
     const mergeBtn = (engine: string) => html.match(new RegExp(`<button[^>]*aria-label="Save and merge the ${engine} attempt"[^>]*>`))?.[0] ?? "";
     expect(mergeBtn("Claude")).not.toContain('disabled=""');
     expect(mergeBtn("Codex")).toContain('disabled=""');
+    // كل ملف نصي زر يفتح فرقه، والثنائي معطّل
+    expect(html).toContain('aria-label="Show the diff of src/new.ts"');
+    // Gemini اندمجت: شريط التنظيف يعدّ Claude بس (Codex شغّالة فتنستثنى)
+    expect(html).toContain("The Gemini attempt was merged. 1 attempt is left over.");
+    expect(html).toContain("Delete the leftover attempt");
+    // المدموجة ما لها نسخة: شرطة بدل «…» للأبد
+    expect(html).toMatch(/aria-label="Gemini attempt"[\s\S]*?Changed files<\/dt><dd[^>]*><span[^>]*>—<\/span>/);
     expect(html).not.toContain("Save and merge the Gemini attempt");
+  });
+});
+
+describe("تنظيف المحاولات بعد الدمج", () => {
+  const ws = (state: "active" | "merged" = "active") => ({ mode: "worktree", originalDir: "D:/proj", git: true, state }) as SessionInfo["workspace"];
+  it("بعد دمج محاولة: الباقي الجاهز للحذف (مو الشغّالة ولا اللي عليها عملية)، وقبل الدمج ولا شي", () => {
+    const a = sess("a", { workspace: ws() });
+    const b = sess("b", { workspace: ws(), status: "running" });
+    const c = sess("c", { workspace: ws(), workspaceOp: "deleting" });
+    const m = sess("m", { workspace: ws("merged") });
+    expect(leftoverAttempts([a, b, c])).toEqual([]);
+    expect(leftoverAttempts([a, b, c, m]).map((s) => s.id)).toEqual(["a"]);
   });
 });

@@ -1,10 +1,12 @@
 /**
  * مقارنة محاولات المهمة جنب بعض: كل محرّك بعمود فيه حالته، ونتيجة آخر فحوص، والتكلفة والتوكنات،
  * والملفات اللي غيّرها (بعدد الأسطر، وعلامة على الملفات اللي ما لمستها غيرها). «احفظ وادمج» يفتح نافذة الدمج المعتادة.
+ * - الضغط على ملف يفتح فرقه تحته.
+ * - بعد ما تندمج محاولة: شريط «احذف المحاولات الباقية» بتأكيد داخل النافذة (يحذف نسخها وتغييراتها اللي ما اندمجت).
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ClientCommand, ProjectTask, SessionInfo } from "@kecode/shared";
-import { diffCounts } from "../DiffView";
+import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";
 import { EngineIcon } from "../icons";
@@ -18,12 +20,21 @@ const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
 const MAX_FILES = 12;
 
-type FileStat = { path: string; status: string; added: number; removed: number };
+type FileStat = { path: string; status: string; added: number; removed: number; before: string; after: string; plain: boolean };
 
 /** ملفات كل محاولة بعدد الأسطر؛ undefined = التغييرات ما وصلت بعد */
 export function attemptFiles(changes: ChangesInfo | undefined): FileStat[] | undefined {
   if (!changes) return undefined;
-  return changes.files.map((f) => ({ path: f.path, status: f.status, ...(f.binary || f.truncated ? { added: 0, removed: 0 } : diffCounts(f.before, f.after)) }));
+  return changes.files.map((f) => {
+    const plain = !f.binary && !f.truncated;
+    return { path: f.path, status: f.status, before: f.before, after: f.after, plain, ...(plain ? diffCounts(f.before, f.after) : { added: 0, removed: 0 }) };
+  });
+}
+
+/** المحاولات اللي تنحذف بعد الدمج: كل محاولة ما اندمجت ونسختها شغّالة وما عليها عملية */
+export function leftoverAttempts(attempts: SessionInfo[]): SessionInfo[] {
+  if (!attempts.some((s) => s.workspace?.state === "merged")) return [];
+  return attempts.filter((s) => activeWorktree(s) && s.status !== "running" && !s.workspaceOp);
 }
 
 function stateLabel(s: SessionInfo): { text: string; tone: string } {
@@ -66,11 +77,41 @@ export function AttemptCompare(props: {
     for (const list of Object.values(files)) for (const f of list ?? []) m.set(f.path, (m.get(f.path) ?? 0) + 1);
     return m;
   }, [files]);
+  /** الملف المفتوح فرقه: محاولة + مسار */
+  const [open, setOpen] = useState<{ id: string; path: string } | null>(null);
+  const leftover = leftoverAttempts(props.attempts);
+  const merged = props.attempts.find((s) => s.workspace?.state === "merged");
+  const [confirming, setConfirming] = useState(false);
+  // الحذف بعدد الملفات اللي شافها المستخدم: لو الخادم لقى عدد غير، يرد بطلب تأكيد ونافذة الحذف المعتادة تطلع.
+  // confirmFiles موجود دائماً = ما ينكتب ملخص ذاكرة لمحاولة انرمت
+  const lostFiles = leftover.reduce((n, s) => n + (files[s.id]?.length ?? 0), 0);
+  const countsReady = leftover.every((s) => files[s.id] !== undefined);
+  const removeLeftover = () => {
+    for (const s of leftover) props.send({ type: "delete-session", sessionId: s.id, confirmFiles: files[s.id]?.length ?? 0 });
+    setConfirming(false);
+  };
 
   return (
     <Modal title={L.compareTitle(props.task.title)} onClose={props.onClose} className="attempt-compare">
       <div className="modal-body">
         <p className={`font-body text-body-sm ${TV}`}>{L.compareHint}</p>
+        {merged && leftover.length > 0 && (
+          <div role="status" className="flex flex-wrap items-center gap-gutter-sm rounded-md bg-success-container text-on-success-container px-gutter-sm py-gutter-xs font-label text-label-md">
+            <Ms n="check_circle" className="text-[16px]" />
+            <span className="flex-1 min-w-0">{confirming ? L.removeLeftoverConfirm(leftover.length, lostFiles) : L.mergedPickCleanup(engineLabel(merged), leftover.length)}</span>
+            {confirming ? (
+              <>
+                <button type="button" onClick={() => setConfirming(false)} className="h-7 rounded-lg px-gutter-sm hover:bg-black/5">{L.cancel}</button>
+                <button type="button" onClick={removeLeftover} className="h-7 rounded-lg bg-light-error dark:bg-dark-error px-gutter-sm text-light-on-error dark:text-dark-on-error hover:opacity-90">{L.removeLeftoverYes(leftover.length)}</button>
+              </>
+            ) : (
+              <button type="button" disabled={!countsReady} onClick={() => setConfirming(true)} className="h-7 inline-flex items-center gap-1 rounded-lg border border-current/30 px-gutter-sm hover:bg-black/5 disabled:opacity-40">
+                <Ms n="delete" className="text-[14px]" />
+                {L.removeLeftover(leftover.length)}
+              </button>
+            )}
+          </div>
+        )}
         <div className="attempt-grid gap-gutter-md overflow-x-auto pb-1" style={{ "--attempts": props.attempts.length } as React.CSSProperties}>
           {props.attempts.map((s) => {
             const list = files[s.id];
@@ -96,7 +137,7 @@ export function AttemptCompare(props: {
                   <dd className={TS} dir="ltr">{num(s.usage.inputTokens + s.usage.outputTokens)}</dd>
                   <dt className={TV}>{L.changedFiles}</dt>
                   <dd className={TS}>
-                    {list === undefined ? (err ? <span className={TV}>{err}</span> : <span className={TV}>…</span>) : (
+                    {list === undefined ? (err ? <span className={TV}>{err}</span> : <span className={TV}>{activeWorktree(s) ? "…" : "—"}</span>) : (
                       <span>
                         {num(list.length)}{" "}
                         <bdi dir="ltr" className="font-mono text-mono-sm"><span className="text-success">+{num(added)}</span> <span className="text-light-error dark:text-dark-error">−{num(removed)}</span></bdi>
@@ -106,13 +147,24 @@ export function AttemptCompare(props: {
                 </dl>
                 {!!list?.length && (
                   <ul aria-label={L.changedFiles} className="space-y-0.5 border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-xs">
-                    {list.slice(0, MAX_FILES).map((f) => (
-                      <li key={f.path} className="flex items-center gap-gutter-xs min-w-0 font-mono text-mono-sm">
-                        <span className={`truncate ${TS}`} dir="ltr" title={f.path}>{f.path}</span>
-                        {(touched.get(f.path) ?? 0) === 1 && props.attempts.length > 1 && <span className={`shrink-0 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-1 font-label text-label-sm ${TV}`}>{L.onlyHere}</span>}
-                        <bdi dir="ltr" className="ms-auto shrink-0"><span className="text-success">+{f.added}</span> <span className="text-light-error dark:text-dark-error">−{f.removed}</span></bdi>
-                      </li>
-                    ))}
+                    {list.slice(0, MAX_FILES).map((f) => {
+                      const shown = open?.id === s.id && open.path === f.path;
+                      return (
+                        <li key={f.path} className="min-w-0">
+                          <button type="button" aria-expanded={shown} aria-label={L.showFileDiff(f.path)} disabled={!f.plain} onClick={() => setOpen(shown ? null : { id: s.id, path: f.path })} className={`w-full flex items-center gap-gutter-xs min-w-0 rounded-sm px-0.5 font-mono text-mono-sm text-start hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:hover:bg-transparent`}>
+                            <Ms n={shown ? "expand_less" : "expand_more"} className={`text-[14px] shrink-0 ${TV}`} />
+                            <span className={`truncate ${TS}`} dir="ltr" title={f.path}>{f.path}</span>
+                            {(touched.get(f.path) ?? 0) === 1 && props.attempts.length > 1 && <span className={`shrink-0 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-1 font-label text-label-sm ${TV}`}>{L.onlyHere}</span>}
+                            <bdi dir="ltr" className="ms-auto shrink-0"><span className="text-success">+{f.added}</span> <span className="text-light-error dark:text-dark-error">−{f.removed}</span></bdi>
+                          </button>
+                          {shown && (
+                            <div className="attempt-diff mt-1 max-h-72 overflow-auto rounded-sm border border-light-outline-variant dark:border-dark-outline-variant" dir="ltr">
+                              <DiffView before={f.before} after={f.after} />
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
                     {list.length > MAX_FILES && <li className={`font-label text-label-sm ${TV}`}>{L.moreFiles(list.length - MAX_FILES)}</li>}
                   </ul>
                 )}
