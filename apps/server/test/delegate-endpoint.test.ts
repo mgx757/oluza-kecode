@@ -195,7 +195,17 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
     expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: args })).toBe("delegate");
     expect(match({ ServerName: "kecode", ToolName: "delegate", Arguments: { ...args, mode: "review" } })).toBe("delegate");
     expect(match({ ServerName: "kecode", ToolName: "update_plan", Arguments: { steps: [{ step: "a", status: "pending" }] } })).toBe("update_plan");
+    // صيغة Cursor
+    expect(match({ providerIdentifier: "kecode", toolName: "delegate", args })).toBe("delegate");
+    expect(match({ providerIdentifier: "kecode", toolName: "update_plan", args: { steps: [{ step: "a", status: "completed" }] } })).toBe("update_plan");
     for (const raw of [
+      { providerIdentifier: "Kecode", toolName: "delegate", args },
+      { providerIdentifier: "other", toolName: "delegate", args },
+      { providerIdentifier: "kecode", toolName: "proc_start", args: { command: "x" } },
+      { providerIdentifier: "kecode", toolName: "delegate", args: { ...args, command: "x" } },
+      { providerIdentifier: "kecode", toolName: "delegate" },
+      // خلط الصيغتين ما يمر
+      { providerIdentifier: "kecode", ToolName: "delegate", Arguments: args },
       { ServerName: "Kecode", ToolName: "delegate", Arguments: args },
       { ServerName: "kecode-evil", ToolName: "delegate", Arguments: args },
       { ServerName: "kecode", ToolName: "delegate2", Arguments: args },

@@ -52,7 +52,7 @@ const TOOL_NAMES: Record<string, string> = {
   question: ASK_TOOL,
   todowrite: "TodoWrite",
 };
-const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? raw : "Tool");
+const toolName = (raw: string | undefined) => (raw ? TOOL_NAMES[raw] ?? (raw.startsWith("kecode_") ? "MCP" : raw) : "Tool");
 
 export interface OpenCodeAdapterOptions {
   /** كيف نشغّل opencode؛ يُستبدل في الاختبارات بخادم وهمي */
@@ -257,7 +257,9 @@ export class OpenCodeAdapter implements EngineAdapter {
       mkdirSync(this.options.uploadsDir, { recursive: true });
       let server: RunningServer;
       try {
-        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv });
+        // أدوات Kecode (مو في التخطيط): رمز جديد لكل تشغيل للخادم
+        const tools = this.options.planMode ? null : this.options.kecodeTools?.() ?? null;
+        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, kecode: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -772,8 +774,10 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "session.tool.called": {
         if (typeof d.id !== "string") return;
         const input = (d.input ?? {}) as Record<string, unknown>;
-        const name = toolName(this.tools.get(d.id));
-        this.host.onToolUse(name, toolSummary(name, input, this.options.cwd));
+        const raw = this.tools.get(d.id);
+        const name = toolName(raw);
+        // أدوات Kecode بنفس شكل Codex: «MCP: kecode/update_plan»
+        this.host.onToolUse(name, name === "MCP" && raw ? `kecode/${raw.slice("kecode_".length)}` : toolSummary(name, input, this.options.cwd));
         return;
       }
       case "session.tool.success":

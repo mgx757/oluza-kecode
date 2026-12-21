@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@kecode/shared";
 import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/opencode.js";
-import { KECODE_RULES, safeEnv } from "../src/engines/opencode-process.js";
+import { KECODE_RULES, PLAN_RULES, kecodeMcpConfig, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { addMemory, memoryScope } from "../src/projectMemory.js";
@@ -309,6 +309,19 @@ describe("OpenCodeAdapter: مشروع يحاول يفتح الصلاحيات", (
     ]);
     expect(conf.permissions).toContainEqual({ action: "subagent", resource: "*", effect: "deny" });
     expect(conf.permissions[0]).toEqual({ action: "*", resource: "*", effect: "deny" });
+    // بدون أدوات Kecode: ولا خادم MCP
+    expect(conf.mcp).toBeUndefined();
+  });
+
+  it("أدوات Kecode: خادم kecode بس، والسياسة تسمح له هو بعد الرفض العام، وأدواته مرفوضة في التخطيط", () => {
+    const kecode = { command: "node", args: ["kecode-mcp.mjs"], env: { KECODE_DELEGATE_URL: "http://127.0.0.1:1/delegate", KECODE_DELEGATE_TOKEN: "t" }, timeoutSec: 60 };
+    const conf = JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES, kecode }).OPENCODE_CONFIG_CONTENT!);
+    expect(conf.mcp).toEqual({ servers: { kecode: { type: "local", command: ["node", "kecode-mcp.mjs"], environment: kecode.env } } });
+    expect(conf.policies.at(-1)).toEqual({ action: "mcp.use", resource: "kecode", effect: "allow" });
+    expect(conf.policies.slice(0, -1)).toContainEqual({ action: "mcp.use", resource: "*", effect: "deny" });
+    expect(KECODE_RULES).toContainEqual({ action: "kecode_*", resource: "*", effect: "allow" });
+    expect(PLAN_RULES).toContainEqual({ action: "kecode_*", resource: "*", effect: "deny" });
+    expect(kecodeMcpConfig(null)).toEqual({});
   });
 
   it("fails before prompting even when the required rules precede an overriding allow", async () => {
