@@ -5,7 +5,7 @@ import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
-import { describeChanges, diffTrees, locateRepo, takeSnapshot, type RepoLocation } from "./snapshot.js";
+import { describeChanges, diffTrees, locateRepo, reservedNameExcludes, takeSnapshot, type RepoLocation } from "./snapshot.js";
 
 /**
  * نسخة الجلسة (git worktree):
@@ -252,7 +252,7 @@ ${listLines(tracked)}`,
   }
 
   // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)؛ المستبعد يبقى غير متتبَّع في النسخة
-  await git(["add", "-A", ...(excludes.length ? ["--", ".", ...excludes.map(excludeSpec)] : [])], { cwd: worktreePath, timeoutMs: LONG_MS });
+  await git(["add", "-A", "--", ":/", ...excludes.map(excludeSpec), ...reservedNameExcludes()], { cwd: worktreePath, timeoutMs: LONG_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 });
   if (staged.code === 1) await git(["commit", "-q", "-m", msg], { cwd: worktreePath, timeoutMs: LONG_MS });
   else if (staged.code !== 0) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");

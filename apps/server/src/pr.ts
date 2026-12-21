@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
+import { reservedNameExcludes } from "./snapshot.js";
 
 /**
  * «افتح طلب دمج (PR)» من نسخة الجلسة، بأداة gh حقت المستخدم نفسه (تسجيل دخوله هو، Kecode ما يلمس أي رمز):
@@ -153,7 +154,7 @@ export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title:
   const cwd = ws.worktreePath;
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
-  await git(["add", "-A"], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
+  await git(["add", "-A", "--", ":/", ...reservedNameExcludes()], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
   if (staged.code === 1) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   else if (staged.code !== 0) throw new PrError("تعذّر فحص تغييرات النسخة.");
