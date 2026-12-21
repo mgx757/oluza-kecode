@@ -7,6 +7,7 @@ import { scope } from "./log.js";
 import { describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
+import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError } from "./pr.js";
 import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, updateTask } from "./tasks.js";
@@ -353,6 +354,18 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       } catch (err) {
         if (!(err instanceof MemoryError)) throw err;
         return reply({ ...send(readMemory(scope)), error: err.message });
+      }
+    }
+    case "resolve-memory-proposal": {
+      const { scope, dir } = s.memory;
+      try {
+        const entries = resolveMemoryProposal(s, cmd.id, cmd.accept);
+        // انحفظ: كل النوافذ اللي فاتحة نفس المشروع تتحدّث
+        if (entries) broadcast({ type: "memory", sessionId: s.id, scope, dir, entries });
+        return;
+      } catch (err) {
+        if (!(err instanceof MemoryError)) throw err;
+        return reply({ type: "error", sessionId: s.id, message: err.message });
       }
     }
     case "install-packages":

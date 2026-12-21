@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AgentPlanStep, CheckRun, ServerEvent } from "@kecode/shared";
 import { AgentPlanCard } from "../src/AgentPlan";
 import { ChecksCard } from "../src/Checks";
+import { MemoryProposalCard } from "../src/MemoryProposal";
 import { emptyState, reducer, type FeedItem, type State } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -53,5 +54,30 @@ describe("خطة الوكيل (update_plan)", () => {
     const html = renderToStaticMarkup(createElement(ChecksCard, { item, sessionId: "s", send: () => true }));
     expect(html).toContain("run by the agent");
     expect(html).not.toContain("Send failure to the agent");
+  });
+});
+
+describe("اقتراح الوكيل للذاكرة (memory_propose)", () => {
+  it("البطاقة pending بزرّين، والقرار يرسل resolve-memory-proposal، والحدث يحسم حالتها", () => {
+    stubLang("en");
+    let st = ev(emptyState(), { type: "memory-proposal", sessionId: "s", id: "m1", kind: "convention", text: "Use pnpm", reason: "Lockfile" });
+    const item = st.feeds.s![0] as Extract<FeedItem, { kind: "memory-proposal" }>;
+    expect(item).toEqual({ kind: "memory-proposal", key: "mem-m1", id: "m1", memoryKind: "convention", text: "Use pnpm", reason: "Lockfile", state: "pending" });
+    const html = renderToStaticMarkup(createElement(MemoryProposalCard, { item, sessionId: "s", send: () => true }));
+    expect(html).toContain("The agent suggests a memory entry");
+    expect(html).toContain("Convention");
+    expect(html).toContain("Use pnpm");
+    expect(html).toContain("Lockfile");
+    expect(html).toContain("Save to memory");
+    expect(html).toContain("Dismiss");
+    st = ev(st, { type: "memory-proposal-resolved", sessionId: "s", id: "m1", accepted: true });
+    const done = st.feeds.s![0] as Extract<FeedItem, { kind: "memory-proposal" }>;
+    expect(done.state).toBe("accepted");
+    const after = renderToStaticMarkup(createElement(MemoryProposalCard, { item: done, sessionId: "s", send: () => true }));
+    expect(after).toContain("Saved");
+    expect(after).not.toContain("Save to memory");
+    st = ev(st, { type: "memory-proposal", sessionId: "s", id: "m2", kind: "note", text: "x" });
+    st = ev(st, { type: "memory-proposal-resolved", sessionId: "s", id: "m2", accepted: false });
+    expect((st.feeds.s![1] as Extract<FeedItem, { kind: "memory-proposal" }>).state).toBe("dismissed");
   });
 });

@@ -3,15 +3,20 @@ import {
   engineCaps,
   MAX_AGENT_PLAN_STEP_CHARS,
   MAX_AGENT_PLAN_STEPS,
+  MEMORY_PROPOSAL_KINDS,
   PLAN_READ_ONLY,
   type AgentPlanStep,
   type CheckRun,
+  type MemoryEntry,
+  type MemoryProposalKind,
 } from "@kecode/shared";
+import { randomUUID } from "node:crypto";
 import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, type ProcExit } from "./agentProcs.js";
 import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
 import type { KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
 import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
+import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
 /**
@@ -21,12 +26,18 @@ import type { Session } from "./session.js";
  * - run_checks: فحوص المشروع؛ أوامر المستخدم تنشغّل مباشرة، والمقترحة (من ملفات المستودع) تمر على بطاقة.
  * - update_plan: خطة الوكيل الحية، تنعرض في المحادثة.
  * - proc_start وproc_logs وproc_stop وproc_list: عمليات في الخلفية (proc_start يمر على بطاقة أمر مثل أي أمر shell).
+ * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
  */
 
 type Reply = { text: string; isError: boolean };
 const ok = (text: string): Reply => ({ text, isError: false });
 const fail = (text: string): Reply => ({ text, isError: true });
+
+/** أقصى نص يرجع من memory_read */
+const MEMORY_READ_CHARS = 12_000;
+/** أقصى اقتراحات ذاكرة تنتظر قرار المستخدم في الجلسة */
+export const MAX_OPEN_PROPOSALS = 5;
 
 /** أقصى مخرجات أمر فاشل ترجع للوكيل من run_checks */
 const CHECK_OUTPUT_CHARS = 3000;
@@ -124,6 +135,39 @@ function specs(s: Session): KecodeToolSpec[] {
       inputSchema: { type: "object", properties: { id: { type: "string", description: "The id from proc_start." } }, required: ["id"], additionalProperties: false },
     },
     { name: "proc_list", description: "List the background processes of this session, with their status.", inputSchema: empty },
+    {
+      name: "memory_read",
+      description: [
+        "Read this project's memory in Kecode: decisions, conventions and notes the user keeps, plus summaries of earlier sessions.",
+        "Your instructions already include it as it was when the session started; use this to search it or to see what changed since.",
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Only entries that contain this text (case-insensitive)." },
+          kind: { type: "string", enum: ["decision", "convention", "note", "summary"], description: "Only entries of this kind." },
+        },
+        additionalProperties: false,
+      },
+    },
+    {
+      name: "memory_propose",
+      description: [
+        "Suggest a short entry for this project's memory: a decision that was made, a convention to follow, or a useful note for later sessions.",
+        "The user sees it as a card and saves or dismisses it; nothing is saved without them. You don't need to wait for the answer.",
+        `Propose only lasting, project-wide facts, not progress on the current task. Up to ${MAX_OPEN_PROPOSALS} waiting at a time.`,
+      ].join(" "),
+      inputSchema: {
+        type: "object",
+        properties: {
+          kind: { type: "string", enum: MEMORY_PROPOSAL_KINDS, description: "decision, convention or note." },
+          text: { type: "string", description: "The entry itself, one or two sentences, written for a future reader." },
+          reason: { type: "string", description: "Optional: why it is worth keeping, in one sentence." },
+        },
+        required: ["kind", "text"],
+        additionalProperties: false,
+      },
+    },
   );
   return out;
 }
@@ -172,6 +216,10 @@ export async function callKecodeTool(s: Session, name: string, args: unknown, si
         return await procStop(s, obj(args));
       case "proc_list":
         return procList(s);
+      case "memory_read":
+        return memoryRead(s, obj(args));
+      case "memory_propose":
+        return memoryPropose(s, obj(args));
     }
   } catch (err) {
     s.log.warn("فشلت أداة Kecode", { data: { tool: name }, err });
@@ -281,4 +329,82 @@ function procList(s: Session): Reply {
   const list = s.agentProcs.list();
   if (!list.length) return ok("No background processes in this session.");
   return ok(list.map((p) => `- ${p.id} (${exitText(p.exit)}, started ${Math.round((Date.now() - p.startedAt) / 1000)}s ago): ${p.command}`).join("\n"));
+}
+
+// ------------------------------------------------------------------ memory_*
+
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+function memoryRead(s: Session, a: Record<string, unknown>): Reply {
+  const query = str(a.query)?.trim().toLowerCase();
+  const kind = str(a.kind);
+  // ملخص الجلسة نفسها ما يفيدها (عندها سياقها)
+  const all = readMemory(s.memory.scope).filter((e) => !(e.kind === "summary" && e.sessionId === s.id));
+  const hits = all.filter((e) => (!kind || e.kind === kind) && (!query || e.text.toLowerCase().includes(query)));
+  if (!all.length) return ok("This project's memory is empty.");
+  if (!hits.length) return ok(`No memory entries match (${all.length} in total).`);
+  // الأحدث أول، والملخصات بعد الملاحظات
+  const sorted = [...hits].sort((x, y) => Number(x.kind === "summary") - Number(y.kind === "summary") || y.at - x.at);
+  let text = "";
+  let shown = 0;
+  for (const e of sorted) {
+    const line = `- [${e.kind}, ${day(e.at)}] ${e.text.replace(/\n+/g, " ")}\n`;
+    if (text.length + line.length > MEMORY_READ_CHARS) break;
+    text += line;
+    shown++;
+  }
+  return ok(`${shown} of ${hits.length} matching entr${hits.length === 1 ? "y" : "ies"}:\n${text.trimEnd()}`);
+}
+
+interface Proposal { kind: MemoryProposalKind; text: string; resolved: boolean }
+/** الاقتراحات لكل جلسة؛ بعد إعادة تشغيل الخادم تنقرا من سجلها */
+const proposals = new WeakMap<Session, Map<string, Proposal>>();
+
+function proposalsOf(s: Session): Map<string, Proposal> {
+  let map = proposals.get(s);
+  if (!map) {
+    map = new Map();
+    for (const e of s.store?.readEvents(s.id) ?? []) {
+      if (e.type === "memory-proposal") map.set(e.id, { kind: e.kind, text: e.text, resolved: false });
+      else if (e.type === "memory-proposal-resolved") {
+        const p = map.get(e.id);
+        if (p) p.resolved = true;
+      }
+    }
+    proposals.set(s, map);
+  }
+  return map;
+}
+
+function memoryPropose(s: Session, a: Record<string, unknown>): Reply {
+  const kind = str(a.kind) as MemoryProposalKind | undefined;
+  if (!kind || !MEMORY_PROPOSAL_KINDS.includes(kind)) return fail('kind must be "decision", "convention" or "note".');
+  const text = str(a.text)?.replace(/\r\n/g, "\n").trim() ?? "";
+  if (!text) return fail("text is required.");
+  if (text.length > MEMORY_ENTRY_CHARS) return fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`);
+  const map = proposalsOf(s);
+  const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ");
+  if (readMemory(s.memory.scope).some((e) => norm(e.text) === norm(text))) return ok("That is already in the project's memory.");
+  const open = [...map.values()].filter((p) => !p.resolved);
+  if (open.some((p) => norm(p.text) === norm(text))) return ok("You already proposed that; it is waiting for the user.");
+  if (open.length >= MAX_OPEN_PROPOSALS) return fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`);
+  const id = randomUUID();
+  const reason = str(a.reason)?.trim().slice(0, 300);
+  const clean = redactSecrets(text);
+  map.set(id, { kind, text: clean, resolved: false });
+  s.publish({ type: "memory-proposal", sessionId: s.id, id, kind, text: clean, ...(reason ? { reason: redactSecrets(reason) } : {}) });
+  return ok("Proposed to the user. It is saved to the project's memory only if they accept it; you don't need to wait.");
+}
+
+/** قرار المستخدم على اقتراح ذاكرة (من بطاقته): يرجع المدخلات الجديدة لو انحفظ، وإلا null. يرمي MemoryError برسالة للمستخدم */
+export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown): MemoryEntry[] | null {
+  if (typeof id !== "string" || typeof accept !== "boolean") throw new MemoryError("طلب غير صالح.");
+  const p = proposalsOf(s).get(id);
+  if (!p) throw new MemoryError("ما لقينا الاقتراح.");
+  if (p.resolved) throw new MemoryError("انحسم هذا الاقتراح من قبل.");
+  const entries = accept ? addMemory(s.memory.scope, s.memory.dir ?? "", p.kind, p.text, s.id) : null;
+  p.resolved = true;
+  s.publish({ type: "memory-proposal-resolved", sessionId: s.id, id, accepted: accept });
+  s.log.info(accept ? "انحفظ اقتراح الوكيل في الذاكرة" : "تجاهل المستخدم اقتراح الوكيل للذاكرة", { data: { kind: p.kind } });
+  return entries;
 }

@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
 import { tailLines } from "../src/agentProcs.js";
 import { writeChecks } from "../src/checks.js";
-import { callKecodeTool, kecodeToolsFor } from "../src/kecodeTools.js";
+import { callKecodeTool, kecodeToolsFor, MAX_OPEN_PROPOSALS, resolveMemoryProposal } from "../src/kecodeTools.js";
+import { addMemory, readMemory, saveSummary } from "../src/projectMemory.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
@@ -53,7 +54,7 @@ const waitFor = async (cond: () => boolean, ms = 10_000) => {
 describe("قائمة أدوات Kecode", () => {
   it("بدون التفويض: run_checks وupdate_plan وproc_*؛ بدون run_checks في المحادثة السريعة؛ ولا شي في التخطيط أو مع محرّك ما يدعم الخادم", async () => {
     const { s } = setup();
-    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list"]);
+    expect(kecodeToolsFor(s)!.tools.map((t) => t.name)).toEqual(["run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose"]);
     const quick = setup({ scratch: true }).s;
     expect(kecodeToolsFor(quick)!.tools.map((t) => t.name)).not.toContain("run_checks");
     s.planning = true;
@@ -174,5 +175,66 @@ describe("عمليات الخلفية", () => {
   it("tailLines: آخر الأسطر بعد تنظيف رموز الطرفية، والفلتر بدون حساسية للحروف", () => {
     expect(tailLines("a\n\x1b[31mERROR one\x1b[0m\nb\nerror two\n", 10, "error")).toEqual({ text: "ERROR one\nerror two", total: 2, shown: 2 });
     expect(tailLines("1\n2\n3\n", 2)).toEqual({ text: "2\n3", total: 3, shown: 2 });
+  });
+});
+
+describe("ذاكرة المشروع", () => {
+  it("memory_read: الملاحظات قبل الملخصات، والبحث والنوع، وبدون ملخص الجلسة نفسها", async () => {
+    const { s, call } = setup();
+    expect((await call("memory_read")).text).toBe("This project's memory is empty.");
+    const scope = memoryScope(projectDir);
+    addMemory(scope, projectDir, "decision", "Use pnpm, not npm");
+    addMemory(scope, projectDir, "convention", "Arabic strings live in strings.ts");
+    saveSummary(scope, projectDir, "other-session", "Built the project page");
+    saveSummary(scope, projectDir, s.id, "This very session");
+    const all = (await call("memory_read")).text;
+    expect(all).toMatch(/^3 of 3 matching entries:\n- \[convention, \d{4}-\d\d-\d\d\] Arabic strings live in strings\.ts\n- \[decision, [^\]]+\] Use pnpm, not npm\n- \[summary, [^\]]+\] Built the project page$/);
+    expect(all).not.toContain("This very session");
+    expect((await call("memory_read", { query: "PNPM" })).text).toContain("1 of 1 matching entry:");
+    expect((await call("memory_read", { kind: "summary" })).text).toContain("Built the project page");
+    expect((await call("memory_read", { query: "rust" })).text).toBe("No memory entries match (3 in total).");
+  });
+
+  it("memory_propose: بطاقة بدون حفظ؛ القبول يحفظ والتجاهل لا، والقرار مرة وحدة وينحفظ في السجل", async () => {
+    const { s, call, ofType } = setup();
+    const scope = memoryScope(projectDir);
+    const r = await call("memory_propose", { kind: "convention", text: "Every shell command needs a timeout.", reason: "Agents hang otherwise" });
+    expect(r).toMatchObject({ isError: false, text: expect.stringContaining("only if they accept") });
+    const [p] = ofType("memory-proposal");
+    expect(p).toMatchObject({ kind: "convention", text: "Every shell command needs a timeout.", reason: "Agents hang otherwise" });
+    expect(readMemory(scope)).toHaveLength(0);
+    // تكرار نفس الاقتراح
+    expect((await call("memory_propose", { kind: "note", text: "every shell   command needs a timeout." })).text).toContain("already proposed");
+    const entries = resolveMemoryProposal(s, p!.id, true);
+    expect(entries).toEqual([expect.objectContaining({ kind: "convention", text: "Every shell command needs a timeout.", sessionId: s.id })]);
+    expect(ofType("memory-proposal-resolved")).toEqual([expect.objectContaining({ id: p!.id, accepted: true })]);
+    expect(() => resolveMemoryProposal(s, p!.id, false)).toThrow("انحسم");
+    // موجود في الذاكرة الحين
+    expect((await call("memory_propose", { kind: "note", text: "Every shell command needs a timeout." })).text).toContain("already in the project's memory");
+    await call("memory_propose", { kind: "note", text: "Second idea" });
+    const second = ofType("memory-proposal")[1]!;
+    expect(resolveMemoryProposal(s, second.id, false)).toBeNull();
+    expect(readMemory(scope)).toHaveLength(1);
+    expect(s.history().filter((e) => e.type === "memory-proposal" || e.type === "memory-proposal-resolved")).toHaveLength(4);
+    expect(() => resolveMemoryProposal(s, "nope", true)).toThrow("ما لقينا");
+  });
+
+  it("memory_propose: مدخلات غلط، وحد الاقتراحات المفتوحة", async () => {
+    const { call } = setup();
+    for (const bad of [{ kind: "summary", text: "x" }, { kind: "note", text: "  " }, { kind: "note" }, { kind: "note", text: "x".repeat(5000) }]) {
+      expect((await call("memory_propose", bad)).isError).toBe(true);
+    }
+    for (let i = 0; i < MAX_OPEN_PROPOSALS; i++) expect((await call("memory_propose", { kind: "note", text: `idea ${i}` })).isError).toBe(false);
+    expect(await call("memory_propose", { kind: "note", text: "one more" })).toMatchObject({ isError: true, text: expect.stringContaining("already waiting") });
+  });
+
+  it("بعد إعادة تشغيل الخادم: الاقتراح يتقرر من سجل الجلسة", async () => {
+    const { s, call } = setup();
+    await call("memory_propose", { kind: "decision", text: "Ship on Fridays" });
+    const id = s.history().find((e) => e.type === "memory-proposal")!.id as string;
+    const store = new SessionStore(path.join(dataDir, "sessions"));
+    const again = new Session(projectDir, () => {}, "claude-code", new FakeAdapter(), { store, restore: store.listMeta().find((m) => m.id === s.id)!, workspace: { mode: "direct", originalDir: projectDir, git: false } });
+    sessions.push(again);
+    expect(resolveMemoryProposal(again, id, true)).toEqual([expect.objectContaining({ text: "Ship on Fridays" })]);
   });
 });

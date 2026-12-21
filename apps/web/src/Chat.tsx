@@ -16,6 +16,7 @@ import type { Decision, FeedItem } from "./useServer";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
 import { AgentPlanCard } from "./AgentPlan";
+import { MemoryProposalCard } from "./MemoryProposal";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
@@ -1278,6 +1279,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <ChecksCard item={item} sessionId={sessionId} running={props.running} send={send} />;
     case "plan":
       return <AgentPlanCard item={item} live={props.running} />;
+    case "memory-proposal":
+      return <MemoryProposalCard item={item} sessionId={sessionId} send={send} />;
     case "review":
       return <ReviewCard item={item} sessionId={sessionId} running={props.running} send={send} />;
     case "shell":

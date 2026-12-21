@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type AgentPlanStep, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type AgentPlanStep, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
@@ -111,6 +111,8 @@ type FeedItemBase =
   | { kind: "checks"; key: string; ok: boolean; results: CheckRun[]; auto?: true; agent?: true; durationMs: number }
   /** خطة الوكيل (أداة update_plan): بطاقة وحدة لكل دور، كل تحديث يحل محلها */
   | { kind: "plan"; key: string; steps: AgentPlanStep[]; explanation?: string }
+  /** الوكيل يقترح ملاحظة للذاكرة (أداة memory_propose): pending لين يقرر المستخدم */
+  | { kind: "memory-proposal"; key: string; id: string; memoryKind: MemoryProposalKind; text: string; reason?: string; state: "pending" | "accepted" | "dismissed" }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
   | { kind: "error"; key: string; text: string; engineFailure?: true; errorCode?: string }
@@ -284,6 +286,14 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "delegation-request", key: e.id, from: e.from, engine: e.engine, mode: e.mode, task: e.task, state: "pending" });
     case "checks-result":
       return push(state, e.sessionId, { kind: "checks", key: `checks-${e.id}`, ok: e.ok, results: e.results, ...(e.auto ? { auto: true as const } : {}), ...(e.agent ? { agent: true as const } : {}), durationMs: e.durationMs });
+    case "memory-proposal":
+      return push(state, e.sessionId, { kind: "memory-proposal", key: `mem-${e.id}`, id: e.id, memoryKind: e.kind, text: e.text, ...(e.reason ? { reason: e.reason } : {}), state: "pending" });
+    case "memory-proposal-resolved": {
+      const feed = (state.feeds[e.sessionId] ?? []).map((it) =>
+        it.kind === "memory-proposal" && it.id === e.id ? { kind: it.kind, key: it.key, id: it.id, memoryKind: it.memoryKind, text: it.text, ...(it.reason ? { reason: it.reason } : {}), state: e.accepted ? ("accepted" as const) : ("dismissed" as const) } : it,
+      );
+      return { ...state, feeds: { ...state.feeds, [e.sessionId]: feed } };
+    }
     case "agent-plan": {
       const feed = state.feeds[e.sessionId] ?? [];
       const plan = { steps: e.steps, ...(e.explanation ? { explanation: e.explanation } : {}) };
