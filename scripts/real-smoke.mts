@@ -63,7 +63,12 @@ const { default: WebSocket } = await mod("apps/server/node_modules/ws/index.js")
 const h = await startServer({ port: 0, host: "127.0.0.1" });
 const ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
 const got: any[] = [];
-ws.on("message", (m: Buffer) => got.push(JSON.parse(m.toString())));
+ws.on("message", (m: Buffer) => {
+  const event = JSON.parse(m.toString());
+  // نرد على النبض مثل الواجهة: بدونه الخادم يقطعنا بعد 40 ثانية وما نشوف نتيجة أي مهمة أطول
+  if (event.type === "ping") return ws.send(JSON.stringify({ type: "pong" }));
+  got.push(event);
+});
 await new Promise((r) => ws.once("open", r));
 const send = (c: object) => ws.send(JSON.stringify(c));
 const waitFor = async (cond: () => boolean, ms: number) => {
