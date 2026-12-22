@@ -145,7 +145,21 @@ const ROOT_SKEW_MS = 2_000;
  * ما يمشي إلا على آباء أحياء. ابن يُحسب لأب لو بدأ بعده (الرقم ممكن ينعاد استخدامه)، ولو جذر مات
  * وأخذ رقمه برنامج ثاني فأبناء ذاك البرنامج (اللي بدأوا بعده) ما ينحسبون.
  */
-export function collectTree(roots: readonly { pid: number; startedAt?: number }[], procs: readonly ProcEntry[]): ProcEntry[] {
+/**
+ * جذر للبحث: exited = نعرف إن عمليتنا خرجت، فأي عملية حية بنفس الرقم برنامج ثاني مهما كان وقت بدئه قريب؛
+ * exact = وقت البدء من جدول النظام نفسه (لقطة)، فالمقارنة بالضبط بدل هامش START_TOLERANCE_MS
+ */
+export interface TreeRoot { pid: number; startedAt?: number; exited?: boolean; exact?: boolean }
+
+/** رقم الجذر صار لبرنامج ثاني؟ هامش الـ 15 ثانية بس لما وقت البدء تقديرنا (Date.now() بعد spawn) */
+function rootReused(r: TreeRoot, now: ProcEntry | undefined): boolean {
+  if (!now) return false;
+  if (r.exited) return true;
+  if (r.startedAt === undefined) return false;
+  return r.exact ? now.startedAt !== r.startedAt : Math.abs(now.startedAt - r.startedAt) > START_TOLERANCE_MS;
+}
+
+export function collectTree(roots: readonly TreeRoot[], procs: readonly ProcEntry[]): ProcEntry[] {
   const byParent = new Map<number, ProcEntry[]>();
   for (const p of procs) if (p.pid !== p.ppid) byParent.set(p.ppid, [...(byParent.get(p.ppid) ?? []), p]);
   const live = new Map(procs.map((p) => [p.pid, p]));
@@ -153,8 +167,8 @@ export function collectTree(roots: readonly { pid: number; startedAt?: number }[
   const seen = new Set<number>(roots.map((r) => r.pid));
   const queue: { pid: number; from: number; until: number }[] = roots.map((r) => {
     const now = live.get(r.pid);
-    const reused = r.startedAt !== undefined && now !== undefined && Math.abs(now.startedAt - r.startedAt) > START_TOLERANCE_MS;
-    const start = r.startedAt ?? now?.startedAt ?? 0;
+    const reused = rootReused(r, now);
+    const start = r.startedAt ?? (reused ? undefined : now?.startedAt) ?? 0;
     return { pid: r.pid, from: start - ROOT_SKEW_MS, until: reused ? now!.startedAt : Infinity };
   });
   while (queue.length) {
@@ -218,7 +232,10 @@ export interface TreeKillDeps {
 const knownStart = (pid: number) => mine.get(pid)?.startedAt ?? exitedStarts.get(pid);
 
 /** ويندوز: يقتل الجذر وكل أحفاده من جدول العمليات (حتى اليتامى)، ويرجّع أرقام اللي قتلها */
-async function killTreeWindows(root: { pid: number; startedAt?: number }, includeRoot: boolean, deps: TreeKillDeps): Promise<number[]> {
+async function killTreeWindows(target: { pid: number; startedAt?: number }, includeRoot: boolean, deps: TreeKillDeps): Promise<number[]> {
+  // عملية من عملياتنا خرجت (مسجّل خروجها): الرقم ما عاد لها. ويندوز يعيد الأرقام بسرعة، وبرنامج بدأ بعدها
+  // بثواني (عامل اختبار، أداة) كان يمر من هامش الـ 15 ثانية وينقتل هو وشجرته
+  const root: TreeRoot = { ...target, exited: !mine.has(target.pid) && exitedStarts.has(target.pid) };
   const list = deps.list ?? listProcesses;
   const kill = deps.kill ?? taskkill;
   // محاولة ثانية لو فشلت القراءة (PowerShell يتجاوز مهلته تحت الضغط)، وبعدها نسجّل warn مو debug: يتامى ممكن بقوا
@@ -230,10 +247,14 @@ async function killTreeWindows(root: { pid: number; startedAt?: number }, includ
   // تكمّل في الخلفية لليتامى؛ settleReaps ينتظرها قبل حذف المجلد وعند إطفاء الخادم
   if (includeRoot && mine.has(root.pid)) {
     await kill([root.pid]);
+    // الجدول انقرا قبل القتل: taskkill /T غالباً قتل هالأبناء، وويندوز يعيد أرقامهم بسرعة لبرامج ثانية.
+    // نقتل من اللقطة بس اللي بقي بنفس الرقم ووقت البدء (killSnapshot يقرا الجدول من جديد)، وإلا
+    // taskkill /T على رقم انعاد استخدامه يقتل برنامجاً غريباً وشجرته كاملة
     const rest = listing.then(async (procs) => {
-      const orphans = collectTree([root], procs).map((p) => p.pid).filter((p) => p !== root.pid);
-      for (let i = 0; i < orphans.length; i += 32) await kill(orphans.slice(i, i + 32));
-      if (orphans.length) log.info("أُنهيت عمليات يتيمة للمحرّك", { data: { pid: root.pid, pids: orphans.join(",") } });
+      const orphans = collectTree([root], procs).filter((p) => p.pid !== root.pid);
+      if (!orphans.length) return;
+      const killed = await killSnapshot(orphans, { ...deps, kill });
+      if (killed.length) log.info("أُنهيت عمليات يتيمة للمحرّك", { data: { pid: root.pid, pids: killed.join(",") } });
     });
     trackReap(rest);
     return [];
@@ -242,7 +263,8 @@ async function killTreeWindows(root: { pid: number; startedAt?: number }, includ
   const tree = collectTree([root], procs).map((p) => p.pid);
   // الرقم أخذه برنامج ثاني بعد خروج عمليتنا: ما نقتله
   const now = procs.find((p) => p.pid === root.pid);
-  const reused = root.startedAt !== undefined && now !== undefined && Math.abs(now.startedAt - root.startedAt) > START_TOLERANCE_MS;
+  // خرجت (exited) ورقمها مو حي = ما فيه جذر نقتله أصلاً
+  const reused = rootReused(root, now) || (root.exited === true && !now);
   const targets = includeRoot && !reused ? [root.pid, ...tree] : tree;
   // دفعات صغيرة حتى ما يطول سطر الأمر
   for (let i = 0; i < targets.length; i += 32) await kill(targets.slice(i, i + 32));
@@ -266,13 +288,17 @@ export async function snapshotTree(pid: number, deps: Pick<TreeKillDeps, "list">
   }
 }
 
-/** يقتل اللي بقي حياً من لقطة سابقة (نفس الرقم ونفس وقت البدء) وأحفادهم الحاليين */
-export async function killSnapshot(entries: readonly ProcEntry[], deps: TreeKillDeps = {}): Promise<number[]> {
+/**
+ * يقتل اللي بقي حياً من لقطة سابقة (نفس الرقم ونفس وقت البدء بالضبط، من جدول النظام) وأحفادهم الحاليين.
+ * exited: مدخل نعرف إنه خرج (جذر الإغلاق)، يُبحث عن يتاماه بس ورقمه ما ينقتل
+ */
+export async function killSnapshot(entries: readonly (ProcEntry & { exited?: boolean })[], deps: TreeKillDeps = {}): Promise<number[]> {
   if (!entries.length) return [];
   const procs = await (deps.list ?? listProcesses)().catch(() => [] as ProcEntry[]);
   const live = new Map(procs.map((p) => [p.pid, p]));
-  const roots = entries.filter((e) => live.get(e.pid)?.startedAt === e.startedAt);
-  const targets = [...new Set([...roots.map((r) => r.pid), ...collectTree(entries, procs).map((p) => p.pid)])].filter((p) => p !== process.pid);
+  const roots = entries.filter((e) => !e.exited && live.get(e.pid)?.startedAt === e.startedAt);
+  const tree = collectTree(entries.map((e) => ({ ...e, exact: !e.exited })), procs);
+  const targets = [...new Set([...roots.map((r) => r.pid), ...tree.map((p) => p.pid)])].filter((p) => p !== process.pid);
   const kill = deps.kill ?? taskkill;
   for (let i = 0; i < targets.length; i += 32) await kill(targets.slice(i, i + 32));
   if (targets.length) log.info("أُنهيت عمليات بقيت بعد خروج المحرّك", { data: { pids: targets.join(",") } });
@@ -292,7 +318,8 @@ export function watchTreeForClose(pid: number): { kill: () => Promise<void>; swe
   return {
     kill: () => taskkill([pid]),
     // الجذر نفسه في القائمة بوقت بدئه: يتاماه (أبوهم مات) ينلقون حتى لو بدأوا بعد اللقطة
-    sweep: () => trackReap(snapshot.then((entries) => killSnapshot(startedAt === undefined ? entries : [{ pid, ppid: 0, startedAt }, ...entries]))),
+    // sweep بعد الخروج أو القتل: الجذر exited، فرقمه لو انعاد استخدامه ما ينقتل ولا أبناء البرنامج الجديد
+    sweep: () => trackReap(snapshot.then((entries) => killSnapshot(startedAt === undefined ? entries : [{ pid, ppid: 0, startedAt, exited: true }, ...entries]))),
   };
 }
 
@@ -344,6 +371,7 @@ export async function killTrackedProcesses(): Promise<number> {
   if (pids.length) log.info("أُنهيت عمليات المحرّكات عند الإيقاف", { data: { pids: pids.join(",") } });
   return pids.length;
 }
+
 
 /** آخر فرصة: الخروج بدأ فعلاً، فنقتل المتبقي بشكل متزامن */
 function killTrackedSync() {

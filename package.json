@@ -14,7 +14,8 @@
     "desktop:build": "node apps/desktop/prepare.cjs --signed && electron-builder --projectDir .desktop-build --win nsis --publish never && powershell -NoProfile -File apps/desktop/verify-installer.ps1",
     "desktop:build:unsigned": "node apps/desktop/prepare.cjs && electron-builder --projectDir .desktop-build --win nsis --publish never",
     "test": "pnpm -r --if-present test",
-    "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts"
+    "logs": "node apps/server/node_modules/tsx/dist/cli.mjs apps/server/src/logs-cli.ts",
+    "smoke:real": "node apps/server/node_modules/tsx/dist/cli.mjs scripts/real-smoke.mts"
   },
   "engines": {
     "node": ">=22"
@@ -23,6 +24,7 @@
     "overrides": {
       "@electron/universal>minimatch": "11.0.10",
       "app-builder-lib>minimatch": "11.0.10",
+      "plist": "5.2.2",
       "app-builder-lib>tar": "8.1.2",
       "node-gyp>tar": "8.1.2",
       "vitest@4.1.12>vite": "6.4.6"

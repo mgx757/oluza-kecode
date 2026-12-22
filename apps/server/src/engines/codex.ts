@@ -101,6 +101,17 @@ const IGNORED = new Set([
 ]);
 
 /** تنبيهات من codex نكتبها warn في السجل فقط */
+/**
+ * ساندبوكس ويندوز في Codex رفض تشغيل الطرفية (CreateProcessAsUserW: Access is denied). يصير غالباً لما
+ * PowerShell مثبّت من متجر مايكروسوفت (WindowsApps) والساندبوكس unelevated: مستخدم الساندبوكس ما يقدر يشغّله.
+ * Codex يكتب الخطأ في stderr بس، والوكيل يكمل بدون أوامر، فنبيّن السبب والحل مرة وحدة في الجلسة
+ */
+export const SANDBOX_SHELL_FAILURE = /CreateProcessAsUserW failed: 5\b/;
+export const SANDBOX_SHELL_NOTICE =
+  "Codex ما قدر يشغّل أوامر الطرفية: ساندبوكس ويندوز رفض تشغيل الصدفة (Access is denied)، فالوكيل يكمل بأدوات التعديل بدون أوامر. " +
+  "السبب غالباً PowerShell المثبّت من متجر مايكروسوفت. الحل: ثبّته من winget (winget install --id Microsoft.PowerShell --source winget)، " +
+  'أو غيّر وضع الساندبوكس في ~/.codex/config.toml إلى sandbox = "elevated" تحت [windows].';
+
 const WARNINGS = new Set(["warning", "configWarning", "deprecationNotice", "guardianWarning", "windows/worldWritableWarning"]);
 
 export const NOT_INSTALLED_MESSAGE = "Codex غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @openai/codex ثم أرسل رسالتك من جديد.";
@@ -488,7 +499,10 @@ export class CodexAdapter implements EngineAdapter {
     this.rpc = rpc;
     child.stderr?.setEncoding("utf8");
     // stderr من codex: debug لأنه ممكن يحوي جزءاً من المحادثة، وwarn للأسطر الواضح إنها أخطاء
-    child.stderr?.on("data", (d: string) => this.log.stderr(stripAnsi(d), undefined, stderrLevel));
+    child.stderr?.on("data", (d: string) => {
+      this.log.stderr(stripAnsi(d), undefined, stderrLevel);
+      if (gen === this.generation && SANDBOX_SHELL_FAILURE.test(d)) this.host.onNotice?.(SANDBOX_SHELL_NOTICE);
+    });
     child.on("error", (err) => {
       if (gen !== this.generation) return;
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return this.fail(NOT_INSTALLED_MESSAGE, err);

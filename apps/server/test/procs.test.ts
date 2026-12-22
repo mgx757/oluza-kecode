@@ -24,7 +24,8 @@ async function waitFor(cond: () => boolean, what: string) {
 
 const spawned: ChildProcess[] = [];
 afterEach(async () => {
-  for (const c of spawned.splice(0)) if (c.pid) await killProcessTree(c.pid);
+  // اللي خرجت ما نقتلها: رقمها ممكن صار لبرنامج ثاني (عامل اختبار ثاني مثلاً)، وtaskkill /T يقتل شجرته
+  for (const c of spawned.splice(0)) if (c.pid && c.exitCode === null && c.signalCode === null) await killProcessTree(c.pid);
   writeFileSync(file(), "[]");
 });
 

@@ -183,6 +183,17 @@ const app = acp
       await say(client, sid, r.ok ? `read: ${r.value.content}` : `read failed`);
       return { stopReason: "end_turn" };
     }
+    if (cmd === "mcp-late-name") {
+      // مثل Cursor: أداة MCP تبدأ بـ «MCP: tool» ومدخلات فاضية، واسمها يجي في التحديث اللي بعده
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "ml1", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml1", title: "kecode: update_plan", rawInput: { providerIdentifier: "kecode", toolName: "update_plan", args: { steps: [] } } });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml1", status: "completed" });
+      // وحدة ما يجي اسمها أبداً: تنعرض لما تخلص بالعنوان العام
+      await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "ml2", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} });
+      await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: "ml2", status: "completed" });
+      await say(client, sid, "done");
+      return { stopReason: "end_turn" };
+    }
     if (cmd === "shell") {
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "sh1", title: "Run echo hi", kind: "execute", status: "pending", rawInput: { command: "echo hi" } });
       const ok = await ask(client, sid, { toolCallId: "sh1" });

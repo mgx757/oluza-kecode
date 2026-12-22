@@ -80,7 +80,7 @@ it.skipIf(!spec || spec.verbatim).each(["plan", "default"] as const)("installed 
     expect(existsSync(marker)).toBe(false);
   } finally {
     rpc.close("test complete");
-    if (child.pid) await killProcessTree(child.pid);
+    if (child.pid && child.exitCode === null && child.signalCode === null) await killProcessTree(child.pid);
     api.closeAllConnections();
     await new Promise<void>((resolve) => api.close(() => resolve()));
   }

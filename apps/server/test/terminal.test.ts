@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { MAX_TERMINALS_PER_SESSION, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
-import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, terminalEnv, type PtyProcess, type PtySpawnOptions, type SpawnPty } from "../src/terminal.js";
+import { TERMINAL_BUFFER_BYTES, defaultShell, nodePtySpawn, releasePty, terminalEnv, type PtyProcess, type PtySpawnOptions, type SpawnPty } from "../src/terminal.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 // كل اختبار: مستودع git مؤقت ومجلد بيانات وسجل مؤقتين؛ ما نفتح أي طرفية على مجلد Kecode نفسه
@@ -391,5 +391,21 @@ describe("إعداد الطرفية", () => {
     expect(env.PATH).toBe("/usr/bin");
     expect(env.HOME).toBe("/h");
     for (const k of ["KECODE_PORT", "VITE_KECODE_WS", "OTHER", "npm_config_x"]) expect(env[k]).toBeUndefined();
+  });
+});
+
+describe("releasePty", () => {
+  it("يحرر المقابض بدون ما node-pty يقتل رقم الصدفة القديم (ممكن صار لبرنامج ثاني)", async () => {
+    const killed: number[] = [];
+    let ptyKills = 0;
+    // نفس شكل WindowsTerminal: kill() يقتل كل رقم ترجعه _getConsoleProcessList (احتياطها: رقم الصدفة)
+    const agent = { _getConsoleProcessList: async () => [4242], kill() { void agent._getConsoleProcessList().then((l) => killed.push(...l)); ptyKills++; } };
+    const pty = { _agent: agent, kill: () => agent.kill() } as unknown as PtyProcess;
+    releasePty(pty);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(ptyKills).toBe(1);
+    expect(killed).toEqual([]);
+    // بدون _agent (لينكس وماك) أو kill يرمي: ما يطيح
+    expect(() => releasePty({ kill: () => { throw new Error("gone"); } } as unknown as PtyProcess)).not.toThrow();
   });
 });

@@ -22,6 +22,7 @@ import {
   mergeToolCall,
   modelState,
   permissionOutcome,
+  placeholderTool,
   promptBlocks,
   safeModeFor,
   safeModeOption,
@@ -129,6 +130,8 @@ export class AcpAdapter implements EngineAdapter {
 
   private tools = new Map<string, KnownToolCall>();
   private toolsDone = new Set<string>();
+  /** أدوات انعرض سطرها في المحادثة */
+  private toolsShown = new Set<string>();
   private pending = new Map<string, AbortController>();
   /** كتابات انوافق عليها كتعديل (مسار مطلق ← المحتوى بعده)؛ fs/write_text_file المطابقة تمر بدون سؤال ثاني */
   private approvedWrites = new Map<string, string[]>();
@@ -662,6 +665,7 @@ export class AcpAdapter implements EngineAdapter {
     this.abortPending();
     this.tools.clear();
     this.toolsDone.clear();
+    this.toolsShown.clear();
     this.approvedWrites.clear();
     this.text = "";
     this.thinking = "";
@@ -704,22 +708,11 @@ export class AcpAdapter implements EngineAdapter {
       case "agent_thought_chunk":
         this.thinking += blockText(u.content);
         return;
-      case "tool_call": {
-        this.flush();
+      case "tool_call":
+      case "tool_call_update": {
         const call = mergeToolCall(this.tools.get(u.toolCallId), u);
         this.tools.set(u.toolCallId, call);
-        this.host.onToolUse(toolLabel(call), toolSummary(call, this.options.cwd));
-        this.maybeToolDone(call);
-        return;
-      }
-      case "tool_call_update": {
-        const known = this.tools.get(u.toolCallId);
-        const call = mergeToolCall(known, u);
-        this.tools.set(u.toolCallId, call);
-        if (!known) {
-          this.flush();
-          this.host.onToolUse(toolLabel(call), toolSummary(call, this.options.cwd));
-        }
+        this.showTool(call);
         this.maybeToolDone(call);
         return;
       }
@@ -740,6 +733,19 @@ export class AcpAdapter implements EngineAdapter {
       default:
         return;
     }
+  }
+
+  /**
+   * سطر الأداة في المحادثة، مرة وحدة. Cursor يبدأ أداة MCP بـ «MCP: tool» ومدخلات فاضية، واسمها
+   * (kecode: update_plan) يجي في التحديث اللي بعده: ننتظره بدل ما ينعرض السطر بدون اسم، إلا لو خلصت الأداة
+   */
+  private showTool(call: KnownToolCall) {
+    if (this.toolsShown.has(call.toolCallId)) return;
+    const done = call.status === "completed" || call.status === "failed";
+    if (!done && placeholderTool(call)) return;
+    this.toolsShown.add(call.toolCallId);
+    this.flush();
+    this.host.onToolUse(toolLabel(call), toolSummary(call, this.options.cwd));
   }
 
   private maybeToolDone(call: KnownToolCall) {
@@ -778,6 +784,8 @@ export class AcpAdapter implements EngineAdapter {
     this.flush();
     const call = mergeToolCall(this.tools.get(p.toolCall.toolCallId), p.toolCall);
     this.tools.set(call.toolCallId, call);
+    // طلب الإذن فيه المدخلات كاملة: سطر أداة كان ينتظر اسمه ينعرض الحين
+    this.showTool(call);
     this.log.debug("طلب إذن من الوكيل", { data: { toolCallId: clip(call.toolCallId, 120), kind: call.kind, title: clip(call.title ?? "", 120), meta: Object.keys(call._meta ?? {}).join(","), rawKeys: call.rawInput && typeof call.rawInput === "object" ? Object.keys(call.rawInput).join(",") : typeof call.rawInput } });
     // أداة التفويض من خادم kecode بالضبط: سماح تلقائي (البطاقة الحقيقية من Kecode نفسه)، وينكتب في السجل
     const kecodeTool = kecodeToolCall(call, this.kecodeTools);

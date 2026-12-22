@@ -112,7 +112,7 @@ export function parseAccount(stdout: string): ClaudeAccount | null {
 
 function kill(child: ChildProcessWithoutNullStreams) {
   // الشجرة كاملة، والعملية نفسها لو ما كانت قائدة مجموعة
-  if (child.pid) killTree(child.pid);
+  killTree(child);
   child.kill();
 }
 

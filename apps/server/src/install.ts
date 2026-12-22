@@ -159,7 +159,7 @@ export function runProcess(command: string, args: readonly string[], cwd: string
     };
     const stopNow = (why: "timeout" | "stopped") => {
       reason ??= why;
-      if (child.pid) killTree(child.pid);
+      killTree(child);
     };
     const timer = setTimeout(() => stopNow("timeout"), timeoutMs);
     kill = () => stopNow("stopped");

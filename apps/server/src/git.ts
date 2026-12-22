@@ -88,7 +88,7 @@ export function git(args: readonly string[], opts: GitOptions): Promise<GitResul
       fn();
     };
     const timer = setTimeout(() => {
-      if (child.pid) killTree(child.pid);
+      killTree(child);
       finish(() => reject(new GitTimeout(timeoutMs)));
     }, timeoutMs);
     child.stdout.on("data", (d: Buffer) => out.push(d));
