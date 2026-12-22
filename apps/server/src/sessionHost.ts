@@ -5,14 +5,24 @@ import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { askApproval } from "./sessionAsk.js";
 import { delegationIdle } from "./delegation.js";
 import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
+import { classifyEngineError } from "@kecode/shared";
+import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
 export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
   const active = () => !s.closed && !s.switchingEngine && s.adapter === adapter;
+  /** خطأ اتصال كتبه المحرّك كرد (Claude): نأجّله لنهاية الدور، لأن الدور ممكن يكمّل لحاله */
+  let connectionError: string | undefined;
   return {
     onText: (text, errorCode) => {
       if (!active()) return;
+      if (errorCode && classifyEngineError(text) === "connection_failed") {
+        connectionError = text;
+        s.engineLog.warn("خطأ اتصال من المحرّك", { data: { errorCode } });
+        return;
+      }
+      if (!errorCode) networkAlive(s);
       if (errorCode) s.engineLog.error("خطأ ضمن ردّ المحرّك", { err: text, data: { errorCode } });
       else s.engineLog.content("نص ردّ المحرّك", text);
       s.publish({ type: "assistant-text", sessionId: s.id, text, ...(errorCode ? { errorCode } : {}) });
@@ -20,6 +30,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
 
     onThinking: (text) => {
       if (!active() || !text.trim()) return;
+      networkAlive(s);
       s.engineLog.content("تفكير المحرّك", text);
       s.publish({ type: "assistant-thinking", sessionId: s.id, text: text.trim() });
     },
@@ -27,6 +38,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     // الملخّص قد يحوي أمراً أو مساراً حساساً، فنسجّل اسم الأداة فقط
     onToolUse: (tool, summary) => {
       if (!active()) return;
+      networkAlive(s);
       s.log.debug("استخدام أداة", { data: { tool } });
       s.publish({ type: "tool-use", sessionId: s.id, tool, summary });
     },
@@ -54,8 +66,15 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       void s.files.snapshotAfter(callId);
     },
 
-    onTurnDone: ({ usage, isError, errorMessage, errorCode, models, plan }) => {
+    onNetwork: (waiting) => {
+      if (active()) engineNetwork(s, waiting);
+    },
+
+    onTurnDone: (result) => {
       if (!active()) return;
+      const { usage, isError, errorCode, models, plan } = result;
+      const errorMessage = result.errorMessage ?? (isError ? connectionError : undefined);
+      connectionError = undefined;
       if (!isError) s.handoffSent = null;
       if (s.planning && s.busy && !s.planInterrupted && !isError && plan?.trim()) {
         if (plan.length <= MAX_PLAN_CHARS) s.pendingPlan = { id: randomUUID(), text: plan.trim() };
@@ -66,6 +85,9 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (usage) s.engineUsage = { ...s.engineUsage, ...definedOnly(usage) };
       s.usage = addUsage(s.usageBase, s.engineUsage);
       const { costUsd } = s.usage;
+      // محاولة إكمال ما وصلت للشبكة: ما نكتب لها نهاية دور في المحادثة
+      const retried = s.networkTries > 0;
+      if (retried && resumeAfterNetwork(s, { ...result, errorMessage })) return;
       const started = s.turnStartedAt;
       s.turnStartedAt = null;
       s.publish({
@@ -78,6 +100,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
         ...(started !== null ? { durationMs: Math.max(0, Date.now() - started) } : {}),
       });
       s.log.info("انتهى الدور", { data: { isError, inputTokens: s.usage.inputTokens, outputTokens: s.usage.outputTokens, costUsd: s.usage.costUsd, saved: !!s.writer && !s.unsaved } });
+      if (!retried && resumeAfterNetwork(s, { ...result, errorMessage })) return;
       if (isError) {
         s.log.error("فشل دور المحرّك", { err: errorMessage, data: { errorCode } });
         s.publish({ type: "error", sessionId: s.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
@@ -93,6 +116,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     onError: (message) => {
       if (!active()) return;
       s.log.error("خطأ من المحوّل", { data: { message } });
+      clearNetworkWait(s);
       s.turnStartedAt = null;
       s.publish({ type: "error", sessionId: s.id, message, engineFailure: true });
       if (s.queue.length) s.queuePaused = true;
@@ -103,6 +127,9 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (!active()) return;
       // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
       s.log.info("انتهى تشغيل المحرّك");
+      // عملية المحرّك طلعت ونحن ننتظر الشبكة: ترجع تشتغل مع رسالة الإكمال
+      if (s.networkTimer) return;
+      s.networkWait = false;
       s.turnStartedAt = null;
       s.cancelAll("انتهت الجلسة.");
       if (s.status !== "error") s.setStatus("idle");

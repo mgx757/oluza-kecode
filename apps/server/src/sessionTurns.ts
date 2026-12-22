@@ -12,6 +12,7 @@ import {
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
 import { cancelDelegation } from "./delegation.js";
+import { clearNetworkWait } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
 
 export async function send(s: Session, text: string, attachments: Attachment[] = []) {
@@ -112,6 +113,10 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   }
   s.pendingPlan = undefined;
   s.planInterrupted = false;
+  // رسالة جديدة ونحن ننتظر الشبكة: هي اللي تكمّل، بدل الإكمال المجدول
+  if (clearNetworkWait(s)) s.turnStartedAt = null;
+  s.networkTotal = 0;
+  s.stopRequested = false;
   // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
   const files = saved.map(({ name, path }) => ({ name, path }));
   s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
@@ -138,6 +143,13 @@ export async function interrupt(s: Session) {
   // الإيقاف يلغي التفويض الشغّال أولاً (الوكيل الفرعي ثم الأصلي)
   if (s.delegationRun) cancelDelegation(s);
   s.cancelAll("أوقف المستخدم التنفيذ.");
+  s.stopRequested = true;
+  // ننتظر الشبكة وما فيه دور شغّال في المحرّك: نلغي الإكمال المجدول وبس
+  if (clearNetworkWait(s)) {
+    s.turnStartedAt = null;
+    s.setStatus("idle");
+    return;
+  }
   await s.adapter.interrupt();
 }
 

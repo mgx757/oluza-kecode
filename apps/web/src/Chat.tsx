@@ -1337,7 +1337,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
   const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -1376,7 +1376,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: windowSize };
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
   // وقت التفويض: الشغّال هو الوكيل الفرعي
-  const working = props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : tx(`${label} يعمل…`, `${label} is working…`);
+  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : tx(`${label} يعمل…`, `${label} is working…`);
   const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
   // بعد «عرض الأقدم» نثبّت اللي كان على الشاشة: المحتوى الجديد ينضاف فوق، فنزيد التمرير بقد ما زاد الطول
   useIsoLayoutEffect(() => {

@@ -135,6 +135,13 @@ export class Session {
   planInterrupted = false;
   /** بداية الدور الشغّال (null = ما فيه دور) */
   turnStartedAt: number | null = null;
+  /** انقطاع الشبكة (sessionNetwork.ts): الحالة المعروضة، وموعد الإكمال، ومحاولات الانقطاع الحالي ورسالة المستخدم الحالية */
+  networkWait = false;
+  networkTimer: ReturnType<typeof setTimeout> | null = null;
+  networkTries = 0;
+  networkTotal = 0;
+  /** المستخدم ضغط إيقاف في هذا الدور: فشله بعدها ما ينعاد */
+  stopRequested = false;
   waiters = new Map<string, Waiter>();
   adapter: EngineAdapter;
   log: ScopedLogger;

@@ -11,6 +11,7 @@ import type { SessionMeta, SessionWriter } from "./store.js";
 import type { CloseOptions } from "./engines/types.js";
 import { settleReaps } from "./procs.js";
 import { withTimeout, markMissingFiles } from "./sessionSupport.js";
+import { clearNetworkWait } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
 
 export function info(s: Session): SessionInfo {
@@ -40,6 +41,7 @@ export function info(s: Session): SessionInfo {
     pendingPlan: s.pendingPlan,
     ...(s.queue.length ? { queue: s.queue, ...(s.queuePaused ? { queuePaused: true } : {}) } : {}),
     ...(s.turnStartedAt !== null ? { turnStartedAt: s.turnStartedAt } : {}),
+    ...(s.networkWait ? { networkWait: true } : {}),
   };
 }
 
@@ -123,6 +125,7 @@ export function close(s: Session, opts?: CloseOptions): Promise<void> {
     s.replay.drop(s.id);
     s.log.info("انتهت الجلسة");
   }
+  clearNetworkWait(s);
   s.installProc?.stop();
   s.stopChecks();
   // التفويض الشغّال ينلغي ومحرّكه الفرعي ينقفل (ننتظره مع المحرّك الأصلي)

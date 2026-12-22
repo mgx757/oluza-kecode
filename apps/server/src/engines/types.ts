@@ -95,6 +95,8 @@ export interface TurnResult {
   /** Original engine error for diagnostics and presentation. */
   errorMessage?: string;
   errorCode?: string;
+  /** المحوّل متأكد إن الخطأ من الاتصال (true) أو مو منه (false)؛ بدونه ينعرف من نص الخطأ */
+  network?: boolean;
   /** النماذج اللي اشتغلت فعلاً في هذا الدور (معرّفاتها الكاملة)، لو المحرّك يبلّغ عنها */
   models?: string[];
 }
@@ -119,6 +121,8 @@ export interface EngineHost {
    */
   onToolDone(callId: string, result?: ToolResult): void;
   onTurnDone(result: TurnResult): void;
+  /** المحرّك يعيد الاتصال بنفسه وسط الدور (true)، أو رجع (false) */
+  onNetwork?(waiting: boolean): void;
   /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
   onError(message: string): void;
   /** انتهى تشغيل المحرّك (طبيعياً أو بخطأ)؛ ترفض الجلسة أي موافقات معلّقة */
