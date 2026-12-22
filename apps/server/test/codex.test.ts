@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@kecode/shared";
-import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE } from "../src/engines/codex.js";
+import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE, SANDBOX_SHELL_NOTICE } from "../src/engines/codex.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { addMemory, memoryScope } from "../src/projectMemory.js";
@@ -450,6 +450,18 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     expect(t.of("notice")[0].text).toBe(RESUME_FAILED_NOTICE);
     expect(t.requests("thread/start")).toHaveLength(1);
     expect(t.requests("turn/start")[0].params.input[0].text).toContain("scenario:text");
+  });
+
+  it("ساندبوكس ويندوز يرفض تشغيل الطرفية: تنبيه وحده بالسبب والحل، والدور يكمل", async () => {
+    const t = setup();
+    await t.session.send("scenario:text stderr:sandbox");
+    await t.idleAfterTurn();
+    await expect.poll(() => t.of("notice").map((e) => e.text)).toEqual([SANDBOX_SHELL_NOTICE]);
+    expect(SANDBOX_SHELL_NOTICE).toContain("winget install --id Microsoft.PowerShell");
+    expect(t.of("assistant-text").length).toBeGreaterThan(0);
+    await t.session.send("scenario:text");
+    await t.idleAfterTurn(2);
+    expect(t.of("notice")).toHaveLength(1);
   });
 
   it("زر الإيقاف أثناء دور شغّال: turn/interrupt وتنتهي الجلسة جاهزة", async () => {

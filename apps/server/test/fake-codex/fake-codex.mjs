@@ -279,6 +279,10 @@ async function onRequest(msg) {
       if (has("--one-chunk")) batch = [];
       respond(id, r);
       const text = params.input.map((i) => i.text ?? "").join(" ");
+      // ساندبوكس ويندوز اللي يرفض تشغيل الطرفية: Codex يكتبه في stderr بس (مرتين: التنبيه ما يتكرر)
+      if (text.includes("stderr:sandbox"))
+        for (let i = 0; i < 2; i++)
+          process.stderr.write('2026-12-21T05:05:03Z ERROR codex_core::tools::router: error=exec_command failed: CreateProcess { message: "Rejected(\\"Failed to create unified exec process: CreateProcessAsUserW failed: 5 (Access is denied.) | cwd=C:\\\\p\\")" }\n');
       const run = runScenario(text).catch((err) => log({ fakeError: String(err) }));
       if (batch) {
         // الجزء المتزامن من السيناريو (text كامل) انكتب في الدفعة
