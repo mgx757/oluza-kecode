@@ -142,6 +142,15 @@ export interface CodexAdapterOptions {
   clientVersion?: string;
 }
 
+/** خطأ اتصال بدون رد من الخادم. كود HTTP موجود = الخادم رد ورفض، وهذا مو انقطاع شبكة */
+export function codexConnectionLost(info: unknown): boolean {
+  if (!info || typeof info !== "object") return false;
+  return ["httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected", "responseTooManyFailedAttempts"].some((k) => {
+    const detail = (info as Record<string, { httpStatusCode?: number | null } | undefined>)[k];
+    return !!detail && detail.httpStatusCode == null;
+  });
+}
+
 /** محوّل Codex: يملك عملية codex app-server واحدة لكل جلسة، تشتغل مع أول رسالة وتنقتل بشجرتها عند الإغلاق */
 export class CodexAdapter implements EngineAdapter {
   readonly id = "codex" as const;
@@ -179,6 +188,8 @@ export class CodexAdapter implements EngineAdapter {
    */
   private finishedTurn: string | null = null;
   /** رسائل تنتظر جاهزية العملية، أو ما قدرنا ندخلها في الدور الشغّال فتنتظر نهايته */
+  /** Codex يعيد الاتصال بعد انقطاع؛ أول حدث من الدور يعني إنه رجع */
+  private reconnecting = false;
   private queued: UserInput[][] = [];
   /** تغييرات الملفات لكل عنصر fileChange (طلب الموافقة يحمل itemId فقط) */
   private fileChanges = new Map<string, FileUpdateChange[]>();
@@ -731,6 +742,7 @@ export class CodexAdapter implements EngineAdapter {
     }
     this.queued = [];
     this.stopping = false;
+    this.reconnecting = false;
     let errorMessage: string | undefined;
     let errorCode: string | undefined;
     if (failed) {
@@ -742,7 +754,7 @@ export class CodexAdapter implements EngineAdapter {
       errorMessage = unauthorized ? `${NEEDS_LOGIN_MESSAGE} (${raw})` : `انتهى الدور بخطأ من Codex: ${raw}`;
       this.log.warn("فشل دور Codex", { data: { codexError: raw } });
     }
-    this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage, ...(errorCode ? { errorCode } : {}) });
+    this.host.onTurnDone({ plan: turn.status === "completed" ? this.proposedPlan : undefined, usage: sumUsage(this.carried, this.current), isError: failed, errorMessage, ...(turn.error?.codexErrorInfo ? { network: codexConnectionLost(turn.error.codexErrorInfo) } : {}), ...(errorCode ? { errorCode } : {}) });
     this.proposedPlan = undefined;
   }
 
@@ -751,6 +763,10 @@ export class CodexAdapter implements EngineAdapter {
   private onNotification(method: string, params: unknown) {
     const source = params as { threadId?: string } | null | undefined;
     if (source?.threadId !== undefined && source.threadId !== this.threadId) return;
+    if (this.reconnecting && method.startsWith("item/")) {
+      this.reconnecting = false;
+      this.host.onNetwork?.(false);
+    }
     switch (method) {
       case "thread/started": {
         const { thread } = params as ThreadStartedNotification;
@@ -799,6 +815,11 @@ export class CodexAdapter implements EngineAdapter {
         const { error, willRetry } = params as ErrorNotification;
         this.lastError = error.message;
         this.log.warn("خطأ من Codex", { data: { willRetry, codexError: clip(error.message, 300) } });
+        // Codex يعيد الاتصال بنفسه لين ترجع الشبكة، والدور يبقى شغّال
+        if (willRetry && codexConnectionLost(error.codexErrorInfo)) {
+          this.reconnecting = true;
+          this.host.onNetwork?.(true);
+        }
         return;
       }
     }

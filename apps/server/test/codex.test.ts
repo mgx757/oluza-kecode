@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { emptyUsage, type ServerEvent } from "@kecode/shared";
 import { API_KEY_MESSAGE, CodexAdapter, NEEDS_LOGIN_MESSAGE, POLICY_MESSAGE, SANDBOX_SHELL_NOTICE } from "../src/engines/codex.js";
+import { networkRetry, RESUME_PROMPT } from "../src/sessionNetwork.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
 import { RESUME_FAILED_NOTICE, Session } from "../src/session.js";
 import { addMemory, memoryScope } from "../src/projectMemory.js";
@@ -450,6 +451,36 @@ describe("CodexAdapter: موت العملية والإيقاف والاستئن�
     expect(t.of("notice")[0].text).toBe(RESUME_FAILED_NOTICE);
     expect(t.requests("thread/start")).toHaveLength(1);
     expect(t.requests("turn/start")[0].params.input[0].text).toContain("scenario:text");
+  });
+
+  it("انقطاع الشبكة: الجلسة تعرض إنها تنتظر الشبكة لين يرجع Codex", async () => {
+    const t = setup();
+    await t.session.send("scenario:network:back");
+    await waitFor(() => t.session.info().networkWait === true, "ينتظر الشبكة");
+    expect(t.session.info().status).toBe("running");
+    await t.idleAfterTurn();
+    expect(t.session.info().networkWait).toBeUndefined();
+    expect(t.of("error")).toEqual([]);
+  });
+
+  it("Codex استسلم من الاتصال: Kecode يكمّل الدور لحاله؛ ورفض الخادم بكود HTTP ما ينعاد", async () => {
+    const delays = networkRetry.delaysMs;
+    networkRetry.delaysMs = [20];
+    try {
+      const t = setup();
+      await t.session.send("scenario:network:lost");
+      await waitFor(() => t.requests("turn/start").length === 2, "الإكمال");
+      expect(t.requests("turn/start")[1].params.input[0].text).toBe(RESUME_PROMPT);
+      await t.idleAfterTurn(2);
+      expect(t.of("error")).toEqual([]);
+      const refused = setup();
+      await refused.session.send("scenario:network:403");
+      await refused.idleAfterTurn();
+      expect(refused.of("error")).toHaveLength(1);
+      expect(refused.requests("turn/start")).toHaveLength(1);
+    } finally {
+      networkRetry.delaysMs = delays;
+    }
   });
 
   it("ساندبوكس ويندوز يرفض تشغيل الطرفية: تنبيه وحده بالسبب والحل، والدور يكمل", async () => {

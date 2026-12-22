@@ -204,6 +204,18 @@ async function runScenario(text) {
     agentText(`وصلني التوجيه: ${steers.join(" | ")}`);
     return complete();
   }
+  // انقطاع شبكة: Codex يعيد الاتصال بنفسه ثم يرجع (network:back)، أو يستسلم (network:lost)، أو الخادم يرفض بكود (network:403)
+  if (scenario.startsWith("network:")) {
+    const info = { responseStreamDisconnected: { httpStatusCode: null } };
+    send({ method: "error", params: { threadId, turnId: currentTurn, willRetry: true, error: { message: "Reconnecting... waiting for network", codexErrorInfo: info, additionalDetails: null } } });
+    await sleep(150);
+    if (scenario === "network:back") {
+      agentText("رجعت");
+      return complete();
+    }
+    const last = scenario === "network:403" ? { responseStreamConnectionFailed: { httpStatusCode: 403 } } : info;
+    return complete("failed", { message: "stream disconnected before completion", codexErrorInfo: last, additionalDetails: null });
+  }
   if (scenario === "fail") {
     send({ method: "error", params: { threadId, turnId: currentTurn, willRetry: false, error: { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null } } });
     return complete("failed", { message: "usage limit reached", codexErrorInfo: "usageLimitExceeded", additionalDetails: null });
