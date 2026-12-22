@@ -1,5 +1,6 @@
 import type { ChildProcess } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import type { ScopedLogger } from "../log.js";
 import { clip } from "../log.js";
@@ -19,20 +20,47 @@ export interface LaunchSpec {
   verbatim?: boolean;
 }
 
+const WINDOWS_TARGETS: Partial<Record<NodeJS.Architecture, { pkg: string; triple: string }>> = {
+  x64: { pkg: "@openai/codex-win32-x64", triple: "x86_64-pc-windows-msvc" },
+  arm64: { pkg: "@openai/codex-win32-arm64", triple: "aarch64-pc-windows-msvc" },
+};
+
+/** codex.exe داخل حزمة npm، بنفس بحث bin/codex.js: حزمة النظام أولاً، بعدها vendor داخل الحزمة نفسها */
+function windowsCodexExe(js: string, arch: NodeJS.Architecture): string | null {
+  const target = WINDOWS_TARGETS[arch];
+  if (!target) return null;
+  const real = realpathSync(js);
+  let vendor = path.join(path.dirname(real), "..", "vendor");
+  try {
+    vendor = path.join(path.dirname(createRequire(real).resolve(`${target.pkg}/package.json`)), "vendor");
+  } catch {
+    // ما فيه حزمة للنظام: يمكن vendor داخل الحزمة نفسها
+  }
+  const exe = path.join(vendor, target.triple, "bin", "codex.exe");
+  return existsSync(exe) ? exe : null;
+}
+
 /**
- * يحدد أمر التشغيل. على ويندوز codex المثبّت عبر npm هو ملف codex.cmd، وملفات .cmd ما تشتغل بدون shell،
- * فنشغّل سكربت الحزمة (bin/codex.js) بـ node مباشرة؛ وإذا ما لقيناه نمرّر الملف لـ cmd.exe بوسائط ثابتة.
+ * أمر codex بوسائط ثابتة (الجلسات وتسجيل الدخول). على ويندوز codex المثبّت عبر npm هو ملف codex.cmd، وملفات .cmd
+ * ما تشتغل بدون shell، فنشغّل codex.exe من الحزمة مباشرة. ما نمر على bin/codex.js إلا لو ما لقينا الـ exe: السكربت
+ * يشغّل codex.exe بدون windowsHide، ومن تطبيق سطح المكتب (electron.exe ما له console) تطلع للمستخدم نافذة طرفية
+ * وتبقى مفتوحة طول الجلسة.
  */
-export function codexLaunchSpec(platform: NodeJS.Platform = process.platform): LaunchSpec | null {
+export function codexCommand(args: string[], platform: NodeJS.Platform = process.platform, arch: NodeJS.Architecture = process.arch): LaunchSpec | null {
   const resolved = resolveCommand("codex", platform);
   if (!resolved) return null;
   if (platform === "win32" && /\.(cmd|bat)$/i.test(resolved)) {
     const js = path.join(path.dirname(resolved), "node_modules", "@openai", "codex", "bin", "codex.js");
-    if (existsSync(js)) return { file: process.execPath, args: [js, "app-server"] };
-    return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${resolved}" app-server`], verbatim: true };
+    if (existsSync(js)) {
+      const exe = windowsCodexExe(js, arch);
+      return exe ? { file: exe, args: [...args] } : { file: process.execPath, args: [js, ...args] };
+    }
+    return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${resolved}" ${args.join(" ")}`], verbatim: true };
   }
-  return { file: resolved, args: ["app-server"] };
+  return { file: resolved, args: [...args] };
 }
+
+export const codexLaunchSpec = (platform?: NodeJS.Platform): LaunchSpec | null => codexCommand(["app-server"], platform);
 
 /** خطأ رجع من codex كرد JSON-RPC */
 export class RpcError extends Error {

@@ -5,6 +5,7 @@ import path from "node:path";
 import type { ClaudeAccount, EngineLoginState, LoginEngine } from "@kecode/shared";
 import { claudeLoginEnv } from "./claudeAuth.js";
 import { killTree, resolveCommand } from "./engines/check.js";
+import { codexCommand } from "./engines/codex-rpc.js";
 import { scope } from "./log.js";
 
 /**
@@ -42,18 +43,6 @@ export function claudeCliPath(): string | null {
   }
   const found = resolveCommand("claude");
   return found && !/\.(cmd|bat|ps1)$/i.test(found) ? found : null;
-}
-
-/** أمر تشغيل codex بوسائط ثابتة (مثل codexLaunchSpec: في ويندوز npm يثبّت codex.cmd، فنشغّل ملف JS حقه بـ node) */
-export function codexCommand(args: string[]): { file: string; args: string[]; verbatim?: boolean } | null {
-  const resolved = resolveCommand("codex");
-  if (!resolved) return null;
-  if (process.platform === "win32" && /\.(cmd|bat)$/i.test(resolved)) {
-    const js = path.join(path.dirname(resolved), "node_modules", "@openai", "codex", "bin", "codex.js");
-    if (existsSync(js)) return { file: process.execPath, args: [js, ...args] };
-    return { file: process.env.ComSpec ?? "cmd.exe", args: ["/d", "/s", "/c", `"${resolved}" ${args.join(" ")}`], verbatim: true };
-  }
-  return { file: resolved, args };
 }
 
 export type SpawnCli = (engine: LoginEngine, args: string[]) => ChildProcessWithoutNullStreams;
