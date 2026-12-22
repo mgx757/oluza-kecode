@@ -6,7 +6,7 @@ import { claudeLoginEnv } from "../claudeAuth.js";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
-import { probeAcpLogin, type AcpProbe } from "./acp-probe.js";
+import { acpProbe, probeAcpLogin, type AcpProbe } from "./acp-probe.js";
 import { allAcpAgents, customLaunch, type AcpAgentSpec } from "./acp-agents.js";
 
 const log = scope("check");
@@ -19,6 +19,9 @@ const log = scope("check");
  */
 
 const TIMEOUT_MS = 10_000;
+/** مهلة الإعادة لأمر ما رد في وقته: على جهاز مضغوط (مضاد فيروسات يفحص مثلاً) الأمر السليم ياخذ أكثر من 10 ثواني */
+const PATIENT_TIMEOUT_MS = 40_000;
+const PATIENT_PROBE_TIMEOUT_MS = 60_000;
 
 /** نتيجة تشغيل أمر واحد */
 export type RunResult =
@@ -68,6 +71,9 @@ export function killTree(target: number | { pid?: number; exitCode: number | nul
 
 /** المشغّل الحقيقي: بدون shell، ومهلة 10 ثواني تقتل الأمر وأبناءه */
 export const realRunner: Runner = (command, args) => runWithTimeout(command, args, TIMEOUT_MS);
+
+/** نفس المشغّل بمهلة أطول، لإعادة فحص اللي ما رد في وقته */
+const patientRunner: Runner = (command, args) => runWithTimeout(command, args, PATIENT_TIMEOUT_MS);
 
 /** مثل realRunner بمهلة محددة (الاختبارات تقصّرها): بعدها يقتل الأمر بشجرته ويرجّع timeout حتى لو ابن ماسك المخرجات */
 export const runWithTimeout = async (command: string, args: readonly string[], timeoutMs: number): Promise<RunResult> => {
@@ -141,7 +147,7 @@ interface EngineSpec {
   /** أسماء الأمر بالترتيب؛ أول واحد مثبّت هو المعتمد */
   commands: string[];
   /** يفحص الدخول بأمر الأداة الرسمي؛ يرجع الحالة فقط */
-  login?(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message">>;
+  login?(run: (args: string[]) => Promise<RunResult>): Promise<Pick<EngineStatus, "state" | "message" | "slow">>;
   /** وكيل ACP: الدخول يتأكد بجلسة ACP فاضية في مجلد مؤقت (acp-probe.ts)، لأن ما فيه أمر رسمي يفحصه بدون تفاعل */
   acp?: true;
   installCommand(platform: NodeJS.Platform): string;
@@ -161,7 +167,7 @@ const SPECS: EngineSpec[] = [
     // المصدر: https://code.claude.com/docs/en/cli-reference (claude auth status: exit 0 مسجّل، 1 غير مسجّل)
     async login(run) {
       const r = await run(["auth", "status"]);
-      if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
+      if (r.kind === "timeout") return { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
       if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
       if (r.code === 0) return { state: "ready" };
       if (r.code === 1) return { state: "needs-login" };
@@ -177,7 +183,7 @@ const SPECS: EngineSpec[] = [
     // كود الفشل عند عدم الدخول غير موثّق، فأي كود غير صفر نسمّيه «غير معروف» ولا نخمّن
     async login(run) {
       const r = await run(["login", "status"]);
-      if (r.kind === "timeout") return { state: "error", message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
+      if (r.kind === "timeout") return { state: "error", slow: true, message: "انتهت مهلة فحص تسجيل الدخول (10 ثواني)." };
       if (r.kind !== "done") return { state: "error", message: "تعذّر تشغيل أمر فحص تسجيل الدخول." };
       if (r.code === 0) return { state: "ready" };
       return { state: "unknown", message: `التوثيق الرسمي لا يحدد معنى الكود ${r.code}؛ سجّل الدخول بالأمر أدناه إن لم تكن مسجّلاً.` };
@@ -262,7 +268,7 @@ async function checkOne(spec: EngineSpec, run: Runner, platform: NodeJS.Platform
     for (const command of spec.commands) {
       const v = await run(command, ["--version"]);
       if (v.kind === "not-found") continue;
-      if (v.kind === "timeout") return { ...base, state: "error", message: `انتهت مهلة تشغيل ${command} (10 ثواني).` };
+      if (v.kind === "timeout") return { ...base, state: "error", slow: true, message: `انتهت مهلة تشغيل ${command} (10 ثواني).` };
       if (v.kind === "failed") return { ...base, state: "error", message: `تعذّر تشغيل ${command}: ${v.message}` };
       if (v.code !== 0) return { ...base, state: "error", message: `${command} --version رجع الكود ${v.code}.` };
       const version = parseVersion(v.stdout) ?? parseVersion(v.stderr);
@@ -313,6 +319,16 @@ export async function checkCustomEngine(engine: Engine, platform: NodeJS.Platfor
   return status;
 }
 
+/** يعيد فحص محرّك واحد ما رد في وقته، بمهلة أطول؛ null لو ما عاد موجوداً. لا يرمي أبداً */
+export async function recheckEngine(engine: Engine, run: Runner = patientRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = acpProbe({ timeoutMs: PATIENT_PROBE_TIMEOUT_MS })): Promise<EngineStatus | null> {
+  const spec = SPECS.find((s) => s.engine === engine);
+  if (!spec) return checkCustomEngine(engine, platform, probe);
+  let status = await checkOne(spec, run, platform, probe);
+  if (status.slow) status = { ...status, message: "المحرّك ما رد على الفحص حتى بعد إعادة المحاولة بمهلة أطول. إذا الجهاز مضغوط انتظر شوي، ثم اضغط «إعادة الفحص»." };
+  logResult(status);
+  return status;
+}
+
 /** يسجّل نتيجة الفحص: الحالة والإصدار فقط، والسبب لما تكون الحالة خطأ أو غير معروفة. المثبّت وغير الجاهز تحذير (يطلع في pnpm logs --warn) */
 function logResult(s: EngineStatus) {
   const data = { state: s.state, version: s.version };
@@ -325,10 +341,12 @@ function logResult(s: EngineStatus) {
  * يفحص git (مثبّت والإصدار)؛ بدونه أو بإصدار أقدم من MIN_GIT_VERSION تتعطل نسخ الجلسات ولقطات الأوامر
  * وتشتغل الجلسات مباشرة في المجلد. لا يرمي أبداً.
  */
-export async function checkGit(run: Runner = realRunner): Promise<GitStatus> {
+export async function checkGit(run: Runner = realRunner, retry: Runner = run === realRunner ? patientRunner : run): Promise<GitStatus> {
   let status: GitStatus;
   try {
-    const r = await run("git", ["--version"]);
+    let r = await run("git", ["--version"]);
+    // بدون git تتعطل نسخ الجلسات، فما نحكم عليه من تأخير واحد
+    if (r.kind === "timeout") r = await retry("git", ["--version"]);
     if (r.kind === "not-found") status = { installed: false, message: "git غير مثبّت على هذا الجهاز، فنسخة الجلسة المستقلة (worktree) ولقطات الأوامر معطّلة. ثبّته من https://git-scm.com ثم اضغط «إعادة الفحص»." };
     else if (r.kind !== "done" || r.code !== 0) status = { installed: false, message: "تعذّر تشغيل git --version، فنسخة الجلسة المستقلة معطّلة." };
     else {

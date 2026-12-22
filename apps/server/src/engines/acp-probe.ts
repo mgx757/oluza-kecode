@@ -14,7 +14,7 @@ import type { LaunchSpec } from "./codex-rpc.js";
 const log = scope("check");
 
 /** فحص دخول وكيل ACP؛ يُحقن في الاختبارات بدل تشغيل الوكيل الحقيقي */
-export type AcpProbe = (engine: Engine) => Promise<Pick<EngineStatus, "state" | "message">>;
+export type AcpProbe = (engine: Engine) => Promise<Pick<EngineStatus, "state" | "message" | "slow">>;
 
 export const PROBE_TIMEOUT_MS = 30_000;
 /** رمز ACP لـ auth_required */
@@ -73,9 +73,9 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
           ? { state: "error", message: `تعذّر تشغيل ${spec.label}: ${clip(error.message, 200)}` }
           : { state: "unsupported", message: `${spec.label} ما اشتغل بوضع ACP (خرج بالكود ${code}). حدّثه لآخر إصدار ثم أعد الفحص.` },
       );
-      const timeout = new Promise<Pick<EngineStatus, "state" | "message">>((resolve) => {
+      const timeout = new Promise<Pick<EngineStatus, "state" | "message" | "slow">>((resolve) => {
         timer = setTimeout(
-          () => resolve({ state: "unknown", message: `${spec.label} ما رد خلال ${Math.round(timeoutMs / 1000)} ثانية، فما قدرنا نتأكد من تسجيل الدخول. أعد الفحص بعد شوي.` }),
+          () => resolve({ state: "unknown", slow: true, message: `${spec.label} ما رد خلال ${Math.round(timeoutMs / 1000)} ثانية، فما قدرنا نتأكد من تسجيل الدخول. أعد الفحص بعد شوي.` }),
           timeoutMs,
         );
       });

@@ -429,6 +429,8 @@ export interface EngineStatus {
   loginCommand?: string;
   /** Claude فقط: طريقة الاتصال اللي انفحصت بها الحالة */
   auth?: ClaudeAuthMode;
+  /** الفحص ما رد في وقته (جهاز مضغوط غالباً): مؤقت، والخادم يعيد فحص المحرّك لحاله بمهلة أطول */
+  slow?: boolean;
 }
 
 /** حالة git على الجهاز؛ بدونه نسخة الجلسة (worktree) ولقطات الأوامر ما تشتغل */

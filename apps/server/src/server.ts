@@ -12,7 +12,7 @@ import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
-import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, setupCommand } from "./engines/check.js";
+import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
@@ -57,6 +57,8 @@ export interface ServerOptions {
   checkEngines?: () => Promise<EngineStatus[]>;
   /** يفحص وكيل ACP مضاف واحد بعد إضافته أو تعديله؛ يُستبدل في الاختبارات */
   checkCustomEngine?: (engine: Engine) => Promise<EngineStatus | null>;
+  /** إعادة فحص محرّك ما رد في وقته؛ الافتراضي الحقيقي بس لما فحص المحرّكات نفسه حقيقي */
+  recheckEngine?: (engine: Engine) => Promise<EngineStatus | null>;
   /** وكلاء ACP المضافين من الإعدادات؛ الافتراضي acp-agents.json في مجلد البيانات */
   customAgents?: CustomAcpAgents;
   /** فاحص git (مثبّت والإصدار)؛ يُستبدل في الاختبارات */
@@ -146,6 +148,7 @@ export async function startServer({
   handlerSpy,
   checkEngines = realCheckEngines,
   checkCustomEngine = realCheckCustomEngine,
+  recheckEngine = checkEngines === realCheckEngines ? realRecheckEngine : undefined,
   customAgents,
   checkGit = realCheckGit,
   token = generateToken(),
@@ -286,7 +289,7 @@ export async function startServer({
     broadcast({ type: "claude-auth", info: authInfo() });
   };
   void refreshClaudeAccount();
-  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, auth, authInfo: () => authInfo(), agents, broadcast });
+  const engines = new EngineChecks({ checkEngines, checkGit, checkCustomEngine, recheckEngine, auth, authInfo: () => authInfo(), agents, broadcast });
   let listeningPort: number | null = null;
   const loopbackHost = isLoopback(host);
   const delegateEndpoint = new DelegateEndpoint({ port: () => listeningPort, timeoutMin: () => preferences.get().delegationTimeoutMin });

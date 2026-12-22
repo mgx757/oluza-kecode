@@ -30,6 +30,8 @@ export interface EngineChecksDeps {
   checkEngines: () => Promise<EngineStatus[]>;
   checkGit: () => Promise<GitStatus>;
   checkCustomEngine: (engine: Engine) => Promise<EngineStatus | null>;
+  /** يعيد فحص محرّك ما رد في وقته، بمهلة أطول؛ بدونه يبقى التأخير خطأ لين إعادة الفحص */
+  recheckEngine?: (engine: Engine) => Promise<EngineStatus | null>;
   auth: ClaudeAuth;
   /** إعداد Claude مع الحساب المسجّل (للبث)؛ بدون الحساب لو ما انمرر */
   authInfo?: () => ClaudeAuthInfo;
@@ -59,12 +61,43 @@ export class EngineChecks {
   // git يُفحص مع المحرّكات: بدونه نسخ الجلسات تتعطل وتشتغل الجلسات مباشرة في المجلد
   readonly runEngineCheck = () =>
     (this.inflight ??= Promise.all([this.deps.checkEngines(), this.deps.checkGit()])
-      .then(([statuses, git]) => {
+      .then(([checked, git]) => {
+        const statuses = checked.map((s) => this.keepLastReady(s));
         this.rawStatuses = statuses;
         this.loginFailures.clear();
+        for (const s of statuses) if (s.slow) void this.recheckSlow(s.engine);
         return (this.enginesEvent = { type: "engines-status", statuses: applyClaudeAuth(statuses, this.deps.auth), checkedAt: Date.now(), git });
       })
       .finally(() => (this.inflight = null)));
+  /** محرّك كان جاهز وفحصه الجديد ما رد في وقته: يبقى جاهز لين تطلع نتيجة إعادة الفحص. اللي رفض التشغيل بسبب الدخول ما نعتمد جاهزيته القديمة */
+  private keepLastReady(s: EngineStatus): EngineStatus {
+    if (!s.slow || !this.deps.recheckEngine || this.loginFailures.has(s.engine)) return s;
+    const last = this.rawStatuses.find((x) => x.engine === s.engine);
+    return last?.state === "ready" ? { ...last, slow: true } : s;
+  }
+  private readonly rechecks = new Map<Engine, Promise<void>>();
+  /** يعيد فحص محرّك ما رد في وقته، بمهلة أطول وبدون ما يأخر بقية المحرّكات، ويبث النتيجة. الطلبات المتزامنة تشارك نفس الإعادة */
+  readonly recheckSlow = (engine: Engine): Promise<void> => {
+    const running = this.rechecks.get(engine);
+    if (running) return running;
+    const recheck = this.deps.recheckEngine;
+    if (!recheck) return Promise.resolve();
+    const run = (async () => {
+      const status = await recheck(engine).catch((err: unknown) => {
+        checkLog.warn("تعذّرت إعادة فحص المحرّك", { engine, err });
+        return null;
+      });
+      // فحص كامل أحدث جاب نتيجة، أو المحرّك انحذف: نتيجتنا قديمة
+      if (!status || !this.rawStatuses.some((s) => s.engine === engine && s.slow)) return;
+      // ما رد حتى بالمهلة الطويلة: هذي مو زحمة عابرة، فما نعتمد جاهزيته القديمة
+      this.rawStatuses = this.rawStatuses.map((s) => (s.engine === engine ? status : s));
+      if (!this.enginesEvent) return;
+      this.enginesEvent = { ...this.enginesEvent, statuses: this.withLoginFailures(applyClaudeAuth(this.rawStatuses, this.deps.auth)) };
+      this.deps.broadcast(this.enginesEvent);
+    })().finally(() => this.rechecks.delete(engine));
+    this.rechecks.set(engine, run);
+    return run;
+  };
   /** المفتاح أو الطريقة تغيّروا: نعيد حساب حالة Claude ونبثها */
   readonly refreshClaudeStatus = () => {
     this.deps.broadcast({ type: "claude-auth", info: this.deps.authInfo?.() ?? this.deps.auth.info() });
@@ -108,7 +141,14 @@ export class EngineChecks {
   readonly checkEngineReady = async (engine: Engine) => {
     // نمنع البدء برسالة واضحة إذا ثبت أن المحرّك غير جاهز؛ غير معروف/خطأ في الفحص لا يمنع
     await this.initialCheck;
-    const status = this.enginesEvent?.statuses.find((x) => x.engine === engine);
+    const info = ENGINES.find((e) => e.id === engine);
+    const current = () => this.enginesEvent?.statuses.find((x) => x.engine === engine);
+    let status = current();
+    // الفحص تأخر وما عندنا نتيجة سابقة: ننتظر إعادته بدل ما نرفض جلسة على محرّك سليم
+    if (info?.requiresReady && status?.slow && status.state !== "ready") {
+      await this.recheckSlow(engine);
+      status = current();
+    }
     // وكيل ACP مضاف ما له أمر تثبيت ولا دخول معروف: رسالة الفحص نفسها تشرح
     if (status?.state === "not-installed") throw markEngineFailure(new Error(status.installCommand ? `المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».` : `${status.message ?? "أمر المحرّك غير موجود."} ثم اضغط «إعادة الفحص».`));
     // «claude auth login» في طرفية عادية يسجّل في ~/.claude مو في مجلد Kecode، فما نعرض الأمر
@@ -118,7 +158,6 @@ export class EngineChecks {
     if (engine === "claude-code" && this.deps.auth.info().mode === "apiKey" && !this.deps.auth.info().keySaved) throw markEngineFailure(new Error(NO_KEY_MESSAGE));
     if (status?.state === "unsupported") throw markEngineFailure(new Error(`${status.message ?? "إصدار المحرّك غير مدعوم."} حدّثه من الطرفية بالأمر: ${status.installCommand} ثم اضغط «إعادة الفحص».`));
     // محرّك بروتوكوله تجريبي (Codex): ما يبدأ إلا لما الفحص يقول جاهز
-    const info = ENGINES.find((e) => e.id === engine);
     if (info?.requiresReady && status?.state !== "ready") throw markEngineFailure(new Error(`${info.label} غير جاهز بعد (${status?.message ?? "ما اكتمل فحصه"}). افتح قائمة المحرّك واضغط «إعادة الفحص».`));
     return info;
   };
