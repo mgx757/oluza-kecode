@@ -1,14 +1,19 @@
-const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require("electron");
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell, Tray } = require("electron");
 const { readFile } = require("node:fs/promises");
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { isAllowedReleaseUrl } = require("./release-url.cjs");
 const { installPermissionHandlers } = require("./permissions.cjs");
+const { createBackground, startedHidden } = require("./background.cjs");
 
 let window;
 let backend;
 let stopping = false;
+/** الأيقونة جنب الساعة والتشغيل بالخلفية (يتجهّز بعد ما Electron يجهز) */
+let background;
+/** المطلوب للنافذة: مخفية (بدأ مع ويندوز أو انقفلت للخلفية). نتبع النية، مو isVisible: قبل ready-to-show النافذة مو ظاهرة بعد */
+let windowHidden = false;
 protocol.registerSchemesAsPrivileged([{ scheme: "kecode", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 const mime = {
@@ -106,10 +111,30 @@ async function start() {
   backend = await startServer({ port: 0, host: "127.0.0.1", desktopOrigin: "kecode://app", appVersion: app.getVersion(), remote: { webRoot: path.join(__dirname, "web") } });
   serveFrontend(backend.port);
   installPermissionHandlers(session.defaultSession);
-  await openWindow(savedWindowStyle());
+  background = createBackground({
+    app,
+    Tray,
+    Menu,
+    settingsFile: path.join(app.getPath("userData"), "desktop-settings.json"),
+    iconPath: path.join(__dirname, "icon.ico"),
+    showWindow: () => void showWindow(),
+  });
+  background.start();
+  // مع ويندوز (--hidden): الخادم شغّال والنافذة تتجهّز مخفية، عشان التنبيهات تشتغل وفتحها يكون فوري
+  windowHidden = startedHidden(process.argv);
+  await openWindow(savedWindowStyle(), undefined, { hidden: windowHidden });
 }
 
-async function openWindow(style, bounds) {
+/** يقدّم النافذة: من الأيقونة، أو تشغيل نسخة ثانية */
+async function showWindow() {
+  windowHidden = false;
+  if (!window || window.isDestroyed()) await openWindow(savedWindowStyle());
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+async function openWindow(style, bounds, { hidden = false } = {}) {
   const origin = "kecode://app";
   const frameless = style === "seework";
   const next = new BrowserWindow({
@@ -139,7 +164,13 @@ async function openWindow(style, bounds) {
     const target = new URL(url);
     if (target.protocol !== "kecode:" || target.host !== "app") event.preventDefault();
   });
-  next.once("ready-to-show", () => next.show());
+  if (!hidden) next.once("ready-to-show", () => next.show());
+  // الإقفال (زر النافذة أو زر الواجهة) يخفيها لو التشغيل بالخلفية مفعّل؛ الخروج من قائمة الأيقونة
+  next.on("close", (event) => {
+    if (background?.handleClose(event, next)) windowHidden = true;
+  });
+  // إطفاء ويندوز أو تسجيل الخروج: نطلع فعلاً، ما نخفي
+  next.on("session-end", () => background?.markQuitting());
   window = next;
   await next.loadURL(origin);
   return next;
@@ -151,9 +182,11 @@ async function reopenWindow(style) {
   reopening = true;
   const old = window;
   const maximized = old.isMaximized();
+  // نافذة مخفية (بدأ مع ويندوز أو انقفلت للخلفية) تبقى مخفية بعد إعادة الفتح
+  const hidden = windowHidden;
   try {
-    const next = await openWindow(style, maximized ? undefined : old.getBounds());
-    if (maximized) next.maximize();
+    const next = await openWindow(style, maximized ? undefined : old.getBounds(), { hidden });
+    if (maximized && !hidden) next.maximize();
   } finally {
     // نقفل القديمة بعد ما تجهز الجديدة (window-all-closed ما ينطلق لأن الجديدة مفتوحة)
     old.destroy();
@@ -163,18 +196,17 @@ async function reopenWindow(style) {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on("second-instance", () => {
-    if (window) {
-      if (window.isMinimized()) window.restore();
-      window.focus();
-    }
-  });
+  // فتح Kecode وهو شغّال بالخلفية: تطلع نافذته المخفية
+  app.on("second-instance", () => void showWindow());
   app.whenReady().then(start).catch((error) => {
     dialog.showErrorBox("تعذّر تشغيل Kecode", error.message);
     app.quit();
   });
-  app.on("window-all-closed", () => app.quit());
+  app.on("window-all-closed", () => {
+    if (!background?.keepsRunning()) app.quit();
+  });
   app.on("before-quit", (event) => {
+    background?.markQuitting();
     if (stopping) return;
     event.preventDefault();
     stopping = true;

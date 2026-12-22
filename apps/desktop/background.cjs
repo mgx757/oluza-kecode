@@ -1,0 +1,166 @@
+/**
+ * Kecode بالخلفية على ويندوز: أيقونة جنب الساعة، إقفال النافذة يخفيها والخادم يكمل (الوكلاء والوصول من
+ * الجوال)، و«يبدأ مع ويندوز» بدون نافذة. التطبيق يشتغل في جلسة المستخدم نفسه، فيشوف تسجيلات الدخول
+ * (Codex في ~/.codex أو مخزن بيانات الدخول، Claude، Cursor) وساندبوكس Codex يشتغل طبيعي؛ خدمة ويندوز ما تشوفها.
+ *
+ * Electron ينمرّر من برّا (createBackground) عشان المنطق ينختبر بدون Electron.
+ */
+const fs = require("node:fs");
+
+/** معامل التشغيل مع ويندوز: يبدأ الخادم والنافذة مخفية */
+const HIDDEN_ARG = "--hidden";
+
+const DEFAULTS = Object.freeze({ keepRunning: true, openAtLogin: false, trayHintShown: false });
+
+/** إعدادات التشغيل بالخلفية؛ ملف تالف أو مفقود = الافتراضي */
+function readSettings(file) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(file, "utf8"));
+    return {
+      keepRunning: typeof raw?.keepRunning === "boolean" ? raw.keepRunning : DEFAULTS.keepRunning,
+      openAtLogin: raw?.openAtLogin === true,
+      trayHintShown: raw?.trayHintShown === true,
+    };
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+function writeSettings(file, settings) {
+  try {
+    fs.writeFileSync(file, JSON.stringify(settings));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const startedHidden = (argv) => argv.includes(HIDDEN_ARG);
+
+const STRINGS = {
+  ar: {
+    tooltip: "Kecode: يشتغل بالخلفية",
+    open: "فتح Kecode",
+    keepRunning: "يبقى شغّال لما تقفل النافذة",
+    startAtLogin: "يبدأ مع ويندوز",
+    startAtLoginInstalled: "يبدأ مع ويندوز (في النسخة المثبّتة بس)",
+    quit: "خروج من Kecode",
+    hintTitle: "Kecode ما زال شغّال",
+    hintBody: "الوكلاء يكملون بالخلفية. افتحه من الأيقونة جنب الساعة، أو اطلع منه من قائمتها.",
+  },
+  en: {
+    tooltip: "Kecode: running in the background",
+    open: "Open Kecode",
+    keepRunning: "Keep running when the window closes",
+    startAtLogin: "Start with Windows",
+    startAtLoginInstalled: "Start with Windows (installed app only)",
+    quit: "Quit Kecode",
+    hintTitle: "Kecode is still running",
+    hintBody: "Agents keep working in the background. Open it from the icon by the clock, or quit from its menu.",
+  },
+};
+const stringsFor = (locale) => (String(locale ?? "").toLowerCase().startsWith("ar") ? STRINGS.ar : STRINGS.en);
+
+/**
+ * deps: { app, Tray, Menu, settingsFile, iconPath, showWindow, platform?, execPath? }
+ * showWindow: يفتح النافذة (أو ينشئها) ويقدّمها
+ */
+function createBackground(deps) {
+  const { app, Tray, Menu, settingsFile, iconPath, showWindow } = deps;
+  const platform = deps.platform ?? process.platform;
+  const execPath = deps.execPath ?? process.execPath;
+  const t = stringsFor(app.getLocale?.());
+  // التسجيل مع ويندوز للنسخة المثبّتة بس: في التطوير يسجّل electron.exe مع مجلد مؤقت
+  const canStartAtLogin = platform === "win32" && app.isPackaged === true;
+  let settings = readSettings(settingsFile);
+  let tray = null;
+  let quitting = false;
+
+  const save = () => writeSettings(settingsFile, settings);
+
+  function applyLoginItem() {
+    if (!canStartAtLogin) return;
+    // يمسح التسجيل لما يكون مطفّي، فإطفاؤه من هنا يشيله من بدء التشغيل
+    app.setLoginItemSettings({ openAtLogin: settings.openAtLogin, path: execPath, args: [HIDDEN_ARG] });
+  }
+
+  function quit() {
+    quitting = true;
+    app.quit();
+  }
+
+  function menuTemplate() {
+    return [
+      { id: "open", label: t.open, click: () => showWindow() },
+      { type: "separator" },
+      {
+        id: "keep-running",
+        label: t.keepRunning,
+        type: "checkbox",
+        checked: settings.keepRunning,
+        click: (item) => {
+          settings = { ...settings, keepRunning: !!item.checked };
+          save();
+          rebuildMenu();
+        },
+      },
+      {
+        id: "start-at-login",
+        label: canStartAtLogin ? t.startAtLogin : t.startAtLoginInstalled,
+        type: "checkbox",
+        checked: canStartAtLogin && settings.openAtLogin,
+        enabled: canStartAtLogin,
+        click: (item) => {
+          settings = { ...settings, openAtLogin: !!item.checked };
+          save();
+          applyLoginItem();
+          rebuildMenu();
+        },
+      },
+      { type: "separator" },
+      { id: "quit", label: t.quit, click: quit },
+    ];
+  }
+
+  function rebuildMenu() {
+    tray?.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
+  }
+
+  return {
+    start() {
+      tray = new Tray(iconPath);
+      tray.setToolTip(t.tooltip);
+      tray.on("click", () => showWindow());
+      rebuildMenu();
+      applyLoginItem();
+    },
+    /** before-quit (خروج من أي مكان: القائمة، التحديث، إطفاء ويندوز): الإقفال بعدها ما ينخفي */
+    markQuitting() {
+      quitting = true;
+    },
+    get quitting() {
+      return quitting;
+    },
+    /** حدث close للنافذة: يخفيها بدل الإقفال لو التشغيل بالخلفية شغّال. يرجّع true لو أخفاها */
+    handleClose(event, win) {
+      if (quitting || !tray || !settings.keepRunning) return false;
+      event.preventDefault();
+      win.hide();
+      if (!settings.trayHintShown) {
+        // أول مرة بس: تنبيه إن Kecode ما طلع، عشان ما ينحسب إنه انقفل والوكلاء وقفوا
+        tray.displayBalloon?.({ title: t.hintTitle, content: t.hintBody, iconType: "info" });
+        settings = { ...settings, trayHintShown: true };
+        save();
+      }
+      return true;
+    },
+    /** window-all-closed: يبقى شغّال (الأيقونة موجودة والإعداد مفعّل)؟ */
+    keepsRunning() {
+      return !!tray && settings.keepRunning && !quitting;
+    },
+    settings: () => ({ ...settings }),
+    menuTemplate,
+  };
+}
+
+module.exports = { HIDDEN_ARG, DEFAULTS, readSettings, writeSettings, startedHidden, stringsFor, createBackground };
