@@ -24,6 +24,7 @@
     "overrides": {
       "@electron/universal>minimatch": "11.0.10",
       "app-builder-lib>minimatch": "11.0.10",
+      "plist": "5.2.2",
       "app-builder-lib>tar": "8.1.2",
       "node-gyp>tar": "8.1.2",
       "vitest@4.1.12>vite": "6.4.6"
