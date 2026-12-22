@@ -34,6 +34,13 @@ export function mcpTarget(call: KnownToolCall): string | null {
   return typeof server === "string" && typeof tool === "string" && server && tool ? clip(`${server}/${tool}`, 80) : null;
 }
 
+/** أداة بدون أي معلومة تنعرض (Cursor: «MCP: tool» ومدخلات فاضية)؛ تفاصيلها تجي في تحديث لاحق */
+export function placeholderTool(call: KnownToolCall): boolean {
+  const raw = call.rawInput;
+  const empty = raw === undefined || raw === null || (typeof raw === "object" && Object.keys(raw as object).length === 0);
+  return empty && !call.locations?.length && !call.content?.length && /^MCP: ?tool$/i.test((call.title ?? "").trim());
+}
+
 /** اسم الأداة في سطر المحادثة (نفس أسماء Claude وCodex حتى تتوحّد الأيقونات والملخصات) */
 export function toolLabel(call: KnownToolCall): string {
   if (mcpTarget(call)) return "MCP";

@@ -46,8 +46,13 @@ export function resolveCommand(command: string, platform: NodeJS.Platform = proc
   return null;
 }
 
-/** يقتل العملية وأبناءها فقط، بمعرّفها */
-export function killTree(pid: number) {
+/**
+ * يقتل العملية وأبناءها فقط، بمعرّفها. مع العملية نفسها (ChildProcess): لو خرجت ما نسوي شي، لأن ويندوز
+ * يعيد الأرقام بسرعة وtaskkill /T على رقم انعاد استخدامه يقتل برنامجاً غريباً وشجرته
+ */
+export function killTree(target: number | { pid?: number; exitCode: number | null; signalCode: NodeJS.Signals | null }) {
+  const pid = typeof target === "number" ? target : target.exitCode === null && target.signalCode === null ? target.pid : undefined;
+  if (!pid) return;
   if (process.platform === "win32") {
     execFile("taskkill", ["/pid", String(pid), "/T", "/F"], () => {});
   } else {
@@ -111,7 +116,7 @@ export const runWithTimeout = async (command: string, args: readonly string[], t
       resolve(r);
     };
     const timer = setTimeout(() => {
-      if (child.pid) killTree(child.pid);
+      killTree(child);
       finish({ kind: "timeout" });
     }, timeoutMs);
 

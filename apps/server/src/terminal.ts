@@ -82,6 +82,22 @@ export function terminalEnv(source: NodeJS.ProcessEnv, secrets: readonly string[
   return { ...env, TERM: "xterm-256color", COLORTERM: "truecolor" };
 }
 
+/**
+ * يحرر مقابض pty بعد ما الصدفة ماتت (خرجت لحالها أو قتلنا شجرتها). node-pty 1.1 على ويندوز (conpty): kill()
+ * يشغّل عملية مساعدة تسأل عن عمليات الـ console بـ AttachConsole على رقم الصدفة، ولأنها ميتة تفشل
+ * («AttachConsole failed») وما ترد، وبعد 5 ثواني يرجع لـ process.kill(رقم الصدفة القديم). ويندوز يعيد الأرقام
+ * بسرعة، فكان ينقتل برنامج غريب أخذ الرقم. الشجرة انقتلت خلاص، فنلغي هالخطوة ونحرر المقابض بس
+ */
+export function releasePty(pty: PtyProcess): void {
+  const agent = (pty as unknown as { _agent?: { _getConsoleProcessList?: () => Promise<number[]> } })._agent;
+  if (agent && typeof agent._getConsoleProcessList === "function") agent._getConsoleProcessList = () => Promise.resolve([]);
+  try {
+    pty.kill();
+  } catch {
+    // انتهت
+  }
+}
+
 interface Terminal {
   id: string;
   sessionId: string;
@@ -185,13 +201,7 @@ export class TerminalManager {
       if (t.ended) return;
       t.ended = true;
       // خرجت لحالها (exit): نحرر مقابض pty حتى ما تتجمع في الخادم مع كل طرفية
-      if (!t.closing) {
-        try {
-          pty.kill();
-        } catch {
-          // انتهت
-        }
-      }
+      if (!t.closing) releasePty(pty);
       this.flush(t);
       this.terminals.delete(id);
       log.info("انتهت الطرفية", { sessionId, data: { terminalId: id, code, killed: t.closing } });
@@ -259,15 +269,10 @@ export class TerminalManager {
     if (!t) return;
     if (!t.closing) {
       t.closing = true;
-      // الشجرة كاملة بالـ PID أولاً (تشمل العمليات اللي طلعت من الـ console)، بعدها pty.kill() يحرر مقابض conpty
-      // (بدونه تبقى عملية الخادم ماسكة مقابض). على ويندوز node-pty 1.1 يطبع وقتها «AttachConsole failed» في stderr من
-      // عملية مساعدة له، لأن الصدفة ماتت قبله؛ رسالة بلا أثر
+      // الشجرة كاملة بالـ PID أولاً (تشمل العمليات اللي طلعت من الـ console)، بعدها نحرر مقابض conpty
+      // (بدونه تبقى عملية الخادم ماسكة مقابض)
       await killProcessTree(t.pty.pid);
-      try {
-        t.pty.kill();
-      } catch {
-        // انتهت
-      }
+      releasePty(t.pty);
     }
     const timeout = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), EXIT_WAIT_MS).unref());
     if ((await Promise.race([t.exited, timeout])) === "timeout") {

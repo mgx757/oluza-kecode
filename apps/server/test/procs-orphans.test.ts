@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userDataDir } from "../src/datadir.js";
-import { collectTree, killProcessTree, killSnapshot, reapOrphans, setReapOnExit, settleReaps, snapshotTree, trackProcess, type ProcEntry } from "../src/procs.js";
+import { collectTree, killProcessTree, killSnapshot, reapOrphans, setReapOnExit, settleReaps, snapshotTree, trackProcess, untrackProcess, type ProcEntry } from "../src/procs.js";
 
 const alive = (pid: number) => {
   try {
@@ -62,6 +62,51 @@ describe("شجرة العمليات مع اليتامى", () => {
     // 99 مو من عملياتنا ووقت بدئه مجهول: نتصرف مثل taskkill /T القديم (الجذر وشجرته)
     await killProcessTree(99, deps);
     expect(killed).toContain(99);
+  });
+
+  it("قتل عملية من عملياتنا: ابن مات مع الجذر وأخذ رقمه برنامج ثاني ما ينقتل (taskkill /T كان يقتل شجرته)", async () => {
+    const root = 7_701;
+    trackProcess({ pid: root, once: () => undefined }, "fake-engine");
+    const started = Date.now();
+    // اللقطة (قبل القتل): ابنين أحياء. بعد القتل: 41 مات ورقمه صار لبرنامج غريب، و40 باقي
+    const before = [p(root, 1, started), p(40, root, started + 10), p(41, root, started + 20)];
+    const after = [p(40, root, started + 10), p(41, 3, started + 900_000)];
+    let reads = 0;
+    const killed: number[][] = [];
+    const deps = { list: async () => (reads++ === 0 ? before : after), kill: async (pids: number[]) => void killed.push(pids) };
+    try {
+      await killProcessTree(root, deps);
+      await settleReaps();
+    } finally {
+      untrackProcess(root);
+    }
+    expect(killed).toEqual([[root], [40]]);
+  });
+
+  it("عملية من عملياتنا خرجت وأخذ رقمها برنامج بعد 3 ثواني (داخل هامش الـ 15): ما ينقتل هو ولا أبناؤه، ويتيمنا ينقتل", async () => {
+    const pid = 7_702;
+    let exit: () => void = () => {};
+    setReapOnExit(false);
+    trackProcess({ pid, once: (_e: "exit", cb: () => void) => void (exit = cb) }, "fake-engine");
+    const started = Date.now();
+    exit();
+    setReapOnExit(true);
+    // 60 يتيمنا (بدأ قبل البرنامج الجديد)، 7702 الحين برنامج غريب بدأ بعد 3 ثواني، و61 ابنه
+    const table = [p(60, pid, started + 500), p(pid, 5, started + 3_000), p(61, pid, started + 3_500)];
+    const killed: number[] = [];
+    await killProcessTree(pid, { list: async () => table, kill: async (pids) => void killed.push(...pids) });
+    expect(killed).toEqual([60]);
+  });
+
+  it("killSnapshot: وقت بدء اللقطة من جدول النظام فالمقارنة بالضبط، وجذر خارج ما ينقتل رقمه", async () => {
+    // 70 في اللقطة، وبعدها رقمه صار لبرنامج بدأ بعد ثانيتين: لا هو ولا ابنه 71
+    const killed: number[] = [];
+    await killSnapshot([p(70, 1, t0 + 1), { ...p(80, 1, t0), exited: true }], {
+      list: async () => [p(70, 9, t0 + 2_000), p(71, 70, t0 + 2_500), p(80, 9, t0 + 1_000), p(81, 80, t0 + 500)],
+      kill: async (pids) => void killed.push(...pids),
+    });
+    // 81 بدأ قبل البرنامج اللي أخذ رقم 80، فهو يتيم الجذر الخارج
+    expect(killed).toEqual([81]);
   });
 
   it("killSnapshot يقتل اللي بقي من اللقطة بنفس وقت البدء وأحفاده، ويترك رقماً انعاد استخدامه", async () => {

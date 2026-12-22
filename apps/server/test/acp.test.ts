@@ -597,6 +597,13 @@ describe("ACP: قراءة ملف حساس عن طريقنا (fs/read_text_file)"
 });
 
 describe("أدوات MCP في سطر المحادثة", () => {
+  it("Cursor يرسل اسم أداة MCP بعد بدايتها: السطر ينتظره ومرة وحدة، واللي ما يجي اسمها تنعرض لما تخلص", async () => {
+    const t = setup();
+    await t.session.send("mcp-late-name");
+    await t.idleAfterTurn();
+    expect(t.of("tool-use").map((e) => [e.tool, e.summary])).toEqual([["MCP", "kecode/update_plan"], ["MCP: tool", "MCP: tool"]]);
+  });
+
   it("Cursor وAntigravity: «MCP: خادم/أداة» بدل العنوان العام", () => {
     const cursor = { toolCallId: "1", title: "MCP: tool", kind: "other" as const, rawInput: { providerIdentifier: "kecode", toolName: "update_plan", args: {} } };
     const anti = { toolCallId: "2", title: "MCP Tool delegate", rawInput: { ServerName: "kecode", ToolName: "delegate", Arguments: {} } };
