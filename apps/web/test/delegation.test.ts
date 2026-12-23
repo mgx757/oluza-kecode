@@ -6,6 +6,7 @@ import { Feed } from "../src/Chat";
 import { buildBlocks, isPendingDecision } from "../src/chatModel";
 import { DelegationBlock, DelegationRequestCard } from "../src/Delegation";
 import { PlanCard } from "../src/PlanCard";
+import { planRunners, runPlanCommand, savedRunner, saveRunner } from "../src/planRunner";
 import { emptyState, reducer, type FeedItem, type State } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -93,5 +94,30 @@ describe("التفويض في الواجهة", () => {
     expect(none).not.toContain("Run it with");
     const html = renderToStaticMarkup(createElement(PlanCard, { plan, sessionId: S, disabled: false, send: () => {}, delegateEngines: ["grok", "codex"] }));
     expect(html).toContain("Run it with…");
+  });
+
+  it("تنفيذ الخطة بنموذج ثاني: نفس المحرّك أو غيره، والاختيار ينحفظ لكل محرّك تخطيط", () => {
+    stubLang("en");
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const m = (value: string, label: string) => ({ value, label, description: "" });
+    const modelsOf = (e: string) => (e === "claude-code" ? [m("default", "Default"), m("haiku", "Haiku")] : e === "codex" ? [m("default", "Default"), m("mini", "Mini")] : [m("default", "Default")]);
+    expect(planRunners("claude-code", ["codex"], modelsOf)).toEqual(["claude-code", "codex"]);
+    // محرّك بنموذج واحد ما ينعرض كمنفّذ لنفسه
+    expect(planRunners("opencode", ["codex"], modelsOf)).toEqual(["codex"]);
+    const target = { sessionId: S, planId: "p1" };
+    expect(runPlanCommand("claude-code", { engine: "claude-code", model: "haiku" }, target, "en")).toEqual({ type: "execute-plan", ...target, model: "haiku" });
+    expect(runPlanCommand("claude-code", { engine: "codex", model: "mini" }, target, "en")).toEqual({ type: "delegate", ...target, engine: "codex", mode: "execute", lang: "en", model: "mini" });
+    expect(runPlanCommand("claude-code", { engine: "codex", model: "default" }, target, "en")).not.toHaveProperty("model");
+
+    saveRunner("claude-code", { engine: "codex", model: "mini" });
+    expect(savedRunner("claude-code", ["claude-code", "codex"])).toEqual({ engine: "codex", model: "mini" });
+    expect(savedRunner("codex", ["claude-code"])).toBeNull();
+    // المحرّك المحفوظ ما عاد جاهز
+    expect(savedRunner("claude-code", ["claude-code"])).toBeNull();
+    const card = () => renderToStaticMarkup(createElement(PlanCard, { plan: { id: "p1", text: "1. do it" }, sessionId: S, disabled: false, send: () => {}, engine: "claude-code", delegateEngines: ["codex"], modelsOf }));
+    expect(card()).toMatch(/Run with <bdi>Codex · Mini/);
+    store.set("kecode.plan-runner.claude-code", "{broken");
+    expect(card()).toContain("Run it with…");
   });
 });

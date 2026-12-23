@@ -93,4 +93,39 @@ describe("Plan Mode", () => {
     expect(adapter.sent).toEqual(["plan", "retry"]);
     await expect(session.executePlan(plan.id)).rejects.toThrow();
   });
+
+  it("ينفّذ الخطة بنموذج أرخص، والنموذج يرجع لو ما بدأ التنفيذ", async () => {
+    const { session, adapter } = setup();
+    session.setModel("strong-model");
+    await session.send("plan");
+    adapter.host.onTurnDone({ isError: false, plan: "ready" });
+    const plan = session.info().pendingPlan!;
+    await expect(session.executePlan(plan.id, "bad model!")).rejects.toThrow("اسم النموذج");
+    expect(session.info()).toMatchObject({ model: "strong-model", pendingPlan: plan });
+
+    const preflight = vi.fn().mockResolvedValueOnce("unavailable").mockResolvedValue(null);
+    Object.assign(adapter, { preflight });
+    await expect(session.executePlan(plan.id, "cheap-model")).rejects.toThrow("unavailable");
+    expect(session.info()).toMatchObject({ model: "strong-model", pendingPlan: plan });
+    expect(adapter.models.at(-1)).toBe("strong-model");
+    expect(session.planMode).toBe(true);
+
+    await session.executePlan(plan.id, "cheap-model");
+    expect(session.info().model).toBe("cheap-model");
+    expect(adapter.models.at(-1)).toBe("cheap-model");
+    expect(session.planMode).toBe(false);
+    expect(adapter.sent.at(-1)).toContain("ready");
+
+    // الرجوع للتخطيط يرجّع نموذج التخطيط، إلا لو المستخدم اختار غيره بعد التنفيذ
+    adapter.host.onTurnDone({ isError: false });
+    await session.setPlanMode(true);
+    expect(session.info().model).toBe("strong-model");
+    await session.send("plan");
+    adapter.host.onTurnDone({ isError: false, plan: "again" });
+    await session.executePlan(session.info().pendingPlan!.id, "cheap-model");
+    adapter.host.onTurnDone({ isError: false });
+    session.setModel("my-model");
+    await session.setPlanMode(true);
+    expect(session.info().model).toBe("my-model");
+  });
 });

@@ -621,6 +621,7 @@ export function App() {
           }}
           onOpenSettings={() => setSettingsOpen(true)}
           models={modelsFor(active.engine, modelsByEngine)}
+          modelsOf={(e) => modelsFor(e, modelsByEngine)}
           onSetApprovalMode={(mode) => setApprovalMode(active, mode)}
           {...(seework ? { terminal: { open: swTerminal, onOpen: setSwTerminal }, hideTools: true, onTerminalBlock: setSwTerminalBlock, seework: true } : {})}
         />
@@ -1271,6 +1272,8 @@ export function SessionView(props: {
   onStartTask?: (task: ProjectTask) => void;
   onOpenSettings: () => void;
   models: ModelChoice[];
+  /** نماذج أي محرّك: «نفّذها بـ…» في بطاقة الخطة */
+  modelsOf?: (e: Engine) => ModelChoice[];
   onSetApprovalMode?: (mode: ApprovalMode) => void;
   /** واجهة SeeWork: الطرفية يتحكم فيها الشريط العلوي، وأدوات المحادثة هناك بدل فوق المحادثة */
   terminal?: { open: boolean; onOpen: (open: boolean) => void };
@@ -1501,6 +1504,7 @@ export function SessionView(props: {
               </ActionLock.Provider>
               {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || offline || !!props.lost || !!unusable || !!session.delegation} send={send}
                 delegateEngines={reviewEngines(session.engine, props.engines?.statuses)}
+                engine={session.engine} model={session.model} modelsOf={props.modelsOf}
                 onSplit={canTasks ? () => {
                   send({ type: "plan-to-tasks", sessionId: session.id, planId: session.pendingPlan!.id });
                   setShowTasks(true);

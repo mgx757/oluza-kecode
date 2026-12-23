@@ -27,6 +27,11 @@ export async function setPlanMode(s: Session, enabled: unknown) {
     await s.adapter.setPlanMode(enabled);
     s.planning = enabled;
     s.commandsCache = [];
+    if (enabled && s.planModel) {
+      const { plan, run } = s.planModel;
+      s.planModel = undefined;
+      if (s.model === run) s.setModel(plan);
+    }
     s.publishMode();
   } finally {
     s.changingMode = false;
@@ -53,17 +58,22 @@ export function cancelPlan(s: Session, id: unknown) {
   s.drainQueue();
 }
 
-export async function executePlan(s: Session, id: unknown) {
+/** model: نموذج التنفيذ لو غير نموذج التخطيط؛ لو ما بدأ التنفيذ يرجع النموذج مع الخطة */
+export async function executePlan(s: Session, id: unknown, model?: unknown) {
   const plan = s.requirePlan(id);
   if (!s.adapter.setPlanMode) throw new Error("المحرّك ما يدعم تنفيذ الخطة.");
+  const planned = s.model;
   s.changingMode = true;
   try {
+    if (model !== undefined) s.setModel(model);
     await s.adapter.setPlanMode(false);
     await s.submit(`${EXECUTE_PLAN_PREFIX}\n\n${plan.text}`, [], true);
+    if (s.model !== planned) s.planModel = { plan: planned, run: s.model };
   } catch (err) {
     s.changingMode = true;
     s.planning = true;
     s.pendingPlan = plan;
+    if (s.model !== planned) s.setModel(planned);
     await s.adapter.setPlanMode(true);
     s.publishMode();
     throw err;

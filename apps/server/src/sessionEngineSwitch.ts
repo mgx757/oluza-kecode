@@ -58,6 +58,7 @@ export async function switchEngine(s: Session, engine: Engine, adapter: EngineAd
     s.turnStartedAt = null;
     s.engineSessionId = next.engineSessionId;
     s.model = next.model;
+    s.planModel = undefined;
     s.effort = next.effort;
     s.usageBase = { ...s.usage, ...(adapter.reportsCost && s.usage.costUsd === undefined ? { costUsd: 0 } : {}) };
     s.usage = { ...s.usageBase };

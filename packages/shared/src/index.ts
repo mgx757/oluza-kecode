@@ -1331,7 +1331,9 @@ type ClientCommandBody =
   /** يغيّر وضع الموافقات للجلسة؛ ينحفظ معها، والطلبات المعلّقة اللي يشملها الوضع الجديد تنحل تلقائياً */
   | { type: "set-approval-mode"; sessionId: string; mode: ApprovalMode }
   | { type: "set-plan-mode"; sessionId: string; enabled: boolean }
-  | { type: "execute-plan" | "cancel-plan"; sessionId: string; planId: string }
+  /** model: تنفّذ بنموذج ثاني من نفس المحرّك (default = الافتراضي)، والجلسة تكمل عليه لين ترجع لوضع التخطيط */
+  | { type: "execute-plan"; sessionId: string; planId: string; model?: string }
+  | { type: "cancel-plan"; sessionId: string; planId: string }
   | { type: "edit-plan"; sessionId: string; planId: string; text: string }
   /** يغيّر نموذج الجلسة؛ يطبّق من الرسالة الجاية بدون إعادة تشغيل (default = الافتراضي) */
   | { type: "set-model"; sessionId: string; model: string }
