@@ -430,23 +430,29 @@ function proposalsOf(s: Session): Map<string, Proposal> {
 }
 
 function memoryPropose(s: Session, a: Record<string, unknown>): Reply {
+  return proposeNote(s, a).reply;
+}
+
+/** يحط اقتراحاً للذاكرة في سجل الجلسة (من أداة الوكيل، أو بعد الدمج: mergeNotes.ts)؛ added = طلعت له بطاقة */
+export function proposeNote(s: Session, a: Record<string, unknown>): { added: boolean; reply: Reply } {
+  const no = (reply: Reply) => ({ added: false, reply });
   const kind = str(a.kind) as MemoryProposalKind | undefined;
-  if (!kind || !MEMORY_PROPOSAL_KINDS.includes(kind)) return fail('kind must be "decision", "convention" or "note".');
+  if (!kind || !MEMORY_PROPOSAL_KINDS.includes(kind)) return no(fail('kind must be "decision", "convention" or "note".'));
   const text = str(a.text)?.replace(/\r\n/g, "\n").trim() ?? "";
-  if (!text) return fail("text is required.");
-  if (text.length > MEMORY_ENTRY_CHARS) return fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`);
+  if (!text) return no(fail("text is required."));
+  if (text.length > MEMORY_ENTRY_CHARS) return no(fail(`text is longer than ${MEMORY_ENTRY_CHARS} characters; keep it short.`));
   const map = proposalsOf(s);
   const norm = (t: string) => t.toLowerCase().replace(/\s+/g, " ");
-  if (readMemory(s.memory.scope).some((e) => norm(e.text) === norm(text))) return ok("That is already in the project's memory.");
+  if (readMemory(s.memory.scope).some((e) => norm(e.text) === norm(text))) return no(ok("That is already in the project's memory."));
   const open = [...map.values()].filter((p) => !p.resolved);
-  if (open.some((p) => norm(p.text) === norm(text))) return ok("You already proposed that; it is waiting for the user.");
-  if (open.length >= MAX_OPEN_PROPOSALS) return fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`);
+  if (open.some((p) => norm(p.text) === norm(text))) return no(ok("You already proposed that; it is waiting for the user."));
+  if (open.length >= MAX_OPEN_PROPOSALS) return no(fail(`${MAX_OPEN_PROPOSALS} proposals are already waiting for the user. Wait until they decide.`));
   const id = randomUUID();
   const reason = str(a.reason)?.trim().slice(0, 300);
   const clean = redactSecrets(text);
   map.set(id, { kind, text: clean, resolved: false });
   s.publish({ type: "memory-proposal", sessionId: s.id, id, kind, text: clean, ...(reason ? { reason: redactSecrets(reason) } : {}) });
-  return ok("Proposed to the user. It is saved to the project's memory only if they accept it; you don't need to wait.");
+  return { added: true, reply: ok("Proposed to the user. It is saved to the project's memory only if they accept it; you don't need to wait.") };
 }
 
 /** قرار المستخدم على اقتراح ذاكرة (من بطاقته): يرجع المدخلات الجديدة لو انحفظ، وإلا null. يرمي MemoryError برسالة للمستخدم */

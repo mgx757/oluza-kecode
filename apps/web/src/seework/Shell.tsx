@@ -65,6 +65,9 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     const pending = (feeds[s.id] ?? []).filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question" || it.kind === "delegation-request") && it.state === "pending").length;
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
     const quiet = s.status === "running" ? s.quietSince : undefined;
+    // ملاحظات اقترحها Kecode بعد الدمج: الجلسة انتهت، فما راح تفتحها غالباً إلا بتنبيه
+    const notes = s.workspace?.state === "merged" ? (feeds[s.id] ?? []).filter((it) => it.kind === "memory-proposal" && it.state === "pending").length : 0;
+    if (notes) out.push({ id: `${s.id}:notes:${notes}`, sessionId: s.id, tone: "success", title: L.mergeNotesNotice(notes), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
     if (!pending && !waiting && quiet === undefined) continue;
     const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
     if (!pending && !waiting) {
