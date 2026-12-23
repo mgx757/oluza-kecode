@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
 import { tailLines } from "../src/agentProcs.js";
 import { writeChecks } from "../src/checks.js";
@@ -193,6 +193,12 @@ describe("ذاكرة المشروع", () => {
     expect((await call("memory_read", { query: "PNPM" })).text).toContain("1 of 1 matching entry:");
     expect((await call("memory_read", { kind: "summary" })).text).toContain("Built the project page");
     expect((await call("memory_read", { query: "rust" })).text).toBe("No memory entries match (3 in total).");
+    // انحفظت بنفس اللحظة: الأخيرة أول
+    vi.spyOn(Date, "now").mockReturnValue(Date.now());
+    addMemory(scope, projectDir, "note", "same moment 1");
+    addMemory(scope, projectDir, "note", "same moment 2");
+    vi.mocked(Date.now).mockRestore();
+    expect((await call("memory_read", { query: "same moment" })).text).toMatch(/same moment 2[^]*same moment 1/);
   });
 
   it("memory_propose: بطاقة بدون حفظ؛ القبول يحفظ والتجاهل لا، والقرار مرة وحدة وينحفظ في السجل", async () => {
