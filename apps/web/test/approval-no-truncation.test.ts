@@ -21,6 +21,14 @@ describe("بطاقة الموافقة ما تقصّ الأمر أو المسار
     for (const body of found) expect(body).not.toMatch(CLIPS);
   });
 
+  it("خطوات المعاينة تنعرض كلها كقائمة، حتى لو فيها HTML", () => {
+    const item: FeedItem = { kind: "request", key: "r", state: "pending", request: { id: "r", tool: "PreviewSteps", input: { description: "Click and type in http://localhost:5173", url: "http://localhost:5173/", steps: ['1. type "<b>x</b>" into "Name"', '2. click "Save"'] } } };
+    const html = renderToStaticMarkup(createElement(ArmDelay.Provider, { value: 0 }, createElement(Feed, { feed: [item], sessionId: "s", cwd: "D:\\a", engine: "claude-code", worktree: false, running: false, send() {} })));
+    const shown = html.match(/<pre class="tool-input approval-command"[^>]*>([\s\S]*?)<\/pre>/)?.[1] ?? "";
+    expect(shown.replace(/<[^>]+>/g, "")).toBe("1. type &quot;&lt;b&gt;x&lt;/b&gt;&quot; into &quot;Name&quot;\n2. click &quot;Save&quot;");
+    expect(html).toContain("ضغط وكتابة في المعاينة");
+  });
+
   it("SeeWork: عنوان البطاقة (اسم الأداة) وسطر مجلد العمل يلتفون بدل truncate", () => {
     const tool = "mcp__very_long_server_name__delete_everything_in_the_production_database";
     const item: FeedItem = { kind: "request", key: "r", state: "pending", request: { id: "r", tool, input: { cwd: "D:\\a\\very\\deep\\folder" } } };

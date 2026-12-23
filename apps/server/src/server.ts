@@ -362,6 +362,8 @@ export async function startServer({
       if (origin && origin !== desktopOrigin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return reject("Origin مرفوض", { origin: clip(origin, 100) });
       // DNS rebinding: اسم غريب يشير لـ 127.0.0.1
       if (!LOCAL_HOST_HEADER.test(req.headers.host ?? "")) return reject("Host مرفوض");
+      // متصفح أداة preview_screenshot (headless): صفحة التطوير تعطي الرمز لأي صفحة محلية، فالوكيل لو فتحها يقدر يوافق على طلباته بنفسه
+      if (/\bHeadless/i.test(req.headers["user-agent"] ?? "")) return reject("متصفح المعاينة");
       const given = tokenFromProtocolHeader(req.headers["sec-websocket-protocol"]);
       if (given === null) return reject("رمز ناقص");
       if (!tokensEqual(given, token)) return reject("رمز غلط");

@@ -5,6 +5,7 @@ import WebSocket from "ws";
 import { userDataDir } from "./datadir.js";
 import { resolveCommand } from "./engines/check.js";
 import { killProcessTree, trackProcess } from "./procs.js";
+import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 
 /**
  * أداة preview_screenshot: لقطة لصفحة محلية (خادم التطوير) بمتصفح Chrome أو Edge المثبّت، بدون مكتبات إضافية:
@@ -13,6 +14,8 @@ import { killProcessTree, trackProcess } from "./procs.js";
  */
 
 export const PREVIEW_TIMEOUT_MS = 45_000;
+/** مع خطوات: كل خطوة ممكن تنتظر عنصراً أو صفحة */
+const STEPS_TIMEOUT_MS = 90_000;
 const START_TIMEOUT_MS = 15_000;
 const MAX_PAGE_HEIGHT = 4000;
 const MAX_MESSAGES = 20;
@@ -56,7 +59,7 @@ export function previewUrlProblem(raw: string): string | null {
 }
 
 /** عميل CDP صغير: أوامر بمعرّف، وأحداث للمستمعين */
-class Cdp {
+export class Cdp {
   private seq = 0;
   private pending = new Map<number, { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }>();
   private listeners = new Set<(method: string, params: Record<string, unknown>, sessionId?: string) => void>();
@@ -120,6 +123,7 @@ export interface PreviewOptions {
   height?: number;
   fullPage?: boolean;
   waitFor?: string;
+  steps?: readonly PreviewStep[];
   signal?: AbortSignal;
   browser?: string;
 }
@@ -134,6 +138,9 @@ export interface PreviewResult {
   overflowWidth: number | null;
   pageHeight: number;
   waitedFor?: boolean;
+  steps?: StepsResult;
+  /** نص الصفحة الظاهر بعد الخطوات: بعض النماذج ما تقرأ الصور */
+  pageText?: string;
   messages: string[];
   image: string;
 }
@@ -177,9 +184,10 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
     timedOut = true;
     ws?.terminate();
   };
-  const timer = setTimeout(stop, PREVIEW_TIMEOUT_MS);
+  const limit = o.steps?.length ? STEPS_TIMEOUT_MS : PREVIEW_TIMEOUT_MS;
+  const timer = setTimeout(stop, limit);
   o.signal?.addEventListener("abort", stop, { once: true });
-  const deadline = Date.now() + PREVIEW_TIMEOUT_MS;
+  const deadline = Date.now() + limit;
   const left = () => Math.max(0, deadline - Date.now());
   try {
     // المتصفح يكتب المنفذ في DevToolsActivePort
@@ -207,6 +215,14 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
     const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
     const { sessionId } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
     const messages: string[] = [];
+    // alert وconfirm يوقفون الصفحة لين ينردّ عليهم: نرفض، إلا لو الخطوة طلبت القبول
+    let acceptDialog = false;
+    cdp.on((method, p, sid) => {
+      if (sid !== sessionId || method !== "Page.javascriptDialogOpening") return;
+      const accept = acceptDialog || p.type === "alert" || p.type === "beforeunload";
+      messages.push(`${String(p.type)} dialog ${accept ? "accepted" : "dismissed"}: ${clip(String(p.message ?? ""))}`);
+      void cdp.send("Page.handleJavaScriptDialog", { accept }, sessionId).catch(() => {});
+    });
     cdp.on((method, p, sid) => {
       if (sid !== sessionId || messages.length >= MAX_MESSAGES) return;
       if (method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning" || p.type === "assert")) {
@@ -227,8 +243,11 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
     if (nav.errorText) throw new Error(`Could not open ${o.url}: ${nav.errorText}. Is the server running?`);
     await loaded;
     const evaluate = async <T>(expression: string): Promise<T> => ((await cdp.send("Runtime.evaluate", { expression, returnByValue: true }, sessionId)).result as { value: T }).value;
+    const steps = o.steps?.length
+      ? await runSteps({ cdp, sessionId, evaluate, left, aborted: () => !!o.signal?.aborted || timedOut, origin: new URL(o.url).origin, setAcceptDialog: (v) => (acceptDialog = v) }, o.steps)
+      : undefined;
     let waitedFor: boolean | undefined;
-    if (o.waitFor) {
+    if (o.waitFor && !steps?.failed) {
       const needle = JSON.stringify(o.waitFor.toLowerCase());
       waitedFor = false;
       while (left() > 3000 && !o.signal?.aborted) {
@@ -242,6 +261,7 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
     const m = await evaluate<{ title: string; url: string; sw: number; cw: number; sh: number }>(
       "({ title: document.title, url: location.href, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, sh: document.documentElement.scrollHeight })",
     );
+    const pageText = steps ? await evaluate<string>("(document.body?.innerText ?? '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim().slice(0, 1501)") : undefined;
     const full = !!o.fullPage;
     const shot = (await cdp.send("Page.captureScreenshot", {
       format: "jpeg",
@@ -257,11 +277,12 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
       overflowWidth: m.sw > m.cw + 1 ? m.sw : null,
       pageHeight: m.sh,
       ...(waitedFor !== undefined ? { waitedFor } : {}),
+      ...(steps ? { steps, pageText: clip(pageText ?? "", 1500) } : {}),
       messages,
       image: shot.data,
     };
   } catch (err) {
-    if (timedOut) throw new Error(o.signal?.aborted ? "Cancelled." : `The page did not finish within ${PREVIEW_TIMEOUT_MS / 1000}s.`);
+    if (timedOut) throw new Error(o.signal?.aborted ? "Cancelled." : `The page did not finish within ${limit / 1000}s.`);
     throw err;
   } finally {
     clearTimeout(timer);
