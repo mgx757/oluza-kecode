@@ -10,7 +10,8 @@ import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryS
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError } from "./pr.js";
-import { TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
+import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
+import { sessionMerged, taskFinished } from "./taskChain.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns } from "./usage.js";
@@ -232,6 +233,9 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "merge-workspace":
       try {
         const r = await s.merge(String(cmd.message ?? ""), reviewReply(cmd.review));
+        // المهام اللي تنتظر مهمة هذي الجلسة تبدأ بدون ما تأخر رد الدمج
+        const { scope, dir } = s.memory;
+        if (r.ok && dir) void sessionMerged(ctx, scope, dir, s.id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId: s.id, err }));
         return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
       } catch (err) {
         // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها؛ المراجعة تنعرض كبطاقة
@@ -259,6 +263,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "plan-to-tasks":
     case "add-tasks":
     case "update-task":
+    case "link-task":
     case "delete-task": {
       const { scope, dir } = s.memory;
       if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
@@ -274,9 +279,13 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
           tasks = addTasks(scope, dir, items, plan.text);
         } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
         else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
+        else if (cmd.type === "link-task")
+          tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => sessions.get(id)?.workspace.state === "merged" });
         else tasks = deleteTask(scope, dir, cmd.id);
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
-        return broadcast(send(tasks));
+        broadcast(send(tasks));
+        if (cmd.type === "update-task" && cmd.done === true) void taskFinished(ctx, scope, dir, cmd.id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId: s.id, err }));
+        return;
       } catch (err) {
         if (!(err instanceof TasksError)) throw err;
         return reply({ ...send(readTasks(scope)), error: err.message });

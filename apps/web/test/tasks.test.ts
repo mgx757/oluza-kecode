@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PendingPlan, ProjectTask, SessionInfo } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
-import { TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
+import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { SwTasks } from "../src/seework/TasksPage";
 import { AttemptCompare, attemptFiles, leftoverAttempts } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
@@ -115,6 +115,36 @@ describe("محاولات متوازية والتشغيل في الخلفية", (
     // المهمة الأولى بدأت: بدون «في الخلفية»، والتجربة باقية (محاولتين من 4)
     expect(html).not.toContain('aria-label="Run in the background: Fix login"');
     expect(html).toContain('aria-label="Try with several engines: Fix login"');
+  });
+
+  it("مهمة تنتظر ثانية: مين تقدر تنتظر، ووش يبان عليها", () => {
+    stubLang("en");
+    const after = (id: string, failed?: string) => ({ task: id, engine: "codex" as const, approvalMode: "ask" as const, lang: "en" as const, ...(failed ? { failed } : {}) });
+    const a = task("a", { title: "First" });
+    const b = task("b", { title: "Second", after: after("a") });
+    const c = task("c", { title: "Third", after: after("b") });
+    const d = task("d", { title: "Finished", doneAt: 1 });
+    // «أ» ما تنتظر اللي ينتظرونها، وما أحد ينتظر مهمة خلصت
+    expect(linkTargets(a, [a, b, c, d], {}).map((t) => t.id)).toEqual([]);
+    expect(linkTargets(c, [a, b, c, d], {}).map((t) => t.id)).toEqual(["a", "b"]);
+    const html = (tasks: ProjectTask[]) =>
+      renderToStaticMarkup(createElement(SwTasks, {
+        sessions: [sess("s", { cwd: "D:/proj", createdAt: 1, engine: "codex", workspace: { mode: "direct", originalDir: "D:/proj", git: true } } as Partial<SessionInfo>)],
+        lost: {},
+        tasks: { scope: { dir: "D:/proj", at: 1, tasks } } as never,
+        connected: true,
+        send: () => true,
+        onOpenSession: () => {},
+        onStartTask: () => {},
+        readyEngines: ["codex"],
+      }));
+    const linked = html([a, b]);
+    expect(linked.replace(/[\u2068\u2069]/g, "")).toContain("Starts after “First” · Codex");
+    expect(linked).toContain('aria-label="Remove link: Second"');
+    expect(linked).toContain('aria-label="Start after another task: First"');
+    expect(linked).not.toContain('aria-label="Start after another task: Second"');
+    expect(html([{ ...a, doneAt: 1 }, b])).toContain("The task before it is finished");
+    expect(html([{ ...a, doneAt: 1 }, { ...b, after: after("a", "boom") }])).toContain("start on its own: boom");
   });
 });
 

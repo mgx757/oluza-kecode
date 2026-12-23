@@ -7,10 +7,12 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
 import type { ChangesInfo, TasksInfo } from "../useServer";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
-import { taskSessions, taskStatus } from "../Tasks";
+import { linkTargets, taskSessions, taskStatus } from "../Tasks";
+import { modeText } from "../ApprovalModeUi";
+import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { AttemptCompare } from "./AttemptCompare";
 import { EngineIcon } from "../icons";
 import { Ms } from "./Ms";
@@ -38,6 +40,8 @@ export function SwTasks(props: {
   connected: boolean;
   send: (cmd: ClientCommand) => boolean | void;
   onOpenSession: (id: string) => void;
+  /** آخر نموذج استخدمه المستخدم لهذا المحرّك (للمهام اللي تبدأ لحالها) */
+  modelFor?: (engine: Engine) => string | undefined;
   onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"], opts?: StartTaskOptions) => void;
   /** المحرّكات الجاهزة للمحاولات المتوازية */
   readyEngines?: Engine[];
@@ -123,6 +127,11 @@ export function SwTasks(props: {
       if (s) for (const engine of engines) props.onStartTask(r.task, projectDir(s), engine, { background: true, attempt: true });
     },
     readyEngines: props.readyEngines ?? [],
+    linkTargets: (r: Row) => linkTargets(r.task, rows.filter((x) => x.scope === r.scope).map((x) => x.task), byId),
+    before: (r: Row) => rows.find((x) => x.scope === r.scope && x.task.id === r.task.after?.task),
+    link: (r: Row, after: { task: string; engine: Engine; approvalMode: "ask" | "partial" }) =>
+      props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
+    unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: null }),
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
@@ -236,6 +245,10 @@ type Actions = {
   background: (r: Row) => void;
   tryEngines: (r: Row, engines: Engine[]) => void;
   readyEngines: Engine[];
+  linkTargets: (r: Row) => ProjectTask[];
+  before: (r: Row) => Row | undefined;
+  link: (r: Row, after: { task: string; engine: Engine; approvalMode: "ask" | "partial" }) => void;
+  unlink: (r: Row) => void;
   done: (r: Row) => void;
   remove: (r: Row) => void;
   open: (id: string) => void;
@@ -294,6 +307,79 @@ function AttemptTools(props: { row: Row; off: boolean; actions: Actions }) {
   );
 }
 
+/** «ابدأها بعد مهمة ثانية»: للمهام اللي ما بدأت */
+function LinkTool(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const [open, setOpen] = useState(false);
+  if (r.column !== "todo" || r.task.after) return null;
+  return (
+    <span className="relative inline-flex items-center">
+      <button type="button" title={L.linkTask} aria-label={L.linkTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
+        <Ms n="link" className="text-[14px]" />
+      </button>
+      {open && <LinkPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
+    </span>
+  );
+}
+
+const LINK_FIELD = "w-full h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-xs font-label text-label-md";
+
+function LinkPicker(props: { row: Row; actions: Actions; onClose: () => void }) {
+  const r = props.row;
+  const targets = props.actions.linkTargets(r);
+  const engines = props.actions.readyEngines;
+  // الافتراضي: أقرب مهمة قبلها في اللوحة
+  const [task, setTask] = useState((targets.filter((t) => t.createdAt < r.task.createdAt).at(-1) ?? targets[0])?.id ?? "");
+  const [engine, setEngine] = useState<Engine | "">(engines[0] ?? "");
+  const [mode, setMode] = useState<"ask" | "partial">("ask");
+  const problem = !targets.length ? L.linkNone : !engines.length ? L.noReadyEngines : null;
+  // التركيز يدخل النافذة: أزرار البطاقة تختفي بدون مرور أو تركيز، والنافذة داخلها
+  const field = (label: string, value: string, set: (v: string) => void, options: Array<[string, string]>, focus = false) => (
+    <label className={`block space-y-1 font-label text-label-sm ${TV}`}>
+      <span>{label}</span>
+      <select value={value} autoFocus={focus} onChange={(e) => set(e.target.value)} className={`${LINK_FIELD} ${TS}`}>
+        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <div role="dialog" aria-label={L.linkTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+      <p className={`font-body text-body-sm ${TV}`}>{problem ?? L.linkTaskHint}</p>
+      {!problem && (
+        <>
+          {field(L.linkAfter, task, setTask, targets.map((t) => [t.id, t.title]), true)}
+          {field(L.linkEngine, engine, (v) => setEngine(v as Engine), engines.map((e) => [e, engineLabel(e)]))}
+          {field(L.linkApproval, mode, (v) => setMode(v as "ask" | "partial"), APPROVAL_MODES.filter((m) => m.id !== "full").map((m) => [m.id, tx(m.label, modeText(m.id).label)]))}
+        </>
+      )}
+      <div className="flex justify-end gap-gutter-xs">
+        <button type="button" autoFocus={!!problem} onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
+        {!problem && (
+          <button type="button" disabled={!task || !engine} onClick={() => { if (engine) props.actions.link(r, { task, engine, approvalMode: mode }); props.onClose(); }} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.linkSave}</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** سطر «تبدأ بعد…» تحت المهمة المربوطة، أو سبب إنها ما بدأت */
+function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const after = r.task.after;
+  if (!after || r.column !== "todo") return null;
+  const before = props.actions.before(r);
+  const text = after.failed ? L.linkFailed(serverText(after.failed)) : !before || before.column === "done" ? L.linkReady : L.startsAfter(before.task.title, engineLabel(after.engine));
+  return (
+    <div className={`flex items-center gap-gutter-xs font-label text-label-sm ${after.failed ? "text-light-error dark:text-dark-error" : TV}`}>
+      <Ms n={after.failed ? "error" : "link"} className="text-[13px] shrink-0" />
+      <span className="min-w-0 break-words" dir="auto">{text}</span>
+      <button type="button" title={L.unlinkTask} aria-label={L.unlinkTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.unlink(r)} className={`${ICON_BTN} shrink-0`}>
+        <Ms n="link_off" className="text-[13px]" />
+      </button>
+    </div>
+  );
+}
+
 function EnginePicker(props: { engines: Engine[]; max: number; title: string; onStart: (engines: Engine[]) => void; onClose: () => void }) {
   const [chosen, setChosen] = useState<Engine[]>(() => props.engines.slice(0, Math.min(2, props.max)));
   const toggle = (e: Engine) => setChosen((c) => (c.includes(e) ? c.filter((x) => x !== e) : c.length < props.max ? [...c, e] : c));
@@ -334,6 +420,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
       </div>
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
       <AttemptList row={r} actions={props.actions} />
+      <LinkNote row={r} off={props.off} actions={props.actions} />
       <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
         <span className="truncate">{r.project}</span>
         <div className="flex items-center gap-gutter-xs">
@@ -379,6 +466,7 @@ function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
         </button>
       ) : null}
       <AttemptTools row={r} off={props.off} actions={props.actions} />
+      <LinkTool row={r} off={props.off} actions={props.actions} />
       <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
         <Ms n="check" className="text-[14px]" />
       </button>
@@ -471,6 +559,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
           </div>
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
           <AttemptList row={r} actions={props.actions} />
+          <LinkNote row={r} off={props.off} actions={props.actions} />
         </div>
       </div>
       <div className="flex items-center gap-gutter-sm shrink-0">
@@ -481,6 +570,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
             <Ms n="check" className="text-[14px]" />
           </button>
           <AttemptTools row={r} off={props.off} actions={props.actions} />
+          <LinkTool row={r} off={props.off} actions={props.actions} />
           <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
             <Ms n="delete" className="text-[14px]" />
           </button>

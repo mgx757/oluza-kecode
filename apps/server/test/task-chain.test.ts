@@ -1,0 +1,188 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import WebSocket from "ws";
+import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@kecode/shared";
+import { Logger, setLogger } from "../src/log.js";
+import { startServer, type ServerHandle } from "../src/server.js";
+import { addTasks, deleteTask, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
+import { FakeAdapter } from "./fake-adapter.js";
+
+let dataDir: string;
+let projectDir: string;
+let logDir: string;
+
+beforeEach(() => {
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-chain-log-"));
+  process.env.KECODE_DATA_DIR = dataDir;
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(() => {
+  setLogger(null);
+  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+const none: TaskSessionState = { live: () => false, merged: () => false };
+const after = (task: string, patch: Record<string, unknown> = {}) => ({ task, engine: "codex", approvalMode: "ask", lang: "en", ...patch }) as Omit<TaskAfter, "failed">;
+
+describe("ربط المهام", () => {
+  const S = "scope1";
+  const board = () => {
+    const t = addTasks(S, "C:/p", [{ title: "A" }, { title: "B" }, { title: "C" }]);
+    return t.map((x) => x.id) as [string, string, string];
+  };
+  const link = (id: string, a: unknown, st = none) => linkTask(S, "C:/p", id, a, st);
+
+  it("يربط ويلغي، والبدء أو «تمت» يشيل الربط", () => {
+    const [a, b, c] = board();
+    link(b, after(a, { model: "gpt-x" }));
+    link(c, after(a));
+    expect(readTasks(S)[1]!.after).toEqual({ task: a, engine: "codex", approvalMode: "ask", lang: "en", model: "gpt-x" });
+    expect(followersOf(S, a).map((t) => t.id)).toEqual([b, c]);
+    link(c, null);
+    expect(followersOf(S, a).map((t) => t.id)).toEqual([b]);
+    updateTask(S, "C:/p", b, { sessionId: "s" });
+    expect(followersOf(S, a)).toEqual([]);
+    link(c, after(a));
+    updateTask(S, "C:/p", c, { done: true });
+    expect(readTasks(S)[2]!.after).toBeUndefined();
+  });
+
+  it("يرفض الحلقات والوصول الكامل ومهمة بدأت أو خلصت", () => {
+    const [a, b, c] = board();
+    expect(() => link(a, after(a))).toThrow(/بدون نهاية/);
+    link(b, after(a));
+    link(c, after(b));
+    expect(() => link(a, after(c))).toThrow(/بدون نهاية/);
+    expect(() => link(b, after("missing"))).toThrow();
+    expect(() => link(b, after(a, { approvalMode: "full" }))).toThrow(/الوصول الكامل/);
+    expect(() => link(b, after(a, { engine: "nope" }))).toThrow();
+    updateTask(S, "C:/p", a, { sessionId: "sa" });
+    expect(() => link(b, after(a), { live: () => true, merged: (id) => id === "sa" })).toThrow(/خلصت/);
+    expect(() => link(a, after(b), { live: (id) => id === "sa", merged: () => false })).toThrow(/بدأت أو خلصت/);
+  });
+
+  it("حذف المهمة المنتظَرة يشيل الربط بدون بدء", () => {
+    const [a, b] = board();
+    link(b, after(a));
+    expect(deleteTask(S, "C:/p", a).find((t) => t.id === b)!.after).toBeUndefined();
+    expect(failFollower(S, "C:/p", b, "x")).toBeNull();
+  });
+});
+
+describe("البدء التلقائي عبر الخادم", () => {
+  let h: ServerHandle;
+  let ws: WebSocket;
+  let got: ServerEvent[];
+  let adapters: FakeAdapter[];
+  let codexReady: boolean;
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: projectDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const send = (cmd: ClientCommand) => ws.send(JSON.stringify(cmd));
+  const sessions = () => {
+    const last = new Map<string, SessionInfo>();
+    for (const e of got) if (e.type === "session") last.set(e.session.id, e.session);
+    return [...last.values()];
+  };
+  const tasks = (): ProjectTask[] => got.filter((e): e is Extract<ServerEvent, { type: "tasks" }> => e.type === "tasks").at(-1)?.tasks ?? [];
+  async function waitFor(cond: () => boolean, ms = 15_000) {
+    const end = Date.now() + ms;
+    while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+    expect(cond()).toBe(true);
+  }
+
+  beforeEach(async () => {
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "t@example.com");
+    git("config", "user.name", "t");
+    git("config", "core.autocrlf", "false");
+    writeFileSync(path.join(projectDir, "a.txt"), "1\n");
+    git("add", ".");
+    git("commit", "-q", "-m", "init");
+    adapters = [];
+    got = [];
+    codexReady = true;
+    h = await startServer({
+      port: 0,
+      host: "127.0.0.1",
+      checkEngines: async () => [
+        { engine: "claude-code", state: "ready" },
+        codexReady ? { engine: "codex", state: "ready" } : { engine: "codex", state: "not-installed", message: "x" },
+      ],
+      createAdapter: () => {
+        const a = new FakeAdapter();
+        adapters.push(a);
+        return a;
+      },
+    });
+    ws = new WebSocket(`ws://127.0.0.1:${h.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + h.token]);
+    ws.on("message", (m) => got.push(JSON.parse(m.toString())));
+    await new Promise((r) => ws.once("open", r));
+  });
+  afterEach(async () => {
+    ws.terminate();
+    await h.stop();
+  });
+
+  /** لوحة بثلاث مهام، والأولى بدأت جلستها */
+  async function start() {
+    send({ type: "start-session", cwd: projectDir });
+    await waitFor(() => sessions().length === 1);
+    const anchor = sessions()[0]!.id;
+    send({ type: "add-tasks", sessionId: anchor, tasks: [{ title: "A" }, { title: "B" }, { title: "C" }] });
+    await waitFor(() => tasks().length === 3);
+    const [a, b, c] = tasks().map((t) => t.id) as [string, string, string];
+    send({ type: "start-session", cwd: projectDir, task: { id: a } });
+    await waitFor(() => !!tasks()[0]?.sessionId && adapters[1]?.sent.length === 1);
+    return { anchor, a, b, c, first: sessions().find((s) => s.id === tasks()[0]!.sessionId)! };
+  }
+
+  it("الدمج يبدأ المهمة اللي بعدها من الكود المدموج، وبس اللي تنتظرها مباشرة", async () => {
+    const { anchor, a, b, c, first } = await start();
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(a) });
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(b) });
+    await waitFor(() => !!tasks()[2]?.after);
+    writeFileSync(path.join(first.cwd, "a.txt"), "2\n");
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await waitFor(() => sessions().find((s) => s.id === first.id)!.status === "idle");
+    expect(sessions()).toHaveLength(2);
+
+    send({ type: "merge-workspace", sessionId: first.id, message: "A" });
+    await waitFor(() => !!tasks()[1]?.sessionId);
+    const second = sessions().find((s) => s.id === tasks()[1]!.sessionId)!;
+    expect(second).toMatchObject({ engine: "codex", approvalMode: "ask", workspace: { mode: "worktree" } });
+    expect(readFileSync(path.join(second.cwd, "a.txt"), "utf8")).toBe("2\n");
+    expect(tasks()[1]!.after).toBeUndefined();
+    await waitFor(() => adapters[2]?.sent.length === 1);
+    expect(JSON.stringify(adapters[2]!.sent[0])).toContain("Do this task from the project plan: B");
+    // الثالثة تنتظر الثانية
+    expect(tasks()[2]).toMatchObject({ after: { task: b } });
+    expect(tasks()[2]!.sessionId).toBeUndefined();
+    expect(sessions()).toHaveLength(3);
+  });
+
+  it("«تمت» تبدأها مرة وحدة، وفشل البدء يظهر على المهمة", async () => {
+    const { anchor, a, b } = await start();
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(a) });
+    await waitFor(() => !!tasks()[1]?.after);
+    codexReady = false;
+    send({ type: "check-engines" });
+    await waitFor(() => got.some((e) => e.type === "engines-status" && e.statuses.some((x) => x.engine === "codex" && x.state === "not-installed")));
+    send({ type: "update-task", sessionId: anchor, id: a, done: true });
+    await waitFor(() => !!tasks()[1]?.after?.failed);
+    expect(sessions()).toHaveLength(2);
+
+    codexReady = true;
+    send({ type: "check-engines" });
+    await new Promise((r) => setTimeout(r, 300));
+    send({ type: "update-task", sessionId: anchor, id: a, done: true });
+    send({ type: "update-task", sessionId: anchor, id: a, done: true });
+    await waitFor(() => !!tasks()[1]?.sessionId);
+    await new Promise((r) => setTimeout(r, 500));
+    expect(sessions()).toHaveLength(3);
+    expect(existsSync(sessions()[2]!.cwd)).toBe(true);
+  });
+});
