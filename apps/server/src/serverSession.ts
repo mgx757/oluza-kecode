@@ -119,6 +119,8 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
         : { mode: "direct", originalDir: dir, git: !problem && !!(await locateRepo(dir).catch(() => null)) };
     }
     const s = new Session(cwd, sessionEmit, engine, adapter, { store, id, workspace, notice, model, approvalMode: cmd.approvalMode, planMode: cmd.planMode, siblings, ...projectOpts(engine) });
+    // محاولة ثانية يبدأها المستخدم من اللوحة مو من الموعد، فما يحذفها التنظيف
+    if (task?.schedule && !attempt) s.schedule = { id: task.schedule };
     addSession(s);
     broadcast({ type: "session", session: s.info() });
     if (task && taskScope) {
@@ -136,6 +138,16 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
   }
 }
 
+/** يحذف الجلسة ونسختها ويبلّغ الواجهات. يرجّع عدد الملفات اللي ما اندمجت لو تحتاج تأكيد (وما ينحذف شي)، وإلا 0 */
+export async function removeSession(ctx: ServerCtx, s: Session, confirmFiles?: number): Promise<number> {
+  const r = await s.delete(confirmFiles);
+  if ("needConfirm" in r) return r.needConfirm;
+  ctx.sessions.delete(s.id);
+  ctx.broadcast({ type: "session-deleted", sessionId: s.id });
+  ctx.refreshSharers(s.info().workspace.worktreePath);
+  return 0;
+}
+
 /** أوامر جلسة موجودة (cmd.sessionId): تُوجَّه للجلسة نفسها */
 export type SessionCommand = Extract<ClientCommand, { sessionId: string }>;
 
@@ -143,6 +155,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
   const { sessions, broadcast, store, auth, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, engines } = ctx;
   const s = sessions.get(cmd.sessionId);
   if (!s) throw new Error("الجلسة غير موجودة");
+  // المستخدم كتب في محادثة مجدولة: ما يحذفها التنظيف
+  if ((cmd.type === "prompt" || cmd.type === "answer") && s.schedule && !s.schedule.replied) {
+    s.schedule = { ...s.schedule, replied: true };
+    s.saveMeta();
+  }
   switch (cmd.type) {
     case "switch-engine": {
       if (cmd.engine === s.engine) return;
@@ -411,13 +428,18 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.installPackages();
     case "stop-install":
       return s.stopInstall();
+    case "keep-session": {
+      if (!s.schedule || !!s.schedule.kept === (cmd.keep === true)) return;
+      const { kept: _kept, ...rest } = s.schedule;
+      s.schedule = { ...rest, ...(cmd.keep === true ? { kept: true } : {}) };
+      s.saveMeta();
+      broadcast({ type: "session", session: s.info() });
+      return;
+    }
     case "delete-session": {
       // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
-      const r = await s.delete(cmd.confirmFiles);
-      if ("needConfirm" in r) return reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files: r.needConfirm });
-      sessions.delete(s.id);
-      broadcast({ type: "session-deleted", sessionId: s.id });
-      refreshSharers(s.info().workspace.worktreePath);
+      const files = await removeSession(ctx, s, cmd.confirmFiles);
+      if (files) reply({ type: "workspace-confirm", sessionId: s.id, action: "delete", files });
       return;
     }
   }

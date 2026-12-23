@@ -941,7 +941,12 @@ export interface ScheduleRun {
   message?: string;
   /** جلسة هذي المرة، أو الجلسة السابقة اللي تنتظر المراجعة (skipped) */
   sessionId?: string;
+  /** عدد المحادثات القديمة اللي انحذفت بعد هذي المرة (keep) */
+  cleaned?: number;
 }
+
+/** أكثر عدد محادثات تحتفظ فيه مهمة مجدولة لو فيها تنظيف */
+export const MAX_SCHEDULE_KEEP = 100;
 
 /** مهمة تتكرر في وقت وأيام محددة بتوقيت الجهاز. كل موعد يضيف مهمة في اللوحة ويبدأ جلستها */
 export interface TaskSchedule {
@@ -959,6 +964,8 @@ export interface TaskSchedule {
   days: number[];
   /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح Kecode */
   catchUp?: true;
+  /** تبقى آخر keep محادثة، والأقدم تنحذف لحالها؛ بدونه تبقى كلها */
+  keep?: number;
   paused?: true;
   createdAt: number;
   last?: ScheduleRun;
@@ -1080,6 +1087,8 @@ export interface SessionInfo {
   limitHit?: "cost" | "time";
   /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
   lastChecks?: LastChecks;
+  /** بدأتها مهمة مجدولة؛ kept = مثبّتة أو مسمّاة، فما يحذفها التنظيف */
+  schedule?: { id: string; kept?: true };
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegation?: DelegationRunning;
   engine: Engine;
@@ -1572,6 +1581,8 @@ type ClientCommandBody =
    * لو في النسخة ملفات ما اندمجت يرد workspace-confirm بعددها، والحذف ما يتم إلا بإعادة الأمر مع confirmFiles = العدد نفسه.
    */
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
+  /** محادثة مهمة مجدولة ثبّتها المستخدم أو سمّاها (التثبيت محفوظ في الواجهة، والتنظيف في الخادم) */
+  | { type: "keep-session"; sessionId: string; keep: boolean }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
   | { type: "check-engines" }
   /**
@@ -2401,6 +2412,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "load-history": "remote",
   resume: "remote",
   "delete-session": "remote",
+  "keep-session": "remote",
   // إدارة المحرّكات
   "check-engines": "local-only",
   "engine-setup": "local-only",

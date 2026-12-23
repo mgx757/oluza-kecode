@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, type ScheduleRun, type TaskSchedule } from "@kecode/shared";
+import { ENGINES, MAX_SCHEDULE_KEEP, type ScheduleRun, type TaskSchedule } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { normalizeModel } from "./sessionSupport.js";
 import { MAX_TASK_DETAIL, MAX_TASK_TITLE, TasksError } from "./tasks.js";
@@ -122,6 +122,7 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
   } catch (err) {
     throw new TasksError((err as Error).message);
   }
+  if (i.keep !== undefined && !(Number.isInteger(i.keep) && (i.keep as number) >= 1 && (i.keep as number) <= MAX_SCHEDULE_KEEP)) throw new TasksError("عدد المحادثات المحفوظة غير صالح.");
   const detail = text(i.detail, MAX_TASK_DETAIL);
   const next: StoredSchedule = {
     id: old?.id ?? randomUUID(),
@@ -134,6 +135,7 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
     time: i.time,
     days,
     ...(i.catchUp === true ? { catchUp: true as const } : {}),
+    ...(i.keep !== undefined ? { keep: i.keep as number } : {}),
     ...(i.paused === true ? { paused: true as const } : {}),
     createdAt: old?.createdAt ?? now,
     ...(old?.last ? { last: old.last } : {}),

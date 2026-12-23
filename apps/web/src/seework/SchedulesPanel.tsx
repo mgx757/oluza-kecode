@@ -13,6 +13,7 @@ const BOX = "rounded-md border border-light-outline-variant dark:border-dark-out
 const FIELD = `w-full min-w-0 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-xs font-label text-label-md ${TS}`;
 const TOOL = `inline-flex size-8 shrink-0 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40`;
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+const KEEP_CHOICES = [5, 10, 30];
 
 export interface ScheduleProject {
   key: string;
@@ -35,7 +36,7 @@ export function lastRunText(s: TaskSchedule): { text: string; tone: string } | n
   if (s.last.result === "failed") return { text: L.scheduleFailed(at, serverText(s.last.message ?? "")), tone: "text-error" };
   if (s.last.result === "skipped") return { text: L.scheduleSkipped(at), tone: "text-warning" };
   if (s.last.result === "missed") return { text: L.scheduleMissed(at), tone: "text-warning" };
-  return { text: L.scheduleStarted(at), tone: TV };
+  return { text: `${L.scheduleStarted(at)}${s.last.cleaned ? ` · ${L.scheduleCleaned(s.last.cleaned)}` : ""}`, tone: TV };
 }
 
 /** المهام المجدولة فوق اللوحة: تنعرض لو فيه جدولة أو المستخدم يضيف وحدة */
@@ -68,7 +69,7 @@ export function SchedulesPanel(props: {
         return (
           <article key={s.id} className={`${BOX} flex flex-wrap items-center justify-between gap-gutter-sm p-gutter-sm`}>
             <div className="min-w-0 flex-1 basis-56 space-y-1">
-              <h3 dir="auto" className={`font-label text-label-md ${s.paused ? TV : TS} [overflow-wrap:anywhere]`}>{s.title}</h3>
+              <h3 className={`font-label text-label-md ${s.paused ? TV : TS} [overflow-wrap:anywhere]`}><bdi>{s.title}</bdi></h3>
               <p className={`flex flex-wrap items-center gap-x-gutter-sm gap-y-1 font-label text-label-sm ${TV}`}>
                 <span>{daysText(s.days)} · <bdi className="tabular-nums">{s.time}</bdi></span>
                 <span className="inline-flex items-center gap-1"><EngineIcon engine={s.engine} size={12} /><bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi></span>
@@ -115,6 +116,9 @@ function ScheduleForm(props: {
   const [engine, setEngine] = useState<Engine | "">(old?.engine ?? engines[0] ?? "");
   const [mode, setMode] = useState<"ask" | "partial">(old?.approvalMode ?? "partial");
   const [catchUp, setCatchUp] = useState(old?.catchUp === true);
+  // 0 = تبقى كلها
+  const [keep, setKeep] = useState(old?.keep ?? 0);
+  const keepChoices = [...new Set([...KEEP_CHOICES, ...(old?.keep ? [old.keep] : [])])].sort((a, b) => a - b);
   const target = props.projects.find((p) => p.key === project);
   const ready = !!title.trim() && !!time && days.length > 0 && !!engine && !!target;
   const submit = () => {
@@ -135,6 +139,7 @@ function ScheduleForm(props: {
         time,
         days,
         ...(catchUp ? { catchUp: true } : {}),
+        ...(keep ? { keep } : {}),
         ...(old?.paused ? { paused: true } : {}),
       },
     });
@@ -182,6 +187,13 @@ function ScheduleForm(props: {
       <label className={`flex items-center gap-gutter-xs font-label text-label-sm ${TS}`}>
         <input type="checkbox" checked={catchUp} onChange={(e) => setCatchUp(e.target.checked)} />
         <span>{L.scheduleCatchUp}</span>
+      </label>
+      <label className={label}><span>{L.scheduleKeep}</span>
+        <select value={keep} onChange={(e) => setKeep(Number(e.target.value))} aria-describedby={`${id}k`} className={FIELD}>
+          <option value={0}>{L.scheduleKeepAll}</option>
+          {keepChoices.map((n) => <option key={n} value={n}>{L.scheduleKeepLast(n)}</option>)}
+        </select>
+        <span id={`${id}k`} className="block">{L.scheduleKeepHint}</span>
       </label>
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" onClick={props.onClose} className={`h-8 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>

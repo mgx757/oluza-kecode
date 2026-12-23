@@ -37,7 +37,7 @@ import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
-import { useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
+import { unkeptScheduled, useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
 import { useAlerts } from "./useAlerts";
 import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
@@ -170,7 +170,18 @@ export function App() {
     saveAlertSettings(a);
   };
   const inferredTitle = useSessionTitles(sessions, feeds);
-  const [sessionPreferences, updateSessionPreference] = useListPreferences("kecode.sessionPreferences");
+  const [sessionPreferences, setSessionPreference] = useListPreferences("kecode.sessionPreferences");
+  // التنظيف في الخادم والتثبيت هنا. إلغاء التثبيت ينرسل لما يصير بس: جهاز ثاني ممكن يكون مثبّتها عنده
+  const updateSessionPreference: typeof setSessionPreference = (id, change) => {
+    setSessionPreference(id, change);
+    const next = { ...sessionPreferences[id], ...change };
+    if (sessions[id]?.schedule?.kept && !next.pinned && !next.name) server.send({ type: "keep-session", sessionId: id, keep: false });
+  };
+  const unkept = connected ? unkeptScheduled(Object.values(sessions), sessionPreferences).join(" ") : "";
+  useEffect(() => {
+    for (const id of unkept ? unkept.split(" ") : []) server.send({ type: "keep-session", sessionId: id, keep: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unkept]);
   const [projectPreferences, updateProjectPreference] = useListPreferences("kecode.projectPreferences");
   const titleOf = (session: SessionInfo) => sessionPreferences[session.id]?.name ?? inferredTitle(session);
   // الأحدث نشاطاً أولاً؛ الجلسة اللي طلبنا حذفها تختفي فوراً (وترجع لو فشل الحذف)

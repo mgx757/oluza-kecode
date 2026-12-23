@@ -21,12 +21,12 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
   return (
     <aside aria-label={L.agentEdits} className={props.docked ? "w-full flex flex-col space-y-gutter-sm" : "absolute top-4 end-4 z-10 w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
       {props.docked ? (
-        // ARTK1 (stitch_/_1 changes): عنوان mono وعدد الملفات بالأخضر، وكل ملف بطاقة
+        // ARTK1 (stitch_/_1 changes): العنوان وعدد الملفات بالأخضر، وكل ملف بطاقة
         <>
           <div className={`border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60`} />
-          <div dir="ltr" className="px-gutter-xs flex items-center justify-between">
-            <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">changes</span>
-            <span className={`font-mono text-mono-sm tabular-nums ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{props.changes?.error ? "error" : !props.changes || props.loading ? "…" : `${files.length} ${files.length === 1 ? "file" : "files"}`}</span>
+          <div className="px-gutter-xs flex items-center justify-between">
+            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envChanges}</span>
+            <span className={`font-label text-label-md tabular-nums ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{props.changes?.error ? L.changesFailed : !props.changes || props.loading ? "…" : L.envFiles(files.length)}</span>
           </div>
         </>
       ) : (
