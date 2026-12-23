@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { COMMAND_ACCESS, LOCAL_ONLY_ERROR, REMOTE_CLOSE, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_TOKEN_PREFIX, authMessage, toBase64Url, type PairingInfo, type RemoteLimits, type RemoteStatus, type ServerEvent } from "@kecode/shared";
+import { COMMAND_ACCESS, LOCAL_ONLY_ERROR, REMOTE_CLOSE, REMOTE_LIMITS, WS_DEVICE_PREFIX, WS_PROTOCOL, WS_TOKEN_PREFIX, authMessage, toBase64Url, type PairingInfo, type RemoteLimits, type RemoteStatus, type PushPayload, type ServerEvent } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { certExpiry, type TailnetProvider } from "../src/remote/tailnet.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -145,11 +145,15 @@ const fakeCli: SpawnCli = (_engine, args) => {
   return spawn(process.execPath, ["-e", script]);
 };
 
+/** الإشعارات اللي كانت بتنرسل لخدمة الإشعارات */
+let pushed: PushPayload[] = [];
+
 async function boot(limits: Partial<RemoteLimits> = {}, enable = true) {
+  pushed = [];
   rport = await freePort();
   handled = [];
   cliCalls = [];
-  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], engineCli: fakeCli, handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
+  server = await startServer({ port: 0, host: "127.0.0.1", checkEngines: async () => [], engineCli: fakeCli, handlerSpy: (handler, cmd, origin) => handled.push({ handler, type: String(cmd.type), origin: origin.kind }), remote: { provider, webRoot: web.root, port: rport, bindHost: "127.0.0.1", limits, pushSend: async (_sub, payload) => (pushed.push(payload as PushPayload), { ok: true }), dir: mkdtempSync(path.join(os.tmpdir(), "kecode-remote-data-")) } });
   localEvents = [];
   local = new WebSocket(`ws://127.0.0.1:${server.port}`, [WS_PROTOCOL, WS_TOKEN_PREFIX + server.token]);
   sockets.push(local);
@@ -648,6 +652,41 @@ describe("المنافذ المفتوحة", () => {
     const after = listeningSockets()!;
     expect(after.some((s) => s.port === rport)).toBe(false);
     expect(after.filter((s) => !isLoopbackAddr(s.addr))).toEqual([]);
+  });
+});
+
+describe("إشعارات الجوال", () => {
+  const keys = { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" };
+  const pushInfo = (events: ServerEvent[]) => events.filter((e) => e.type === "push-info").at(-1) as { subscribed: boolean } | undefined;
+
+  it("الجوال يشترك ويوصله إشعار التجربة، والسحب يوقف إشعاراته، والكمبيوتر ما يقدر يشترك", async () => {
+    await boot();
+    const d = await pair(await makeDevice());
+    const phone = await connect(d);
+    expect(phone.result).toBe("open");
+    send(phone.ws, { type: "push-subscribe", subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/x", keys }, lang: "en", actions: false });
+    await waitFor(() => pushInfo(phone.events)?.subscribed === true);
+    // الرد لصاحبه بس
+    expect(pushInfo(localEvents)).toBeUndefined();
+    send(phone.ws, { type: "push-test" });
+    await waitFor(() => pushed.length === 1);
+    expect(pushed[0]).toMatchObject({ test: true, title: "Kecode" });
+    expect(logText()).not.toContain("fcm/send/x");
+
+    send(local, { type: "push-get", clientMsgId: "pg-1" });
+    await waitFor(() => localEvents.some((e) => e.type === "ack" && e.clientMsgId === "pg-1"));
+    expect(localEvents.find((e) => e.type === "ack" && e.clientMsgId === "pg-1")).toMatchObject({ ok: false });
+
+    send(local, { type: "remote-device-revoke", deviceId: d.id });
+    await waitFor(() => logText().includes("انطفت إشعارات جوال"));
+  });
+
+  it("مسار الزر: رمز غلط أو طلب من موقع ثاني ينرفض", async () => {
+    await boot();
+    expect((await api("POST", "/api/push-action", { token: "x", approve: true })).status).toBe(410);
+    expect((await api("POST", "/api/push-action", { token: "x", approve: true }, { origin: "https://evil.example" })).status).toBe(403);
+    expect((await api("POST", "/api/push-action", { token: "x".repeat(2000), approve: true })).status).toBe(413);
+    expect((await api("GET", "/api/push-action")).status).toBe(404);
   });
 });
 

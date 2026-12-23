@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
+import { onPushOpen, takeSessionParam } from "./pushClient";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
 import { ChecksBar, ChecksDialog, checksBlock } from "./Checks";
@@ -431,6 +432,16 @@ export function App() {
     if (page === "usage") return setUsageOpen({});
     setSwNav((n) => (n.stack[n.i] === page ? n : { stack: [...n.stack.slice(0, n.i + 1), page], i: n.i + 1 }));
   };
+  // إشعار الجوال يفتح محادثته: برسالة لو التطبيق مفتوح، وبـ ?session= لو كان مقفول
+  useEffect(() => {
+    const open = (id: string) => {
+      setActiveId(id);
+      goPage("chat");
+    };
+    const fromUrl = takeSessionParam();
+    if (fromUrl) open(fromUrl);
+    return onPushOpen(open);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // في SeeWork الإعدادات صفحة: أي طلب فتحها (زر، أمر /settings، openSettings) يروح لها
   useEffect(() => {
     if (!settingsOpen || !seework) return;

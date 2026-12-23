@@ -10,7 +10,8 @@ import type { DelegationDeps } from "./delegation.js";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
-import { CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type TerminalCommand } from "@kecode/shared";
+import { PushNotifier } from "./remote/push.js";
+import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -243,6 +244,7 @@ export async function startServer({
   const origins = new Map<WebSocket, ClientOrigin>();
   const isRemoteWs = (ws: WebSocket) => origins.get(ws)?.kind === "remote";
   const broadcast = (event: ServerEvent) => {
+    push.onEvent(event);
     const data = JSON.stringify(event);
     for (const [ws, c] of clients) if (!(isRemoteWs(ws) && localOnlyEvent(event))) c.deliver(event, data);
   };
@@ -251,7 +253,9 @@ export async function startServer({
     const data = JSON.stringify(event);
     for (const [ws, c] of clients) if (!isRemoteWs(ws)) c.deliver(event, data);
   };
-  const remote = new RemoteAccess({ onConnection: (ws, origin, resumes) => onConnection(ws, origin, resumes), broadcastLocal }, remoteOpts);
+  const remote: RemoteAccess = new RemoteAccess({ onConnection: (ws, origin, resumes) => onConnection(ws, origin, resumes), broadcastLocal, onPushAction: (token, approve) => push.act(token, approve), onRevoked: (id) => push.forget(id) }, remoteOpts);
+  /** إشعارات الجوالات المربوطة (تتابع نفس الأحداث اللي تنبث للنوافذ) */
+  const push: PushNotifier = new PushNotifier({ authorized: (id) => remote.isAuthorized(id), session: (id) => sessions.get(id), send: remoteOpts?.pushSend, dir: remoteOpts?.dir });
   // كل تغيير في حالة التحديثات (بداية تحقق ونهايته، تخطٍّ، تشغيل/إيقاف) يوصل لكل النوافذ
   const offUpdates = updates.onChange((info) => broadcast({ type: "updates", info }));
   const offPreferences = preferences.onChange((prefs) => broadcast({ type: "preferences", prefs }));
@@ -813,6 +817,7 @@ export async function startServer({
     }
 
     if (isRemoteCommand(cmd)) return handleRemoteCommand(cmd, reply, origin);
+    if (isPushCommand(cmd)) return reply(await push.command(cmd, origin.kind === "remote" ? origin.deviceId : undefined));
     if (cmd.type === "start-session") return handleStartSession(ctx, cmd, reply);
 
     // resume وpong يتعالجون قبل هنا (يحتاجون حالة الاتصال)
@@ -844,6 +849,7 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
+      push.stop();
       for (const l of logins.values()) l.cancel();
       offUpdates();
       offPreferences();

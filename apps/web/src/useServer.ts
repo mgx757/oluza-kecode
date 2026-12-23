@@ -5,6 +5,7 @@ import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./devi
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { remoteStore } from "./remoteStore";
+import { pushStore } from "./pushClient";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
 import { composerText as tx } from "./composerLocale";
 import { AuthFailures, Liveness, backoffDelay, isAuthFailure, type ConnectionState } from "./reconnect";
@@ -370,6 +371,7 @@ export function reducer(state: State, action: Action): State {
     // الوصول البعيد خارج الـ reducer (remoteStore)
     case "remote-status":
     case "remote-pairing":
+    case "push-info":
     case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
     case "terminal-opened":
@@ -655,6 +657,7 @@ export function useServer() {
         if (engineSetupStore.handle(event)) return;
         // الوصول البعيد (للاتصالات المحلية بس) في مخزنه
         if (remoteStore.handle(event)) return;
+        if (pushStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
         // ack أو تأكيد أو رفض لعنصر في الصندوق: الفقاعة (أو البطاقة) تتحدّث
         const fromOutbox = outbox.handle(event);

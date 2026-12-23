@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { RemoteSection } from "./RemoteAccess";
+import { isRemoteMode } from "./deviceAuth";
+import { PhonePushSection } from "./PhonePush";
 import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
@@ -369,6 +371,7 @@ export function SettingsDialog(props: {
         <ApprovalDefaultSection />
 
         <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+        {isRemoteMode() && <PhonePushSection connected={props.connected} send={props.send} />}
 
         <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
 
