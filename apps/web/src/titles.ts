@@ -31,6 +31,11 @@ export function useListPreferences(key: string) {
   return [entries, update] as const;
 }
 
+/** المحادثات المجدولة اللي ثبّتها المستخدم أو سمّاها هنا والخادم ما يدري عنها: لازم نبلّغه قبل ما ينظّف القديم */
+export function unkeptScheduled(sessions: SessionInfo[], prefs: ListPreferences): string[] {
+  return sessions.filter((s) => s.schedule && !s.schedule.kept && (prefs[s.id]?.pinned || prefs[s.id]?.name)).map((s) => s.id);
+}
+
 /** عنوان الجلسة من أول رسالة للمستخدم: أول سطر، مقصوص */
 export function deriveTitle(text: string): string {
   const line = text.trim().split(/\r?\n/)[0]?.trim() ?? "";

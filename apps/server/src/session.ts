@@ -38,7 +38,7 @@ import { trackWork, type WorkRun } from "./sessionLimit.js";
 import { trackTurnTime, type TurnClock } from "./engineStats.js";
 import { watchQuiet } from "./sessionQuiet.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
-import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
+import type { SessionMeta, SessionSchedule, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { type GhRunner, type PrTarget } from "./pr.js";
 import { worktreeMissing, type MergeReviewReply } from "./workspace.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineUsage, ProjectLaunch, SavedAttachment } from "./engines/types.js";
@@ -194,6 +194,8 @@ export class Session {
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** ملخص آخر فحوص (ينحفظ في الملف الوصفي) */
   lastChecks: LastChecks | undefined;
+  /** المهمة المجدولة اللي بدأتها */
+  schedule: SessionSchedule | undefined;
   /** مراجعة بمحرّك ثاني شغّالة (المسار القديم؛ المراجعة الحين تفويض review) */
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
   delegationRun: dlg.DelegationRun | null = null;
@@ -282,6 +284,8 @@ export class Session {
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
+    const from = saved?.schedule;
+    if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };
     this.model = saved ? saved.model : normalizeModel(options.model);
     const effort = saved ? saved.effort : options.effort;
     if (adapter.setEffort && (effort === null || isReasoningEffort(effort))) this.effort = effort;

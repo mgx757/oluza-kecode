@@ -2,7 +2,7 @@ import type { ScheduleRun } from "@kecode/shared";
 import { clip, scope as logScope } from "./log.js";
 import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
-import { handleStartSession } from "./serverSession.js";
+import { handleStartSession, removeSession } from "./serverSession.js";
 import { addTasks, deleteTask, readTasks, TasksError, taskSessions } from "./tasks.js";
 import { unmergedCount } from "./workspace.js";
 
@@ -88,7 +88,10 @@ export class TaskScheduler {
       log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
       await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
       const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
-      this.finish(scope, dir, s, { at, result: "started", ...(sessionId ? { sessionId } : {}) });
+      const last: ScheduleRun = { at, result: "started", ...(sessionId ? { sessionId } : {}) };
+      this.finish(scope, dir, s, last);
+      const cleaned = await this.clean(scope, s.id);
+      if (cleaned) this.finish(scope, dir, s, { ...last, cleaned });
     } catch (err) {
       log.warn("ما بدأت المهمة المجدولة", { data: { engine: s.engine }, err });
       // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
@@ -98,6 +101,30 @@ export class TaskScheduler {
     } finally {
       this.starting.delete(key);
     }
+  }
+
+  /**
+   * يحذف محادثات المواعيد الأقدم من آخر keep مع نسخها. يبقى اللي لسه يشتغل، أو كتب فيه المستخدم أو ثبّته أو سمّاه،
+   * أو في نسخته تعديلات ما اندمجت (نفس فحص الحذف اليدوي، وبدون تأكيد ما ينحذف شي).
+   */
+  private async clean(scope: string, id: string): Promise<number> {
+    // الجدولة ممكن تعدّلت أو انحذفت أثناء البدء
+    const keep = readSchedules(scope).find((x) => x.id === id)?.keep;
+    if (!keep) return 0;
+    const runs = [...this.ctx.sessions.values()].filter((x) => x.schedule?.id === id).sort((a, b) => b.createdAt - a.createdAt);
+    let cleaned = 0;
+    for (const x of runs.slice(keep)) {
+      if (this.stopped) break;
+      if (x.schedule?.kept || x.schedule?.replied || x.queue.length || x.checksRun || x.delegationRun || x.fix) continue;
+      if (x.status !== "idle" && x.status !== "error") continue;
+      try {
+        if ((await removeSession(this.ctx, x)) === 0) cleaned++;
+      } catch (err) {
+        log.warn("تعذّر حذف محادثة قديمة لمهمة مجدولة", { sessionId: x.id, err });
+      }
+    }
+    if (cleaned) log.info("انحذفت محادثات قديمة لمهمة مجدولة", { data: { cleaned, keep } });
+    return cleaned;
   }
 
   /** جلسة من مرة سابقة لسه تشتغل، أو نسختها فيها تعديلات ما اندمجت: ما نكوّم شغل فوق شغل ما انراجع */

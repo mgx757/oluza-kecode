@@ -45,6 +45,8 @@ export const ARTK_HIDDEN_PAGES: readonly SwPage[] = ["chat", "workspace", "git"]
 const artkShown = (page: SwPage) => !ARTK_HIDDEN_PAGES.includes(page) && !HIDDEN_PAGES.includes(page);
 /** شجرة المشاريع في القائمة الجانبية: مخفية، والمثبّتة مكانها (المشاريع من صفحة المشاريع) */
 const SHOW_PROJECT_TREE = false;
+/** عدد المشاريع اللي تطلع لو ما فيه شي مثبّت */
+const RECENT_PROJECTS = 5;
 
 const NAV: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
@@ -248,14 +250,14 @@ function ChatRow(props: {
   );
 }
 
-/** مشروع مثبّت في القائمة الجانبية: الضغط يفتح صفحة المشروع، وزر ⋯ فيه محادثة جديدة وإلغاء التثبيت والإعدادات */
-function PinnedProjectRow(props: { name: string; dir: string; onOpen: () => void; onNewChat: () => void; onUnpin: () => void; onSettings: () => void }) {
+/** مشروع في القائمة الجانبية (مثبّت، أو من آخر المشاريع): الضغط يفتح صفحة المشروع، وزر ⋯ فيه محادثة جديدة والتثبيت والإعدادات */
+function ProjectRow(props: { name: string; dir: string; pinned: boolean; onOpen: () => void; onNewChat: () => void; onPin: () => void; onSettings: () => void }) {
   const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
   return (
     <div ref={wrap} className="group relative flex items-center gap-1 rounded-lg text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors ps-gutter-sm pe-1 py-1">
       <button type="button" title={props.dir} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
         <Ms n="folder" className="text-[13px] shrink-0 text-light-primary dark:text-dark-primary" />
-        <span className="flex-1 truncate font-body text-body-sm" dir="auto">{props.name}</span>
+        <span className="flex-1 truncate font-body text-body-sm"><bdi>{props.name}</bdi></span>
       </button>
       <button ref={trigger} type="button" title={L.optionsFor(props.name)} aria-label={L.optionsFor(props.name)} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)} className={`${menu ? "opacity-100 bg-light-surface-container-high dark:bg-dark-surface-container-high" : "opacity-0 group-hover:opacity-100 focus:opacity-100"} shrink-0 inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-all`}>
         <Ms n="more_horiz" className="text-[14px]" />
@@ -265,8 +267,8 @@ function PinnedProjectRow(props: { name: string; dir: string; onOpen: () => void
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onNewChat)}>
             <Ms n="add" className={MENU_ICON} /> {L.newChatInProject}
           </button>
-          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onUnpin)}>
-            <Ms n="push_pin" className={MENU_ICON} /> {L.unpinProject}
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onPin)}>
+            <Ms n="push_pin" className={MENU_ICON} /> {props.pinned ? L.unpinProject : L.pinProject}
           </button>
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onSettings)}>
             <Ms n="settings" className={MENU_ICON} /> {L.projectSettings}
@@ -277,11 +279,24 @@ function PinnedProjectRow(props: { name: string; dir: string; onOpen: () => void
   );
 }
 
-function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
+export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   const { projects, pinnedList, chats, isOpen, toggle, removeProject } = useTreeModel(props);
   const pinnedProjects = groupProjects(props.sessions)
     .filter((p) => props.projectPreferences[p.key]?.pinned)
     .map((p) => ({ ...p, name: props.projectPreferences[p.key]?.name ?? p.name }));
+  const recentProjects = SHOW_PROJECT_TREE || pinnedProjects.length > 0 || pinnedList.length > 0 ? [] : projects.slice(0, RECENT_PROJECTS);
+  const projectRow = (p: (typeof projects)[number], pinned: boolean) => (
+    <ProjectRow
+      key={p.key}
+      name={p.name}
+      dir={p.dir}
+      pinned={pinned}
+      onOpen={() => (props.onOpenProject ? props.onOpenProject(p.dir) : props.onPage("projects"))}
+      onNewChat={() => props.onNewSessionIn(p.dir)}
+      onPin={() => props.onProjectPreference(p.key, { pinned: !pinned })}
+      onSettings={() => props.onProjectSettings(p.dir)}
+    />
+  );
   const nav = (item: { page: SwPage; icon: MsName; label: string }) => {
     const on = navOn(props.page, item.page);
     return (
@@ -334,21 +349,19 @@ function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
             </div>
             {/* المشاريع المثبّتة أولاً (من زر الدبوس في صفحة المشاريع)، بعدها المحادثات المثبّتة */}
             {pinnedProjects.length > 0 && (
-              <div className="space-y-gutter-xs">
-                {pinnedProjects.map((p) => (
-                  <PinnedProjectRow
-                    key={p.key}
-                    name={p.name}
-                    dir={p.dir}
-                    onOpen={() => (props.onOpenProject ? props.onOpenProject(p.dir) : props.onPage("projects"))}
-                    onNewChat={() => props.onNewSessionIn(p.dir)}
-                    onUnpin={() => props.onProjectPreference(p.key, { pinned: false })}
-                    onSettings={() => props.onProjectSettings(p.dir)}
-                  />
-                ))}
-              </div>
+              <div className="space-y-gutter-xs">{pinnedProjects.map((p) => projectRow(p, true))}</div>
             )}
             {pinnedList.length > 0 && <div className="space-y-gutter-xs">{pinnedList.map((s) => row(s, "push_pin"))}</div>}
+          </section>
+        )}
+        {/* ما فيه شي مثبّت: آخر المشاريع بدل قائمة فاضية */}
+        {recentProjects.length > 0 && (
+          <section aria-label={L.recentProjects} className="space-y-gutter-xs">
+            <div className="px-gutter-xs flex items-center gap-gutter-xs text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <Ms n="history" className="text-[12px]" />
+              <span className="font-label text-label-sm">{L.recentProjects}</span>
+            </div>
+            <div className="space-y-gutter-xs">{recentProjects.map((p) => projectRow(p, false))}</div>
           </section>
         )}
         {SHOW_PROJECT_TREE && <div className={`border-t ${HAIR}`} />}
@@ -467,7 +480,10 @@ function UserMenu(props: ShellProps) {
 }
 
 /** لوحة البيئة يسار المحادثة: المشروع والفرع والمحرّك، والاستهلاك، وتعديلات الوكيل (المحادثة ترسمها في المكان المخصص) */
-function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
+/** قيمة مترجمة: خط الواجهة، لأن الخط الثابت يفكّك الحروف العربية */
+const words = (text: string) => <span className="font-label text-label-md">{text}</span>;
+
+export function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
   const s = props.session;
   const ws = s.workspace;
   const project = ws?.scratch ? L.chat : (ws?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? s.cwd;
@@ -475,40 +491,40 @@ function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotR
   const branch = ws?.branch ?? ws?.baseBranch ?? null;
   const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
   const kv = (k: string, v: ReactNode) => (
-    <div className="flex items-center justify-between gap-gutter-sm font-mono text-mono-sm" dir="ltr">
-      <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{k}</span>
-      <span className="text-light-on-surface dark:text-dark-on-surface truncate">{v}</span>
+    <div className="flex items-center justify-between gap-gutter-sm">
+      <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{k}</span>
+      <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" dir="auto">{v}</span>
     </div>
   );
   const card = "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-sm space-y-2 shadow-sm";
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
-        <section aria-label="Environment" className="space-y-gutter-xs">
-          <div dir="ltr" className="px-gutter-xs flex items-center justify-between">
-            <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Environment</span>
+        <section aria-label={L.envTitle} className="space-y-gutter-xs">
+          <div className="px-gutter-xs flex items-center justify-between">
+            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envTitle}</span>
             <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
               <Ms n="close" className="text-[14px]" />
             </button>
           </div>
           <div className={card}>
-            {kv("Workspace", <span title={ws?.originalDir ?? s.cwd}>{project}</span>)}
-            {branch && kv("Branch", <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
-            {kv("Mode", ws?.mode === "worktree" ? "worktree" : "direct")}
-            {kv("Engine", engine)}
-            {s.model && kv("Model", s.model)}
+            {kv(L.workspace, <span title={ws?.originalDir ?? s.cwd}>{project}</span>)}
+            {branch && kv(L.envBranch, <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
+            {kv(L.envMode, words(ws?.mode === "worktree" ? L.envModeWorktree : L.envModeDirect))}
+            {kv(L.linkEngine, engine)}
+            {s.model && kv(L.model, s.model)}
           </div>
         </section>
         <div className={`border-t ${HAIR}`} />
-        <section aria-label="usage" className="space-y-gutter-xs">
-          <div dir="ltr" className="px-gutter-xs">
-            <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">usage</span>
+        <section aria-label={L.envUsage} className="space-y-gutter-xs">
+          <div className="px-gutter-xs">
+            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envUsage}</span>
           </div>
           <div className={card}>
-            {kv("Input", `${fmt(s.usage?.inputTokens ?? 0)} tok`)}
-            {kv("Output", `${fmt(s.usage?.outputTokens ?? 0)} tok`)}
-            {(s.usage?.cacheReadTokens ?? 0) > 0 && kv("Cache", `${fmt(s.usage.cacheReadTokens)} tok`)}
-            {s.usage?.costUsd !== undefined && kv("Cost", `$${s.usage.costUsd.toFixed(2)}`)}
+            {kv(L.envInput, words(L.envTokens(fmt(s.usage?.inputTokens ?? 0))))}
+            {kv(L.envOutput, words(L.envTokens(fmt(s.usage?.outputTokens ?? 0))))}
+            {(s.usage?.cacheReadTokens ?? 0) > 0 && kv(L.envCache, words(L.envTokens(fmt(s.usage.cacheReadTokens))))}
+            {s.usage?.costUsd !== undefined && kv(L.cost, `$${s.usage.costUsd.toFixed(2)}`)}
           </div>
         </section>
         {/* تعديلات الوكيل: المحادثة ترسمها هنا (portal) لما الجلسة لها نسخة */}
@@ -519,18 +535,18 @@ function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotR
 }
 
 /** لوحة البيئة في باقي الصفحات: المشروع الحالي، والنسخ المستقلة، وآخر النشاط؛ وفي المهام: اللوحة وأعداد الحالات */
-function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; onClose: () => void }) {
+export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; onClose: () => void }) {
   const s = props.active;
   const card = "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-sm space-y-2 shadow-sm";
   const kv = (k: string, v: ReactNode) => (
-    <div className="flex items-center justify-between gap-gutter-sm font-mono text-mono-sm" dir="ltr">
-      <span className="text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{k}</span>
-      <span className="text-light-on-surface dark:text-dark-on-surface truncate">{v}</span>
+    <div className="flex items-center justify-between gap-gutter-sm">
+      <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{k}</span>
+      <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" dir="auto">{v}</span>
     </div>
   );
   const head = (title: string, side?: ReactNode, close?: boolean) => (
-    <div dir="ltr" className="px-gutter-xs flex items-center justify-between">
-      <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{title}</span>
+    <div className="px-gutter-xs flex items-center justify-between">
+      <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{title}</span>
       {close ? (
         <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
           <Ms n="close" className="text-[14px]" />
@@ -566,16 +582,16 @@ function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; onClose: 
     return (
       <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
         <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
-          <section aria-label="Environment" className="space-y-gutter-xs">
-            {head("Environment", null, true)}
+          <section aria-label={L.envTitle} className="space-y-gutter-xs">
+            {head(L.envTitle, null, true)}
             <div className={card}>
-              {kv("Board", s ? projectName(s) : "—")}
-              {kv("Total", chip(`${all.length} tasks`))}
+              {kv(L.envBoard, s ? projectName(s) : "—")}
+              {kv(L.envTotal, chip(String(all.length)))}
             </div>
           </section>
           {hair}
           <section aria-label={L.envStatus} className="space-y-gutter-xs">
-            {head("status")}
+            {head(L.envStatus)}
             <div className="space-y-gutter-xs">
               {status(L.done, counts.done, "success")}
               {status(L.inProgress, counts.progress, "plain")}
@@ -594,30 +610,30 @@ function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; onClose: 
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
-        <section aria-label="Environment" className="space-y-gutter-xs">
-          {head("Environment", null, true)}
+        <section aria-label={L.envTitle} className="space-y-gutter-xs">
+          {head(L.envTitle, null, true)}
           <div className={card}>
-            {kv("Project", s ? projectName(s) : "—")}
-            {branch && kv("Branch", <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
-            {s && kv("Engine", ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine)}
+            {kv(L.project, s ? projectName(s) : "—")}
+            {branch && kv(L.envBranch, <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
+            {s && kv(L.linkEngine, ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine)}
           </div>
         </section>
         {hair}
         <section aria-label={L.envWorktrees} className="space-y-gutter-xs">
-          {head("worktrees", <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{worktrees.length}</span>)}
-          <div className="space-y-gutter-xs" dir="ltr">
-            {worktrees.length === 0 && <p className="px-gutter-xs font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="auto">{L.noWorktrees}</p>}
+          {head(L.envWorktrees, <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{worktrees.length}</span>)}
+          <div className="space-y-gutter-xs">
+            {worktrees.length === 0 && <p className="px-gutter-xs font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.noWorktrees}</p>}
             {worktrees.slice(0, 6).map((x) => (
               <button key={x.id} type="button" onClick={() => props.onSelectSession(x.id)} className={`w-full text-start ${rowBox} hover:border-light-outline dark:hover:border-dark-outline`}>
-                <span className="truncate font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{x.workspace.branch}</span>
-                {x.workspace.state === "merged" ? chip("merged") : chip("active", "success")}
+                <span className="truncate font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" dir="ltr">{x.workspace.branch}</span>
+                {x.workspace.state === "merged" ? chip(L.envMerged) : chip(L.envActive, "success")}
               </button>
             ))}
           </div>
         </section>
         {hair}
         <section aria-label={L.envActivity} className="space-y-gutter-xs">
-          {head("activity", <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.envRecent}</span>)}
+          {head(L.envActivity, <span className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{L.envRecent}</span>)}
           <div className="space-y-gutter-xs">
             {recent.map((x) => (
               <button key={x.id} type="button" onClick={() => props.onSelectSession(x.id)} className="w-full text-start rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-sm py-1.5 space-y-0.5 shadow-sm hover:border-light-outline dark:hover:border-dark-outline">

@@ -33,6 +33,13 @@ export const MAX_STORED_EDIT_BYTES = 256 * 1024;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const META_VERSION = 1;
 
+/** جلسة بدأتها مهمة مجدولة. kept (ثبّتها المستخدم أو سمّاها) أو replied (كتب فيها) = ما يحذفها التنظيف */
+export interface SessionSchedule {
+  id: string;
+  kept?: true;
+  replied?: true;
+}
+
 export interface SessionMeta {
   v: number;
   id: string;
@@ -71,6 +78,8 @@ export interface SessionMeta {
   queuePaused?: boolean;
   /** آخر نتيجة فحوص (ملخص) */
   lastChecks?: LastChecks;
+  /** بدأتها مهمة مجدولة */
+  schedule?: SessionSchedule;
   /** آخر seq انكتب في سجل الجلسة (الإعادة بعد الانقطاع تبدأ منه)؛ عند التحميل نأخذ الأكبر بينه وبين آخر سطر في السجل */
   lastSeq?: number;
 }

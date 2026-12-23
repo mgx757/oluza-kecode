@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -58,7 +58,7 @@ describe("مواعيد الجدولة", () => {
     expect(publicSchedules("s1", now)[0]).not.toHaveProperty("next");
     for (const [bad, why] of [
       [{ time: "24:00" }, /وقت/], [{ time: "2:00" }, /وقت/], [{ days: [] }, /يوم/], [{ days: [7] }, /يوم/], [{ title: " " }, /عنوان/],
-      [{ engine: "nope" }, /المحرّك/], [{ approvalMode: "full" }, /الوصول الكامل/], [{ model: "bad model!" }, /النموذج/], [{ id: "gone" }, /غير موجودة/],
+      [{ engine: "nope" }, /المحرّك/], [{ approvalMode: "full" }, /الوصول الكامل/], [{ keep: 0 }, /عدد المحادثات/], [{ keep: 101 }, /عدد المحادثات/], [{ keep: 2.5 }, /عدد المحادثات/], [{ model: "bad model!" }, /النموذج/], [{ id: "gone" }, /غير موجودة/],
     ] as const) expect(() => saveSchedule("s1", "C:/p", input(bad)), JSON.stringify(bad)).toThrow(why);
     expect(deleteSchedule("s1", "C:/p", s!.id)).toEqual([]);
     for (let i = 0; i < MAX_SCHEDULES; i++) saveSchedule("s1", "C:/p", input());
@@ -175,6 +175,82 @@ describe("تشغيل المهام المجدولة عبر الخادم", () => {
     await new Promise((r) => setTimeout(r, 300));
     expect(sessions()).toHaveLength(1);
     expect(readSchedules(scope).find((x) => x.title === "paused")!.last).toBeUndefined();
+  });
+
+  it("التنظيف يحذف الأقدم من keep، ويترك اللي كتب فيه المستخدم أو ثبّته أو فيه تعديلات ما اندمجت", { timeout: 60_000 }, async () => {
+    await boot();
+    send({ type: "start-session", cwd: projectDir });
+    await waitFor(() => sessions().length === 1);
+    const anchor = sessions()[0]!.id;
+    const far = `${String((new Date().getHours() + 12) % 24).padStart(2, "0")}:00`;
+    const id = saveSchedule(scope, projectDir, input({ time: far, keep: 1 })).at(-1)!.id;
+    const deleted = () => got.flatMap((e) => (e.type === "session-deleted" ? [e.sessionId] : []));
+    const seen = new Set([anchor]);
+    const starts = () => got.filter((e) => e.type === "schedules" && e.schedules[0]?.last?.result === "started").length;
+    /** مرة كاملة: تبدأ وتخلص بدون تعديلات */
+    const run = async () => {
+      const n = starts();
+      send({ type: "run-schedule", sessionId: anchor, id });
+      await waitFor(() => starts() > n && adapters.at(-1)!.sent.length === 1);
+      const s = sessions().find((x) => !seen.has(x.id))!;
+      seen.add(s.id);
+      const adapter = adapters.at(-1)!;
+      adapter.host.onTurnDone({ isError: false });
+      await waitFor(() => sessions().find((x) => x.id === s.id)!.status === "idle");
+      return { s, adapter };
+    };
+
+    const plain = await run();
+    expect(plain.s.schedule).toEqual({ id });
+    const pinned = await run();
+    await waitFor(() => deleted().includes(plain.s.id) && schedules()[0]?.last?.cleaned === 1);
+    expect(existsSync(plain.s.cwd)).toBe(false);
+
+    send({ type: "keep-session", sessionId: pinned.s.id, keep: true });
+    await waitFor(() => sessions().find((x) => x.id === pinned.s.id)!.schedule?.kept === true);
+    const replied = await run();
+    send({ type: "prompt", sessionId: replied.s.id, text: "شكراً" });
+    await waitFor(() => replied.adapter.sent.length === 2);
+    replied.adapter.host.onTurnDone({ isError: false });
+    await waitFor(() => sessions().find((x) => x.id === replied.s.id)!.status === "idle");
+    const changed = await run();
+    // نحط التعديل بعد ما تبدأ اللي بعدها: قبلها كان الموعد يتخطى لين تنراجع
+    saveSchedule(scope, projectDir, { ...input({ time: far, keep: 2 }), id });
+    const latest = await run();
+    writeFileSync(path.join(changed.s.cwd, "a.txt"), "2\n");
+    saveSchedule(scope, projectDir, { ...input({ time: far, keep: 1 }), id });
+    const newest = await run();
+    await waitFor(() => deleted().includes(latest.s.id) && schedules()[0]?.last?.cleaned === 1);
+    expect(deleted().sort()).toEqual([plain.s.id, latest.s.id].sort());
+    for (const x of [pinned, replied, changed, newest]) expect(existsSync(x.s.cwd)).toBe(true);
+    // جلسة عادية ما لها علاقة بالجدولة
+    expect(deleted()).not.toContain(anchor);
+
+    // انشال التثبيت: تنحذف مع المرة الجاية. والحالة تنحفظ مع الجلسة
+    const saved = (x: string) => JSON.parse(readFileSync(path.join(dataDir, "sessions", `${x}.json`), "utf8")).schedule;
+    await waitFor(() => saved(pinned.s.id)?.kept === true && saved(replied.s.id)?.replied === true);
+    send({ type: "keep-session", sessionId: pinned.s.id, keep: false });
+    await waitFor(() => !sessions().find((x) => x.id === pinned.s.id)!.schedule?.kept);
+    await run();
+    await waitFor(() => deleted().includes(pinned.s.id) && deleted().includes(newest.s.id));
+    expect(deleted()).not.toContain(replied.s.id);
+    expect(deleted()).not.toContain(changed.s.id);
+  });
+
+  it("جواب سؤال الوكيل ينحسب كتابة في المحادثة المجدولة", async () => {
+    await boot();
+    dueAgo(1);
+    await waitFor(() => adapters[0]?.sent.length === 1);
+    const s = sessions()[0]!;
+    const asked = { questions: [{ question: "أي نسخة؟", header: "النسخة", multiSelect: false, options: [{ label: "A", description: "" }, { label: "B", description: "" }] }] };
+    const reply = adapters[0]!.host.requestApproval({ kind: "tool", tool: "AskUserQuestion", input: asked, signal: new AbortController().signal });
+    await waitFor(() => got.some((e) => e.type === "question-request"));
+    const q = got.find((e): e is Extract<ServerEvent, { type: "question-request" }> => e.type === "question-request")!;
+    send({ type: "answer", sessionId: s.id, id: q.id, answers: { "أي نسخة؟": "A" } });
+    expect((await reply).approved).toBe(true);
+    await waitFor(() => JSON.parse(readFileSync(path.join(dataDir, "sessions", `${s.id}.json`), "utf8")).schedule?.replied === true);
+    adapters[0]!.host.onTurnDone({ isError: false });
+    await waitFor(() => sessions()[0]!.status === "idle");
   });
 
   it("فشل البدء يظهر على الجدولة وما يترك مهمة في اللوحة، والأوامر ترد بالقائمة", async () => {
