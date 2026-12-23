@@ -133,6 +133,8 @@ export class Session {
   interruptRevision = 0;
   planning: boolean;
   pendingPlan?: PendingPlan;
+  /** خطة انفذت بنموذج ثاني: الرجوع لوضع التخطيط يرجّع نموذج التخطيط، إلا لو غيّره المستخدم بعدها */
+  planModel?: { plan: string | undefined; run: string | undefined };
   changingMode = false;
   inFlight = 0;
   planInterrupted = false;
@@ -536,7 +538,7 @@ export class Session {
 
   cancelPlan(id: unknown) { return plan.cancelPlan(this, id); }
 
-  executePlan(id: unknown) { return plan.executePlan(this, id); }
+  executePlan(id: unknown, model?: unknown) { return plan.executePlan(this, id, model); }
 
   setApprovalMode(mode: unknown) { return plan.setApprovalMode(this, mode); }
 

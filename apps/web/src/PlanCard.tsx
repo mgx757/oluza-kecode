@@ -1,15 +1,19 @@
 import { useId, useState } from "react";
-import { ENGINES, MAX_PLAN_CHARS, type ClientCommand, type Engine, type PendingPlan } from "@kecode/shared";
+import { DEFAULT_MODEL, MAX_PLAN_CHARS, type ClientCommand, type Engine, type ModelChoice, type PendingPlan } from "@kecode/shared";
 import { RichText } from "./RichText";
 import { HiddenCharsWarning } from "./hiddenChars";
 import { EngineIcon } from "./icons";
+import { PlanRunnerPicker } from "./PlanRunnerPicker";
+import { planRunners, runnerLabel, runPlanCommand, savedRunner, saveRunner, type PlanRunner } from "./planRunner";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { guardDecision, useArmed } from "./armDelay";
 import { useSeework } from "./seework/ui";
 import { Ms } from "./seework/Ms";
 import { SW_BADGE, SW_BTN, SW_BTN_PRIMARY, SW_CARD, SW_INPUT, SW_LABEL, SW_TITLE } from "./seework/cardUi";
 
-export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEngines }: {
+const NO_MODELS = (): ModelChoice[] => [];
+
+export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEngines, engine, model, modelsOf = NO_MODELS }: {
   plan: PendingPlan;
   sessionId: string;
   disabled: boolean;
@@ -18,6 +22,10 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
   onSplit?: () => void;
   /** «نفّذها بـ…»: محرّكات ثانية جاهزة تنفّذ الخطة كوكيل فرعي في نفس الجلسة */
   delegateEngines?: Engine[];
+  /** محرّك الجلسة ونموذجها: تنفيذ الخطة بنموذج ثاني من نفس المحرّك، وحفظ آخر اختيار */
+  engine?: Engine;
+  model?: string;
+  modelsOf?: (e: Engine) => ModelChoice[];
 }) {
   const [picking, setPicking] = useState(false);
   const title = useId();
@@ -28,10 +36,25 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
   const armed = useArmed(true, plan.id);
   const arming = !disabled && !armed ? { "aria-disabled": true, "data-arming": "" } : {};
   const sw = useSeework();
+  const runners = planRunners(engine, delegateEngines ?? [], modelsOf);
+  const saved = savedRunner(engine, runners);
+  const run = (r: PlanRunner) => guardDecision(armed, () => {
+    saveRunner(engine, r);
+    setPicking(false);
+    send(runPlanCommand(engine, r, target, isEnglish() ? "en" : "ar"));
+  });
+  const runWith = tx("نفّذها بـ…", "Run it with…");
+  const runWithHint = engine && runners.includes(engine)
+    ? tx("خطّط بنموذج قوي ونفّذ بنموذج أرخص، أو خلّ محرّك ثاني ينفّذها في نفس المجلد بنفس الموافقات", "Plan with a strong model and run it with a cheaper one, or let another engine run it in the same folder with the same approvals")
+    : tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals");
+  const first = runners[0];
+  const picker = picking && !editing && first ? (
+    <PlanRunnerPicker planner={engine} runners={runners} modelsOf={modelsOf} disabled={disabled} arming={arming} seework={sw} onRun={run}
+      initial={saved ?? { engine: first, model: first === engine ? model ?? DEFAULT_MODEL : DEFAULT_MODEL }} />
+  ) : null;
   if (sw) {
     // SeeWork: نفس الأزرار والأوامر بشكل بطاقة الموافقة. «إلغاء الخطة» في بداية الصف و«تنفيذ الخطة» في نهايته
     // (بينهم الأزرار الثانوية والمسافة كاملة)، و«تنفيذ» و«نفّذها بـ…» متسلّحة بعد 500ms مثل أزرار الموافقة
-    const runWith = tx("نفّذها بـ…", "Run it with…");
     return (
       <section className={`${SW_CARD} sw-bidi`} aria-labelledby={title} data-plan-card="">
         <header className="flex items-center justify-between gap-gutter-sm">
@@ -68,12 +91,18 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
                   <span>{tx("قسّمها لمهام", "Split into tasks")}</span>
                 </button>
               )}
-              {delegateEngines?.length ? (
-                <button type="button" className={SW_BTN} disabled={disabled} aria-expanded={picking} title={tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals")} onClick={() => setPicking(!picking)}>
-                  <Ms n="call_split" className="text-[14px]" />
-                  <span>{runWith}</span>
+              {saved && (
+                <button type="button" className={SW_BTN} disabled={disabled} {...arming} data-plan-action="run-saved" onClick={() => run(saved)}>
+                  <EngineIcon engine={saved.engine} size={14} />
+                  <span>{tx("نفّذها بـ ", "Run with ")}<bdi>{runnerLabel(saved, modelsOf)}</bdi></span>
                 </button>
-              ) : null}
+              )}
+              {first && (
+                <button type="button" className={SW_BTN} disabled={disabled} aria-expanded={picking} title={runWithHint} onClick={() => setPicking(!picking)}>
+                  <Ms n="call_split" className="text-[14px]" />
+                  <span>{saved ? tx("غيّر المنفّذ", "Change runner") : runWith}</span>
+                </button>
+              )}
               <button type="button" className={SW_BTN_PRIMARY} disabled={disabled} {...arming} data-plan-action="run" onClick={() => guardDecision(armed, () => send({ type: "execute-plan", ...target }))}>
                 <Ms n="play_arrow" className="text-[14px]" />
                 <span>{tx("تنفيذ الخطة", "Run the plan")}</span>
@@ -81,16 +110,7 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
             </div>
           </footer>
         )}
-        {picking && !editing && delegateEngines?.length ? (
-          <div className="flex flex-wrap items-center justify-end gap-gutter-sm" role="group" aria-label={runWith}>
-            <span className={SW_LABEL}>{tx("مين ينفّذها؟", "Who runs it?")}</span>
-            {delegateEngines.map((id) => (
-              <button key={id} type="button" className={SW_BTN} disabled={disabled} {...arming} onClick={() => guardDecision(armed, () => { setPicking(false); send({ type: "delegate", ...target, engine: id, mode: "execute", lang: isEnglish() ? "en" : "ar" }); })}>
-                <EngineIcon engine={id} size={14} /> <bdi>{ENGINES.find((e) => e.id === id)?.label ?? id}</bdi>
-              </button>
-            ))}
-          </div>
-        ) : null}
+        {picker}
       </section>
     );
   }
@@ -104,23 +124,14 @@ export function PlanCard({ plan, sessionId, disabled, send, onSplit, delegateEng
           <button type="button" className="btn small" onClick={() => { setDraft(plan.text); setEditing(false); }}>{tx("تجاهل التعديل", "Discard edit")}</button>
         </> : <>
           <button type="button" className="btn primary small" disabled={disabled} {...arming} onClick={() => guardDecision(armed, () => send({ type: "execute-plan", ...target }))}>{tx("تنفيذ الخطة", "Run the plan")}</button>
-          {delegateEngines?.length ? (
-            <button type="button" className="btn small" disabled={disabled} aria-expanded={picking} title={tx("محرّك ثاني ينفّذ الخطة في نفس المجلد، وطلباته تطلع لك بنفس الموافقات", "Another engine carries out the plan in the same folder; its requests come to you with the same approvals")} onClick={() => setPicking(!picking)}>{tx("نفّذها بـ…", "Run it with…")}</button>
-          ) : null}
+          {saved && <button type="button" className="btn small" disabled={disabled} {...arming} onClick={() => run(saved)}>{tx("نفّذها بـ ", "Run with ")}<bdi>{runnerLabel(saved, modelsOf)}</bdi></button>}
+          {first && <button type="button" className="btn small" disabled={disabled} aria-expanded={picking} title={runWithHint} onClick={() => setPicking(!picking)}>{saved ? tx("غيّر المنفّذ", "Change runner") : runWith}</button>}
           {onSplit && <button type="button" className="btn small" disabled={disabled} title={tx("كل خطوة مهمة في لوحة المشروع تبدأ جلستها الخاصة", "Each step becomes a task on the project board with its own session")} onClick={onSplit}>{tx("قسّمها لمهام", "Split into tasks")}</button>}
           <button type="button" className="btn small" disabled={disabled} onClick={() => setEditing(true)}>{tx("تعديل", "Edit")}</button>
           <button type="button" className="btn small" disabled={disabled} onClick={() => send({ type: "cancel-plan", ...target })}>{tx("إلغاء الخطة", "Cancel plan")}</button>
         </>}
       </div>
-      {picking && !editing && delegateEngines?.length ? (
-        <div className="plan-actions plan-delegate" role="group" aria-label={tx("نفّذها بـ…", "Run it with…")}>
-          {delegateEngines.map((id) => (
-            <button key={id} type="button" className="btn small" disabled={disabled} {...arming} onClick={() => guardDecision(armed, () => { setPicking(false); send({ type: "delegate", ...target, engine: id, mode: "execute", lang: isEnglish() ? "en" : "ar" }); })}>
-              <EngineIcon engine={id} size={14} /> {ENGINES.find((e) => e.id === id)?.label ?? id}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {picker}
     </section>
   );
 }

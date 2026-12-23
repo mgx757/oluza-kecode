@@ -23,6 +23,7 @@ import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
 import { endFix, fixAfterChecks, fixChangedNothing } from "./sessionFix.js";
 import type { Session } from "./session.js";
+import { normalizeModel } from "./sessionSupport.js";
 
 /** إعداد فحوص مشروع الجلسة: المحفوظ، أو المقترح من ملفات المشروع لو ما فيه إعداد */
 export function checksConfig(s: Session): { commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[] } {
@@ -119,12 +120,13 @@ export function cancelReview(s: Session) {
 export async function delegate(s: Session, engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown }): Promise<void> {
   const mode = opts.mode;
   const lang = opts.lang === "en" ? "en" : "ar";
-  const model = typeof opts.model === "string" && opts.model && opts.model !== "default" ? opts.model : undefined;
+  let model: string | undefined;
   const close = () => Promise.resolve(adapter.close()).catch(() => {});
   try {
     if (mode !== "execute" && mode !== "review") throw new Error("نوع التفويض غير معروف.");
     if (opts.scope !== undefined && opts.scope !== "turn" && opts.scope !== "session") throw new Error("نطاق المراجعة غير معروف.");
     if (opts.task !== undefined && typeof opts.task !== "string") throw new Error("نص المهمة غير صالح.");
+    model = normalizeModel(opts.model);
     checkCanDelegate(s, engine, false);
   } catch (err) {
     await close();

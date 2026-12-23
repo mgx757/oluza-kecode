@@ -185,7 +185,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "cancel-plan":
       return s.cancelPlan(cmd.planId);
     case "execute-plan":
-      return s.executePlan(cmd.planId);
+      return s.executePlan(cmd.planId, cmd.model);
     case "get-commands":
       try {
         return reply({ type: "commands", sessionId: s.id, commands: await s.loadCommands() });
