@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, type ProcExit } from "./agentProcs.js";
 import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
 import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
+import { describeUse, recordAudit } from "./auditLog.js";
 import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
 import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
@@ -315,7 +316,7 @@ async function runChecksTool(s: Session, signal: AbortSignal): Promise<Reply> {
     const decision = await askCommand(s, config.suggested.join("\n"), "Project checks suggested by Kecode (not set up yet)", signal);
     if (!decision.approved) return fail(`The user did not approve running the suggested checks${decision.reason ? `: ${decision.reason}` : "."}`);
     commands = config.suggested;
-  }
+  } else recordAudit(s, { tool: "run_checks", what: commands.join("\n"), why: "check" });
   const r = await s.runChecks({ agent: { commands } });
   if (!r) return fail("The session closed while the checks were running.");
   return { text: formatChecks(r), isError: false };
@@ -477,7 +478,10 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
 async function askPreviewSteps(s: Session, url: string, steps: readonly PreviewStep[], signal: AbortSignal) {
   const origin = new URL(url).origin;
   const remember = s.approvalMode === "partial";
-  if (remember && s.previewOrigins.has(origin)) return { approved: true, reason: undefined };
+  if (remember && s.previewOrigins.has(origin)) {
+    recordAudit(s, { tool: "PreviewSteps", what: describeUse({ url, steps: steps.map(stepText) }), why: "address" });
+    return { approved: true, reason: undefined };
+  }
   const decision = await askApproval(s, {
     kind: "tool",
     tool: "PreviewSteps",

@@ -276,6 +276,24 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
 ];
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
+/** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص */
+export const AUDIT_WHY = ["partial", "full", "address", "check"] as const;
+export type AuditWhy = (typeof AUDIT_WHY)[number];
+/** سطر في سجل السماح التلقائي (audit-log) */
+export interface AuditEntry {
+  at: number;
+  engine: Engine;
+  tool: string;
+  /** الأمر أو الملفات أو المدخلات، مقصوص وبدون أسرار */
+  what: string;
+  why: AuditWhy;
+  sessionId: string;
+  /** مجلد المشروع؛ غير موجود = محادثة سريعة */
+  dir?: string;
+  /** من وكيل فرعي */
+  sub?: true;
+}
+
 /** نتائج محرّك في مدة (engine-stats) */
 export interface EngineStats {
   engine: Engine;
@@ -1223,6 +1241,8 @@ export type ServerEvent =
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** رد get-engine-stats للطالب: نتائج كل محرّك في آخر days يوم */
   | { type: "engine-stats"; days: number; engines: EngineStats[] }
+  /** رد get-audit-log للطالب: الأحدث أول؛ total = كل اللي يطابق البحث */
+  | { type: "audit-log"; entries: AuditEntry[]; total: number; query: string }
   /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
   | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
@@ -1407,6 +1427,8 @@ type ClientCommandBody =
   | { type: "get-usage-page" }
   /** نتائج المحرّكات (بدون جلسة): آخر 7 أو 30 يوم؛ الرد engine-stats */
   | { type: "get-engine-stats"; days: number }
+  /** سجل السماح التلقائي (بدون جلسة)؛ الرد audit-log */
+  | { type: "get-audit-log"; query?: string; limit?: number }
   /**
    * استنساخ مستودع git إلى parent/name (الرابط https أو ssh فقط، والمجلد غير موجود أو فاضي).
    * الردود للطالب فقط: clone-progress ثم clone-done أو clone-failed. cloneId من الواجهة يربط الردود بالنافذة
@@ -2288,6 +2310,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-commands": "remote",
   "get-usage-page": "remote",
   "get-engine-stats": "remote",
+  "get-audit-log": "remote",
   "clone-repo": "remote",
   "cancel-clone": "remote",
   "get-usage": "remote",

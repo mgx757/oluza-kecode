@@ -29,6 +29,7 @@ import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
+import { auditLog, pruneAudit } from "./auditLog.js";
 import { TaskScheduler } from "./taskScheduler.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
@@ -812,6 +813,7 @@ export async function startServer({
     if (cmd.type === "set-preference") return void preferences.set(cmd.key, cmd.value);
 
     if (cmd.type === "get-engine-stats") return reply({ type: "engine-stats", ...engineStats(cmd.days) });
+    if (cmd.type === "get-audit-log") return reply({ type: "audit-log", ...auditLog(cmd.query, cmd.limit) });
     if (cmd.type === "get-usage-page") {
       // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
       const all = [...sessions.values()];
@@ -851,6 +853,7 @@ export async function startServer({
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
   scheduler.start(scheduleTickMs);
   pruneStats();
+  pruneAudit();
   // الوصول البعيد لو كان مفعّل قبل (الفشل يظهر في حالته، ما يوقف الخادم)
   void remote.restore().catch((err) => log.error("تعذّر استرجاع الوصول البعيد", { err }));
 

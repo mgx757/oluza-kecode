@@ -60,6 +60,7 @@ export type PrResult = Omit<Extract<ServerEvent, { type: "pr-result" }>, "type">
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 /** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
 export type EngineStatsData = Extract<ServerEvent, { type: "engine-stats" }>;
+export type AuditLogData = Extract<ServerEvent, { type: "audit-log" }>;
 export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
 /** حالة استنساخ واحد (بمعرّف النافذة) */
 export type CloneState =
@@ -370,6 +371,7 @@ export function reducer(state: State, action: Action): State {
     case "usage-report":
     case "usage-page":
     case "engine-stats":
+    case "audit-log":
     case "clone-progress":
     case "clone-done":
     case "clone-failed":
@@ -442,6 +444,7 @@ export function useServer() {
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
   /** آخر رد لصفحة الاستهلاك؛ pending = طلبنا تحديثاً ولسا ما وصل الرد الكامل */
   const [engineStats, setEngineStats] = useState<EngineStatsData | null>(null);
+  const [auditLog, setAuditLog] = useState<AuditLogData | null>(null);
   const [usagePage, setUsagePage] = useState<UsagePageData | null>(null);
   /** الاستنساخات اللي طلبناها (بمعرّف كل نافذة) */
   const [clones, setClones] = useState<Record<string, CloneState>>({});
@@ -715,6 +718,7 @@ export function useServer() {
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
         if (event.type === "usage-page") return setUsagePage(event);
         if (event.type === "engine-stats") return setEngineStats(event);
+        if (event.type === "audit-log") return setAuditLog(event);
         if (event.type === "clone-progress")
           return setClones((c) => {
             const prev = c[event.cloneId];
@@ -947,6 +951,7 @@ export function useServer() {
     usage,
     usagePage,
     engineStats,
+    auditLog,
     clones,
     claudeAuth,
     acpAgents,

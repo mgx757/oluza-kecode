@@ -22,6 +22,8 @@ import type { Theme } from "../theme";
 import type { EnginesInfo } from "../useServer";
 import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
+import { AuditLog } from "./AuditLog";
+import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useGlass } from "./glass";
 import type { Design } from "./design";
@@ -78,6 +80,7 @@ export function SwSettings(props: {
   updates?: UpdateInfo | null;
   preferences?: Preferences | null;
   onOpenUpdate: () => void;
+  auditLog?: AuditLogData | null;
 }) {
   const [current, setCurrent] = useState<string>(CATEGORIES[0].id);
   const [glass, setGlass] = useGlass();
@@ -166,6 +169,7 @@ export function SwSettings(props: {
               <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
               <RemoteSection connected={props.connected} send={props.send} />
             </Legacy>
+            <AuditLog log={props.auditLog ?? null} connected={props.connected} onLoad={(query, limit) => props.send({ type: "get-audit-log", query, limit })} />
           </Panel>
 
           <section id="sw-set-git" aria-label={L.githubAccount} data-sw-glass="panel" className={`${CARD} p-gutter-md flex items-center justify-between gap-gutter-md scroll-mt-gutter-md`}>

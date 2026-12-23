@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { recordAudit } from "./auditLog.js";
 import path from "node:path";
 import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec } from "./engines/types.js";
 import { git } from "./git.js";
@@ -166,8 +167,13 @@ interface Job {
 const commandText = (j: Job) => `${j.dir ? `(${j.dir}) ` : ""}node ${j.args.join(" ")}`;
 
 async function approve(s: Session, jobs: Job[], kind: RegExp, what: string, ask: Ask, signal: AbortSignal): Promise<Reply | null> {
-  if (!jobs.length || covered(s, kind)) return null;
-  const d = await ask(jobs.map(commandText).join("\n"), what, signal);
+  if (!jobs.length) return null;
+  const commands = jobs.map(commandText).join("\n");
+  if (covered(s, kind)) {
+    recordAudit(s, { tool: kind === TESTS ? "affected_tests" : "diagnostics", what: commands, why: "check" });
+    return null;
+  }
+  const d = await ask(commands, what, signal);
   return d.approved ? null : fail(`The user did not approve this${d.reason ? `: ${d.reason}` : "."}`);
 }
 
