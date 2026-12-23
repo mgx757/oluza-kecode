@@ -1,9 +1,47 @@
 // منطق إشعار التحديث في الواجهة (بدون React، فيسهل اختباره).
 import { ENGINES, isAllowedReleaseUrl, type EngineStatus, type UpdateInfo } from "@kecode/shared";
-import { isEnglish } from "./composerLocale";
+import { composerText as tx, isEnglish } from "./composerLocale";
 
 /** جسر Electron (preload.cjs)؛ غير موجود في المتصفح أثناء التطوير */
-type KecodeBridge = { openReleasePage?: (url: string) => Promise<boolean> };
+type KecodeBridge = { openReleasePage?: (url: string) => Promise<boolean>; updater?: UpdaterBridge };
+
+/** حالة التنزيل والتثبيت من العملية الرئيسية (apps/desktop/updater.cjs) */
+export interface UpdaterState {
+  phase: "idle" | "downloading" | "verifying" | "ready" | "installing" | "error";
+  version?: string;
+  received?: number;
+  total?: number;
+  error?: string;
+}
+export interface UpdaterBridge {
+  state(): Promise<UpdaterState | null>;
+  download(version: string, sha256: string): Promise<UpdaterState | null>;
+  install(): Promise<UpdaterState | null>;
+  cancel(): Promise<unknown>;
+  onChange(listener: (state: UpdaterState) => void): () => void;
+}
+/** موجود في تطبيق ويندوز المثبّت بس */
+export const updaterBridge = (): UpdaterBridge | undefined =>
+  typeof window === "undefined" ? undefined : (window as Window & { kecode?: KecodeBridge }).kecode?.updater;
+
+/** سبب فشل التحديث بكلام مفهوم */
+export function updateErrorText(code: string | undefined): string {
+  switch (code) {
+    case "checksum":
+      return tx("الملف اللي نزل ما يطابق الإصدار المنشور، فحذفناه.", "The downloaded file doesn’t match the release, so it was deleted.");
+    case "signature":
+      return tx("توقيع المثبّت غير صالح، فحذفناه وما شغّلناه.", "The installer’s signature isn’t valid, so it was deleted and not run.");
+    case "publisher":
+      return tx("المثبّت موقّع من جهة ثانية، فحذفناه وما شغّلناه.", "The installer is signed by a different publisher, so it was deleted and not run.");
+    case "disk":
+      return tx("تعذّر حفظ التحديث. تأكد من المساحة الفاضية.", "Couldn’t save the update. Check the free disk space.");
+    case "size":
+    case "unsupported":
+      return tx("هذا التحديث ما ينثبّت من هنا. افتح صفحة الإصدار.", "This update can’t be installed from here. Open the release page.");
+    default:
+      return tx("انقطع التنزيل. تأكد من الشبكة وجرّب مرة ثانية.", "The download stopped. Check the connection and try again.");
+  }
+}
 
 /**
  * «تنزيل»: يفتح صفحة الإصدار في المتصفح الخارجي. الرابط لازم يكون https على مستودع الإصدارات

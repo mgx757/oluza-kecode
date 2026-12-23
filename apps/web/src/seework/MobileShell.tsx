@@ -9,7 +9,7 @@ import type { SessionInfo } from "@kecode/shared";
 import { groupProjects } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
-import { HOME_PAGE, navOn, Notifications, QuickSearch, type ShellProps, type SwPage } from "./Shell";
+import { HOME_PAGE, navOn, Notifications, openNotice, QuickSearch, type ShellProps, type SwPage } from "./Shell";
 import { L } from "./strings";
 
 const ICON_BTN = "inline-flex size-11 shrink-0 items-center justify-center rounded text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
@@ -106,7 +106,7 @@ export function SeeworkMobileShell(props: ShellProps) {
                         onOpen={(n) => {
                           setNotifOpen(false);
                           setReadIds((ids) => [...ids, n.id]);
-                          props.onSelectSession(n.sessionId);
+                          openNotice(props, n);
                           props.onPage("chat");
                         }}
                         onActivity={() => {

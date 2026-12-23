@@ -8,6 +8,8 @@
 - حساب Claude (Pro أو Max) تسجّل دخوله من إعدادات Kecode، أو مفتاح API. دخول Kecode وجلساته وإعداداته في مجلد مستقل داخل مجلد بياناته (`claude/`)، فما يتعارض مع Claude Code في الطرفية أو Claude Desktop. سكلزك ووكلاؤك وأوامرك و`CLAUDE.md` تنتسخ من `~/.claude` (تقدر تطفّيها من الإعدادات)
 - (اختياري) Codex CLI بإصدار 0.162.1 أو أحدث، مسجّل دخول بحساب ChatGPT (`codex login`)
 
+أوامر تثبيت كل محرّك ودخوله في [دليل إعداد المحرّكات](docs/engines-setup.md)، ولو واجهتك مشكلة شوف [حل المشاكل](docs/troubleshooting.md).
+
 ## التشغيل
 ```bash
 corepack enable

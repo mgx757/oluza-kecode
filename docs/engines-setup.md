@@ -1,0 +1,39 @@
+# إعداد المحرّكات
+
+كل محرّك أداة مستقلة تثبّتها على جهازك، وتدخلها باشتراكك أنت. يكفيك محرّك واحد عشان تبدأ.
+
+## الطريقة السهلة: من داخل Kecode
+
+1. افتح **الإعدادات ← الوكلاء والنماذج**.
+2. اضغط «تثبيت» أو «تسجيل الدخول» أو «تحديث» جنب المحرّك. يعرض لك Kecode الأمر كامل، وما يشتغل إلا لما تضغط «شغّل».
+3. كمّل الدخول في المتصفح لو انفتح. بعدها يعيد Kecode الفحص لحاله.
+
+المحرّك يصير جاهز للاختيار لما تكون حالته «جاهز».
+
+## الأوامر على ويندوز
+
+لو تفضّل تثبّت بنفسك من PowerShell:
+
+| المحرّك | التثبيت | تسجيل الدخول | أقل إصدار |
+|---|---|---|---|
+| Claude | `irm https://claude.ai/install.ps1 \| iex` | من إعدادات Kecode (شوف تحت) | — |
+| Codex | `npm install -g @openai/codex` | `codex login` | 0.162.1 |
+| OpenCode | `npm install -g @opencode/cli@2.4.4` | ما يحتاج دخول للنماذج المجانية | 2.4.4 |
+| Cursor | `irm 'https://cursor.com/install?win32=true' \| iex` | `cursor-agent login` | — |
+| Gemini | `npm install -g @google/gemini-cli` | شغّل `gemini` مرة وسجّل دخولك | — |
+| Grok Build | `irm https://x.ai/cli/install.ps1 \| iex` | `grok login` | — |
+| Antigravity | `irm https://antigravity.google/cli/install.ps1 \| iex` | `agy acp --login` | — |
+
+أوامر `npm` تحتاج Node.js 22 أو أحدث. بعد التثبيت اليدوي اضغط «إعادة الفحص» في Kecode، ولو ما تعرّف على الأداة أعد تشغيله.
+
+## ملاحظات لكل محرّك
+
+- **Claude:** دخول Kecode مستقل عن دخول Claude Code في الطرفية، فلازم تسجّل من إعدادات Kecode حتى لو كنت مسجّل هناك.
+- **Codex:** يشتغل باشتراك ChatGPT، ويرفض Kecode يشغّله لو كان مسجّل بمفتاح API. لو فشلت أوامره على ويندوز، شوف [حل المشاكل](troubleshooting.md#codex-ما-يقدر-يشغّل-أوامر).
+- **OpenCode:** يشتغل بإعدادات خاصة بـ Kecode، فإضافاتك وخوادم MCP حقتك في OpenCode ما تشتغل داخله.
+- **Cursor:** الأمر اسمه `cursor-agent`. لو Grok مثبّت، أمر `agent` ممكن يكون حق Grok.
+- **Antigravity:** المثبّت يحطه في `%LOCALAPPDATA%\agy\bin`، وأحياناً ما يضيفه للـ PATH. أضفه وأعد تشغيل Kecode.
+
+## وكيل ثاني يدعم ACP
+
+تقدر تضيف أي وكيل يدعم Agent Client Protocol من الإعدادات بدون تعديل الكود. التفاصيل في [README](../README.md#إضافة-وكيل-acp-من-الإعدادات-بدون-تعديل-الكود).

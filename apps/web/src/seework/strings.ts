@@ -117,6 +117,8 @@ export const L = catalog({
   quickSearch: ["بحث سريع", "Quick search"],
   searchPlaceholder: ["ابحث في المشاريع، المحادثات، أو الصفحات…", "Search projects, chats or pages…"],
   mergeNotesNotice: (n: number) => tx(n === 1 ? "ملاحظة للذاكرة تنتظر قرارك" : `ملاحظات للذاكرة تنتظر قرارك: ${n}`, n === 1 ? "A memory note is waiting for you" : `Memory notes waiting for you: ${n}`),
+  updateNotice: (version: string) => tx(`إصدار جديد من Kecode: ${version}`, `New Kecode version: ${version}`),
+  updateNoticeDetail: ["اضغط للتفاصيل والتحديث", "Click for details and to update"],
   stuckNotice: (engine: string) => tx(`ممكن يكون معلّق: ${engine}`, `May be stuck: ${engine}`),
   approvalNeeded: (engine: string) => tx(`موافقة مطلوبة: ${engine}`, `Approval needed: ${engine}`),
 

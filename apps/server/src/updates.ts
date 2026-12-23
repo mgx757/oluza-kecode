@@ -71,7 +71,7 @@ export function parseRelease(raw: unknown, includePrereleases = false): UpdateRe
 
 /**
  * يتحقق من آخر إصدار في RELEASES_REPO: بعد 30 ثانية من start() ثم كل 6 ساعات لو التحقق التلقائي شغّال،
- * أو عند «تحقق الآن». إشعار فقط: ما ينزّل ولا يثبّت شي. عدم الاتصال وحد الطلبات يُسجَّلون بصمت
+ * أو عند «تحقق الآن». الخادم يعرض الخبر بس، والتنزيل والتثبيت في apps/desktop/updater.cjs. عدم الاتصال وحد الطلبات يُسجَّلون بصمت
  * (بدون أي نافذة)، وآخر نتيجة ناجحة تبقى.
  */
 export class UpdateChecker {

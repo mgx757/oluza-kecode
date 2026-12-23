@@ -1,0 +1,169 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { RELEASES_REPO, isAllowedReleaseUrl } from "@kecode/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { UpdaterState } from "../src/updateModel";
+
+type Signature = { status: string; subject: string; timestamped: boolean };
+type Updater = {
+  state(): UpdaterState;
+  download(request: unknown): Promise<UpdaterState>;
+  install(): Promise<UpdaterState>;
+  cancel(): void;
+  launchPending(): boolean;
+};
+const require = createRequire(import.meta.url);
+const mod = require("../../desktop/updater.cjs") as {
+  createUpdater(deps: Record<string, unknown>): Updater;
+  installerUrl(version: string): string;
+  isNewer(version: string, current: string): boolean;
+  readSignature(file: string): Promise<Signature>;
+};
+
+const BODY = Buffer.alloc(300_000, "kecode");
+const SHA = createHash("sha256").update(BODY).digest("hex");
+const signed = (subject = "CN=Oluza"): Signature => ({ status: "Valid", subject, timestamped: true });
+const unsigned: Signature = { status: "NotSigned", subject: "", timestamped: false };
+
+let root: string;
+let dir: string;
+let server: Server | undefined;
+beforeEach(() => {
+  root = mkdtempSync(path.join(os.tmpdir(), "kecode-updater-"));
+  dir = path.join(root, "update");
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  server?.closeAllConnections();
+  await new Promise((r) => (server ? server.close(r) : r(null)));
+  server = undefined;
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** خادم حقيقي مكان GitHub: نفس مسار التنزيل بس */
+async function make(over: Record<string, unknown> = {}, respond?: Parameters<typeof createServer>[1]) {
+  server = createServer(respond ?? ((_req, res) => res.writeHead(200, { "content-length": BODY.length }).end(BODY)));
+  await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
+  const asked: string[] = [];
+  const states: UpdaterState[] = [];
+  const quit = vi.fn();
+  const run = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }));
+  const signature = vi.fn(async (file: string) => (file === "app.exe" ? unsigned : signed()));
+  const updater = mod.createUpdater({
+    supported: true, currentVersion: "0.2.0", currentExe: "app.exe", dir, quit, run, signature,
+    onState: (s: UpdaterState) => states.push(s),
+    fetch: (url: string, init: RequestInit) => (asked.push(url), fetch(`http://127.0.0.1:${(server!.address() as AddressInfo).port}/`, init)),
+    ...over,
+  });
+  return { updater, asked, states, quit, run, signature };
+}
+const file = () => path.join(dir, "Kecode-Setup.exe");
+
+describe("التحديث من داخل تطبيق ويندوز", () => {
+  it("ينزّل من مستودع الإصدارات، يتحقق، ويشغّل المثبّت بعد الخروج بس", async () => {
+    const t = await make();
+    expect(await t.updater.download({ version: "0.3.0", sha256: SHA })).toEqual({ phase: "ready", version: "0.3.0" });
+    expect(t.asked).toEqual([`https://github.com/${RELEASES_REPO}/releases/download/v0.3.0/Kecode-Setup.exe`]);
+    expect(isAllowedReleaseUrl(t.asked[0])).toBe(true);
+    expect(readFileSync(file()).equals(BODY)).toBe(true);
+    expect([...new Set(t.states.map((s) => s.phase))]).toEqual(["downloading", "verifying", "ready"]);
+    expect(t.updater.launchPending()).toBe(false);
+    await t.updater.install();
+    expect(t.quit).toHaveBeenCalledOnce();
+    expect(t.run).not.toHaveBeenCalled();
+    expect(t.updater.launchPending()).toBe(true);
+    expect(t.run).toHaveBeenCalledWith(file(), ["--updated"], { detached: true, stdio: "ignore" });
+  });
+
+  it("بصمة مختلفة، أو توقيع غير صالح، أو جهة ثانية: ينحذف الملف وما يتشغّل", async () => {
+    const cases: [Record<string, unknown>, string, string][] = [
+      [{}, "a".repeat(64), "checksum"],
+      [{ signature: async () => unsigned }, SHA, "signature"],
+      [{ signature: async () => ({ ...signed(), status: "HashMismatch" }) }, SHA, "signature"],
+      [{ signature: async () => ({ ...signed(), timestamped: false }) }, SHA, "signature"],
+      [{ signature: async () => Promise.reject(new Error("powershell")) }, SHA, "signature"],
+      [{ signature: async (f: string) => signed(f === "app.exe" ? "CN=Oluza" : "CN=Other") }, SHA, "publisher"],
+    ];
+    for (const [over, sha256, error] of cases) {
+      const t = await make(over);
+      expect(await t.updater.download({ version: "0.3.0", sha256 })).toEqual({ phase: "error", version: "0.3.0", error });
+      expect(existsSync(file())).toBe(false);
+      await t.updater.install();
+      expect([t.quit.mock.calls.length, t.updater.launchPending()]).toEqual([0, false]);
+      server!.closeAllConnections();
+      await new Promise((r) => server!.close(r));
+      server = undefined;
+    }
+  });
+
+  it("ملف تغيّر بعد التنزيل ما يتشغّل", async () => {
+    const t = await make();
+    await t.updater.download({ version: "0.3.0", sha256: SHA });
+    writeFileSync(file(), "other");
+    expect(await t.updater.install()).toMatchObject({ phase: "error", error: "checksum" });
+    expect([t.quit.mock.calls.length, t.updater.launchPending()]).toEqual([0, false]);
+  });
+
+  it("إصدار أقدم أو صيغة غلط أو نسخة تطوير: ما يطلب شي من الشبكة", async () => {
+    const t = await make();
+    for (const version of ["0.2.0", "0.1.9", "../x", "0.3.0/../../evil", "0.3.0-beta", ""]) {
+      expect(await t.updater.download({ version, sha256: SHA })).toMatchObject({ phase: "error", error: "unsupported" });
+    }
+    expect(await t.updater.download({ version: "0.3.0" })).toMatchObject({ error: "checksum" });
+    expect(t.asked).toEqual([]);
+    expect([mod.isNewer("0.10.0", "0.9.9"), mod.isNewer("1.0.0", "1.0.0-beta.1"), mod.isNewer("1.0.0", "1.0.0")]).toEqual([true, true, false]);
+    mkdirSync(dir, { recursive: true });
+    const dev = mod.createUpdater({ supported: false, currentVersion: "0.2.0", currentExe: "app.exe", dir, quit: () => {} });
+    expect(await dev.download({ version: "0.3.0", sha256: SHA })).toMatchObject({ error: "unsupported" });
+    expect(existsSync(dir)).toBe(true);
+  });
+
+  it("الشبكة: صفحة مفقودة، وانقطاع في النص، وتوقف بدون بيانات، وملف كبير", async () => {
+    const answers: [Parameters<typeof createServer>[1], Record<string, unknown>, string][] = [
+      [(_q, r) => r.writeHead(404).end(), {}, "network"],
+      [(_q, r) => (r.writeHead(200, { "content-length": BODY.length }), r.write(BODY.subarray(0, 1000)), setTimeout(() => r.destroy(), 50)), {}, "network"],
+      [(_q, r) => (r.writeHead(200, { "content-length": BODY.length }), r.write(BODY.subarray(0, 1000))), { idleMs: 200 }, "network"],
+      [undefined, { maxBytes: 1000 }, "size"],
+      [(_q, r) => r.writeHead(200).end(BODY), { maxBytes: 1000 }, "size"],
+    ];
+    for (const [respond, over, error] of answers) {
+      const t = await make(over, respond);
+      expect(await t.updater.download({ version: "0.3.0", sha256: SHA })).toMatchObject({ phase: "error", error });
+      expect(existsSync(dir)).toBe(false);
+      server!.closeAllConnections();
+      await new Promise((r) => server!.close(r));
+      server = undefined;
+    }
+  });
+
+  it("إيقاف التنزيل يرجعه للبداية، وينزّل مرة ثانية", async () => {
+    let slow = true;
+    const t = await make({}, (_q, r) => {
+      r.writeHead(200, { "content-length": BODY.length });
+      if (slow) r.write(BODY.subarray(0, 1000));
+      else r.end(BODY);
+    });
+    const first = t.updater.download({ version: "0.3.0", sha256: SHA });
+    await vi.waitFor(() => expect(t.states.some((s) => s.received)).toBe(true));
+    expect((await t.updater.download({ version: "0.3.0", sha256: SHA })).phase).toBe("downloading");
+    t.updater.cancel();
+    expect(await first).toEqual({ phase: "idle" });
+    slow = false;
+    expect((await t.updater.download({ version: "0.3.0", sha256: SHA })).phase).toBe("ready");
+  });
+
+  it.runIf(process.platform === "win32")("توقيع ويندوز الحقيقي: ملف نظام موقّع، وملف بدون توقيع", async () => {
+    const plain = path.join(root, "ملف ' بدون توقيع.exe");
+    writeFileSync(plain, "MZ");
+    const system = await mod.readSignature(path.join(process.env.SystemRoot!, "System32", "WindowsPowerShell", "v1.0", "powershell.exe"));
+    expect(system).toMatchObject({ status: "Valid", timestamped: true });
+    expect(system.subject).toContain("Microsoft");
+    expect((await mod.readSignature(plain)).status).not.toBe("Valid");
+  }, 60_000);
+});

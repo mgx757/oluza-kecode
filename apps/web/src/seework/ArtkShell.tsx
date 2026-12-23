@@ -15,7 +15,7 @@ import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
-import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, ProjectNode, SEARCH_PAGES, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
+import { bridge, HIDDEN_PAGES, MENU_ROW, navOn, Notifications, openNotice, ProjectNode, SEARCH_PAGES, useRowMenu, useTreeModel, WindowControls, type ShellProps, type SwPage } from "./Shell";
 import { groupProjects } from "../sidebarModel";
 
 /* ===== كلاسات التصميم (ARTK1) ===== */
@@ -153,7 +153,7 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
                 onOpen={(n) => {
                   setNotifOpen(false);
                   setReadIds((ids) => [...ids, n.id]);
-                  props.onSelectSession(n.sessionId);
+                  openNotice(props, n);
                   props.onPage("chat");
                 }}
                 onActivity={() => {
