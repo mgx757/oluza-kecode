@@ -13,6 +13,9 @@ import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineSt
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
 
+/** رد /api/session/active: الجلسات الشغّالة بس، ومفتاح كل وحدة معرّفها */
+type ActiveSessions = { data: Record<string, { type: string }> };
+
 /**
  * محوّل OpenCode عبر `opencode serve` (V2 HttpApi + بث SSE). عملية وحدة لكل جلسة Kecode، تشتغل مع أول رسالة
  * في مجلد الجلسة (النسخة أو المجلد نفسه) وتنقتل بشجرتها عند الإغلاق.
@@ -198,9 +201,9 @@ export class OpenCodeAdapter implements EngineAdapter {
         await client.request("POST", `/api/session/${sessionId}/interrupt`, { timeoutMs: 5000 });
         const current = () => gen === this.generation && this.busy && turn === this.turnNumber;
         for (let attempt = 0; current() && attempt < 20; attempt++) {
-          const active = await client.request<{ data: SessionInfo[] }>("GET", "/api/session/active", { timeoutMs: 1000 });
+          const active = await client.request<ActiveSessions>("GET", "/api/session/active", { timeoutMs: 1000 });
           if (!current()) return;
-          if (!active.data.some((session) => session.id === sessionId)) return this.finishTurn("interrupted");
+          if (!Object.hasOwn(active.data, sessionId)) return this.finishTurn("interrupted");
           await new Promise((resolve) => setTimeout(resolve, 100));
         }
         if (current()) throw new Error("OpenCode did not confirm interruption");
@@ -741,9 +744,9 @@ export class OpenCodeAdapter implements EngineAdapter {
       for (const p of perms.data) if (!this.pending.has(p.id) && !this.answered.has(p.id)) void this.onPermission(p);
       for (const f of forms.data ?? []) if (!this.pending.has(f.id) && !this.answered.has(f.id)) void this.onForm(f);
       if (this.busy) {
-        const active = await client.request<{ data: SessionInfo[] }>("GET", "/api/session/active");
+        const active = await client.request<ActiveSessions>("GET", "/api/session/active");
         if (!current()) return;
-        if (!active.data.some((s) => s.id === sessionId)) this.finishTurn("failed", { message: "انقطع البث وتعذّر التحقق من نتيجة الدور." });
+        if (!Object.hasOwn(active.data, sessionId)) this.finishTurn("failed", { message: "انقطع البث وتعذّر التحقق من نتيجة الدور." });
       }
     } catch (err) {
       if (current()) this.fail("تعذّرت إعادة المزامنة مع OpenCode. أُغلقت عملية الجلسة.", err);

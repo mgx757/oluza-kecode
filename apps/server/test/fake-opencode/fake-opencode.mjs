@@ -231,7 +231,7 @@ const server = http.createServer(async (req, res) => {
     save();
     return json(res, 200, { data: { ...state.sessions[id], projectID: "p", cost: 0, tokens: {}, time: { created: Date.now(), updated: Date.now() } } });
   }
-  if (p === "/api/session/active") return json(res, 200, { data: [...running.keys()].map((id) => ({ id })) });
+  if (p === "/api/session/active") return json(res, 200, { data: Object.fromEntries([...running.keys()].map((id) => [id, { type: "running" }])) });
   if ((m = p.match(/^\/api\/session\/([^/]+)$/))) {
     const s = state.sessions[m[1]];
     if (!s) return notFound(res, "SessionNotFoundError", `Session not found: ${m[1]}`);
