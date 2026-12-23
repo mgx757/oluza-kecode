@@ -3,7 +3,7 @@
 واجهة رسومية عربية لوكلاء البرمجة (Claude Code وCodex): كل تعديل يقترحه الوكيل يظهر لك كـ diff، وما يتطبق إلا بموافقتك.
 
 ## المتطلبات
-- Node.js 22 أو أحدث
+- Node.js 22 أو أحدث، ما عدا 24.15.0 على ويندوز ([ينهار فجأة](docs/troubleshooting.md))
 - pnpm (عبر corepack: `corepack enable`)
 - حساب Claude (Pro أو Max) تسجّل دخوله من إعدادات Kecode، أو مفتاح API. دخول Kecode وجلساته وإعداداته في مجلد مستقل داخل مجلد بياناته (`claude/`)، فما يتعارض مع Claude Code في الطرفية أو Claude Desktop. سكلزك ووكلاؤك وأوامرك و`CLAUDE.md` تنتسخ من `~/.claude` (تقدر تطفّيها من الإعدادات)
 - (اختياري) Codex CLI بإصدار 0.162.1 أو أحدث، مسجّل دخول بحساب ChatGPT (`codex login`)

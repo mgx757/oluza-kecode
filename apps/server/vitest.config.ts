@@ -2,6 +2,10 @@ import { mkdtempSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { configDefaults, defineConfig } from "vitest/config";
+// @ts-expect-error سكربت بدون أنواع
+import { warnBrokenNode } from "../../scripts/node-check.cjs";
+
+warnBrokenNode();
 
 // مجلد المؤقت بصيغته الطويلة: على أجهزة GitHub لويندوز TEMP قصير (C:\Users\RUNNER~1\…)، وgit وويندوز يرجّعون المسار الطويل،
 // فتفشل مقارنات المسارات في الاختبارات. نضبطه هنا قبل ما تنشأ مجلدات الاختبار، والعمّال يرثونه

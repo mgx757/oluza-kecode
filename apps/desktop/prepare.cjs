@@ -21,6 +21,7 @@ function assertLocalRequires(dir, files) {
 module.exports = { desktopFilesIn, assertLocalRequires };
 // الاختبارات تطلب الدالتين بس، والتجهيز يشتغل لما ينشغّل السكربت مباشرة
 if (require.main !== module) return;
+require("../../scripts/node-check.cjs").warnBrokenNode();
 
 const desktopFiles = desktopFilesIn(__dirname);
 assertLocalRequires(__dirname, desktopFiles);
