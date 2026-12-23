@@ -2,6 +2,7 @@
  * مقارنة محاولات المهمة جنب بعض: كل محرّك بعمود فيه حالته، ونتيجة آخر فحوص، والتكلفة والتوكنات،
  * والملفات اللي غيّرها (بعدد الأسطر، وعلامة على الملفات اللي ما لمستها غيرها). «احفظ وادمج» يفتح نافذة الدمج المعتادة.
  * - الضغط على ملف يفتح فرقه تحته.
+ * - لما تخلص المحاولات كلها: اقتراح الأفضل بسببه (bestAttempt.ts).
  * - بعد ما تندمج محاولة: شريط «احذف المحاولات الباقية» بتأكيد داخل النافذة (يحذف نسخها وتغييراتها اللي ما اندمجت).
  */
 import { useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import { activeWorktree, num } from "../sessionUi";
 import type { ChangesInfo } from "../useServer";
 import { Ms } from "./Ms";
 import { L } from "./strings";
+import { bestAttempt, type BestAttempt } from "./bestAttempt";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -43,6 +45,20 @@ function stateLabel(s: SessionInfo): { text: string; tone: string } {
   if (s.status === "running") return { text: L.running, tone: "bg-light-primary/15 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary" };
   if (s.status === "error") return { text: L.attemptError, tone: "bg-light-error/10 dark:bg-dark-error/20 text-light-error dark:text-dark-error" };
   return { text: L.waitingForYou, tone: `bg-light-surface-container dark:bg-dark-surface-container ${TV}` };
+}
+
+/** سبب الاقتراح بجملة وحدة */
+export function bestText(best: BestAttempt, attempts: readonly SessionInfo[]): string {
+  const name = (id: string) => engineLabel(attempts.find((s) => s.id === id)!);
+  if (best.kind === "none") return best.why === "all-failed" ? L.noPickFailed : L.noPickNotChecked;
+  if (best.kind === "close") return L.attemptsClose(best.ids.map(name).join(L.listSep));
+  const reasons = [
+    best.onlyPassed ? L.reasonOnlyPassed : L.reasonPassed,
+    ...(best.keptTests ? [L.reasonKeptTests] : []),
+    ...(best.smallest && best.lines !== null ? [L.reasonSmallest(best.lines)] : []),
+    ...(best.cheapest ? [L.reasonCheapest] : []),
+  ];
+  return L.suggestedPick(name(best.id), reasons.join(L.listSep));
 }
 
 function ChecksCell(props: { s: SessionInfo }) {
@@ -77,6 +93,7 @@ export function AttemptCompare(props: {
     for (const list of Object.values(files)) for (const f of list ?? []) m.set(f.path, (m.get(f.path) ?? 0) + 1);
     return m;
   }, [files]);
+  const best = useMemo(() => bestAttempt(props.attempts, files), [props.attempts, files]);
   /** الملف المفتوح فرقه: محاولة + مسار */
   const [open, setOpen] = useState<{ id: string; path: string } | null>(null);
   const leftover = leftoverAttempts(props.attempts);
@@ -112,6 +129,15 @@ export function AttemptCompare(props: {
             )}
           </div>
         )}
+        {best && (
+          <div role="status" className={`flex items-start gap-gutter-sm rounded-md px-gutter-sm py-gutter-xs font-label text-label-md ${best.kind === "pick" ? "bg-success-container text-on-success-container" : `bg-light-surface-container dark:bg-dark-surface-container ${TS}`}`}>
+            <Ms n={best.kind === "pick" ? "check_circle" : "info"} className="text-[16px] mt-0.5" />
+            <span className="flex-1 min-w-0">
+              {bestText(best, props.attempts)}
+              {best.kind !== "none" && <span className="block text-label-sm opacity-80">{L.suggestHint}</span>}
+            </span>
+          </div>
+        )}
         <div className="attempt-grid gap-gutter-md overflow-x-auto pb-1" style={{ "--attempts": props.attempts.length } as React.CSSProperties}>
           {props.attempts.map((s) => {
             const list = files[s.id];
@@ -125,6 +151,7 @@ export function AttemptCompare(props: {
                 <header className="flex items-center gap-gutter-xs min-w-0">
                   <EngineIcon engine={s.engine} size={16} />
                   <h3 className={`font-title text-title-sm ${TS} truncate`}>{engineLabel(s)}</h3>
+                  {best?.kind === "pick" && best.id === s.id && <span className="shrink-0 rounded-md bg-success-container text-on-success-container px-1.5 py-0.5 font-label text-label-sm">{L.suggested}</span>}
                   <span className={`ms-auto shrink-0 rounded-md px-1.5 py-0.5 font-label text-label-sm ${st.tone}`}>{st.text}</span>
                 </header>
                 {s.model && <p className={`font-mono text-mono-sm ${TV} truncate`} dir="ltr">{s.model}</p>}

@@ -630,6 +630,14 @@ export interface ChangedFile {
 }
 
 /** فحص مجلد قبل بدء جلسة فيه (رد على inspect-folder) */
+/** سقف العمل من آخر رسالة للمستخدم؛ حقل غير موجود = بدون حد */
+export interface WorkLimits {
+  costUsd?: number;
+  minutes?: number;
+}
+export const MAX_LIMIT_USD = 1000;
+export const MAX_LIMIT_MINUTES = 1440;
+
 export interface FolderInfo {
   path: string;
   /** المجلد داخل مستودع git له commit واحد على الأقل */
@@ -644,6 +652,8 @@ export interface FolderInfo {
   copy?: CopyInfo;
   /** إعداد فحص ما قبل الدمج للمستودع */
   mergeGuard?: MergeGuardInfo;
+  /** سقف التكلفة والوقت لشغل المشروع؛ error = سبب رفض آخر حفظ */
+  limits?: WorkLimits & { error?: string };
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
   openCodeTrust?: ProjectTrustInfo;
@@ -944,6 +954,8 @@ export interface SessionInfo {
   checks?: ChecksRunning;
   /** الإصلاح التلقائي شغّال (الوكيل يصلح فشل الفحوص، أو الفحص ينعاد بعده) */
   fix?: { round: number; max: number };
+  /** Kecode أوقف الشغل لأنه وصل سقف التكلفة أو الوقت؛ يختفي مع الرسالة الجاية */
+  limitHit?: "cost" | "time";
   /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
   lastChecks?: LastChecks;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
@@ -1330,7 +1342,7 @@ type ClientCommandBody =
    * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
    * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
    */
-  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null }
+  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
@@ -2833,6 +2845,12 @@ const CATALOG: readonly Entry[] = [
   ["وقف الإصلاح التلقائي: نفس الخطأ تكرر بعد المحاولة {0}.", "The automatic fix stopped: attempt {0} ended with the same failure."],
   ["وقف الإصلاح التلقائي: الوكيل ما غيّر أي ملف في المحاولة {0}.", "The automatic fix stopped: the agent changed no files in attempt {0}."],
   ["وقف الإصلاح التلقائي: {0}", "The automatic fix stopped: {0}"],
+  ["وقف Kecode الشغل: وصل حد الوقت ({0} دقيقة). أرسل رسالة لو تبي تكمّل.", "Kecode stopped the work: it reached the time limit ({0} min). Send a message to continue."],
+  ["وقف Kecode الشغل: وصلت التكلفة {0} والحد {1}. أرسل رسالة لو تبي تكمّل.", "Kecode stopped the work: the cost reached {0} and the limit is {1}. Send a message to continue."],
+  ["وصلت التكلفة {0} والحد {1}، فما بنبدأ شي جديد لحالنا. أرسل رسالة لو تبي تكمّل.", "The cost reached {0} and the limit is {1}, so Kecode won’t start anything else on its own. Send a message to continue."],
+  ["وصل الشغل الحد وما قدرنا نوقفه: {0}", "The work reached its limit, but Kecode couldn’t stop it: {0}"],
+  ["حد التكلفة لازم يكون بين 0.01 و{0} دولار.", "The cost limit must be between $0.01 and ${0}."],
+  ["حد الوقت لازم يكون رقماً صحيحاً بين 1 و{0} دقيقة.", "The time limit must be a whole number from 1 to {0} minutes."],
   ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
   ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
 ];

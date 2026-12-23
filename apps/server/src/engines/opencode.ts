@@ -681,6 +681,7 @@ export class OpenCodeAdapter implements EngineAdapter {
     this.usage.cacheReadTokens += n(t?.cache?.read);
     this.usage.cacheCreationTokens += n(t?.cache?.write);
     this.usage.costUsd += n(d.cost);
+    this.host.onUsage?.({ ...this.usage });
   }
 
   /** أسماء أوامر OpenCode (من GET /api/command)؛ /اسم في الرسالة ينرسل كأمر بدل نص */

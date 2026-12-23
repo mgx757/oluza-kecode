@@ -39,7 +39,7 @@ export const waitingLabel = (s: SessionInfo) =>
   s.status === "awaiting-answer" ? tx("سؤال من الوكيل ينتظر إجابتك", "A question from the agent is waiting for your answer") : tx("طلب ينتظر موافقتك", "A request is waiting for your approval");
 
 /** إشعار نهاية الدور */
-export const finishedLabel = (s: SessionInfo) => (s.status === "error" ? tx("توقف الدور بخطأ", "The turn stopped with an error") : tx("خلص الدور", "Finished its turn"));
+export const finishedLabel = (s: SessionInfo) => (s.limitHit ? tx("وقف عند سقف التكلفة أو الوقت", "Stopped at the cost or time limit") : s.status === "error" ? tx("توقف الدور بخطأ", "The turn stopped with an error") : tx("خلص الدور", "Finished its turn"));
 
 /**
  * تغيّرات الحالة اللي تستاهل تنبيه (ويحدّث prev): finished = دور خلص؛ waiting = جلسة سجلها مو محمّل صارت تنتظرك

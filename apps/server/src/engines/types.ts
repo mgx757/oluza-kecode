@@ -121,6 +121,8 @@ export interface EngineHost {
    */
   onToolDone(callId: string, result?: ToolResult): void;
   onTurnDone(result: TurnResult): void;
+  /** استخدام المحرّك وسط الدور (تراكمي مثل TurnResult.usage)، لو يبلّغ عنه قبل النهاية: لسقف التكلفة */
+  onUsage?(usage: EngineUsage): void;
   /** المحرّك يعيد الاتصال بنفسه وسط الدور (true)، أو رجع (false) */
   onNetwork?(waiting: boolean): void;
   /** خطأ يوقف الجلسة: انقطاع الاتصال بالمحرّك، أو طيحان عمليته الجانبية */
