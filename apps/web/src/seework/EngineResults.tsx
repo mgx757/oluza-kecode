@@ -1,6 +1,7 @@
 /** نتائج المحرّكات من الشغل الفعلي: النجاح والفحوص والدمج ومتوسط الوقت والتكلفة */
 import { useEffect, useState } from "react";
-import { ENGINES, type EngineStats } from "@kecode/shared";
+import { ENGINES, TASK_KINDS, type EngineStats, type TaskKind } from "@kecode/shared";
+import { kindLabel } from "../AutoEngine";
 import type { EngineStatsData } from "../useServer";
 import { costLabel } from "../cost";
 import { formatElapsed } from "../turnTimer";
@@ -18,13 +19,19 @@ export const rateText = (n: number, of: number): string =>
 
 export function EngineResults(props: { stats: EngineStatsData | null; connected: boolean; onLoad: (days: number) => void }) {
   const [days, setDays] = useState(30);
+  const [picked, setPicked] = useState<TaskKind | null>(null);
   const { connected, onLoad } = props;
   useEffect(() => {
     if (connected) onLoad(days);
     // onLoad يتجدد مع كل رسم؛ نطلب عند فتح الصفحة أو تغيير المدة أو رجوع الاتصال
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days, connected]);
-  const stats = props.stats?.days === days ? props.stats.engines : null;
+  const data = props.stats?.days === days ? props.stats : null;
+  const kinds = TASK_KINDS.filter((k) => data?.kinds[k]?.length);
+  // النوع المختار ممكن ما له نتائج في المدة الثانية: نرجع لكل الأنواع
+  const kind = picked && kinds.includes(picked) ? picked : null;
+  const stats = data ? (kind ? data.kinds[kind]! : data.engines) : null;
+  const chip = (on: boolean) => `rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${on ? `bg-light-surface-container-highest dark:bg-dark-surface-container-highest ${TS}` : TV}`;
   const cells = (e: EngineStats): Array<[string, string]> => [
     [L.statDone, rateText(e.ok, e.ok + e.failed)],
     [L.statChecks, rateText(e.checksPassed, e.checks)],
@@ -38,11 +45,17 @@ export function EngineResults(props: { stats: EngineStatsData | null; connected:
         <h2 className={`font-title text-title-md ${TS}`}>{L.engineResults}</h2>
         <div className="flex items-center gap-gutter-xs">
           {([[7, L.statDays7], [30, L.statDays30]] as const).map(([d, label]) => (
-            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={`rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${days === d ? `bg-light-surface-container-highest dark:bg-dark-surface-container-highest ${TS}` : TV}`}>{label}</button>
+            <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)} className={chip(days === d)}>{label}</button>
           ))}
         </div>
       </div>
       <p className={`px-gutter-md pt-gutter-sm font-body text-body-sm ${TV}`}>{L.engineResultsHint}</p>
+      {kinds.length > 0 && (
+        <div role="group" aria-label={L.statKinds} className="flex flex-wrap items-center gap-gutter-xs px-gutter-md pt-gutter-sm">
+          <button type="button" aria-pressed={!kind} onClick={() => setPicked(null)} className={chip(!kind)}>{L.statAllKinds}</button>
+          {kinds.map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setPicked(k)} className={chip(kind === k)}>{kindLabel(k)}</button>)}
+        </div>
+      )}
       {stats && !stats.length ? <p className={`px-gutter-md py-gutter-md font-body text-body-sm ${TV}`}>{L.engineResultsEmpty}</p> : null}
       <div className="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
         {(stats ?? []).map((e) => (

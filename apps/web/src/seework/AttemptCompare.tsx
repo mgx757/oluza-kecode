@@ -6,10 +6,11 @@
  * - بعد ما تندمج محاولة: شريط «احذف المحاولات الباقية» بتأكيد داخل النافذة (يحذف نسخها وتغييراتها اللي ما اندمجت).
  */
 import { useEffect, useMemo, useState } from "react";
-import type { ClientCommand, ProjectTask, SessionInfo } from "@kecode/shared";
+import { ENGINES, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskVerdict } from "@kecode/shared";
 import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";
+import { isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import { engineLabel } from "../sidebarModel";
 import { activeWorktree, num } from "../sessionUi";
@@ -61,6 +62,43 @@ export function bestText(best: BestAttempt, attempts: readonly SessionInfo[]): s
   return L.suggestedPick(name(best.id), reasons.join(L.listSep));
 }
 
+/** رأي الحَكَم لو كل المحاولات اللي قارنها موجودة؛ stale = تغيّرت محاولة أو انضافت بعده (الدمج ما ينحسب) */
+export function currentVerdict(task: Pick<ProjectTask, "verdict">, attempts: readonly SessionInfo[]): (TaskVerdict & { stale: boolean }) | null {
+  const v = task.verdict;
+  if (!v || !v.attempts.every((id) => attempts.some((s) => s.id === id))) return null;
+  const merged = attempts.some((s) => s.workspace?.state === "merged");
+  return { ...v, stale: !merged && attempts.some((s) => !v.attempts.includes(s.id) || s.lastActivity > v.at) };
+}
+
+const nameOf = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+
+/** زر سؤال الحَكَم وآخر رأي له. رأي بس: الدمج يبقى بيد المستخدم */
+function JudgeBox(props: { judge?: JudgeProps | undefined; verdict: ReturnType<typeof currentVerdict>; attempts: SessionInfo[]; canAsk: boolean }) {
+  const { judge, verdict: v } = props;
+  const pick = v?.pick ? props.attempts.find((s) => s.id === v.pick) : undefined;
+  return (
+    <div role="status" className={`flex items-start gap-gutter-sm rounded-md px-gutter-sm py-gutter-xs font-label text-label-md bg-light-surface-container dark:bg-dark-surface-container ${TS}`}>
+      <Ms n="rate_review" className="text-[16px] mt-0.5" />
+      <div className="flex-1 min-w-0 space-y-0.5">
+        {v && (
+          <>
+            <p className="m-0">{pick ? L.judgePick(nameOf(v.engine), v.attempts.indexOf(pick.id) + 1, engineLabel(pick)) : L.judgeNoPick(nameOf(v.engine))}</p>
+            <p className="m-0 font-body text-body-sm" dir="auto">{v.reason}</p>
+            {v.stale && <p className={`m-0 text-label-sm ${TV}`}>{L.judgeStale}</p>}
+          </>
+        )}
+        {judge?.error && !judge.running && <p role="alert" className="m-0 text-light-error dark:text-dark-error">{serverText(judge.error)}</p>}
+        {judge && (judge.running ? <p className="m-0">{L.judgeRunning(nameOf(judge.engine))}</p> : !v && <p className={`m-0 font-body text-body-sm ${TV}`}>{props.canAsk ? L.judgeAskHint : L.judgeWait}</p>)}
+      </div>
+      {judge && !judge.running && (!v || v.stale || judge.error) && (
+        <button type="button" disabled={!props.canAsk} onClick={judge.onAsk} className="shrink-0 h-7 inline-flex items-center rounded-lg border border-current/30 px-gutter-sm hover:bg-black/5 disabled:opacity-40">{L.judgeAsk(nameOf(judge.engine))}</button>
+      )}
+    </div>
+  );
+}
+
+export type JudgeProps = { engine: Engine; running: boolean; error?: string; onAsk: () => void };
+
 function ChecksCell(props: { s: SessionInfo }) {
   const s = props.s;
   if (s.checks) return <span className={TV}>{L.checksRunningNow}</span>;
@@ -79,6 +117,8 @@ export function AttemptCompare(props: {
   onOpen: (id: string) => void;
   onMerge: (s: SessionInfo) => void;
   onClose: () => void;
+  /** الحَكَم المختار من الإعدادات؛ بدونه = مطفّي */
+  judge?: JudgeProps | undefined;
 }) {
   // التغييرات تنجاب لما تنفتح المقارنة، ومن جديد لما تخلص محاولة دورها
   const states = props.attempts.map((s) => `${s.id}:${s.status}:${s.workspace?.state}`).join(",");
@@ -94,6 +134,9 @@ export function AttemptCompare(props: {
     return m;
   }, [files]);
   const best = useMemo(() => bestAttempt(props.attempts, files), [props.attempts, files]);
+  const verdict = currentVerdict(props.task, props.attempts);
+  const canAsk = props.attempts.every((s) => !["running", "awaiting-approval", "awaiting-answer"].includes(s.status) && !s.checks && !s.fix && !s.workspaceOp)
+    && props.attempts.filter((s) => activeWorktree(s) && files[s.id]?.length).length > 1;
   /** الملف المفتوح فرقه: محاولة + مسار */
   const [open, setOpen] = useState<{ id: string; path: string } | null>(null);
   const leftover = leftoverAttempts(props.attempts);
@@ -138,6 +181,7 @@ export function AttemptCompare(props: {
             </span>
           </div>
         )}
+        {(verdict || (props.judge && !merged)) && <JudgeBox judge={merged ? undefined : props.judge} verdict={verdict} attempts={props.attempts} canAsk={canAsk} />}
         <div className="attempt-grid gap-gutter-md overflow-x-auto pb-1" style={{ "--attempts": props.attempts.length } as React.CSSProperties}>
           {props.attempts.map((s) => {
             const list = files[s.id];
@@ -152,6 +196,7 @@ export function AttemptCompare(props: {
                   <EngineIcon engine={s.engine} size={16} />
                   <h3 className={`font-title text-title-sm ${TS} truncate`}>{engineLabel(s)}</h3>
                   {best?.kind === "pick" && best.id === s.id && <span className="shrink-0 rounded-md bg-success-container text-on-success-container px-1.5 py-0.5 font-label text-label-sm">{L.suggested}</span>}
+                  {verdict?.pick === s.id && <span className={`shrink-0 rounded-md bg-light-surface-container-highest dark:bg-dark-surface-container-highest ${TS} px-1.5 py-0.5 font-label text-label-sm`}>{L.judgePicked}</span>}
                   <span className={`ms-auto shrink-0 rounded-md px-1.5 py-0.5 font-label text-label-sm ${st.tone}`}>{st.text}</span>
                 </header>
                 {s.model && <p className={`font-mono text-mono-sm ${TV} truncate`} dir="ltr">{s.model}</p>}
@@ -172,6 +217,12 @@ export function AttemptCompare(props: {
                     )}
                   </dd>
                 </dl>
+                {verdict?.attempts.includes(s.id) && (
+                  <p className={`m-0 font-body text-body-sm ${TV}`}>
+                    <span className={TS}>{L.attemptNo(verdict.attempts.indexOf(s.id) + 1)}</span>
+                    {verdict.notes[s.id] && <>{". "}<bdi>{verdict.notes[s.id]}</bdi></>}
+                  </p>
+                )}
                 {!!list?.length && (
                   <ul aria-label={L.changedFiles} className="space-y-0.5 border-t border-light-outline-variant dark:border-dark-outline-variant pt-gutter-xs">
                     {list.slice(0, MAX_FILES).map((f) => {

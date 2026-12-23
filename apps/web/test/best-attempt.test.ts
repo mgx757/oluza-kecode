@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { SessionInfo } from "@kecode/shared";
-import { AttemptCompare, bestText } from "../src/seework/AttemptCompare";
+import type { SessionInfo, TaskVerdict } from "@kecode/shared";
+import { AttemptCompare, bestText, currentVerdict, type JudgeProps } from "../src/seework/AttemptCompare";
 import { bestAttempt, type AttemptFile } from "../src/seework/bestAttempt";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
@@ -60,5 +60,41 @@ describe("اقتراح أفضل محاولة", () => {
     expect(html).toContain("smallest change");
     expect(html).toContain("not code quality");
     expect(html.match(/>Suggested</g)).toHaveLength(1);
+  });
+});
+
+describe("رأي الحَكَم في المقارنة", () => {
+  const a = attempt("a", "claude-code", { lastActivity: 5 });
+  const b = attempt("b", "codex", { lastActivity: 5 });
+  const verdict: TaskVerdict = { at: 10, engine: "opencode", attempts: ["a", "b"], pick: "b", reason: "Handles empty carts", notes: { a: "Misses empty carts", b: "" } };
+  const change = { at: 1, files: [{ path: "x.ts", status: "added" as const, before: "", after: "l\n" }] };
+  const view = (over: { judge?: JudgeProps; verdict?: TaskVerdict; attempts?: SessionInfo[] }) =>
+    renderToStaticMarkup(createElement(AttemptCompare, { task: { id: "t", title: "T", createdAt: 1, ...(over.verdict ? { verdict: over.verdict } : {}) }, attempts: over.attempts ?? [a, b], changes: { a: change, b: change }, send: () => true, onOpen: () => {}, onMerge: () => {}, onClose: () => {}, judge: over.judge }));
+  const judge: JudgeProps = { engine: "opencode", running: false, onAsk: () => {} };
+
+  it("مطفّي ما يطلع، ومفعّل يطلع زره، ويتعطل والمحاولات شغّالة", () => {
+    stubLang("en");
+    expect(view({})).not.toMatch(/judge/i);
+    expect(view({ judge })).toMatch(/<button type="button" class="[^"]*">Ask the judge \(OpenCode\)/);
+    expect(view({ judge, attempts: [a, { ...b, status: "running" }] })).toMatch(/disabled=""[^>]*>Ask the judge/);
+    expect(view({ judge: { ...judge, running: true } })).toContain("is comparing the attempts");
+    expect(view({ judge: { ...judge, error: "رد الحَكَم مو مفهوم. حاول مرة ثانية." } })).toContain("couldn&#x27;t be understood");
+  });
+
+  it("الرأي بمحاولته وسببه وملاحظاته، ويتعلّم قديم لو تغيّرت محاولة بعده", () => {
+    stubLang("en");
+    const html = view({ judge, verdict });
+    expect(html).toContain("The judge (OpenCode) recommends attempt 2, Codex");
+    expect(html).toContain("Handles empty carts");
+    expect(html).toContain("Misses empty carts");
+    expect(html.match(/>Judge&#x27;s pick</g)).toHaveLength(1);
+    expect(html).not.toContain("Ask the judge");
+    expect(currentVerdict({ verdict }, [a, { ...b, lastActivity: 11 }])!.stale).toBe(true);
+    expect(currentVerdict({ verdict }, [a, b, attempt("c", "codex", { lastActivity: 1 })])!.stale).toBe(true);
+    expect(view({ judge, verdict: { ...verdict, at: 1 } })).toContain("Ask the judge");
+    // محاولة من اللي قارنها انحذفت: الرأي ما عاد يفيد
+    expect(currentVerdict({ verdict }, [b])).toBeNull();
+    const { pick: _p, ...none } = verdict;
+    expect(view({ verdict: none })).toContain("recommends none of them");
   });
 });

@@ -60,6 +60,8 @@ export type PrResult = Omit<Extract<ServerEvent, { type: "pr-result" }>, "type">
 export type UsageReport = Extract<ServerEvent, { type: "usage-report" }>;
 /** رد صفحة الاستهلاك: النشاط وحدود كل محرّك */
 export type EngineStatsData = Extract<ServerEvent, { type: "engine-stats" }>;
+/** سؤال الحَكَم عن محاولات مهمة: شغّال، أو آخر خطأ */
+export type JudgeState = { running: boolean; error?: string };
 export type AuditLogData = Extract<ServerEvent, { type: "audit-log" }>;
 export type UsagePageData = Extract<ServerEvent, { type: "usage-page" }>;
 /** حالة استنساخ واحد (بمعرّف النافذة) */
@@ -363,6 +365,7 @@ export function reducer(state: State, action: Action): State {
     case "checks-config":
     case "tasks":
     case "schedules":
+    case "judge":
     case "pr-draft":
     case "pr-result":
     case "models":
@@ -444,6 +447,9 @@ export function useServer() {
   const [usage, setUsage] = useState<Record<string, UsageReport>>({});
   /** آخر رد لصفحة الاستهلاك؛ pending = طلبنا تحديثاً ولسا ما وصل الرد الكامل */
   const [engineStats, setEngineStats] = useState<EngineStatsData | null>(null);
+  /** آخر 30 يوم دائماً (للاختيار التلقائي): engineStats يتغيّر مع مدة صفحة الوكلاء */
+  const [monthStats, setMonthStats] = useState<EngineStatsData | null>(null);
+  const [judging, setJudging] = useState<Record<string, JudgeState>>({});
   const [auditLog, setAuditLog] = useState<AuditLogData | null>(null);
   const [usagePage, setUsagePage] = useState<UsagePageData | null>(null);
   /** الاستنساخات اللي طلبناها (بمعرّف كل نافذة) */
@@ -717,7 +723,13 @@ export function useServer() {
         }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
         if (event.type === "usage-page") return setUsagePage(event);
-        if (event.type === "engine-stats") return setEngineStats(event);
+        if (event.type === "engine-stats") {
+          if (event.days === 30) setMonthStats(event);
+          return setEngineStats(event);
+        }
+        if (event.type === "judge") {
+          return setJudging((m) => ({ ...m, [`${event.scope}:${event.taskId}`]: { running: event.running, ...(event.error ? { error: event.error } : {}) } }));
+        }
         if (event.type === "audit-log") return setAuditLog(event);
         if (event.type === "clone-progress")
           return setClones((c) => {
@@ -951,6 +963,8 @@ export function useServer() {
     usage,
     usagePage,
     engineStats,
+    monthStats,
+    judging,
     auditLog,
     clones,
     claudeAuth,

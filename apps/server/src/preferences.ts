@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, type Preferences } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, type Preferences } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -9,9 +9,10 @@ const log = scope("server");
 
 export const preferencesFile = () => path.join(userDataDir(), "preferences.json");
 
-/** قيمة صالحة للإعداد: المهلة عدد صحيح بالدقائق ضمن المدى، والباقي true/false */
+/** قيمة صالحة للإعداد: المهلة عدد صحيح بالدقائق ضمن المدى، والحَكَم محرّك نعرفه أو فاضي، والباقي true/false */
 function validValue<K extends keyof Preferences>(key: K, value: unknown): value is Preferences[K] {
   if (key === "delegationTimeoutMin") return typeof value === "number" && Number.isInteger(value) && value >= DELEGATION_TIMEOUT_RANGE.min && value <= DELEGATION_TIMEOUT_RANGE.max;
+  if (key === "judgeEngine") return value === "" || isKnownEngine(value);
   return typeof value === "boolean";
 }
 
@@ -59,6 +60,8 @@ export class PreferencesStore {
         allowAgentDelegation: raw.allowAgentDelegation !== false,
         shareClaudeExtras: raw.shareClaudeExtras !== false,
         delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
+        autoEngine: raw.autoEngine === true,
+        judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة الإعدادات العامة؛ نستخدم الافتراضي", { err });

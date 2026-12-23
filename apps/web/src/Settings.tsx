@@ -2,13 +2,14 @@ import { useEffect, useState } from "react";
 import { RemoteSection } from "./RemoteAccess";
 import { isRemoteMode } from "./deviceAuth";
 import { PhonePushSection } from "./PhonePush";
-import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
+import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
 import { McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
 import { askInAppLogin } from "./engineSetupStore";
 import { AcpAgentsSection, type AcpAgentsState } from "./AcpAgents";
+import { EngineChoiceSection } from "./AutoEngine";
 import { COST_SUBSCRIPTION, COST_SUBSCRIPTION_EN, totalCost, usd, usdFull } from "./cost";
 import { composerText as tx } from "./composerLocale";
 import { activeLang, selectLang } from "./locale";
@@ -341,6 +342,8 @@ export function SettingsDialog(props: {
   updates?: UpdateInfo | null;
   /** الإعدادات العامة؛ null = ما وصلت من الخادم بعد */
   preferences?: Preferences | null;
+  /** المحرّكات الجاهزة (لاختيار الحَكَم) */
+  readyEngines?: Engine[];
   onOpenUpdate?: () => void;
   onClose: () => void;
 }) {
@@ -402,6 +405,8 @@ export function SettingsDialog(props: {
         <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
+
+        <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
 

@@ -49,6 +49,21 @@ describe("حساب نتائج المحرّكات", () => {
     expect(engineStats("x", now).days).toBe(30);
   });
 
+  it("نتائج كل نوع مهمة لحالها، والمجموع فيه القديم اللي بدون نوع", () => {
+    const at = Date.now() - 1000;
+    const rows = [
+      { at, engine: "codex", kind: "turn", outcome: "ok", ms: 10 },
+      { at, engine: "codex", kind: "turn", outcome: "failed", ms: 10, task: "fix" },
+      { at, engine: "codex", kind: "checks", ok: true, task: "tests" },
+      { at, engine: "claude-code", kind: "turn", outcome: "ok", ms: 10, task: "fix" },
+    ];
+    writeFileSync(file(), rows.map((r) => `${JSON.stringify(r)}\n`).join(""));
+    const s = engineStats(30);
+    expect(s.engines.map((e) => [e.engine, e.ok, e.failed, e.checks])).toEqual([["codex", 1, 1, 1], ["claude-code", 1, 0, 0]]);
+    expect(Object.keys(s.kinds)).toEqual(["fix", "tests"]);
+    expect(s.kinds.fix!.map((e) => [e.engine, e.ok, e.failed])).toEqual([["claude-code", 1, 0], ["codex", 0, 1]]);
+  });
+
   it("التنظيف يشيل القديم لما يكبر الملف بس", () => {
     const old = `${JSON.stringify({ at: Date.now() - 100 * DAY, engine: "codex", kind: "merge" })}\n`;
     const fresh = `${JSON.stringify({ at: Date.now(), engine: "codex", kind: "merge" })}\n`;
@@ -156,10 +171,30 @@ describe("تسجيل النتائج من الشغل", () => {
 
     send({ type: "get-engine-stats", days: 7 });
     await waitFor(() => got.some((e) => e.type === "engine-stats"));
-    expect(got.find((e) => e.type === "engine-stats")).toEqual({ type: "engine-stats", days: 7, engines: [codex()] });
+    expect(got.find((e) => e.type === "engine-stats")).toEqual({ type: "engine-stats", days: 7, engines: [codex()], kinds: {} });
     // ما ينحفظ نص الرسائل ولا المسارات
     expect(existsSync(file())).toBe(true);
     expect(readFileSync(file(), "utf8")).not.toMatch(/go \d|boom|kecode-stats-proj/);
+  });
+
+  it("نوع الشغل من الرسالة: «كمّل» تكمّل اللي قبلها، والسؤال ما يغيّر نوع الدمج", async () => {
+    send({ type: "start-session", cwd: projectDir, engine: "codex", isolation: "worktree" });
+    await waitFor(() => adapters.length === 1 && session()?.status === "idle");
+    const id = session().id;
+    const a = adapters[0]!;
+    for (const text of ["أصلح صفحة الدخول", "كمّل", "ليش صار الخطأ؟", "ليش البناء بطيء؟"]) {
+      const n = a.sent.length;
+      send({ type: "prompt", sessionId: id, text });
+      await waitFor(() => a.sent.length === n + 1 && session().status === "running");
+      if (n === 0) writeFileSync(path.join(session().cwd, "x.txt"), "1");
+      a.host.onTurnDone({ isError: false });
+      await waitFor(() => session().status === "idle");
+    }
+    send({ type: "merge-workspace", sessionId: id, message: "done" });
+    await waitFor(() => session().workspace.state === "merged");
+    const { kinds } = engineStats(30);
+    expect(kinds.fix).toMatchObject([{ engine: "codex", ok: 2, merged: 1 }]);
+    expect(kinds.question).toMatchObject([{ engine: "codex", ok: 2, merged: 0 }]);
   });
 
   it("انتظار الموافقة ما ينحسب من وقت الدور", async () => {

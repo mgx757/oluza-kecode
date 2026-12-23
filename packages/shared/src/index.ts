@@ -989,6 +989,21 @@ export interface ProjectTask {
   after?: TaskAfter;
   /** الجدولة اللي أضافت المهمة */
   schedule?: string;
+  /** آخر رأي للحَكَم في محاولاتها */
+  verdict?: TaskVerdict;
+}
+
+/** رأي الحَكَم (محرّك يقارن المحاولات المتوازية): ترشيح بس، والدمج بيد المستخدم */
+export interface TaskVerdict {
+  at: number;
+  engine: Engine;
+  /** جلسات المحاولات اللي قارنها، بترتيب أرقامها في كلامه */
+  attempts: string[];
+  /** الجلسة المرشّحة؛ بدونها = ما رشّح وحدة */
+  pick?: string;
+  reason: string;
+  /** ملاحظة لكل محاولة، بمعرّف جلستها */
+  notes: Record<string, string>;
 }
 
 /** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»)، بالمحرّك اللي اختاره المستخدم */
@@ -1241,6 +1256,8 @@ export type ServerEvent =
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
+  /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
+  | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
@@ -1278,7 +1295,7 @@ export type ServerEvent =
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** رد get-engine-stats للطالب: نتائج كل محرّك في آخر days يوم */
-  | { type: "engine-stats"; days: number; engines: EngineStats[] }
+  | { type: "engine-stats"; days: number; engines: EngineStats[]; kinds: Partial<Record<TaskKind, EngineStats[]>> }
   /** رد get-audit-log للطالب: الأحدث أول؛ total = كل اللي يطابق البحث */
   | { type: "audit-log"; entries: AuditEntry[]; total: number; query: string }
   /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
@@ -1396,8 +1413,12 @@ export interface Preferences {
   shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
   delegationTimeoutMin: number;
+  /** الواجهة تختار محرّك المحادثة الجديدة من نتائج المحرّكات (مطفّي من البداية) */
+  autoEngine: boolean;
+  /** «الحَكَم»: المحرّك اللي يقارن المحاولات المتوازية لما يطلب المستخدم؛ فاضي = مطفّي */
+  judgeEngine: Engine | "";
 }
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, shareClaudeExtras: true, delegationTimeoutMin: 30 };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1514,6 +1535,8 @@ type ClientCommandBody =
   /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
   | { type: "get-tasks"; sessionId: string }
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
+  /** «اسأل الحَكَم» عن محاولات المهمة (محرّكه من الإعدادات)؛ lang = لغة الرد */
+  | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
   | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
   | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
   | { type: "delete-task"; sessionId: string; id: string }
@@ -1605,7 +1628,7 @@ type ClientCommandBody =
   /** تشغيل أو إيقاف التحقق التلقائي؛ الرد updates */
   | { type: "set-update-auto"; enabled: boolean }
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
-  | { type: "set-preference"; key: keyof Preferences; value: boolean | number }
+  | { type: "set-preference"; key: keyof Preferences; value: boolean | number | string }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
   | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
@@ -2380,6 +2403,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-tasks": "remote",
   "plan-to-tasks": "remote",
   "add-tasks": "remote",
+  "judge-task": "remote",
   "update-task": "remote",
   "delete-task": "remote",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
@@ -2420,7 +2444,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => (c.key === "handoff" && isBool(c.value)) || (c.key === "allowAgentDelegation" && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine") && isBool(c.value)) || (c.key === "allowAgentDelegation" && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   "terminal-open": "local-only",
   "terminal-input": "local-only",
@@ -3059,6 +3083,14 @@ const CATALOG: readonly Entry[] = [
   ["أقصى عدد 20 مهمة مجدولة في المشروع.", "A project can have at most 20 scheduled tasks."],
   ["وقت الجدولة غير صالح.", "The schedule time isn't valid."],
   ["اختر يوم واحد على الأقل.", "Choose at least one day."],
+  ["الحَكَم مطفّي. اختر محرّكه من الإعدادات أول.", "The judge is off. Choose its engine in Settings first."],
+  ["انتظر المحاولات تخلص، وبعدها اسأل الحَكَم.", "Wait for the attempts to finish, then ask the judge."],
+  ["الحَكَم يقارن المحاولات الحين.", "The judge is already comparing the attempts."],
+  ["الحَكَم يحتاج محاولتين فيها تعديلات على الأقل.", "The judge needs at least two attempts with changes."],
+  ["تجاوز الحَكَم المهلة.", "The judge timed out."],
+  ["انلغى سؤال الحَكَم.", "The question to the judge was cancelled."],
+  ["رد الحَكَم مو مفهوم. حاول مرة ثانية.", "The judge's reply couldn't be understood. Try again."],
+  ["توقف المحرّك قبل ما يرد.", "The engine stopped before it replied."],
   ["المهمة اللي تبي تنتظرها غير موجودة.", "The task you want to wait for doesn't exist."],
   ["المهمة بدأت أو خلصت، فما ينفع تربطها.", "This task has already started or finished, so it can't be linked."],
   ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],
@@ -3112,4 +3144,46 @@ export function toEnglish(text: string, depth = 0): string {
 /** رسالة الخادم بلغة الواجهة: العربي كما هو، والإنجليزي عبر toEnglish */
 export function localizeServerText(text: string, lang: "ar" | "en"): string {
   return lang === "en" ? toEnglish(text) : text;
+}
+
+/**
+ * نوع المهمة من نص رسالة المستخدم، بالكلمات وبدون ما نسأل نموذج: نستخدمه لتقسيم نتائج المحرّكات
+ * ولاقتراح المحرّك قبل الإرسال. أول فعل في الرسالة يغلب («أصلح الزر وأضف اختبار» = إصلاح).
+ * null = ما نعرف («كمّل»، «طيب»)، والأفضل نقول ما نعرف على إننا نخمّن.
+ */
+export const TASK_KINDS = ["fix", "feature", "refactor", "tests", "docs", "question"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+
+/** اللي يهمنا أول الرسالة: بعدها سجلات وكود ملصوق فيها كلمات ما تخص الطلب */
+const KIND_CHARS = 400;
+
+// حدود الكلمة: \b ما تعرف العربي. قبل الكلمة العربية نقبل و/ف/ال
+const enWords = (words: string) => new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${words})(?![\\p{L}\\p{N}_-])`, "iu");
+const arWords = (words: string) => new RegExp(`(?<![\\p{L}\\p{N}])[وف]?(?:${words})(?![\\p{L}\\p{N}])`, "u");
+
+const KIND_MAKE_EN = "add|write|create|generate|update|improve|increase|cover";
+const KIND_MAKE_AR = "اضف|ضيف|اضافه|اكتب|سو|سوي|انشي|انشاء|حدث|زد|زود|حسن";
+const KIND_PATTERNS: Array<[TaskKind, RegExp[]]> = [
+  ["tests", [enWords(`(?:${KIND_MAKE_EN})\\b[^.\\n]{0,40}?\\b(?:tests?|specs?|test coverage)`), arWords(`(?:${KIND_MAKE_AR})[^.\\n]{0,40}?(?<!\\p{L})(?:ال)?(?:اختبار|اختبارات|تستات)`), enWords("test")]],
+  ["docs", [enWords(`(?:${KIND_MAKE_EN})\\b[^.\\n]{0,40}?\\b(?:docs?|documentation|readme|changelog|jsdoc|comments?)`), arWords(`(?:${KIND_MAKE_AR})[^.\\n]{0,40}?(?<!\\p{L})(?:ال)?(?:توثيق|دليل|تعليقات|readme)`), enWords("document|docs"), arWords("وثق|توثيق")]],
+  ["fix", [enWords("fix(?:es|ed|ing)?|repair|resolve|debug|bug|broken|crash(?:es|ed|ing)?|error|fails?|failing|not working|doesn't work"), arWords("اصلح|صلح|اصلاح|تصليح|عالج|حل|خطا|مشكله|عطل|خربان|يعلق|ما يشتغل|ما تشتغل|ما يظهر|ما تظهر|ما يفتح|ما تفتح")]],
+  ["refactor", [enWords("refactor(?:ing)?|clean ?up|simplify|rename|restructure|reorganize|split|extract|dedupe|optimi[sz]e"), arWords("نظف|رتب|بسط|اعد هيكله|اعاده هيكله|اعد تنظيم|اعد تسميه|غير اسم|قسم|حسن الكود|حسن الاداء")]],
+  ["feature", [enWords("add|build|create|implement|make|support|introduce|write|develop|integrate|change|update"), arWords("اضف|ضيف|اضافه|ابن|ابني|سو|سوي|انشي|انشاء|نفذ ميزه|ميزه|طور|خل|خلي|ابي|ابغي|اكتب|غير|حدث|اربط")]],
+  ["question", [enWords("why|how|what|where|which|when|who|explain|describe|review|compare|is there|does|can you tell"), arWords("ليش|لماذا|كيف|ايش|وش|شنو|ما هو|ما هي|وين|اين|متي|كم|هل|اشرح|وضح|راجع|قارن")]],
+];
+
+const kindText = (text: string) =>
+  text.slice(0, KIND_CHARS).normalize("NFKC").replace(/[\u064B-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[ئ]/g, "ي").replace(/’/g, "'");
+
+export function taskKind(text: string): TaskKind | null {
+  const t = kindText(text);
+  let best: { kind: TaskKind; at: number } | null = null;
+  // بنفس الموضع يغلب الأول في القائمة: «أضف اختبارات» = اختبارات، مو ميزة
+  for (const [kind, patterns] of KIND_PATTERNS) {
+    for (const p of patterns) {
+      const at = p.exec(t)?.index ?? -1;
+      if (at >= 0 && (!best || at < best.at)) best = { kind, at };
+    }
+  }
+  return best?.kind ?? null;
 }

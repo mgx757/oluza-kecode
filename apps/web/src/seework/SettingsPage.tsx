@@ -8,9 +8,10 @@
  * - أوامر فتح قسم (openSettings("set-eng")…) تلقى نفس المعرّفات هنا.
  */
 import { useState, type ReactNode } from "react";
-import type { ClientCommand, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
+import type { ClientCommand, Engine, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
 import { isRemoteMode } from "../deviceAuth";
 import { PhonePushSection } from "../PhonePush";
+import { EngineChoiceSection } from "../AutoEngine";
 import { AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { RemoteSection } from "../RemoteAccess";
 import { EngineCards } from "../EngineUi";
@@ -79,6 +80,7 @@ export function SwSettings(props: {
   acpAgents?: AcpAgentsState | null;
   updates?: UpdateInfo | null;
   preferences?: Preferences | null;
+  readyEngines?: Engine[];
   onOpenUpdate: () => void;
   auditLog?: AuditLogData | null;
 }) {
@@ -158,6 +160,7 @@ export function SwSettings(props: {
                   {L.carryContext}
                 </label>
               </section>
+              <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
               <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
             </Legacy>
           </Panel>
