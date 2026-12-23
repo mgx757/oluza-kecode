@@ -21,12 +21,13 @@ import {
 } from "./checks.js";
 import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
+import { endFix, fixAfterChecks, fixChangedNothing } from "./sessionFix.js";
 import type { Session } from "./session.js";
 
 /** إعداد فحوص مشروع الجلسة: المحفوظ، أو المقترح من ملفات المشروع لو ما فيه إعداد */
-export function checksConfig(s: Session): { commands: string[]; auto: boolean; configured: boolean; suggested: string[] } {
+export function checksConfig(s: Session): { commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[] } {
   const saved = readChecks(s.memory.scope);
-  return { commands: saved?.commands ?? [], auto: saved?.auto ?? false, configured: !!saved, suggested: suggestChecks(s.cwd) };
+  return { commands: saved?.commands ?? [], auto: saved?.auto ?? false, ...(saved?.fix ? { fix: true } : {}), configured: !!saved, suggested: suggestChecks(s.cwd) };
 }
 
 /**
@@ -36,7 +37,7 @@ export function checksConfig(s: Session): { commands: string[]; auto: boolean; c
  * agent = الوكيل نفسه طلبها (أداة run_checks) أثناء دوره، فالجلسة مشغولة بطبيعتها؛ commands = الأوامر اللي وافق عليها
  * (المقترحة تمر على بطاقة قبل). ترجع النتائج (null = انقفلت الجلسة).
  */
-export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { commands: string[] } } = {}): Promise<{ ok: boolean; results: CheckRun[]; durationMs: number } | null> {
+export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { commands: string[] } } = {}): Promise<{ ok: boolean; results: CheckRun[]; durationMs: number; stopped: boolean } | null> {
   if (s.checksRun) throw new Error("الفحوص شغّالة الحين.");
   if (s.workspace.scratch) throw new Error("الفحوص للمشاريع، مو للمحادثات السريعة.");
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
@@ -94,7 +95,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
   s.saveMeta();
   s.publish({ type: "checks-result", sessionId: s.id, id: randomUUID(), ok, results, ...(opts.auto ? { auto: true as const } : {}), ...(opts.agent ? { agent: true as const } : {}), durationMs });
   s.emitLive({ type: "session", session: s.info() });
-  return { ok, results, durationMs };
+  return { ok, results, durationMs, stopped: run.stopped };
 }
 
 /**
@@ -181,12 +182,18 @@ export function stopChecks(s: Session) {
  * محاولة متوازية لمهمة (المهمة فيها أكثر من محاولة) تنفحص دائماً لو للمشروع أوامر محفوظة: النتيجة تنعرض في المقارنة
  */
 export function autoChecks(s: Session) {
-  if (s.workspace.scratch || s.planning || !s.store) return;
+  // أي خروج بدون فحص ينهي الإصلاح التلقائي لو كان شغّال (مثلاً المستخدم أطفأ الفحص وسط المحاولة)
+  if (s.workspace.scratch || s.planning || !s.store) return endFix(s);
   const saved = readChecks(s.memory.scope);
-  if (!saved?.commands.length) return;
-  if (!saved.auto && !isParallelAttempt(s)) return;
-  if (!turnChangedFiles(s.store.readEvents(s.id))) return;
-  s.runChecks({ auto: true }).catch((err) => s.log.warn("تعذّر تشغيل الفحوص التلقائية", { err }));
+  if (!saved?.commands.length) return endFix(s);
+  if (!saved.auto && !isParallelAttempt(s)) return endFix(s);
+  if (!turnChangedFiles(s.store.readEvents(s.id))) return fixChangedNothing(s);
+  s.runChecks({ auto: true })
+    .then((r) => fixAfterChecks(s, saved, r))
+    .catch((err) => {
+      s.log.warn("تعذّر تشغيل الفحوص التلقائية", { err });
+      endFix(s);
+    });
 }
 
 /** لوحة التغييرات: كل ما تغيّر في النسخة مقارنة بنقطة البداية */

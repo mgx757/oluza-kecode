@@ -322,7 +322,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
     case "set-checks":
       try {
-        writeChecks(s.memory.scope, s.memory.dir ?? "", cmd.commands, cmd.auto);
+        writeChecks(s.memory.scope, s.memory.dir ?? "", cmd.commands, cmd.auto, { fix: cmd.fix, lang: cmd.lang });
         log.info("حُفظ إعداد الفحوص", { sessionId: s.id, data: { commands: Array.isArray(cmd.commands) ? cmd.commands.length : 0, auto: cmd.auto } });
         return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
       } catch (err) {

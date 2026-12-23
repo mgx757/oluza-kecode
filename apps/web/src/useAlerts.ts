@@ -50,10 +50,12 @@ export function statusAlerts(prev: Map<string, SessionInfo["status"]>, sessions:
   const waiting: SessionInfo[] = [];
   for (const s of sessions) {
     const before = prev.get(s.id);
-    prev.set(s.id, s.status);
-    if (!before || lost[s.id] || before === s.status) continue;
-    if (isBusy(before) && !isBusy(s.status)) finished.push(s);
-    else if (isWaiting(s.status) && !feeds[s.id]) waiting.push(s);
+    // الإصلاح التلقائي شغّال: نهاية الدور مو نهاية الشغل، فننبّه لما تخلص الحلقة كلها
+    const status = s.fix && s.status === "idle" ? "running" : s.status;
+    prev.set(s.id, status);
+    if (!before || lost[s.id] || before === status) continue;
+    if (isBusy(before) && !isBusy(status)) finished.push(s);
+    else if (isWaiting(status) && !feeds[s.id]) waiting.push(s);
   }
   return { finished, waiting };
 }

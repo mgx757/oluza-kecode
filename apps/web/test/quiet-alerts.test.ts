@@ -2,13 +2,27 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
 import { pendingNotices } from "../src/seework/Shell";
 import { sessionStatus } from "../src/sessionUi";
-import { quietAlerts } from "../src/useAlerts";
+import { quietAlerts, statusAlerts } from "../src/useAlerts";
 
 vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr", dataset: {} } });
 afterEach(() => vi.useRealTimers());
 
 const session = (id: string, extra: Partial<SessionInfo> = {}) =>
   ({ id, engine: "codex", cwd: "/p", status: "running", createdAt: 1, lastActivity: 1, ...extra }) as SessionInfo;
+
+describe("الإصلاح التلقائي", () => {
+  it("ينبّه مرة وحدة لما تخلص الحلقة، مو بعد كل محاولة", () => {
+    const prev = new Map<string, SessionInfo["status"]>();
+    const finished = (extra: Partial<SessionInfo>) => statusAlerts(prev, [session("a", extra)], {}, {}).finished.length;
+    const fix = { round: 1, max: 3 };
+    expect(finished({ fix })).toBe(0);
+    // خلص دور المحاولة والفحص ينعاد
+    expect(finished({ status: "idle", fix })).toBe(0);
+    expect(finished({ status: "running", fix: { round: 2, max: 3 } })).toBe(0);
+    expect(finished({ status: "idle", fix })).toBe(0);
+    expect(finished({ status: "idle" })).toBe(1);
+  });
+});
 
 describe("تنبيه الدور الساكت", () => {
   it("كل سكتة تنبّه مرة وحدة، وأول ظهور والجلسة المقطوعة ما ينبّهون", () => {

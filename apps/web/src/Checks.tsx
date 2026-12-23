@@ -1,26 +1,14 @@
 import { useContext, useEffect, useState } from "react";
-import { MAX_CHECK_COMMANDS, type CheckRun, type ChecksRunning, type ClientCommand, type SessionStatus } from "@kecode/shared";
+import { checksFailurePrompt, MAX_CHECK_COMMANDS, type CheckRun, type ChecksRunning, type ClientCommand, type SessionStatus } from "@kecode/shared";
 import { isBusy } from "./sessionUi";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
 import { IconCheck, IconSettings, IconStop, IconWarn } from "./icons";
-import { composerText as tx, serverText } from "./composerLocale";
+import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import type { ChecksConfigInfo, FeedItem } from "./useServer";
 
-/** آخر جزء من مخرجات الأمر الفاشل اللي نرسله للوكيل */
-export const FAILURE_OUTPUT_CHARS = 3000;
-
-const tail = (s: string, n: number) => (s.length > n ? `…\n${s.slice(s.length - n)}` : s);
-
-/** نص «أرسل الفشل للوكيل»: الأوامر اللي فشلت وآخر جزء من مخرجاتها، بلغة الواجهة */
-export function failurePrompt(results: readonly CheckRun[]): string {
-  const failed = results.filter((r) => !r.ok && !r.message?.startsWith("ما انشغّل"));
-  const parts = failed.map((r) => {
-    const status = r.code !== undefined ? tx(`الكود ${r.code}`, `exit code ${r.code}`) : (r.message ?? tx("فشل", "failed"));
-    return `$ ${r.command} (${status})\n\`\`\`\n${tail(r.output.trim(), FAILURE_OUTPUT_CHARS) || tx("(بدون مخرجات)", "(no output)")}\n\`\`\``;
-  });
-  return `${tx("فشلت فحوص المشروع بعد التغييرات. صلّحها وشغّلها مرة ثانية للتأكد:", "The project checks failed after the changes. Please fix them, then run them again to confirm:")}\n\n${parts.join("\n\n")}`;
-}
+/** نص «أرسل الفشل للوكيل»، بلغة الواجهة */
+export const failurePrompt = (results: readonly CheckRun[]): string => checksFailurePrompt(results, isEnglish());
 
 /** بطاقة نتيجة «شغّل الفحوص»: كل أمر بنتيجته ومخرجاته، وزر يرسل الفشل للوكيل */
 export function ChecksCard({ item, sessionId, running, send }: { item: Extract<FeedItem, { kind: "checks" }>; sessionId: string; running?: boolean; send: (cmd: ClientCommand) => boolean | void }) {
@@ -118,10 +106,12 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
   }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [text, setText] = useState<string | null>(null);
   const [auto, setAuto] = useState<boolean | null>(null);
+  const [fix, setFix] = useState<boolean | null>(null);
   const [saved, setSaved] = useState(0);
   // أول ما يوصل الإعداد نعبّي النموذج (المقترح لو ما فيه إعداد)
   const shown = text ?? (config ? (config.configured ? config.commands : config.suggested).join("\n") : "");
   const autoShown = auto ?? config?.auto ?? false;
+  const fixShown = autoShown && (fix ?? config?.fix ?? false);
   const lines = shown.split("\n").map((l) => l.trim()).filter(Boolean);
   const justSaved = !!config && saved > 0 && saved <= config.at && !config.error;
   // انحفظ: النموذج يرجع يعرض المحفوظ (الموحّد من الخادم)، و«شغّل الحين» يتفعّل
@@ -129,13 +119,14 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
     if (!justSaved) return;
     setText(null);
     setAuto(null);
+    setFix(null);
   }, [justSaved, config?.at]);
   return (
     <Modal title={tx("فحوص المشروع", "Project checks")} onClose={props.onClose} className="checks-dialog">
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (send({ type: "set-checks", sessionId, commands: lines, auto: autoShown })) setSaved(Date.now());
+          if (send({ type: "set-checks", sessionId, commands: lines, auto: autoShown, fix: fixShown, lang: isEnglish() ? "en" : "ar" })) setSaved(Date.now());
         }}
       >
         <div className="modal-body">
@@ -162,6 +153,13 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
             <input type="checkbox" checked={autoShown} onChange={(e) => setAuto(e.target.checked)} />{" "}
             {tx("شغّلها تلقائياً بعد كل دور غيّر ملفات", "Run them automatically after every turn that changed files")}
           </label>
+          <label className="checks-auto">
+            <input type="checkbox" checked={fixShown} disabled={!autoShown} aria-describedby="checks-fix-note" onChange={(e) => setFix(e.target.checked)} />{" "}
+            {tx("لو فشلت، خلّ الوكيل يصلحها لحاله", "If they fail, let the agent fix them on its own")}
+          </label>
+          <p id="checks-fix-note" className="muted small-text">
+            {tx("بحد أقصى 3 محاولات، ويوقف لو تكرر نفس الخطأ. كل محاولة تستهلك من اشتراكك.", "Up to 3 attempts, and it stops if the same failure repeats. Each attempt uses your plan.")}
+          </p>
           {config?.error && (
             <p className="error-text" role="alert">
               {serverText(config.error)}
@@ -176,8 +174,8 @@ export function ChecksDialog(props: { sessionId: string; config?: ChecksConfigIn
           <button
             type="button"
             className="btn"
-            disabled={!props.connected || !config || text !== null || auto !== null || !!props.runBlock}
-            title={props.runBlock ?? (text !== null || auto !== null ? tx("احفظ التغييرات أولاً", "Save your changes first") : undefined)}
+            disabled={!props.connected || !config || text !== null || auto !== null || fix !== null || !!props.runBlock}
+            title={props.runBlock ?? (text !== null || auto !== null || fix !== null ? tx("احفظ التغييرات أولاً", "Save your changes first") : undefined)}
             onClick={() => {
               if (send({ type: "run-checks", sessionId })) props.onClose();
             }}

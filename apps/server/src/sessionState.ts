@@ -12,6 +12,7 @@ import type { CloseOptions } from "./engines/types.js";
 import { settleReaps } from "./procs.js";
 import { withTimeout, markMissingFiles } from "./sessionSupport.js";
 import { clearNetworkWait } from "./sessionNetwork.js";
+import { MAX_FIX_ROUNDS } from "./sessionFix.js";
 import { stopQuiet } from "./sessionQuiet.js";
 import type { Session } from "./session.js";
 
@@ -43,6 +44,7 @@ export function info(s: Session): SessionInfo {
     ...(s.queue.length ? { queue: s.queue, ...(s.queuePaused ? { queuePaused: true } : {}) } : {}),
     ...(s.turnStartedAt !== null ? { turnStartedAt: s.turnStartedAt } : {}),
     ...(s.networkWait ? { networkWait: true } : {}),
+    ...(s.fix ? { fix: { round: s.fix.round, max: MAX_FIX_ROUNDS } } : {}),
     ...(s.networkRetryAt !== null ? { networkRetryAt: s.networkRetryAt } : {}),
     ...(s.quietSince !== null ? { quietSince: s.quietSince } : {}),
   };
