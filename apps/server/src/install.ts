@@ -117,7 +117,7 @@ function installEnv(): NodeJS.ProcessEnv {
  * يشغّل أمراً بوسائط ثابتة في مجلد معيّن: بدون shell (إلا cmd.exe لملفات .cmd في ويندوز بوسائط تحققنا منها)،
  * stdin مغلق، ومهلة. المخرجات (stdout+stderr) تتجمع وتُقص لآخر جزء.
  */
-export function runProcess(command: string, args: readonly string[], cwd: string, timeoutMs = INSTALL_TIMEOUT_MS, argPattern: RegExp = SAFE_ARG): RunningProc {
+export function runProcess(command: string, args: readonly string[], cwd: string, timeoutMs = INSTALL_TIMEOUT_MS, argPattern: RegExp = SAFE_ARG, maxOutput = MAX_INSTALL_OUTPUT): RunningProc {
   let kill = () => {};
   const done = new Promise<ProcResult>((resolve) => {
     if (!argPattern.test(command) || !args.every((a) => argPattern.test(a))) return resolve({ kind: "failed", output: "", message: "وسائط غير آمنة" });
@@ -145,11 +145,12 @@ export function runProcess(command: string, args: readonly string[], cwd: string
     // يتسجّل في سجل العمليات: لو الخادم مات والتثبيت شغّال، التشغيل التالي ينظّفه
     trackProcess(child, resolved);
     let out = "";
+    const keep = Math.max(KEEP_BYTES, maxOutput);
     let settled = false;
     let reason: "timeout" | "stopped" | null = null;
     const append = (d: Buffer) => {
       out += d.toString("utf8");
-      if (out.length > KEEP_BYTES * 2) out = out.slice(out.length - KEEP_BYTES);
+      if (out.length > keep * 2) out = out.slice(out.length - keep);
     };
     const finish = (r: ProcResult) => {
       if (settled) return;
@@ -167,7 +168,7 @@ export function runProcess(command: string, args: readonly string[], cwd: string
     child.stdout?.on("data", append);
     child.stderr?.on("data", append);
     child.on("error", (err) => finish((err as NodeJS.ErrnoException).code === "ENOENT" ? { kind: "not-found", output: "", message: `${command} غير موجود.` } : { kind: "failed", output: tailOutput(out), message: err.message }));
-    child.on("close", (code) => finish({ kind: reason ?? "done", code: code ?? -1, output: tailOutput(out) }));
+    child.on("close", (code) => finish({ kind: reason ?? "done", code: code ?? -1, output: tailOutput(out, maxOutput) }));
   });
   return { done, stop: () => kill() };
 }
