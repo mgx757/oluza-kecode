@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { WorkspaceInfo } from "@kecode/shared";
@@ -156,6 +156,9 @@ describe("فحص الأسرار قبل الدمج", () => {
     const bad = await scanSecrets(wt, "0123456789".repeat(4));
     expect(bad.findings).toEqual([{ path: "", kind: "unscanned" }]);
     expect(bad.digest).not.toBe("");
+    // ما يبقى أمر git شغّال في النسخة بعد الرد (يقفل مجلدها على ويندوز)
+    renameSync(wt, `${wt}-moved`);
+    renameSync(`${wt}-moved`, wt);
   });
 });
 

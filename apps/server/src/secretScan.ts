@@ -126,28 +126,31 @@ export async function scanSecrets(worktree: string, baseCommit: string, excludes
   const take = (file: string, line: string) => {
     for (const h of secretsInLine(line, file)) found.set(`${file}\0${h.value}`, { ...h, path: file });
   };
-  let failed = false;
-  try {
-    const opts = { cwd: worktree, timeoutMs: TIMEOUT_MS };
-    const [commits, pending, entries] = await Promise.all([
-      // اللي جاء من الـ remote (مثل دمج main في الفرع) مو من شغل الجلسة؛ فرع الجلسة المرفوع ينفحص
-      git(["-c", "core.quotepath=false", "log", "--no-merges", "--format=", ...PATCH, "HEAD", "--not", assertSha(baseCommit), "--exclude=*/kecode/*", "--remotes"], opts),
-      git(["-c", "core.quotepath=false", "diff", ...PATCH, "HEAD"], opts),
-      pendingEntries(worktree, excludes),
-    ]);
-    for (const r of [commits, pending]) for (const l of addedLines(r.stdout.toString("utf8"))) take(l.path, l.text);
-    for (const e of entries) {
+  const opts = { cwd: worktree, timeoutMs: TIMEOUT_MS };
+  const patch = async (args: string[]) => {
+    const r = await git(["-c", "core.quotepath=false", ...args], opts);
+    for (const l of addedLines(r.stdout.toString("utf8"))) take(l.path, l.text);
+  };
+  const newFiles = async () => {
+    for (const e of await pendingEntries(worktree, excludes)) {
       if (!e.untracked || e.link || e.dir || e.deleted || e.bytes > MAX_FILE_BYTES) continue;
       const body = readFileSync(path.join(worktree, ...e.path.split("/")));
       // PowerShell القديم يكتب الملفات بـ UTF-16 (تبدأ بـ FF FE)، وفيها أصفار مثل الثنائية
       const utf16 = body[0] === 0xff && body[1] === 0xfe;
       if (utf16 || !body.subarray(0, 8000).includes(0)) for (const l of body.toString(utf16 ? "utf16le" : "utf8").split("\n")) take(e.path, l);
     }
-  } catch (err) {
-    // ما نعرف وش فيه: نوقف للمراجعة بدل ما نقول نظيف
-    failed = true;
-    log.warn("تعذّر فحص الأسرار", { err });
-  }
+  };
+  // ننتظر الكل حتى لو فشل واحد: git شغّال يقفل مجلد النسخة على ويندوز، واللي نجح تنعرض نتيجته
+  const done = await Promise.allSettled([
+    // اللي جاء من الـ remote (مثل دمج main في الفرع) مو من شغل الجلسة؛ فرع الجلسة المرفوع ينفحص
+    (async () => patch(["log", "--no-merges", "--format=", ...PATCH, "HEAD", "--not", assertSha(baseCommit), "--exclude=*/kecode/*", "--remotes"]))(),
+    patch(["diff", ...PATCH, "HEAD"]),
+    newFiles(),
+  ]);
+  // ما نعرف وش في اللي ما انفحص: نوقف للمراجعة بدل ما نقول نظيف
+  const errors = done.flatMap((d) => (d.status === "rejected" ? [d.reason] : []));
+  const failed = errors.length > 0;
+  for (const err of errors) log.warn("تعذّر فحص الأسرار", { err });
   for (const l of text.split("\n")) take("", l);
 
   const files = new Map<string, string[] | null>();
