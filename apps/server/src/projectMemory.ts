@@ -192,7 +192,7 @@ export function memoryPrompt(entries: readonly MemoryEntry[], opts: { exclude?: 
   let out = intro;
   let room = max - out.length;
   for (const kind of ["decision", "convention", "note", "summary"] as const) {
-    const items = usable.filter((e) => e.kind === kind).sort((a, b) => b.at - a.at);
+    const items = usable.filter((e) => e.kind === kind).reverse().sort((a, b) => b.at - a.at);
     if (!items.length) continue;
     const heading = `\n\n## ${KIND_HEADINGS[kind]}`;
     if (room < heading.length + 40) break;

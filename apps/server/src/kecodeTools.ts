@@ -374,8 +374,8 @@ function memoryRead(s: Session, a: Record<string, unknown>): Reply {
   const hits = all.filter((e) => (!kind || e.kind === kind) && (!query || e.text.toLowerCase().includes(query)));
   if (!all.length) return ok("This project's memory is empty.");
   if (!hits.length) return ok(`No memory entries match (${all.length} in total).`);
-  // الأحدث أول، والملخصات بعد الملاحظات
-  const sorted = [...hits].sort((x, y) => Number(x.kind === "summary") - Number(y.kind === "summary") || y.at - x.at);
+  // الأحدث أول، والملخصات بعد الملاحظات. المحفوظ آخر شي في الآخر، فالعكس يرتّب اللي انحفظوا بنفس اللحظة
+  const sorted = [...hits].reverse().sort((x, y) => Number(x.kind === "summary") - Number(y.kind === "summary") || y.at - x.at);
   let text = "";
   let shown = 0;
   for (const e of sorted) {

@@ -10,6 +10,7 @@ import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryS
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError } from "./pr.js";
+import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
@@ -269,7 +270,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
       const send = (tasks: ProjectTask[]) => ({ type: "tasks" as const, sessionId: s.id, scope, dir, tasks });
       try {
-        if (cmd.type === "get-tasks") return reply(send(readTasks(scope)));
+        if (cmd.type === "get-tasks") {
+          reply(send(readTasks(scope)));
+          return reply({ type: "schedules", sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
+        }
         let tasks: ProjectTask[];
         if (cmd.type === "plan-to-tasks") {
           const plan = s.info().pendingPlan;
@@ -289,6 +293,24 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       } catch (err) {
         if (!(err instanceof TasksError)) throw err;
         return reply({ ...send(readTasks(scope)), error: err.message });
+      }
+    }
+    case "save-schedule":
+    case "delete-schedule":
+    case "run-schedule": {
+      const { scope, dir } = s.memory;
+      if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
+      const event = () => ({ type: "schedules" as const, sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
+      try {
+        if (cmd.type === "save-schedule") saveSchedule(scope, dir, cmd.schedule);
+        else if (cmd.type === "delete-schedule") deleteSchedule(scope, dir, cmd.id);
+        else return await ctx.runSchedule(scope, dir, cmd.id);
+        log.info("تغيّرت المهام المجدولة", { sessionId: s.id, data: { action: cmd.type } });
+        broadcast(event());
+        return;
+      } catch (err) {
+        if (!(err instanceof TasksError)) throw err;
+        return reply({ ...event(), error: err.message });
       }
     }
     case "review-changes":

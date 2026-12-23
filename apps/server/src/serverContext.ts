@@ -35,4 +35,6 @@ export interface ServerCtx {
   preferences: PreferencesStore;
   planCache: Map<Engine, EnginePlan>;
   enginePlan: (engine: Engine) => Promise<EnginePlan>;
+  /** «شغّلها الحين» لمهمة مجدولة */
+  runSchedule: (scope: string, dir: string, id: unknown) => Promise<void>;
 }

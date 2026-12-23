@@ -58,7 +58,7 @@ const cleanTitle = (raw: unknown): string => {
 };
 
 /** يضيف مهام (من خطة أو يدوياً) في آخر اللوحة */
-export function addTasks(scope: string, dir: string, items: unknown, plan?: unknown): ProjectTask[] {
+export function addTasks(scope: string, dir: string, items: unknown, plan?: unknown, schedule?: string): ProjectTask[] {
   if (!Array.isArray(items) || !items.length) throw new TasksError("ما فيه مهام تنضاف.");
   const existing = readTasks(scope);
   if (existing.length + items.length > MAX_TASKS) throw new TasksError(`أقصى عدد ${MAX_TASKS} مهمة في اللوحة؛ احذف المهام اللي خلصت.`);
@@ -67,7 +67,7 @@ export function addTasks(scope: string, dir: string, items: unknown, plan?: unkn
   const added = items.map((raw, i): ProjectTask => {
     const it = (raw ?? {}) as { title?: unknown; detail?: unknown };
     const detail = String(it.detail ?? "").trim();
-    return { id: randomUUID(), title: cleanTitle(it.title), ...(detail ? { detail: clip(detail, MAX_TASK_DETAIL) } : {}), ...(planText ? { plan: planText } : {}), createdAt: now + i };
+    return { id: randomUUID(), title: cleanTitle(it.title), ...(detail ? { detail: clip(detail, MAX_TASK_DETAIL) } : {}), ...(planText ? { plan: planText } : {}), ...(schedule ? { schedule } : {}), createdAt: now + i };
   });
   const tasks = [...existing, ...added];
   writeTasks(scope, dir, tasks);

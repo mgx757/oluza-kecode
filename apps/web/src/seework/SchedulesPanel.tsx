@@ -1,0 +1,192 @@
+import { useId, useState } from "react";
+import { APPROVAL_MODES, DEFAULT_MODEL, ENGINES, type ClientCommand, type Engine, type TaskSchedule } from "@kecode/shared";
+import { modeText } from "../ApprovalModeUi";
+import { composerText as tx, isEnglish, serverText } from "../composerLocale";
+import { EngineIcon } from "../icons";
+import type { SchedulesInfo } from "../useServer";
+import { Ms } from "./Ms";
+import { L } from "./strings";
+
+const TS = "text-light-on-surface dark:text-dark-on-surface";
+const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
+const BOX = "rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low";
+const FIELD = `w-full min-w-0 h-8 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface px-gutter-xs font-label text-label-md ${TS}`;
+const TOOL = `inline-flex size-8 shrink-0 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40`;
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+
+export interface ScheduleProject {
+  key: string;
+  name: string;
+  sessionId: string;
+  info?: SchedulesInfo;
+}
+
+const locale = () => (isEnglish() ? "en" : "ar-u-nu-latn");
+/** اسم يوم الأسبوع (0 = الأحد): 2023-01-01 كان أحد */
+const dayName = (d: number, style: "short" | "long") => new Intl.DateTimeFormat(locale(), { weekday: style }).format(new Date(2023, 0, 1 + d));
+const when = (at: number) => new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+
+export const daysText = (days: number[]) => (days.length === 7 ? L.everyDay : days.map((d) => dayName(d, "short")).join(L.listComma));
+
+/** سطر نتيجة آخر موعد؛ أحمر للفشل، وبرتقالي للي ما اشتغل */
+export function lastRunText(s: TaskSchedule): { text: string; tone: string } | null {
+  if (!s.last) return null;
+  const at = when(s.last.at);
+  if (s.last.result === "failed") return { text: L.scheduleFailed(at, serverText(s.last.message ?? "")), tone: "text-error" };
+  if (s.last.result === "skipped") return { text: L.scheduleSkipped(at), tone: "text-warning" };
+  if (s.last.result === "missed") return { text: L.scheduleMissed(at), tone: "text-warning" };
+  return { text: L.scheduleStarted(at), tone: TV };
+}
+
+/** المهام المجدولة فوق اللوحة: تنعرض لو فيه جدولة أو المستخدم يضيف وحدة */
+export function SchedulesPanel(props: {
+  projects: ScheduleProject[];
+  engines: Engine[];
+  modelFor?: (engine: Engine) => string | undefined;
+  creating: boolean;
+  off: boolean;
+  send: (cmd: ClientCommand) => boolean | void;
+  onOpenSession: (id: string) => void;
+  onCloseForm: () => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const rows = props.projects.flatMap((p) => (p.info?.schedules ?? []).map((s) => ({ s, p })));
+  const errors = props.projects.flatMap((p) => (p.info?.error ? [serverText(p.info.error)] : []));
+  if (!rows.length && !props.creating && !errors.length) return null;
+  return (
+    <section aria-label={L.schedules} className="space-y-gutter-sm">
+      <h2 className={`font-title text-title-md ${TS}`}>{L.schedules}</h2>
+      {errors.map((e) => <p key={e} role="alert" className="font-body text-body-sm text-error">{e}</p>)}
+      {props.creating && (
+        <ScheduleForm projects={props.projects} engines={props.engines} {...(props.modelFor ? { modelFor: props.modelFor } : {})} send={props.send} onClose={props.onCloseForm} />
+      )}
+      {rows.map(({ s, p }) => {
+        if (editing === s.id) return <ScheduleForm key={s.id} schedule={s} projects={[p]} engines={props.engines} send={props.send} onClose={() => setEditing(null)} />;
+        const last = lastRunText(s);
+        const open = s.last?.sessionId;
+        const { next: _next, last: _last, createdAt: _createdAt, paused, ...rest } = s;
+        return (
+          <article key={s.id} className={`${BOX} flex flex-wrap items-center justify-between gap-gutter-sm p-gutter-sm`}>
+            <div className="min-w-0 flex-1 basis-56 space-y-1">
+              <h3 dir="auto" className={`font-label text-label-md ${s.paused ? TV : TS} [overflow-wrap:anywhere]`}>{s.title}</h3>
+              <p className={`flex flex-wrap items-center gap-x-gutter-sm gap-y-1 font-label text-label-sm ${TV}`}>
+                <span>{daysText(s.days)} · <bdi className="tabular-nums">{s.time}</bdi></span>
+                <span className="inline-flex items-center gap-1"><EngineIcon engine={s.engine} size={12} /><bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi></span>
+                <bdi>{p.name}</bdi>
+                <span>{s.paused ? L.schedulePaused : s.next ? L.scheduleNext(when(s.next)) : ""}</span>
+              </p>
+              {last && (
+                <p className={`font-label text-label-sm ${last.tone} [overflow-wrap:anywhere]`}>
+                  {last.text}
+                  {open && <button type="button" onClick={() => props.onOpenSession(open)} className="ms-gutter-xs underline underline-offset-2">{L.openScheduleChat}</button>}
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" className={TOOL} disabled={props.off} title={L.runNow} aria-label={L.runNowFor(s.title)} onClick={() => props.send({ type: "run-schedule", sessionId: p.sessionId, id: s.id })}><Ms n="play_arrow" className="text-[16px]" /></button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.editSchedule} aria-label={L.editScheduleFor(s.title)} onClick={() => setEditing(s.id)}><Ms n="edit" className="text-[15px]" /></button>
+              <button type="button" className={`${TOOL} w-auto px-gutter-xs font-label text-label-sm`} disabled={props.off} aria-label={paused ? L.resumeScheduleFor(s.title) : L.pauseScheduleFor(s.title)} onClick={() => props.send({ type: "save-schedule", sessionId: p.sessionId, schedule: { ...rest, ...(paused ? {} : { paused: true }) } })}>{paused ? L.resumeSchedule : L.pauseSchedule}</button>
+              <button type="button" className={TOOL} disabled={props.off} title={L.deleteSchedule} aria-label={L.deleteScheduleFor(s.title)} onClick={() => props.send({ type: "delete-schedule", sessionId: p.sessionId, id: s.id })}><Ms n="delete" className="text-[15px]" /></button>
+            </div>
+          </article>
+        );
+      })}
+    </section>
+  );
+}
+
+function ScheduleForm(props: {
+  schedule?: TaskSchedule;
+  projects: ScheduleProject[];
+  engines: Engine[];
+  modelFor?: (engine: Engine) => string | undefined;
+  send: (cmd: ClientCommand) => boolean | void;
+  onClose: () => void;
+}) {
+  const old = props.schedule;
+  const id = useId();
+  const [project, setProject] = useState(props.projects[0]?.key ?? "");
+  const [title, setTitle] = useState(old?.title ?? "");
+  const [detail, setDetail] = useState(old?.detail ?? "");
+  const [time, setTime] = useState(old?.time ?? "02:00");
+  const [days, setDays] = useState(old?.days ?? EVERY_DAY);
+  // محرّك الجدولة يبقى في القائمة حتى لو مو جاهز الحين
+  const engines = old && !props.engines.includes(old.engine) ? [old.engine, ...props.engines] : props.engines;
+  const [engine, setEngine] = useState<Engine | "">(old?.engine ?? engines[0] ?? "");
+  const [mode, setMode] = useState<"ask" | "partial">(old?.approvalMode ?? "partial");
+  const [catchUp, setCatchUp] = useState(old?.catchUp === true);
+  const target = props.projects.find((p) => p.key === project);
+  const ready = !!title.trim() && !!time && days.length > 0 && !!engine && !!target;
+  const submit = () => {
+    if (!ready || !engine || !target) return;
+    const model = old && old.engine === engine ? old.model : props.modelFor?.(engine);
+    const d = detail.trim();
+    const sent = props.send({
+      type: "save-schedule",
+      sessionId: target.sessionId,
+      schedule: {
+        ...(old ? { id: old.id } : {}),
+        title: title.trim(),
+        ...(d ? { detail: d } : {}),
+        engine,
+        ...(model && model !== DEFAULT_MODEL ? { model } : {}),
+        approvalMode: mode,
+        lang: isEnglish() ? "en" : "ar",
+        time,
+        days,
+        ...(catchUp ? { catchUp: true } : {}),
+        ...(old?.paused ? { paused: true } : {}),
+      },
+    });
+    if (sent !== false) props.onClose();
+  };
+  const label = `block space-y-1 font-label text-label-sm ${TV}`;
+  return (
+    <form
+      aria-label={old ? L.editScheduleFor(old.title) : L.newSchedule}
+      onSubmit={(e) => { e.preventDefault(); submit(); }}
+      onKeyDown={(e) => e.key === "Escape" && props.onClose()}
+      className={`${BOX} space-y-gutter-sm p-gutter-md`}
+    >
+      <p className={`font-body text-body-sm ${TV}`}>{props.engines.length || old ? L.scheduleHint : L.noReadyEngines}</p>
+      {props.projects.length > 1 && (
+        <label className={label}><span>{L.project}</span>
+          <select value={project} onChange={(e) => setProject(e.target.value)} className={FIELD}>{props.projects.map((p) => <option key={p.key} value={p.key}>{p.name}</option>)}</select>
+        </label>
+      )}
+      <input autoFocus type="text" dir={title ? "auto" : undefined} aria-label={L.taskTitle} placeholder={L.scheduleTitleHint} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir={detail ? "auto" : undefined} aria-label={L.details} placeholder={L.detailsOptional} rows={3} maxLength={2000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} h-auto py-gutter-xs resize-none`} />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+        <label className={label}><span>{L.scheduleTime}</span><input type="time" required value={time} onChange={(e) => setTime(e.target.value)} className={FIELD} /></label>
+        <label className={label}><span>{L.linkEngine}</span>
+          <select value={engine} onChange={(e) => setEngine(e.target.value as Engine)} className={FIELD}>{engines.map((e) => <option key={e} value={e}>{ENGINES.find((x) => x.id === e)?.label ?? e}</option>)}</select>
+        </label>
+        <label className={label}><span>{L.linkApproval}</span>
+          <select value={mode} onChange={(e) => setMode(e.target.value as "ask" | "partial")} className={FIELD}>{APPROVAL_MODES.filter((m) => m.id !== "full").map((m) => <option key={m.id} value={m.id}>{tx(m.label, modeText(m.id).label)}</option>)}</select>
+        </label>
+      </div>
+      <div role="group" aria-labelledby={`${id}d`} className="space-y-1">
+        <span id={`${id}d`} className={`font-label text-label-sm ${TV}`}>{L.scheduleDays}</span>
+        <div className="flex flex-wrap gap-1">
+          {EVERY_DAY.map((d) => {
+            const on = days.includes(d);
+            return (
+              <button key={d} type="button" aria-pressed={on} aria-label={dayName(d, "long")} onClick={() => setDays(on ? days.filter((x) => x !== d) : [...days, d].sort())}
+                className={`h-8 min-w-10 rounded px-gutter-xs font-label text-label-sm ${on ? "bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary" : `border border-light-outline-variant dark:border-dark-outline-variant ${TV}`}`}>
+                {dayName(d, "short")}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <label className={`flex items-center gap-gutter-xs font-label text-label-sm ${TS}`}>
+        <input type="checkbox" checked={catchUp} onChange={(e) => setCatchUp(e.target.checked)} />
+        <span>{L.scheduleCatchUp}</span>
+      </label>
+      <div className="flex justify-end gap-gutter-xs">
+        <button type="button" onClick={props.onClose} className={`h-8 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
+        <button type="submit" disabled={!ready} className="h-8 rounded bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.saveSchedule}</button>
+      </div>
+    </form>
+  );
+}
