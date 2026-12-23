@@ -205,6 +205,8 @@ export class Session {
   readonly agentProcs: AgentProcs;
   /** أوامر diagnostics وaffected_tests الشغّالة الحين (kecodeCodeTools.ts) */
   readonly toolProcs = new Set<RunningProc>();
+  /** عناوين محلية وافق المستخدم يتفاعل معها الوكيل في المعاينة (لهذا التشغيل بس، وفي «وصول جزئي» بس) */
+  readonly previewOrigins = new Set<string>();
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;

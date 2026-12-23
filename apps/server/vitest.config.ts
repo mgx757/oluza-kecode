@@ -13,7 +13,7 @@ if (process.platform === "win32") {
 
 // الاختبارات لا تكتب في مجلد بيانات المستخدم الحقيقي ولا تطبع سجلات في الطرفية
 // الاختبارات اللي تشغّل أدوات حقيقية أو node-pty تفشل (مهلة أو AttachConsole failed) على ويندوز لما تتوازى، فتشتغل ملف ورا ملف
-const serial = ["codex", "kecode-code-tools", "claude-trust", "procs", "opencode", "terminal", "merge-guard", "checks", "delegation", "claude-delegate", "delegate-endpoint", "ws-resume", "ws-backpressure", "ws-dedupe", "remote-access", "claude-auth"].map((n) => `test/${n}.test.ts`);
+const serial = ["codex", "agent-preview-steps", "kecode-code-tools", "claude-trust", "procs", "opencode", "terminal", "merge-guard", "checks", "delegation", "claude-delegate", "delegate-endpoint", "ws-resume", "ws-backpressure", "ws-dedupe", "remote-access", "claude-auth"].map((n) => `test/${n}.test.ts`);
 
 export default defineConfig({
   test: {

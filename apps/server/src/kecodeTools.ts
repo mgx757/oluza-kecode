@@ -20,6 +20,7 @@ import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projec
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
 import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./kecodeCodeTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
+import { MAX_STEPS, parseSteps, STEP_ACTIONS, STEP_KEYS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { Session } from "./session.js";
 
 /**
@@ -182,6 +183,7 @@ function specs(s: Session): KecodeToolSpec[] {
       description: [
         "Take a screenshot of a local web page, such as the dev server you started with proc_start, to check the UI you built.",
         "Returns the image plus the page's console errors, page errors, and whether it scrolls sideways (a common mobile layout bug).",
+        "Use steps to click, type and choose options before the screenshot, to check that a form, menu or flow works; the result then also has the text on the page. Every call starts with a fresh page, so repeat the earlier steps (such as signing in with a test account).",
         "Only local addresses (localhost, 127.0.0.1, [::1]). Uses the Chrome or Edge installed on this computer, headless with a fresh profile.",
       ].join(" "),
       inputSchema: {
@@ -193,6 +195,22 @@ function specs(s: Session): KecodeToolSpec[] {
           height: { type: "integer", description: "Optional: viewport height in pixels." },
           full_page: { type: "boolean", description: "Capture the whole page height (up to 4000px), not only the screen." },
           wait_for: { type: "string", description: "Optional: wait until the page shows this text (case-insensitive) before the screenshot." },
+          steps: {
+            type: "array",
+            description: `Optional: what to do on the page, in order (up to ${MAX_STEPS}). Stops at the first step that fails and still returns the screenshot. The user may be asked to approve them.`,
+            items: {
+              type: "object",
+              description: "One step.",
+              properties: {
+                action: { type: "string", enum: STEP_ACTIONS, description: "click; type (replaces what the field has); select (a <select> option); press (a key); wait_for (text to appear)." },
+                target: { type: "string", description: "The element's visible text, label, aria-label or placeholder, or a CSS selector that starts with css=. Needed for click, type and select; optional for press." },
+                text: { type: "string", description: `The text to type or wait for, the option to select, or the key to press (${STEP_KEYS.join(", ")}).` },
+                accept_dialog: { type: "boolean", description: "Accept a confirm dialog this step opens. Without it, confirm dialogs are dismissed." },
+              },
+              required: ["action"],
+              additionalProperties: false,
+            },
+          },
         },
         required: ["url"],
         additionalProperties: false,
@@ -446,6 +464,28 @@ export function resolveMemoryProposal(s: Session, id: unknown, accept: unknown):
 
 // ------------------------------------------------------------------ preview_screenshot
 
+/**
+ * الضغط والكتابة ممكن يغيّرون بيانات في التطبيق المحلي، فيمرون على بطاقة فيها كل خطوة.
+ * «يسأل دائماً»: كل مرة. «وصول جزئي»: مرة لكل عنوان في هذا التشغيل، والبطاقة تقول هذا. «كامل»: بدون سؤال.
+ */
+async function askPreviewSteps(s: Session, url: string, steps: readonly PreviewStep[], signal: AbortSignal) {
+  const origin = new URL(url).origin;
+  const remember = s.approvalMode === "partial";
+  if (remember && s.previewOrigins.has(origin)) return { approved: true, reason: undefined };
+  const decision = await askApproval(s, {
+    kind: "tool",
+    tool: "PreviewSteps",
+    input: {
+      description: `Click and type in ${origin}, in a separate browser with no sign-ins.${remember ? " Approving also covers later steps on this address in this session." : ""}`,
+      url,
+      steps: steps.map((x, i) => redactSecrets(`${i + 1}. ${stepText(x)}`)),
+    },
+    signal,
+  }, { engine: s.engine, planning: () => s.planning, active: () => !s.closed, engineSessionId: () => s.engineSessionId });
+  if (decision.approved && remember) s.previewOrigins.add(origin);
+  return { approved: decision.approved, reason: decision.approved ? undefined : decision.reason };
+}
+
 /** لقطة وحدة لكل جلسة في نفس الوقت */
 const previewing = new WeakSet<Session>();
 
@@ -453,11 +493,17 @@ async function previewScreenshot(s: Session, a: Record<string, unknown>, signal:
   const url = str(a.url)?.trim() ?? "";
   const problem = previewUrlProblem(url);
   if (problem) return fail(problem);
+  const steps = a.steps === undefined ? [] : parseSteps(a.steps);
+  if (typeof steps === "string") return fail(steps);
   if (previewing.has(s)) return fail("Another screenshot is still running in this session.");
   const device = a.device === "mobile" ? "mobile" : "desktop";
   previewing.add(s);
-  const t0 = Date.now();
   try {
+    if (steps.length) {
+      const decision = await askPreviewSteps(s, url, steps, signal);
+      if (!decision.approved) return fail(`The user did not approve these steps${decision.reason ? `: ${decision.reason}` : "."}`);
+    }
+    const t0 = Date.now();
     const r = await capturePreview({
       url,
       device,
@@ -465,14 +511,17 @@ async function previewScreenshot(s: Session, a: Record<string, unknown>, signal:
       ...(int(a.height) !== undefined ? { height: int(a.height) } : {}),
       fullPage: a.full_page === true,
       ...(str(a.wait_for)?.trim() ? { waitFor: str(a.wait_for)!.trim() } : {}),
+      ...(steps.length ? { steps } : {}),
       signal,
     });
-    s.log.info("التقط الوكيل صفحة محلية", { data: { device, ms: Date.now() - t0, messages: r.messages.length, overflow: r.overflowWidth !== null } });
+    s.log.info("التقط الوكيل صفحة محلية", { data: { device, steps: steps.length, ms: Date.now() - t0, messages: r.messages.length, overflow: r.overflowWidth !== null } });
     const lines = [
+      r.steps ? (r.steps.failed ? `${redactSecrets(r.steps.failed)} The screenshot shows the page at that point.` : `All ${r.steps.done} step(s) done.`) : "",
       `Screenshot of ${r.finalUrl}${r.title ? ` ("${r.title}")` : ""} at ${r.width}x${r.height}${r.mobile ? " (mobile)" : ""}${a.full_page === true ? `, full page (${r.pageHeight}px tall)` : ""}.`,
       r.waitedFor === false ? `Did not see "${String(a.wait_for)}" on the page before the screenshot.` : "",
       r.overflowWidth !== null ? `Horizontal overflow: the page is ${r.overflowWidth}px wide, wider than the ${r.width}px screen.` : "Horizontal overflow: none.",
       r.messages.length ? `Console and page errors (${r.messages.length}):\n${r.messages.map((m) => `- ${redactSecrets(m)}`).join("\n")}` : "No console or page errors.",
+      r.pageText !== undefined ? `Text on the page now:\n${redactSecrets(r.pageText) || "(none)"}` : "",
     ].filter(Boolean);
     return { text: lines.join("\n"), isError: false, images: [{ data: r.image, mimeType: "image/jpeg" }] };
   } finally {

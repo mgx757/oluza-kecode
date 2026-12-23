@@ -733,6 +733,8 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   const extra = command === null ? null : extraCommandInput(request.input);
   const extraText = extra && JSON.stringify(extra, null, 2);
   const risks = useMemo(() => requestRisks(request, props.cwd), [request, props.cwd]);
+  // خطوات الوكيل في المعاينة (أداة preview_screenshot): قائمة ظاهرة، مو داخل التفاصيل
+  const steps = request.tool === "PreviewSteps" && Array.isArray(request.input.steps) ? request.input.steps.map(String) : null;
   return (
     <ApprovalFrame
       cardKey={item.key}
@@ -746,7 +748,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       nav={props.nav}
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
       copyText={command ?? input}
-      head={<>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
+      head={steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
       details={input && <pre className="tool-input" dir="ltr"><Reveal text={input} /></pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
@@ -755,6 +757,7 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       <SensitiveBadge targets={sensitiveTargets(request)} />
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
       {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
+      {steps && <pre className="tool-input approval-command" dir="ltr"><Reveal text={steps.join("\n")} /></pre>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
       {extraText && (
         <div className="approval-extra" data-approval-extra="">
