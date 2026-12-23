@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ClientCommand, ServerEvent, UpdateInfo } from "@kecode/shared";
 import { Sidebar } from "../src/Sidebar";
 import { UpdatePanel, UpdatesSection } from "../src/Updates";
-import { notifyVersion, openReleasePage, outdatedEngines } from "../src/updateModel";
+import { notifyVersion, openReleasePage, outdatedEngines, updateErrorText } from "../src/updateModel";
+import { openNotice, updateNotice } from "../src/seework/Shell";
 import { emptyState, reducer } from "../src/useServer";
 
 const PAGE = "https://github.com/mgx757/seework-releases/releases/tag/v0.3.0";
@@ -137,5 +138,38 @@ describe("الشريط الجانبي", () => {
     const none = renderToStaticMarkup(createElement(Sidebar, { ...props, updateVersion: null, onOpenUpdate: () => {} }));
     expect(none).not.toContain("has-dot");
     expect(none).not.toContain("sb-update");
+  });
+});
+
+describe("التحديث من داخل التطبيق", () => {
+  const html = (i = info()) => renderToStaticMarkup(createElement(UpdatePanel, { info: i, send: () => true, onRemindLater: () => {}, onClose: () => {} }));
+  const updater = { state: async () => null, download: async () => null, install: async () => null, cancel: async () => null, onChange: () => () => {} };
+
+  it("زر «نزّل التحديث» في التطبيق المثبّت بس، وبشرط إن بصمة الملف منشورة", () => {
+    expect(html()).not.toContain("نزّل التحديث");
+    vi.stubGlobal("window", { kecode: { updater } });
+    try {
+      const withSha = info();
+      expect(html({ ...withSha, latest: { ...withSha.latest!, sha256: SHA } })).toContain("نزّل التحديث");
+      expect(html({ ...withSha, latest: { ...withSha.latest!, sha256: undefined } })).not.toContain("نزّل التحديث");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("الجرس: إصدار جديد يفتح لوحة التحديث، وغيره يفتح محادثته", () => {
+    expect(updateNotice(null)).toEqual([]);
+    const [n] = updateNotice("0.3.0");
+    expect(n!.title).toContain("0.3.0");
+    const props = { onSelectSession: vi.fn(), onOpenUpdate: vi.fn() };
+    openNotice(props, n!);
+    expect([props.onOpenUpdate.mock.calls.length, props.onSelectSession.mock.calls.length]).toEqual([1, 0]);
+    openNotice(props, { ...n!, sessionId: "s1" });
+    expect(props.onSelectSession).toHaveBeenCalledWith("s1");
+  });
+
+  it("كل سبب فشل له رسالة", () => {
+    const texts = ["checksum", "signature", "publisher", "disk", "unsupported", "network"].map(updateErrorText);
+    expect(new Set(texts).size).toBe(6);
   });
 });

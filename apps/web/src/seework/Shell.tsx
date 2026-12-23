@@ -51,15 +51,18 @@ const RAIL_BOTTOM: Array<{ page: SwPage; icon: MsName; label: string }> = [
 
 export interface SwNotice {
   id: string;
-  sessionId: string;
+  /** غايب = إشعار إصدار جديد: يفتح لوحة التحديث */
+  sessionId?: string;
   tone: "warning" | "success";
   title: string;
   detail: string;
 }
 
+export type SessionNotice = SwNotice & { sessionId: string };
+
 /** تنبيهات حقيقية: كل جلسة فيها طلب ينتظر قرارك، أو دورها ساكت وممكن يكون معلّق */
-export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, FeedItem[]>, lost: Record<string, true>, titleOf: (s: SessionInfo) => string, now = Date.now()): SwNotice[] {
-  const out: SwNotice[] = [];
+export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, FeedItem[]>, lost: Record<string, true>, titleOf: (s: SessionInfo) => string, now = Date.now()): SessionNotice[] {
+  const out: SessionNotice[] = [];
   for (const s of sessions) {
     if (lost[s.id]) continue;
     const pending = (feeds[s.id] ?? []).filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question" || it.kind === "delegation-request") && it.state === "pending").length;
@@ -78,6 +81,16 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     out.push({ id: s.id, sessionId: s.id, tone: "warning", title: L.approvalNeeded(engine), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
   }
   return out;
+}
+
+/** إشعار إصدار جديد في الجرس؛ version من notifyVersion (null = ما فيه، أو تأجّل) */
+export const updateNotice = (version: string | null): SwNotice[] =>
+  version ? [{ id: `update:${version}`, tone: "success", title: L.updateNotice(version), detail: L.updateNoticeDetail }] : [];
+
+/** الضغط على تنبيه: محادثته، أو لوحة التحديث */
+export function openNotice(props: Pick<ShellProps, "onSelectSession" | "onOpenUpdate">, n: SwNotice) {
+  if (n.sessionId) props.onSelectSession(n.sessionId);
+  else props.onOpenUpdate?.();
 }
 
 export interface ShellProps {
@@ -105,6 +118,7 @@ export interface ShellProps {
   theme: Theme;
   onTheme: (t: Theme) => void;
   notices: SwNotice[];
+  onOpenUpdate?: () => void;
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
@@ -220,7 +234,7 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
               onOpen={(n) => {
                 setNotifOpen(false);
                 setReadIds((ids) => [...ids, n.id]);
-                props.onSelectSession(n.sessionId);
+                openNotice(props, n);
                 props.onPage("chat");
               }}
               onActivity={() => {

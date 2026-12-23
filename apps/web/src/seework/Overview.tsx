@@ -11,7 +11,7 @@ import { guardDecision, useArmed } from "../armDelay";
 import { EngineIcon } from "../icons";
 import { hasHiddenChars, HiddenCharsWarning, Reveal } from "../hiddenChars";
 import { Ms } from "./Ms";
-import type { SwNotice, SwPage } from "./Shell";
+import type { SessionNotice, SwPage } from "./Shell";
 import { L } from "./strings";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
@@ -37,7 +37,7 @@ const engineLabel = (engine: string) => ENGINES.find((e) => e.id === engine)?.la
 
 export function SwOverview(props: {
   sessions: SessionInfo[];
-  notices: SwNotice[];
+  notices: SessionNotice[];
   feeds: Record<string, FeedItem[]>;
   lost: Record<string, true>;
   titleOf: (s: SessionInfo) => string;

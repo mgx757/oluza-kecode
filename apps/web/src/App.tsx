@@ -43,7 +43,7 @@ import { parseCwdParam, postAttention } from "./embed";
 import { useServer, type ChangesInfo, type EnginesInfo, type FeedItem, type TasksInfo, type WorkspaceResult } from "./useServer";
 import { Welcome } from "./Welcome";
 import { SeeworkMobileShell } from "./seework/MobileShell";
-import { HOME_PAGE, SeeworkBare, SeeworkShell, pendingNotices, type SwPage } from "./seework/Shell";
+import { HOME_PAGE, SeeworkBare, SeeworkShell, pendingNotices, updateNotice, type SwPage } from "./seework/Shell";
 import { ONBOARDED_KEY, SwOnboarding } from "./seework/Onboarding";
 import { SwActivity } from "./seework/ActivityPage";
 import { SwPagePending } from "./seework/Pages";
@@ -702,7 +702,8 @@ export function App() {
           design={design}
           onDesign={setDesign}
           tasks={server.tasks}
-          notices={pendingNotices(list, feeds, lost, titleOf)}
+          notices={[...(mobile ? [] : updateNotice(updateVersion)), ...pendingNotices(list, feeds, lost, titleOf)]}
+          onOpenUpdate={() => setUpdateOpen(true)}
           chatTools={active && swPage === "chat" ? {
             changes: showChanges,
             onChanges: () => setShowChanges(!showChanges),
@@ -1174,6 +1175,7 @@ export function App() {
         <UpdatePanel
           info={server.updates}
           engines={engines?.statuses}
+          running={list.filter((s) => s.status === "running").length}
           send={send}
           onRemindLater={(version) => {
             setRemindLater(version);

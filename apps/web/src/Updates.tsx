@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ClientCommand, EngineStatus, UpdateInfo } from "@kecode/shared";
 import { composerText as tx, serverText } from "./composerLocale";
 import { CopyButton } from "./EngineUi";
 import { Modal } from "./Modal";
-import { checkedAtText, openReleasePage, outdatedEngines, releaseDate } from "./updateModel";
+import { checkedAtText, openReleasePage, outdatedEngines, releaseDate, updateErrorText, updaterBridge, type UpdaterState } from "./updateModel";
 
 /**
  * لوحة الإصدار الجديد: تنفتح بس لما يضغط المستخدم سطر «إصدار جديد» أو «عرض» في الإعدادات (ما تنفتح لحالها).
@@ -12,6 +12,8 @@ import { checkedAtText, openReleasePage, outdatedEngines, releaseDate } from "./
 export function UpdatePanel(props: {
   info: UpdateInfo;
   engines?: EngineStatus[];
+  /** محادثات شغّالة الحين: التثبيت يوقفها */
+  running?: number;
   send: (cmd: ClientCommand) => boolean;
   onRemindLater: (version: string) => void;
   onClose: () => void;
@@ -19,8 +21,23 @@ export function UpdatePanel(props: {
   const latest = props.info.latest;
   const [openFailed, setOpenFailed] = useState(false);
   const old = outdatedEngines(props.engines);
+  const updater = updaterBridge();
+  const [state, setState] = useState<UpdaterState>({ phase: "idle" });
+  useEffect(() => {
+    if (!updater) return;
+    let live = true;
+    const off = updater.onChange((s) => setState(s));
+    void updater.state().then((s) => live && s && setState(s), () => {});
+    return () => {
+      live = false;
+      off();
+    };
+  }, [updater]);
   if (!latest) return null;
   const date = releaseDate(latest.publishedAt);
+  // بدون SHA256 منشور ما نقدر نتحقق من الملف، فيبقى التنزيل من الصفحة
+  const inApp = updater && latest.sha256 ? { updater, sha256: latest.sha256 } : null;
+  const busy = state.phase === "downloading" || state.phase === "verifying" || state.phase === "installing";
   return (
     <Modal title={tx(`إصدار جديد ${latest.version}`, `New version ${latest.version}`)} onClose={props.onClose} className="update-panel">
       <div className="modal-body">
@@ -67,6 +84,7 @@ export function UpdatePanel(props: {
           </p>
         )}
 
+        {inApp && state.phase !== "idle" && <UpdateProgress state={state} running={props.running ?? 0} />}
         {openFailed && <p className="form-error" role="alert">{tx("تعذّر فتح صفحة الإصدار.", "Couldn’t open the release page.")}</p>}
 
         <div className="modal-actions">
@@ -92,17 +110,55 @@ export function UpdatePanel(props: {
           </button>
           <button
             type="button"
-            className="btn primary"
+            className={inApp ? "btn" : "btn primary"}
             onClick={() => {
               setOpenFailed(false);
               void openReleasePage(latest.url).then((ok) => setOpenFailed(!ok));
             }}
           >
-            {tx("تنزيل", "Download")}
+            {inApp ? tx("صفحة الإصدار", "Release page") : tx("تنزيل", "Download")}
           </button>
+          {inApp && state.phase === "downloading" && (
+            <button type="button" className="btn" onClick={() => void inApp.updater.cancel()}>
+              {tx("أوقف التنزيل", "Stop download")}
+            </button>
+          )}
+          {inApp && state.phase === "ready" && state.version === latest.version ? (
+            <button type="button" className="btn primary" onClick={() => void inApp.updater.install()}>
+              {tx("ثبّت وأعد التشغيل", "Install and restart")}
+            </button>
+          ) : (
+            inApp && (
+              <button type="button" className="btn primary" disabled={busy} onClick={() => void inApp.updater.download(latest.version, inApp.sha256)}>
+                {state.phase === "error" ? tx("جرّب مرة ثانية", "Try again") : tx("نزّل التحديث", "Download update")}
+              </button>
+            )
+          )}
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** وين وصل التنزيل أو التثبيت */
+function UpdateProgress({ state, running }: { state: UpdaterState; running: number }) {
+  if (state.phase === "error") return <p className="form-error" role="alert">{updateErrorText(state.error)}</p>;
+  if (state.phase === "downloading") {
+    const percent = state.total ? Math.floor(((state.received ?? 0) / state.total) * 100) : null;
+    return (
+      <div className="field" role="status">
+        <span>{tx("جارٍ التنزيل…", "Downloading…")} {percent !== null && <bdi dir="ltr">{percent}%</bdi>}</span>
+        <progress max={100} value={percent ?? undefined} aria-label={tx("تنزيل التحديث", "Update download")} />
+      </div>
+    );
+  }
+  if (state.phase === "verifying") return <p role="status">{tx("نتحقق من الملف وتوقيعه…", "Checking the file and its signature…")}</p>;
+  if (state.phase === "installing") return <p role="status">{tx("يقفل Kecode ويبدأ المثبّت…", "Kecode is closing and the installer will start…")}</p>;
+  return (
+    <p role="status">
+      {tx("التحديث جاهز. بيقفل Kecode ويفتح المثبّت.", "The update is ready. Kecode will close and open the installer.")}
+      {running > 0 && <strong> {tx(`فيه ${running} محادثة شغّالة بتوقف.`, `${running} running chat${running === 1 ? "" : "s"} will stop.`)}</strong>}
+    </p>
   );
 }
 

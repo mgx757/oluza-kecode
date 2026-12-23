@@ -6,6 +6,7 @@ const { pathToFileURL } = require("node:url");
 const { isAllowedReleaseUrl } = require("./release-url.cjs");
 const { installPermissionHandlers } = require("./permissions.cjs");
 const { createBackground, startedHidden } = require("./background.cjs");
+const { createUpdater } = require("./updater.cjs");
 
 let window;
 let backend;
@@ -101,7 +102,26 @@ ipcMain.handle("kecode:open-release-page", async (event, url) => {
   return true;
 });
 
+// التحديث من داخل التطبيق (updater.cjs)؛ من نافذتنا فقط
+let updater;
+for (const action of ["state", "download", "install", "cancel"]) {
+  ipcMain.handle(`kecode:update-${action}`, (event, request) => {
+    if (!window || event.sender !== window.webContents || !updater) return null;
+    return updater[action](request);
+  });
+}
+
 async function start() {
+  updater = createUpdater({
+    supported: app.isPackaged && process.platform === "win32",
+    currentVersion: app.getVersion(),
+    currentExe: process.execPath,
+    dir: path.join(app.getPath("userData"), "update"),
+    quit: () => app.quit(),
+    onState: (state) => {
+      if (window && !window.isDestroyed()) window.webContents.send("kecode:update-changed", state);
+    },
+  });
   // Keep packaged data separate from a simultaneously running development server.
   process.env.KECODE_DATA_DIR ??= path.join(app.getPath("userData"), "data");
   Menu.setApplicationMenu(null);
@@ -153,7 +173,7 @@ async function openWindow(style, bounds, { hidden = false } = {}) {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`, `--kecode-frameless=${frameless ? "1" : "0"}`],
+      additionalArguments: [`--kecode-token=${backend.token}`, `--kecode-ws=ws://127.0.0.1:${backend.port}`, `--kecode-frameless=${frameless ? "1" : "0"}`, `--kecode-updater=${app.isPackaged && process.platform === "win32" ? "1" : "0"}`],
     },
   });
   next.webContents.setWindowOpenHandler(({ url }) => {
@@ -205,6 +225,7 @@ else {
   app.on("window-all-closed", () => {
     if (!background?.keepsRunning()) app.quit();
   });
+  app.on("quit", () => updater?.launchPending());
   app.on("before-quit", (event) => {
     background?.markQuitting();
     if (stopping) return;
