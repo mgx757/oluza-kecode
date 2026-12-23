@@ -72,15 +72,16 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
   const engine = engineLabel(s.engine);
   const out: Activity[] = [];
   const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
+  const quiet = s.status === "running" && s.quietSince !== undefined;
   out.push({
     key: `${s.id}:session`,
     category: "agents",
     session: s,
     icon: <EngineIcon engine={s.engine} size={14} />,
-    iconTone: waiting ? "text-warning" : TS,
+    iconTone: waiting || quiet ? "text-warning" : TS,
     title: `${engine} — ${titleOf(s)}`,
     meta: [{ text: project }, ...(s.workspace?.branch ? [{ text: s.workspace.branch, mono: true }] : [])],
-    badge: s.status === "running" ? { text: L.running, cls: OK } : waiting ? { text: L.awaitingApproval, cls: WARN } : { text: L.completed, cls: OK },
+    badge: quiet ? { text: L.mayBeStuck, cls: WARN } : s.status === "running" ? { text: L.running, cls: OK } : waiting ? { text: L.awaitingApproval, cls: WARN } : { text: L.completed, cls: OK },
     at: s.lastActivity,
     open: { page: "chat", session: true },
   });

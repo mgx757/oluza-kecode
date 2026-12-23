@@ -43,6 +43,7 @@ export function sessionStatus(s: SessionInfo, lost: boolean): { label: string; k
   if (unusableReason(s)) return { label: tx("انتهت", "Ended"), kind: "idle" };
   switch (s.status) {
     case "running":
+      if (s.quietSince !== undefined) return { label: tx("ممكن يكون معلّق", "May be stuck"), kind: "wait" };
       return { label: tx("يعمل", "Running"), kind: "run" };
     case "awaiting-approval":
       return { label: tx("ينتظر موافقتك", "Awaiting approval"), kind: "wait" };
