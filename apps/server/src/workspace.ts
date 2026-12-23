@@ -5,6 +5,7 @@ import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
+import { scanSecrets } from "./secretScan.js";
 import { describeChanges, diffTrees, locateRepo, reservedNameExcludes, takeSnapshot, type RepoLocation } from "./snapshot.js";
 
 /**
@@ -204,6 +205,7 @@ export class MergeNeedsReview extends WorkspaceError {
 }
 
 export const REVIEW_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+export const REVIEW_SECRET_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_STALE_MESSAGE = "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.";
 export const REVIEW_AFTER_EXCLUDE_MESSAGE = "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.";
 
@@ -245,9 +247,11 @@ ${listLines(tracked)}`,
       excludes = next;
     }
   }
-  const { review } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs);
+  const base = ws.baseCommit ?? (await gitText(["merge-base", `refs/heads/${baseBranch}`, "HEAD"], { cwd: worktreePath, timeoutMs: 60_000 }));
+  const scan = await scanSecrets(worktreePath, base, excludes, msg);
+  const { review } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs, scan);
   if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
-    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : REVIEW_MESSAGE;
+    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : REVIEW_MESSAGE;
     throw new MergeNeedsReview(why, review);
   }
 

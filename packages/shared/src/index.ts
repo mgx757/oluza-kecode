@@ -812,7 +812,20 @@ export interface MergeGuardInfo {
   error?: string;
 }
 
-export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size";
+export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size" | "secret";
+
+/** سر محتمل بيدخل الدمج أو الـ PR. السر نفسه ما ينرسل: المكان والنوع وأول حروف بس */
+export interface SecretFinding {
+  /** فاضي = في النص المكتوب (رسالة الـ commit أو عنوان الطلب ووصفه)، أو الفحص نفسه تعذّر (unscanned) */
+  path: string;
+  line?: number;
+  /** انشال من الملف لكنه باقي في commit سابق من الجلسة */
+  past?: true;
+  kind: "key" | "private-key" | "password" | "unscanned";
+  /** الخدمة صاحبة المفتاح (مثل GitHub) */
+  label?: string;
+  hint?: string;
+}
 
 /** بطاقة مراجعة الدمج: اللي بيدخل الـ commit لو كمّلنا */
 export interface MergeReview {
@@ -827,6 +840,7 @@ export interface MergeReview {
   suspicious: { path: string; why: "generated" | "sensitive" | "large" }[];
   /** ملفات حساسة متتبَّعة أصلاً وفيها تعديل: الاستبعاد ما يشملها، وتنشال من التتبع يدوياً */
   trackedSensitive: string[];
+  secrets?: SecretFinding[];
 }
 
 export interface CopyInfo {
@@ -1213,7 +1227,7 @@ export type ServerEvent =
   /** تجهيز «افتح طلب دمج»: ما تعرضه نافذة التأكيد (العنوان والوصف مقترحين ويتعدّلون)؛ draftId يربط التأكيد بهذا التجهيز */
   | { type: "pr-draft"; sessionId: string; draftId: string; repo: string; head: string; base: string; branch: string; title: string; body: string; files: number }
   /** نتيجة تجهيز أو فتح طلب الدمج؛ existed = فيه طلب مفتوح من قبل لنفس الفرع */
-  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string }
+  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; fingerprint?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
@@ -1486,7 +1500,8 @@ type ClientCommandBody =
   | { type: "queue-resume"; sessionId: string }
   /** «افتح طلب دمج (PR)» بأداة gh حقت المستخدم: تجهيز (بدون أي تغيير)، ثم فتح بعد التأكيد بالعنوان والوصف المعدّلين */
   | { type: "prepare-pr"; sessionId: string }
-  | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string }
+  /** allow = بصمة الأسرار المحتملة اللي راجعها المستخدم ووافق يرفعها (من pr-result) */
+  | { type: "create-pr"; sessionId: string; draftId: string; title: string; body: string; allow?: string }
   /** لوحة مهام المشروع: عرض، تقسيم الخطة المقترحة لمهام، إضافة، تعديل أو «تمت»، حذف */
   | { type: "get-tasks"; sessionId: string }
   | { type: "plan-to-tasks"; sessionId: string; planId: string }
@@ -2700,6 +2715,8 @@ const CATALOG: readonly Entry[] = [
   ["حُفظت التغييرات ودُمجت في الفرع {0} ({1} commit).", "Changes were committed and merged into {0} ({1} commit(s))."],
   ["ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite an untracked file of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete that file yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["ما تم الدمج: الدمج بيكتب فوق ملفات غير متتبَّعة عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذي الملفات أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite untracked files of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete those files yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
+  ["توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: a possible secret would enter the commit. Nothing changed in the copy or the original folder."],
+  ["ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت.", "Nothing was pushed: a possible secret would go up with the pull request. Review it below."],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: some suspicious files would go into the commit. Nothing changed in the copy or the original folder."],
   ["تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.", "The copy’s files changed since the last review, so nothing was merged. Check the new list."],
   ["استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.", "The new suspicious files were excluded, but something still needs review before merging."],

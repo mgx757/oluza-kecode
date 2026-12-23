@@ -257,6 +257,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .merge-review-block { display: flex; flex-direction: column; gap: 4px; }
 .merge-review-block.tracked { padding: 8px 12px; border-inline-start: 3px solid var(--danger); background: var(--surface); border-radius: 8px; }
 .merge-review-block summary { cursor: pointer; }
+.copy-list.secret-list { font-family: inherit; }
+.secret-list :is(code, bdi) { font-family: var(--mono); }
 .merge-review-groups { margin: 4px 0 0; padding: 6px 12px; list-style: none; background: var(--surface); border-radius: 8px; font-size: 13px; }
 .merge-review-groups ul { margin: 0 0 4px; padding-inline-start: 16px; list-style: none; }
 .merge-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -807,6 +809,9 @@ html:lang(en) .path-end { text-align: left; }
 /* طلب الدمج (PR) */
 .modal.pr-dialog { width: min(620px, 100%); }
 .pr-dialog p { margin: 0; }
+/* النموذج يتقلّص مع النافذة: المحتوى يتمرّر والأزرار تبقى ظاهرة */
+.pr-dialog > form { display: flex; flex-direction: column; min-height: 0; }
+.pr-dialog .modal-body > * { flex: none; }
 .pr-dialog .modal-body { display: flex; flex-direction: column; gap: 12px; }
 .pr-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
 .pr-facts dt { color: var(--muted); }

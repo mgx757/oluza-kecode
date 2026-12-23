@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClientCommand } from "@kecode/shared";
 import { Modal } from "./Modal";
+import { SecretList } from "./SecretList";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { PrDraft, PrResult } from "./useServer";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
 export const PR_TITLE_MAX = 256;
+
+/** سبب الرفض يطلع تحت النموذج، فنمرّر له */
+const reveal = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: "nearest" });
 
 /**
  * نافذة «افتح طلب دمج (PR)»: تطلب التجهيز لما تنفتح، وتعرض المستودع والفرع والأساس للتأكيد،
@@ -42,6 +46,13 @@ export function PrDialog(props: {
   const t = title ?? draft?.title ?? "";
   const b = body ?? draft?.body ?? "";
 
+  /** allow = بصمة الأسرار المعروضة، لو المستخدم اختار يرفع رغمها */
+  const submit = (allow?: string) => {
+    if (!draft || !t.trim() || props.blocked || pending) return;
+    const at = Date.now();
+    if (send({ type: "create-pr", sessionId, draftId: draft.draftId, title: t, body: b, ...(allow ? { allow } : {}) }) !== false) setSubmittedAt(at);
+  };
+
   const openedHref = opened?.ok ? externalHref(opened.url) : undefined;
   if (opened?.ok && opened.url) {
     return (
@@ -72,9 +83,7 @@ export function PrDialog(props: {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (!draft || !t.trim() || props.blocked || pending) return;
-          const at = Date.now();
-          if (send({ type: "create-pr", sessionId, draftId: draft.draftId, title: t, body: b }) !== false) setSubmittedAt(at);
+          submit();
         }}
       >
         <div className="modal-body">
@@ -108,7 +117,12 @@ export function PrDialog(props: {
                   `On confirm: uncommitted changes in the copy are committed with the title on branch ${draft.branch}, the branch is pushed to origin, and the pull request is opened with your own gh (your sign-in). Your original folder is not changed.`,
                 )}
               </p>
-              {opened && !opened.ok && <p className="form-error" role="alert">{serverText(opened.error)}</p>}
+              {opened && !opened.ok && (
+                <div ref={reveal}>
+                  <p className="form-error" role="alert">{serverText(opened.error)}</p>
+                  {!!opened.secrets?.length && <SecretList secrets={opened.secrets} />}
+                </div>
+              )}
               {props.blocked && !pending && <p className="form-error">{props.blocked}</p>}
             </>
           )}
@@ -117,6 +131,11 @@ export function PrDialog(props: {
           <button type="button" className="btn" onClick={props.onClose}>
             {tx("إلغاء", "Cancel")}
           </button>
+          {draft && !!opened?.secrets?.length && opened.fingerprint && (
+            <button type="button" className="btn danger" disabled={!t.trim() || !!props.blocked} onClick={() => submit(opened.fingerprint)}>
+              {tx("ارفع رغم ذلك", "Push anyway")}
+            </button>
+          )}
           {draft && (
             <button type="submit" className="btn primary" disabled={!t.trim() || !!props.blocked || pending}>
               {pending ? tx("جاري الفتح…", "Opening…") : opened && !opened.ok ? tx("جرّب مرة ثانية", "Try again") : tx("افتح الطلب", "Open pull request")}

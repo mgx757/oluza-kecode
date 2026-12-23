@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
+import { SecretList } from "./SecretList";
 import { num } from "./sessionUi";
 import { composerText as tx, serverText } from "./composerLocale";
 
@@ -29,6 +30,10 @@ export function reasonText(reason: MergeReviewReason, r: MergeReview): string {
       return tx(`${num(c.sensitive)} ${filesWord(c.sensitive)} حساسة (مفاتيح أو .env).`, `${num(c.sensitive)} sensitive ${filesWord(c.sensitive)} (keys or .env).`);
     case "file-size":
       return tx(`${num(c.large)} ${filesWord(c.large)} أكبر من ${num(s.maxFileMB)}MB.`, `${num(c.large)} ${filesWord(c.large)} larger than ${num(s.maxFileMB)}MB.`);
+    case "secret": {
+      const n = r.secrets?.length ?? 0;
+      return tx(n === 1 ? "سر محتمل واحد (مفتاح أو كلمة سر)." : `${num(n)} أسرار محتملة (مفاتيح أو كلمات سر).`, n === 1 ? "1 possible secret (key or password)." : `${num(n)} possible secrets (keys or passwords).`);
+    }
     case "total-size":
       return tx(`الحجم الكلي ${formatBytes(c.bytes)} (الحد ${num(s.maxTotalMB)}MB).`, `Total size ${formatBytes(c.bytes)} (limit ${num(s.maxTotalMB)}MB).`);
   }
@@ -64,6 +69,8 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
           <li key={reason}>{reasonText(reason, r)}</li>
         ))}
       </ul>
+
+      {!!r.secrets?.length && <SecretList secrets={r.secrets} />}
 
       {canExclude && (
         <div className="merge-review-block">

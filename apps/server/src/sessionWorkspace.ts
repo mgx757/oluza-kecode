@@ -131,7 +131,7 @@ export async function preparePr(s: Session, gh: GhRunner) {
 }
 
 /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
-export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner): Promise<{ url: string; existed: boolean }> {
+export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> {
   s.guardWorkspaceOp();
   const draft = s.prDraft;
   if (!draft || draft.id !== draftId) throw new PrError("انتهى هذا التأكيد؛ افتح نافذة طلب الدمج مرة ثانية.");
@@ -139,7 +139,7 @@ export async function createPr(s: Session, draftId: unknown, title: unknown, bod
   // التجهيز يبقى صالحاً لو فشل الفتح (مثلاً الرفع)، فإعادة المحاولة من نفس النافذة تكفي
   s.setWorkspaceOp("opening-pr");
   try {
-    const r = await openPr(s.workspace, draft.target, text, gh);
+    const r = await openPr(s.workspace, draft.target, text, gh, typeof allow === "string" ? allow : undefined);
     s.log.info(r.existed ? "طلب الدمج مفتوح من قبل لفرع الجلسة" : "فُتح طلب دمج لفرع الجلسة", { data: { commits: r.commits, base: draft.target.base } });
     s.prDraft = null;
     s.workspace.pr = { url: r.url };

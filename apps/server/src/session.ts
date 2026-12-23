@@ -744,7 +744,7 @@ export class Session {
   preparePr(gh: GhRunner) { return ws.preparePr(this, gh); }
 
   /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
-  createPr(draftId: unknown, title: unknown, body: unknown, gh: GhRunner): Promise<{ url: string; existed: boolean }> { return ws.createPr(this, draftId, title, body, gh); }
+  createPr(draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> { return ws.createPr(this, draftId, title, body, gh, allow); }
 
   /** ذاكرة المشروع: مفتاحها المجلد الأصلي (النسخ وجلسات /clear تشترك فيه)، والمحادثات السريعة لها ذاكرة وحدة */
   get memory(): { scope: string; dir: string | null } {

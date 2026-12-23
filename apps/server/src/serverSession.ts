@@ -9,7 +9,7 @@ import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
-import { PrError } from "./pr.js";
+import { PrError, PrSecrets } from "./pr.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
@@ -346,11 +346,12 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       // أي رفض (gh مو مثبّت، الجلسة شغّالة، فشل الرفع…) يرجع للنافذة نفسها كنتيجة، مو كخطأ عام
       try {
         if (cmd.type === "prepare-pr") return reply({ type: "pr-draft", sessionId: s.id, ...(await s.preparePr(gh)) });
-        const r = await s.createPr(cmd.draftId, cmd.title, cmd.body, gh);
+        const r = await s.createPr(cmd.draftId, cmd.title, cmd.body, gh, cmd.allow);
         return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
       } catch (err) {
         if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
-        return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message });
+        const found = err instanceof PrSecrets ? { secrets: err.scan.findings, fingerprint: err.scan.digest } : {};
+        return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message, ...found });
       }
     case "get-checks":
       return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
