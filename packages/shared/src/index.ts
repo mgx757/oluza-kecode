@@ -964,6 +964,8 @@ export interface TaskSchedule {
   days: number[];
   /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح Kecode */
   catchUp?: true;
+  /** سقف كل مرة تشتغل فيها؛ الحقل غير الموجود يمشي على سقف المشروع */
+  limits?: WorkLimits;
   /** تبقى آخر keep محادثة، والأقدم تنحذف لحالها؛ بدونه تبقى كلها */
   keep?: number;
   paused?: true;
@@ -1102,6 +1104,8 @@ export interface SessionInfo {
   fix?: { round: number; max: number };
   /** Kecode أوقف الشغل لأنه وصل سقف التكلفة أو الوقت؛ يختفي مع الرسالة الجاية */
   limitHit?: "cost" | "time";
+  /** وقت الشغل الفعلي من بداية الجلسة: بدون انتظار المستخدم أو الشبكة */
+  workMs?: number;
   /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
   lastChecks?: LastChecks;
   /** بدأتها مهمة مجدولة؛ kept = مثبّتة أو مسمّاة، فما يحذفها التنظيف */
@@ -2417,7 +2421,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "limit-task": "local-only",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
   "link-task": "remote",
-  "save-schedule": "remote",
+  // سقف الجدولة مثل سقف المهمة: من الكمبيوتر بس
+  "save-schedule": { conditional: (c) => c.schedule?.limits === undefined },
   "delete-schedule": "remote",
   "run-schedule": "remote",
   "inspect-folder": "remote",

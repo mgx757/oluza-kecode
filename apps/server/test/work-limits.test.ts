@@ -197,6 +197,30 @@ describe("سقف التكلفة والوقت", () => {
     expect(first.s.info().limitHit).toBe("cost");
   });
 
+  it("وقت الشغل الفعلي: يتجمّع من كل الأدوار بدون انتظار الموافقة، وينحفظ مع الجلسة", async () => {
+    const t = setup({});
+    expect(t.s.info().workMs).toBeUndefined();
+    await t.s.send("سو");
+    await sleep(120);
+    t.s.setStatus("awaiting-approval");
+    const before = t.s.info().workMs!;
+    expect(before).toBeGreaterThanOrEqual(100);
+    await sleep(150);
+    expect(t.s.info().workMs).toBe(before);
+    t.s.setStatus("running");
+    await sleep(60);
+    t.done();
+    const total = t.s.info().workMs!;
+    expect(total).toBeGreaterThan(before);
+    expect(total).toBeLessThan(before + 140);
+    await t.s.send("كمّل");
+    await sleep(40);
+    t.done();
+    expect(t.s.info().workMs).toBeGreaterThan(total);
+    const saved = new SessionStore(path.join(dataDir, "sessions")).listMeta().find((m) => m.id === t.s.id);
+    expect(saved?.workMs).toBeGreaterThan(total);
+  });
+
   it("بدون سقف ما يوقف شي", async () => {
     limitClock.minuteMs = 5;
     const t = setup({});

@@ -43,8 +43,13 @@ export function stopWork(s: Session) {
   s.work = null;
 }
 
+/** وقت الشغل الفعلي من بداية الجلسة، ومعه الجزء اللي يمشي الحين */
+export const workedMs = (s: Session) => s.workMs + (s.workSince === null ? 0 : Date.now() - s.workSince);
+
 /** مع كل تغيّر حالة: يحسب الوقت اللي مر، ويشغّل المؤقّت لو الوكيل يعمل فعلاً */
 export function trackWork(s: Session) {
+  s.workMs = workedMs(s);
+  s.workSince = s.closed || s.status !== "running" || s.networkWait ? null : Date.now();
   const w = s.work;
   if (!w) return;
   if (w.timer) clearTimeout(w.timer);

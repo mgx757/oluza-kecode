@@ -145,6 +145,9 @@ export class Session {
   turnStartedAt: number | null = null;
   /** انقطاع الشبكة (sessionNetwork.ts): الحالة المعروضة، وموعد الإكمال، ومحاولات الانقطاع الحالي ورسالة المستخدم الحالية */
   networkWait = false;
+  /** وقت الشغل الفعلي، وبداية الجزء اللي يمشي الحين (sessionLimit.ts) */
+  workMs = 0;
+  workSince: number | null = null;
   networkTimer: ReturnType<typeof setTimeout> | null = null;
   networkRetryAt: number | null = null;
   networkTries = 0;
@@ -294,6 +297,7 @@ export class Session {
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
     this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
+    if (typeof saved?.workMs === "number" && saved.workMs > 0) this.workMs = saved.workMs;
     const from = saved?.schedule;
     if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };
     this.model = saved ? saved.model : normalizeModel(options.model);

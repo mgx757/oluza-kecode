@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
 import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
-import { limitsText, SwTasks } from "../src/seework/TasksPage";
+import { limitsText } from "../src/seework/limits";
+import { SwTasks } from "../src/seework/TasksPage";
 import { AttemptCompare, attemptFiles, leftoverAttempts } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
 
@@ -162,7 +163,7 @@ describe("مقارنة المحاولات", () => {
 
   it("عمود لكل محاولة: الحالة والفحوص والتكلفة والملفات (مع «هنا بس»)، ودمج للنسخة الشغّالة فقط", () => {
     stubLang("en");
-    const a = sess("a", { engine: "claude-code", model: "opus", workspace: ws(), usage: usage(0.42), lastChecks: { ok: true, failed: 0, total: 2, at: 1 } } as Partial<SessionInfo>);
+    const a = sess("a", { engine: "claude-code", model: "opus", workspace: ws(), usage: usage(0.42), workMs: 95_000, lastChecks: { ok: true, failed: 0, total: 2, at: 1 } } as Partial<SessionInfo>);
     const b = sess("b", { engine: "codex", status: "running", workspace: ws(), usage: usage(), lastChecks: { ok: false, failed: 1, total: 2, at: 1 } } as Partial<SessionInfo>);
     const c = sess("c", { engine: "gemini", workspace: ws("merged"), usage: usage() } as Partial<SessionInfo>);
     const html = renderToStaticMarkup(createElement(AttemptCompare, {
@@ -181,6 +182,8 @@ describe("مقارنة المحاولات", () => {
     expect(html).toContain("1 of 2 failed");
     expect(html).toContain("Not run");
     expect(html).toContain("$0.42");
+    // وقت الشغل: للي خلصت بس، والمحاولات القديمة بدون وقت محفوظ شرطة
+    expect(html.match(/Work time<\/dt><dd[^>]*>([^<]*)</g)?.map((x) => x.replace(/.*>([^<]*)<$/, "$1"))).toEqual(["1:35", "…", "—"]);
     expect(html).toContain("1,234");
     expect(html).toContain("Merged");
     // new.ts بمحاولة وحدة بس، وlogin.ts بالثنتين

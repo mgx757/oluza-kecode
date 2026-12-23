@@ -13,7 +13,7 @@ import { settleReaps } from "./procs.js";
 import { withTimeout, markMissingFiles } from "./sessionSupport.js";
 import { clearNetworkWait } from "./sessionNetwork.js";
 import { MAX_FIX_ROUNDS } from "./sessionFix.js";
-import { stopWork } from "./sessionLimit.js";
+import { stopWork, workedMs } from "./sessionLimit.js";
 import { stopQuiet } from "./sessionQuiet.js";
 import type { Session } from "./session.js";
 
@@ -47,10 +47,16 @@ export function info(s: Session): SessionInfo {
     ...(s.turnStartedAt !== null ? { turnStartedAt: s.turnStartedAt } : {}),
     ...(s.networkWait ? { networkWait: true } : {}),
     ...(s.work?.hit ? { limitHit: s.work.hit } : {}),
+    ...workTime(s),
     ...(s.fix ? { fix: { round: s.fix.round, max: MAX_FIX_ROUNDS } } : {}),
     ...(s.networkRetryAt !== null ? { networkRetryAt: s.networkRetryAt } : {}),
     ...(s.quietSince !== null ? { quietSince: s.quietSince } : {}),
   };
+}
+
+function workTime(s: Session): { workMs?: number } {
+  const workMs = workedMs(s);
+  return workMs > 0 ? { workMs } : {};
 }
 
 export function meta(s: Session): SessionMeta {
@@ -77,6 +83,7 @@ export function meta(s: Session): SessionMeta {
     ...(s.lastChecks ? { lastChecks: s.lastChecks } : {}),
     ...(s.schedule ? { schedule: s.schedule } : {}),
     ...(s.workKind ? { workKind: s.workKind } : {}),
+    ...workTime(s),
   };
 }
 

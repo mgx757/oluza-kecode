@@ -29,6 +29,8 @@ describe("COMMAND_ACCESS", () => {
 
   it("سقف المهمة مثل سقف المشروع: من الكمبيوتر بس", () => {
     for (const t of ["limit-task", "set-project-config"] as const) expect(COMMAND_ACCESS[t], t).toBe("local-only");
+    expect(remoteAllowed({ type: "save-schedule", sessionId: "s", schedule: { title: "x" } })).toBe(true);
+    for (const limits of [{ minutes: 5 }, {}, null]) expect(remoteAllowed({ type: "save-schedule", sessionId: "s", schedule: { title: "x", limits } })).toBe(false);
   });
 
   it("الممنوع هو الافتراضي: نوع مجهول أو شكل غلط", () => {
