@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter, type TaskVerdict } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 
 /**
@@ -121,6 +121,17 @@ export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask
   for (const t of next) if (t.after?.task === id) delete t.after;
   if (next.length !== tasks.length) writeTasks(scope, dir, next);
   return next;
+}
+
+/** رأي الحَكَم ينحفظ على المهمة؛ لو انحذفت وهو يقارن ما يصير شي */
+export function setVerdict(scope: string, dir: string, id: string, verdict: TaskVerdict): ProjectTask[] {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (t) {
+    t.verdict = verdict;
+    writeTasks(scope, dir, tasks);
+  }
+  return tasks;
 }
 
 /** حالة الجلسات اللي تحتاجها فحوص الربط */

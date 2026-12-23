@@ -21,6 +21,8 @@ import {
   type QueuedFile,
   isKnownEngine,
   isLastChecks,
+  TASK_KINDS,
+  type TaskKind,
   type LastChecks,
   type ServerEvent,
   type SessionInfo,
@@ -154,6 +156,9 @@ export class Session {
   /** وقت الدور وتكلفته للإحصائيات، وهل ننتظر أول فحص بعده (engineStats.ts) */
   turnClock: TurnClock | null = null;
   checksPending = false;
+  /** نوع الدور الحالي، ونوع شغل الجلسة (لنتائج المحرّكات) */
+  turnKind: TaskKind | undefined;
+  workKind: TaskKind | undefined;
   /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
   fix: FixState | null = null;
   /** دور ساكت (sessionQuiet.ts) */
@@ -211,6 +216,8 @@ export class Session {
   readonly previewOrigins = new Set<string>();
   /** اقتراحات الذاكرة بعد الدمج (mergeNotes.ts) وهي تشتغل */
   mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
+  /** سؤال الحَكَم اللي انطلب من هذي الجلسة (judge.ts) وهو يشتغل */
+  readonly judgeRuns = new Set<{ abort: AbortController; done: Promise<unknown> }>();
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -266,7 +273,9 @@ export class Session {
     this.onRelease(() => this.stopToolProcs());
     this.onRelease(async () => {
       this.mergeNotesRun?.abort.abort();
+      for (const r of this.judgeRuns) r.abort.abort();
       await this.mergeNotesRun?.done;
+      await Promise.all([...this.judgeRuns].map((r) => r.done));
     });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
@@ -284,6 +293,7 @@ export class Session {
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
+    this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
     const from = saved?.schedule;
     if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };
     this.model = saved ? saved.model : normalizeModel(options.model);

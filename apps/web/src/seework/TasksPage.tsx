@@ -8,7 +8,7 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODES, ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
-import type { ChangesInfo, SchedulesInfo, TasksInfo } from "../useServer";
+import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
@@ -46,6 +46,9 @@ export function SwTasks(props: {
   /** آخر نموذج استخدمه المستخدم لهذا المحرّك (للمهام اللي تبدأ لحالها) */
   modelFor?: (engine: Engine) => string | undefined;
   onStartTask: (task: ProjectTask, dir: string, engine: SessionInfo["engine"], opts?: StartTaskOptions) => void;
+  /** محرّك الحَكَم من الإعدادات (فاضي = مطفّي)، وحالة سؤاله لكل مهمة بمفتاح «المشروع:المهمة» */
+  judgeEngine?: Engine | "" | undefined;
+  judging?: Record<string, JudgeState | undefined>;
   /** المحرّكات الجاهزة للمحاولات المتوازية */
   readyEngines?: Engine[];
   /** آخر تغييرات كل جلسة (للمقارنة بين المحاولات) */
@@ -150,6 +153,7 @@ export function SwTasks(props: {
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
   };
   const compareRow = comparing ? rows.find((r) => r.scope === comparing.scope && r.task.id === comparing.id) : undefined;
+  const judging = compareRow && props.judging?.[`${compareRow.scope}:${compareRow.task.id}`];
   const compare = compareRow && compareRow.attempts.length > 1 && (
     <AttemptCompare
       task={compareRow.task}
@@ -159,6 +163,12 @@ export function SwTasks(props: {
       onOpen={(id) => { setComparing(null); props.onOpenSession(id); }}
       onMerge={(s) => { setComparing(null); props.onMerge?.(s); }}
       onClose={() => setComparing(null)}
+      judge={props.judgeEngine ? {
+        engine: props.judgeEngine,
+        running: !!judging?.running,
+        ...(judging?.error ? { error: judging.error } : {}),
+        onAsk: () => props.send({ type: "judge-task", sessionId: compareRow.sessionId, id: compareRow.task.id, lang: isEnglish() ? "en" : "ar" }),
+      } : undefined}
     />
   );
   const columns: Array<{ id: Column; title: string }> = [

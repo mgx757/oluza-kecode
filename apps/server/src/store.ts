@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
-import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type LastChecks, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
+import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type LastChecks, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type TaskKind, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -80,6 +80,8 @@ export interface SessionMeta {
   lastChecks?: LastChecks;
   /** بدأتها مهمة مجدولة */
   schedule?: SessionSchedule;
+  /** نوع شغل الجلسة (لنتائج المحرّكات) */
+  workKind?: TaskKind;
   /** آخر seq انكتب في سجل الجلسة (الإعادة بعد الانقطاع تبدأ منه)؛ عند التحميل نأخذ الأكبر بينه وبين آخر سطر في السجل */
   lastSeq?: number;
 }

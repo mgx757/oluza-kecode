@@ -1,22 +1,24 @@
 import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { classifyEngineError, type CheckRun, type Engine, type EngineStats } from "@kecode/shared";
+import { classifyEngineError, TASK_KINDS, taskKind, type CheckRun, type Engine, type EngineStats, type TaskKind } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
+import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import type { Session } from "./session.js";
 import { sessionsDir } from "./store.js";
 
 /**
  * إحصائيات المحرّكات: سطر لكل دور خلص، ولأول فحص بعده، ولكل دمج
  * (<مجلد البيانات>/engine-stats.jsonl). مستقل عن سجلات الجلسات، فحذف المحادثة ما ينقص الأرقام.
- * فيه المحرّك والنتيجة والوقت والتكلفة بس، بدون نص الرسائل أو أسماء المشاريع.
+ * فيه المحرّك والنتيجة ونوع المهمة والوقت والتكلفة بس، بدون نص الرسائل أو أسماء المشاريع.
  */
 
 /** blocked: وقف لسبب مو من شغل المحرّك (حد الاشتراك، الدخول، الشبكة…) */
 type Outcome = "ok" | "failed" | "blocked" | "stopped";
-type StatRecord =
-  | { at: number; engine: Engine; kind: "turn"; outcome: Outcome; ms: number; costUsd?: number }
-  | { at: number; engine: Engine; kind: "checks"; ok: boolean }
-  | { at: number; engine: Engine; kind: "merge" };
+type StatRecord = { at: number; engine: Engine; /** نوع المهمة؛ بدونه = ما عرفناه */ task?: TaskKind } & (
+  | { kind: "turn"; outcome: Outcome; ms: number; costUsd?: number }
+  | { kind: "checks"; ok: boolean }
+  | { kind: "merge" }
+);
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_DAYS = 90;
@@ -87,6 +89,15 @@ export function trackTurnTime(s: Session) {
   s.turnClock.since = Date.now();
 }
 
+/** نوع الشغل من رسالة المستخدم: «كمّل» وأمثالها تكمّل اللي قبلها، والسؤال ما يغيّر نوع شغل الجلسة */
+export function trackTaskKind(s: Session, text: string) {
+  const kind = taskKind(text);
+  s.turnKind = kind ?? s.workKind;
+  if (kind && kind !== "question") s.workKind = kind;
+}
+
+const taskOf = (task: TaskKind | undefined) => (task ? { task } : {});
+
 function outcomeOf(s: Session, error: { message?: string; code?: string } | null): Outcome {
   if (s.stopRequested) return "stopped";
   if (!error) return "ok";
@@ -102,7 +113,7 @@ export function recordTurn(s: Session, error: { message?: string; code?: string 
   const outcome = outcomeOf(s, error);
   const cost = reportsCost ? s.usage.costUsd : undefined;
   add(s, {
-    at: Date.now(), engine: s.engine, kind: "turn", outcome,
+    at: Date.now(), engine: s.engine, kind: "turn", outcome, ...taskOf(s.turnKind),
     ms: c.ms + (c.since === null ? 0 : Date.now() - c.since),
     ...(cost !== undefined ? { costUsd: Math.max(0, cost - c.costStart) } : {}),
   });
@@ -110,10 +121,12 @@ export function recordTurn(s: Session, error: { message?: string; code?: string 
   s.checksPending = outcome === "ok" && !s.planning;
 }
 
-export function recordDelegation(s: Session, r: { engine: Engine; ok: boolean; cancelled?: true; error?: string; durationMs: number }) {
+export function recordDelegation(s: Session, r: { engine: Engine; ok: boolean; cancelled?: true; error?: string; durationMs: number }, text: string) {
   const kind = r.error ? classifyEngineError(r.error) : undefined;
   const outcome: Outcome = r.cancelled ? "stopped" : r.ok ? "ok" : !kind || kind === "unexpected_engine_error" ? "failed" : "blocked";
-  add(s, { at: Date.now(), engine: r.engine, kind: "turn", outcome, ms: r.durationMs });
+  // تنفيذ خطة الجلسة نوعه نوع شغلها، والمهمة المكتوبة نوعها من نصها
+  const task = (text.startsWith(EXECUTE_PLAN_PREFIX) ? null : taskKind(text)) ?? s.workKind;
+  add(s, { at: Date.now(), engine: r.engine, kind: "turn", outcome, ms: r.durationMs, ...taskOf(task) });
 }
 
 /** أول فحص بعد الدور. الفحص بعد الإصلاح التلقائي ما ينحسب: المقياس هل نجح من أول مرة */
@@ -122,19 +135,29 @@ export function recordChecks(s: Session, results: readonly CheckRun[], ok: boole
   s.checksPending = false;
   // أمر ما اشتغل أصلاً (مو موجود أو انتهت مهلته) مو نتيجة على المحرّك
   if (s.fix || (!ok && !results.some((r) => !r.ok && r.code !== undefined))) return;
-  add(s, { at: Date.now(), engine: s.engine, kind: "checks", ok });
+  add(s, { at: Date.now(), engine: s.engine, kind: "checks", ok, ...taskOf(s.workKind) });
 }
 
 export function recordMerge(s: Session) {
-  add(s, { at: Date.now(), engine: s.engine, kind: "merge" });
+  add(s, { at: Date.now(), engine: s.engine, kind: "merge", ...taskOf(s.workKind) });
 }
 
-/** لكل محرّك له شغل في المدة، والأكثر استخداماً أولاً */
-export function engineStats(days: unknown, now = Date.now()): { days: number; engines: EngineStats[] } {
+/** لكل محرّك له شغل في المدة، مجموعة ثم لكل نوع مهمة له نتائج */
+export function engineStats(days: unknown, now = Date.now()): { days: number; engines: EngineStats[]; kinds: Partial<Record<TaskKind, EngineStats[]>> } {
   const span = STAT_DAYS.find((d) => d === days) ?? 30;
+  const records = readRecords().filter((r) => r.at >= now - span * DAY_MS && r.at <= now);
+  const kinds: Partial<Record<TaskKind, EngineStats[]>> = {};
+  for (const k of TASK_KINDS) {
+    const mine = records.filter((r) => r.task === k);
+    if (mine.length) kinds[k] = summarize(mine);
+  }
+  return { days: span, engines: summarize(records), kinds };
+}
+
+/** الأكثر استخداماً أولاً */
+function summarize(records: readonly StatRecord[]): EngineStats[] {
   const by = new Map<Engine, EngineStats & { ms: number; cost: number; costTurns: number }>();
-  for (const r of readRecords()) {
-    if (r.at < now - span * DAY_MS || r.at > now) continue;
+  for (const r of records) {
     let e = by.get(r.engine);
     if (!e) by.set(r.engine, (e = { engine: r.engine, ok: 0, failed: 0, blocked: 0, stopped: 0, checks: 0, checksPassed: 0, merged: 0, ms: 0, cost: 0, costTurns: 0 }));
     if (r.kind === "merge") e.merged++;
@@ -158,5 +181,5 @@ export function engineStats(days: unknown, now = Date.now()): { days: number; en
     ...(costTurns ? { avgCostUsd: cost / costTurns } : {}),
   }));
   const used = (e: EngineStats) => e.ok + e.failed + e.blocked + e.stopped;
-  return { days: span, engines: engines.sort((a, b) => used(b) - used(a) || a.engine.localeCompare(b.engine)) };
+  return engines.sort((a, b) => used(b) - used(a) || a.engine.localeCompare(b.engine));
 }

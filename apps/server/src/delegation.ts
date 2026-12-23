@@ -259,7 +259,7 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   };
   s.log[outcome.ok ? "info" : "warn"]("انتهى التفويض", { data: { from: s.engine, to: req.engine, source: req.source, mode: req.mode, ok: outcome.ok, cancelled: !!outcome.cancelled, timedOut: !!outcome.timedOut, files: outcome.files.length, commands: outcome.commands.length, ms: outcome.durationMs, sub: id } });
   if (s.closed) return outcome;
-  recordDelegation(s, outcome);
+  recordDelegation(s, outcome, task);
   s.publish({ type: "delegation-result", sessionId: s.id, ...outcome });
   // من الواجهة: النتيجة تنضاف كسياق لأول رسالة للمحرّك الأصلي (مرة وحدة)
   if (!fromTool) s.delegationContext = [s.delegationContext, formatOutcome(outcome)].filter(Boolean).join("\n\n");

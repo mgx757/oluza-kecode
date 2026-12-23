@@ -2,11 +2,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import path from "node:path";
 import { MEMORY_PROPOSAL_KINDS, type HistoryEvent, type MemoryProposalKind } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
-import type { EngineAdapter, EngineHost } from "./engines/types.js";
+import type { EngineAdapter } from "./engines/types.js";
 import { proposeNote } from "./kecodeTools.js";
 import { clip, redactSecrets } from "./log.js";
+import { askOnce } from "./oneShot.js";
 import { memoryScope, readMemory } from "./projectMemory.js";
-import { buildDiff, changesFromHistory, readInside } from "./review.js";
+import { buildDiff, changesFromHistory } from "./review.js";
 import type { Session } from "./session.js";
 
 /**
@@ -138,7 +139,9 @@ async function run(s: Session, prepare: () => Promise<EngineAdapter>, abort: Abo
   try {
     adapter = await prepare();
     if (abort.signal.aborted) return 0;
-    const notes = parseNotes(await askOnce(s, adapter, dir, prompt, abort.signal));
+    const notes = parseNotes(await askOnce(adapter, prompt, {
+      cwd: dir, uploadsDir: s.uploadsDir, log: s.log, ...(s.model ? { model: s.model } : {}), signal: abort.signal, ms: mergeNotesLimit.ms, timeout: "تجاوزت الاقتراحات المهلة.", aborted: "أُلغيت الاقتراحات.",
+    }));
     if (abort.signal.aborted || s.closed) return 0;
     if (!notes) {
       s.log.warn("رد اقتراحات الذاكرة بعد الدمج مو مفهوم");
@@ -152,37 +155,5 @@ async function run(s: Session, prepare: () => Promise<EngineAdapter>, abort: Abo
     return 0;
   } finally {
     await Promise.resolve(adapter?.close()).catch(() => {});
-  }
-}
-
-/** رسالة وحدة بوضع الخطة، ويرجع نص الرد */
-async function askOnce(s: Session, adapter: EngineAdapter, cwd: string, prompt: string, signal: AbortSignal): Promise<string> {
-  let text = "";
-  let timer: NodeJS.Timeout | undefined;
-  const done = new Promise<string>((resolve, reject) => {
-    const fail = (m: string) => reject(new Error(m));
-    timer = setTimeout(() => fail("تجاوزت الاقتراحات المهلة."), mergeNotesLimit.ms);
-    signal.addEventListener("abort", () => fail("أُلغيت الاقتراحات."), { once: true });
-    const host: EngineHost = {
-      onText: (t) => void (text += (text ? "\n" : "") + t),
-      onThinking: () => {},
-      onToolUse: () => {},
-      onToolDone: () => {},
-      requestApproval: async (r) =>
-        r.kind === "tool" && readInside(r, cwd) ? { approved: true, input: r.input } : { approved: false, reason: "Read-only: answer from the material in the message." },
-      onTurnDone: (r) => (r.isError ? fail(r.errorMessage ?? "انتهى الدور بخطأ.") : resolve(text.trim() || r.plan?.trim() || "")),
-      onError: fail,
-      onEnded: () => fail("توقف المحرّك قبل ما يرد."),
-      onEngineSessionId: () => {},
-      onResumeFailed: () => {},
-      onNotice: () => {},
-    };
-    adapter.start({ cwd, uploadsDir: s.uploadsDir, log: s.log, planMode: true, ...(s.model ? { model: s.model } : {}), askSensitiveReads: () => true }, host);
-    Promise.resolve(adapter.send(prompt, [])).catch(reject);
-  });
-  try {
-    return await done;
-  } finally {
-    clearTimeout(timer);
   }
 }

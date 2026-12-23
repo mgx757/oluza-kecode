@@ -14,6 +14,7 @@ import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
+import { judgeAttempts } from "./judge.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns } from "./usage.js";
@@ -315,6 +316,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ ...send(readTasks(scope)), error: err.message });
       }
     }
+    case "judge-task":
+      return judgeAttempts(ctx, s, cmd.id, cmd.lang === "en" ? "en" : "ar");
     case "save-schedule":
     case "delete-schedule":
     case "run-schedule": {

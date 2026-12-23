@@ -76,6 +76,7 @@ export function meta(s: Session): SessionMeta {
     ...(s.queue.length ? { queue: s.queue, ...(s.queuePaused ? { queuePaused: true } : {}) } : {}),
     ...(s.lastChecks ? { lastChecks: s.lastChecks } : {}),
     ...(s.schedule ? { schedule: s.schedule } : {}),
+    ...(s.workKind ? { workKind: s.workKind } : {}),
   };
 }
 

@@ -887,6 +887,9 @@ html:lang(en) .path-end { text-align: left; }
 .delegation-task-text { padding: 6px 14px; font-size: 14px; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .sub-agent-tag { font-weight: 600; }
 .plan-delegate { margin-block-start: 6px; }
+.judge-select { width: auto; }
+.check-row:has(.judge-select) { align-items: center; }
+.auto-engine-note { margin: 6px 4px 0; }
 .num-input { width: 5.5em; margin-inline-start: 8px; }
 /* حالة الاتصال: نقطة صغيرة وهو متصل، وشريط أعلى الشاشة وهو يعيد الاتصال أو منقطع */
 .conn-status.connected { position: fixed; inset-block-start: 8px; inset-inline-end: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--oluza); opacity: 0.6; z-index: 50; pointer-events: auto; }

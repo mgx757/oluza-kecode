@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
+import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { onPushOpen, takeSessionParam } from "./pushClient";
@@ -67,6 +67,8 @@ import "./seework/seework.css";
 import "./seework/glass.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
+import { pickEngine, type AutoPick } from "./pickEngine";
+import { AutoEngineNote } from "./AutoEngine";
 import { composerText as tx, serverText } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
@@ -124,7 +126,7 @@ export function App() {
   const [projectSettingsFor, setProjectSettingsFor] = useState<string | null>(null);
   /** بدء مباشر في مشروع (بلا نافذة بدء): ينتظر رد فحص المجلد ليقرر لزوم نافذة الثقة */
   /** بدء مباشر في مشروع؛ model وapprovalMode وplanMode من مربع الكتابة في صفحة المشروع (بدونها: آخر نموذج والوضع الافتراضي) */
-  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean } | null>(null);
+  const [directStart, setDirectStart] = useState<{ dir: string; engine: Engine; cloned?: boolean; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean; pick?: AutoPick } | null>(null);
   /** نافذة «استنساخ من Git…» */
   const [cloneOpen, setCloneOpen] = useState(false);
   /** نافذة الثقة لمستودع استنسخناه للتو (تطلع دائماً قبل أول جلسة) */
@@ -247,6 +249,9 @@ export function App() {
       startedAt.current = 0;
       const newest = Object.values(sessions).reduce((a, b) => (b.createdAt > a.createdAt ? b : a)).id;
       setActiveId(newest);
+      const pick = startingPick.current;
+      startingPick.current = null;
+      if (pick) setAutoPicks((m) => ({ ...m, [newest]: pick }));
       const pending = firstPrompt.current;
       if (pending) {
         // برسالة أولى: ننتقل للمحادثة بعد تأكيد الخادم (dispatchStart). «وصول كامل» يمر بنافذة التأكيد المعتادة على الجلسة الجديدة
@@ -296,12 +301,23 @@ export function App() {
   const LAST_ENGINE_KEY = "kecode.engine";
   const rememberEngine = (engine: Engine) => lsSet(LAST_ENGINE_KEY, engine);
   const quickEngine = () => preferredEngine(engines, lsGet(LAST_ENGINE_KEY));
+  const readyEngines = (engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine);
+  /** «اختر المحرّك تلقائياً» (مطفّي من البداية): اختيار من نتائج المحرّكات في نوع هذي المهمة؛ null = مطفّي */
+  const autoPick = (text: string | null, usual: Engine = quickEngine()): AutoPick | null =>
+    server.preferences?.autoEngine ? pickEngine(server.monthStats, text ? taskKind(text) : null, readyEngines, usual) : null;
+  /** سبب الاختيار التلقائي للجلسة اللي تبدأ الحين، وبعدها لكل جلسة بدأت به (ينعرض تحت مربع الكتابة) */
+  const startingPick = useRef<AutoPick | null>(null);
+  const [autoPicks, setAutoPicks] = useState<Record<string, AutoPick>>({});
 
   /** محادثة سريعة: تبدأ فوراً بلا مشروع ولا نافذة بدء (الخادم ينشئ لها مجلداً مؤقتاً) */
-  const startQuickChat = (engine: Engine = quickEngine()) => {
+  const startQuickChat = (chosen?: Engine) => {
+    const pick = chosen ? null : autoPick(null);
+    const engine = chosen ?? pick?.engine ?? quickEngine();
     if (!engineReady(engine)) return;
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
-    rememberEngine(engine);
+    // المحرّك المعتاد هو اللي يختاره المستخدم، مو الاختيار التلقائي
+    if (!pick) rememberEngine(engine);
+    startingPick.current = pick;
     startedAt.current = Date.now();
     send({ type: "start-session", cwd: "", scratch: true, engine, approvalMode: defaultApprovalMode(), ...(withModel ? { model: lastModel(engine) } : {}) });
   };
@@ -321,10 +337,11 @@ export function App() {
   };
 
   /** جلسة جديدة في مشروع تبدأ فوراً وتنفتح: آخر محرّك شغّال ونموذجه الأخير، والعزل يقرره الخادم. نفحص المجلد أولاً فقط عشان نافذة «الثقة بالمجلد» */
-  const startProject = (dir: string, opts: { cloned?: boolean; engine?: Engine; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean } = {}): boolean => {
+  const startProject = (dir: string, opts: { cloned?: boolean; engine?: Engine; model?: string; approvalMode?: ApprovalMode; planMode?: boolean; withPrompt?: boolean; pick?: AutoPick } = {}): boolean => {
     const d = dir.trim();
     if (!d) return false;
-    const engine = opts.engine ?? quickEngine();
+    const pick = opts.pick ?? (opts.engine ? null : autoPick(null));
+    const engine = opts.engine ?? pick?.engine ?? quickEngine();
     if (!engineReady(engine)) return false;
     setCwd(d);
     lsSet("kecode.cwd", d);
@@ -336,6 +353,7 @@ export function App() {
       ...(opts.approvalMode ? { approvalMode: opts.approvalMode } : {}),
       ...(opts.planMode ? { planMode: true } : {}),
       ...(opts.withPrompt ? { withPrompt: true } : {}),
+      ...(pick ? { pick } : {}),
     });
     send({ type: "inspect-folder", path: d });
     return true;
@@ -360,7 +378,8 @@ export function App() {
       cmd.prompt = { text: pending.text, ...(pending.attachments.length ? { attachments: pending.attachments } : {}) };
     }
     setDirectStart(null);
-    rememberEngine(engine);
+    if (!directStart.pick) rememberEngine(engine);
+    startingPick.current = directStart.pick ?? null;
     if (withModel && directStart.model) rememberModel(directStart.model, engine);
     // نافذة الثقة حسب قدرة المحرّك (محرّك بدون قرار ثقة ما تطلع له)
     const trustKind = engineCaps(engine).trust;
@@ -431,6 +450,11 @@ export function App() {
   /** صفحات SeeWork مع سجل تنقل (السابق والتالي في الشريط العلوي) */
   const [swNav, setSwNav] = useState<{ stack: SwPage[]; i: number }>({ stack: ["chat"], i: 0 });
   const swPage = swNav.stack[swNav.i] ?? "chat";
+  // نتائج آخر 30 يوم للاختيار التلقائي: تتجدد مع التنقل بين الصفحات والمحادثات
+  const autoOn = !!server.preferences?.autoEngine;
+  useEffect(() => {
+    if (autoOn && connected) send({ type: "get-engine-stats", days: 30 });
+  }, [autoOn, connected, swPage, activeId]); // eslint-disable-line react-hooks/exhaustive-deps
   /** مجلد المشروع المعروض في صفحة المشروع */
   const [swProjectDir, setSwProjectDir] = useState("");
   /** مربع الكتابة في صفحة المشروع (قبل ما توجد جلسة): المحرّك والنموذج ووضع الموافقات والتخطيط للمحادثة اللي تبدأ منه */
@@ -486,18 +510,24 @@ export function App() {
    * المختارة فيه، وتنرسل لها مع مرفقاتها. ينحل بعد ما تنرسل؛ الرفض يبقي النص في المربع مع رسالة الخطأ
    */
   const projectComposer = (dir: string) => {
-    const engine = projEngine ?? quickEngine();
+    const draftKey = `project:${dir}`;
+    const draft = drafts[draftKey] ?? { text: "", files: [], sending: false };
+    const auto = projEngine ? null : autoPick(draft.text);
+    const engine = projEngine ?? auto?.engine ?? quickEngine();
     const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
     const model = projModel ?? lastModel(engine);
     const mode = projMode ?? defaultApprovalMode();
     const plan = engineCaps(engine).planMode ? projPlan : undefined;
     const notStarted = () => new Error(tx("ما بدأت المحادثة. حاول مرة ثانية", "The chat didn't start. Try again"));
     return (
+      <>
       <Composer
         busy={false}
         offline={!connected}
         cwd={dir}
         engine={engine}
+        draft={draft}
+        onDraftChange={(change) => setDrafts((m) => ({ ...m, [draftKey]: change(m[draftKey] ?? { text: "", files: [], sending: false }) }))}
         onSend={(text, attachments) => new Promise<void>((resolve, reject) => {
           if (firstPrompt.current) return reject(notStarted());
           const at = Date.now();
@@ -508,6 +538,7 @@ export function App() {
             ...(mode !== "full" ? { approvalMode: mode } : {}),
             ...(plan ? { planMode: true } : {}),
             withPrompt: true,
+            ...(auto ? { pick: auto } : {}),
           });
           if (!started) return dropFirstPrompt(notStarted());
           // فحص المجلد ما رجع (قبل ما ينبني أمر البدء)؛ بعده التأكيد له مهلته، ونافذة الثقة تنتظر المستخدم
@@ -531,7 +562,11 @@ export function App() {
         engines={engines}
         {...(withModel ? { model } : {})}
         models={modelsFor(engine, modelsByEngine)}
-        onPickModel={setProjModel}
+        onPickModel={(m) => {
+          setProjModel(m);
+          // النموذج لمحرّك محدد: نثبّت المحرّك معه بدل ما يتغيّر مع الكتابة
+          if (auto) setProjEngine(engine);
+        }}
         loadCommands={() => Promise.resolve([])}
         onKecodeCommand={(name) => {
           // بدون جلسة: الإعدادات والاستهلاك بس (باقي الأوامر تخص جلسة)
@@ -542,6 +577,13 @@ export function App() {
         {...(plan !== undefined ? { planMode: plan, onTogglePlan: () => setProjPlan((v) => !v) } : {})}
         onPickApprovalMode={setProjMode}
       />
+      {server.preferences?.autoEngine && (
+        <AutoEngineNote pick={auto} onAuto={() => {
+          setProjEngine(null);
+          setProjModel(null);
+        }} />
+      )}
+      </>
     );
   };
 
@@ -606,6 +648,7 @@ export function App() {
           branch={active.workspace?.branch ?? (folderInfo?.git && projectKey(folderInfo.path) === projectKey(projectDir(active)) ? (folderInfo.branch === null ? "HEAD" : folderInfo.branch) : undefined)}
           onSelectSession={setActiveId}
           draft={drafts[active.id]}
+          autoPick={autoPicks[active.id]}
           onDraftChange={(change) => setDrafts((current) => ({
             ...current,
             [active.id]: change(current[active.id] ?? { text: "", files: [], sending: false }),
@@ -624,9 +667,11 @@ export function App() {
           tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
           onStartTask={(task) => {
             // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
-            const engine = active.engine;
+            const pick = autoPick(`${task.title}\n${task.detail ?? ""}`, active.engine);
+            const engine = pick?.engine ?? active.engine;
             if (!engineReady(engine)) return;
             const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
+            startingPick.current = pick;
             startedAt.current = Date.now();
             send({ type: "start-session", cwd: projectDir(active), engine, approvalMode: defaultApprovalMode(), task: taskStart(task), ...(withModel ? { model: lastModel(engine) } : {}) });
           }}
@@ -814,15 +859,20 @@ export function App() {
                   setActiveId(id);
                   goPage("chat");
                 }}
-                readyEngines={(engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine)}
+                readyEngines={readyEngines}
+                judgeEngine={server.preferences?.judgeEngine}
+                judging={server.judging}
                 changes={changes}
                 onMerge={requestMerge}
                 modelFor={(e) => (ENGINES.find((x) => x.id === e)?.models ? lastModel(e) : undefined)}
                 onStartTask={(task, dir, sessionEngine, opts) => {
                   // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
                   // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)
-                  const engine = opts?.attempt || engines?.statuses.find((x) => x.engine === sessionEngine)?.state === "ready" ? sessionEngine : quickEngine();
+                  const usual = opts?.attempt || readyEngines.includes(sessionEngine) ? sessionEngine : quickEngine();
+                  const pick = opts?.attempt ? null : autoPick(`${task.title}\n${task.detail ?? ""}`, usual);
+                  const engine = pick?.engine ?? usual;
                   if (!engineReady(engine)) return;
+                  if (!opts?.background) startingPick.current = pick;
                   const withModel = !!ENGINES.find((e) => e.id === engine)?.models;
                   if (!opts?.background) startedAt.current = Date.now();
                   send({ type: "start-session", cwd: dir, engine, approvalMode: defaultApprovalMode(), task: taskStart(task, !!opts?.attempt), ...(withModel ? { model: lastModel(engine) } : {}) });
@@ -895,6 +945,7 @@ export function App() {
                 acpAgents={server.acpAgents}
                 updates={server.updates}
                 preferences={server.preferences}
+                readyEngines={readyEngines}
                 onOpenUpdate={() => setUpdateOpen(true)}
               />
             )
@@ -1177,6 +1228,7 @@ export function App() {
           acpAgents={server.acpAgents}
           updates={server.updates}
           preferences={server.preferences}
+          readyEngines={readyEngines}
           onOpenUpdate={() => setUpdateOpen(true)}
           onClose={() => setSettingsOpen(false)}
         />
@@ -1267,6 +1319,8 @@ export function SessionView(props: {
   branch?: string;
   onSelectSession: (id: string) => void;
   draft?: ComposerDraft;
+  /** المحرّك اختاره Kecode لهذي الجلسة: نعرض السبب لين ثاني رسالة أو تغيير المحرّك */
+  autoPick?: AutoPick | undefined;
   onDraftChange?: (change: (draft: ComposerDraft) => ComposerDraft) => void;
   onPickEngine: (e: Engine) => void;
   /** كل الجلسات (نافذة /usage تجمع منها المشروع) */
@@ -1586,6 +1640,7 @@ export function SessionView(props: {
               onTogglePlan={session.pendingPlan ? undefined : () => send({ type: "set-plan-mode", sessionId: session.id, enabled: !session.planMode })}
               onPickApprovalMode={props.onSetApprovalMode}
             />
+            {props.autoPick?.engine === session.engine && feed.filter((i) => i.kind === "user").length < 2 && <AutoEngineNote pick={props.autoPick} onAuto={() => {}} />}
           </footer>
           {showTerminal && (
               <TerminalPanel sessionId={session.id} send={send} disabled={terminalBlock} onClose={() => setShowTerminal(false)} {...(props.seework ? { seework: true } : {})} />
