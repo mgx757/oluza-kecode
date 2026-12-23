@@ -3,6 +3,7 @@ import { lstatSync, readFileSync, renameSync, rmSync, writeFileSync, type Stats 
 import path from "node:path";
 import type { MergeGuardSettings, MergeReview, MergeReviewReason } from "@kecode/shared";
 import { git, splitZ } from "./git.js";
+import type { SecretScan } from "./secretScan.js";
 
 /**
  * فحص ما قبل «حفظ ودمج»: وش بيدخل الـ commit لو شغّلنا git add -A في النسخة، بدون ما نلمس index.
@@ -113,14 +114,15 @@ export interface GuardResult {
 }
 
 /** بصمة قائمة الملفات وحالتها والإعداد (تتغيّر لو تغيّر أي شي بين العرض والتأكيد) */
-export function fingerprint(entries: readonly PendingEntry[], settings: MergeGuardSettings): string {
+export function fingerprint(entries: readonly PendingEntry[], settings: MergeGuardSettings, secrets = ""): string {
   const h = createHash("sha256").update(JSON.stringify(settings));
   for (const e of [...entries].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) h.update(`${e.status}\0${e.path}\0${e.bytes}\0${e.mtime}\0${e.link ? 1 : 0}\n`);
+  if (secrets) h.update(secrets);
   return h.digest("hex").slice(0, 32);
 }
 
 /** يقيّم القائمة حسب الإعداد. دالة صافية (للاختبار) */
-export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardSettings, tracked: ReadonlySet<string> = new Set()): GuardResult {
+export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardSettings, tracked: ReadonlySet<string> = new Set(), scan?: SecretScan): GuardResult {
   const generated = settings.generatedDirs.map(nameRegex);
   const sensInclude = settings.sensitive.filter((p) => !p.startsWith("!")).map(nameRegex);
   const sensExclude = settings.sensitive.filter((p) => p.startsWith("!")).map((p) => nameRegex(p.slice(1)));
@@ -174,6 +176,7 @@ export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardS
   if (sensCount) reasons.push("sensitive");
   if (largeCount) reasons.push("file-size");
   if (bytes > settings.maxTotalMB * MB) reasons.push("total-size");
+  if (scan?.findings.length) reasons.push("secret");
 
   const excludable = [...suspicious.keys()];
   if (!reasons.length) return { review: null, excludable };
@@ -191,13 +194,14 @@ export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardS
   return {
     excludable,
     review: {
-      fingerprint: fingerprint(entries, settings),
+      fingerprint: fingerprint(entries, settings, scan?.digest),
       reasons,
       settings,
       counts: { files: entries.length, untracked: untracked.length, bytes, generated: genCount, sensitive: sensCount, large: largeCount },
       largest,
       suspicious: [...suspicious].slice(0, MAX_SUSPICIOUS_SHOWN).map(([p, why]) => ({ path: p, why })),
       trackedSensitive: trackedSensitive.slice(0, MAX_TRACKED_SHOWN),
+      ...(scan?.findings.length ? { secrets: scan.findings } : {}),
     },
   };
 }

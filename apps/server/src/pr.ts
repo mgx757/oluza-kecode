@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
+import { scanSecrets, type SecretScan } from "./secretScan.js";
 import { reservedNameExcludes } from "./snapshot.js";
 
 /**
@@ -12,6 +13,13 @@ import { reservedNameExcludes } from "./snapshot.js";
  */
 
 export class PrError extends Error {}
+
+/** وقفنا قبل أي commit أو رفع لأن فيه سراً محتملاً؛ يكمل لو رجع المستخدم ببصمته */
+export class PrSecrets extends PrError {
+  constructor(readonly scan: SecretScan) {
+    super("ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت.");
+  }
+}
 
 export const MAX_PR_TITLE = 256;
 export const MAX_PR_BODY = 60_000;
@@ -149,11 +157,13 @@ export function cleanPrText(title: unknown, body: unknown): { title: string; bod
  * يفتح الطلب بعد التأكيد: commit لغير المحفوظ في النسخة (بالعنوان)، push لفرع الجلسة على origin، ثم gh pr create.
  * لو فيه طلب مفتوح من قبل لنفس الفرع نرجّع رابطه.
  */
-export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner): Promise<{ url: string; existed: boolean; commits: number }> {
+export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner, allow?: string): Promise<{ url: string; existed: boolean; commits: number }> {
   if (!ws.worktreePath || !ws.branch || !ws.baseCommit) throw new PrError("الجلسة ما لها نسخة.");
   const cwd = ws.worktreePath;
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
+  const scan = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
+  if (scan.findings.length && scan.digest !== allow) throw new PrSecrets(scan);
   await git(["add", "-A", "--", ":/", ...reservedNameExcludes()], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
   if (staged.code === 1) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
