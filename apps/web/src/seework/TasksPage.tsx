@@ -8,7 +8,8 @@
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { APPROVAL_MODES, ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
-import type { ChangesInfo, TasksInfo } from "../useServer";
+import type { ChangesInfo, SchedulesInfo, TasksInfo } from "../useServer";
+import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
 import { modeText } from "../ApprovalModeUi";
@@ -37,6 +38,8 @@ export function SwTasks(props: {
   sessions: SessionInfo[];
   lost: Record<string, true>;
   tasks: Record<string, TasksInfo | undefined>;
+  /** المهام المجدولة لكل مشروع */
+  schedules?: Record<string, SchedulesInfo | undefined>;
   connected: boolean;
   send: (cmd: ClientCommand) => boolean | void;
   onOpenSession: (id: string) => void;
@@ -106,6 +109,15 @@ export function SwTasks(props: {
     }
   };
   const [adding, setAdding] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const scheduleProjects: ScheduleProject[] = projects.flatMap((p) => {
+    const anchor = anchors.get(p.key);
+    const info = Object.values(props.schedules ?? {}).find((x) => x && projectKey(x.dir) === p.key);
+    return anchor ? [{ key: p.key, name: p.name, sessionId: anchor.id, ...(info ? { info } : {}) }] : [];
+  });
+  const schedulesPanel = (
+    <SchedulesPanel projects={scheduleProjects} engines={props.readyEngines ?? []} {...(props.modelFor ? { modelFor: props.modelFor } : {})} creating={scheduling && scheduleProjects.length > 0} off={!props.connected} send={props.send} onOpenSession={props.onOpenSession} onCloseForm={() => setScheduling(false)} />
+  );
   const match = (r: Row, f: Filter) => f === "all" || (f === "todo" ? r.column === "todo" : f === "progress" ? r.column === "progress" : f === "approval" ? r.approval : r.column === "done");
   const shown = rows.filter((r) => match(r, filter));
   const count = (f: Filter) => rows.filter((r) => match(r, f)).length;
@@ -167,12 +179,19 @@ export function SwTasks(props: {
               {tab("approval", L.needsApproval)}
               {tab("done", L.done)}
             </div>
+            <div className="flex items-center gap-gutter-xs">
+            <button type="button" title={anchors.size ? L.newSchedule : L.openProjectFirst} aria-expanded={scheduling} disabled={!anchors.size || off} onClick={() => setScheduling((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
+              <Ms n="schedule" className="text-[15px]" />
+              <span>{L.schedule}</span>
+            </button>
             <button type="button" title={anchors.size ? L.newTask : L.openProjectFirst} aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="h-8 inline-flex items-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 transition-opacity duration-state-change disabled:opacity-40">
               <Ms n="add" className="text-[15px]" />
               <span>{L.newTask}</span>
             </button>
+            </div>
             {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
           </div>
+          {schedulesPanel}
           <section aria-label={L.tasks} className="space-y-gutter-sm">
             {shown.map((r) => <ArtkTaskRow key={`${r.scope}:${r.task.id}`} row={r} off={off} actions={actions} />)}
           </section>
@@ -195,12 +214,17 @@ export function SwTasks(props: {
             <button type="button" title={view === "board" ? L.listView : L.boardView} aria-label={L.listView} aria-pressed={view === "list"} onClick={toggleView} className={`inline-flex size-8 items-center justify-center rounded ${view === "list" ? `bg-light-surface-container-high dark:bg-dark-surface-container-high ${TS}` : TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
               <Ms n="format_list_bulleted" className="text-[16px]" />
             </button>
+            <button type="button" title={anchors.size ? L.newSchedule : L.openProjectFirst} aria-label={L.newSchedule} aria-expanded={scheduling} disabled={!anchors.size || off} onClick={() => setScheduling((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
+              <Ms n="schedule" className="text-[16px]" />
+            </button>
             <button type="button" title={anchors.size ? L.newTask : L.openProjectFirst} aria-label={L.newTask} aria-expanded={adding} disabled={!anchors.size || off} onClick={() => setAdding((v) => !v)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="add" className="text-[16px]" />
             </button>
           </div>
           {adding && <AddTask projects={projects.filter((p) => anchors.has(p.key)).map((p) => ({ key: p.key, name: p.name, sessionId: anchors.get(p.key)!.id }))} send={props.send} onClose={() => setAdding(false)} />}
         </div>
+
+        {schedulesPanel}
 
         {view === "board" ? (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md">

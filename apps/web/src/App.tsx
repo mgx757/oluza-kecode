@@ -795,6 +795,7 @@ export function App() {
                 sessions={list}
                 lost={lost}
                 tasks={server.tasks}
+                schedules={server.schedules}
                 connected={connected}
                 send={send}
                 onOpenSession={(id) => {

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { PendingPlan, ProjectTask, SessionInfo } from "@kecode/shared";
+import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
 import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
 import { SwTasks } from "../src/seework/TasksPage";
@@ -209,5 +209,41 @@ describe("تنظيف المحاولات بعد الدمج", () => {
     const m = sess("m", { workspace: ws("merged") });
     expect(leftoverAttempts([a, b, c])).toEqual([]);
     expect(leftoverAttempts([a, b, c, m]).map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("المهام المجدولة: الموعد والمحرّك ونتيجة آخر مرة، وما تنعرض بدون جدولة", () => {
+    stubLang("en");
+    const sched = (id: string, extra: Partial<TaskSchedule> = {}): TaskSchedule => ({ id, title: `sched ${id}`, engine: "codex", approvalMode: "partial", lang: "en", time: "02:00", days: [0, 1, 2, 3, 4, 5, 6], createdAt: 1, ...extra });
+    const html = (schedules: TaskSchedule[], error?: string) =>
+      renderToStaticMarkup(createElement(SwTasks, {
+        sessions: [sess("s", { cwd: "D:/proj", createdAt: 1, engine: "codex", workspace: { mode: "direct", originalDir: "D:/proj", git: true } } as Partial<SessionInfo>)],
+        lost: {},
+        tasks: {},
+        schedules: { scope: { dir: "D:/proj", schedules, ...(error ? { error } : {}) } },
+        connected: true,
+        send: () => true,
+        onOpenSession: () => {},
+        onStartTask: () => {},
+        readyEngines: ["codex"],
+      }));
+    const none = html([]);
+    expect(none).toContain('aria-label="New scheduled task"');
+    expect(none).not.toContain("Scheduled tasks");
+    const at = new Date(2026, 11, 23, 2, 0).getTime();
+    const page = html([
+      sched("a", { next: at, last: { at, result: "started", sessionId: "s" } }),
+      sched("b", { days: [1, 5], paused: true, last: { at, result: "failed", message: "boom" } }),
+      sched("c", { last: { at, result: "skipped", sessionId: "s" } }),
+      sched("d", { last: { at, result: "missed" } }),
+    ]);
+    expect(page).toContain("Every day");
+    expect(page).toContain("Mon, Fri");
+    expect(page).toMatch(/Next: Wed[^<]*02:00/);
+    expect(page).toContain('aria-label="Resume schedule: sched b"');
+    expect(page).toMatch(/start \([^)]*\): boom/);
+    expect(page).toContain("waiting for your review");
+    expect(page).toContain("running.");
+    expect(page.match(/Open chat/g)).toHaveLength(2);
+    expect(html([], "boom")).toContain("boom");
   });
 });

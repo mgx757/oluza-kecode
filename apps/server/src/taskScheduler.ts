@@ -1,0 +1,125 @@
+import type { ScheduleRun } from "@kecode/shared";
+import { clip, scope as logScope } from "./log.js";
+import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
+import type { ServerCtx } from "./serverContext.js";
+import { handleStartSession } from "./serverSession.js";
+import { addTasks, deleteTask, readTasks, TasksError, taskSessions } from "./tasks.js";
+import { unmergedCount } from "./workspace.js";
+
+/**
+ * يشغّل المهام المجدولة: كل موعد يضيف مهمة في لوحة المشروع ويبدأ جلستها من نفس طريق «ابدأ جلستها»،
+ * فكل فحوصها (المحرّك، والثقة، والنسخة المستقلة، وسقف التكلفة) تنطبق. Kecode لازم يكون شغّال.
+ */
+const log = logScope("server");
+
+const TICK_MS = 30_000;
+/** تأخير مقبول عن الموعد (الجهاز مشغول أو توّه صحى)؛ بعده الموعد فات، إلا لو الجدولة تعوّض */
+const GRACE_MS = 10 * 60_000;
+
+export class TaskScheduler {
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private ticking = false;
+  private stopped = false;
+  /** جدولات يجري بدؤها: «شغّلها الحين» مع الموعد ما تبدأ مرتين */
+  private readonly starting = new Set<string>();
+
+  constructor(private readonly ctx: ServerCtx, private readonly now: () => number = Date.now) {}
+
+  start(tickMs = TICK_MS) {
+    this.timer = setInterval(() => void this.tick(), tickMs);
+    this.timer.unref();
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /** يمر على كل المشاريع. وحدة ورا الثانية: نسختين من نفس المستودع مع بعض يتزاحمون على أقفال git */
+  async tick(): Promise<void> {
+    if (this.ticking || this.stopped) return;
+    this.ticking = true;
+    try {
+      for (const { scope, dir, schedules } of allSchedules()) {
+        for (const s of schedules) {
+          if (this.stopped) return;
+          const now = this.now();
+          const slot = s.paused ? null : lastSlot(s, now);
+          if (slot === null || slot <= s.handled) continue;
+          // قبل البدء: لو وقف Kecode في النص، ما يعيد نفس الموعد
+          recordRun(scope, dir, s.id, { handled: slot });
+          if (now - slot > GRACE_MS && !s.catchUp) {
+            this.finish(scope, dir, s, { at: slot, result: "missed" });
+            continue;
+          }
+          await this.run(scope, dir, s);
+        }
+      }
+    } catch (err) {
+      log.error("تعذّر المرور على المهام المجدولة", { err });
+    } finally {
+      this.ticking = false;
+    }
+  }
+
+  /** «شغّلها الحين» */
+  async runNow(scope: string, dir: string, id: unknown): Promise<void> {
+    const s = readSchedules(scope).find((x) => x.id === id);
+    if (!s) throw new TasksError("الجدولة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+    await this.run(scope, dir, s);
+  }
+
+  private async run(scope: string, dir: string, s: StoredSchedule): Promise<void> {
+    const key = `${scope}:${s.id}`;
+    if (this.starting.has(key)) return;
+    this.starting.add(key);
+    const at = this.now();
+    let added: string | undefined;
+    try {
+      const earlier = readTasks(scope).filter((t) => t.schedule === s.id);
+      const waiting = await this.unfinished(earlier.flatMap((t) => taskSessions(t)));
+      if (waiting) return this.finish(scope, dir, s, { at, result: "skipped", sessionId: waiting });
+      // مهمة وحدة لكل جدولة في اللوحة: السابقة خلصت أو ما غيّرت شي، ومحادثتها باقية في القائمة
+      for (const t of earlier) deleteTask(scope, dir, t.id);
+      const d = new Date(at);
+      const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      added = addTasks(scope, dir, [{ title: `${s.title} · ${date}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
+      await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
+      const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
+      this.finish(scope, dir, s, { at, result: "started", ...(sessionId ? { sessionId } : {}) });
+    } catch (err) {
+      log.warn("ما بدأت المهمة المجدولة", { data: { engine: s.engine }, err });
+      // الجلسة ممكن تكون بدأت وفشلت رسالتها: مهمتها تبقى، والخطأ في محادثتها
+      const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;
+      if (added && !sessionId) deleteTask(scope, dir, added);
+      this.finish(scope, dir, s, { at, result: "failed", message: clip((err as Error).message, 300), ...(sessionId ? { sessionId } : {}) });
+    } finally {
+      this.starting.delete(key);
+    }
+  }
+
+  /** جلسة من مرة سابقة لسه تشتغل، أو نسختها فيها تعديلات ما اندمجت: ما نكوّم شغل فوق شغل ما انراجع */
+  private async unfinished(ids: string[]): Promise<string | undefined> {
+    for (const id of ids) {
+      const s = this.ctx.sessions.get(id);
+      if (!s) continue;
+      const info = s.info();
+      if (info.status !== "idle" && info.status !== "error") return id;
+      if (info.workspace.mode !== "worktree" || info.workspace.state === "merged") continue;
+      // تعذّر الفحص: نعتبره ينتظر، عشان ما نتجاهل شغل موجود
+      const count = await unmergedCount(info.workspace).catch(() => 1);
+      if (count > 0) return id;
+    }
+    return undefined;
+  }
+
+  private finish(scope: string, dir: string, s: StoredSchedule, last: ScheduleRun) {
+    recordRun(scope, dir, s.id, { last });
+    const anchor = [...this.ctx.sessions.values()].find((x) => x.memory.scope === scope);
+    if (!anchor) return;
+    this.ctx.broadcast({ type: "tasks", sessionId: anchor.id, scope, dir, tasks: readTasks(scope) });
+    this.ctx.broadcast({ type: "schedules", sessionId: anchor.id, scope, dir, schedules: publicSchedules(scope, this.now()) });
+  }
+}

@@ -863,6 +863,40 @@ export function checksFailurePrompt(results: readonly CheckRun[], english: boole
 /** أقصى محاولات متوازية لمهمة وحدة */
 export const MAX_TASK_ATTEMPTS = 4;
 
+/** نتيجة آخر موعد لمهمة مجدولة. skipped: شغل المرة السابقة ما انراجع. missed: Kecode ما كان شغّال وقتها */
+export interface ScheduleRun {
+  at: number;
+  result: "started" | "failed" | "skipped" | "missed";
+  message?: string;
+  /** جلسة هذي المرة، أو الجلسة السابقة اللي تنتظر المراجعة (skipped) */
+  sessionId?: string;
+}
+
+/** مهمة تتكرر في وقت وأيام محددة بتوقيت الجهاز. كل موعد يضيف مهمة في اللوحة ويبدأ جلستها */
+export interface TaskSchedule {
+  id: string;
+  title: string;
+  detail?: string;
+  engine: Engine;
+  model?: string;
+  /** بدون «الوصول الكامل»: المهمة تبدأ وما فيه أحد يتابعها */
+  approvalMode: "ask" | "partial";
+  lang: "ar" | "en";
+  /** HH:MM */
+  time: string;
+  /** 0 = الأحد … 6 = السبت */
+  days: number[];
+  /** لو فات الموعد (الجهاز مقفول)، تشتغل أول ما يفتح Kecode */
+  catchUp?: true;
+  paused?: true;
+  createdAt: number;
+  last?: ScheduleRun;
+  /** الموعد الجاي (يحسبه الخادم) */
+  next?: number;
+}
+
+export type ScheduleInput = Omit<TaskSchedule, "id" | "createdAt" | "last" | "next"> & { /** بدونه: جدولة جديدة */ id?: string };
+
 export interface ProjectTask {
   id: string;
   title: string;
@@ -878,6 +912,8 @@ export interface ProjectTask {
   doneAt?: number;
   /** تبدأ لحالها بعد ما تخلص مهمة ثانية؛ ينشال لما تبدأ */
   after?: TaskAfter;
+  /** الجدولة اللي أضافت المهمة */
+  schedule?: string;
 }
 
 /** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»)، بالمحرّك اللي اختاره المستخدم */
@@ -1126,6 +1162,8 @@ export type ServerEvent =
   | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
+  /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
+  | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
@@ -1395,6 +1433,9 @@ type ClientCommandBody =
   | { type: "delete-task"; sessionId: string; id: string }
   /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
   | { type: "link-task"; sessionId: string; id: string; after: Omit<TaskAfter, "failed"> | null }
+  /** المهام المجدولة: إضافة أو تعديل، وحذف، و«شغّلها الحين»؛ الرد schedules */
+  | { type: "save-schedule"; sessionId: string; schedule: ScheduleInput }
+  | { type: "delete-schedule" | "run-schedule"; sessionId: string; id: string }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -2253,6 +2294,9 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "delete-task": "remote",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
   "link-task": "remote",
+  "save-schedule": "remote",
+  "delete-schedule": "remote",
+  "run-schedule": "remote",
   "inspect-folder": "remote",
   "get-changes": "remote",
   "merge-workspace": "remote",
@@ -2912,6 +2956,10 @@ const CATALOG: readonly Entry[] = [
   ["فعّل الإشعارات أول.", "Turn on notifications first."],
   ["ما انرسل الإشعار. تأكد إن الكمبيوتر متصل بالإنترنت، ثم أطفئ الإشعارات وشغّلها.", "The notification wasn't sent. Check the computer's internet connection, then turn notifications off and on."],
   ["تعذّر حفظ إعداد الإشعارات على الكمبيوتر.", "Couldn't save the notification setting on the computer."],
+  ["الجدولة غير موجودة (يمكن انحذفت من نافذة ثانية).", "This schedule doesn't exist (it may have been deleted in another window)."],
+  ["أقصى عدد 20 مهمة مجدولة في المشروع.", "A project can have at most 20 scheduled tasks."],
+  ["وقت الجدولة غير صالح.", "The schedule time isn't valid."],
+  ["اختر يوم واحد على الأقل.", "Choose at least one day."],
   ["المهمة اللي تبي تنتظرها غير موجودة.", "The task you want to wait for doesn't exist."],
   ["المهمة بدأت أو خلصت، فما ينفع تربطها.", "This task has already started or finished, so it can't be linked."],
   ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],

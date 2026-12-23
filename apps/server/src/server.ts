@@ -28,6 +28,7 @@ import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from
 import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
+import { TaskScheduler } from "./taskScheduler.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
 import { EngineChecks } from "./serverEngineChecks.js";
@@ -56,6 +57,8 @@ export interface ServerOptions {
   host: string;
   /** فاحص المحرّكات؛ يُستبدل في الاختبارات حتى لا تشتغل أدوات حقيقية */
   checkEngines?: () => Promise<EngineStatus[]>;
+  /** كل كم نمر على المهام المجدولة (للاختبارات) */
+  scheduleTickMs?: number;
   /** يفحص وكيل ACP مضاف واحد بعد إضافته أو تعديله؛ يُستبدل في الاختبارات */
   checkCustomEngine?: (engine: Engine) => Promise<EngineStatus | null>;
   /** إعادة فحص محرّك ما رد في وقته؛ الافتراضي الحقيقي بس لما فحص المحرّكات نفسه حقيقي */
@@ -147,6 +150,7 @@ export async function startServer({
   port,
   host,
   handlerSpy,
+  scheduleTickMs,
   checkEngines = realCheckEngines,
   checkCustomEngine = realCheckCustomEngine,
   recheckEngine = checkEngines === realCheckEngines ? realRecheckEngine : undefined,
@@ -330,7 +334,8 @@ export async function startServer({
   }
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
-  const ctx: ServerCtx = { sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan };
+  const ctx: ServerCtx = { sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id) };
+  const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
     // أداة التفويض من خادم MCP المحلي (kecode-mcp.mjs)
@@ -840,6 +845,7 @@ export async function startServer({
   log.info("الخادم يعمل", { data: { host, port: actualPort, pid: process.pid, version: appVersion } });
   // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
+  scheduler.start(scheduleTickMs);
   // الوصول البعيد لو كان مفعّل قبل (الفشل يظهر في حالته، ما يوقف الخادم)
   void remote.restore().catch((err) => log.error("تعذّر استرجاع الوصول البعيد", { err }));
 
@@ -849,6 +855,7 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
+      scheduler.stop();
       push.stop();
       for (const l of logins.values()) l.cancel();
       offUpdates();

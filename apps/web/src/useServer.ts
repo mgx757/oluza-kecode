@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type AgentPlanStep, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
@@ -38,6 +38,12 @@ export interface MemoryInfo {
   entries: MemoryEntry[];
   error?: string;
   at: number;
+}
+/** المهام المجدولة لمشروع (آخر رد أو بث لنطاقه) */
+export interface SchedulesInfo {
+  dir: string;
+  schedules: TaskSchedule[];
+  error?: string;
 }
 /** لوحة مهام مشروع (آخر رد أو بث لنطاقه)؛ error = سبب رفض آخر أمر من هذي النافذة */
 export interface TasksInfo {
@@ -354,6 +360,7 @@ export function reducer(state: State, action: Action): State {
     case "memory":
     case "checks-config":
     case "tasks":
+    case "schedules":
     case "pr-draft":
     case "pr-result":
     case "models":
@@ -422,6 +429,7 @@ export function useServer() {
   const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
   /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
   const [tasks, setTasks] = useState<Record<string, TasksInfo>>({});
+  const [schedules, setSchedules] = useState<Record<string, SchedulesInfo>>({});
   const [taskScopes, setTaskScopes] = useState<Record<string, string>>({});
   const [prDrafts, setPrDrafts] = useState<Record<string, PrDraft>>({});
   const [prResults, setPrResults] = useState<Record<string, PrResult>>({});
@@ -732,6 +740,9 @@ export function useServer() {
           const { type: _t, ...result } = event;
           return setPrResults((m) => ({ ...m, [event.sessionId]: { ...result, at: Date.now() } }));
         }
+        if (event.type === "schedules") {
+          return setSchedules((m) => ({ ...m, [event.scope]: { dir: event.dir, schedules: event.schedules, ...(event.error ? { error: event.error } : {}) } }));
+        }
         if (event.type === "tasks") {
           setTaskScopes((m) => (m[event.sessionId] === event.scope ? m : { ...m, [event.sessionId]: event.scope }));
           return setTasks((m) => ({ ...m, [event.scope]: { dir: event.dir, tasks: event.tasks, ...(event.error ? { error: event.error } : {}), at: Date.now() } }));
@@ -914,6 +925,7 @@ export function useServer() {
     memoryScopes,
     checksConfig,
     tasks,
+    schedules,
     taskScopes,
     prDrafts,
     prResults,
