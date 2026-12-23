@@ -221,6 +221,21 @@ describe("سقف التكلفة والوقت", () => {
     expect(saved?.workMs).toBeGreaterThan(total);
   });
 
+  it("الدور الفاشل يبان على الجلسة وينحفظ، والإيقاف بيد المستخدم مو فشل، ورسالة جديدة تشيله", async () => {
+    const t = setup({});
+    const saved = () => new SessionStore(path.join(dataDir, "sessions")).listMeta().find((m) => m.id === t.s.id)?.turnFailed;
+    await t.s.send("سو");
+    t.adapter.host.onTurnDone({ isError: true, errorMessage: "boom" });
+    expect(t.s.info()).toMatchObject({ status: "idle", turnFailed: true });
+    expect(saved()).toBe(true);
+    await t.s.send("كمّل");
+    expect(t.s.info().turnFailed).toBeUndefined();
+    t.s.stopRequested = true;
+    t.adapter.host.onTurnDone({ isError: true, errorMessage: "aborted" });
+    expect(t.s.info().turnFailed).toBeUndefined();
+    expect(saved()).toBeUndefined();
+  });
+
   it("بدون سقف ما يوقف شي", async () => {
     limitClock.minuteMs = 5;
     const t = setup({});

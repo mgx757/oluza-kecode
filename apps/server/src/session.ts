@@ -148,6 +148,7 @@ export class Session {
   /** وقت الشغل الفعلي، وبداية الجزء اللي يمشي الحين (sessionLimit.ts) */
   workMs = 0;
   workSince: number | null = null;
+  turnFailed = false;
   networkTimer: ReturnType<typeof setTimeout> | null = null;
   networkRetryAt: number | null = null;
   networkTries = 0;
@@ -297,6 +298,7 @@ export class Session {
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
     this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
+    this.turnFailed = saved?.turnFailed === true;
     if (typeof saved?.workMs === "number" && saved.workMs > 0) this.workMs = saved.workMs;
     const from = saved?.schedule;
     if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };

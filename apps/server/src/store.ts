@@ -84,6 +84,7 @@ export interface SessionMeta {
   workKind?: TaskKind;
   /** وقت الشغل الفعلي من بداية الجلسة */
   workMs?: number;
+  turnFailed?: true;
   /** آخر seq انكتب في سجل الجلسة (الإعادة بعد الانقطاع تبدأ منه)؛ عند التحميل نأخذ الأكبر بينه وبين آخر سطر في السجل */
   lastSeq?: number;
 }

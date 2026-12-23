@@ -50,6 +50,7 @@ const RECENT_PROJECTS = 5;
 
 const NAV: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
+  { page: "today", icon: "analytics", get label() { return L.today; } },
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "chat", icon: "chat_bubble_outline", get label() { return L.chats; } },
   { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },

@@ -54,9 +54,9 @@ export function info(s: Session): SessionInfo {
   };
 }
 
-function workTime(s: Session): { workMs?: number } {
+function workTime(s: Session): Pick<SessionInfo, "workMs" | "turnFailed"> {
   const workMs = workedMs(s);
-  return workMs > 0 ? { workMs } : {};
+  return { ...(workMs > 0 ? { workMs } : {}), ...(s.turnFailed ? { turnFailed: true } : {}) };
 }
 
 export function meta(s: Session): SessionMeta {
