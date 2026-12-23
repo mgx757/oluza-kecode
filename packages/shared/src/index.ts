@@ -1483,7 +1483,8 @@ type ClientCommandBody =
   /** رد على ping الخادم (النبض) */
   | { type: "pong" }
   /** إدارة الوصول البعيد (من الكمبيوتر نفسه بس؛ remote.ts) */
-  | RemoteCommand;
+  | RemoteCommand
+  | PushCommand;
 
 /** إجراءات إعداد المحرّك من الواجهة */
 export const ENGINE_SETUP_ACTIONS = ["install", "login", "update"] as const;
@@ -2103,6 +2104,8 @@ export const WS_DEVICE_PREFIX = "kecode.dev.";
 export const REMOTE_API = {
   pair: "/api/pair",
   challenge: "/api/challenge",
+  /** زر الموافقة أو الرفض في إشعار الجوال (برمز لمرة وحدة) */
+  pushAction: "/api/push-action",
 } as const;
 
 /** مسار الـ WebSocket على المستمع البعيد */
@@ -2287,6 +2290,11 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "remote-pair-decide": "local-only",
   "remote-device-revoke": "local-only",
   "remote-device-rename": "local-only",
+  // إشعارات الجوال: كل جهاز يدير اشتراكه هو بس (الخادم ياخذ هوية الجهاز من الاتصال، مو من الأمر)
+  "push-get": "remote",
+  "push-subscribe": "remote",
+  "push-unsubscribe": "remote",
+  "push-test": "remote",
 };
 
 /**
@@ -2380,7 +2388,32 @@ export interface PairingInfo {
 /** أحداث الوصول البعيد (تنرسل للاتصالات المحلية بس) */
 export type RemoteEvent =
   | { type: "remote-status"; status: RemoteStatus; error?: string }
-  | { type: "remote-pairing"; pairing: PairingInfo | null };
+  | { type: "remote-pairing"; pairing: PairingInfo | null }
+  /** إشعارات الجهاز اللي سأل (رد على أوامر push-*) */
+  | { type: "push-info"; publicKey: string; subscribed: boolean; actions: boolean };
+
+/** إشعارات الجوال: الأوامر من الجوال المربوط نفسه، والرد push-info */
+export type PushCommand =
+  | { type: "push-get" }
+  /** subscription = PushSubscription.toJSON()؛ actions = أزرار الموافقة والرفض في الإشعار */
+  | { type: "push-subscribe"; subscription: unknown; lang: "ar" | "en"; actions: boolean }
+  | { type: "push-unsubscribe" }
+  | { type: "push-test" };
+
+export const isPushCommand = (c: ClientCommand): c is PushCommand => typeof c.type === "string" && c.type.startsWith("push-");
+
+/** محتوى الإشعار (يوصل مشفّر لمتصفح الجوال) */
+export interface PushPayload {
+  title: string;
+  body: string;
+  /** إشعار جديد بنفس الوسم يحل محل القديم */
+  tag: string;
+  sessionId?: string;
+  /** إشعار التجربة: يظهر حتى والتطبيق مفتوح */
+  test?: boolean;
+  /** نصوص الأزرار بلغة الجهاز؛ بدون approve = الطلب ما انعرض كامل، فالموافقة من التطبيق بس */
+  action?: { token: string; approve?: string; reject: string; failed: string };
+}
 
 // ── التشفير المشترك (WebCrypto: نفس الكود في المتصفح وNode) ──
 
@@ -2853,6 +2886,11 @@ const CATALOG: readonly Entry[] = [
   ["حد الوقت لازم يكون رقماً صحيحاً بين 1 و{0} دقيقة.", "The time limit must be a whole number from 1 to {0} minutes."],
   ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
   ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
+  ["إشعارات الجوال تتفعّل من الجوال المربوط نفسه.", "Phone notifications are turned on from the linked phone itself."],
+  ["بيانات الإشعارات من المتصفح غير صالحة، أو خدمة إشعاراته غير مدعومة.", "The browser's notification details are invalid, or its notification service isn't supported."],
+  ["فعّل الإشعارات أول.", "Turn on notifications first."],
+  ["ما انرسل الإشعار. تأكد إن الكمبيوتر متصل بالإنترنت، ثم أطفئ الإشعارات وشغّلها.", "The notification wasn't sent. Check the computer's internet connection, then turn notifications off and on."],
+  ["تعذّر حفظ إعداد الإشعارات على الكمبيوتر.", "Couldn't save the notification setting on the computer."],
 ];
 
 const ARABIC = /[؀-ۿ]/;

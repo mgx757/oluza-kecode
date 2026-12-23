@@ -53,7 +53,8 @@ describe("أدوات تجربة إعادة الاتصال (وضع التطوير
       expect(sw).toMatch(/0\.\d+\.\d+-[0-9a-f]{10}/);
       expect(sw).toContain('"/index.html"');
       expect(sw).toContain('"/manifest.webmanifest"');
-      expect(sw).not.toContain('"/api');
+      // مسار الـ API الوحيد فيه: طلب زر الإشعار (POST، ما ينكاش)
+      expect(sw.replace('"/api/push-action"', "")).not.toContain('"/api');
       expect(sw).not.toContain("dropConnection");
     } finally {
       rmSync(outDir, { recursive: true, force: true });

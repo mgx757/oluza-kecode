@@ -27,6 +27,8 @@ export interface RemoteListenerOptions {
   webRoot: string;
   challenges: ChallengeStore;
   pairing: PairingManager;
+  /** زر في إشعار الجوال؛ false = الرمز غلط أو منتهي أو الطلب انحل */
+  onPushAction?: (token: unknown, approve: unknown) => Promise<boolean>;
   /** طلب ترقية WebSocket عدّى فحص المسار والـ Host والـ Origin؛ المصادقة عند المستدعي */
   onUpgrade: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 }
@@ -168,6 +170,19 @@ export class RemoteListener {
       }
       const r = await this.opts.pairing.submit(input, ip);
       return r.status === 200 ? this.json(res, 200, { requestId: r.requestId, code: r.code }) : this.json(res, r.status, { error: r.error });
+    }
+    if (req.method === "POST" && p === REMOTE_API.pushAction) {
+      if (!(req.headers["content-type"] ?? "").startsWith("application/json")) return this.deny(res, 415, "نوع المحتوى", req);
+      const body = await readBody(req, 1024);
+      if (body === null) return this.deny(res, 413, "طلب إشعار كبير", req);
+      let input: { token?: unknown; approve?: unknown } | null;
+      try {
+        input = JSON.parse(body) as typeof input;
+      } catch {
+        return this.json(res, 400, { error: "bad-request" });
+      }
+      const ok = (await this.opts.onPushAction?.(input?.token, input?.approve)) ?? false;
+      return this.json(res, ok ? 200 : 410, { ok });
     }
     if (isGet && p.startsWith(REMOTE_API.pair + "/")) {
       const id = p.slice(REMOTE_API.pair.length + 1);

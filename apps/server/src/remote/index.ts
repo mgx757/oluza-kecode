@@ -10,6 +10,7 @@ import { ChallengeStore, parseDeviceProof, verifyDeviceSignature } from "./chall
 import { DeviceStore, remoteDir, writePrivateFile, type StoredDevice } from "./devices.js";
 import { RemoteListener, remoteAddress } from "./listener.js";
 import { PairingManager } from "./pairing.js";
+import type { PushSender } from "./webPush.js";
 import { RemoteSetupError, RENEW_BEFORE_MS, TailscaleProvider, type TailnetInfo, type TailnetProvider } from "./tailnet.js";
 
 const log = scope("remote");
@@ -28,6 +29,8 @@ export interface RemoteOptions {
   limits?: Partial<RemoteLimits>;
   /** مجلد البيانات (الأجهزة والإعداد)؛ الافتراضي remote داخل مجلد البيانات */
   dir?: string;
+  /** الاختبارات: بدل الإرسال الحقيقي لخدمة الإشعارات */
+  pushSend?: PushSender;
 }
 
 /** هوية الاتصال: محلي (الرمز) أو جهاز بعيد مقترن */
@@ -69,6 +72,10 @@ export function remoteAttachmentProblem(cmd: Record<string, unknown>, limits: Pi
 }
 
 export interface RemoteDeps {
+  /** زر في إشعار الجوال */
+  onPushAction?(token: unknown, approve: unknown): Promise<boolean>;
+  /** انسحبت صلاحية جهاز */
+  onRevoked?(deviceId: string): void;
   /** اتصال بعيد مصادَق: الخادم يعامله مثل أي اتصال، مع هويته */
   onConnection(ws: WebSocket, origin: ClientOrigin, resumes: boolean): void;
   /** حدث للاتصالات المحلية بس */
@@ -181,6 +188,7 @@ export class RemoteAccess {
     this.devices.remove(deviceId);
     const closed = this.closeDevice(deviceId, REMOTE_CLOSE.revoked, "انسحبت صلاحية الجهاز");
     this.buckets.delete(deviceId);
+    this.deps.onRevoked?.(deviceId);
     log.info("انسحبت صلاحية جهاز", { data: { deviceId, closed } });
     this.emitStatus();
   }
@@ -273,6 +281,7 @@ export class RemoteAccess {
         webRoot,
         challenges: this.challenges,
         pairing: this.pairing,
+        onPushAction: (token, approve) => this.deps.onPushAction?.(token, approve) ?? Promise.resolve(false),
         onUpgrade: (req, socket, head) => this.upgrade(req, socket, head, info),
       });
       try {

@@ -9,6 +9,8 @@
  */
 import { useState, type ReactNode } from "react";
 import type { ClientCommand, SessionInfo, TrustEntry, UpdateInfo, Preferences } from "@kecode/shared";
+import { isRemoteMode } from "../deviceAuth";
+import { PhonePushSection } from "../PhonePush";
 import { AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { RemoteSection } from "../RemoteAccess";
 import { EngineCards } from "../EngineUi";
@@ -128,6 +130,7 @@ export function SwSettings(props: {
             <div className={`border-t ${BOV}`}>
               <Legacy>
                 <AlertsSection alerts={props.alerts} onAlerts={props.onAlerts} />
+                {isRemoteMode() && <PhonePushSection connected={props.connected} send={props.send} />}
               </Legacy>
             </div>
           </Panel>

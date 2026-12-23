@@ -49,12 +49,50 @@ export function staleCaches(names: readonly string[], version: string): string[]
   return names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== cacheName(version));
 }
 
+/** محتوى إشعار الخادم (PushPayload في shared؛ الملف هذا ينبني لحاله بدون استيراد) */
+interface SwPush {
+  title: string;
+  body: string;
+  tag: string;
+  sessionId?: string;
+  test?: boolean;
+  action?: { token: string; approve?: string; reject: string; failed: string };
+}
+
+/** خيارات showNotification، أو null لو المحتوى مو مفهوم */
+export function pushNotification(data: unknown): { title: string; options: Record<string, unknown> } | null {
+  const p = data as SwPush | null;
+  if (!p || typeof p.title !== "string" || typeof p.body !== "string" || typeof p.tag !== "string") return null;
+  const a = p.action;
+  return {
+    title: p.title,
+    options: {
+      body: p.body,
+      tag: p.tag,
+      renotify: true,
+      dir: "auto",
+      icon: "/kecode-icon-192.png",
+      data: { sessionId: p.sessionId, ...(a ? { token: a.token, failed: a.failed, title: p.title } : {}) },
+      ...(a ? { actions: [...(a.approve ? [{ action: "approve", title: a.approve }] : []), { action: "reject", title: a.reject }] } : {}),
+    },
+  };
+}
+
+/** رابط فتح الجلسة من الإشعار */
+export const sessionUrl = (sessionId: unknown) => (typeof sessionId === "string" ? `/?session=${encodeURIComponent(sessionId)}` : "/");
+
 // ===== داخل الـ service worker فقط =====
+interface SwClient {
+  visibilityState: string;
+  focus(): Promise<unknown>;
+  postMessage(message: unknown): void;
+}
 interface SwScope {
   location: { origin: string };
   addEventListener(type: string, fn: (e: any) => void): void; // eslint-disable-line @typescript-eslint/no-explicit-any
   skipWaiting(): Promise<void>;
-  clients: { claim(): Promise<void> };
+  clients: { claim(): Promise<void>; matchAll(o: { type: "window"; includeUncontrolled: boolean }): Promise<SwClient[]>; openWindow(url: string): Promise<unknown> };
+  registration: { showNotification(title: string, options: Record<string, unknown>): Promise<void> };
 }
 
 const scope = globalThis as unknown as SwScope & { ServiceWorkerGlobalScope?: unknown };
@@ -74,6 +112,38 @@ if (typeof scope.ServiceWorkerGlobalScope !== "undefined" && typeof __SW_VERSION
 
   scope.addEventListener("message", (e) => {
     if (e.data?.type === "SKIP_WAITING") void scope.skipWaiting();
+  });
+
+  scope.addEventListener("push", (e) => {
+    let data: unknown = null;
+    try {
+      data = e.data?.json();
+    } catch {
+      // محتوى غير مفهوم
+    }
+    // المتصفح يلزمنا نعرض إشعار مع كل رسالة، وإلا يلغي الاشتراك
+    const n = pushNotification(data) ?? { title: "Kecode", options: { tag: "kecode" } };
+    e.waitUntil(scope.registration.showNotification(n.title, n.options));
+  });
+
+  const windows = () => scope.clients.matchAll({ type: "window", includeUncontrolled: true });
+  const openSession = async (sessionId: unknown) => {
+    const open = await windows();
+    const client = open.find((c) => c.visibilityState === "visible") ?? open[0];
+    if (!client) return void (await scope.clients.openWindow(sessionUrl(sessionId)));
+    client.postMessage({ type: "OPEN_SESSION", sessionId });
+    await client.focus();
+  };
+  const decide = async (d: { token: string; sessionId?: string; failed: string; title: string }, approve: boolean) => {
+    const ok = await fetch("/api/push-action", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token: d.token, approve }), cache: "no-store", credentials: "omit" }).then((r) => r.ok, () => false);
+    if (!ok) await scope.registration.showNotification(d.title, { body: d.failed, tag: `kecode-${d.sessionId ?? "action"}`, dir: "auto", icon: "/kecode-icon-192.png", data: { sessionId: d.sessionId } });
+  };
+
+  scope.addEventListener("notificationclick", (e) => {
+    e.notification.close();
+    const d = e.notification.data ?? {};
+    const decision = e.action === "approve" || e.action === "reject";
+    e.waitUntil(decision && typeof d.token === "string" ? decide(d, e.action === "approve") : openSession(d.sessionId));
   });
 
   scope.addEventListener("fetch", (e) => {
