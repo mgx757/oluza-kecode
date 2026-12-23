@@ -22,6 +22,7 @@ import {
 import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
 import { endFix, fixAfterChecks, fixChangedNothing } from "./sessionFix.js";
+import { recordChecks } from "./engineStats.js";
 import type { Session } from "./session.js";
 import { normalizeModel } from "./sessionSupport.js";
 
@@ -91,6 +92,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
   const ok = results.every((r) => r.ok);
   s.log[ok ? "info" : "warn"]("انتهت الفحوص", { data: { ok, failed: results.filter((r) => !r.ok).length, ms: Date.now() - started } });
   if (s.closed) return null;
+  if (!opts.agent && !run.stopped) recordChecks(s, results, ok);
   const durationMs = Date.now() - started;
   s.lastChecks = { ok, failed: results.filter((r) => !r.ok).length, total: results.length, at: Date.now() };
   s.saveMeta();

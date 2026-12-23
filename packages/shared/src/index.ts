@@ -276,6 +276,25 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
 ];
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
+/** نتائج محرّك في مدة (engine-stats) */
+export interface EngineStats {
+  engine: Engine;
+  /** أدوار خلصت، وأدوار فشل فيها المحرّك نفسه */
+  ok: number;
+  failed: number;
+  /** وقفت لسبب مو من المحرّك: حد الاشتراك أو الدخول أو الشبكة */
+  blocked: number;
+  /** أوقفها المستخدم أو السقف */
+  stopped: number;
+  /** أول فحص بعد الدور: كم مرة انحسب، وكم مرة نجح */
+  checks: number;
+  checksPassed: number;
+  merged: number;
+  /** متوسط الدور اللي خلص؛ غير معرّف = ما فيه، أو المحرّك ما يبلّغ عن التكلفة */
+  avgMs?: number;
+  avgCostUsd?: number;
+}
+
 export interface UsageWindow {
   /** غير معرّف = المحرّك ما يبلّغ عن التكلفة */
   costUsd?: number;
@@ -1200,6 +1219,8 @@ export type ServerEvent =
   | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
+  /** رد get-engine-stats للطالب: نتائج كل محرّك في آخر days يوم */
+  | { type: "engine-stats"; days: number; engines: EngineStats[] }
   /** رد get-usage-page للطالب: النشاط (اليوم وآخر 7 أيام ولكل مشروع) وحدود الخطة لكل محرّك؛ pending = الحدود لسا تنجاب ويجي رد ثاني */
   | { type: "usage-page"; today: UsageWindow; week: UsageWindow; projects: ProjectUsage[]; plans: EnginePlan[]; at: number; pending?: boolean }
   /** clientId: الخطأ رفضٌ لرسالة prompt بهذا المعرّف (الواجهة تبقي النص في مربع الكتابة) */
@@ -1382,6 +1403,8 @@ type ClientCommandBody =
   | { type: "get-commands"; sessionId: string }
   /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */
   | { type: "get-usage-page" }
+  /** نتائج المحرّكات (بدون جلسة): آخر 7 أو 30 يوم؛ الرد engine-stats */
+  | { type: "get-engine-stats"; days: number }
   /**
    * استنساخ مستودع git إلى parent/name (الرابط https أو ssh فقط، والمجلد غير موجود أو فاضي).
    * الردود للطالب فقط: clone-progress ثم clone-done أو clone-failed. cloneId من الواجهة يربط الردود بالنافذة
@@ -2262,6 +2285,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "set-effort": "remote",
   "get-commands": "remote",
   "get-usage-page": "remote",
+  "get-engine-stats": "remote",
   "clone-repo": "remote",
   "cancel-clone": "remote",
   "get-usage": "remote",
