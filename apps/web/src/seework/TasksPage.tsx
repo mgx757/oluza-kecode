@@ -7,12 +7,14 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type WorkLimits } from "@kecode/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
 import { linkTargets, taskSessions, taskStatus } from "../Tasks";
 import { modeText } from "../ApprovalModeUi";
+import { limitsToDraft, parseLimitsDraft } from "../MergeReview";
+import { isRemoteMode } from "../deviceAuth";
 import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { AttemptCompare } from "./AttemptCompare";
 import { EngineIcon } from "../icons";
@@ -147,6 +149,7 @@ export function SwTasks(props: {
     link: (r: Row, after: { task: string; engine: Engine; approvalMode: "ask" | "partial" }) =>
       props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: { ...after, lang: isEnglish() ? "en" : "ar", ...(props.modelFor?.(after.engine) ? { model: props.modelFor(after.engine) } : {}) } }),
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: null }),
+    limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, id: r.task.id, limits }),
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
@@ -283,6 +286,7 @@ type Actions = {
   before: (r: Row) => Row | undefined;
   link: (r: Row, after: { task: string; engine: Engine; approvalMode: "ask" | "partial" }) => void;
   unlink: (r: Row) => void;
+  limit: (r: Row, limits: WorkLimits) => void;
   done: (r: Row) => void;
   remove: (r: Row) => void;
   open: (id: string) => void;
@@ -414,6 +418,69 @@ function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
   );
 }
 
+/** سقف المهمة لحالها. من الكمبيوتر بس، مثل سقف المشروع */
+function LimitTool(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const [open, setOpen] = useState(false);
+  if (r.column === "done" || isRemoteMode()) return null;
+  return (
+    <span className="relative inline-flex items-center">
+      <button type="button" title={L.limitTask} aria-label={L.limitTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
+        <Ms n="hourglass_empty" className="text-[14px]" />
+      </button>
+      {open && <LimitPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
+    </span>
+  );
+}
+
+function LimitPicker(props: { row: Row; actions: Actions; onClose: () => void }) {
+  const r = props.row;
+  const [draft, setDraft] = useState(() => limitsToDraft(r.task.limits));
+  const limits = parseLimitsDraft(draft);
+  const field = (label: string, key: "costUsd" | "minutes", focus = false) => (
+    <label className={`block space-y-1 font-label text-label-sm ${TV}`}>
+      <span>{label}</span>
+      <input type="text" dir="ltr" inputMode={key === "costUsd" ? "decimal" : "numeric"} autoFocus={focus} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} className={`${LINK_FIELD} ${TS}`} />
+    </label>
+  );
+  return (
+    <form role="dialog" aria-label={L.limitTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (limits) { props.actions.limit(r, limits); props.onClose(); } }} className="absolute end-0 top-full z-20 mt-1 w-64 rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+      <p className={`font-body text-body-sm ${TV}`}>{L.limitTaskHint}</p>
+      {field(L.limitCost, "costUsd", true)}
+      {field(L.limitMinutes, "minutes")}
+      {!limits && <p role="alert" className="font-label text-label-sm text-light-error dark:text-dark-error">{L.limitBad(MAX_LIMIT_USD, MAX_LIMIT_MINUTES)}</p>}
+      <div className="flex justify-end gap-gutter-xs">
+        <button type="button" onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
+        <button type="submit" disabled={!limits} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.limitSave}</button>
+      </div>
+    </form>
+  );
+}
+
+/** نص السقف، مثل «$2 · 30 دقيقة»؛ null بدون سقف للمهمة */
+export function limitsText(limits: WorkLimits | undefined): string | null {
+  const parts = [
+    ...(limits?.costUsd !== undefined ? [`\u2068$${limits.costUsd}\u2069`] : []),
+    ...(limits?.minutes !== undefined ? [L.limitMinutesShort(limits.minutes)] : []),
+  ];
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** سطر السقف تحت المهمة، أو إنها وقفت عنده (سقفها أو سقف المشروع) */
+function LimitNote(props: { row: Row }) {
+  const r = props.row;
+  if (r.column === "done") return null;
+  const hit = r.attempts.find((s) => s.limitHit)?.limitHit ?? r.session?.limitHit;
+  const text = limitsText(r.task.limits);
+  if (!hit && !text) return null;
+  return (
+    <div className={`flex items-center gap-gutter-xs font-label text-label-sm ${hit ? "text-light-error dark:text-dark-error" : TV}`}>
+      <Ms n="hourglass_empty" className="text-[13px] shrink-0" />
+      <span className="min-w-0 break-words">{[...(hit ? [hit === "cost" ? L.limitHitCost : L.limitHitTime] : []), ...(text ? [L.limitNote(text)] : [])].join(" · ")}</span>
+    </div>
+  );
+}
+
 function EnginePicker(props: { engines: Engine[]; max: number; title: string; onStart: (engines: Engine[]) => void; onClose: () => void }) {
   const [chosen, setChosen] = useState<Engine[]>(() => props.engines.slice(0, Math.min(2, props.max)));
   const toggle = (e: Engine) => setChosen((c) => (c.includes(e) ? c.filter((x) => x !== e) : c.length < props.max ? [...c, e] : c));
@@ -455,6 +522,7 @@ function TaskCard(props: { row: Row; off: boolean; actions: Actions }) {
       {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-2`} dir="auto">{r.task.detail}</p>}
       <AttemptList row={r} actions={props.actions} />
       <LinkNote row={r} off={props.off} actions={props.actions} />
+      <LimitNote row={r} />
       <div className={`flex items-center justify-between gap-gutter-sm pt-gutter-xs font-label text-label-sm ${TV}`}>
         <span className="truncate">{r.project}</span>
         <div className="flex items-center gap-gutter-xs">
@@ -501,6 +569,7 @@ function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
       ) : null}
       <AttemptTools row={r} off={props.off} actions={props.actions} />
       <LinkTool row={r} off={props.off} actions={props.actions} />
+      <LimitTool row={r} off={props.off} actions={props.actions} />
       <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
         <Ms n="check" className="text-[14px]" />
       </button>
@@ -594,6 +663,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
           {r.task.detail && <p className={`font-body text-body-sm ${TV} line-clamp-1`} dir="auto">{r.task.detail}</p>}
           <AttemptList row={r} actions={props.actions} />
           <LinkNote row={r} off={props.off} actions={props.actions} />
+          <LimitNote row={r} />
         </div>
       </div>
       <div className="flex items-center gap-gutter-sm shrink-0">
@@ -605,6 +675,7 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
           </button>
           <AttemptTools row={r} off={props.off} actions={props.actions} />
           <LinkTool row={r} off={props.off} actions={props.actions} />
+          <LimitTool row={r} off={props.off} actions={props.actions} />
           <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
             <Ms n="delete" className="text-[14px]" />
           </button>

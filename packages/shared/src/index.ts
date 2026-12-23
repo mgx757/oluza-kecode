@@ -994,6 +994,8 @@ export interface ProjectTask {
   schedule?: string;
   /** آخر رأي للحَكَم في محاولاتها */
   verdict?: TaskVerdict;
+  /** سقف لهذي المهمة لحالها، لكل محاولة؛ الحقل غير الموجود يمشي على سقف المشروع */
+  limits?: WorkLimits;
 }
 
 /** رأي الحَكَم (محرّك يقارن المحاولات المتوازية): ترشيح بس، والدمج بيد المستخدم */
@@ -1542,6 +1544,8 @@ type ClientCommandBody =
   | { type: "judge-task"; sessionId: string; id: string; lang?: "ar" | "en" }
   | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
   | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
+  /** سقف المهمة؛ بدون قيم = يرجع سقف المشروع */
+  | { type: "limit-task"; sessionId: string; id: string; limits: WorkLimits }
   | { type: "delete-task"; sessionId: string; id: string }
   /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
   | { type: "link-task"; sessionId: string; id: string; after: Omit<TaskAfter, "failed"> | null }
@@ -2409,6 +2413,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "judge-task": "remote",
   "update-task": "remote",
   "delete-task": "remote",
+  // مثل سقف المشروع: من الكمبيوتر بس، وإلا يتجاوزه الجوال برفع سقف المهمة
+  "limit-task": "local-only",
   // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
   "link-task": "remote",
   "save-schedule": "remote",

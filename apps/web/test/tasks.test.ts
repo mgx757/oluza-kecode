@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PendingPlan, ProjectTask, SessionInfo, TaskSchedule } from "@kecode/shared";
 import { PlanCard } from "../src/PlanCard";
 import { linkTargets, TasksPanel, taskSessions, taskStart, taskStatus } from "../src/Tasks";
-import { SwTasks } from "../src/seework/TasksPage";
+import { limitsText, SwTasks } from "../src/seework/TasksPage";
 import { AttemptCompare, attemptFiles, leftoverAttempts } from "../src/seework/AttemptCompare";
 import { reducer } from "../src/useServer";
 
@@ -245,5 +245,49 @@ describe("تنظيف المحاولات بعد الدمج", () => {
     expect(page).toContain("running.");
     expect(page.match(/Open chat/g)).toHaveLength(2);
     expect(html([], "boom")).toContain("boom");
+  });
+});
+
+describe("سقف المهمة", () => {
+  const page = (tasks: ProjectTask[], sessions: SessionInfo[] = []) =>
+    renderToStaticMarkup(createElement(SwTasks, {
+      sessions: [sess("s", { cwd: "D:/proj", createdAt: 1, engine: "codex", workspace: { mode: "direct", originalDir: "D:/proj", git: true } as SessionInfo["workspace"] }), ...sessions],
+      lost: {},
+      tasks: { scope: { dir: "D:/proj", tasks, at: 1 } },
+      connected: true,
+      send: () => true,
+      onOpenSession: () => {},
+      onStartTask: () => {},
+      readyEngines: ["codex"],
+    }));
+
+  it("النص: كل حد لحاله، وبدون حدود ما ينعرض شي", () => {
+    stubLang("en");
+    const plain = (s: string | null) => s?.replace(/[\u2068\u2069]/g, "");
+    expect(plain(limitsText({ costUsd: 2.5, minutes: 30 }))).toBe("$2.5 · 30 min");
+    expect(plain(limitsText({ minutes: 5 }))).toBe("5 min");
+    expect(limitsText({})).toBeNull();
+    expect(limitsText(undefined)).toBeNull();
+  });
+
+  it("اللوحة: زر السقف وقيمته، والمهمة اللي وقفت عنده تبيّن، والخالصة بدونه", () => {
+    stubLang("en");
+    const html = page([task("1", { limits: { minutes: 30 } })]);
+    expect(html).toContain('aria-label="Cost and time limit: task 1"');
+    expect(html).toContain("Limit: 30 min");
+    expect(page([task("1")])).not.toContain("Limit:");
+    const stopped = page([task("1", { sessionId: "r", limits: { costUsd: 1 } })], [sess("r", { cwd: "D:/proj", createdAt: 2, engine: "codex", limitHit: "cost", workspace: { mode: "direct", originalDir: "D:/proj", git: true } as SessionInfo["workspace"] })]);
+    expect(stopped).toContain("Stopped: reached the cost limit");
+    const done = page([task("1", { doneAt: 5, limits: { minutes: 30 } })]);
+    expect(done).not.toContain("Limit: 30 min");
+    expect(done).not.toContain("Cost and time limit: task 1");
+  });
+
+  it("من الجوال ما يطلع زر السقف، والقيمة تبقى ظاهرة", () => {
+    stubLang("en");
+    vi.stubGlobal("window", { location: { protocol: "https:" } });
+    const html = page([task("1", { limits: { minutes: 30 } })]);
+    expect(html).not.toContain("Cost and time limit: task 1");
+    expect(html).toContain("Limit: 30 min");
   });
 });

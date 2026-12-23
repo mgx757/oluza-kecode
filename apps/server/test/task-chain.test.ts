@@ -164,6 +164,18 @@ describe("البدء التلقائي عبر الخادم", () => {
     expect(sessions()).toHaveLength(3);
   });
 
+  it("سقف المهمة ينحفظ ويوصل للواجهات، والقيمة الغلط ترجع بسبب", async () => {
+    const { anchor, a } = await start();
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: { minutes: 20 } });
+    await waitFor(() => !!tasks()[0]?.limits);
+    expect(tasks()[0]!.limits).toEqual({ minutes: 20 });
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: { minutes: 0 } });
+    await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("حد الوقت")));
+    expect(tasks()[0]!.limits).toEqual({ minutes: 20 });
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: {} });
+    await waitFor(() => !tasks()[0]?.limits);
+  });
+
   it("«تمت» تبدأها مرة وحدة، وفشل البدء يظهر على المهمة", async () => {
     const { anchor, a, b } = await start();
     send({ type: "link-task", sessionId: anchor, id: b, after: after(a) });

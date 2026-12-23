@@ -3,12 +3,14 @@ import type { EngineUsage } from "./engines/types.js";
 import type { Session } from "./session.js";
 import { endFix } from "./sessionFix.js";
 import { addUsage } from "./sessionSupport.js";
-import { readLimits } from "./workLimits.js";
+import { readTasks, taskSessions } from "./tasks.js";
+import { cleanLimits, readLimits } from "./workLimits.js";
 
 /**
  * سقف التكلفة والوقت: يحمي من شغل يطوّل أو يكلّف والمستخدم مو موجود.
  * العدّ من آخر رسالة أرسلها المستخدم بنفسه، ويشمل كل اللي يمشي بعدها لحاله: الإصلاح التلقائي، والإكمال بعد انقطاع
  * الشبكة، والرسائل المنتظرة. رسالة جديدة منه تبدأ عدّ جديد، فالوصول للحد ما يقفل الجلسة.
+ * سقف المهمة يغلب سقف المشروع (كل حد لحاله)، وكل محاولة لها عدّها.
  */
 export interface WorkRun {
   limits: WorkLimits;
@@ -23,11 +25,17 @@ export interface WorkRun {
 /** طول الدقيقة؛ قابل للتبديل في الاختبارات */
 export const limitClock = { minuteMs: 60_000 };
 
+function limitsFor(s: Session): WorkLimits {
+  const { scope } = s.memory;
+  const task = readTasks(scope).find((t) => taskSessions(t).includes(s.id));
+  return { ...readLimits(scope), ...cleanLimits(task?.limits) };
+}
+
 /** قبل كل رسالة. own = المستخدم أرسلها الحين، مو من القائمة ولا من الإصلاح التلقائي */
 export function startWork(s: Session, own: boolean) {
   if (s.work && !s.work.hit && !own) return;
   stopWork(s);
-  s.work = { limits: readLimits(s.memory.scope), costStart: s.usage.costUsd ?? 0, workedMs: 0, since: null, timer: null, hit: null };
+  s.work = { limits: limitsFor(s), costStart: s.usage.costUsd ?? 0, workedMs: 0, since: null, timer: null, hit: null };
 }
 
 export function stopWork(s: Session) {
