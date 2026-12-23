@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MERGE_GUARD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type WorkLimits } from "@kecode/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { num } from "./sessionUi";
@@ -152,32 +152,47 @@ export function parseGuardDraft(d: { maxUntracked: string; maxFileMB: string; ma
   return [out.maxUntracked, out.maxFileMB, out.maxTotalMB].some((v) => !Number.isInteger(v) || v < 1) ? null : out;
 }
 
+/** سقف العمل من خانات النموذج: الفاضي بدون حد؛ null لو رقم غير صالح */
+export function parseLimitsDraft(d: { costUsd: string; minutes: string }): WorkLimits | null {
+  const cost = d.costUsd.trim();
+  const minutes = d.minutes.trim();
+  if ((cost && !(/^\d+(\.\d{1,2})?$/.test(cost) && Number(cost) >= 0.01 && Number(cost) <= MAX_LIMIT_USD)) || (minutes && !(/^\d+$/.test(minutes) && Number(minutes) >= 1 && Number(minutes) <= MAX_LIMIT_MINUTES))) return null;
+  return { ...(cost ? { costUsd: Number(cost) } : {}), ...(minutes ? { minutes: Number(minutes) } : {}) };
+}
+
+const limitsToDraft = (l?: WorkLimits) => ({ costUsd: l?.costUsd !== undefined ? String(l.costUsd) : "", minutes: l?.minutes !== undefined ? String(l.minutes) : "" });
+
 const toDraft = (s: MergeGuardSettings) => ({ maxUntracked: String(s.maxUntracked), maxFileMB: String(s.maxFileMB), maxTotalMB: String(s.maxTotalMB), generatedDirs: s.generatedDirs.join("\n"), sensitive: s.sensitive.join("\n") });
 
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 
-/** إعدادات المشروع: قسم «فحص ما قبل الدمج» (المكان الوحيد لتعديله؛ رابط بطاقة المراجعة يفتحه) */
+/** إعدادات المشروع: سقف التكلفة والوقت، وقسم «فحص ما قبل الدمج» (المكان الوحيد لتعديله؛ رابط بطاقة المراجعة يفتحه) */
 export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | null; connected: boolean; send: (cmd: ClientCommand) => boolean; onClose: () => void }) {
   const info = props.info && samePath(props.info.path, props.dir) ? props.info : null;
   const guard = info?.mergeGuard;
   const [draft, setDraft] = useState(() => toDraft(guard?.settings ?? DEFAULT_MERGE_GUARD));
+  const [limits, setLimits] = useState(() => limitsToDraft(info?.limits));
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const loaded = useRef(false);
   useEffect(() => {
     props.send({ type: "inspect-folder", path: props.dir });
   }, [props.dir]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!guard) return;
+    if (!info) return;
     // أول تحميل، أو رد الحفظ: نعرض المحفوظ (لو رُفض الحفظ نخلي اللي كتبه المستخدم مع السبب)
-    if (!loaded.current || (saving && !guard.error)) setDraft(toDraft(guard.settings));
+    if (guard && (!loaded.current || (saving && !guard.error))) setDraft(toDraft(guard.settings));
+    if (!loaded.current || (saving && !info.limits?.error)) setLimits(limitsToDraft(info.limits));
     loaded.current = true;
+    if (saving) setSaved(!guard?.error && !info.limits?.error);
     setSaving(false);
-  }, [guard]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (mergeGuard: MergeGuardSettings | null) => {
+  }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits }) => {
     setLocalError(null);
+    setSaved(false);
     setSaving(true);
-    if (!props.send({ type: "set-project-config", path: props.dir, mergeGuard })) setSaving(false);
+    if (!props.send({ type: "set-project-config", path: props.dir, ...change })) setSaving(false);
   };
   const field = (key: "maxUntracked" | "maxFileMB" | "maxTotalMB", label: string) => (
     <label className="guard-num">
@@ -189,10 +204,36 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     <Modal title={tx("إعدادات المشروع", "Project settings")} onClose={props.onClose}>
       <div className="modal-body">
         <p className="muted">
-          <bdi dir="ltr" className="mono">
+          <bdi dir="ltr" className="mono" style={{ overflowWrap: "anywhere" }}>
             {props.dir}
           </bdi>
         </p>
+        <section aria-labelledby="set-limits" className="field">
+          <strong id="set-limits">{tx("سقف التكلفة والوقت", "Cost and time limits")}</strong>
+          <small className="muted">
+            {tx(
+              "يوقف Kecode الوكيل لو وصل الحد. العدّ من آخر رسالة لك ويشمل الإصلاح التلقائي والرسائل المنتظرة. الخانة الفاضية بدون حد.",
+              "Kecode stops the agent when it reaches a limit. Counting starts at your last message and includes automatic fixes and queued messages. Leave a field empty for no limit.",
+            )}
+          </small>
+          <div className="guard-nums">
+            <label className="guard-num">
+              <span>{tx("أقصى تكلفة (دولار)", "Max cost (USD)")}</span>
+              <input className="input" type="number" min={0.01} max={MAX_LIMIT_USD} step="any" dir="ltr" inputMode="decimal" disabled={!info} value={limits.costUsd} onChange={(e) => setLimits({ ...limits, costUsd: e.target.value })} />
+            </label>
+            <label className="guard-num">
+              <span>{tx("أقصى وقت عمل (دقيقة)", "Max working time (minutes)")}</span>
+              <input className="input" type="number" min={1} max={MAX_LIMIT_MINUTES} dir="ltr" inputMode="numeric" disabled={!info} value={limits.minutes} onChange={(e) => setLimits({ ...limits, minutes: e.target.value })} />
+            </label>
+          </div>
+          <small className="muted">
+            {tx(
+              "حد الوقت لكل المحرّكات، وما يحسب انتظار موافقتك أو الشبكة. التكلفة تقديرية: OpenCode يبلّغ عنها أثناء العمل، وClaude بعد نهاية الدور، وCodex وCursor ما يبلّغون عنها.",
+              "The time limit works with every engine and skips time spent waiting for you or the network. Cost is an estimate: OpenCode reports it while working, Claude after each turn, and Codex and Cursor don’t report it.",
+            )}
+          </small>
+          {info?.limits?.error && <p className="form-error">{serverText(info.limits.error)}</p>}
+        </section>
         <section aria-labelledby="set-merge-guard" className="field">
           <strong id="set-merge-guard">{tx("فحص ما قبل الدمج", "Pre-merge check")}</strong>
           <small className="muted">
@@ -202,7 +243,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             )}
           </small>
           {!guard ? (
-            <p className="muted">{tx("جاري التحميل…", "Loading…")}</p>
+            <p className="muted">{info ? tx("متوفر لمستودعات git بس.", "Only available for git repositories.") : tx("جاري التحميل…", "Loading…")}</p>
           ) : (
             <>
               <div className="guard-nums">
@@ -218,15 +259,17 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
                 {tx("ملفات حساسة (اسم في كل سطر؛ ! للاستثناء مثل !.env.example)", "Sensitive files (one name per line; ! for exceptions such as !.env.example)")}
               </label>
               <textarea id="guard-sensitive" className="textarea mono" dir="ltr" rows={4} value={draft.sensitive} onChange={(e) => setDraft({ ...draft, sensitive: e.target.value })} />
-              {(localError || guard.error) && <p className="form-error">{localError ?? serverText(guard.error!)}</p>}
+              {guard.error && <p className="form-error">{serverText(guard.error)}</p>}
               {!guard.custom && <small className="muted">{tx("هذي القيم الافتراضية.", "These are the defaults.")}</small>}
             </>
           )}
         </section>
+        {localError && <p className="form-error" role="alert">{localError}</p>}
+        {saved && !localError && <p className="muted small-text" role="status">{tx("انحفظ. السقف يبدأ من رسالتك الجاية.", "Saved. Limits apply from your next message.")}</p>}
       </div>
       <footer className="modal-foot">
         {guard?.custom && (
-          <button type="button" className="btn" disabled={saving || !props.connected} onClick={() => save(null)}>
+          <button type="button" className="btn" disabled={saving || !props.connected} onClick={() => save({ mergeGuard: null })}>
             {tx("رجّع الافتراضي", "Restore defaults")}
           </button>
         )}
@@ -236,11 +279,15 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
         <button
           type="button"
           className="btn primary"
-          disabled={!guard || saving || !props.connected}
+          disabled={!info || saving || !props.connected}
           onClick={() => {
+            const nextLimits = parseLimitsDraft(limits);
+            if (!nextLimits) return setLocalError(tx(`السقف: التكلفة من 0.01 إلى ${MAX_LIMIT_USD} دولار، والوقت رقم صحيح من 1 إلى ${MAX_LIMIT_MINUTES} دقيقة.`, `Limits: cost from $0.01 to $${MAX_LIMIT_USD}, and time as a whole number from 1 to ${MAX_LIMIT_MINUTES} minutes.`));
+            // فحص الدمج ينرسل لو تغيّر بس: حفظه يثبّته كإعداد خاص بدل الافتراضي
+            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits });
             const parsed = parseGuardDraft(draft);
             if (!parsed) return setLocalError(tx("الحدود لازم تكون أرقاماً صحيحة من 1 وفوق.", "Limits must be whole numbers of 1 or more."));
-            save(parsed);
+            save({ mergeGuard: parsed, limits: nextLimits });
           }}
         >
           {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MERGE_GUARD, toEnglish, type FolderInfo, type MergeReview } from "@kecode/shared";
-import { formatBytes, MergeReviewCard, parseGuardDraft, ProjectSettingsDialog } from "../src/MergeReview";
+import { formatBytes, MergeReviewCard, parseGuardDraft, parseLimitsDraft, ProjectSettingsDialog } from "../src/MergeReview";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
 afterEach(() => vi.unstubAllGlobals());
@@ -81,6 +81,23 @@ describe("بطاقة مراجعة الدمج", () => {
     ]);
     byText("Cancel").props.onClick();
     expect(onCancel).toHaveBeenCalled();
+  });
+});
+
+describe("إعدادات المشروع: سقف التكلفة والوقت", () => {
+  it("الفاضي بدون حد، والأرقام غير الصالحة تنرفض", () => {
+    expect(parseLimitsDraft({ costUsd: "", minutes: " " })).toEqual({});
+    expect(parseLimitsDraft({ costUsd: "2.5", minutes: "30" })).toEqual({ costUsd: 2.5, minutes: 30 });
+    for (const costUsd of ["0", "-1", "1001", "x", "1.234"]) expect(parseLimitsDraft({ costUsd, minutes: "" })).toBeNull();
+    for (const minutes of ["0", "1.5", "1441", "x"]) expect(parseLimitsDraft({ costUsd: "", minutes })).toBeNull();
+  });
+
+  it("تعرض المحفوظ حتى لو المجلد مو مستودع git", () => {
+    stubLang("en");
+    const info: FolderInfo = { path: "D:\\work\\notes", git: false, limits: { costUsd: 3.75, minutes: 45 } };
+    const html = renderToStaticMarkup(createElement(ProjectSettingsDialog, { dir: "D:\\work\\notes", connected: true, send: () => true, onClose: () => {}, info }));
+    for (const t of ["Cost and time limits", 'value="3.75"', 'value="45"', "Only available for git repositories."]) expect(html).toContain(t);
+    expect(html).not.toContain("Loading");
   });
 });
 

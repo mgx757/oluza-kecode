@@ -8,6 +8,7 @@ import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js
 import { classifyEngineError } from "@kecode/shared";
 import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
 import { endFix } from "./sessionFix.js";
+import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -67,6 +68,10 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       void s.files.snapshotAfter(callId);
     },
 
+    onUsage: (usage) => {
+      if (active()) costDuringTurn(s, usage);
+    },
+
     onNetwork: (waiting) => {
       if (active()) engineNetwork(s, waiting);
     },
@@ -110,6 +115,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       // الدور خلص والتفويض لسا شغّال (الوكيل ما انتظر نتيجة الأداة): الجلسة تبقى «تعمل» لين يخلص
       s.setStatus(s.delegationRun ? s.waitingStatus() : "idle");
       s.autoSummary();
+      costAfterTurn(s);
       if (!isError) s.autoChecks();
       else endFix(s);
       s.drainQueue();

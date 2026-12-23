@@ -13,6 +13,7 @@ import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
 import { cancelDelegation } from "./delegation.js";
 import { endFix } from "./sessionFix.js";
+import { startWork } from "./sessionLimit.js";
 import { clearNetworkWait } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
 
@@ -120,6 +121,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   s.stopRequested = false;
   // رسالة غير رسالة الإصلاح: المستخدم تدخّل، فالإصلاح التلقائي يوقف
   if (s.fix && s.fix.prompt !== text) s.fix = null;
+  startWork(s, !s.fix && !s.draining);
   // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
   const files = saved.map(({ name, path }) => ({ name, path }));
   s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });

@@ -8,6 +8,8 @@ import { ProjectConfigError, writeMergeGuard, writeProjectConfig } from "./proje
 import { forgetTrust, inspectOpenCodeProject, inspectProject, listTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import type { Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
+import { memoryScope } from "./projectMemory.js";
+import { readLimits, writeLimits } from "./workLimits.js";
 import { inspectFolder } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { scope } from "./log.js";
@@ -58,7 +60,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
   if (cmd.type === "inspect-folder") {
     const dir = path.resolve(String(cmd.path ?? ""));
     if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
+    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), limits: readLimits(memoryScope(dir)), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
   }
 
   if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
@@ -81,9 +83,11 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     const dir = path.resolve(String(cmd.path ?? ""));
     if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error(`المجلد غير موجود: ${dir}`);
     const loc = await locateRepo(dir).catch(() => null);
-    if (!loc) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
+    // السقف لأي مجلد؛ النسخ وفحص الدمج للمستودعات بس
+    if (!loc && (cmd.copyFiles !== undefined || cmd.mergeGuard !== undefined)) throw new Error("المجلد مو مستودع git، فما له إعداد نسخ ملفات.");
     let error: string | undefined;
     let guardError: string | undefined;
+    let limitsError: string | undefined;
     // النمط أو الحد المرفوض يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
     const attempt = (fn: () => void): string | undefined => {
       try {
@@ -94,11 +98,13 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
         return err.message;
       }
     };
-    if (cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
-    if (cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
+    if (cmd.limits !== undefined) limitsError = attempt(() => writeLimits(dir, cmd.limits));
+    if (loc && cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
+    if (loc && cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
     const info = await inspectFolder(dir, await engines.currentGitProblem());
     if (error && info.copy) info.copy.error = error;
     if (guardError && info.mergeGuard) info.mergeGuard.error = guardError;
+    info.limits = { ...readLimits(memoryScope(dir)), ...(limitsError ? { error: limitsError } : {}) };
     return reply({ type: "folder-info", info });
   }
 }

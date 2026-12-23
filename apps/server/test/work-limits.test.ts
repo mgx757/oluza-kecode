@@ -1,0 +1,176 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toEnglish, type ServerEvent, type WorkLimits } from "@kecode/shared";
+import { writeChecks } from "../src/checks.js";
+import { Logger, setLogger } from "../src/log.js";
+import { memoryScope } from "../src/projectMemory.js";
+import { Session } from "../src/session.js";
+import { limitClock } from "../src/sessionLimit.js";
+import { SessionStore } from "../src/store.js";
+import { readLimits, writeLimits } from "../src/workLimits.js";
+import { FakeAdapter } from "./fake-adapter.js";
+
+let dataDir: string;
+let projectDir: string;
+let logDir: string;
+const sessions: Session[] = [];
+const minuteMs = limitClock.minuteMs;
+
+beforeEach(() => {
+  dataDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-data-"));
+  projectDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-proj-"));
+  logDir = mkdtempSync(path.join(os.tmpdir(), "kecode-limit-log-"));
+  process.env.KECODE_DATA_DIR = dataDir;
+  setLogger(new Logger({ dir: logDir, level: "debug", console: false }));
+});
+afterEach(async () => {
+  limitClock.minuteMs = minuteMs;
+  for (const s of sessions.splice(0)) await s.close();
+  setLogger(null);
+  for (const d of [dataDir, projectDir, logDir]) rmSync(d, { recursive: true, force: true });
+});
+
+async function waitFor(cond: () => boolean, what: string, ms = 10_000) {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 10));
+  if (!cond()) throw new Error(`ما تحقق: ${what}`);
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+class CostAdapter extends FakeAdapter {
+  stops = 0;
+  override async interrupt() {
+    this.stops++;
+    await super.interrupt();
+  }
+}
+
+function setup(limits: WorkLimits) {
+  writeLimits(projectDir, limits);
+  const events: ServerEvent[] = [];
+  const adapter = new CostAdapter();
+  const s = new Session(projectDir, (e) => events.push(e), "claude-code", adapter, { store: new SessionStore(path.join(dataDir, "sessions")), workspace: { mode: "direct", originalDir: projectDir, git: false } });
+  sessions.push(s);
+  const notices = () => events.flatMap((e) => (e.type === "notice" ? [e.text] : []));
+  const done = (costUsd?: number) => adapter.host.onTurnDone({ isError: false, ...(costUsd !== undefined ? { usage: { costUsd } } : {}) });
+  return { s, adapter, notices, done };
+}
+
+describe("سقف التكلفة والوقت", () => {
+  it("الإعداد: يتحقق من القيم، والفاضي بدون حد", () => {
+    const scope = memoryScope(projectDir);
+    expect(readLimits(scope)).toEqual({});
+    expect(writeLimits(projectDir, { costUsd: 2.5, minutes: 30 })).toEqual({ costUsd: 2.5, minutes: 30 });
+    expect(readLimits(scope)).toEqual({ costUsd: 2.5, minutes: 30 });
+    for (const bad of [{ costUsd: 0 }, { costUsd: "5" }, { costUsd: 1001 }]) expect(() => writeLimits(projectDir, bad)).toThrow("حد التكلفة");
+    for (const bad of [{ minutes: 0 }, { minutes: 1.5 }, { minutes: 1441 }]) expect(() => writeLimits(projectDir, bad)).toThrow("حد الوقت");
+    expect(readLimits(scope)).toEqual({ costUsd: 2.5, minutes: 30 });
+    writeLimits(projectDir, {});
+    expect(readLimits(scope)).toEqual({});
+  });
+
+  it("الوقت: يوقف الدور ويبلّغ مرة وحدة، ورسالة جديدة تبدأ عدّ جديد", async () => {
+    limitClock.minuteMs = 150;
+    const t = setup({ minutes: 1 });
+    await t.s.send("سو");
+    await waitFor(() => t.adapter.stops === 1, "الإيقاف");
+    expect(t.s.info().limitHit).toBe("time");
+    expect(t.notices()).toEqual(["وقف Kecode الشغل: وصل حد الوقت (1 دقيقة). أرسل رسالة لو تبي تكمّل."]);
+    t.done();
+    limitClock.minuteMs = minuteMs;
+    await t.s.send("كمّل");
+    expect(t.s.info().limitHit).toBeUndefined();
+    expect(t.s.status).toBe("running");
+    await sleep(200);
+    expect(t.adapter.stops).toBe(1);
+  });
+
+  it("الوقت: انتظار الموافقة أو الشبكة ما ينحسب، والوقت قبله ينحسب", async () => {
+    limitClock.minuteMs = 400;
+    const t = setup({ minutes: 1 });
+    await t.s.send("سو");
+    await sleep(100);
+    t.s.setStatus("awaiting-approval");
+    await sleep(500);
+    expect(t.adapter.stops).toBe(0);
+    t.s.setStatus("running");
+    t.adapter.host.onNetwork!(true);
+    await sleep(500);
+    expect(t.adapter.stops).toBe(0);
+    expect(t.s.work!.workedMs).toBeGreaterThanOrEqual(90);
+    t.adapter.host.onNetwork!(false);
+    await waitFor(() => t.adapter.stops === 1, "الإيقاف بعد رجوع الشبكة");
+  });
+
+  it("التكلفة وسط الدور: توقف أول ما توصل الحد، من بداية الشغل مو الجلسة", async () => {
+    const t = setup({ costUsd: 1 });
+    await t.s.send("أول");
+    t.adapter.host.onUsage!({ costUsd: 0.6 });
+    t.done(0.6);
+    await t.s.send("ثاني");
+    t.adapter.host.onUsage!({ costUsd: 1.5 });
+    expect(t.adapter.stops).toBe(0);
+    t.adapter.host.onUsage!({ costUsd: 1.7 });
+    await waitFor(() => t.adapter.stops === 1, "الإيقاف");
+    t.adapter.host.onUsage!({ costUsd: 1.9 });
+    t.done(1.9);
+    expect(t.adapter.stops).toBe(1);
+    expect(t.notices()).toEqual(["وقف Kecode الشغل: وصلت التكلفة $1.10 والحد $1.00. أرسل رسالة لو تبي تكمّل."]);
+    expect(t.s.info().limitHit).toBe("cost");
+    expect(toEnglish(t.notices()[0]!)).toBe("Kecode stopped the work: the cost reached $1.10 and the limit is $1.00. Send a message to continue.");
+  });
+
+  it("التكلفة بعد الدور: القائمة توقف، وتكميلها من المستخدم يبدأ عدّ جديد", async () => {
+    const t = setup({ costUsd: 1 });
+    await t.s.send("أول");
+    t.s.queueAdd("بعدها");
+    t.done(1.2);
+    await sleep(80);
+    expect(t.adapter.sent).toEqual(["أول"]);
+    expect(t.adapter.stops).toBe(0);
+    expect(t.notices()[0]).toContain("فما بنبدأ شي جديد لحالنا");
+    t.s.queueResume();
+    await waitFor(() => t.adapter.sent.length === 2, "رسالة القائمة");
+    expect(t.s.info().limitHit).toBeUndefined();
+    expect(t.s.work!.costStart).toBe(1.2);
+  });
+
+  it("رسائل القائمة تنحسب مع نفس الشغل", async () => {
+    const t = setup({ costUsd: 1 });
+    await t.s.send("أول");
+    t.s.queueAdd("ثاني");
+    t.done(0.7);
+    await waitFor(() => t.adapter.sent.length === 2 && t.s.status === "running", "رسالة القائمة");
+    t.done(1.3);
+    expect(t.s.info().limitHit).toBe("cost");
+  });
+
+  it("الإصلاح التلقائي ما يبدأ بعد الوصول للحد", async () => {
+    const t = setup({ costUsd: 1 });
+    writeFileSync(path.join(projectDir, "check.js"), "console.error('broken');process.exit(2)");
+    writeChecks(memoryScope(projectDir), projectDir, ["node check.js"], true, { fix: true });
+    await t.s.send("سو");
+    const approval = t.adapter.host.requestApproval({ kind: "tool", tool: "Write", input: { file_path: "new.txt", content: "x" }, signal: new AbortController().signal });
+    await waitFor(() => t.s.history().some((e) => e.type === "edit-request"), "طلب التعديل");
+    for (const e of t.s.history()) if (e.type === "edit-request") t.s.approve(e.edit.id);
+    await approval;
+    t.done(1.5);
+    await waitFor(() => t.s.history().some((e) => e.type === "checks-result"), "الفحص");
+    await sleep(150);
+    expect(t.adapter.sent).toEqual(["سو"]);
+    expect(t.s.info().fix).toBeUndefined();
+  });
+
+  it("بدون سقف ما يوقف شي", async () => {
+    limitClock.minuteMs = 5;
+    const t = setup({});
+    await t.s.send("سو");
+    t.adapter.host.onUsage!({ costUsd: 500 });
+    await sleep(100);
+    t.done(500);
+    expect(t.adapter.stops).toBe(0);
+    expect(t.notices()).toEqual([]);
+  });
+});

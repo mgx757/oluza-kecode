@@ -34,6 +34,7 @@ import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { FixState } from "./sessionFix.js";
+import { trackWork, type WorkRun } from "./sessionLimit.js";
 import { watchQuiet } from "./sessionQuiet.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
@@ -145,6 +146,8 @@ export class Session {
   networkTotal = 0;
   /** المستخدم ضغط إيقاف في هذا الدور: فشله بعدها ما ينعاد */
   stopRequested = false;
+  /** سقف التكلفة والوقت للشغل الحالي (sessionLimit.ts) */
+  work: WorkRun | null = null;
   /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
   fix: FixState | null = null;
   /** دور ساكت (sessionQuiet.ts) */
@@ -474,6 +477,7 @@ export class Session {
       this.saveMeta();
     }
     watchQuiet(this);
+    trackWork(this);
     this.emitLive({ type: "session", session: this.info() });
   }
 

@@ -53,7 +53,7 @@ export async function fixAfterChecks(s: Session, config: ChecksConfig, r: { ok: 
   if (!r || s.closed) return;
   if (r.ok) return endFix(s, `نجحت الفحوص بعد الإصلاح التلقائي. عدد المحاولات: ${round}.`);
   // المستخدم أوقف الدور أو الفحوص، أو أرسل رسالة، أو عنده رسائل تنتظر: هو اللي يقود الحين
-  if (!config.fix || !fixable(r.results).length || r.stopped || s.stopRequested || s.busy || s.inFlight > 0 || s.queue.length || s.planning || s.delegationRun || s.workspaceOp || s.unusable) return endFix(s);
+  if (!config.fix || !fixable(r.results).length || r.stopped || s.stopRequested || s.work?.hit || s.busy || s.inFlight > 0 || s.queue.length || s.planning || s.delegationRun || s.workspaceOp || s.unusable) return endFix(s);
   const signature = failureSignature(r.results);
   if (s.fix?.signature === signature) return endFix(s, `وقف الإصلاح التلقائي: نفس الخطأ تكرر بعد المحاولة ${round}.`);
   if (round >= MAX_FIX_ROUNDS) return endFix(s, `وقف الإصلاح التلقائي: ما نجحت الفحوص بعد ${round} محاولات. راجع آخر نتيجة.`);
