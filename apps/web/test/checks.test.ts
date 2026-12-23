@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CheckRun, ClientCommand } from "@kecode/shared";
-import { ChecksBar, ChecksCard, ChecksDialog, FAILURE_OUTPUT_CHARS, checksBlock, failurePrompt } from "../src/Checks";
+import { FAILURE_OUTPUT_CHARS } from "@kecode/shared";
+import { ChecksBar, ChecksCard, ChecksDialog, checksBlock, failurePrompt } from "../src/Checks";
 import { reducer, type FeedItem } from "../src/useServer";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });

@@ -800,6 +800,10 @@ export interface ChecksConfig {
   commands: string[];
   /** يشغّل الفحوص تلقائياً بعد كل دور غيّر ملفات (مطفأ افتراضياً) */
   auto: boolean;
+  /** لو فشلت الفحوص التلقائية: يرسل الفشل للوكيل يصلحه ويعيد الفحص، بحد أقصى */
+  fix?: boolean;
+  /** لغة رسالة الإصلاح (لغة الواجهة وقت الحفظ) */
+  lang?: "ar" | "en";
 }
 
 export const MAX_CHECK_COMMANDS = 8;
@@ -821,6 +825,28 @@ export interface CheckRun {
   output: string;
   /** سبب غير الكود: ما انشغّل، تجاوز المهلة، أُوقف، أو ما انشغّل لأن اللي قبله فشل بإيقاف */
   message?: string;
+}
+
+/** آخر جزء من مخرجات الأمر الفاشل اللي نرسله للوكيل */
+export const FAILURE_OUTPUT_CHARS = 3000;
+
+/** رسالة «صلّح الفحوص» للوكيل: الأوامر اللي فشلت وآخر جزء من مخرجاتها. auto = أرسلها Kecode لحاله ويعيد الفحص بنفسه */
+export function checksFailurePrompt(results: readonly CheckRun[], english: boolean, auto = false): string {
+  const t = (ar: string, en: string) => (english ? en : ar);
+  const tail = (s: string) => (s.length > FAILURE_OUTPUT_CHARS ? `…\n${s.slice(s.length - FAILURE_OUTPUT_CHARS)}` : s);
+  const parts = results
+    .filter((r) => !r.ok && !r.message?.startsWith("ما انشغّل"))
+    .map((r) => {
+      const status = r.code !== undefined ? t(`الكود ${r.code}`, `exit code ${r.code}`) : (r.message ?? t("فشل", "failed"));
+      return `$ ${r.command} (${status})\n\`\`\`\n${tail(r.output.trim()) || t("(بدون مخرجات)", "(no output)")}\n\`\`\``;
+    });
+  const head = auto
+    ? t(
+        "فشلت فحوص المشروع بعد التغييرات. صلّح السبب، ولا تحذف الاختبارات أو تعطّلها عشان تنجح. Kecode بيعيد الفحص بعد ما تخلص:",
+        "The project checks failed after the changes. Fix the cause, and don’t delete or disable tests to make them pass. Kecode will run the checks again when you finish:",
+      )
+    : t("فشلت فحوص المشروع بعد التغييرات. صلّحها وشغّلها مرة ثانية للتأكد:", "The project checks failed after the changes. Please fix them, then run them again to confirm:");
+  return `${head}\n\n${parts.join("\n\n")}`;
 }
 
 /** مهمة في لوحة مهام المشروع (من خطة أو يضيفها المستخدم)؛ حالتها تنحسب من الجلسة المربوطة */
@@ -916,6 +942,8 @@ export interface SessionInfo {
   install?: InstallInfo;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
+  /** الإصلاح التلقائي شغّال (الوكيل يصلح فشل الفحوص، أو الفحص ينعاد بعده) */
+  fix?: { round: number; max: number };
   /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
   lastChecks?: LastChecks;
   /** تفويض لمحرّك ثاني شغّال (وكيل فرعي) */
@@ -1071,7 +1099,7 @@ export type ServerEvent =
   | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
-  | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; configured: boolean; suggested: string[]; error?: string }
+  | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
       type: "user-text";
@@ -1309,7 +1337,7 @@ type ClientCommandBody =
   | { type: "stop-install"; sessionId: string }
   /** فحوص المشروع: الإعداد (عرض وحفظ)، والتشغيل والإيقاف */
   | { type: "get-checks"; sessionId: string }
-  | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean }
+  | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean; /** يرسل الفشل للوكيل يصلحه لحاله (مع auto) */ fix?: boolean; /** لغة رسالة الإصلاح */ lang?: "ar" | "en" }
   | { type: "run-checks"; sessionId: string }
   | { type: "stop-checks"; sessionId: string }
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
@@ -2799,6 +2827,12 @@ const CATALOG: readonly Entry[] = [
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+  ["الإصلاح التلقائي: المحاولة {0} من {1}.", "Automatic fix: attempt {0} of {1}."],
+  ["نجحت الفحوص بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The checks pass after the automatic fix. Attempts: {0}."],
+  ["وقف الإصلاح التلقائي: ما نجحت الفحوص بعد {0} محاولات. راجع آخر نتيجة.", "The automatic fix stopped: the checks still fail after {0} attempts. Review the last result."],
+  ["وقف الإصلاح التلقائي: نفس الخطأ تكرر بعد المحاولة {0}.", "The automatic fix stopped: attempt {0} ended with the same failure."],
+  ["وقف الإصلاح التلقائي: الوكيل ما غيّر أي ملف في المحاولة {0}.", "The automatic fix stopped: the agent changed no files in attempt {0}."],
+  ["وقف الإصلاح التلقائي: {0}", "The automatic fix stopped: {0}"],
   ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
   ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
 ];

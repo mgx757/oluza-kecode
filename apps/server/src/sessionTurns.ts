@@ -12,6 +12,7 @@ import {
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
 import { cancelDelegation } from "./delegation.js";
+import { endFix } from "./sessionFix.js";
 import { clearNetworkWait } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
 
@@ -117,6 +118,8 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   if (clearNetworkWait(s)) s.turnStartedAt = null;
   s.networkTotal = 0;
   s.stopRequested = false;
+  // رسالة غير رسالة الإصلاح: المستخدم تدخّل، فالإصلاح التلقائي يوقف
+  if (s.fix && s.fix.prompt !== text) s.fix = null;
   // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
   const files = saved.map(({ name, path }) => ({ name, path }));
   s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
@@ -144,6 +147,7 @@ export async function interrupt(s: Session) {
   if (s.delegationRun) cancelDelegation(s);
   s.cancelAll("أوقف المستخدم التنفيذ.");
   s.stopRequested = true;
+  endFix(s);
   // ننتظر الشبكة وما فيه دور شغّال في المحرّك: نلغي الإكمال المجدول وبس
   if (clearNetworkWait(s)) {
     s.turnStartedAt = null;

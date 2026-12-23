@@ -33,6 +33,7 @@ import { type RunningProc } from "./install.js";
 import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
+import type { FixState } from "./sessionFix.js";
 import { watchQuiet } from "./sessionQuiet.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
@@ -144,6 +145,8 @@ export class Session {
   networkTotal = 0;
   /** المستخدم ضغط إيقاف في هذا الدور: فشله بعدها ما ينعاد */
   stopRequested = false;
+  /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
+  fix: FixState | null = null;
   /** دور ساكت (sessionQuiet.ts) */
   quietTimer: ReturnType<typeof setTimeout> | null = null;
   quietSince: number | null = null;

@@ -7,6 +7,7 @@ import { delegationIdle } from "./delegation.js";
 import { RESUME_FAILED_NOTICE, addUsage, definedOnly } from "./sessionSupport.js";
 import { classifyEngineError } from "@kecode/shared";
 import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
+import { endFix } from "./sessionFix.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -110,6 +111,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.setStatus(s.delegationRun ? s.waitingStatus() : "idle");
       s.autoSummary();
       if (!isError) s.autoChecks();
+      else endFix(s);
       s.drainQueue();
     },
 
@@ -117,6 +119,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (!active()) return;
       s.log.error("خطأ من المحوّل", { data: { message } });
       clearNetworkWait(s);
+      endFix(s);
       s.turnStartedAt = null;
       s.publish({ type: "error", sessionId: s.id, message, engineFailure: true });
       if (s.queue.length) s.queuePaused = true;

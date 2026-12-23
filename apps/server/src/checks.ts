@@ -45,15 +45,17 @@ export function readChecks(scope: string): ChecksConfig | null {
   try {
     const raw = JSON.parse(readFileSync(fileFor(scope), "utf8")) as Partial<ChecksConfig>;
     const commands = Array.isArray(raw.commands) ? raw.commands.filter((c): c is string => typeof c === "string") : [];
-    return { commands, auto: raw.auto === true };
+    return { commands, auto: raw.auto === true, ...(raw.fix === true ? { fix: true } : {}), ...(raw.lang === "en" ? { lang: "en" as const } : {}) };
   } catch {
     return null;
   }
 }
 
-export function writeChecks(scope: string, dir: string, commands: unknown, auto: unknown): ChecksConfig {
+export function writeChecks(scope: string, dir: string, commands: unknown, auto: unknown, extra: { fix?: unknown; lang?: unknown } = {}): ChecksConfig {
   if (typeof auto !== "boolean") throw new ChecksError("قيمة التشغيل التلقائي غير صالحة.");
-  const config: ChecksConfig = { commands: normalizeChecks(commands), auto };
+  if (extra.fix !== undefined && typeof extra.fix !== "boolean") throw new ChecksError("قيمة الإصلاح التلقائي غير صالحة.");
+  // الإصلاح يشتغل بعد الفحص التلقائي بس
+  const config: ChecksConfig = { commands: normalizeChecks(commands), auto, ...(auto && extra.fix ? { fix: true } : {}), ...(extra.lang === "en" ? { lang: "en" as const } : {}) };
   mkdirSync(checksDir(), { recursive: true });
   const file = fileFor(scope);
   const tmp = `${file}.${process.pid}.tmp`;
