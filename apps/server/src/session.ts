@@ -33,6 +33,7 @@ import { type RunningProc } from "./install.js";
 import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
+import { watchQuiet } from "./sessionQuiet.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
 import { type GhRunner, type PrTarget } from "./pr.js";
@@ -138,10 +139,15 @@ export class Session {
   /** انقطاع الشبكة (sessionNetwork.ts): الحالة المعروضة، وموعد الإكمال، ومحاولات الانقطاع الحالي ورسالة المستخدم الحالية */
   networkWait = false;
   networkTimer: ReturnType<typeof setTimeout> | null = null;
+  networkRetryAt: number | null = null;
   networkTries = 0;
   networkTotal = 0;
   /** المستخدم ضغط إيقاف في هذا الدور: فشله بعدها ما ينعاد */
   stopRequested = false;
+  /** دور ساكت (sessionQuiet.ts) */
+  quietTimer: ReturnType<typeof setTimeout> | null = null;
+  quietSince: number | null = null;
+  quietAfterTool = false;
   waiters = new Map<string, Waiter>();
   adapter: EngineAdapter;
   log: ScopedLogger;
@@ -430,7 +436,10 @@ export class Session {
   }
 
   publish(event: HistoryEvent) {
-    this.emitLive(this.persist(event));
+    const ev = this.persist(event);
+    const wasQuiet = watchQuiet(this, event.type);
+    this.emitLive(ev);
+    if (wasQuiet) this.emitLive({ type: "session", session: this.info() });
   }
 
   /**
@@ -461,6 +470,7 @@ export class Session {
       this.status = status;
       this.saveMeta();
     }
+    watchQuiet(this);
     this.emitLive({ type: "session", session: this.info() });
   }
 

@@ -1,4 +1,5 @@
 import { classifyEngineError, ENGINES, type Engine, type EngineErrorKind } from "@kecode/shared";
+import { OnceButton } from "./TurnStatus";
 import { composerText as tx } from "./composerLocale";
 import { openSettings } from "./settingsNav";
 import { askInAppLogin, canLoginInApp } from "./engineSetupStore";
@@ -113,10 +114,12 @@ const SIGN_IN_KINDS: Partial<Record<EngineErrorKind, (name: string) => [string, 
   invalid_credentials: (n) => [`تعذّرت مصادقة ${n}. سجّل الدخول من جديد من داخل Kecode.`, `${n} couldn’t authenticate. Sign in again from Kecode.`],
 };
 
-export function EngineErrorMessage({ message = "", kind, code, engine, context, inSettings }: {
+export function EngineErrorMessage({ message = "", kind, code, engine, context, inSettings, onRetry }: {
   message?: string;
   /** داخل إدارة المحرّكات نفسها: بدون زر «إعداد» */
   inSettings?: boolean;
+  /** زر «إعادة المحاولة»: يكمّل الدور اللي فشل */
+  onRetry?: () => void;
   kind?: EngineErrorKind;
   code?: string;
   engine?: Engine;
@@ -142,6 +145,7 @@ export function EngineErrorMessage({ message = "", kind, code, engine, context, 
           {tx("إعداد", "Set up")}
         </button>
       )}
+      {onRetry && <OnceButton onClick={onRetry}>{tx("إعادة المحاولة", "Try again")}</OnceButton>}
       <details className="engine-error-details">
         <summary>{tx("التفاصيل", "Technical details")}</summary>
         {/* Details use fixed labels only. Engine output can contain secret values in arbitrary formats. */}

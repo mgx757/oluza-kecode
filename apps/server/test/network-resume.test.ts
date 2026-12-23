@@ -3,11 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { toEnglish, MAX_QUEUE, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
-import { isConnectionFailure, NETWORK_LOST_NOTICE, networkRetry, RESUME_PROMPT } from "../src/sessionNetwork.js";
+import { isConnectionFailure, NETWORK_GAVE_UP_NOTICE, NETWORK_LOST_NOTICE, networkRetry, RESUME_PROMPT } from "../src/sessionNetwork.js";
 
 let dataDir: string;
 let projectDir: string;
@@ -83,6 +83,7 @@ describe("انقطاع الشبكة وسط الدور", () => {
     expect(c.info().status).toBe("running");
     await waitFor(() => c.a.sent.length === 2, "الإكمال");
     expect(c.a.sent[1]).toBe(RESUME_PROMPT);
+    await waitFor(() => c.info().networkRetryAt === undefined, "المحاولة بدأت");
     c.a.host.onText("كمّلت");
     await waitFor(() => !c.info().networkWait, "رجعت الشبكة");
     c.a.host.onTurnDone({ isError: false });
@@ -105,7 +106,9 @@ describe("انقطاع الشبكة وسط الدور", () => {
     await waitFor(() => c.info().status === "idle", "توقف");
     expect(c.info().networkWait).toBeUndefined();
     expect(c.errors()).toHaveLength(1);
-    expect(c.notices()).toHaveLength(2);
+    expect(c.notices()).toEqual([NETWORK_LOST_NOTICE, NETWORK_GAVE_UP_NOTICE]);
+    // الواجهة الإنجليزية ما يطلع فيها عربي
+    for (const n of c.notices()) expect(toEnglish(n)).not.toMatch(/[\u0600-\u06FF]/);
     expect(c.count("turn-done")).toBe(2);
     await new Promise((r) => setTimeout(r, 80));
     expect(c.a.sent).toHaveLength(3);
@@ -138,10 +141,13 @@ describe("انقطاع الشبكة وسط الدور", () => {
     const c = await start();
     c.a.host.onTurnDone(LOST);
     await waitFor(() => c.info().networkWait === true, "ينتظر");
+    // الواجهة تعرض موعد المحاولة، وزر «جرّب الحين» يرسل رسالة عادية مثل هذي
+    expect(c.info().networkRetryAt).toBeGreaterThan(Date.now() - 1000);
     c.send({ type: "prompt", sessionId: c.id, text: "رجعت الشبكة" });
     await waitFor(() => c.a.sent.length === 2, "رسالته");
     await new Promise((r) => setTimeout(r, 200));
     expect(c.a.sent).toEqual(["سو المهمة", "رجعت الشبكة"]);
+    expect(c.info().networkRetryAt).toBeUndefined();
   });
 
   it("عملية المحرّك طلعت ونحن ننتظر: الإكمال يبقى", async () => {

@@ -327,7 +327,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 
 .turn-actions { display: flex; align-items: center; gap: 6px; margin-top: -16px; color: var(--muted); }
 
-.working { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+.working { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; color: var(--muted); }
 .feed-earlier { display: flex; justify-content: center; padding-block: 4px 8px; }
 .working-logo { display: inline-flex; }
 .working > :not(.working-now) { flex: none; }
