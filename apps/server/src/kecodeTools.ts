@@ -18,6 +18,7 @@ import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
 import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
+import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./kecodeCodeTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
 import type { Session } from "./session.js";
 
@@ -29,6 +30,7 @@ import type { Session } from "./session.js";
  * - update_plan: خطة الوكيل الحية، تنعرض في المحادثة.
  * - proc_start وproc_logs وproc_stop وproc_list: عمليات في الخلفية (proc_start يمر على بطاقة أمر مثل أي أمر shell).
  * - checkpoint وdiff_since وrestore_checkpoint وrepo_map وfind_symbol (kecodeGitTools.ts): لو مجلد الجلسة مستودع git.
+ * - diagnostics وaffected_tests (kecodeCodeTools.ts): أخطاء ملفات محددة واختباراتها بس، لو في المشروع package.json.
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
  */
@@ -173,6 +175,7 @@ function specs(s: Session): KecodeToolSpec[] {
     },
   );
   if (s.workspace.git) out.push(...gitToolSpecs());
+  if (!s.workspace.scratch && hasPackage(s.cwd)) out.push(...codeToolSpecs());
   if (findBrowser()) {
     out.push({
       name: "preview_screenshot",
@@ -251,6 +254,7 @@ export async function callKecodeTool(s: Session, name: string, args: unknown, si
         return await previewScreenshot(s, obj(args), signal);
       default:
         if (GIT_TOOL_NAMES.has(name)) return await callGitTool(s, name, args, signal);
+        if (CODE_TOOL_NAMES.has(name)) return await callCodeTool(s, name, obj(args), (command, why, sig) => askCommand(s, command, why, sig), signal);
     }
   } catch (err) {
     s.log.warn("فشلت أداة Kecode", { data: { tool: name }, err });

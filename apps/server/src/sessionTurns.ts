@@ -149,6 +149,7 @@ export async function interrupt(s: Session) {
   if (s.delegationRun) cancelDelegation(s);
   s.cancelAll("أوقف المستخدم التنفيذ.");
   s.stopRequested = true;
+  void s.stopToolProcs();
   endFix(s);
   // ننتظر الشبكة وما فيه دور شغّال في المحرّك: نلغي الإكمال المجدول وبس
   if (clearNetworkWait(s)) {

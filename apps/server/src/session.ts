@@ -203,6 +203,8 @@ export class Session {
   delegationDeps: dlg.DelegationDeps | undefined;
   /** عمليات الوكيل في الخلفية (أدوات proc_*): تنوقف مع الجلسة وقبل حذف نسختها أو دمجها */
   readonly agentProcs: AgentProcs;
+  /** أوامر diagnostics وaffected_tests الشغّالة الحين (kecodeCodeTools.ts) */
+  readonly toolProcs = new Set<RunningProc>();
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -255,6 +257,7 @@ export class Session {
     this.log = scope("session", { sessionId: this.id, engine });
     this.agentProcs = new AgentProcs({ cwd: () => this.cwd, closed: () => this.closed, log: this.log });
     this.onRelease(() => this.agentProcs.stopAll());
+    this.onRelease(() => this.stopToolProcs());
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
     this.writer = this.store?.writer(this.id) ?? null;
@@ -686,6 +689,7 @@ export class Session {
 
   /** يوقف الفحوص: الأمر الحالي (وأبناءه) والباقي ما ينشغّل */
   stopChecks() { return checks.stopChecks(this); }
+  async stopToolProcs() { await Promise.all([...this.toolProcs].map((p) => (p.stop(), p.done))); }
 
   /** بعد دور ناجح: لو المستخدم مفعّل التشغيل التلقائي والدور غيّر ملفات، نشغّل الفحوص */
   autoChecks() { return checks.autoChecks(this); }
