@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { engineCaps, type ClientCommand, type Engine } from "@kecode/shared";
+import { EMPTY_POLICY, engineCaps, type ClientCommand, type Engine } from "@kecode/shared";
 import { checkPickFolder, type NativePick } from "./nativeFolder.js";
 import { listDir } from "./dirs.js";
 import { clip } from "./log.js";
@@ -11,6 +11,7 @@ import { locateRepo } from "./snapshot.js";
 import { memoryScope } from "./projectMemory.js";
 import { readLimits, writeLimits } from "./workLimits.js";
 import { readMergeNotes, writeMergeNotes } from "./mergeNotes.js";
+import { readPolicy, writePolicy } from "./projectPolicy.js";
 import { inspectFolder } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { scope } from "./log.js";
@@ -39,6 +40,8 @@ const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "ins
 export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
 export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
 
+const policyInfo = (dir: string) => readPolicy(memoryScope(dir)) ?? { ...EMPTY_POLICY, broken: true as const };
+
 /** أوامر المجلدات والثقة وإعداد المشروع: ردودها للطالب بس إلا ما ينبث صراحة */
 export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, reply: Reply) {
   const { sessions, nativePicker, engines } = ctx;
@@ -61,7 +64,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
   if (cmd.type === "inspect-folder") {
     const dir = path.resolve(String(cmd.path ?? ""));
     if (!existsSync(dir) || !statSync(dir).isDirectory()) return reply({ type: "folder-info", info: { path: dir, git: false, reason: `المجلد غير موجود: ${dir}` } });
-    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), limits: readLimits(memoryScope(dir)), mergeNotes: readMergeNotes(memoryScope(dir)), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
+    return reply({ type: "folder-info", info: { ...(await inspectFolder(dir, await engines.currentGitProblem())), limits: readLimits(memoryScope(dir)), mergeNotes: readMergeNotes(memoryScope(dir)), policy: policyInfo(dir), trust: inspectProject(dir), openCodeTrust: inspectOpenCodeProject(dir) } });
   }
 
   if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });
@@ -89,6 +92,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     let error: string | undefined;
     let guardError: string | undefined;
     let limitsError: string | undefined;
+    let policyError: string | undefined;
     // النمط أو الحد المرفوض يرجع للمستخدم بسببه؛ غيره خطأ حقيقي
     const attempt = (fn: () => void): string | undefined => {
       try {
@@ -101,6 +105,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     };
     if (cmd.limits !== undefined) limitsError = attempt(() => writeLimits(dir, cmd.limits));
     if (cmd.mergeNotes !== undefined) writeMergeNotes(dir, cmd.mergeNotes);
+    if (cmd.policy !== undefined) policyError = attempt(() => writePolicy(dir, cmd.policy));
     if (loc && cmd.copyFiles !== undefined) error = attempt(() => writeProjectConfig(loc.top, cmd.copyFiles));
     if (loc && cmd.mergeGuard !== undefined) guardError = attempt(() => writeMergeGuard(loc.top, cmd.mergeGuard));
     const info = await inspectFolder(dir, await engines.currentGitProblem());
@@ -108,6 +113,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     if (guardError && info.mergeGuard) info.mergeGuard.error = guardError;
     info.limits = { ...readLimits(memoryScope(dir)), ...(limitsError ? { error: limitsError } : {}) };
     info.mergeNotes = readMergeNotes(memoryScope(dir));
+    info.policy = { ...policyInfo(dir), ...(policyError ? { error: policyError } : {}) };
     return reply({ type: "folder-info", info });
   }
 }

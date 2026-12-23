@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_MERGE_GUARD, toEnglish, type FolderInfo, type MergeReview } from "@kecode/shared";
-import { formatBytes, MergeReviewCard, parseGuardDraft, parseLimitsDraft, ProjectSettingsDialog } from "../src/MergeReview";
+import { formatBytes, MergeReviewCard, parseGuardDraft, parseLimitsDraft, parsePolicyDraft, ProjectSettingsDialog } from "../src/MergeReview";
 
 const stubLang = (lang: "ar" | "en") => vi.stubGlobal("document", { documentElement: { lang, dir: lang === "en" ? "ltr" : "rtl", dataset: {} } });
 afterEach(() => vi.unstubAllGlobals());
@@ -151,5 +151,18 @@ describe("رسائل فحص الدمج", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(1536)).toBe("1.5 KB");
     expect(formatBytes(5 * 1024 * 1024)).toBe("5.0 MB");
+  });
+
+  it("سياسة المشروع: القوائم المحفوظة وسبب الرفض والملف التالف", () => {
+    expect(parsePolicyDraft({ allow: " npm test \n\nnpm run *", ask: "", deny: "git push", protect: "db/" })).toEqual({ allow: ["npm test", "npm run *"], ask: [], deny: ["git push"], protect: ["db/"] });
+    vi.stubGlobal("document", { documentElement: { lang: "en", dir: "ltr", dataset: {} } });
+    const page = (policy: FolderInfo["policy"]) =>
+      renderToStaticMarkup(createElement(ProjectSettingsDialog, { dir: "D:\\work\\notes", connected: true, send: () => true, onClose: () => {}, info: { path: "D:\\work\\notes", git: false, policy } }));
+    const saved = page({ allow: ["npm run *"], ask: [], deny: ["terraform apply"], protect: [], error: "اكتب اسم ملف أو مسار داخل المشروع: ../x" });
+    expect(saved).toContain("terraform apply</textarea>");
+    expect(saved).toContain("Write a file name or a path inside the project: ../x");
+    expect(saved).not.toContain("be read, so everything");
+    expect(page({ allow: [], ask: [], deny: [], protect: [], broken: true })).toContain("be read, so everything asks you for now");
+    vi.unstubAllGlobals();
   });
 });

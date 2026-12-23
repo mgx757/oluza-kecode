@@ -47,6 +47,8 @@ export type ApprovalRequest = { origin?: { sessionId?: string; subagentId?: stri
       /** اسم الأداة كما يسميها المحرّك؛ أدوات التعديل بصيغة Claude (EDIT_TOOLS) تظهر كطلب تعديل مع diff */
       tool: string;
       input: Record<string, unknown>;
+      /** كتابة في طرفية شغّالة، مو أمر جديد */
+      stdin?: true;
       /**
        * معرّف استدعاء الأداة عند المحرّك (tool_use_id في Claude، itemId في Codex).
        * نفس المعرّف يرجع في host.onToolDone لما تنتهي الأداة، فيربط Session الموافقة بنهاية التنفيذ

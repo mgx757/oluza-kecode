@@ -24,7 +24,11 @@ function localPath(root: string, relative: string): boolean {
 export function canAutoApprove(mode: ApprovalMode, request: AutoApprovalRequest, cwd: string): boolean {
   if (!autoApprove(mode, request, cwd)) return false;
   // الوصول الكامل ما يقيّد المسارات (اختيار المستخدم الصريح)
-  if (mode === "full") return true;
+  return mode === "full" || insideProject(request, cwd);
+}
+
+/** كل مسارات الطلب ومجلد التنفيذ داخل المشروع، بدون روابط أو ملفات محمية */
+export function insideProject(request: AutoApprovalRequest, cwd: string): boolean {
   if (request.kind === "tool") {
     // Claude ما يرسل مجلد التنفيذ، ويرجع الطرفية لمجلد المشروع لو طلعت منه.
     // مجلد صريح لازم يكون مطلقاً (التحقق من أنه داخل المجلد تحت).

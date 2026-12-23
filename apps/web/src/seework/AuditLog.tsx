@@ -14,7 +14,7 @@ const BTN = `rounded-sm border ${BOV} px-gutter-sm py-gutter-xs font-label text-
 const PAGE = 100;
 
 export const whyText = (why: AuditWhy): string =>
-  ({ partial: L.auditPartial, full: L.auditFull, address: L.auditAddress, check: L.auditCheck })[why];
+  ({ partial: L.auditPartial, full: L.auditFull, address: L.auditAddress, check: L.auditCheck, policy: L.auditPolicy })[why];
 
 export function AuditLog(props: { log: AuditLogData | null; connected: boolean; onLoad: (query: string, limit: number) => void; now?: number; startOpen?: boolean }) {
   const [open, setOpen] = useState(props.startOpen ?? false);
