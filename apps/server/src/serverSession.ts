@@ -13,6 +13,7 @@ import { PrError } from "./pr.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
+import { suggestMergeNotes } from "./mergeNotes.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns } from "./usage.js";
@@ -237,6 +238,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         // المهام اللي تنتظر مهمة هذي الجلسة تبدأ بدون ما تأخر رد الدمج
         const { scope, dir } = s.memory;
         if (r.ok && dir) void sessionMerged(ctx, scope, dir, s.id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId: s.id, err }));
+        // نفس الشي لاقتراحات الذاكرة (لو المستخدم مفعّلها لهذا المشروع)
+        if (r.ok && dir) void suggestMergeNotes(s, async () => (s.delegationDeps?.prepare ?? (async (e: typeof s.engine) => createAdapter(e)))(s.engine, dir));
         return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ...r });
       } catch (err) {
         // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها؛ المراجعة تنعرض كبطاقة

@@ -673,6 +673,8 @@ export interface FolderInfo {
   mergeGuard?: MergeGuardInfo;
   /** سقف التكلفة والوقت لشغل المشروع؛ error = سبب رفض آخر حفظ */
   limits?: WorkLimits & { error?: string };
+  /** بعد كل دمج، المحرّك يقترح ملاحظات للذاكرة (مطفّي من البداية) */
+  mergeNotes?: boolean;
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
   openCodeTrust?: ProjectTrustInfo;
@@ -1420,7 +1422,7 @@ type ClientCommandBody =
    * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
    * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
    */
-  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits }
+  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */

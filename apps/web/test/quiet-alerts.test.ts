@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@kecode/shared";
+import type { FeedItem } from "../src/useServer";
 import { pendingNotices } from "../src/seework/Shell";
 import { sessionStatus } from "../src/sessionUi";
 import { quietAlerts, statusAlerts } from "../src/useAlerts";
@@ -34,6 +35,15 @@ describe("تنبيه الدور الساكت", () => {
     expect(ids([session("a", { quietSince: 10 })])).toEqual([]);
     expect(ids([session("a")])).toEqual([]);
     expect(ids([session("a", { quietSince: 20 })])).toEqual(["a"]);
+  });
+
+  it("الجرس: ملاحظات الذاكرة بعد الدمج تطلع لين ينحسم آخرها، ولجلسة مدموجة بس", () => {
+    const note = (id: string, state: "pending" | "accepted") => ({ kind: "memory-proposal", id, key: id, state, memoryKind: "note", text: id }) as unknown as FeedItem;
+    const notices = (state: string, items: FeedItem[]) => pendingNotices([session("a", { status: "idle", workspace: { mode: "worktree", originalDir: "/p", git: true, state } as SessionInfo["workspace"] })], { a: items }, {}, () => "Fix login");
+    expect(notices("merged", [note("1", "pending"), note("2", "pending")])[0]).toMatchObject({ sessionId: "a", title: "Memory notes waiting for you: 2" });
+    expect(notices("merged", [note("1", "accepted"), note("2", "pending")])[0]!.title).toBe("A memory note is waiting for you");
+    expect(notices("merged", [note("1", "accepted")])).toEqual([]);
+    expect(notices("active", [note("1", "pending")])).toEqual([]);
   });
 
   it("الجرس: سطر لكل دور ساكت، وسكتة جديدة تطلع كتنبيه جديد", () => {

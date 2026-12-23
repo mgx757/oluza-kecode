@@ -207,6 +207,8 @@ export class Session {
   readonly toolProcs = new Set<RunningProc>();
   /** عناوين محلية وافق المستخدم يتفاعل معها الوكيل في المعاينة (لهذا التشغيل بس، وفي «وصول جزئي» بس) */
   readonly previewOrigins = new Set<string>();
+  /** اقتراحات الذاكرة بعد الدمج (mergeNotes.ts) وهي تشتغل */
+  mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** عمليات ثانية ماسكة مجلد الجلسة (الطرفيات): تنقفل مع الجلسة وقبل حذف نسختها أو دمجها */
   releasers: (() => Promise<void>)[] = [];
   projectLaunchFn: ProjectLaunchFn | undefined;
@@ -260,6 +262,10 @@ export class Session {
     this.agentProcs = new AgentProcs({ cwd: () => this.cwd, closed: () => this.closed, log: this.log });
     this.onRelease(() => this.agentProcs.stopAll());
     this.onRelease(() => this.stopToolProcs());
+    this.onRelease(async () => {
+      this.mergeNotesRun?.abort.abort();
+      await this.mergeNotesRun?.done;
+    });
     this.engineLog = scope(engineSource(engine), { sessionId: this.id, engine });
     this.store = options.store ?? null;
     this.writer = this.store?.writer(this.id) ?? null;

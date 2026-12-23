@@ -172,6 +172,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
   const guard = info?.mergeGuard;
   const [draft, setDraft] = useState(() => toDraft(guard?.settings ?? DEFAULT_MERGE_GUARD));
   const [limits, setLimits] = useState(() => limitsToDraft(info?.limits));
+  const [notes, setNotes] = useState(() => info?.mergeNotes === true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -184,11 +185,12 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     // أول تحميل، أو رد الحفظ: نعرض المحفوظ (لو رُفض الحفظ نخلي اللي كتبه المستخدم مع السبب)
     if (guard && (!loaded.current || (saving && !guard.error))) setDraft(toDraft(guard.settings));
     if (!loaded.current || (saving && !info.limits?.error)) setLimits(limitsToDraft(info.limits));
+    if (!loaded.current || saving) setNotes(info.mergeNotes === true);
     loaded.current = true;
     if (saving) setSaved(!guard?.error && !info.limits?.error);
     setSaving(false);
   }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits }) => {
+  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean }) => {
     setLocalError(null);
     setSaved(false);
     setSaving(true);
@@ -233,6 +235,19 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             )}
           </small>
           {info?.limits?.error && <p className="form-error">{serverText(info.limits.error)}</p>}
+        </section>
+        <section aria-labelledby="set-merge-notes" className="field">
+          <strong id="set-merge-notes">{tx("ملاحظات بعد الدمج", "Notes after a merge")}</strong>
+          <label className="checks-auto">
+            <input type="checkbox" checked={notes} disabled={!info} aria-describedby="merge-notes-note" onChange={(e) => setNotes(e.target.checked)} />{" "}
+            {tx("بعد كل دمج، اقترح ملاحظات لذاكرة المشروع", "After each merge, suggest notes for the project's memory")}
+          </label>
+          <small id="merge-notes-note" className="muted">
+            {tx(
+              "محرّك الجلسة يقرأ الشغل المدموج ويقترح لحد 3 ملاحظات، وما ينحفظ شي إلا بموافقتك. كل دمج يستهلك رسالة من اشتراكك.",
+              "The session's engine reads the merged work and suggests up to 3 notes. Nothing is saved without your approval. Each merge uses one message of your subscription.",
+            )}
+          </small>
         </section>
         <section aria-labelledby="set-merge-guard" className="field">
           <strong id="set-merge-guard">{tx("فحص ما قبل الدمج", "Pre-merge check")}</strong>
@@ -284,10 +299,10 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             const nextLimits = parseLimitsDraft(limits);
             if (!nextLimits) return setLocalError(tx(`السقف: التكلفة من 0.01 إلى ${MAX_LIMIT_USD} دولار، والوقت رقم صحيح من 1 إلى ${MAX_LIMIT_MINUTES} دقيقة.`, `Limits: cost from $0.01 to $${MAX_LIMIT_USD}, and time as a whole number from 1 to ${MAX_LIMIT_MINUTES} minutes.`));
             // فحص الدمج ينرسل لو تغيّر بس: حفظه يثبّته كإعداد خاص بدل الافتراضي
-            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits });
+            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes });
             const parsed = parseGuardDraft(draft);
             if (!parsed) return setLocalError(tx("الحدود لازم تكون أرقاماً صحيحة من 1 وفوق.", "Limits must be whole numbers of 1 or more."));
-            save({ mergeGuard: parsed, limits: nextLimits });
+            save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes });
           }}
         >
           {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}
