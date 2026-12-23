@@ -1,5 +1,5 @@
 import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -247,6 +247,17 @@ describe("PushNotifier", () => {
     expect(sent.map((s) => s.endpoint)).toEqual(["https://fcm.googleapis.com/fcm/send/d1"]);
     expect(await push.command({ type: "push-get" }, "d1")).toMatchObject({ subscribed: false });
     expect(await push.command({ type: "push-get" }, "d2")).toMatchObject({ subscribed: true });
+  });
+
+  it("فشل الحفظ وقت حذف الاشتراك ما يرمي", async () => {
+    await subscribe("d1");
+    rmSync(dir, { recursive: true, force: true });
+    writeFileSync(dir, "");
+    expect(() => push.forget("d1")).not.toThrow();
+    push.onEvent(tool({ command: "ls" }));
+    await wait();
+    expect(sent).toEqual([]);
+    await expect(subscribe("d1")).rejects.toThrow();
   });
 
   it("نفس المتصفح انربط من جديد: إشعار واحد بس", async () => {

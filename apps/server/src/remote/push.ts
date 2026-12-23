@@ -126,7 +126,11 @@ export class PushNotifier {
     const data = this.load();
     if (!data.devices[deviceId]) return;
     delete data.devices[deviceId];
-    this.save();
+    try {
+      this.save();
+    } catch {
+      // انكتب في السجل. الجهاز انحذف من الذاكرة، والسحب أو الإرسال اللي نادانا ما يوقف
+    }
     log.info("انطفت إشعارات جوال", { data: { deviceId } });
   }
 
