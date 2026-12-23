@@ -26,7 +26,7 @@ import { AuditLog } from "./AuditLog";
 import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useGlass } from "./glass";
-import type { Design } from "./design";
+import { DEFAULT_DESIGN, type Design, DESIGNS } from "./design";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -117,9 +117,8 @@ export function SwSettings(props: {
               </Row>
               {props.onDesign && (
                 <Row title={L.design} sub={L.designSub} setting="design">
-                  <select aria-label={L.design} value={props.design ?? "seework"} onChange={(e) => props.onDesign!(e.target.value as Design)} className={SELECT}>
-                    <option value="seework">{L.designSeework}</option>
-                    <option value="artk1">{L.designArtk1}</option>
+                  <select aria-label={L.design} value={props.design ?? DEFAULT_DESIGN} onChange={(e) => props.onDesign!(e.target.value as Design)} className={SELECT}>
+                    {DESIGNS.map((d) => <option key={d} value={d}>{d === "artk1" ? L.designArtk1 : L.designSeework}</option>)}
                   </select>
                 </Row>
               )}

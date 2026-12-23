@@ -475,9 +475,9 @@ export const L = catalog({
   noIsolatedCopy: ["الجلسة بدون نسخة مستقلة", "This session has no isolated copy"],
   /* تصميم ARTK1 */
   design: ["التصميم", "Design"],
-  designSub: ["شكل الواجهة على الكمبيوتر: SeeWork الحالي، أو ARTK1 بألواح عائمة وقائمة جانبية موحّدة ولوحة البيئة. نفس الألوان والبيانات", "Desktop layout: the current SeeWork, or ARTK1 with floating panels, a unified sidebar and an environment panel. Same colors and data"],
-  designSeework: ["SeeWork (الحالي)", "SeeWork (current)"],
-  designArtk1: ["ARTK1", "ARTK1"],
+  designSub: ["شكل الواجهة على الكمبيوتر: ARTK1 بألواح عائمة وقائمة جانبية موحّدة ولوحة البيئة، أو SeeWork بالشكل السابق. نفس الألوان والبيانات", "Desktop layout: ARTK1 with floating panels, a unified sidebar and an environment panel, or the earlier SeeWork. Same colors and data"],
+  designSeework: ["SeeWork", "SeeWork"],
+  designArtk1: ["ARTK1 (الأساسي)", "ARTK1 (default)"],
   environmentPanel: ["لوحة البيئة والتعديلات", "Environment and changes panel"],
   closeEnvironment: ["إغلاق لوحة البيئة", "Close the environment panel"],
   unifiedSidebar: ["القائمة الجانبية الموحدة", "Unified sidebar"],

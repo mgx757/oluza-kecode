@@ -18,14 +18,14 @@ function storage(saved?: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ARTK1: اختيار التصميم", () => {
-  it.each([[undefined, "seework"], ["seework", "seework"], ["artk1", "artk1"], ["v2", "seework"]] as const)("المحفوظ %s يفتح %s (SeeWork الافتراضي)", (saved, expected) => {
+  it.each([[undefined, "artk1"], ["seework", "seework"], ["artk1", "artk1"], ["v2", "artk1"]] as const)("المحفوظ %s يفتح %s (ARTK1 الأساسي)", (saved, expected) => {
     storage(saved);
     expect(storedDesign()).toBe(expected);
   });
 
   it("يشتغل لو التخزين ممنوع", () => {
     vi.stubGlobal("localStorage", undefined);
-    expect(storedDesign()).toBe("seework");
+    expect(storedDesign()).toBe("artk1");
   });
 
   it("يكتب data-design على الجذر", () => {
