@@ -1,4 +1,5 @@
 import { PLAN_READ_ONLY, isReadOnlyCommand } from "@kecode/shared";
+import { describeUse, recordAudit } from "./auditLog.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
 import { clip } from "./log.js";
 import { checkAnswerAttachments, checkAnswers } from "./questions.js";
@@ -24,6 +25,11 @@ export async function approve(s: Session, id: string, auto = false) {
     return;
   }
   if (w.callId && isShell(w.tool)) s.commandCalls.set(w.callId, id);
+  // قبل ما يبدأ التنفيذ: الأداة ممكن توقف كل شي بعدها
+  if (auto) {
+    const files = w.auto?.kind === "edit" ? w.auto.files.map((f) => `${f.delete ? "delete " : ""}${f.filePath}${f.movePath ? ` -> ${f.movePath}` : ""}`) : undefined;
+    recordAudit(s, { tool: w.tool, what: describeUse(w.input, files), why: s.approvalMode === "full" ? "full" : "partial", engine: w.engine, ...(w.sub ? { sub: true } : {}) });
+  }
   w.resolve({ approved: true, input: w.input });
   s.logDecision(w, auto ? "auto-approved" : "approved");
   s.afterDecision(id, true, undefined, auto, undefined, w.sub);
