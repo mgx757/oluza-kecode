@@ -57,15 +57,21 @@ export interface SwNotice {
   detail: string;
 }
 
-/** تنبيهات حقيقية: كل جلسة فيها طلب ينتظر قرارك */
+/** تنبيهات حقيقية: كل جلسة فيها طلب ينتظر قرارك، أو دورها ساكت وممكن يكون معلّق */
 export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, FeedItem[]>, lost: Record<string, true>, titleOf: (s: SessionInfo) => string, now = Date.now()): SwNotice[] {
   const out: SwNotice[] = [];
   for (const s of sessions) {
     if (lost[s.id]) continue;
     const pending = (feeds[s.id] ?? []).filter((it) => (it.kind === "edit" || it.kind === "request" || it.kind === "question" || it.kind === "delegation-request") && it.state === "pending").length;
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
-    if (!pending && !waiting) continue;
+    const quiet = s.status === "running" ? s.quietSince : undefined;
+    if (!pending && !waiting && quiet === undefined) continue;
     const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
+    if (!pending && !waiting) {
+      // المعرّف فيه وقت السكوت: سكتة جديدة تطلع كتنبيه جديد حتى لو انقرأ اللي قبله
+      out.push({ id: `${s.id}:${quiet}`, sessionId: s.id, tone: "warning", title: L.stuckNotice(engine), detail: `${L.isolate(titleOf(s))} · ${relTime(quiet!)}` });
+      continue;
+    }
     out.push({ id: s.id, sessionId: s.id, tone: "warning", title: L.approvalNeeded(engine), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
   }
   return out;

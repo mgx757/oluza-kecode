@@ -58,6 +58,21 @@ export function statusAlerts(prev: Map<string, SessionInfo["status"]>, sessions:
   return { finished, waiting };
 }
 
+/** إشعار دور ساكت */
+export const quietLabel = () => tx("ما وصل منه شي لفترة. ممكن يكون معلّق", "No activity for a while. It may be stuck");
+
+/** جلسات سكت دورها الحين (ويحدّث prev). كل سكتة تنبّه مرة وحدة، وأول ظهور للجلسة ما ينبّه */
+export function quietAlerts(prev: Map<string, number | null>, sessions: SessionInfo[], lost: Record<string, true>): SessionInfo[] {
+  const out: SessionInfo[] = [];
+  for (const s of sessions) {
+    const before = prev.get(s.id);
+    const now = s.quietSince ?? null;
+    prev.set(s.id, now);
+    if (before !== undefined && now !== null && now !== before && !lost[s.id]) out.push(s);
+  }
+  return out;
+}
+
 export const tabTitle = (count: number) => (count > 0 ? `(${count}) ${BASE_TITLE}` : BASE_TITLE);
 
 /**
@@ -77,6 +92,7 @@ export function useAlerts(opts: {
   /** طلبات نبّهنا عليها (كل طلب مرة وحدة) */
   const seen = useRef(new Set<string>());
   const prevStatus = useRef(new Map<string, SessionInfo["status"]>());
+  const prevQuiet = useRef(new Map<string, number | null>());
   const latest = useRef(opts);
   latest.current = opts;
 
@@ -120,11 +136,13 @@ export function useAlerts(opts: {
   // وجلسة سجلها مو محمّل (مهمة في الخلفية) صارت تنتظر موافقة: بطاقتها ما توصل feeds، فالتنبيه من حالتها
   useEffect(() => {
     const { finished, waiting } = statusAlerts(prevStatus.current, sessions, feeds, lost);
-    if (!finished.length && !waiting.length) return;
-    sound(waiting.length ? "request" : "done");
+    const quiet = quietAlerts(prevQuiet.current, sessions, lost);
+    if (!finished.length && !waiting.length && !quiet.length) return;
+    sound(waiting.length || quiet.length ? "request" : "done");
     const { settings: st, titleOf, onOpenSession } = latest.current;
     if (!st.notify || document.visibilityState === "visible") return;
     for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
+    for (const s of quiet) showNotification(titleOf(s), quietLabel(), `kecode-${s.id}`, () => onOpenSession(s.id));
     for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
   }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 

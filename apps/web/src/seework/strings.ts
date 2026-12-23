@@ -57,6 +57,7 @@ export const L = catalog({
   waitingApproval: ["ينتظر موافقة", "Awaiting approval"],
   needsApproval: ["تنتظر موافقة", "Needs approval"],
   completed: ["مكتمل", "Completed"],
+  mayBeStuck: ["ممكن يكون معلّق", "May be stuck"],
   inProgress: ["قيد التنفيذ", "In progress"],
   isNew: ["جديد", "New"],
   modified: ["معدّل", "Modified"],
@@ -115,6 +116,7 @@ export const L = catalog({
   sessionEvents: ["أحداث الجلسات", "Session events"],
   quickSearch: ["بحث سريع", "Quick search"],
   searchPlaceholder: ["ابحث في المشاريع، المحادثات، أو الصفحات…", "Search projects, chats or pages…"],
+  stuckNotice: (engine: string) => tx(`ممكن يكون معلّق: ${engine}`, `May be stuck: ${engine}`),
   approvalNeeded: (engine: string) => tx(`موافقة مطلوبة: ${engine}`, `Approval needed: ${engine}`),
 
   /** نص المستخدم داخل سطر واجهة: معزول الاتجاه في الإنجليزي (العربي كما هو) */
