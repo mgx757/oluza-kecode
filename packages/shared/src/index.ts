@@ -947,6 +947,10 @@ export interface SessionInfo {
   turnStartedAt?: number;
   /** الدور ينتظر رجوع الشبكة (المحرّك يعيد الاتصال، أو Kecode بيكمّل الدور لحاله)؛ مؤقت وما ينحفظ */
   networkWait?: boolean;
+  /** موعد المحاولة الجاية (ملي ثانية) لو Kecode هو اللي بيكمّل الدور؛ بدونه المحرّك يعيد الاتصال بنفسه */
+  networkRetryAt?: number;
+  /** الدور شغّال وما وصل منه شي من هذا الوقت: ممكن يكون معلّق */
+  quietSince?: number;
 }
 
 export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
@@ -2795,6 +2799,8 @@ const CATALOG: readonly Entry[] = [
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+  ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
+  ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],
 ];
 
 const ARABIC = /[؀-ۿ]/;

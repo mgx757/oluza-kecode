@@ -20,6 +20,7 @@ import { MemoryProposalCard } from "./MemoryProposal";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
 import { EngineErrorMessage } from "./EngineErrorMessage";
+import { continuePrompt, NetworkRetry, QuietNote, retryableError } from "./TurnStatus";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
 import { composerText as tx, serverText } from "./composerLocale";
 import { UndoDecision, queuedDecisionText, useQueuedDecision } from "./OutboxView";
@@ -1205,7 +1206,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** SeeWork: رأس الرد (المحرّك والنموذج) لأول رد في الدور */ head?: { engine: Engine; models?: string[] } }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** SeeWork: رأس الرد (المحرّك والنموذج) لأول رد في الدور */ head?: { engine: Engine; models?: string[] } }) {
   const { item, sessionId, send } = props;
   const sw = useSeework();
   const worktree = !!props.worktree;
@@ -1264,7 +1265,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
     case "error":
       return (
         <div className="msg error" role="alert">
-          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} /> : serverText(item.text)}
+          {item.engineFailure ? <EngineErrorMessage message={item.text} code={item.errorCode} engine={props.engine} onRetry={props.onRetry} /> : serverText(item.text)}
         </div>
       );
     case "handoff":
@@ -1337,7 +1338,7 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
   const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -1376,7 +1377,10 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const current = shown.sessionId === props.sessionId ? shown : { sessionId: props.sessionId, limit: windowSize };
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
   // وقت التفويض: الشغّال هو الوكيل الفرعي
-  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : tx(`${label} يعمل…`, `${label} is working…`);
+  const now = props.running ? currentActivity(props.feed) : null;
+  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : props.quietSince !== undefined ? tx(`${label} ممكن يكون معلّق.`, `${label} may be stuck.`) : !now ? tx(`${label} يفكّر…`, `${label} is thinking…`) : tx(`${label} يعمل…`, `${label} is working…`);
+  const retry = () => void props.send({ type: "prompt", sessionId: props.sessionId, text: continuePrompt() });
+  const retryKey = useMemo(() => (props.canRetry && !props.running ? retryableError(props.feed) : null), [props.feed, props.canRetry, props.running]);
   const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
   // بعد «عرض الأقدم» نثبّت اللي كان على الشاشة: المحتوى الجديد ينضاف فوق، فنزيد التمرير بقد ما زاد الطول
   useIsoLayoutEffect(() => {
@@ -1397,7 +1401,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
       return (
         <Fragment key={b.item.key}>
         <div className="turn-actions">
-          {/* إعادة المحاولة غير مدعومة في البروتوكول الحالي، فنعرض النسخ فقط */}
+          {/* «إعادة المحاولة» تطلع تحت الخطأ نفسه (retryableError) */}
           {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
           {b.reply && props.onRemember && (
             <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في ذاكرة المشروع", "Remember this in project memory")} onClick={() => props.onRemember?.(b.reply!)}>
@@ -1434,11 +1438,11 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         running={props.running}
         send={props.send}
         head={heads.get(b.item.key)}
+        onRetry={b.item.key === retryKey ? retry : undefined}
       />
     );
     return isPendingApproval(b.item) ? <Settle key={b.item.key} hold={props.running}>{entry}</Settle> : entry;
   };
-  const now = props.running ? currentActivity(props.feed) : null;
   return (
     <>
       {start > 0 && (
@@ -1456,6 +1460,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           </span>
           <span>{working}</span>
           {props.turnStartedAt !== undefined && <TurnTimer startedAt={props.turnStartedAt} />}
+          {props.networkRetryAt !== undefined && <NetworkRetry at={props.networkRetryAt} onRetry={retry} />}
+          {props.quietSince !== undefined && !props.networkWait && <QuietNote since={props.quietSince} onStop={() => void props.send({ type: "interrupt", sessionId: props.sessionId })} />}
           {/* يتغيّر مع كل أداة: قارئ الشاشة ما يقاطع المستخدم فيه */}
           {now && <span className="working-now" aria-live="off">{now.kind === "tool" ? <ToolLine tool={now.tool} target={now.summary} cwd={props.cwd} /> : <ToolLine tool={now.request.tool} target={readTarget(now.request)} cwd={props.cwd} />}</span>}
         </div>

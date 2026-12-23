@@ -1463,7 +1463,7 @@ export function SessionView(props: {
               )}
               <ActionLock.Provider value={lock}>
               <OutboxContext.Provider value={props.outbox ?? null}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} delegation={session.delegation} send={send} onRemember={props.onOpenMemory}
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (
