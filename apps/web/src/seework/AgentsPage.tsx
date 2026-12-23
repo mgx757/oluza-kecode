@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import { APPROVAL_MODES, DEFAULT_MODEL, ENGINES, type ApprovalMode, type Engine, type SessionInfo } from "@kecode/shared";
-import type { EnginesInfo } from "../useServer";
+import type { EnginesInfo, EngineStatsData } from "../useServer";
 import { engineSetupStore, setupActionFor } from "../engineSetupStore";
 import { stateLabel } from "../EngineUi";
 import { effortLabel } from "../EffortSelector";
@@ -17,6 +17,7 @@ import { Ms } from "./Ms";
 import { serverText } from "../composerLocale";
 import { isActiveSession } from "../sidebarModel";
 import { L } from "./strings";
+import { EngineResults } from "./EngineResults";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -44,6 +45,8 @@ export function SwAgents(props: {
   sessions: SessionInfo[];
   lost: Record<string, true>;
   connected: boolean;
+  stats: EngineStatsData | null;
+  onStats: (days: number) => void;
   defaultMode: ApprovalMode;
   onRecheck: () => void;
   onAddAgent: () => void;
@@ -123,6 +126,8 @@ export function SwAgents(props: {
             );
           })}
         </section>
+
+        <EngineResults stats={props.stats} connected={props.connected} onLoad={props.onStats} />
 
         <section aria-label={L.defaultPolicy} data-sw-glass="panel" className={CARD} title={APPROVAL_MODES.find((m) => m.id === props.defaultMode)?.hint}>
           <div className={`px-gutter-md py-gutter-sm border-b ${BOV}`}>

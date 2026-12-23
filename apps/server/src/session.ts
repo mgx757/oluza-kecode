@@ -35,6 +35,7 @@ import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { FixState } from "./sessionFix.js";
 import { trackWork, type WorkRun } from "./sessionLimit.js";
+import { trackTurnTime, type TurnClock } from "./engineStats.js";
 import { watchQuiet } from "./sessionQuiet.js";
 import { SessionFiles, UNDO_RUNNING_MESSAGE, undoRunning, type UndoPreview } from "./sessionFiles.js";
 import type { SessionMeta, SessionStore, SessionWriter, TurnRecord } from "./store.js";
@@ -150,6 +151,9 @@ export class Session {
   stopRequested = false;
   /** سقف التكلفة والوقت للشغل الحالي (sessionLimit.ts) */
   work: WorkRun | null = null;
+  /** وقت الدور وتكلفته للإحصائيات، وهل ننتظر أول فحص بعده (engineStats.ts) */
+  turnClock: TurnClock | null = null;
+  checksPending = false;
   /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
   fix: FixState | null = null;
   /** دور ساكت (sessionQuiet.ts) */
@@ -480,6 +484,7 @@ export class Session {
     }
     watchQuiet(this);
     trackWork(this);
+    trackTurnTime(this);
     this.emitLive({ type: "session", session: this.info() });
   }
 

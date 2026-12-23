@@ -849,6 +849,8 @@ export function App() {
                 sessions={list}
                 lost={lost}
                 connected={connected}
+                stats={server.engineStats}
+                onStats={(days) => send({ type: "get-engine-stats", days })}
                 defaultMode={defaultApprovalMode()}
                 onRecheck={() => send({ type: "check-engines" })}
                 onAddAgent={() => openSettings("set-acp")}

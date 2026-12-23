@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import path from "node:path";
 import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceOp } from "@kecode/shared";
 import { isScratchPath } from "./datadir.js";
+import { recordMerge } from "./engineStats.js";
 import { clip } from "./log.js";
 import {
   PrError,
@@ -197,6 +198,7 @@ export function autoSummary(s: Session) {
 export function endWorkspace(s: Session, state: "merged", message: string) {
   s.adapter.close();
   s.workspace.state = state;
+  recordMerge(s);
   s.publish({ type: "notice", sessionId: s.id, text: message });
   s.saveMeta();
   s.emitLive({ type: "session", session: s.info() });

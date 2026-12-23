@@ -9,6 +9,7 @@ import { classifyEngineError } from "@kecode/shared";
 import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } from "./sessionNetwork.js";
 import { endFix } from "./sessionFix.js";
 import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
+import { recordTurn } from "./engineStats.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -107,6 +108,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       });
       s.log.info("انتهى الدور", { data: { isError, inputTokens: s.usage.inputTokens, outputTokens: s.usage.outputTokens, costUsd: s.usage.costUsd, saved: !!s.writer && !s.unsaved } });
       if (!retried && resumeAfterNetwork(s, { ...result, errorMessage })) return;
+      recordTurn(s, isError ? { message: errorMessage, code: errorCode } : null, adapter.reportsCost);
       if (isError) {
         s.log.error("فشل دور المحرّك", { err: errorMessage, data: { errorCode } });
         s.publish({ type: "error", sessionId: s.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });
@@ -126,6 +128,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.log.error("خطأ من المحوّل", { data: { message } });
       clearNetworkWait(s);
       endFix(s);
+      recordTurn(s, { message }, adapter.reportsCost);
       s.turnStartedAt = null;
       s.publish({ type: "error", sessionId: s.id, message, engineFailure: true });
       if (s.queue.length) s.queuePaused = true;
