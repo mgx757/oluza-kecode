@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MAX_TASK_ATTEMPTS, type ProjectTask } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 
 /**
@@ -93,9 +93,13 @@ export function updateTask(scope: string, dir: string, id: unknown, patch: { tit
   }
   if (patch.done !== undefined) {
     if (typeof patch.done !== "boolean") throw new TasksError("قيمة «تمت» غير صالحة.");
-    if (patch.done) t.doneAt = Date.now();
-    else delete t.doneAt;
+    if (patch.done) {
+      t.doneAt = Date.now();
+      delete t.after;
+    } else delete t.doneAt;
   }
+  // بدأت (لحالها أو بيد المستخدم): الربط خلص دوره
+  if (patch.sessionId !== undefined || patch.attempt !== undefined) delete t.after;
   if (patch.sessionId !== undefined) {
     t.sessionId = patch.sessionId;
     t.attempts = [patch.sessionId];
@@ -113,8 +117,56 @@ export function updateTask(scope: string, dir: string, id: unknown, patch: { tit
 export function deleteTask(scope: string, dir: string, id: unknown): ProjectTask[] {
   const tasks = readTasks(scope);
   const next = tasks.filter((x) => x.id !== id);
+  // المهام اللي تنتظر المحذوفة ما عاد تنتظر شي، وما تبدأ لحالها
+  for (const t of next) if (t.after?.task === id) delete t.after;
   if (next.length !== tasks.length) writeTasks(scope, dir, next);
   return next;
+}
+
+/** حالة الجلسات اللي تحتاجها فحوص الربط */
+export interface TaskSessionState {
+  live(sessionId: string): boolean;
+  merged(sessionId: string): boolean;
+}
+
+/** يربط مهمة ما بدأت بمهمة ما خلصت، أو يلغي ربطها (after = null) */
+export function linkTask(scope: string, dir: string, id: unknown, after: unknown, sessions: TaskSessionState): ProjectTask[] {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t) throw new TasksError("المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+  if (after === null) {
+    delete t.after;
+    writeTasks(scope, dir, tasks);
+    return tasks;
+  }
+  const a = (after ?? {}) as Partial<Record<keyof TaskAfter, unknown>>;
+  const first = tasks.find((x) => x.id === a.task);
+  if (!first) throw new TasksError("المهمة اللي تبي تنتظرها غير موجودة.");
+  if (t.doneAt || taskSessions(t).some(sessions.live)) throw new TasksError("المهمة بدأت أو خلصت، فما ينفع تربطها.");
+  if (first.doneAt || taskSessions(first).some(sessions.merged)) throw new TasksError("المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.");
+  // حلقة (أ تنتظر ب، وب تنتظر أ) ما تبدأ أبداً
+  for (let x: ProjectTask | undefined = first, n = 0; x && n <= tasks.length; x = tasks.find((y) => y.id === x!.after?.task), n++)
+    if (x.id === t.id) throw new TasksError("هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.");
+  const engine = ENGINES.find((e) => e.id === a.engine && e.available)?.id;
+  if (!engine) throw new TasksError("المحرّك غير متاح.");
+  if (a.approvalMode !== "ask" && a.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
+  const model = typeof a.model === "string" && a.model ? clip(a.model, 200) : undefined;
+  t.after = { task: first.id, engine, approvalMode: a.approvalMode, lang: a.lang === "en" ? "en" : "ar", ...(model ? { model } : {}) };
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
+
+/** المهام اللي تنتظر هذي المهمة */
+export const followersOf = (scope: string, id: string): ProjectTask[] => readTasks(scope).filter((t) => t.after?.task === id && !t.doneAt);
+
+/** يسجّل فشل البدء التلقائي؛ null = الربط ما عاد موجود */
+export function failFollower(scope: string, dir: string, id: string, message: string): ProjectTask[] | null {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t?.after) return null;
+  t.after.failed = message;
+  writeTasks(scope, dir, tasks);
+  return tasks;
 }
 
 /** الرسالة الأولى لجلسة المهمة: المهمة وتفاصيلها، والخطة كاملة للسياق */

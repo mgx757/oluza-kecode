@@ -876,6 +876,21 @@ export interface ProjectTask {
   attempts?: string[];
   /** علّمها المستخدم «تمت» */
   doneAt?: number;
+  /** تبدأ لحالها بعد ما تخلص مهمة ثانية؛ ينشال لما تبدأ */
+  after?: TaskAfter;
+}
+
+/** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»)، بالمحرّك اللي اختاره المستخدم */
+export interface TaskAfter {
+  /** معرّف المهمة اللي ننتظرها */
+  task: string;
+  engine: Engine;
+  model?: string;
+  /** بدون «الوصول الكامل»: المهمة تبدأ والمستخدم ممكن يكون مو موجود */
+  approvalMode: "ask" | "partial";
+  lang: "ar" | "en";
+  /** سبب فشل البدء التلقائي (المهمة تبقى تنتظر بدء يدوي) */
+  failed?: string;
 }
 
 /** نطاق «راجع بمحرّك ثاني»: آخر دور فيه تغييرات، أو كل تغييرات الجلسة */
@@ -1376,6 +1391,8 @@ type ClientCommandBody =
   | { type: "add-tasks"; sessionId: string; tasks: { title: string; detail?: string }[] }
   | { type: "update-task"; sessionId: string; id: string; title?: string; detail?: string; done?: boolean }
   | { type: "delete-task"; sessionId: string; id: string }
+  /** يربط مهمة تبدأ لحالها بعد مهمة ثانية؛ after = null يلغي الربط */
+  | { type: "link-task"; sessionId: string; id: string; after: Omit<TaskAfter, "failed"> | null }
   /** يفحص المجلد قبل نافذة بدء الجلسة؛ الرد folder-info */
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
@@ -2232,6 +2249,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "add-tasks": "remote",
   "update-task": "remote",
   "delete-task": "remote",
+  // الخادم يرفض «الوصول الكامل» في الربط من أي جهاز
+  "link-task": "remote",
   "inspect-folder": "remote",
   "get-changes": "remote",
   "merge-workspace": "remote",
@@ -2891,6 +2910,11 @@ const CATALOG: readonly Entry[] = [
   ["فعّل الإشعارات أول.", "Turn on notifications first."],
   ["ما انرسل الإشعار. تأكد إن الكمبيوتر متصل بالإنترنت، ثم أطفئ الإشعارات وشغّلها.", "The notification wasn't sent. Check the computer's internet connection, then turn notifications off and on."],
   ["تعذّر حفظ إعداد الإشعارات على الكمبيوتر.", "Couldn't save the notification setting on the computer."],
+  ["المهمة اللي تبي تنتظرها غير موجودة.", "The task you want to wait for doesn't exist."],
+  ["المهمة بدأت أو خلصت، فما ينفع تربطها.", "This task has already started or finished, so it can't be linked."],
+  ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],
+  ["هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.", "This link would make the tasks wait for each other forever."],
+  ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];
 
 const ARABIC = /[؀-ۿ]/;

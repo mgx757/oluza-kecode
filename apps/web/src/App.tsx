@@ -803,6 +803,7 @@ export function App() {
                 readyEngines={(engines?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine)}
                 changes={changes}
                 onMerge={requestMerge}
+                modelFor={(e) => (ENGINES.find((x) => x.id === e)?.models ? lastModel(e) : undefined)}
                 onStartTask={(task, dir, sessionEngine, opts) => {
                   // جلسة المهمة بمحرّك آخر جلسة في المشروع (أو المحرّك المفضّل لو ما هو جاهز)، وتنفتح تلقائياً؛
                   // المحاولة المتوازية بالمحرّك اللي اختاره المستخدم بالضبط، والخلفية ما تفتح المحادثة (تبقى في اللوحة)

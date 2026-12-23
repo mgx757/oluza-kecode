@@ -24,6 +24,20 @@ export function taskStatus(task: ProjectTask, sessions: Record<string, SessionIn
   return "waiting";
 }
 
+/** المهام اللي تقدر هذي تنتظرها: ما خلصت، وما تنتظر هذي (مباشرة أو بالسلسلة) */
+export function linkTargets(task: ProjectTask, tasks: ProjectTask[], sessions: Record<string, SessionInfo>): ProjectTask[] {
+  const waitsForThis = (t: ProjectTask) => {
+    let x: ProjectTask | undefined = t;
+    for (let n = 0; x && n <= tasks.length; n++) {
+      if (x.id === task.id) return true;
+      const next: string | undefined = x.after?.task;
+      x = next ? tasks.find((y) => y.id === next) : undefined;
+    }
+    return false;
+  };
+  return tasks.filter((t) => !waitsForThis(t) && taskStatus(t, sessions) !== "done");
+}
+
 const STATUS_LABEL: Record<TaskStatus, [string, string]> = {
   todo: ["ما بدأت", "To do"],
   running: ["شغّالة", "Running"],
