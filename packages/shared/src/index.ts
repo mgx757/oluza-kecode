@@ -276,8 +276,21 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
 ];
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
-/** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص */
-export const AUDIT_WHY = ["partial", "full", "address", "check"] as const;
+/** سياسة المشروع: سطر لكل أمر (النجمة في آخره = أي مدخلات) أو ملف */
+export interface ProjectPolicy {
+  /** تشتغل بدون سؤال في الوصول الجزئي */
+  allow: string[];
+  /** تسأل دائماً، حتى في الوصول الكامل */
+  ask: string[];
+  /** ترفض في كل الأوضاع */
+  deny: string[];
+  /** ملفات ما تتعدّل في كل الأوضاع */
+  protect: string[];
+}
+export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [] };
+
+/** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص، أو سياسة المشروع */
+export const AUDIT_WHY = ["partial", "full", "address", "check", "policy"] as const;
 export type AuditWhy = (typeof AUDIT_WHY)[number];
 /** سطر في سجل السماح التلقائي (audit-log) */
 export interface AuditEntry {
@@ -693,6 +706,8 @@ export interface FolderInfo {
   limits?: WorkLimits & { error?: string };
   /** بعد كل دمج، المحرّك يقترح ملاحظات للذاكرة (مطفّي من البداية) */
   mergeNotes?: boolean;
+  /** سياسة المشروع؛ error = سبب رفض آخر حفظ، broken = الملف ما ينقرأ (كل شي يسأل لين ينحفظ من جديد) */
+  policy?: ProjectPolicy & { error?: string; broken?: true };
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
   trust?: ProjectTrustInfo;
   openCodeTrust?: ProjectTrustInfo;
@@ -1444,7 +1459,7 @@ type ClientCommandBody =
    * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
    * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
    */
-  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean }
+  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; policy?: ProjectPolicy }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   | { type: "install-packages"; sessionId: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
@@ -2997,6 +3012,12 @@ const CATALOG: readonly Entry[] = [
   ["وصلت التكلفة {0} والحد {1}، فما بنبدأ شي جديد لحالنا. أرسل رسالة لو تبي تكمّل.", "The cost reached {0} and the limit is {1}, so Kecode won’t start anything else on its own. Send a message to continue."],
   ["وصل الشغل الحد وما قدرنا نوقفه: {0}", "The work reached its limit, but Kecode couldn’t stop it: {0}"],
   ["حد التكلفة لازم يكون بين 0.01 و{0} دولار.", "The cost limit must be between $0.01 and ${0}."],
+  ["سياسة المشروع تمنع تعديل هذا الملف: {0}", "This project's policy blocks editing this file: {0}"],
+  ["سياسة المشروع تمنع هذا الأمر: {0}", "This project's policy blocks this command: {0}"],
+  ["الحد {0} سطر لكل قائمة في السياسة.", "Each policy list can have up to {0} lines."],
+  ["سطر أطول من {0} حرف في السياسة: {1}", "A policy line is longer than {0} characters: {1}"],
+  ["اكتب أمراً واحداً في كل سطر، والنجمة في آخره بس: {0}", "Write one command per line, with a star only at the end: {0}"],
+  ["اكتب اسم ملف أو مسار داخل المشروع: {0}", "Write a file name or a path inside the project: {0}"],
   ["حد الوقت لازم يكون رقماً صحيحاً بين 1 و{0} دقيقة.", "The time limit must be a whole number from 1 to {0} minutes."],
   ["انقطع الاتصال بالشبكة وسط الدور. Kecode بيكمّل لحاله لما ترجع، وتقدر توقفه بزر الإيقاف.", "The connection dropped during the turn. Kecode will continue it when the network is back. You can cancel with the stop button."],
   ["حاولنا نكمّل بعد انقطاع الشبكة وما رجع الاتصال. لما ترجع الشبكة اضغط «إعادة المحاولة».", "Kecode tried to continue after the connection dropped, but it didn’t come back. Press “Try again” when the network is back."],

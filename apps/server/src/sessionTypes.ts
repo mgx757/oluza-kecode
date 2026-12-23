@@ -22,6 +22,8 @@ export interface Waiter {
   saving?: boolean;
   signal: AbortSignal;
   auto?: AutoApprovalRequest;
+  /** كتابة في طرفية شغّالة (Codex)، مو أمر جديد */
+  stdin?: true;
   /** المحرّك اللي طلب (محرّك الجلسة، أو محرّك وكيل فرعي) */
   engine: Engine;
   /** الطالب بوضع التخطيط وقت القرار */

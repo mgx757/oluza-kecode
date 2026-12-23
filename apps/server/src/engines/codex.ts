@@ -929,6 +929,7 @@ export class CodexAdapter implements EngineAdapter {
       tool: "Shell",
       // الأمر الفعلي كما سيُنفَّذ (مو الملخّص)، حتى يعرف المستخدم بالضبط على وش يوافق
       input: { command: p.command ?? "", cwd, description },
+      ...(p.kind === "writeStdin" ? { stdin: true as const } : {}),
       callId: p.itemId,
       signal,
       origin: { sessionId: p.threadId },

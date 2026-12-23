@@ -5,6 +5,7 @@ import { PLAN_TOOLS } from "./engines/planning.js";
 import { isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./engines/subagent-policy.js";
 import { parseQuestions } from "./questions.js";
 import type { ApprovalDecision, ApprovalRequest } from "./engines/types.js";
+import { deniedReason, projectVerdict } from "./projectPolicy.js";
 import { targetFile } from "./sessionSupport.js";
 import type { Session } from "./session.js";
 
@@ -57,7 +58,7 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
   // الواجهة ما تعرف الطلب إلا بعد إرسال البطاقة؛ قبل كذا الإلغاء صامت
   let announced = false;
   const decision = new Promise<ApprovalDecision>((resolve) => {
-    s.waiters.set(id, { resolve, input, tool, file, callId, questions, signal: req.signal, engine: ctx.engine, planning: ctx.planning, ...(sub ? { sub } : {}) });
+    s.waiters.set(id, { ...(req.kind === "tool" && req.stdin ? { stdin: true } : {}), resolve, input, tool, file, callId, questions, signal: req.signal, engine: ctx.engine, planning: ctx.planning, ...(sub ? { sub } : {}) });
     s.log.info("طلب موافقة", { data: { tool, file, files, ...(sub ? { sub } : {}) } });
     // المحرّك ألغى الطلب بنفسه: نقفل البطاقة في الواجهة كـ "أُلغي" بدل ما تبقى معلّقة
     req.signal.addEventListener("abort", () => {
@@ -112,6 +113,14 @@ export async function askApproval(s: Session, req: ApprovalRequest, ctx: Approva
     s.publish({ type: "tool-request", sessionId: s.id, request: { id, tool: req.tool, input }, ...tag });
   }
   const waiter = s.waiters.get(id);
+  const verdict = waiter && projectVerdict(s, req);
+  if (verdict?.action === "deny") {
+    const reason = deniedReason(verdict);
+    s.log.info("رفضت سياسة المشروع طلباً", { data: { tool, rule: verdict.rule } });
+    s.publish({ type: "notice", sessionId: s.id, text: reason });
+    s.reject(id, reason);
+    return decision;
+  }
   if (waiter && s.canAutoApprove(waiter)) {
     await s.approve(id, true);
     return decision;

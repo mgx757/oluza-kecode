@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type WorkLimits } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { num } from "./sessionUi";
@@ -164,6 +164,10 @@ const limitsToDraft = (l?: WorkLimits) => ({ costUsd: l?.costUsd !== undefined ?
 
 const toDraft = (s: MergeGuardSettings) => ({ maxUntracked: String(s.maxUntracked), maxFileMB: String(s.maxFileMB), maxTotalMB: String(s.maxTotalMB), generatedDirs: s.generatedDirs.join("\n"), sensitive: s.sensitive.join("\n") });
 
+const POLICY_FIELDS = ["allow", "ask", "deny", "protect"] as const;
+const policyToDraft = (p?: ProjectPolicy) => Object.fromEntries(POLICY_FIELDS.map((f) => [f, (p?.[f] ?? []).join("\n")])) as Record<keyof ProjectPolicy, string>;
+export const parsePolicyDraft = (d: Record<keyof ProjectPolicy, string>): ProjectPolicy => ({ allow: lines(d.allow), ask: lines(d.ask), deny: lines(d.deny), protect: lines(d.protect) });
+
 const samePath = (a: string, b: string) => a.replace(/[\\/]+$/, "").toLowerCase() === b.replace(/[\\/]+$/, "").toLowerCase();
 
 /** إعدادات المشروع: سقف التكلفة والوقت، وقسم «فحص ما قبل الدمج» (المكان الوحيد لتعديله؛ رابط بطاقة المراجعة يفتحه) */
@@ -173,6 +177,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
   const [draft, setDraft] = useState(() => toDraft(guard?.settings ?? DEFAULT_MERGE_GUARD));
   const [limits, setLimits] = useState(() => limitsToDraft(info?.limits));
   const [notes, setNotes] = useState(() => info?.mergeNotes === true);
+  const [policy, setPolicy] = useState(() => policyToDraft(info?.policy));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -186,16 +191,23 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     if (guard && (!loaded.current || (saving && !guard.error))) setDraft(toDraft(guard.settings));
     if (!loaded.current || (saving && !info.limits?.error)) setLimits(limitsToDraft(info.limits));
     if (!loaded.current || saving) setNotes(info.mergeNotes === true);
+    if (!loaded.current || (saving && !info.policy?.error)) setPolicy(policyToDraft(info.policy));
     loaded.current = true;
-    if (saving) setSaved(!guard?.error && !info.limits?.error);
+    if (saving) setSaved(!guard?.error && !info.limits?.error && !info.policy?.error);
     setSaving(false);
   }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean }) => {
+  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; policy?: ProjectPolicy }) => {
     setLocalError(null);
     setSaved(false);
     setSaving(true);
     if (!props.send({ type: "set-project-config", path: props.dir, ...change })) setSaving(false);
   };
+  const policyArea = (key: keyof ProjectPolicy, label: string, example: string) => (
+    <>
+      <label className="field-label" htmlFor={`policy-${key}`}>{label}</label>
+      <textarea id={`policy-${key}`} className="textarea mono" dir="ltr" rows={2} spellCheck={false} disabled={!info} placeholder={example} value={policy[key]} onChange={(e) => setPolicy({ ...policy, [key]: e.target.value })} />
+    </>
+  );
   const field = (key: "maxUntracked" | "maxFileMB" | "maxTotalMB", label: string) => (
     <label className="guard-num">
       <span>{label}</span>
@@ -235,6 +247,27 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             )}
           </small>
           {info?.limits?.error && <p className="form-error">{serverText(info.limits.error)}</p>}
+        </section>
+        <section aria-labelledby="set-policy" className="field">
+          <strong id="set-policy">{tx("سياسة المشروع", "Project policy")}</strong>
+          <small className="muted">
+            {tx(
+              "وش يشتغل بدون ما يسألك ووش ممنوع، لكل المحرّكات. سطر لكل أمر، ونجمة في آخره تعني أي إضافة بعده، مثل \u2066npm run *\u2069. الأمر المسموح يشغّل السكربت اللي في المشروع مثل ما هو، حتى لو عدّله الوكيل.",
+              "What runs without asking you and what is blocked, for every engine. One command per line. A star at the end means anything may follow, like npm run *. An allowed command runs the project's script as it is, even if the agent has edited it.",
+            )}
+          </small>
+          {policyArea("allow", tx("تشتغل بدون سؤال (في الوصول الجزئي)", "Run without asking (Partial access)"), "npm test\nnpm run *")}
+          {policyArea("ask", tx("تسأل دائماً (حتى في الوصول الكامل)", "Always ask (even with Full access)"), "git push\nnpm publish")}
+          {policyArea("deny", tx("ممنوعة دائماً", "Always blocked"), "git push --force\nterraform")}
+          {policyArea("protect", tx("ملفات ومجلدات ما تتعدّل", "Files and folders that can't be edited"), "migrations/\n*.lock")}
+          <small className="muted">
+            {tx(
+              "المنع يقرأ نص الأمر، فما يكشف أمراً داخل سكربت يكتبه الوكيل. ولو أمر ذكر ملفاً محمياً، يسألك حتى في الوصول الكامل.",
+              "Blocking reads the command's text, so it can't see a command inside a script the agent writes. A command that names a protected file asks you, even with Full access.",
+            )}
+          </small>
+          {info?.policy?.broken && <p className="form-error">{tx("ملف السياسة ما ينقرأ، فكل شي يسألك الحين. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}
+          {info?.policy?.error && <p className="form-error">{serverText(info.policy.error)}</p>}
         </section>
         <section aria-labelledby="set-merge-notes" className="field">
           <strong id="set-merge-notes">{tx("ملاحظات بعد الدمج", "Notes after a merge")}</strong>
@@ -298,11 +331,13 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
           onClick={() => {
             const nextLimits = parseLimitsDraft(limits);
             if (!nextLimits) return setLocalError(tx(`السقف: التكلفة من 0.01 إلى ${MAX_LIMIT_USD} دولار، والوقت رقم صحيح من 1 إلى ${MAX_LIMIT_MINUTES} دقيقة.`, `Limits: cost from $0.01 to $${MAX_LIMIT_USD}, and time as a whole number from 1 to ${MAX_LIMIT_MINUTES} minutes.`));
+            // تنرسل لو تغيّرت بس: لو الملف ما انقرأ، حفظ إعداد ثاني ما يمسح قواعد المستخدم
+            const rules = JSON.stringify(policy) === JSON.stringify(policyToDraft(info?.policy)) ? {} : { policy: parsePolicyDraft(policy) };
             // فحص الدمج ينرسل لو تغيّر بس: حفظه يثبّته كإعداد خاص بدل الافتراضي
-            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes });
+            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes, ...rules });
             const parsed = parseGuardDraft(draft);
             if (!parsed) return setLocalError(tx("الحدود لازم تكون أرقاماً صحيحة من 1 وفوق.", "Limits must be whole numbers of 1 or more."));
-            save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes });
+            save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes, ...rules });
           }}
         >
           {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}

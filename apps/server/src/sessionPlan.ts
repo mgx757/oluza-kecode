@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { MAX_PLAN_CHARS, isApprovalMode } from "@kecode/shared";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
-import { canAutoApprove } from "./approvalScope.js";
+import { canAutoApprove, insideProject } from "./approvalScope.js";
+import { projectVerdict } from "./projectPolicy.js";
 import { isShell } from "./sessionSupport.js";
 import type { Waiter } from "./sessionTypes.js";
 import type { Session } from "./session.js";
@@ -100,5 +101,9 @@ export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
   // OpenCode handles ordinary reads in its native workspace policy. An explicit
   // approval request for a non-shell tool may cover multiple native resources.
   if (s.approvalMode !== "full" && w.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+  const verdict = projectVerdict(s, w.auto);
+  if (verdict && verdict.action !== "allow") return false;
+  // مدخلات لطرفية شغّالة مو أمر جديد، فالقاعدة ما تسمح لها
+  if (verdict && !w.stdin && insideProject(w.auto, s.cwd)) return true;
   return canAutoApprove(s.approvalMode, w.auto, s.cwd);
 }

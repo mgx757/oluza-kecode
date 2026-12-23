@@ -258,6 +258,7 @@ export const L = catalog({
   auditFull: ["وصول كامل", "Full access"],
   auditAddress: ["عنوان وافقت عليه", "Address you approved"],
   auditCheck: ["من إعداد الفحوص", "Set up in checks"],
+  auditPolicy: ["سياسة المشروع", "Project policy"],
   engineResultsEmpty: ["ما فيه نتائج في هذه المدة. تبدأ تطلع بعد أول رسالة.", "No results in this period yet. They appear after your first message."],
   statDays7: ["7 أيام", "7 days"],
   statDays30: ["30 يوم", "30 days"],
