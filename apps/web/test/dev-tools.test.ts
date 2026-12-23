@@ -50,7 +50,7 @@ describe("أدوات تجربة إعادة الاتصال (وضع التطوير
       expect(readdirSync(outDir, { recursive: true }).some((f) => /red-hat-mono.*\.woff2$/.test(String(f)))).toBe(true);
       // الـ service worker ينبني مع الإنتاج: يكاش واجهة التطبيق بس، بإصدار، وما فيه أدوات التطوير
       const sw = readFileSync(path.join(outDir, "sw.js"), "utf8");
-      expect(sw).toMatch(/0\.\d+\.\d+-[0-9a-f]{10}/);
+      expect(sw).toMatch(/\d+\.\d+\.\d+(?:-(?:beta|rc)\.\d+)?-[0-9a-f]{10}/);
       expect(sw).toContain('"/index.html"');
       expect(sw).toContain('"/manifest.webmanifest"');
       // مسار الـ API الوحيد فيه: طلب زر الإشعار (POST، ما ينكاش)
