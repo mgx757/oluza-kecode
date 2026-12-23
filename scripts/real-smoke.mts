@@ -6,10 +6,11 @@
 //   pnpm smoke:real --approval partial --keep --log debug
 //
 // خيارات: --engines a,b (افتراضي: الجاهزة بعد فحصها؛ المسمّاة تتجرّب بدون فحص) · --budget ثواني المحاولات (90) · --approval full|partial (full)
+//         --claude-login مجلد claude/ داخل بيانات Kecode (يجرّب Claude بدخوله، بدون نسخه)
 //         --task "نص المهمة" · --keep تخلّي المجلدات المؤقتة · --log مستوى سجل الخادم (warn)
 // الخروج: 0 الكل نجح · 1 فيه محرّك فشل · 2 ما فيه محرّك جاهز أو خطأ في السكربت · 3 انتهت مهلة الحماية
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -33,6 +34,7 @@ let watchdog: NodeJS.Timeout | undefined;
 const arm = (ms: number, stage: string) => {
   clearTimeout(watchdog);
   watchdog = setTimeout(() => {
+    try { unlinkClaude(); } catch { console.log(`فك رابط ${dataDir}\\claude بـ rmdir قبل حذف المجلد`); }
     console.log(`[${el()}] WATCHDOG: ${stage} تجاوز ${ms / 1000}s، أقتل شجرة العمليات. احذف يدوياً: ${dataDir} ${proj}`);
     if (process.platform === "win32") spawn("taskkill", ["/T", "/F", "/PID", String(process.pid)], { detached: true, stdio: "ignore" }).unref();
     setTimeout(() => process.exit(3), 2000).unref();
@@ -44,6 +46,16 @@ const tmp = (prefix: string) => mkdtempSync(path.join(os.tmpdir(), prefix));
 const dataDir = tmp("kecode-real-data-");
 const proj = tmp("kecode-real-proj-");
 process.env.KECODE_DATA_DIR = dataDir;
+// --claude-login: دخول Claude الموجود في مجلد Kecode ثاني، برابط بدون نسخ. الرابط ينفك قبل أي حذف
+const claudeLogin = arg("claude-login");
+const claudeLink = path.join(dataDir, "claude");
+if (claudeLogin) {
+  if (!existsSync(path.join(claudeLogin, ".credentials.json"))) throw new Error(`ما فيه دخول Claude في ${claudeLogin}`);
+  symlinkSync(path.resolve(claudeLogin), claudeLink, "junction");
+}
+const unlinkClaude = () => {
+  if (claudeLogin && lstatSync(claudeLink, { throwIfNoEntry: false })?.isSymbolicLink()) unlinkSync(claudeLink);
+};
 arm(75_000, "التجهيز");
 process.env.KECODE_LOG_LEVEL = arg("log") ?? "warn";
 
@@ -179,6 +191,7 @@ try {
 } finally {
   ws.close();
   await Promise.race([h.stop(), new Promise((r) => setTimeout(r, 10_000))]);
+  unlinkClaude();
   if (KEEP) log(`kept data=${dataDir} proj=${proj}`);
   else {
     // ويندوز: البادئة \\?\ عشان أسماء محجوزة (nul) لو كتبها وكيل
