@@ -811,7 +811,8 @@ export function App() {
                 titleOf={titleOf}
                 projectName={(dir) => projectPreferences[projectKey(dir)]?.name ?? folderName(dir)}
                 usage={server.usagePage}
-                connected={connected}
+                // نافذة الاستهلاك تطلب نفس البيانات ومعها حدود الخطط، فما نكتب فوقها
+                refresh={connected && !usageOpen}
                 send={send}
                 onOpen={(id) => {
                   setActiveId(id);

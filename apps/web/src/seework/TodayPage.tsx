@@ -59,17 +59,18 @@ export function SwToday(props: {
   titleOf: (s: SessionInfo) => string;
   projectName: (dir: string) => string;
   usage: Pick<UsagePageData, "today" | "projects"> | null;
-  connected: boolean;
+  /** تطلب أرقام اليوم كل دقيقة */
+  refresh: boolean;
   send: (cmd: ClientCommand) => boolean | void;
   onOpen: (id: string) => void;
 }) {
   // الدقيقة تحدّث الأوقات، وتنقل اللوحة لليوم الجديد لو بقيت مفتوحة
   const [now, setNow] = useState(() => Date.now());
   const board = todayBoard(props.sessions, now);
-  const { connected, send } = props;
+  const { refresh, send } = props;
   // التكلفة تتغيّر لما يخلص دور
   useEffect(() => {
-    if (!connected) return;
+    if (!refresh) return;
     const load = () => {
       setNow(Date.now());
       send({ type: "get-usage-page", plans: false });
@@ -77,7 +78,7 @@ export function SwToday(props: {
     load();
     const t = setInterval(load, REFRESH_MS);
     return () => clearInterval(t);
-  }, [connected, board.running.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [refresh, board.running.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const projects = (props.usage?.projects ?? []).filter((p) => p.today.turns > 0).sort((a, b) => (b.today.costUsd ?? 0) - (a.today.costUsd ?? 0) || b.today.tokens - a.today.tokens);
   const tile = (label: string, value: string, icon: MsName, tone: string) => (

@@ -58,7 +58,7 @@ describe("لوحة اليوم", () => {
       titleOf: (s) => `chat ${s.id}`,
       projectName: () => "My shop",
       usage: u,
-      connected: true,
+      refresh: true,
       send: () => true,
       onOpen: () => {},
     }));
