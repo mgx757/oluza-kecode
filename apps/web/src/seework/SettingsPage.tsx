@@ -29,6 +29,8 @@ import { L } from "./strings";
 import { useGlass } from "./glass";
 import { DEFAULT_DESIGN, type Design, DESIGNS } from "./design";
 import { PaletteSwatches } from "./PaletteRow";
+import { DefaultPolicy } from "./DefaultPolicy";
+import { defaultApprovalMode } from "../approvalMode";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -176,6 +178,7 @@ export function SwSettings(props: {
           <Panel id="sw-set-security" title={L.securityAndPermissions}>
             <Legacy>
               <ApprovalDefaultSection />
+              <DefaultPolicy mode={defaultApprovalMode()} />
               <TrustSection list={props.trustList} connected={props.connected} send={props.send} />
               <RemoteSection connected={props.connected} send={props.send} />
             </Legacy>

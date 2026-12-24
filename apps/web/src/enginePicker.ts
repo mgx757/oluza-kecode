@@ -23,6 +23,15 @@ export function pickerEntries(engines: EnginesInfo | null, current: Engine): Pic
   return [...entries.filter((e) => e.selectable), ...entries.filter((e) => !e.selectable)];
 }
 
+/** «حدود الخطة» في صفحة الاستهلاك: الشغّالة بس، والأشهر أول */
+export function planEngines(engines: EnginesInfo | null): Engine[] {
+  const first: Engine[] = ["claude-code", "codex", "opencode"];
+  const rank = (id: Engine) => (first.indexOf(id) + 1 || 99);
+  return ENGINES.filter((e) => e.available && engines?.statuses.some((s) => s.engine === e.id && s.state === "ready"))
+    .map((e) => e.id)
+    .sort((a, b) => rank(a) - rank(b));
+}
+
 /** المحرّكات اللي تنختار (الشغّالة والحالي)، بنفس ترتيب القائمة */
 export function pickerEngines(engines: EnginesInfo | null, current: Engine): Engine[] {
   return pickerEntries(engines, current).filter((e) => e.selectable).map((e) => e.id);

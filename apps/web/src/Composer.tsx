@@ -1,5 +1,4 @@
 import { useSeework } from "./seework/ui";
-import { effortLabel } from "./EffortSelector";
 import { Ms } from "./seework/Ms";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, engineToolName, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, REMOTE_LIMITS, type ApprovalMode, type Attachment, type Engine, type EngineCommand, type ModelChoice, type ReasoningEffort, type SessionInfo } from "@kecode/shared";
@@ -10,7 +9,8 @@ import { parseModelCommand, rememberModel } from "./models";
 import type { EnginesInfo } from "./useServer";
 import { EngineModelPicker } from "./EngineModelPicker";
 import { ApprovalModePill } from "./ApprovalModeUi";
-import { EffortSelector } from "./EffortSelector";
+import { EffortPicker, EffortSelector } from "./EffortSelector";
+import { ComposerPopover } from "./ComposerPopover";
 import { modelAction } from "./enginePicker";
 import { IconBrain, IconBranch, IconCheck, IconChevron, IconClose, IconFolder, IconMic, IconPaperclip, IconPlus, IconSend, IconStop } from "./icons";
 import { lsGet } from "./sessionUi";
@@ -521,7 +521,7 @@ export function Composer(props: {
             <button type="button" className="composer-tool" disabled={!canAttach} onClick={() => setAttachmentsOpen(!attachmentsOpen)} title={tx("إرفاق ملفات", "Add attachments")} aria-label={tx("إرفاق ملفات", "Add attachments")} aria-haspopup="menu" aria-expanded={attachmentsOpen && canAttach} aria-controls={attachmentsOpen && canAttach ? attachmentMenuId : undefined}>
               {sw ? <Ms n="attach_file" className="text-[14px]" /> : <IconPlus size={18} />}
             </button>
-            {attachmentsOpen && canAttach && <div id={attachmentMenuId} className="composer-popover" role="menu" aria-label={tx("المرفقات", "Attachments")}>
+            {attachmentsOpen && canAttach && <ComposerPopover id={attachmentMenuId} role="menu" aria-label={tx("المرفقات", "Attachments")}>
               <div className="composer-menu-title">{tx("إرفاق", "Attach")}</div>
               <button type="button" role="menuitem" className="composer-menu-item" onClick={() => {
                 setAttachmentsOpen(false);
@@ -529,7 +529,7 @@ export function Composer(props: {
               }}><span className="composer-menu-text">{tx("رفع ملفات أو صور", "Upload files or images")}<small>{remote
                 ? tx(`حتى ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} للرسالة، والصور تتصغّر`, `Up to ${formatSize(REMOTE_LIMITS.maxAttachmentBytes)} per message; images are resized`)
                 : tx(`حتى ${formatSize(MAX_ATTACHMENT_BYTES)} لكل ملف`, `Up to ${formatSize(MAX_ATTACHMENT_BYTES)} per file`)}</small></span></button>
-            </div>}
+            </ComposerPopover>}
           </div>
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
             {sw ? <span className="composer-selector-label">{props.planMode ? tx("تخطيط", "Plan") : tx("تعديل", "Edit")}</span> : <IconBrain size={16} />}
@@ -537,14 +537,9 @@ export function Composer(props: {
         </div>
         <div className="composer-toolbar-center">
           <EngineModelPicker engine={props.engine} engines={props.engines} model={current} models={props.models} modelSupported={modelSupported} engineDisabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} open={modelOpen} onOpenChange={setModelOpen} onPickEngine={props.onPickEngine} onPickModel={pickModel} effortControl={
-            props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
+            !sw && props.onLoadEffort && props.onPickEffort && <EffortSelector levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />
           } />
-          {sw && props.onLoadEffort && props.onPickEffort && (
-            <button type="button" className="composer-selector sw-effort" title={tx("مستوى الاستدلال", "Reasoning effort")} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onClick={() => setModelOpen(true)}>
-              <Ms n="psychology" className="text-[13px]" />
-              <span className="composer-selector-label">{tx(`الاستدلال: ${effortLabel(props.effort ?? null)}`, `Effort: ${effortLabel(props.effort ?? null)}`)}</span>
-            </button>
-          )}
+          {sw && props.onLoadEffort && props.onPickEffort && <EffortPicker levels={props.effortOptions} value={props.effort} disabled={!!(props.disabled || props.offline || props.busy || props.held || sending)} onLoad={props.onLoadEffort} onPick={props.onPickEffort} />}
           {props.approvalMode && props.onPickApprovalMode && <ApprovalModePill mode={props.approvalMode} disabled={props.disabled || props.offline} onPick={props.onPickApprovalMode} />}
         </div>
         <div className="composer-toolbar-end">
@@ -571,13 +566,13 @@ export function Composer(props: {
             <button type="button" className="composer-submit send" title={props.offline ? tx("غير متصل: تنرسل لما يرجع الاتصال (Enter)", "Offline: sent once the connection is back (Enter)") : queueing ? tx("أضف للانتظار (Enter)", "Queue (Enter)") : tx("إرسال (Enter)", "Send (Enter)")} aria-label={queueing ? tx("أضف للانتظار", "Queue message") : tx("إرسال", "Send")} disabled={!canSend} onClick={() => void submit()}>{sw ? <Ms n="arrow_upward" className="text-[15px]" /> : <IconSend size={16} />}</button>
           )}
         </div>
-        {sw && (
-          // 2_seework: الشريط السفلي المنفصل، معلومات الجذر (حساب GitHub غير متوفر في Kecode فما ينعرض)
-          <div className="composer-sw-info flex items-center gap-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <span className="inline-flex items-center gap-gutter-xs" title={props.scratch ? undefined : props.cwd}>
-              <Ms n="folder_open" className="text-[13px]" />
+        {sw && selectedProject !== null && (
+          // معلومات الجذر، لما يكون للمحادثة مشروع بس
+          <div className="composer-sw-info flex items-center gap-gutter-sm font-label text-label-lg text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span className="inline-flex items-center gap-gutter-xs" title={props.cwd}>
+              <Ms n="folder_open" className="text-[15px]" />
               <span>{tx("الجذر:", "Root:")}</span>
-              <span dir="ltr" className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{workspaceLabel}</span>
+              <span dir="ltr" className="max-w-[9rem] truncate font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">{workspaceLabel}</span>
             </span>
           </div>
         )}

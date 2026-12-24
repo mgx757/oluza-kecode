@@ -33,7 +33,6 @@
   --sw-glass-added: rgb(134 239 172);
   --sw-glass-blur: 20px;
   /* تذييل مربع الكتابة صلب: زاويتين بس عشان ما يبان مقصوص فوق التدرّج (seework.css) */
-  --sw-composer-radius: 10px 10px 0 0;
 }
 
 /* ===== الفاتح ===== */
@@ -69,7 +68,7 @@
     radial-gradient(65vmax 55vmax at 72% 105%, var(--sw-glow-c), transparent 70%),
     var(--sw-canvas);
 }
-/* الصفحات وعمود المحادثة يبيّنون الخلفية؛ تذييل مربع الكتابة (footer.composer) يبقى صلباً */
+/* الصفحات وعمود المحادثة وما حول مربع الكتابة يبيّنون الخلفية؛ المربع نفسه يبقى صلباً */
 :root[data-glass="on"] .sw-root :is(main, .sw-main, .sw-chat) { background: transparent; }
 
 /* ===== الزجاج ===== */

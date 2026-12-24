@@ -6,6 +6,7 @@ import { modeInfo } from "./approvalMode";
 import { IconCheck, IconChevron, IconModeAsk, IconModeFull, IconModePartial } from "./icons";
 import { Modal } from "./Modal";
 import { useDismiss } from "./useDismiss";
+import { ComposerPopover } from "./ComposerPopover";
 import { composerText as tx } from "./composerLocale";
 
 const englishModes: Record<ApprovalMode, { label: string; hint: string }> = {
@@ -72,12 +73,12 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
         disabled={props.disabled}
         onClick={() => setOpen((v) => !v)}
       >
-        {sw ? <Ms n="verified_user" className={`text-[13px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : props.mode === "partial" ? "text-success" : "text-warning"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
+        {sw ? <Ms n="verified_user" className={`text-[15px] ${props.mode === "full" ? "text-light-error dark:text-dark-error" : props.mode === "partial" ? "text-success" : "text-warning"}`} /> : <span className={`composer-permission-dot mode-${props.mode}`} aria-hidden="true" />}
         <span className="composer-selector-label">{sw ? swModeLabel(props.mode) : label}</span>
         {!sw && <IconChevron size={14} />}
       </button>
       {open && (
-        <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("وضع الموافقات", "Permission modes")}>
+        <ComposerPopover className="composer-popover-end" role="menu" aria-label={tx("وضع الموافقات", "Permission modes")}>
           <div className="composer-menu-title">{tx("وضع الموافقات", "Execution permission")}</div>
           <ModeOptions
             composer
@@ -88,7 +89,7 @@ export function ApprovalModePill(props: { mode: ApprovalMode; disabled?: boolean
               props.onPick(m);
             }}
           />
-        </div>
+        </ComposerPopover>
       )}
     </div>
   );

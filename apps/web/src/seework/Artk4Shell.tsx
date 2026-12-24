@@ -123,7 +123,6 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
       {tools && props.page === "chat" && tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
       {tools && props.page === "chat" && tool("difference", L.environmentPanel, props.inspector, tools.onChanges)}
       {tools && props.page === "chat" && <span className="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />}
-      <span ref={props.connSlot} className="inline-flex shrink-0 px-1 empty:hidden" />
       <button type="button" title={`${L.quickSearch} (Ctrl+K)`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>
       <NoticeBell {...props} className={FRAME_BTN} />
       <ThemeButton theme={props.theme} onTheme={props.onTheme} className={FRAME_BTN} />

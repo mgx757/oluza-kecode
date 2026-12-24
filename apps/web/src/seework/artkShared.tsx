@@ -9,7 +9,6 @@ import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
-import { PaletteRow } from "./PaletteRow";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { MENU_ROW, Notifications, openNotice, useRowMenu, type ShellProps, type SwPage } from "./Shell";
 
@@ -104,7 +103,6 @@ export function MoreMenu(props: ShellProps & { className: string; beside?: boole
             <Ms n="history" className={MENU_ICON} /> {L.activityLog}
           </button>
           {props.onDesign && <DesignRow design={props.design ?? DEFAULT_DESIGN} onDesign={(d) => choose(() => props.onDesign!(d))} />}
-          {props.design === "artk2" && <PaletteRow />}
           <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => selectLang(activeLang() === "ar" ? "en" : "ar"))}>
             <Ms n="forum" className={MENU_ICON} /> {L.interfaceLanguage} {side(L.langName)}
           </button>

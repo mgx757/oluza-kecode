@@ -62,7 +62,7 @@ import { SwSettings } from "./seework/SettingsPage";
 import { onOpenTasksRequest, openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
-import { hasConnSlot, useDesign } from "./seework/design";
+import { hidesConnDot, useDesign } from "./seework/design";
 import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
 import { ArtkUi } from "./seework/design";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
@@ -707,7 +707,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={(mobile || hasConnSlot(design)) && !showOnboarding} slot={connSlot} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={(mobile || hidesConnDot(design)) && !showOnboarding} slot={connSlot} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
@@ -1224,6 +1224,7 @@ export function App() {
       {usageOpen && (
         <UsagePage
           page={server.usagePage}
+          engines={engines}
           session={usageOpen.sessionId ? sessions[usageOpen.sessionId] : undefined}
           sessions={list}
           lastTurn={usageOpen.sessionId ? [...(feeds[usageOpen.sessionId] ?? [])].reverse().find((item): item is Extract<FeedItem, { kind: "turn" }> => item.kind === "turn") : undefined}

@@ -2,6 +2,7 @@ import { useSeework } from "./seework/ui";
 import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
+import { ComposerPopover } from "./ComposerPopover";
 import { openSettings, stateLabel } from "./EngineUi";
 import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWrench } from "./icons";
 import { useDismiss } from "./useDismiss";
@@ -32,7 +33,7 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
         <button key={m.value} type="button" role="menuitemradio" data-nav aria-checked={m.value === props.current} tabIndex={m.value === props.current ? 0 : -1} className="composer-menu-item" onClick={() => props.onPick(m.value)}>
           <span className="composer-menu-text">
             {m.label}
-            {m.description && <small className="muted model-desc">{m.description}</small>}
+            {m.description && <small className="muted model-desc"><bdi>{m.description}</bdi></small>}
           </span>
           <span className="menu-check">{m.value === props.current && <IconCheck />}</span>
         </button>
@@ -43,6 +44,9 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
 
 /** نقطة حالة المحرّك بدون كلمة: معناها في التلميح ولقارئ الشاشة */
 const StateDot = ({ state, text }: { state: "on" | "off" | "checking"; text: string }) => <span className={`engine-dot ${state}`} role="img" aria-label={text} title={text} />;
+
+/** في الشريط بدون «(الافتراضي)» عشان يكفي سطر واحد؛ تبقى في القائمة والتلميح */
+export const barModel = (title: string) => title.replace(/ \((?:الافتراضي|default)\)$/i, "");
 
 /** المحرّكات الجاهزة ونماذج المحرّك الحالي في قائمتين مستقلتين */
 export function EngineModelPicker(props: {
@@ -83,7 +87,7 @@ export function EngineModelPicker(props: {
           <bdi className="composer-selector-label">{label}</bdi>
           {!sw && <IconChevron size={14} />}
         </button>
-        {agentOpen && !props.engineDisabled && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
+        {agentOpen && !props.engineDisabled && <ComposerPopover className="composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
           <div className="composer-menu-title">
             {tx("المحرّك", "Agent runtime")}
             <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small>
@@ -148,7 +152,7 @@ export function EngineModelPicker(props: {
           }}>
             {tx("إدارة المحرّكات وإعادة الفحص", "Manage engines and recheck")}
           </button>
-        </div>}
+        </ComposerPopover>}
       </div>
       <div className="composer-anchor composer-model" ref={modelRef}>
         <button type="button" className="composer-selector" disabled={!props.modelSupported} aria-haspopup="menu" aria-expanded={props.modelSupported && open} aria-label={modelTitle} title={modelTitle} onClick={() => {
@@ -156,14 +160,14 @@ export function EngineModelPicker(props: {
           onOpenChange(!open);
         }}>
           {!sw && <IconChip size={16} />}
-          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? modelTitle : selectedModel) : tx("النموذج", "Model")}</bdi>
+          <bdi className="composer-selector-label">{props.modelSupported ? (sw ? barModel(modelTitle) : selectedModel) : tx("النموذج", "Model")}</bdi>
           {!sw && <IconChevron size={14} />}
         </button>
-        {props.modelSupported && open && <div className="composer-popover composer-popover-end">
+        {props.modelSupported && open && <ComposerPopover className="composer-popover-end">
           <div className="composer-menu-title">{tx("النموذج", "Models")}</div>
           <ModelColumn models={props.models} current={props.model || DEFAULT_MODEL} onPick={props.onPickModel} />
           {props.effortControl}
-        </div>}
+        </ComposerPopover>}
       </div>
     </>
   );

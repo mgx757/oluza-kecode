@@ -21,12 +21,12 @@ export function PaletteSwatches(props: { menu?: boolean }) {
   );
 }
 
-/** «الألوان» تحت «التصميم» في قائمة ARTK2 */
+/** «الألوان» داخل «التصميم» في قائمة ARTK2 */
 export function PaletteRow() {
   const palette = useArtk2Palette();
   const on = ARTK2_PALETTES.find((p) => p.id === palette)!;
   return (
-    <div role="group" aria-label={L.palette} className="px-gutter-sm py-gutter-xs">
+    <div role="group" aria-label={L.palette}>
       <span className={`flex items-center gap-gutter-sm font-label text-label-lg ${INK}`}>
         <span className="size-[15px] shrink-0 rounded-full" style={gradient(on.swatch)} /> {L.palette}
         <span className={`ms-auto text-label-sm ${MUTED}`} dir="ltr">{on.name}</span>
