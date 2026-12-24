@@ -35,7 +35,7 @@ import { UpdatePanel } from "./Updates";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor, rememberModel } from "./models";
 import { activeWorktree, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
-import { isScratch, projectDir, projectKey } from "./sidebarModel";
+import { folderName, isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { unkeptScheduled, useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
 import { useAlerts } from "./useAlerts";
@@ -52,6 +52,7 @@ import { SwProjects } from "./seework/Projects";
 import { SwProjectPage } from "./seework/ProjectPage";
 import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
+import { SwToday } from "./seework/TodayPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
 import { SwSettings } from "./seework/SettingsPage";
@@ -800,6 +801,21 @@ export function App() {
                 onOpenProject={(dir) => {
                   const first = list.find((s) => projectKey(projectDir(s)) === projectKey(dir));
                   if (first) setActiveId(first.id);
+                  goPage("chat");
+                }}
+              />
+            )
+            : swPage === "today" ? (
+              <SwToday
+                sessions={list}
+                titleOf={titleOf}
+                projectName={(dir) => projectPreferences[projectKey(dir)]?.name ?? folderName(dir)}
+                usage={server.usagePage}
+                // نافذة الاستهلاك تطلب نفس البيانات ومعها حدود الخطط، فما نكتب فوقها
+                refresh={connected && !usageOpen}
+                send={send}
+                onOpen={(id) => {
+                  setActiveId(id);
                   goPage("chat");
                 }}
               />

@@ -167,7 +167,7 @@ export function parseLimitsDraft(d: { costUsd: string; minutes: string }): WorkL
   return { ...(cost ? { costUsd: Number(cost) } : {}), ...(minutes ? { minutes: Number(minutes) } : {}) };
 }
 
-const limitsToDraft = (l?: WorkLimits) => ({ costUsd: l?.costUsd !== undefined ? String(l.costUsd) : "", minutes: l?.minutes !== undefined ? String(l.minutes) : "" });
+export const limitsToDraft = (l?: WorkLimits) => ({ costUsd: l?.costUsd !== undefined ? String(l.costUsd) : "", minutes: l?.minutes !== undefined ? String(l.minutes) : "" });
 
 const toDraft = (s: MergeGuardSettings) => ({ maxUntracked: String(s.maxUntracked), maxFileMB: String(s.maxFileMB), maxTotalMB: String(s.maxTotalMB), generatedDirs: s.generatedDirs.join("\n"), sensitive: s.sensitive.join("\n") });
 

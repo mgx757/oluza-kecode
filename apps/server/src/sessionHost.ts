@@ -109,6 +109,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.log.info("انتهى الدور", { data: { isError, inputTokens: s.usage.inputTokens, outputTokens: s.usage.outputTokens, costUsd: s.usage.costUsd, saved: !!s.writer && !s.unsaved } });
       if (!retried && resumeAfterNetwork(s, { ...result, errorMessage })) return;
       recordTurn(s, isError ? { message: errorMessage, code: errorCode } : null, adapter.reportsCost);
+      s.turnFailed = isError && !s.stopRequested;
       if (isError) {
         s.log.error("فشل دور المحرّك", { err: errorMessage, data: { errorCode } });
         s.publish({ type: "error", sessionId: s.id, message: errorMessage ?? "انتهى الدور بخطأ.", engineFailure: true, ...(errorCode ? { errorCode } : {}) });

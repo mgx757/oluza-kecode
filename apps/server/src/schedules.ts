@@ -5,6 +5,7 @@ import { ENGINES, MAX_SCHEDULE_KEEP, type ScheduleRun, type TaskSchedule } from 
 import { userDataDir } from "./datadir.js";
 import { normalizeModel } from "./sessionSupport.js";
 import { MAX_TASK_DETAIL, MAX_TASK_TITLE, TasksError } from "./tasks.js";
+import { parseLimits } from "./workLimits.js";
 
 /**
  * المهام المجدولة: مهمة تتكرر في وقت وأيام محددة، لكل مشروع
@@ -117,8 +118,11 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
   if (!engine) throw new TasksError("المحرّك غير متاح.");
   if (i.approvalMode !== "ask" && i.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
   let model: string | undefined;
+  // بدون الحقل (تعديل من الجوال أو إيقاف مؤقت) يبقى السقف السابق، والفاضي يشيله
+  let limits = old?.limits;
   try {
     model = normalizeModel(i.model);
+    if (i.limits !== undefined) limits = parseLimits(i.limits);
   } catch (err) {
     throw new TasksError((err as Error).message);
   }
@@ -136,6 +140,7 @@ export function saveSchedule(scope: string, dir: string, input: unknown, now = D
     days,
     ...(i.catchUp === true ? { catchUp: true as const } : {}),
     ...(i.keep !== undefined ? { keep: i.keep as number } : {}),
+    ...(limits && Object.keys(limits).length ? { limits } : {}),
     ...(i.paused === true ? { paused: true as const } : {}),
     createdAt: old?.createdAt ?? now,
     ...(old?.last ? { last: old.last } : {}),

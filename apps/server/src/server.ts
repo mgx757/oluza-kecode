@@ -822,7 +822,9 @@ export async function startServer({
       const projects = aggregateByProject(logs.map(({ s, turns }) => ({ dir: s.info().workspace.scratch ? "" : s.info().workspace.originalDir, turns })));
       const engines = ENGINES.filter((e) => e.available).map((e) => e.id);
       const base = { type: "usage-page" as const, today, week, projects };
-      reply({ ...base, plans: engines.flatMap((e) => (planCache.has(e) ? [{ ...planCache.get(e)!, stale: true }] : [])), at: Date.now(), pending: true });
+      const cached = engines.flatMap((e) => (planCache.has(e) ? [{ ...planCache.get(e)!, stale: true }] : []));
+      if (cmd.plans === false) return reply({ ...base, plans: cached, at: Date.now() });
+      reply({ ...base, plans: cached, at: Date.now(), pending: true });
       const plans = await Promise.all(engines.map(enginePlan));
       return reply({ ...base, plans, at: Date.now() });
     }

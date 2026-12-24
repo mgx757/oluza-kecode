@@ -164,6 +164,29 @@ describe("البدء التلقائي عبر الخادم", () => {
     expect(sessions()).toHaveLength(3);
   });
 
+  it("لوحة اليوم: أرقام الاستهلاك بدون سؤال المحرّكات عن حدودها", async () => {
+    await start();
+    const pages = () => got.filter((e) => e.type === "usage-page");
+    send({ type: "get-usage-page", plans: false });
+    await waitFor(() => pages().length === 1);
+    expect(pages()[0]).toMatchObject({ today: { turns: 0 }, plans: [] });
+    expect(pages()[0]).not.toHaveProperty("pending");
+    await new Promise((r) => setTimeout(r, 200));
+    expect(pages()).toHaveLength(1);
+  });
+
+  it("سقف المهمة ينحفظ ويوصل للواجهات، والقيمة الغلط ترجع بسبب", async () => {
+    const { anchor, a } = await start();
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: { minutes: 20 } });
+    await waitFor(() => !!tasks()[0]?.limits);
+    expect(tasks()[0]!.limits).toEqual({ minutes: 20 });
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: { minutes: 0 } });
+    await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("حد الوقت")));
+    expect(tasks()[0]!.limits).toEqual({ minutes: 20 });
+    send({ type: "limit-task", sessionId: anchor, id: a, limits: {} });
+    await waitFor(() => !tasks()[0]?.limits);
+  });
+
   it("«تمت» تبدأها مرة وحدة، وفشل البدء يظهر على المهمة", async () => {
     const { anchor, a, b } = await start();
     send({ type: "link-task", sessionId: anchor, id: b, after: after(a) });

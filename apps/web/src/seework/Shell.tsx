@@ -14,7 +14,7 @@ import { L } from "./strings";
 import type { Design } from "./design";
 import { ArtkShell } from "./ArtkShell";
 
-export type SwPage = "overview" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
+export type SwPage = "overview" | "today" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
 export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
 /** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
@@ -37,6 +37,7 @@ const SEP = "h-4 w-px bg-light-outline-variant dark:bg-dark-outline-variant";
 
 const RAIL_TOP: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
+  { page: "today", icon: "analytics", get label() { return L.today; } },
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "chat", icon: "chat_bubble", get label() { return L.chats; } },
   { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },
@@ -613,6 +614,7 @@ export function Notifications(props: { phone?: boolean; notices: SwNotice[]; rea
 
 const ALL_SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "overview", title: L.overview, sub: L.homePage },
+  { page: "today", title: L.today, sub: L.todaySub },
   { page: "projects", title: L.projects, sub: L.allProjects },
   { page: "chat", title: L.chats, sub: L.chats },
   { page: "workspace", title: L.workspace, sub: L.agentsAndChanges },

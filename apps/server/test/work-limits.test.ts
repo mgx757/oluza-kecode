@@ -9,6 +9,7 @@ import { memoryScope } from "../src/projectMemory.js";
 import { Session } from "../src/session.js";
 import { limitClock } from "../src/sessionLimit.js";
 import { SessionStore } from "../src/store.js";
+import { addTasks, readTasks, setTaskLimits, updateTask } from "../src/tasks.js";
 import { readLimits, writeLimits } from "../src/workLimits.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
@@ -161,6 +162,78 @@ describe("سقف التكلفة والوقت", () => {
     await sleep(150);
     expect(t.adapter.sent).toEqual(["سو"]);
     expect(t.s.info().fix).toBeUndefined();
+  });
+
+  it("سقف المهمة: يتحقق وينحفظ، والفاضي يشيله", () => {
+    const scope = memoryScope(projectDir);
+    const id = addTasks(scope, projectDir, [{ title: "مهمة" }])[0]!.id;
+    expect(setTaskLimits(scope, projectDir, id, { costUsd: 1, minutes: 10 })[0]!.limits).toEqual({ costUsd: 1, minutes: 10 });
+    expect(() => setTaskLimits(scope, projectDir, id, { minutes: 0 })).toThrow("حد الوقت");
+    expect(() => setTaskLimits(scope, projectDir, "x", { minutes: 5 })).toThrow("المهمة غير موجودة");
+    expect(readTasks(scope)[0]!.limits).toEqual({ costUsd: 1, minutes: 10 });
+    expect(setTaskLimits(scope, projectDir, id, {})[0]!.limits).toBeUndefined();
+  });
+
+  it("سقف المهمة يغلب سقف المشروع كل حد لحاله، ولكل محاولاتها، وما يمس الجلسات الثانية", async () => {
+    limitClock.minuteMs = 150;
+    const first = setup({ costUsd: 5, minutes: 1000 });
+    const second = setup({ costUsd: 5, minutes: 1000 });
+    const other = setup({ costUsd: 5, minutes: 1000 });
+    const scope = memoryScope(projectDir);
+    const id = addTasks(scope, projectDir, [{ title: "مهمة" }])[0]!.id;
+    updateTask(scope, projectDir, id, { sessionId: first.s.id });
+    updateTask(scope, projectDir, id, { attempt: second.s.id });
+    setTaskLimits(scope, projectDir, id, { minutes: 1 });
+    for (const t of [first, second, other]) await t.s.send("سو");
+    await waitFor(() => first.adapter.stops === 1 && second.adapter.stops === 1, "إيقاف المحاولتين");
+    expect([first, second].map((t) => t.s.info().limitHit)).toEqual(["time", "time"]);
+    expect(other.adapter.stops).toBe(0);
+    expect(other.s.info().limitHit).toBeUndefined();
+    // حد التكلفة ما انحط للمهمة، فيبقى حد المشروع
+    first.done();
+    setTaskLimits(scope, projectDir, id, { minutes: 1000 });
+    await first.s.send("كمّل");
+    first.done(6);
+    expect(first.s.info().limitHit).toBe("cost");
+  });
+
+  it("وقت الشغل الفعلي: يتجمّع من كل الأدوار بدون انتظار الموافقة، وينحفظ مع الجلسة", async () => {
+    const t = setup({});
+    expect(t.s.info().workMs).toBeUndefined();
+    await t.s.send("سو");
+    await sleep(120);
+    t.s.setStatus("awaiting-approval");
+    const before = t.s.info().workMs!;
+    expect(before).toBeGreaterThanOrEqual(100);
+    await sleep(150);
+    expect(t.s.info().workMs).toBe(before);
+    t.s.setStatus("running");
+    await sleep(60);
+    t.done();
+    const total = t.s.info().workMs!;
+    expect(total).toBeGreaterThan(before);
+    expect(total).toBeLessThan(before + 140);
+    await t.s.send("كمّل");
+    await sleep(40);
+    t.done();
+    expect(t.s.info().workMs).toBeGreaterThan(total);
+    const saved = new SessionStore(path.join(dataDir, "sessions")).listMeta().find((m) => m.id === t.s.id);
+    expect(saved?.workMs).toBeGreaterThan(total);
+  });
+
+  it("الدور الفاشل يبان على الجلسة وينحفظ، والإيقاف بيد المستخدم مو فشل، ورسالة جديدة تشيله", async () => {
+    const t = setup({});
+    const saved = () => new SessionStore(path.join(dataDir, "sessions")).listMeta().find((m) => m.id === t.s.id)?.turnFailed;
+    await t.s.send("سو");
+    t.adapter.host.onTurnDone({ isError: true, errorMessage: "boom" });
+    expect(t.s.info()).toMatchObject({ status: "idle", turnFailed: true });
+    expect(saved()).toBe(true);
+    await t.s.send("كمّل");
+    expect(t.s.info().turnFailed).toBeUndefined();
+    t.s.stopRequested = true;
+    t.adapter.host.onTurnDone({ isError: true, errorMessage: "aborted" });
+    expect(t.s.info().turnFailed).toBeUndefined();
+    expect(saved()).toBeUndefined();
   });
 
   it("بدون سقف ما يوقف شي", async () => {

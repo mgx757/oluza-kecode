@@ -3,7 +3,7 @@ import { clip, scope as logScope } from "./log.js";
 import { allSchedules, lastSlot, publicSchedules, readSchedules, recordRun, type StoredSchedule } from "./schedules.js";
 import type { ServerCtx } from "./serverContext.js";
 import { handleStartSession, removeSession } from "./serverSession.js";
-import { addTasks, deleteTask, readTasks, TasksError, taskSessions } from "./tasks.js";
+import { addTasks, deleteTask, readTasks, setTaskLimits, TasksError, taskSessions } from "./tasks.js";
 import { unmergedCount } from "./workspace.js";
 
 /**
@@ -85,6 +85,7 @@ export class TaskScheduler {
       const d = new Date(at);
       const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       added = addTasks(scope, dir, [{ title: `${s.title} · ${date}`, detail: s.detail }], undefined, s.id).at(-1)!.id;
+      if (s.limits) setTaskLimits(scope, dir, added, s.limits);
       log.info("بدأت مهمة مجدولة", { data: { engine: s.engine } });
       await handleStartSession(this.ctx, { type: "start-session", cwd: dir, engine: s.engine, approvalMode: s.approvalMode, ...(s.model ? { model: s.model } : {}), task: { id: added, lang: s.lang } });
       const sessionId = readTasks(scope).find((t) => t.id === added)?.sessionId;

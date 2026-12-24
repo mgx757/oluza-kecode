@@ -3,6 +3,7 @@ import { L } from "./strings";
 
 const TITLES: Record<SwPage, string> = {
   get overview() { return L.overview; },
+  get today() { return L.today; },
   get projects() { return L.projects; },
   get project() { return L.projects; },
   get chat() { return L.chats; },

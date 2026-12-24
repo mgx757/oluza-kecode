@@ -5,6 +5,8 @@ import { composerText as tx, isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import type { SchedulesInfo } from "../useServer";
 import { Ms } from "./Ms";
+import { isRemoteMode } from "../deviceAuth";
+import { LimitFields, limitsText, limitsToDraft, parseLimitsDraft } from "./limits";
 import { L } from "./strings";
 
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -65,7 +67,8 @@ export function SchedulesPanel(props: {
         if (editing === s.id) return <ScheduleForm key={s.id} schedule={s} projects={[p]} engines={props.engines} send={props.send} onClose={() => setEditing(null)} />;
         const last = lastRunText(s);
         const open = s.last?.sessionId;
-        const { next: _next, last: _last, createdAt: _createdAt, paused, ...rest } = s;
+        const { next: _next, last: _last, createdAt: _createdAt, limits, paused, ...rest } = s; // السقف ما ينرسل مع الإيقاف: الخادم يخليه مثل ما هو
+        const limit = limitsText(limits);
         return (
           <article key={s.id} className={`${BOX} flex flex-wrap items-center justify-between gap-gutter-sm p-gutter-sm`}>
             <div className="min-w-0 flex-1 basis-56 space-y-1">
@@ -75,6 +78,7 @@ export function SchedulesPanel(props: {
                 <span className="inline-flex items-center gap-1"><EngineIcon engine={s.engine} size={12} /><bdi>{ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine}</bdi></span>
                 <bdi>{p.name}</bdi>
                 <span>{s.paused ? L.schedulePaused : s.next ? L.scheduleNext(when(s.next)) : ""}</span>
+                {limit && <span>{L.limitNote(limit)}</span>}
               </p>
               {last && (
                 <p className={`font-label text-label-sm ${last.tone} [overflow-wrap:anywhere]`}>
@@ -118,9 +122,13 @@ function ScheduleForm(props: {
   const [catchUp, setCatchUp] = useState(old?.catchUp === true);
   // 0 = تبقى كلها
   const [keep, setKeep] = useState(old?.keep ?? 0);
+  // من الجوال ما يتغيّر السقف، فما ينعرض ولا ينرسل
+  const remote = isRemoteMode();
+  const [limitsDraft, setLimitsDraft] = useState(() => limitsToDraft(old?.limits));
+  const limits = parseLimitsDraft(limitsDraft);
   const keepChoices = [...new Set([...KEEP_CHOICES, ...(old?.keep ? [old.keep] : [])])].sort((a, b) => a - b);
   const target = props.projects.find((p) => p.key === project);
-  const ready = !!title.trim() && !!time && days.length > 0 && !!engine && !!target;
+  const ready = !!title.trim() && !!time && days.length > 0 && !!engine && !!target && !!limits;
   const submit = () => {
     if (!ready || !engine || !target) return;
     const model = old && old.engine === engine ? old.model : props.modelFor?.(engine);
@@ -140,6 +148,7 @@ function ScheduleForm(props: {
         days,
         ...(catchUp ? { catchUp: true } : {}),
         ...(keep ? { keep } : {}),
+        ...(!remote && limits ? { limits } : {}),
         ...(old?.paused ? { paused: true } : {}),
       },
     });
@@ -195,6 +204,15 @@ function ScheduleForm(props: {
         </select>
         <span id={`${id}k`} className="block">{L.scheduleKeepHint}</span>
       </label>
+      {!remote && (
+        <fieldset aria-describedby={`${id}l`} className="min-w-0 border-0 p-0 m-0 space-y-1">
+          <legend className={`p-0 font-label text-label-sm ${TV}`}>{L.limitTask}</legend>
+          <div className="grid grid-cols-2 gap-gutter-sm">
+            <LimitFields draft={limitsDraft} onChange={setLimitsDraft} label={label} input={FIELD} />
+          </div>
+          <p id={`${id}l`} className={`m-0 font-label text-label-sm ${TV}`}>{L.scheduleLimitHint}</p>
+        </fieldset>
+      )}
       <div className="flex justify-end gap-gutter-xs">
         <button type="button" onClick={props.onClose} className={`h-8 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
         <button type="submit" disabled={!ready} className="h-8 rounded bg-light-primary dark:bg-dark-primary px-gutter-md font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.saveSchedule}</button>

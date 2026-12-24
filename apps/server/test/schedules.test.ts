@@ -60,6 +60,11 @@ describe("مواعيد الجدولة", () => {
       [{ time: "24:00" }, /وقت/], [{ time: "2:00" }, /وقت/], [{ days: [] }, /يوم/], [{ days: [7] }, /يوم/], [{ title: " " }, /عنوان/],
       [{ engine: "nope" }, /المحرّك/], [{ approvalMode: "full" }, /الوصول الكامل/], [{ keep: 0 }, /عدد المحادثات/], [{ keep: 101 }, /عدد المحادثات/], [{ keep: 2.5 }, /عدد المحادثات/], [{ model: "bad model!" }, /النموذج/], [{ id: "gone" }, /غير موجودة/],
     ] as const) expect(() => saveSchedule("s1", "C:/p", input(bad)), JSON.stringify(bad)).toThrow(why);
+    const limited = (patch: Record<string, unknown>) => saveSchedule("s1", "C:/p", input({ id: s!.id, ...patch }))[0]!.limits;
+    expect(limited({ limits: { minutes: 45 } })).toEqual({ minutes: 45 });
+    expect(limited({ paused: true })).toEqual({ minutes: 45 });
+    expect(() => limited({ limits: { minutes: 0 } })).toThrow(/حد الوقت/);
+    expect(limited({ limits: {} })).toBeUndefined();
     expect(deleteSchedule("s1", "C:/p", s!.id)).toEqual([]);
     for (let i = 0; i < MAX_SCHEDULES; i++) saveSchedule("s1", "C:/p", input());
     expect(() => saveSchedule("s1", "C:/p", input())).toThrow(/أقصى عدد/);
@@ -132,12 +137,14 @@ describe("تشغيل المهام المجدولة عبر الخادم", () => {
 
   it("الموعد يبدأ جلسة بنسختها مرة وحدة، والثانية تنتظر لين تنراجع الأولى", async () => {
     await boot();
-    const s = dueAgo(1);
+    const s = dueAgo(1, { limits: { minutes: 45 } });
     await waitFor(() => readSchedules(scope)[0]?.last?.result === "started" && adapters[0]?.sent.length === 1);
     const first = sessions()[0]!;
     expect(first).toMatchObject({ engine: "codex", approvalMode: "partial", workspace: { mode: "worktree" } });
     expect(JSON.stringify(adapters[0]!.sent[0])).toContain("Update deps · ");
     expect(readSchedules(scope)[0]!.last).toMatchObject({ sessionId: first.id });
+    // سقف الجدولة صار سقف مهمتها
+    expect(tasks()[0]!.limits).toEqual({ minutes: 45 });
     await new Promise((r) => setTimeout(r, 300));
     expect(sessions()).toHaveLength(1);
 

@@ -1,5 +1,5 @@
 /**
- * مقارنة محاولات المهمة جنب بعض: كل محرّك بعمود فيه حالته، ونتيجة آخر فحوص، والتكلفة والتوكنات،
+ * مقارنة محاولات المهمة جنب بعض: كل محرّك بعمود فيه حالته، ونتيجة آخر فحوص، والوقت والتكلفة والتوكنات،
  * والملفات اللي غيّرها (بعدد الأسطر، وعلامة على الملفات اللي ما لمستها غيرها). «احفظ وادمج» يفتح نافذة الدمج المعتادة.
  * - الضغط على ملف يفتح فرقه تحته.
  * - لما تخلص المحاولات كلها: اقتراح الأفضل بسببه (bestAttempt.ts).
@@ -10,6 +10,7 @@ import { ENGINES, type ClientCommand, type Engine, type ProjectTask, type Sessio
 import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";
+import { formatElapsed } from "../turnTimer";
 import { isEnglish, serverText } from "../composerLocale";
 import { EngineIcon } from "../icons";
 import { engineLabel } from "../sidebarModel";
@@ -203,6 +204,8 @@ export function AttemptCompare(props: {
                 <dl className="grid grid-cols-[auto_1fr] gap-x-gutter-sm gap-y-1 font-label text-label-md">
                   <dt className={TV}>{L.checksLabel}</dt>
                   <dd><ChecksCell s={s} /></dd>
+                  <dt className={TV}>{L.workTimeLabel}</dt>
+                  <dd className={TS} dir="ltr" title={L.workTimeHint}>{s.status === "running" ? "…" : s.workMs ? formatElapsed(s.workMs) : "—"}</dd>
                   <dt className={TV}>{L.costLabel}</dt>
                   <dd className={TS} dir="ltr">{costLabel(s.usage.costUsd, s.engine)}</dd>
                   <dt className={TV}>{L.tokensLabel}</dt>

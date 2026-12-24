@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ENGINES, MAX_TASK_ATTEMPTS, type ProjectTask, type TaskAfter, type TaskVerdict } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
+import { parseLimits } from "./workLimits.js";
 
 /**
  * لوحة مهام المشروع: مهام من خطة (وضع التخطيط) أو يضيفها المستخدم، لكل مشروع في مجلد بيانات Kecode
@@ -131,6 +132,18 @@ export function setVerdict(scope: string, dir: string, id: string, verdict: Task
     t.verdict = verdict;
     writeTasks(scope, dir, tasks);
   }
+  return tasks;
+}
+
+/** سقف لهذي المهمة لحالها؛ بدون قيم ينشال وترجع لسقف المشروع */
+export function setTaskLimits(scope: string, dir: string, id: unknown, value: unknown): ProjectTask[] {
+  const tasks = readTasks(scope);
+  const t = tasks.find((x) => x.id === id);
+  if (!t) throw new TasksError("المهمة غير موجودة (يمكن انحذفت من نافذة ثانية).");
+  const limits = parseLimits(value);
+  if (Object.keys(limits).length) t.limits = limits;
+  else delete t.limits;
+  writeTasks(scope, dir, tasks);
   return tasks;
 }
 

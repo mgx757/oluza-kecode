@@ -27,6 +27,12 @@ describe("COMMAND_ACCESS", () => {
     for (const engine of ["claude-code", "codex"]) expect(remoteAllowed({ type: "engine-login-start", engine }), engine).toBe(false);
   });
 
+  it("سقف المهمة مثل سقف المشروع: من الكمبيوتر بس", () => {
+    for (const t of ["limit-task", "set-project-config"] as const) expect(COMMAND_ACCESS[t], t).toBe("local-only");
+    expect(remoteAllowed({ type: "save-schedule", sessionId: "s", schedule: { title: "x" } })).toBe(true);
+    for (const limits of [{ minutes: 5 }, {}, null]) expect(remoteAllowed({ type: "save-schedule", sessionId: "s", schedule: { title: "x", limits } })).toBe(false);
+  });
+
   it("الممنوع هو الافتراضي: نوع مجهول أو شكل غلط", () => {
     for (const bad of [null, undefined, 1, "prompt", [], {}, { type: 5 }, { type: "x-unknown" }, { type: "__proto__" }, { type: "constructor" }, { type: "toString" }, { type: "hasOwnProperty" }]) {
       expect(remoteAllowed(bad), JSON.stringify(bad) ?? String(bad)).toBe(false);

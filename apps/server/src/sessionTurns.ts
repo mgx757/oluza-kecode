@@ -131,6 +131,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
   // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
   s.turnStartedAt ??= Date.now();
+  s.turnFailed = false;
   s.setStatus("running");
   try {
     s.adapter.send(text, saved);

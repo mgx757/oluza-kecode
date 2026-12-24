@@ -4,14 +4,14 @@ import { randomUUID } from "node:crypto";
 import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
-import { describeCopy, readProjectConfig, writeProjectConfig } from "./projects.js";
+import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
-import { linkTask, TasksError, addTasks, deleteTask, readTasks, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
+import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
 import { judgeAttempts } from "./judge.js";
@@ -286,6 +286,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "add-tasks":
     case "update-task":
     case "link-task":
+    case "limit-task":
     case "delete-task": {
       const { scope, dir } = s.memory;
       if (!dir) throw new Error("لوحة المهام للمشاريع، مو للمحادثات السريعة.");
@@ -306,13 +307,14 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
         else if (cmd.type === "link-task")
           tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => sessions.get(id)?.workspace.state === "merged" });
+        else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);
         else tasks = deleteTask(scope, dir, cmd.id);
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
         broadcast(send(tasks));
         if (cmd.type === "update-task" && cmd.done === true) void taskFinished(ctx, scope, dir, cmd.id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId: s.id, err }));
         return;
       } catch (err) {
-        if (!(err instanceof TasksError)) throw err;
+        if (!(err instanceof TasksError || err instanceof ProjectConfigError)) throw err;
         return reply({ ...send(readTasks(scope)), error: err.message });
       }
     }
