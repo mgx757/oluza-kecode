@@ -5,10 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyUsage, type SessionInfo } from "@kecode/shared";
 import { groupProjects, type Project } from "../src/sidebarModel";
 import { applyPalette, ARTK2_PALETTES, ARTK2_PALETTE_KEY, DEFAULT_ARTK2_PALETTE, setPalette, storedPalette } from "../src/seework/artk2Palettes";
-import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, TABS_KEY } from "../src/seework/artk2Tabs";
+import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, startTabs, TABS_KEY } from "../src/seework/artk2Tabs";
 import { chatState } from "../src/seework/chatState";
 import { AVATAR_COLORS, avatarColors, entryChat, initials, LOOSE_KEY, railGroups, topState } from "../src/seework/artk4Projects";
-import { ARTK_DESIGNS, DESIGN_NAMES, DESIGNS, hasConnSlot } from "../src/seework/design";
+import { ARTK_DESIGNS, DESIGN_NAMES, DESIGNS, hidesConnDot } from "../src/seework/design";
 
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (file: string) => readFileSync(path.join(web, file), "utf8");
@@ -97,8 +97,8 @@ it("التصاميم ما تتشابه: اللون والخلفية والزوا
 it("قائمة التبديل فيها تصاميم ARTK بالترتيب، وSeeWork من الإعدادات بس", () => {
   expect(ARTK_DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
   expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4", "SeeWork"]);
-  // اللي له ملف ألوان له شريط علوي تنحط فيه نقطة الاتصال، وملفه مستورد
-  expect(DESIGNS.filter(hasConnSlot)).toEqual(THEMED);
+  // اللي له ملف ألوان ما فيه نقطة «متصل» خضراء، وملفه مستورد
+  expect(DESIGNS.filter(hidesConnDot)).toEqual(THEMED);
   for (const d of THEMED) expect(read("src/App.tsx")).toContain(`import "./seework/${d}.css";`);
 });
 
@@ -211,6 +211,20 @@ describe("تبويبات ARTK2", () => {
     expect(firstTabs([], none)).toEqual([]);
   });
 
+  it("قبل الحفظ: المفتوحة معها حتى لو أقدم وحدة", () => {
+    const list = [1, 2, 3, 4, 5, 6].map((n) => session(`s${n}`, { lastActivity: n }));
+    expect(startTabs(list, none)).toEqual(["s6", "s5", "s4", "s3"]);
+    expect(startTabs(list, none, "s5")).toEqual(["s6", "s5", "s4", "s3"]);
+    expect(startTabs(list, none, "s1")).toEqual(["s6", "s5", "s4", "s3", "s1"]);
+  });
+
+  it("المحادثات الجديدة تنضاف بعد الأربع الأولى وما تطرد وحدة منها", () => {
+    let tabs = startTabs([1, 2, 3, 4].map((n) => session(`s${n}`, { lastActivity: n })), none);
+    for (let n = 5; n <= 16; n++) tabs = openTab(tabs, `s${n}`, none);
+    expect(tabs).toHaveLength(16);
+    expect(tabs.slice(0, 4)).toEqual(["s4", "s3", "s2", "s1"]);
+  });
+
   it("المفتوحة من قبل تبقى مكانها، والجديدة آخر شي", () => {
     const tabs = ["a", "b"];
     expect(openTab(tabs, "a", none)).toBe(tabs);
@@ -240,7 +254,7 @@ describe("تبويبات ARTK2", () => {
     expect(readTabs()).toEqual(["a", "b"]);
     values.set(TABS_KEY, "{خربان");
     expect(readTabs()).toBeNull();
-    values.set(TABS_KEY, JSON.stringify(["a", 3, null, ...Array.from({ length: 20 }, (_, i) => `t${i}`)]));
+    values.set(TABS_KEY, JSON.stringify(["a", 3, null, ...Array.from({ length: MAX_TABS + 5 }, (_, i) => `t${i}`)]));
     expect(readTabs()).toHaveLength(MAX_TABS);
     values.set(TABS_KEY, JSON.stringify({ a: 1 }));
     expect(readTabs()).toBeNull();

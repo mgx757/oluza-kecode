@@ -3,7 +3,7 @@
  * فيه الصفحات وأدوات المحادثة، والباقي كله للمحتوى. لوحة البيئة ورقة عائمة جنب المحادثة.
  * الألوان والخط والزوايا في artk2.css، والبيانات والأفعال نفسها من ShellProps.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type WheelEvent } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { engineLabel, folderName, isScratch, projectDir } from "../sidebarModel";
 import { Ms } from "./Ms";
@@ -14,7 +14,7 @@ import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
 import { ARTK_NAV, ChatMenu, fmtTokens, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
-import { closeTab, firstTabs, openTab, readTabs, saveTabs } from "./artk2Tabs";
+import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 
 const ROUND = `inline-flex size-9 shrink-0 items-center justify-center rounded-full ${MUTED} ${HOVER} disabled:opacity-40 disabled:pointer-events-none`;
@@ -54,26 +54,44 @@ export function Artk2Shell(props: ShellProps) {
   );
 }
 
+/** التبويب الضيق: زر الإقفال فوق آخر الاسم بخلفية صلبة، فما ياخذ من عرضه */
+const TAB_CLOSE = "absolute inset-y-0 my-auto end-1.5 bg-light-surface-container-highest dark:bg-dark-surface-container-highest opacity-0 group-hover:opacity-100 focus:opacity-100";
+
+/** عجلة الماوس تمرر التبويبات بالعرض */
+const scrollTabs = (e: WheelEvent<HTMLElement>) => {
+  if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+  const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+  e.currentTarget.scrollBy({ left: rtl ? -e.deltaY : e.deltaY });
+};
+
 function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }) {
   const frameless = !!bridge()?.frameless;
   const onChat = props.page === "chat";
   const pinned = (id: string) => !!props.sessionPreferences[id]?.pinned;
-  // null = ما انحفظ شي بعد: المثبّتة والأحدث، لين تنفتح أو تنقفل محادثة
+  const { activeId } = props;
+  // null = ما انحفظ شي بعد: المثبّتة والأحدث
   const [saved, setSaved] = useState(readTabs);
-  const tabs = saved ?? firstTabs(props.sessions, pinned);
+  const tabs = saved ?? startTabs(props.sessions, pinned, onChat ? activeId : null);
   const [renaming, setRenaming] = useState(false);
   const change = (next: string[]) => {
     setSaved(next);
     saveTabs(next);
   };
-  const { activeId } = props;
-  const known = props.sessions.length > 0;
+  const count = props.sessions.length;
+  const known = count > 0;
+  const fresh = saved === null;
   useEffect(() => {
-    if (!onChat || !activeId || !known) return;
+    // نثبّتها أول ما تهدا القائمة (المحادثات توصل وحدة وحدة). بدون التثبيت يبقى العدد 4: كل محادثة جديدة تطرد الأقدم
+    if (!fresh || !known) return;
+    const settle = setTimeout(() => change(tabs), 600);
+    return () => clearTimeout(settle);
+  }, [fresh, count, activeId, onChat]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (fresh || !onChat || !activeId || !known) return;
     const next = openTab(tabs, activeId, pinned, (id) => props.sessions.some((s) => s.id === id));
     if (next !== tabs) change(next);
     // المحادثة المفتوحة بس هي اللي تضيف تبويب؛ إقفاله ما يرجّعه
-  }, [activeId, onChat, known]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeId, onChat, known, fresh]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setRenaming(false), [activeId]);
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -99,23 +117,23 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
         <button type="button" title={L.back} aria-label={L.back} disabled={!props.canBack} className={ROUND} onClick={props.onBack}><Ms n="chevron_right" className="text-[18px] ms-flip" /></button>
         <button type="button" title={L.forward} aria-label={L.forward} disabled={!props.canForward} className={ROUND} onClick={props.onForward}><Ms n="chevron_left" className="text-[18px] ms-flip" /></button>
       </div>
-      <nav ref={strip} aria-label={L.openChats} data-artk2-tabs="" className="min-w-0 flex items-center gap-gutter-xs overflow-x-auto">
+      <nav ref={strip} aria-label={L.openChats} data-artk2-tabs="" onWheel={scrollTabs} className="min-w-0 flex items-center gap-gutter-xs overflow-x-auto">
         {shown.map((s) => {
           const on = onChat && s.id === activeId;
           const title = props.titleOf(s);
           const state = chatState(s);
           return (
-            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} className={`group shrink-0 h-9 flex items-center rounded-full ps-gutter-md pe-1 ${on ? "bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `${MUTED} ${HOVER}`}`}>
+            <div key={s.id} onAuxClick={(e) => e.button === 1 && close(s.id)} className={`group relative h-9 flex items-center rounded-full ps-gutter-md ${on ? "shrink-0 pe-1 bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `min-w-[6.5rem] pe-gutter-md ${MUTED} ${HOVER}`}`}>
               {on && renaming ? (
                 <RenameField title={title} onSave={(name) => props.onSessionPreference(s.id, { name })} onDone={() => setRenaming(false)} className={`w-40 h-7 rounded-full border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm font-label text-label-lg ${INK} focus:outline-none`} />
               ) : (
-                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(true)} className="h-full max-w-[13rem] flex items-center gap-gutter-sm">
+                <button type="button" data-session={s.id} aria-current={on ? "page" : undefined} title={title} onClick={() => props.onSelectSession(s.id)} onDoubleClick={() => on && setRenaming(true)} className="h-full min-w-0 max-w-[13rem] flex items-center gap-gutter-sm">
                   <span className={`size-2 shrink-0 rounded-full ${DOT[state]}`} aria-hidden="true" />
                   <span className="truncate font-label text-label-lg"><bdi>{title}</bdi></span>
                   {state !== "idle" && <span className="sr-only">{stateLabel(state)}</span>}
                 </button>
               )}
-              <button type="button" title={L.closeTab(title)} aria-label={L.closeTab(title)} onClick={() => close(s.id)} className={`ms-1 size-6 inline-flex items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10 ${on ? "" : "opacity-0 group-hover:opacity-100 focus:opacity-100"}`}>
+              <button type="button" title={L.closeTab(title)} aria-label={L.closeTab(title)} onClick={() => close(s.id)} className={`size-6 shrink-0 inline-flex items-center justify-center rounded-full ${on ? "ms-1 hover:bg-black/10 dark:hover:bg-white/10" : TAB_CLOSE}`}>
                 <Ms n="close" className="text-[13px]" />
               </button>
             </div>
@@ -126,7 +144,6 @@ function TabBar(props: ShellProps & { active?: SessionInfo; inspector: boolean }
       {onChat && props.active && <ChatMenu {...props} session={props.active} className={ROUND} onRename={() => { if (tabs.includes(props.active!.id)) setRenaming(true); }} />}
       <button type="button" title={L.newChat} aria-label={L.newChat} className={ROUND} onClick={props.onNewChat}><Ms n="add" className="text-[19px]" /></button>
       <div className="flex-1" />
-      <span ref={props.connSlot} className="inline-flex shrink-0 empty:hidden" />
       <ChatTools {...props} />
       <NoticeBell {...props} className={ROUND} />
       <ThemeButton theme={props.theme} onTheme={props.onTheme} className={ROUND} />

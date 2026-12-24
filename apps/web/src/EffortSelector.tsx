@@ -1,7 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { ReasoningEffort } from "@kecode/shared";
 import { IconCheck } from "./icons";
 import { composerText as tx } from "./composerLocale";
+import { ComposerPopover } from "./ComposerPopover";
+import { useDismiss } from "./useDismiss";
+import { Ms } from "./seework/Ms";
 
 const LABELS: Record<ReasoningEffort, string> = {
   low: "منخفض",
@@ -28,6 +31,38 @@ export function EffortOptions({ levels, value, disabled, onPick }: {
       </button>
     ))}
   </div>;
+}
+
+/** زر الاستدلال في الشريط وقائمته (تصاميم SeeWork). levels فاضية = المحرّك ما يدعمه */
+export function EffortPicker({ levels, value, disabled, onLoad, onPick }: Parameters<typeof EffortSelector>[0]) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useDismiss(ref, open, () => setOpen(false));
+  if (levels?.length === 0) return null;
+  const label = tx("مستوى الاستدلال", "Reasoning effort");
+  const selected = effortLabel(value ?? null);
+  return (
+    <div className="composer-anchor composer-effort-pick" ref={ref}>
+      <button type="button" className="composer-selector sw-effort" aria-haspopup="menu" aria-expanded={open && !disabled} aria-label={`${label}: ${selected}`} title={label} disabled={disabled} onClick={() => {
+        if (!open && !levels) onLoad();
+        setOpen(!open);
+      }}>
+        <Ms n="psychology" className="text-[15px]" />
+        <span className="composer-selector-label">{tx(`الاستدلال: ${selected}`, `Effort: ${selected}`)}</span>
+      </button>
+      {open && !disabled && (
+        <ComposerPopover className="composer-popover-end">
+          <div className="composer-menu-title">{label}</div>
+          {levels
+            ? <EffortOptions levels={levels} value={value} disabled={disabled} onPick={(effort) => {
+                setOpen(false);
+                onPick(effort);
+              }} />
+            : <p className="composer-menu-title" role="status">{tx("جاري تحميل مستويات الاستدلال…", "Loading reasoning effort levels…")}</p>}
+        </ComposerPopover>
+      )}
+    </div>
+  );
 }
 
 export function EffortSelector({ levels, value, disabled, onLoad, onPick }: {

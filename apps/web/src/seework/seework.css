@@ -50,7 +50,7 @@
 .sw-root .sw-chat { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface); }
 .sw-root .sw-chat .chat-scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 16px 24px; }
 .sw-root .sw-chat .chat-col { margin: 0 auto; width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 24px; padding: 0; }
-.sw-root .sw-chat footer.composer { flex: none; padding: 8px 24px 16px; background: var(--surface); border: 0; }
+.sw-root .sw-chat footer.composer { flex: none; padding: 8px 24px 16px; background: transparent; border: 0; }
 .sw-root .sw-chat footer.composer > * { margin-inline: auto; max-width: 760px; }
 
 /* نص رد الوكيل (Markdown وRichText) بخطوط التصميم */
@@ -156,8 +156,34 @@
 .sw-root .sw-chat .command-composer .composer-submit:hover:not(:disabled) { opacity: 0.9; }
 .sw-root .sw-chat .command-composer .composer-submit:disabled { opacity: 0.4; }
 .sw-root .sw-chat .command-composer .composer-status { margin: 8px 0 0; font-size: 13px; }
-/* الزاوية قيمتها من glass.css لما تأثير الزجاج شغّال بس */
-.sw-root .sw-chat footer.composer { padding-bottom: 12px; border-radius: var(--sw-composer-radius, 0); }
+.sw-root .sw-chat footer.composer { padding-bottom: 12px; }
+
+/* سطر الأدوات على لون الخلفية نفسه، فكتابته بلون النص الأساسي عشان تبان */
+.sw-root:not(.sw-phone) .sw-chat .command-composer :is(.composer-selector, .composer-tool[aria-pressed]:has(.composer-selector-label)) { padding: 5px 9px; font-size: 12.5px; line-height: 18px; color: var(--ink); }
+.sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-start .composer-tool { color: var(--ink); }
+.sw-root:not(.sw-phone) .sw-chat .command-composer .composer-selector svg { width: 16px; height: 16px; }
+.sw-root .sw-chat .command-composer :is(.composer-toolbar-start, .composer-toolbar-center) :is(.composer-tool, .composer-selector):disabled { opacity: 0.65; }
+
+/* القوائم: كل وحدة فوق زرها، والطويلة تتمرر من داخلها (ComposerPopover.tsx يرجّعها داخل عرض المربع) */
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-anchor { position: relative; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover {
+  inset-inline: 0 auto;
+  inset-block-end: calc(100% + 8px);
+  inline-size: var(--pop-w, 260px);
+  padding: 6px;
+  border-color: var(--control-line);
+  border-radius: min(var(--composer-r, 8px), 16px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+}
+.sw-root .sw-chat .composer-toolbar .composer-engine { --pop-w: 248px; }
+.sw-root .sw-chat .composer-toolbar :is(.composer-model, .composer-approval) { --pop-w: 312px; }
+.sw-root .sw-chat .composer-toolbar .composer-effort-pick { --pop-w: 208px; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover > .composer-menu-list { flex: 0 1 auto; max-block-size: none; scrollbar-width: auto; scrollbar-color: auto; }
+.sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar { width: 6px; }
+.sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar-thumb { border-radius: 3px; background: var(--control-line); }
+.sw-root:not(.sw-phone) .sw-chat .composer-popover > .composer-menu-list::-webkit-scrollbar-track { background: transparent; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover > :not(.composer-menu-list) { flex: none; }
+.sw-root:not(.sw-phone) .sw-chat .composer-toolbar .composer-popover :is(.composer-menu-item, .menu-row) { align-items: center; border-radius: min(calc(var(--composer-r, 8px) - 6px), 10px); font-size: 13px; }
 
 /* إعدادات Kecode داخل بطاقات صفحة الإعدادات (SettingsPage.tsx): عناوينها بخط التصميم */
 .sw-root .sw-legacy .field { margin: 0; }
@@ -208,6 +234,7 @@ html:lang(en) .sw-root .sw-legacy :is(h3, legend) { font-family: "IBM Plex Sans"
 .sw-root.sw-phone .sw-chat :is(button, label) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat button { min-width: 44px; justify-content: center; }
 .sw-root.sw-phone .sw-chat :is(.tools-toggle, .activity-row-head) { justify-content: flex-start; }
+.sw-root.sw-phone .sw-chat .composer-effort-pick .composer-popover button { justify-content: space-between; }
 .sw-root.sw-phone .sw-chat input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
 .sw-root.sw-phone .sw-chat label { align-items: center; }
 /* الطرفية: ورقة فوق الشريط السفلي (مثل التصميم) */

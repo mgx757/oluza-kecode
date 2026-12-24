@@ -18,8 +18,8 @@ export const ARTK_DESIGNS: readonly Design[] = ["artk1", "artk2", "artk4"];
 export const DESIGNS: readonly Design[] = [...ARTK_DESIGNS, "seework"];
 export const DEFAULT_DESIGN: Design = "artk1";
 export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk4: "ARTK4", seework: "SeeWork" };
-/** نقطة الاتصال داخل شريط التصميم (connSlot)، مو في زاوية النافذة */
-export const hasConnSlot = (d: Design) => d !== "artk1" && d !== "seework";
+/** ما تعرض نقطة «متصل» الخضراء. الانقطاع يطلع شريطه المعتاد في كل التصاميم */
+export const hidesConnDot = (d: Design) => d !== "artk1" && d !== "seework";
 
 export function storedDesign(): Design {
   // اللي اختار SeeWork بنفسه يبقى عليه؛ غير كذا (بدون اختيار أو قيمة مجهولة) الأساسي

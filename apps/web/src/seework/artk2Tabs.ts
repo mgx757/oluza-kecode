@@ -6,7 +6,8 @@ import type { SessionInfo } from "@kecode/shared";
 import { lsGet, lsSet } from "../sessionUi";
 
 export const TABS_KEY = "artk2.tabs";
-export const MAX_TABS = 8;
+/** بعيد عمداً: التبويبات تضيق ثم تتمرر، والحد بس عشان ما تتراكم بلا نهاية */
+export const MAX_TABS = 30;
 /** أول مرة: المثبّتة، وبعدها الأحدث نشاطاً لين هالعدد */
 const FIRST_TABS = 4;
 
@@ -25,6 +26,12 @@ export function firstTabs(sessions: SessionInfo[], pinned: (id: string) => boole
   const recent = [...sessions].sort((a, b) => b.lastActivity - a.lastActivity);
   const pins = recent.filter((s) => pinned(s.id)).slice(0, MAX_TABS);
   return [...pins, ...recent.filter((s) => !pinned(s.id)).slice(0, Math.max(0, FIRST_TABS - pins.length))].map((s) => s.id);
+}
+
+/** قبل ما ينحفظ شي: الأولى ومعها المفتوحة */
+export function startTabs(sessions: SessionInfo[], pinned: (id: string) => boolean, activeId?: string | null): string[] {
+  const first = firstTabs(sessions, pinned);
+  return activeId ? openTab(first, activeId, pinned) : first;
 }
 
 /** فتح محادثة: تبويبها موجود يبقى مكانه؛ غير كذا ينضاف آخر شي، ولو زادوا عن الحد ينشال تبويب محادثة انحذفت (exists)، وإلا أقدم واحد غير مثبّت */

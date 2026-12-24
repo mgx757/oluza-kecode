@@ -21,6 +21,7 @@ const BILINGUAL: Record<string, string[]> = {
   "cost.ts": ["COST_UNAVAILABLE", "COST_SUBSCRIPTION"],
   "devConnection.ts": ["installDevConnectionTools"], // أدوات التطوير في الكونسول
   "EffortSelector.tsx": ["LABELS"],
+  "EngineModelPicker.tsx": ["barModel"], // يطابق اسم النموذج باللغتين، مو نص معروض
   "EngineErrorMessage.tsx": ["messages", "SETUP_KINDS", "SIGN_IN_KINDS"],
   "engineSetupStore.ts": ["IN_APP_LOGIN"],
   "EngineUi.tsx": ["SETUP_BUTTON", "STATE_LABELS"],

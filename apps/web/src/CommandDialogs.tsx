@@ -1,14 +1,15 @@
-import { ENGINES, type Engine, type EnginePlan, type PlanLimit, type SessionInfo } from "@kecode/shared";
+import { type Engine, type EnginePlan, type PlanLimit, type SessionInfo } from "@kecode/shared";
 import { costLabel, totalCost, usd, usdFull } from "./cost";
 import { EngineIcon, IconRetry } from "./icons";
 import { useNow } from "./ticker";
+import { planEngines } from "./enginePicker";
 import { limitLevel, limitPercents, remainingLabel, resetCountdown, resetTitle, updatedLabel } from "./usageModel";
 import { groupTitle, SkillOrigin } from "./CommandMenu";
 import { COMMAND_GROUPS, type MenuCommand } from "./commands";
 import { Modal } from "./Modal";
 import { engineName, num } from "./sessionUi";
 import { folderName, projectDir, projectKey } from "./sidebarModel";
-import type { FeedItem, UsagePageData } from "./useServer";
+import type { EnginesInfo, FeedItem, UsagePageData } from "./useServer";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { composerText as tx } from "./composerLocale";
 
@@ -148,6 +149,8 @@ const turnsLabel = (n: number) => tx(`${num(n)} ${n === 1 ? "دور" : "أدوا
  */
 export function UsagePage(props: {
   page: UsagePageData | null;
+  /** حدود الخطة للشغّالة منها بس */
+  engines: EnginesInfo | null;
   /** مفتوحة من جلسة (/usage): صف الجلسة ومشروعها */
   session?: SessionInfo;
   sessions: SessionInfo[];
@@ -158,11 +161,7 @@ export function UsagePage(props: {
 }) {
   const now = useNow(1000);
   const r = props.page;
-  // ترتيب ثابت في بطاقة الحدود: Claude ثم Codex ثم OpenCode
-  const engineOrder: Engine[] = ["claude-code", "codex", "opencode"];
-  const engines = ENGINES.filter((e) => e.available)
-    .map((e) => e.id)
-    .sort((a, b) => (engineOrder.indexOf(a) + 1 || 99) - (engineOrder.indexOf(b) + 1 || 99));
+  const engines = planEngines(props.engines);
   // توكنات جديدة بدون قراءات الكاش: القراءات تعيد نفس السياق مع كل دور فتضخّم الرقم، فتنعرض لحالها
   const tokens = (u: SessionInfo["usage"]) => u.inputTokens + u.outputTokens + u.cacheCreationTokens;
   const cacheReadTitle = (n: number) => tx(`قراءة من الكاش: ${num(n)}`, `Cache reads: ${num(n)}`);
@@ -212,6 +211,9 @@ export function UsagePage(props: {
             {engines.map((e) => (
               <EnginePlanSection key={e} engine={e} plan={r?.plans.find((p) => p.engine === e)} pending={!r || !!r.pending} now={now} />
             ))}
+            {!engines.length && <p className="plan-line muted">{props.engines
+              ? tx("ما فيه محرّك شغّال. جهّز واحد من صفحة الوكلاء.", "No engine is ready. Set one up on the Agents page.")
+              : tx("جاري فحص المحرّكات…", "Checking engines…")}</p>}
           </div>
           <p className="muted small-text">{tx("النوافذ كما يسميها كل محرّك. ما فيه حد «يومي» إلا لو المحرّك يبلّغ عنه.", "Windows are named as each engine names them. There's no “daily” limit unless the engine reports one.")}</p>
         </section>
