@@ -11,6 +11,8 @@ import { clearNetworkWait, engineNetwork, networkAlive, resumeAfterNetwork } fro
 import { endFix } from "./sessionFix.js";
 import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
 import { recordTurn } from "./engineStats.js";
+import { noteFileRead } from "./fileReads.js";
+import { countUnmerged } from "./sessionUnmerged.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -47,6 +49,10 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.publish({ type: "tool-use", sessionId: s.id, tool, summary });
     },
 
+    onFileRead: (callId, file) => {
+      if (active()) s.readCalls.set(callId, [...(s.readCalls.get(callId) ?? []), file]);
+    },
+
     /** كل طلب إذن يمر بقيود الجلسة قبل الموافقة التلقائية أو قرار المستخدم. */
     requestApproval: (req) => askApproval(s, req, {
       engine: s.engine,
@@ -61,6 +67,9 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     onToolDone: (callId, result) => {
       if (!active()) return;
       if (result?.failed || result?.exitCode) noteOutput(s, result.output);
+      const reads = s.readCalls.get(callId);
+      s.readCalls.delete(callId);
+      if (reads && !result?.failed && !result?.exitCode) for (const file of new Set(reads)) void noteFileRead(s, file);
       const commandId = s.commandCalls.get(callId);
       if (commandId) {
         s.commandCalls.delete(callId);
@@ -119,6 +128,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       if (isError && s.queue.length) s.queuePaused = true;
       // الدور خلص والتفويض لسا شغّال (الوكيل ما انتظر نتيجة الأداة): الجلسة تبقى «تعمل» لين يخلص
       s.setStatus(s.delegationRun ? s.waitingStatus() : "idle");
+      void countUnmerged(s);
       s.autoSummary();
       costAfterTurn(s);
       if (!isError) s.autoChecks();

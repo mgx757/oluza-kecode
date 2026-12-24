@@ -58,6 +58,7 @@ import type { RateLimitWindow } from "./codex-protocol/v2/RateLimitWindow.js";
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { commandName, commandText } from "./command-metadata.js";
+import { partialCommand } from "../fileReads.js";
 
 /**
  * محوّل Codex عبر `codex app-server`: نفس البروتوكول اللي تستخدمه إضافة Codex الرسمية في VS Code
@@ -839,6 +840,9 @@ export class CodexAdapter implements EngineAdapter {
       case "subAgentActivity":
         return this.fail(SUBAGENT_POLICY_DENIED);
       case "commandExecution":
+        // Codex يقرأ الملفات بأوامر shell، ويقول أي ملف قرأه كل أمر
+        if (!partialCommand(item.command))
+          for (const a of item.commandActions ?? []) if (a.type === "read" && a.path) this.host.onFileRead?.(item.id, path.resolve(item.cwd ?? this.options.cwd, a.path));
         return this.host.onToolUse("Shell", commandSummary(item.command, item.commandActions));
       case "fileChange":
         this.fileChanges.set(item.id, item.changes);

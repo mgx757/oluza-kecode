@@ -48,7 +48,7 @@ export function hintFor(s: EngineStatus): { title: string; command?: string; set
   return { title: tx("تعذّر تحديد حالة المحرّك.", "The engine status could not be determined."), command: s.loginCommand };
 }
 
-export function CopyButton({ text }: { text: string }) {
+export function CopyButton({ text, label }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -64,7 +64,7 @@ export function CopyButton({ text }: { text: string }) {
           .catch(() => {});
       }}
     >
-      {done ? tx("تم النسخ", "Copied") : tx("نسخ", "Copy")}
+      {done ? tx("تم النسخ", "Copied") : label ?? tx("نسخ", "Copy")}
     </button>
   );
 }

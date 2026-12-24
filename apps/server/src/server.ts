@@ -221,10 +221,11 @@ export async function startServer({
   /** الجلسات الثانية (يعرف منها كل جلسة مين يشاركها نفس النسخة بعد /clear) */
   const siblings = () => [...sessions.values()];
   /** OpenCode consent covers only workspace instructions. Claude uses its own filtered project settings. */
-  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "delegation" | "replay"> => ({
+  const projectOpts = (engine: Engine): Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "delegation" | "replay"> => ({
     replay,
     // نقل السياق عند تبديل المحرّك: الإعداد العام وقت التبديل نفسه
     handoffEnabled: () => preferences.get().handoff,
+    warnLargeReads: () => preferences.get().warnLargeReads,
     delegation,
     ...(engine === "claude-code" ? { projectLaunch: prepareProjectLaunch } : engine === "opencode" ? { projectTrusted: (dir: string) => readTrust(trustRoot(dir), "opencode")?.decision === "trusted" } : {}),
   });

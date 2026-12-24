@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import type { ChangedFile, FolderInfo, MergeReview, WorkspaceInfo } from "@kecode/shared";
+import type { ChangedFile, FolderInfo, LineEndingsOnly, MergeReview, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
@@ -45,6 +45,38 @@ async function trackedChanges(dir: string): Promise<string[]> {
     if (/[RC]/.test(m[1])) i++;
   }
   return paths;
+}
+
+/** فوق هذا العدد نكتفي برسالة الرفض: كل ملف أمر git لحاله */
+const MAX_LINE_ENDING_CHECKS = 200;
+
+/** من الملفات اللي منعت الدمج: اللي محتواها نفسه وتغيّرت نهايات أسطرها بس (قراءة فقط، ما يغيّر شي) */
+async function lineEndingsOnly(top: string, files: string[]): Promise<LineEndingsOnly | undefined> {
+  if (files.length > MAX_LINE_ENDING_CHECKS) return;
+  const same: string[] = [];
+  try {
+    for (let i = 0; i < files.length; i += 8) {
+      const part = files.slice(i, i + 8);
+      // المجلد والمجهّز (staged) الاثنين: الأمر المقترح يرجّعهم مع بعض، فلازم ما يكون في أي واحد منهم تعديل حقيقي
+      const results = await Promise.all(part.map(async (f) => {
+        for (const staged of [[], ["--cached"]]) {
+          const r = await git(["--literal-pathspecs", "diff", "--quiet", "--no-ext-diff", "--ignore-cr-at-eol", ...staged, "HEAD", "--", f], { cwd: top, allowFail: true, timeoutMs: 20_000 });
+          if (r.code !== 0) return false;
+        }
+        return true;
+      }));
+      results.forEach((ok, k) => ok && same.push(part[k]));
+    }
+  } catch {
+    return;
+  }
+  if (!same.length) return;
+  // علامة تنصيص مفردة: نفس المعنى في PowerShell وbash، وما ينفتح فيها متغير ولا أمر
+  // أسماء مثل [id].tsx: git يقرأها كنمط بدون هذا الخيار
+  const literal = same.some((f) => /[*?[\]\\]|^:/.test(f)) ? " --literal-pathspecs" : "";
+  const command = `git -C '${top}'${literal} restore --staged --worktree -- ${same.map((f) => `'${f}'`).join(" ")}`;
+  const safe = command.length <= 1500 && ![top, ...same].some((p) => /['"\u0000-\u001f]/.test(p));
+  return { count: same.length, ...(safe ? { command } : {}), attributes: existsSync(path.join(top, ".gitattributes")) };
 }
 
 /** حالة المجلد الكاملة (مع غير المتتبَّع) للمقارنة قبل الدمج وبعده */
@@ -190,6 +222,7 @@ export class MergeRefused extends WorkspaceError {
   constructor(
     message: string,
     readonly files: string[] = [],
+    readonly lineEndings?: LineEndingsOnly,
   ) {
     super(message);
   }
@@ -229,10 +262,14 @@ export async function mergeWorktree(ws: WorkspaceInfo, message: string, reply?: 
   // الملفات غير المتتبَّعة ما توقف الدمج (git نفسه يرفض لو بيكتب فوق واحد منها)؛ المعدّلة والـ staged توقفه
   const tracked = await trackedChanges(top);
   if (tracked.length) {
+    const eol = await lineEndingsOnly(top, tracked);
+    // كلها نهايات أسطر: نصيحة «احفظها commit» تلخبط، والتوضيح والحل ينعرضون تحت الرسالة
+    if (eol?.count === tracked.length) throw new MergeRefused(`وقف الدمج: git يشوف ${tracked.length} من ملفات المجلد الأصلي معدّلة.\n${listLines(tracked)}`, tracked, eol);
     throw new MergeRefused(
       `المجلد الأصلي فيه ${tracked.length} ${tracked.length === 1 ? "ملف متتبَّع معدّل أو staged" : "ملفات متتبَّعة معدّلة أو staged"}. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).
 ${listLines(tracked)}`,
       tracked,
+      eol,
     );
   }
 

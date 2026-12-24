@@ -183,6 +183,15 @@ const app = acp
       await say(client, sid, r.ok ? `read: ${r.value.content}` : `read failed`);
       return { stopReason: "end_turn" };
     }
+    if (cmd === "read-big") {
+      // قراءة كاملة، ثم من سطر 40، ثم وحدة تفشل
+      const read = (toolCallId, line) => ({ sessionUpdate: "tool_call", toolCallId, title: "Read big.txt", kind: "read", status: "pending", locations: [{ path: "big.txt", ...(line ? { line } : {}) }] });
+      for (const [id, line, status] of [["rd1", 0, "completed"], ["rd2", 40, "completed"], ["rd3", 0, "failed"]]) {
+        await update(client, sid, read(id, line));
+        await update(client, sid, { sessionUpdate: "tool_call_update", toolCallId: id, status });
+      }
+      return { stopReason: "end_turn" };
+    }
     if (cmd === "mcp-late-name") {
       // مثل Cursor: أداة MCP تبدأ بـ «MCP: tool» ومدخلات فاضية، واسمها يجي في التحديث اللي بعده
       await update(client, sid, { sessionUpdate: "tool_call", toolCallId: "ml1", title: "MCP: tool", kind: "other", status: "pending", rawInput: {} });

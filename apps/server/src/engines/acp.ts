@@ -37,6 +37,7 @@ import {
 import { acpMcpServers, kecodeToolCall } from "./acp-mcp.js";
 import type { EngineAdapter, EngineHost, EngineStartOptions, KecodeToolSpec, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
+import { partialRead } from "../fileReads.js";
 
 /**
  * محوّل عام لأي وكيل يتكلم ACP (Agent Client Protocol، https://agentclientprotocol.com) على stdio.
@@ -752,6 +753,8 @@ export class AcpAdapter implements EngineAdapter {
   private maybeToolDone(call: KnownToolCall) {
     if ((call.status === "completed" || call.status === "failed") && !this.toolsDone.has(call.toolCallId)) {
       this.toolsDone.add(call.toolCallId);
+      const read = call.kind === "read" ? call.locations?.[0] : undefined;
+      if (read?.path && !((read.line ?? 0) > 1) && !partialRead(call.rawInput as Record<string, unknown> | undefined)) this.host.onFileRead?.(call.toolCallId, read.path);
       this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true, output: outputText([call.content, call.rawOutput]) } : undefined);
     }
   }

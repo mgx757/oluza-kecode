@@ -24,6 +24,7 @@ import {
 } from "./workspace.js";
 import { cleanConfigDir } from "./projectTrust.js";
 import { packagesPrompt } from "./packages.js";
+import { LARGE_READS_PROMPT } from "./fileReads.js";
 import { memoryPrompt, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
@@ -160,7 +161,7 @@ export function memoryText(s: Session): string {
   try {
     const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
     if (text) s.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
-    return [text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`].filter(Boolean).join("\n\n");
+    return [text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`, s.largeReadsFn() && LARGE_READS_PROMPT].filter(Boolean).join("\n\n");
   } catch (err) {
     s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
     return "";

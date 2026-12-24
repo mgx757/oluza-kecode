@@ -624,6 +624,16 @@ export type SessionStatus = "idle" | "running" | "awaiting-approval" | "awaiting
 /** worktree = نسخة git مستقلة للجلسة (الافتراضي في مستودع git)؛ direct = العمل مباشرة في المجلد */
 export type Isolation = "worktree" | "direct";
 
+/** ملفات منعت الدمج وفرقها عن آخر commit نهايات الأسطر بس (CRLF وLF) */
+export interface LineEndingsOnly {
+  /** كم ملف من اللي منعت الدمج */
+  count: number;
+  /** أمر يرجّعها مثل آخر commit؛ غير موجود لو الأسماء كثيرة أو فيها علامات ما تنكتب بأمان */
+  command?: string;
+  /** المشروع فيه ملف .gitattributes */
+  attributes: boolean;
+}
+
 /** أين تشتغل الجلسة فعلياً */
 export interface WorkspaceInfo {
   mode: Isolation;
@@ -1157,6 +1167,8 @@ export interface SessionInfo {
   workMs?: number;
   /** آخر دور انتهى بخطأ من المحرّك (والمستخدم ما أوقفه)، والجلسة تنتظر رسالة */
   turnFailed?: true;
+  /** عدد الملفات اللي تغيّرت في نسخة الجلسة وما انضمت للمشروع الأصلي؛ غير موجود = ما فيه شي أو ما انحسب بعد */
+  unmerged?: number;
   /** آخر نتيجة فحوص للجلسة (تنحفظ مع الجلسة): للمقارنة بين محاولات المهمة بدون تحميل سجلها */
   lastChecks?: LastChecks;
   /** بدأتها مهمة مجدولة؛ kept = مثبّتة أو مسمّاة، فما يحذفها التنظيف */
@@ -1436,7 +1448,7 @@ export type ServerEvent =
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
   /** review: الدمج توقف قبل الـ commit للمراجعة (الواجهة تعرض البطاقة وتعيد الأمر مع review) */
-  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; review?: MergeReview }
+  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; lineEndings?: LineEndingsOnly; review?: MergeReview }
   /**
    * انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة.
    * setup: طرفية تثبيت أو دخول أو تحديث محرّك (sessionId = ENGINE_SETUP_SCOPE، مو مربوطة بجلسة)؛ command = الأمر اللي اشتغل فعلاً
@@ -1481,8 +1493,10 @@ export interface Preferences {
   autoEngine: boolean;
   /** «الحَكَم»: المحرّك اللي يقارن المحاولات المتوازية لما يطلب المستخدم؛ فاضي = مطفّي */
   judgeEngine: Engine | "";
+  /** تنبيه لما الوكيل يقرأ ملفاً كبيراً كامل، وتوجيه للوكيل يقرأ جزء منه (مفعّل من البداية) */
+  warnLargeReads: boolean;
 }
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "" };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1622,6 +1636,8 @@ type ClientCommandBody =
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
+  /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */
+  | { type: "open-folder"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
   /**
    * review: رد على بطاقة المراجعة. exclude = يستبعد المشبوهة (info/exclude الخاص بالنسخة) ويعيد الفحص؛
@@ -2494,6 +2510,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "run-schedule": "remote",
   "inspect-folder": "remote",
   "get-changes": "remote",
+  "open-folder": "local-only",
   "merge-workspace": "remote",
   "undo-shell": "remote",
   "rewind-files": "remote",
@@ -2525,7 +2542,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   "terminal-open": "local-only",
   "terminal-input": "local-only",
@@ -2966,6 +2983,11 @@ const CATALOG: readonly Entry[] = [
   ["خيار الحزم غير معروف.", "Unknown packages option."],
   ["ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.", "The packages can't be linked from the original project (the lock file changed, or they are no longer there). Install them in the copy."],
   ["ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.", "The packages were not linked: node_modules isn't ignored in .gitignore, so it could end up in a commit. Install them in the copy instead."],
+  ["الوكيل قرأ ملفاً كبيراً كامل: {0} ({1}). محتواه ينرسل مع كل خطوة بعدها، فيرفع الاستهلاك.", "The agent read a whole large file: {0} ({1}). Its content is sent with every step from now on, which raises usage."],
+  ["الوكيل قرأ نفس الملف الكبير مرة ثانية: {0} ({1}). لو تبي توفّر، قل له يقرأ الجزء اللي يحتاجه بس.", "The agent read the same large file again: {0} ({1}). To save usage, tell it to read only the part it needs."],
+  ["المجلد غير موجود.", "The folder does not exist."],
+  ["تعذّر فتح المجلد.", "Could not open the folder."],
+  ["وقف الدمج: git يشوف {0} من ملفات المجلد الأصلي معدّلة.\n{1}", "The merge stopped. Files in the original folder that git sees as changed: {0}.\n{1}"],
   ["فكّيت ربط الحزم قبل هذا الأمر عشان ما يغيّر حزم مشروعك الأصلي. التثبيت الحين داخل النسخة بس.", "Unlinked the packages before this command so it can't change your original project's packages. Installing now affects only this copy."],
   ["المشكلة ما عادت موجودة.", "That problem is no longer there."],
   ["ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.", "No lock file was found in the project, so the rebuild command is unknown."],

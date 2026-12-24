@@ -24,6 +24,7 @@ import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
 import { PackagesCard } from "./PackagesCard";
 import { ProblemCard } from "./ProblemCard";
+import { LineEndingsHint, UnmergedBar } from "./UnmergedBar";
 import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
@@ -1541,7 +1542,10 @@ export function SessionView(props: {
         />
       ) : props.result && (
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
-          <span>{serverText(props.result.message)}</span>
+          <div className="ws-result-body">
+            <span>{serverText(props.result.message)}</span>
+            {props.result.lineEndings && <LineEndingsHint info={props.result.lineEndings} total={props.result.files?.length ?? 0} />}
+          </div>
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={props.onClearResult}>
             <IconClose size={16} />
           </button>
@@ -1605,6 +1609,7 @@ export function SessionView(props: {
 
           <footer className="composer">
             {artk ? <div ref={setApprovalDockEl} className="artk-approval-dock empty:hidden" /> : <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />}
+            <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
             <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             {session.queue?.length ? (

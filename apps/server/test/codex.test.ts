@@ -245,6 +245,18 @@ describe("CodexAdapter: ملخّص الاستدلال", () => {
   });
 });
 
+describe("CodexAdapter: قراءة ملف كبير", () => {
+  it("الملف الكامل ينبه مرة، والجزء ما ينحسب", async () => {
+    writeFileSync(path.join(project, "big.txt"), "x".repeat(80 * 1024));
+    const t = setup();
+    t.session.largeReadsFn = () => true;
+    await t.session.send("scenario:read");
+    await t.idleAfterTurn();
+    await waitFor(() => t.of("notice").length > 0, "التنبيه");
+    expect(t.of("notice").map((e) => e.text)).toEqual([expect.stringContaining("big.txt (80 KB)")]);
+  });
+});
+
 describe("CodexAdapter: دور كامل", () => {
   it("نص وأداة ونهاية الدور، بالتوكنز وبدون تكلفة، وبوضع الأمان المطلوب", async () => {
     process.env.OPENAI_API_KEY = "sk-test-should-not-pass-0000000000";

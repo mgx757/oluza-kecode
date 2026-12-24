@@ -7,6 +7,7 @@ import { ENGINES, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
+import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
@@ -379,6 +380,7 @@ function Tree(props: ShellProps) {
       <button key={s.id} type="button" data-session={s.id} aria-current={active ? "page" : undefined} className={active ? TREE_ROW_ON : TREE_ROW} onClick={() => props.onSelectSession(s.id)}>
         <Ms n={icon} className={active ? "text-[13px] text-light-on-surface dark:text-dark-on-surface shrink-0" : "text-[13px] shrink-0"} />
         <span className={active ? "flex-1 truncate font-body text-body-sm text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{props.titleOf(s)}</span>
+        {hasUnmerged(s) && <UnmergedMark />}
       </button>
     );
   };

@@ -4,6 +4,7 @@ import type { SessionInfo } from "@kecode/shared";
 import { EngineIcon, IconChat, IconChevron, IconChevronStart, IconClose, IconFolder, IconClone, IconFolderPlus, IconGauge, IconInfo, IconMore, IconPin, IconPlus, IconRename, IconSearch, IconSettings, IconTrash, IconUnpin, KecodeIcon, KecodeMark } from "./icons";
 import { inTerminal } from "./keys";
 import { engineName, isBusy, lsGet, lsSet, sessionStatus } from "./sessionUi";
+import { hasUnmerged, unmergedHint, UnmergedMark } from "./UnmergedBar";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
 import { bucketLabel, bucketByDay, filterProjects, isProjectOpen, projectPulse, quickChats, visibleProjects, type Project } from "./sidebarModel";
@@ -205,7 +206,7 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
   const { s, acts } = props;
   const st = sessionStatus(s, props.lost);
   const timer = !props.lost && s.turnStartedAt !== undefined && isBusy(s.status) ? formatElapsed(elapsedSince(s.turnStartedAt, props.now)) : null;
-  const label = `${props.title} · ${engineName(s.engine)} · ${st.label}`;
+  const label = `${props.title} · ${engineName(s.engine)} · ${st.label}${hasUnmerged(s) ? ` · ${unmergedHint()}` : ""}`;
   return (
     <li className={`sb-session ${props.active ? "active" : ""}`} data-session={s.id}>
       <button type="button" className="sb-session-main" aria-current={props.active ? "true" : undefined} aria-label={label} onClick={() => acts.onSelect(s.id)} title={props.title}>
@@ -213,6 +214,7 @@ function SessionRow(props: { s: SessionInfo; active: boolean; lost: boolean; tit
           <EngineIcon engine={s.engine} size={16} dot={st.kind === "idle" ? null : st.kind} />
         </span>
         <bdi className="sb-s-title">{props.title}</bdi>
+        {hasUnmerged(s) && <UnmergedMark />}
         {props.pinned && <IconPin size={12} className="sb-pin" />}
         {timer && <span className="sb-timer mono" dir="ltr" title={tx("مدة الدور الشغّال", "Running turn duration")}>{timer}</span>}
       </button>

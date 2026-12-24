@@ -25,6 +25,8 @@ import { aggregateTurns } from "./usage.js";
 import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { mcpChoices, notifyTrust, sameRoot } from "./serverProject.js";
+import { openFolder } from "./openFolder.js";
+import { countUnmerged } from "./sessionUnmerged.js";
 
 const log = scope("server");
 
@@ -250,7 +252,12 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.restartEngine();
     case "load-history":
       // للطالب فقط: السجل ممكن يكون كبير وما يحتاجه إلا النافذة اللي فتحت الجلسة
-      return reply({ type: "history", sessionId: s.id, events: s.history(), lastSeq: s.lastSeq });
+      reply({ type: "history", sessionId: s.id, events: s.history(), lastSeq: s.lastSeq });
+      // المستخدم ممكن عدّل أو حذف في النسخة بنفسه من آخر دور
+      return void countUnmerged(s);
+    case "open-folder":
+      if (!s.hasActiveWorktree) throw new Error("الجلسة ما لها نسخة.");
+      return openFolder(s.workspace.worktreePath!);
     case "get-changes":
       try {
         return reply({ type: "workspace-changes", sessionId: s.id, files: await s.changes() });
@@ -270,8 +277,9 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       } catch (err) {
         // الملفات اللي منعت الدمج تنعرض للمستخدم بأسمائها؛ المراجعة تنعرض كبطاقة
         const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
+        const lineEndings = err instanceof MergeRefused ? err.lineEndings : undefined;
         const review = err instanceof MergeNeedsReview ? err.review : undefined;
-        return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}), ...(review ? { review } : {}) });
+        return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}), ...(lineEndings ? { lineEndings } : {}), ...(review ? { review } : {}) });
       }
     case "undo-shell": {
       const id = String(cmd.id ?? "");

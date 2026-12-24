@@ -66,6 +66,7 @@ import * as queue from "./sessionQueue.js";
 import * as checks from "./sessionChecks.js";
 import * as ws from "./sessionWorkspace.js";
 import * as st from "./sessionState.js";
+import { countSettled } from "./sessionUnmerged.js";
 import * as dlg from "./delegation.js";
 
 export {
@@ -118,6 +119,8 @@ export class Session {
   /** فشل الاستئناف بعد ما انرسل سطر «الفرق»: سطر النقل الكامل الجاي يعلّم إنه حلّ محله */
   handoffReplacesSent = false;
   handoffEnabledFn: () => boolean = () => true;
+  /** تنبيه الملفات الكبيرة: الإعداد العام يفعّله (server.ts) */
+  largeReadsFn: () => boolean = () => false;
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   memEvents: HistoryEvent[] = [];
   /** آخر seq أُعطي لحدث في هذي الجلسة (الأحداث المحفوظة بس) */
@@ -208,6 +211,11 @@ export class Session {
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** ملخص آخر فحوص (ينحفظ في الملف الوصفي) */
   lastChecks: LastChecks | undefined;
+  /** عدد ملفات النسخة اللي ما اندمجت (sessionUnmerged.ts)؛ undefined = ما انحسب بعد */
+  unmerged: number | undefined;
+  /** كم مرة انقرأ كل ملف كبير كامل، والقراءات اللي ما خلصت بعد (بمعرّف الأداة) */
+  readonly largeReads = new Map<string, number>();
+  readonly readCalls = new Map<string, string[]>();
   /** المهمة المجدولة اللي بدأتها */
   schedule: SessionSchedule | undefined;
   /** مراجعة بمحرّك ثاني شغّالة (المسار القديم؛ المراجعة الحين تفويض review) */
@@ -298,12 +306,14 @@ export class Session {
     this.engineSessionId = saved?.engineSessionId;
     this.otherEngines = saved?.otherEngines ?? {};
     if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
+    if (options.warnLargeReads) this.largeReadsFn = options.warnLargeReads;
     const hp = saved?.handoffPending;
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
     this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
     this.turnFailed = saved?.turnFailed === true;
+    if (typeof saved?.unmerged === "number") this.unmerged = saved.unmerged;
     if (typeof saved?.workMs === "number" && saved.workMs > 0) this.workMs = saved.workMs;
     const from = saved?.schedule;
     if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };
@@ -425,7 +435,7 @@ export class Session {
   }
 
   async releaseWorkspace() {
-    await Promise.all(this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية ماسكة مجلد الجلسة", { err }))));
+    await Promise.all([countSettled(this), ...this.releasers.map((fn) => fn().catch((err) => this.log.warn("تعذّر إنهاء عملية ماسكة مجلد الجلسة", { err })))]);
   }
 
   /** سبب منع فتح طرفية لهذي الجلسة (null = مسموح) */

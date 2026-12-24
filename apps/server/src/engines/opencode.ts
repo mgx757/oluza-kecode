@@ -13,6 +13,7 @@ import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEve
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
+import { partialRead } from "../fileReads.js";
 
 /** رد /api/session/active: الجلسات الشغّالة بس، ومفتاح كل وحدة معرّفها */
 type ActiveSessions = { data: Record<string, { type: string }> };
@@ -783,6 +784,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         const name = toolName(raw);
         // أدوات Kecode بنفس شكل Codex: «MCP: kecode/update_plan»
         this.host.onToolUse(name, name === "MCP" && raw ? `kecode/${raw.slice("kecode_".length)}` : toolSummary(name, input, this.options.cwd));
+        const file = input.path ?? input.filePath ?? input.file_path;
+        if (name === "Read" && typeof file === "string" && !partialRead(input)) this.host.onFileRead?.(d.id, file);
         return;
       }
       case "session.tool.success":

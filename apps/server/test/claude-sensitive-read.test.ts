@@ -42,6 +42,7 @@ async function run(approvalMode: ApprovalMode, calls: (dir: string) => ScriptedC
   writeFileSync(path.join(dir, ".env"), "FAKE_VALUE=kecode-probe\n");
   writeFileSync(path.join(dir, "server.pem"), "FAKE-KEY-kecode-probe\n");
   writeFileSync(path.join(dir, "notes.txt"), "hello\n");
+  writeFileSync(path.join(dir, "big.txt"), "line of text\n".repeat(5000));
   fake.reset(calls(dir), "انتهى");
   const events: ServerEvent[] = [];
   let s!: Session;
@@ -50,12 +51,14 @@ async function run(approvalMode: ApprovalMode, calls: (dir: string) => ScriptedC
     if (e.type === "tool-request") queueMicrotask(() => void s.reject(e.request.id, "لا"));
   };
   s = new Session(dir, emit, "claude-code", new ClaudeAdapter(), { workspace: { mode: "direct", originalDir: dir, git: false }, approvalMode });
+  s.largeReadsFn = () => true;
   await s.send("read the files");
   for (let i = 0; i < 900 && !events.some((e) => e.type === "turn-done" || e.type === "error"); i++) await new Promise((r) => setTimeout(r, 50));
   await s.close();
   expect(events.find((e) => e.type === "error")).toBeUndefined();
   const asked = events.flatMap((e) => (e.type === "tool-request" ? [`${e.request.tool} ${path.basename(String(e.request.input.file_path ?? e.request.input.command))}`] : []));
-  return { asked, bodies: fake.bodies.join("\n") };
+  const notices = events.flatMap((e) => (e.type === "notice" ? [e.text] : []));
+  return { asked, notices, bodies: fake.bodies.join("\n") };
 }
 
 const read = (dir: string, name: string): ScriptedCall => ({ name: "Read", input: { file_path: path.join(dir, name) } });
@@ -67,6 +70,13 @@ describe("Claude الحقيقي: قراءة الملفات الحساسة", () =
     expect(r.asked).toEqual(["Read server.pem", "Bash cat .env"]);
     expect(r.bodies).not.toContain("FAKE-KEY-kecode-probe");
     expect(r.bodies).not.toContain("FAKE_VALUE=kecode-probe");
+  }, 90_000);
+
+  it("ملف كبير: القراءة الكاملة تنبه، وقراءة جزء منه ما تنبه", async () => {
+    const big = (dir: string, extra = {}): ScriptedCall => ({ name: "Read", input: { file_path: path.join(dir, "big.txt"), ...extra } });
+    expect((await run("full", (dir) => [big(dir, { offset: 100, limit: 50 }), read(dir, "notes.txt")])).notices.filter((n) => n.includes("big.txt"))).toEqual([]);
+    const whole = await run("full", (dir) => [big(dir, { limit: 2000 }), read(dir, "notes.txt")]);
+    expect(whole.notices.filter((n) => n.includes("big.txt"))).toEqual([expect.stringContaining("(63 KB)")]);
   }, 90_000);
 
   it("الوصول الكامل ما تغيّر: بدون أي طلب", async () => {
