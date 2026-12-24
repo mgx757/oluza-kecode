@@ -32,8 +32,8 @@ export interface DelegationDeps {
   lock: DelegationLock;
   /** يتأكد إن المحرّك جاهز للمجلد ويبني له محوّلاً جديداً، أو يرمي سبباً واضحاً (مثل تسجيل الدخول) */
   prepare(engine: Engine, cwd: string): Promise<EngineAdapter>;
-  /** الإعدادات العامة وقت الطلب */
-  prefs(): { allow: boolean; timeoutMin: number };
+  /** الإعدادات العامة وقت الطلب. listProjects: الوكيل ياخذ أداة list_projects */
+  prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean };
   /** جلسة ثانية شغّالة الحين في نفس المجلد (غير s) */
   busyElsewhere(s: Session): Session | undefined;
   /** المحرّكات الجاهزة الحين (لوصف الأداة) */

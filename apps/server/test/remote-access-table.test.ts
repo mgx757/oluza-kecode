@@ -59,6 +59,8 @@ describe("COMMAND_ACCESS", () => {
     expect(remoteAllowed({ type: "set-preference", key: "allowAgentDelegation", value: false })).toBe(true);
     expect(remoteAllowed({ type: "set-preference", key: "allowAgentDelegation", value: true })).toBe(false);
     expect(remoteAllowed({ type: "set-preference", key: "allowAgentDelegation", value: "false" })).toBe(false);
+    expect(remoteAllowed({ type: "set-preference", key: "agentListsProjects", value: false })).toBe(true);
+    expect(remoteAllowed({ type: "set-preference", key: "agentListsProjects", value: true })).toBe(false);
     expect(remoteAllowed({ type: "set-preference", key: "handoff", value: true })).toBe(true);
     expect(remoteAllowed({ type: "set-preference", key: "delegationTimeoutMin", value: 10 })).toBe(true);
     expect(remoteAllowed({ type: "set-preference", key: "somethingNew", value: true })).toBe(false);
