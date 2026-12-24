@@ -406,6 +406,8 @@ export function SettingsDialog(props: {
 
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
+        <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
+
         <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
 
         <UpdatesSection info={props.updates ?? null} connected={props.connected} send={props.send} onOpenPanel={props.onOpenUpdate ?? (() => {})} />
@@ -430,6 +432,21 @@ export function ClaudeExtrasSection(props: { preferences?: Preferences | null; c
         {tx("استخدم سكلزي ووكلائي وأوامري وCLAUDE.md من مجلد ~/.claude", "Use my skills, agents, commands and CLAUDE.md from ~/.claude")}
       </label>
       <p className="muted small-text">{tx("Kecode ينسخها عند كل تشغيل لـ Claude وما يعدّل الأصل، واللي تحذفه من الأصل ينحذف من النسخة. الإعدادات العامة (قواعد السماح وhooks) وخوادم MCP والإضافات ما تنتقل.", "Kecode copies them each time Claude starts and never changes the originals. What you delete there is removed from the copy. Global settings (allow rules and hooks), MCP servers and plugins are not carried over.")}</p>
+    </section>
+  );
+}
+
+/** هل وكيل الجلسة يقدر يقرأ قائمة المشاريع ومهامها (أداة list_projects) */
+export function AgentProjectsSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-agent-projects" className="field">
+      <h3 id="set-agent-projects">{tx("الوكيل ومشاريعك", "The agent and your projects")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.agentListsProjects ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentListsProjects", value: e.target.checked })} />
+        {tx("الوكيل يقدر يشوف قائمة مشاريعك ومهامها (قراءة بس)", "The agent can see the list of your projects and their tasks (read-only)")}
+      </label>
+      <p className="muted small-text">{tx("لما يستخدمها، توصل أسماء المشاريع ومساراتها وعناوين مهامها للمحرّك اللي تكلمه. نص محادثاتك ما ينرسل معها.", "When it uses the list, project names, folder paths and task titles go to the engine you are chatting with. What was said in your chats is not included.")}</p>
     </section>
   );
 }

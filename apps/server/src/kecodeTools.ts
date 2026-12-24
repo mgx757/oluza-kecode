@@ -20,6 +20,7 @@ import { askApproval } from "./sessionAsk.js";
 import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
 import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./kecodeCodeTools.js";
+import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./kecodeProjectTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
 import { MAX_STEPS, parseSteps, STEP_ACTIONS, STEP_KEYS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
 import type { Session } from "./session.js";
@@ -34,6 +35,7 @@ import type { Session } from "./session.js";
  * - checkpoint وdiff_since وrestore_checkpoint وrepo_map وfind_symbol (kecodeGitTools.ts): لو مجلد الجلسة مستودع git.
  * - diagnostics وaffected_tests (kecodeCodeTools.ts): أخطاء ملفات محددة واختباراتها بس، لو في المشروع package.json.
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
+ * - list_projects (kecodeProjectTools.ts): مشاريع المستخدم ومهامها المفتوحة (قراءة بس)، لو الإعداد مفعّل.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
  */
 
@@ -176,6 +178,7 @@ function specs(s: Session): KecodeToolSpec[] {
       },
     },
   );
+  if (deps?.prefs().listProjects) out.push(projectToolSpec());
   if (s.workspace.git) out.push(...gitToolSpecs());
   if (!s.workspace.scratch && hasPackage(s.cwd)) out.push(...codeToolSpecs());
   if (findBrowser()) {
@@ -255,6 +258,8 @@ export async function callKecodeTool(s: Session, name: string, args: unknown, si
         return await s.delegateTool(args, signal);
       case "run_checks":
         return await runChecksTool(s, signal);
+      case PROJECT_TOOL_NAME:
+        return listProjects(s, obj(args));
       case "update_plan":
         return updatePlan(s, obj(args));
       case "proc_start":

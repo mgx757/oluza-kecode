@@ -316,7 +316,10 @@ export async function startServer({
       }
       return createAdapter(engine);
     },
-    prefs: () => ({ allow: preferences.get().allowAgentDelegation, timeoutMin: preferences.get().delegationTimeoutMin }),
+    prefs: () => {
+      const p = preferences.get();
+      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects };
+    },
     busyElsewhere: (s) => [...sessions.values()].find((o) => o !== s && !o.closed && folderKey(o.cwd) === folderKey(s.cwd) && (o.busy || !!o.delegationRun)),
     readyEngines: () => (engines.enginesEvent?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine),
     // خادم MCP المحلي (Codex ووكلاء ACP) يوصل لنا على 127.0.0.1 بس: خادم مربوط بعنوان ثاني ما يعطيه
