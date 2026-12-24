@@ -21,8 +21,9 @@
 :root[data-design="artk1"] .sw-root [data-artk1-main] .sw-chat footer.composer { padding: 4px 24px 12px; }
 
 /* مربع الكتابة المرفوع (Part 1): rounded-xl بخلفية surface-container-low وظل خفيف، والإطار يقوى مع التركيز */
+:root[data-design="artk1"] .sw-root .sw-chat .command-composer { --composer-r: 10px; }
 :root[data-design="artk1"] .sw-root .sw-chat .command-composer::before {
-  border-radius: 10px;
+  border-radius: var(--composer-r);
   background: var(--panel);
   box-shadow: 0 1px 2px var(--shadow-ink);
 }

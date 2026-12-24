@@ -62,11 +62,14 @@ import { SwSettings } from "./seework/SettingsPage";
 import { onOpenTasksRequest, openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
-import { useDesign } from "./seework/design";
+import { hasConnSlot, useDesign } from "./seework/design";
 import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
 import { ArtkUi } from "./seework/design";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
 import "./seework/artk1.css";
+import "./seework/artk2.css";
+import "./seework/artk2-palettes.css";
+import "./seework/artk4.css";
 import "./seework/seework.css";
 import "./seework/glass.css";
 import { EngineErrorMessage } from "./EngineErrorMessage";
@@ -704,7 +707,7 @@ export function App() {
 
   return (
     <div className="app">
-      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={mobile && !showOnboarding} slot={connSlot} />
+      <ConnectionStatus connection={server.connection} onRetryNow={server.retryNow} onRelink={server.relink} inline={(mobile || hasConnSlot(design)) && !showOnboarding} slot={connSlot} />
       <RemoteIndicator />
       <PairRequestDialog send={send} />
       <PwaUpdateBar outbox={server.outbox.length} running={list.filter((s) => s.status === "running").length} />
@@ -758,6 +761,7 @@ export function App() {
             goPage("project");
           }}
           onDeleteSession={requestDelete}
+          onMoveSession={(s, dir, report) => server.moveSession(s.id, dir, report)}
           theme={theme}
           onTheme={setTheme}
           design={design}
@@ -1627,6 +1631,7 @@ export function SessionView(props: {
             ) : null}
             <Composer
               busy={busy}
+              working={session.status === "running" && !offline && !props.lost}
               // الدمج وتبديل المحرّك يوقفون الإرسال مؤقتاً بس: الرسائل تنضاف للانتظار. الحذف ينهي الجلسة فيقفل المربع
               disabled={props.lost || !!unusable || session.workspaceOp === "deleting"}
               queueMode={busy || !!workspaceOp || switchingEngine || !!session.queue?.length}

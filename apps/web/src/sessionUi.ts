@@ -20,6 +20,7 @@ export function unusableReason(s: SessionInfo): string | null {
 export function workspaceOpLabel(s: SessionInfo): string | null {
   if (s.workspaceOp === "merging") return tx("جاري الدمج…", "Merging…");
   if (s.workspaceOp === "deleting") return tx("جاري حذف الجلسة…", "Deleting session…");
+  if (s.workspaceOp === "moving") return tx("جاري نقل المحادثة…", "Moving chat…");
   if (s.workspaceOp === "opening-pr") return tx("جاري فتح طلب الدمج…", "Opening the pull request…");
   return null;
 }

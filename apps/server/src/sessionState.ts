@@ -87,6 +87,7 @@ export function meta(s: Session): SessionMeta {
     ...(s.schedule ? { schedule: s.schedule } : {}),
     ...(s.workKind ? { workKind: s.workKind } : {}),
     ...(s.unmerged !== undefined ? { unmerged: s.unmerged } : {}),
+    ...(s.movedAt !== undefined ? { movedAt: s.movedAt } : {}),
     ...workTime(s),
   };
 }
@@ -129,6 +130,7 @@ export function workspaceForClear(s: Session): WorkspaceInfo {
   if (s.changingMode) throw new Error("جاري تبديل وضع التخطيط.");
   // الدمج والحذف يحسبون اللي يشاركون النسخة مرة وحدة في البداية: جلسة جديدة بعدها تنحذف نسختها من تحتها
   if (s.workspaceOp === "merging") throw new Error("جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.");
+  if (s.workspaceOp === "moving") throw new Error("جاري نقل المحادثة؛ انتظر يخلص.");
   if (s.workspaceOp === "deleting" || s.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
   if (s.workspace.mode === "worktree" && !s.hasActiveWorktree) throw new Error(s.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
   const { missing: _m, sharedBy: _s, ...ws } = s.workspace;

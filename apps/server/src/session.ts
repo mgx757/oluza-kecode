@@ -189,6 +189,8 @@ export class Session {
   readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   workspaceOp: WorkspaceOp | null = null;
+  /** انتقلت المحادثة من مجلد ثاني بعد هذا العدد من الأحداث */
+  movedAt: number | undefined;
   /** رسائل تنتظر دورها، وهل الانتظار موقوف، وهل فيه إرسال من القائمة شغّال */
   queue: QueuedPrompt[] = [];
   queuePaused = false;
@@ -274,7 +276,7 @@ export class Session {
       unusable: () => this.unusable,
       workspaceOpBlock: () => this.workspaceOpBlock,
       turnActive: () => this.busy || !!this.inFlight || !!this.waiters.size,
-      savedEvents: () => this.store?.readEvents(this.id) ?? [],
+      savedEvents: () => (this.store?.readEvents(this.id) ?? []).slice(this.movedAt ?? 0),
       publish: (event) => this.publish(event),
       track: (operation) => this.track(operation),
     });
@@ -314,6 +316,7 @@ export class Session {
     this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
     this.turnFailed = saved?.turnFailed === true;
     if (typeof saved?.unmerged === "number") this.unmerged = saved.unmerged;
+    if (typeof saved?.movedAt === "number") this.movedAt = saved.movedAt;
     if (typeof saved?.workMs === "number" && saved.workMs > 0) this.workMs = saved.workMs;
     const from = saved?.schedule;
     if (typeof from?.id === "string") this.schedule = { id: from.id, ...(from.kept ? { kept: true } : {}), ...(from.replied ? { replied: true } : {}) };
@@ -417,6 +420,7 @@ export class Session {
     if (this.changingMode) return "جاري تبديل وضع التخطيط.";
     if (undoRunning(this.cwd)) return UNDO_RUNNING_MESSAGE;
     if (this.workspaceOp === "merging") return "جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.";
+    if (this.workspaceOp === "moving") return "جاري نقل المحادثة؛ ما تقدر ترسل رسالة حتى يخلص.";
     if (this.workspaceOp === "deleting") return "جاري حذف الجلسة؛ ما تقدر ترسل رسالة.";
     if (this.deleteFailed) return DELETE_FAILED_MESSAGE;
     return null;

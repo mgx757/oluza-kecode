@@ -1208,7 +1208,7 @@ export interface SessionInfo {
   quietSince?: number;
 }
 
-export type WorkspaceOp = "merging" | "deleting" | "opening-pr";
+export type WorkspaceOp = "merging" | "deleting" | "opening-pr" | "moving";
 
 /** ملخص آخر فحوص: failed = عدد الأوامر اللي فشلت من total؛ at = وقت النهاية (ms) */
 export interface LastChecks {
@@ -1446,6 +1446,8 @@ export type ServerEvent =
    * action: delete = حذف الجلسة مع نسختها
    */
   | { type: "workspace-confirm"; sessionId: string; action: "delete"; files: number }
+  /** نتيجة نقل المحادثة لمشروع ثاني (للطالب فقط)؛ message = سبب إنها ما انتقلت */
+  | { type: "move-result"; sessionId: string; ok: boolean; message?: string }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
   /** review: الدمج توقف قبل الـ commit للمراجعة (الواجهة تعرض البطاقة وتعيد الأمر مع review) */
   | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; lineEndings?: LineEndingsOnly; review?: MergeReview }
@@ -1690,6 +1692,11 @@ type ClientCommandBody =
    * لو في النسخة ملفات ما اندمجت يرد workspace-confirm بعددها، والحذف ما يتم إلا بإعادة الأمر مع confirmFiles = العدد نفسه.
    */
   | { type: "delete-session"; sessionId: string; confirmFiles?: number }
+  /**
+   * ينقل المحادثة إلى مشروع ثاني من مشاريعك (dir = مجلده). السجل والاسم يبقون، والوكيل يكمّل في المشروع الجديد.
+   * الخادم يرفض لو فيها تعديلات ما انضمت لمشروعها.
+   */
+  | { type: "move-session"; sessionId: string; dir: string }
   /** محادثة مهمة مجدولة ثبّتها المستخدم أو سمّاها (التثبيت محفوظ في الواجهة، والتنظيف في الخادم) */
   | { type: "keep-session"; sessionId: string; keep: boolean }
   /** يعيد فحص المحرّكات؛ الرد حدث engines-status يُبث للجميع */
@@ -2531,6 +2538,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "load-history": "remote",
   resume: "remote",
   "delete-session": "remote",
+  // لمشروع موجود في القائمة بس، والوصول الكامل ما ينتقل معها
+  "move-session": "remote",
   "keep-session": "remote",
   // إدارة المحرّكات
   "check-engines": "local-only",
@@ -2878,6 +2887,20 @@ const CATALOG: readonly Entry[] = [
   ["الجلسة ما لها نسخة مستقلة.", "The session has no isolated copy."],
   ["فيه عملية على النسخة شغّالة؛ انتظر تخلص.", "An operation on the copy is running; wait for it to finish."],
   ["جاري حفظ ودمج النسخة؛ ما تقدر ترسل رسالة حتى يخلص.", "Committing and merging the copy; you can’t send a message until it finishes."],
+  ["جاري نقل المحادثة؛ ما تقدر ترسل رسالة حتى يخلص.", "Moving the chat; you can’t send a message until it finishes."],
+  ["جاري نقل المحادثة؛ انتظر يخلص.", "The chat is being moved; wait for it to finish."],
+  ["المحادثة تشتغل الحين. انتظرها تخلص أو أوقفها، وبعدها انقلها.", "The chat is working. Wait for it to finish or stop it, then move it."],
+  ["فيه خطة تنتظر ردك في المحادثة. رد عليها أول، وبعدها انقلها.", "A plan in this chat is waiting for your answer. Answer it first, then move the chat."],
+  ["المحادثة تابعة لمهمة في مشروعها، فما تنتقل لمشروع ثاني.", "This chat belongs to a task in its project, so it can’t move to another one."],
+  ["اختر المشروع أول.", "Choose the project first."],
+  ["المشروع ما عاد موجود في مشاريعك.", "That project is no longer in your projects."],
+  ["المحادثة في هذا المشروع أصلاً.", "The chat is already in this project."],
+  ["في المحادثة تعديلات ما انضمت لمشروعها ({0}). ادمجها أو تراجع عنها أول، وبعدها انقلها.", "This chat has changes that aren’t in its project yet ({0}). Merge or undo them first, then move it."],
+  ["انتقلت المحادثة إلى مشروع {0}. سياقها ينتقل للوكيل مع أول رسالة.", "Moved the chat to the project {0}. Its context goes to the agent with your next message."],
+  ["انتقلت المحادثة إلى مشروع {0}. نقل السياق مطفّي في الإعدادات، فالوكيل يبدأ بدون الكلام السابق.", "Moved the chat to the project {0}. Passing context is off in settings, so the agent starts without the earlier conversation."],
+  ["انتقلت المحادثة إلى مشروع {0}.", "Moved the chat to the project {0}."],
+  ["ملفات المحادثة السابقة باقية في: {0}", "The chat’s earlier files are still in: {0}"],
+  ["رجع وضع الموافقات إلى «يدوي»، لأن الوصول الكامل كان لمجلد المحادثة السابق.", "Approvals are back to “Manual”, because full access was for the chat’s previous folder."],
   ["جاري حذف الجلسة؛ ما تقدر ترسل رسالة.", "Deleting the session; you can’t send a message."],
   ["جاري حفظ ودمج النسخة؛ ما يمدي تبدأ جلسة جديدة عليها (/clear) لين يخلص.", "Committing and merging the copy; you can’t start a new session on it (/clear) until it finishes."],
   ["الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).", "The session is being deleted; you can’t start a new session on it (/clear)."],

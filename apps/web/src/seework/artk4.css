@@ -1,0 +1,301 @@
+/*
+ * تصميم ARTK4 (seework/Artk4Shell.tsx): إطار بنفسجي حول ورقة المحتوى، وبطاقات، وخط Alexandria.
+ * الجزء الأول متغيّرات: ألوان Tailwind (--sw-*، ثلاثي RGB؛ tailwind.seework.config.cjs) وألوان المكوّنات المشتركة
+ * (skin-seework.css) والزجاج (glass.css). الجزء الثاني الإطار وأشكال المحادثة والصفحات.
+ * كل القواعد تحت :root[data-design="artk4"][data-skin="seework"] (أقوى من كلاسات Tailwind الداكنة)، والتباين مفحوص في test/artk-designs.test.ts.
+ */
+
+:root[data-design="artk4"][data-skin="seework"] {
+  --sw-font-head: "Alexandria";
+  --sw-font-label: "Alexandria";
+  --sw-font-body: "Alexandria";
+  --sw-r-sm: 6px;
+  --sw-r-default: 8px;
+  --sw-r-md: 10px;
+  --sw-r-lg: 12px;
+  --sw-r-xl: 18px;
+  --radius-sm: 6px;
+  --radius: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+}
+
+:root[data-design="artk4"][data-skin="seework"],
+:root[data-design="artk4"][data-skin="seework"]:lang(en) {
+  --font: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
+  --font-brand: "Alexandria", "IBM Plex Sans Arabic", system-ui, sans-serif;
+}
+
+/* ===== الداكن (الافتراضي) ===== */
+:root[data-design="artk4"][data-skin="seework"] {
+  --sw-dark-primary: 192 161 255;
+  --sw-dark-on-primary: 36 10 87;
+  --sw-dark-primary-container: 75 42 143;
+  --sw-dark-on-primary-container: 233 221 255;
+  --sw-dark-secondary: 181 168 207;
+  --sw-dark-on-secondary: 21 16 34;
+  --sw-dark-secondary-container: 37 28 59;
+  --sw-dark-on-secondary-container: 239 233 251;
+  --sw-dark-tertiary: 181 168 207;
+  --sw-dark-on-tertiary: 21 16 34;
+  --sw-dark-tertiary-container: 50 38 78;
+  --sw-dark-on-tertiary-container: 239 233 251;
+  --sw-dark-error: 255 146 165;
+  --sw-dark-on-error: 75 6 24;
+  --sw-dark-error-container: 78 23 40;
+  --sw-dark-on-error-container: 255 201 211;
+  --sw-dark-background: 21 16 34;
+  --sw-dark-on-background: 239 233 251;
+  --sw-dark-surface: 21 16 34;
+  --sw-dark-surface-dim: 13 9 23;
+  --sw-dark-surface-bright: 65 50 100;
+  --sw-dark-surface-container-lowest: 13 9 23;
+  --sw-dark-surface-container-low: 28 21 45;
+  --sw-dark-surface-container: 37 28 59;
+  --sw-dark-surface-container-high: 50 38 78;
+  --sw-dark-surface-container-highest: 65 50 100;
+  --sw-dark-on-surface: 239 233 251;
+  --sw-dark-surface-variant: 37 28 59;
+  --sw-dark-on-surface-variant: 181 168 207;
+  --sw-dark-outline: 133 119 165;
+  --sw-dark-outline-variant: 53 41 79;
+  --sw-dark-inverse-surface: 239 233 251;
+  --sw-dark-inverse-on-surface: 21 16 34;
+  --sw-dark-inverse-primary: 75 42 143;
+  --sw-success: 87 217 163;
+  --sw-on-success: 3 42 27;
+  --sw-success-container: 18 68 58;
+  --sw-on-success-container: 170 242 211;
+  --sw-warning: 255 198 107;
+  --sw-on-warning: 61 37 0;
+  --sw-warning-container: 69 49 15;
+  --sw-on-warning-container: 255 224 168;
+  --surface: #151022;
+  --canvas-inset: #0d0917;
+  --panel: #1c152d;
+  --raised: #251c3b;
+  --term-bg: #0d0917;
+  --hover: #32264e;
+  --line: #35294f;
+  --line-strong: #8577a5;
+  --control-line: #8577a5;
+  --ink: #efe9fb;
+  --muted: #b5a8cf;
+  --oluza: #c0a1ff;
+  --on-oluza: #240a57;
+  --mark-arrow: #c0a1ff;
+  --soft: #32264e;
+  --signal: #ffc66b;
+  --danger: #ff92a5;
+  --on-danger: #4b0618;
+  --success: #57d9a3;
+  --add-bg: #123c33;
+  --del-bg: #4e1728;
+  --scrim: rgb(0 0 0 / 60%);
+  --shadow-ink: rgb(0 0 0 / 42%);
+  --edge: rgb(239 233 251 / 4%);
+}
+
+:root[data-design="artk4"][data-skin="seework"][data-glass="on"] {
+  --sw-canvas: rgb(21 16 34);
+  --sw-glow-a: rgb(192 161 255 / .16);
+  --sw-glow-b: rgb(255 143 199 / .2);
+  --sw-glow-c: rgb(87 217 163 / .1);
+  --sw-glass-bar: rgb(37 28 59 / 0.55);
+  --sw-glass-tree: rgb(28 21 45 / 0.55);
+  --sw-glass-panel: rgb(50 38 78 / 0.42);
+  --sw-glass-line: rgb(239 233 251 / 0.12);
+  --sw-glass-edge: rgb(239 233 251 / 0.09);
+  --sw-glass-shadow: rgb(0 0 0 / 0.28);
+  --sw-glass-success: rgb(87 217 163);
+  --sw-glass-warning: rgb(255 198 107);
+  --sw-glass-error: rgb(255 146 165);
+  --sw-glass-added: rgb(87 217 163);
+}
+
+/* ===== الفاتح ===== */
+:root[data-design="artk4"][data-skin="seework"][data-theme="light"] {
+  --sw-light-primary: 109 40 217;
+  --sw-light-on-primary: 255 255 255;
+  --sw-light-primary-container: 230 216 255;
+  --sw-light-on-primary-container: 60 16 128;
+  --sw-light-secondary: 87 74 112;
+  --sw-light-on-secondary: 251 249 255;
+  --sw-light-secondary-container: 236 228 251;
+  --sw-light-on-secondary-container: 31 18 53;
+  --sw-light-tertiary: 87 74 112;
+  --sw-light-on-tertiary: 251 249 255;
+  --sw-light-tertiary-container: 222 210 245;
+  --sw-light-on-tertiary-container: 31 18 53;
+  --sw-light-error: 179 20 42;
+  --sw-light-on-error: 255 255 255;
+  --sw-light-error-container: 255 224 230;
+  --sw-light-on-error-container: 125 12 29;
+  --sw-light-background: 251 249 255;
+  --sw-light-on-background: 31 18 53;
+  --sw-light-surface: 251 249 255;
+  --sw-light-surface-dim: 222 210 245;
+  --sw-light-surface-bright: 255 255 255;
+  --sw-light-surface-container-lowest: 255 255 255;
+  --sw-light-surface-container-low: 245 240 254;
+  --sw-light-surface-container: 236 228 251;
+  --sw-light-surface-container-high: 222 210 245;
+  --sw-light-surface-container-highest: 207 192 238;
+  --sw-light-on-surface: 31 18 53;
+  --sw-light-surface-variant: 236 228 251;
+  --sw-light-on-surface-variant: 87 74 112;
+  --sw-light-outline: 120 106 148;
+  --sw-light-outline-variant: 214 202 236;
+  --sw-light-inverse-surface: 42 22 80;
+  --sw-light-inverse-on-surface: 239 232 252;
+  --sw-light-inverse-primary: 230 216 255;
+  --sw-success: 21 104 64;
+  --sw-on-success: 255 255 255;
+  --sw-success-container: 211 241 225;
+  --sw-on-success-container: 11 69 40;
+  --sw-warning: 138 78 0;
+  --sw-on-warning: 255 255 255;
+  --sw-warning-container: 255 233 194;
+  --sw-on-warning-container: 94 52 0;
+  --surface: #fbf9ff;
+  --canvas-inset: #ece4fb;
+  --panel: #f5f0fe;
+  --raised: #ffffff;
+  --term-bg: #ffffff;
+  --hover: #ece4fb;
+  --line: #d6caec;
+  --line-strong: #786a94;
+  --control-line: #786a94;
+  --ink: #1f1235;
+  --muted: #574a70;
+  --oluza: #6d28d9;
+  --on-oluza: #ffffff;
+  --mark-arrow: #6d28d9;
+  --soft: #ece4fb;
+  --signal: #8a4e00;
+  --danger: #b3142a;
+  --on-danger: #ffffff;
+  --success: #156840;
+  --add-bg: #ddf4e8;
+  --del-bg: #ffe0e6;
+  --scrim: rgb(31 18 53 / 42%);
+  --shadow-ink: rgb(31 18 53 / 14%);
+  --edge: rgb(255 255 255 / 70%);
+}
+
+:root[data-design="artk4"][data-skin="seework"][data-theme="light"][data-glass="on"] {
+  --sw-canvas: rgb(251 249 255);
+  --sw-glow-a: rgb(192 161 255 / .3);
+  --sw-glow-b: rgb(255 143 199 / .22);
+  --sw-glow-c: rgb(87 217 163 / .16);
+  --sw-glass-bar: rgb(255 255 255 / 0.55);
+  --sw-glass-tree: rgb(255 255 255 / 0.45);
+  --sw-glass-panel: rgb(255 255 255 / 0.6);
+  --sw-glass-line: rgb(214 202 236 / 0.8);
+  --sw-glass-edge: rgb(255 255 255 / 0.9);
+  --sw-glass-shadow: rgb(31 18 53 / 0.12);
+  --sw-glass-success: rgb(21 104 64);
+  --sw-glass-warning: rgb(138 78 0);
+  --sw-glass-error: rgb(179 20 42);
+  --sw-glass-added: rgb(21 104 64);
+}
+
+/* ===== الإطار: بنفسجي في الوضعين، فكتابته فاتحة دائماً ===== */
+:root[data-design="artk4"][data-skin="seework"] {
+  --a4-frame: #2c1a52;
+  --a4-ink: #f5f0ff;
+  --a4-muted: #cbbde8;
+}
+:root[data-design="artk4"][data-skin="seework"][data-theme="light"] { --a4-frame: #3a1c71; }
+
+/* الزجاج: الإطار يبقى بنفسجي بتوهّج خفيف، والورقة هي اللي تاخذ خلفية الزجاج */
+:root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4] { background: var(--a4-frame); }
+:root[data-design="artk4"][data-skin="seework"][data-glass="on"] [data-artk4]::before {
+  background:
+    radial-gradient(50vmax 40vmax at 100% 0%, rgb(255 143 199 / .1), transparent 70%),
+    radial-gradient(50vmax 40vmax at 0% 100%, rgb(124 196 255 / .1), transparent 70%),
+    var(--a4-frame);
+}
+:root[data-design="artk4"][data-skin="seework"][data-glass="on"] .sw-root [data-artk4-sheet] { background: transparent; }
+:root[data-design="artk4"][data-skin="seework"][data-glass="on"] [data-artk4-sheet]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(60vmax 50vmax at 88% -8%, var(--sw-glow-a), transparent 70%),
+    radial-gradient(70vmax 60vmax at 8% 22%, var(--sw-glow-b), transparent 70%),
+    radial-gradient(60vmax 50vmax at 60% 110%, var(--sw-glow-c), transparent 70%),
+    var(--sw-canvas);
+}
+
+/* أجزاء مشتركة ألوانها للورقة، وهنا فوق الإطار: أزرار النافذة وعلامة الجرس */
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-window] button { color: var(--a4-muted); }
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-head] [aria-expanded] .bg-warning { background: #ffc66b; }
+
+/* الإنجليزي: seework.css يفرض IBM Plex Sans على كلاسات الخط، وهنا خط التصميم للغتين */
+:root[data-design="artk4"][data-skin="seework"]:lang(en) .sw-root :is(.font-display, .font-headline, .font-title, .font-body, .font-label) { font-family: "Alexandria", "IBM Plex Sans", sans-serif; }
+
+:root[data-design="artk4"][data-skin="seework"] .sw-root :is([data-artk4-cards], [data-artk4-rail]) { scrollbar-width: none; }
+
+/* ===== المحادثة: رسالتك بلون التصميم كامل، ومربع الكتابة بطاقة مرفوعة ===== */
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] .sw-chat .chat-scroll { padding: 24px 28px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] .sw-chat footer.composer { padding: 0 28px 18px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-sw-msg="user"] {
+  border-color: transparent;
+  border-radius: 14px;
+  border-end-start-radius: 4px;
+  background: #5b2bb5;
+  box-shadow: none;
+}
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-sw-msg="user"] > p { color: #fff; }
+
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer { --composer-r: 16px; --run-gap: #3b2a66; --run-1: #c0a1ff; --run-2: #ff8fc7; --run-3: #ffc66b; }
+:root[data-design="artk4"][data-skin="seework"][data-theme="light"] .sw-root .sw-chat .command-composer { --run-gap: #dccbfb; --run-1: #6d28d9; --run-2: #e0559f; --run-3: #f0a83c; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer::before {
+  border-radius: var(--composer-r);
+  background: var(--raised);
+  box-shadow: 0 10px 28px -16px var(--shadow-ink);
+}
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer:has(.composer-input:focus-within)::before {
+  border-color: var(--oluza);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--oluza) 22%, transparent);
+}
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-input { padding: 16px 18px; padding-inline-end: 0; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer :is(.composer-attachment, .composer-tool, .composer-submit, .composer-selector) { border-radius: 10px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 14px 14px; }
+
+:root[data-design="artk4"][data-skin="seework"] .sw-root :is(.tools-toggle, .unmerged-bar) { border-radius: 12px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-prose :not(pre) > code { border-radius: 6px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-prose pre,
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-approval-body .approval-files,
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-approval-details .diff-body { border-radius: 12px; }
+
+/* ===== الصفحات: أشرطة التصفية أزرار منفصلة ===== */
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] { gap: 6px; border: 0; background: transparent; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] > [role="tab"] {
+  padding-inline: 14px;
+  border-radius: 10px;
+  background: var(--soft);
+}
+:root[data-design="artk4"][data-skin="seework"] .sw-root [data-artk4-main] [role="tablist"] > [role="tab"][aria-selected="true"] {
+  background: var(--oluza);
+  color: var(--on-oluza);
+}
+
+/* ===== الموافقات المعلّقة فوق مربع الكتابة ===== */
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .pending-approval-bar {
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--signal);
+  border-radius: 12px;
+  background: var(--raised);
+  color: var(--ink);
+}
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .pending-approval-count strong { color: var(--signal); }
+/* «متصل» أخضر: البنفسجي لون الإطار نفسه، فما ينشاف عليه */
+:root[data-design="artk4"][data-skin="seework"] .conn-status.connected { background: #57d9a3; }

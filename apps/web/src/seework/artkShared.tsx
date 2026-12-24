@@ -1,0 +1,219 @@
+/** أجزاء مشتركة بين هياكل ARTK2 وARTK4: السلوك هنا، والشكل من كلاسات كل تصميم */
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+import type { SessionInfo } from "@kecode/shared";
+import { activeLang, selectLang } from "../locale";
+import { groupProjects, projectKey } from "../sidebarModel";
+import { Ms } from "./Ms";
+import type { MsName } from "./icons.gen";
+import { L } from "./strings";
+import { DEFAULT_DESIGN } from "./design";
+import { DesignRow } from "./DesignRow";
+import { PaletteRow } from "./PaletteRow";
+import { HOVER, INK, LINE, MUTED } from "./artkClasses";
+import { MENU_ROW, Notifications, openNotice, useRowMenu, type ShellProps, type SwPage } from "./Shell";
+
+export { HOVER, INK, LINE, MUTED };
+
+export interface NavItem { page: SwPage; icon: MsName; label: string }
+export const ARTK_NAV: NavItem[] = [
+  { page: "today", icon: "analytics", get label() { return L.today; } },
+  { page: "projects", icon: "folder_open", get label() { return L.projects; } },
+  { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
+  { page: "agents", icon: "smart_toy", get label() { return L.agents; } },
+  { page: "usage", icon: "data_usage", get label() { return L.envUsage; } },
+  { page: "settings", icon: "settings", get label() { return L.settings; } },
+];
+
+export const fmtTokens = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
+
+/** Ctrl+K يفتح البحث السريع */
+export function useSearchKey(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return [open, setOpen];
+}
+
+/** زر التنبيهات وقائمته */
+export function NoticeBell(props: ShellProps & { className: string }) {
+  const [open, setOpen] = useState(false);
+  const [readIds, setReadIds] = useState<string[]>([]);
+  const unread = props.notices.some((n) => !readIds.includes(n.id));
+  return (
+    <div className="relative">
+      <button type="button" title={L.notifications} aria-label={L.notifications} aria-expanded={open} className={props.className} onClick={() => setOpen((v) => !v)}>
+        <span className="relative inline-flex">
+          <Ms n="notifications" className="text-[17px]" />
+          {unread && <span className="absolute -top-0.5 -end-0.5 size-2 rounded-full bg-warning" aria-hidden="true" />}
+        </span>
+      </button>
+      {open && (
+        <Notifications
+          notices={props.notices}
+          readIds={readIds}
+          onReadAll={() => setReadIds(props.notices.map((n) => n.id))}
+          onOpen={(n) => {
+            setOpen(false);
+            setReadIds((ids) => [...ids, n.id]);
+            openNotice(props, n);
+            props.onPage("chat");
+          }}
+          onActivity={() => {
+            setOpen(false);
+            props.onPage("activity");
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+export function ThemeButton(props: Pick<ShellProps, "theme" | "onTheme"> & { className: string }) {
+  return (
+    <button type="button" title={L.toggleTheme} aria-label={L.toggleTheme} className={props.className} onClick={() => props.onTheme(props.theme === "dark" ? "light" : "dark")}>
+      <Ms n={props.theme === "dark" ? "light_mode" : "dark_mode"} className="text-[17px]" />
+    </button>
+  );
+}
+
+const MENU_BOX = `absolute z-50 w-56 rounded-md border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low shadow-lg p-gutter-xs`;
+const MENU_ICON = `text-[15px] ${MUTED}`;
+
+/** «المزيد»: سجل النشاط، والتصميم، واللغة. beside = تنفتح جنب الزر لفوق (الشريط الجانبي في ARTK2) */
+export function MoreMenu(props: ShellProps & { className: string; beside?: boolean; children: ReactNode }) {
+  const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
+  const side = (text: string) => <span className={`ms-auto font-label text-label-sm ${MUTED}`}>{text}</span>;
+  return (
+    <div ref={wrap} className="relative">
+      <button ref={trigger} type="button" title={L.more} aria-label={L.more} aria-haspopup="menu" aria-expanded={menu} className={props.className} onClick={() => setMenu((v) => !v)}>
+        {props.children}
+      </button>
+      {menu && (
+        <div role="menu" aria-label={L.more} className={`${MENU_BOX} ${props.beside ? "start-full bottom-0 ms-gutter-md" : "end-0 top-full mt-gutter-xs"}`}>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => props.onPage("activity"))}>
+            <Ms n="history" className={MENU_ICON} /> {L.activityLog}
+          </button>
+          {props.onDesign && <DesignRow design={props.design ?? DEFAULT_DESIGN} onDesign={(d) => choose(() => props.onDesign!(d))} />}
+          {props.design === "artk2" && <PaletteRow />}
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => selectLang(activeLang() === "ar" ? "en" : "ar"))}>
+            <Ms n="forum" className={MENU_ICON} /> {L.interfaceLanguage} {side(L.langName)}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ⋯ خيارات محادثة: تثبيت، وإعادة تسمية، ونقل لمشروع ثاني، وحذف (الحذف يمر بنافذة التأكيد المعتادة).
+ * layer = ارسم القائمة فوق هذا العنصر: داخل قائمة تتمرر تنقص حوافها.
+ */
+export function ChatMenu(props: ShellProps & { session: SessionInfo; className: string; onRename: () => void; onMove?: (dir: string, name: string) => void; layer?: RefObject<HTMLElement | null> }) {
+  const { menu, setMenu, wrap, trigger, box, choose } = useRowMenu();
+  const [moving, setMoving] = useState(false);
+  const [at, setAt] = useState<CSSProperties>();
+  const s = props.session;
+  const title = props.titleOf(s);
+  const pinned = !!props.sessionPreferences[s.id]?.pinned;
+  // ما تنحذف ولا تنتقل وهي تبدّل محرّكها أو فيه عملية على نسختها
+  const locked = !!s.workspaceOp || !!s.switchingEngine;
+  const layer = props.layer;
+  useEffect(() => {
+    if (!menu) setMoving(false);
+  }, [menu]);
+  useLayoutEffect(() => {
+    const host = layer?.current;
+    if (!menu || !host || !trigger.current) return;
+    const t = trigger.current.getBoundingClientRect();
+    const h = host.getBoundingClientRect();
+    const rtl = getComputedStyle(host).direction === "rtl";
+    // آخر الصفوف: تنفتح لفوق بدل ما تطلع برا الشاشة
+    const up = h.bottom - t.bottom < 280 && t.top - h.top > h.bottom - t.bottom;
+    setAt({ insetInlineEnd: rtl ? t.left - h.left : h.right - t.right, ...(up ? { bottom: h.bottom - t.top + 4 } : { top: t.bottom - h.top + 4 }) });
+    const scrolled = (e: Event) => {
+      if (!box.current?.contains(e.target as Node)) setMenu(false);
+    };
+    host.addEventListener("scroll", scrolled, true);
+    return () => host.removeEventListener("scroll", scrolled, true);
+  }, [menu, layer]);
+  useEffect(() => {
+    if (moving) (box.current?.querySelector<HTMLButtonElement>("[data-project]") ?? box.current?.querySelector<HTMLButtonElement>("[role=menuitem]"))?.focus();
+  }, [moving]);
+  const own = s.workspace?.scratch ? null : projectKey(s.workspace?.originalDir ?? s.cwd);
+  const projects = moving ? groupProjects(props.sessions).filter((p) => p.key !== own) : [];
+  const move = props.onMove ?? ((dir: string) => void props.onMoveSession?.(s, dir, true));
+  const list = (
+    <div ref={box} role="menu" aria-label={moving ? L.chooseProject : L.optionsFor(title)} data-chat-menu="" style={layer ? at : undefined} className={`${MENU_BOX} ${layer ? "" : "end-0 top-full mt-gutter-xs"}`}>
+      {moving ? (
+        <>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => setMoving(false)}>
+            <Ms n="chevron_right" className={`${MENU_ICON} ms-flip`} /> {L.chooseProject}
+          </button>
+          <div className={`mt-gutter-xs pt-gutter-xs border-t ${LINE} max-h-52 overflow-y-auto`}>
+            {projects.length === 0 && <p className={`px-gutter-sm py-gutter-xs font-body text-body-sm ${MUTED}`}>{L.noOtherProject}</p>}
+            {projects.map((p) => {
+              const name = props.projectPreferences[p.key]?.name ?? p.name;
+              return (
+                <button key={p.key} type="button" role="menuitem" data-project="" title={p.dir} className={MENU_ROW} onClick={() => choose(() => move(p.dir, name))}>
+                  <Ms n="folder_open" className={`${MENU_ICON} shrink-0`} /> <span className="min-w-0 truncate" dir="auto">{name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        <>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(() => props.onSessionPreference(s.id, { pinned: !pinned }))}>
+            <Ms n="push_pin" className={MENU_ICON} /> {pinned ? L.unpin : L.pinChat}
+          </button>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => choose(props.onRename)}>
+            <Ms n="edit" className={MENU_ICON} /> {L.rename}
+          </button>
+          {props.onMoveSession && (
+            <button type="button" role="menuitem" disabled={locked} className={`${MENU_ROW} disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => setMoving(true)}>
+              <Ms n="folder_open" className={MENU_ICON} /> {L.moveToProject}
+            </button>
+          )}
+          <button type="button" role="menuitem" disabled={locked} className={`${MENU_ROW} !text-light-error dark:!text-dark-error disabled:opacity-50 disabled:cursor-not-allowed`} onClick={() => choose(() => props.onDeleteSession(s))}>
+            <Ms n="delete" className="text-[15px]" /> {L.deleteChat}
+          </button>
+        </>
+      )}
+    </div>
+  );
+  return (
+    <div ref={wrap} className="relative shrink-0">
+      <button ref={trigger} type="button" title={L.optionsFor(title)} aria-label={L.optionsFor(title)} aria-haspopup="menu" aria-expanded={menu} className={props.className} onClick={() => setMenu((v) => !v)}>
+        <Ms n="more_horiz" className="text-[16px]" />
+      </button>
+      {menu && (layer?.current ? createPortal(list, layer.current) : list)}
+    </div>
+  );
+}
+
+/** حقل إعادة التسمية مكان العنوان: Enter يحفظ، وEsc أو الخروج يلغي */
+export function RenameField(props: { title: string; className: string; onSave: (name: string) => void; onDone: () => void }) {
+  return (
+    <form
+      className="min-w-0 flex-1 flex"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const v = new FormData(e.currentTarget).get("name")?.toString().trim();
+        if (v) props.onSave(v);
+        props.onDone();
+      }}
+    >
+      <input name="name" aria-label={L.chatName(props.title)} defaultValue={props.title} maxLength={96} dir="auto" autoFocus onFocus={(e) => e.currentTarget.select()} onBlur={props.onDone} onKeyDown={(e) => e.key === "Escape" && props.onDone()} className={props.className} />
+    </form>
+  );
+}

@@ -1,16 +1,25 @@
 import { createContext, useCallback, useState } from "react";
 import { lsGet, lsSet } from "../sessionUi";
+import { applyPalette, storedPalette } from "./artk2Palettes";
 
 /**
- * تصميم الواجهة على الكمبيوتر: ARTK1 (الأساسي) أو SeeWork (خيار في الإعدادات). ARTK1 (الإطار المُدمج: ألواح عائمة بزوايا
- * مدوّرة فوق خلفية أغمق، وقائمة جانبية موحّدة بأسماء الأقسام، ولوحة البيئة يسار المحادثة).
- * نفس ألوان SeeWork وخطوطه، فالاختيار يغيّر الهيكل والأشكال بس. ينكتب data-design على الجذر.
+ * تصميم الواجهة على الكمبيوتر. كل واحد له هيكله، والصفحات والبيانات نفسها:
+ * - ARTK1 (الأساسي، ArtkShell.tsx): ألواح عائمة، وقائمة جانبية موحّدة، ولوحة البيئة. نفس ألوان SeeWork.
+ * - ARTK2 (Artk2Shell.tsx): بدون قائمة جانبية؛ المحادثات تبويبات فوق، والبحث والصفحات في شريط عائم على الجنب. ألوان Mocha ودائري.
+ * - ARTK4 (Artk4Shell.tsx): إطار بنفسجي، وشريط مشاريع على الجنب، ومحادثات المشروع بطاقات فوق ورقة المحتوى.
+ * - SeeWork (Shell.tsx): الشكل السابق، من الإعدادات بس.
+ * ينكتب data-design على الجذر، وألوان وخطوط ARTK2 وARTK4 في artk2.css وartk4.css. أنماط ألوان ARTK2 في artk2Palettes.ts.
  */
-export type Design = "seework" | "artk1";
+export type Design = "seework" | "artk1" | "artk2" | "artk4";
 export const DESIGN_KEY = "kecode.design";
+/** التصاميم في قوائم التبديل السريع (DesignRow)؛ SeeWork من الإعدادات بس */
+export const ARTK_DESIGNS: readonly Design[] = ["artk1", "artk2", "artk4"];
 /** الترتيب نفسه في قائمة الإعدادات: الأساسي أول */
-export const DESIGNS: readonly Design[] = ["artk1", "seework"];
+export const DESIGNS: readonly Design[] = [...ARTK_DESIGNS, "seework"];
 export const DEFAULT_DESIGN: Design = "artk1";
+export const DESIGN_NAMES: Record<Design, string> = { artk1: "ARTK1", artk2: "ARTK2", artk4: "ARTK4", seework: "SeeWork" };
+/** نقطة الاتصال داخل شريط التصميم (connSlot)، مو في زاوية النافذة */
+export const hasConnSlot = (d: Design) => d !== "artk1" && d !== "seework";
 
 export function storedDesign(): Design {
   // اللي اختار SeeWork بنفسه يبقى عليه؛ غير كذا (بدون اختيار أو قيمة مجهولة) الأساسي
@@ -25,6 +34,7 @@ export function applyDesign(design: Design, root: { dataset: DOMStringMap } = do
 /** قبل أول رسم حتى ما يومض التصميم الثاني */
 export function initDesign() {
   applyDesign(storedDesign());
+  applyPalette(storedPalette());
 }
 
 export function useDesign(): [Design, (d: Design) => void] {
@@ -37,5 +47,5 @@ export function useDesign(): [Design, (d: Design) => void] {
   return [design, set];
 }
 
-/** الصفحات داخل هيكل ARTK1 (ArtkShell يعطيها true): نفس البيانات بتخطيط تصميم ARTK1 */
+/** الصفحات داخل هياكل ARTK (ArtkShell وArtk2Shell وArtk4Shell تعطيها true): نفس البيانات بتخطيط ARTK */
 export const ArtkUi = createContext(false);

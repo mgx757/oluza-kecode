@@ -16,6 +16,7 @@ import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
+import { moveSession } from "./sessionMove.js";
 import { sessionMerged, taskFinished } from "./taskChain.js";
 import { suggestMergeNotes } from "./mergeNotes.js";
 import { judgeAttempts } from "./judge.js";
@@ -465,6 +466,14 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       broadcast({ type: "session", session: s.info() });
       return;
     }
+    case "move-session":
+      try {
+        await moveSession(ctx, s, cmd.dir);
+        return reply({ type: "move-result", sessionId: s.id, ok: true });
+      } catch (err) {
+        log.warn("ما انتقلت المحادثة للمشروع الثاني", { sessionId: s.id, err });
+        return reply({ type: "move-result", sessionId: s.id, ok: false, message: (err as Error).message });
+      }
     case "delete-session": {
       // يوقف الوكيل ويحذف النسخة وفرعها وملفات الجلسة؛ لو فيه ملفات ما اندمجت يطلب تأكيداً بعددها أولاً
       const files = await removeSession(ctx, s, cmd.confirmFiles);

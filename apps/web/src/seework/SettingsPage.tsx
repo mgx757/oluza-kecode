@@ -28,6 +28,7 @@ import type { AuditLogData } from "../useServer";
 import { L } from "./strings";
 import { useGlass } from "./glass";
 import { DEFAULT_DESIGN, type Design, DESIGNS } from "./design";
+import { PaletteSwatches } from "./PaletteRow";
 
 const TV = "text-light-on-surface-variant dark:text-dark-on-surface-variant";
 const TS = "text-light-on-surface dark:text-dark-on-surface";
@@ -120,8 +121,13 @@ export function SwSettings(props: {
               {props.onDesign && (
                 <Row title={L.design} sub={L.designSub} setting="design">
                   <select aria-label={L.design} value={props.design ?? DEFAULT_DESIGN} onChange={(e) => props.onDesign!(e.target.value as Design)} className={SELECT}>
-                    {DESIGNS.map((d) => <option key={d} value={d}>{d === "artk1" ? L.designArtk1 : L.designSeework}</option>)}
+                    {DESIGNS.map((d) => <option key={d} value={d}>{L.designName(d)}</option>)}
                   </select>
+                </Row>
+              )}
+              {props.design === "artk2" && (
+                <Row title={L.artk2Palette} sub={L.artk2PaletteSub} setting="palette">
+                  <PaletteSwatches />
                 </Row>
               )}
               <Row title={L.glassEffect} sub={L.glassEffectSub} setting="glass">

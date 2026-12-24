@@ -18,7 +18,7 @@ function storage(saved?: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("ARTK1: اختيار التصميم", () => {
-  it.each([[undefined, "artk1"], ["seework", "seework"], ["artk1", "artk1"], ["v2", "artk1"]] as const)("المحفوظ %s يفتح %s (ARTK1 الأساسي)", (saved, expected) => {
+  it.each([[undefined, "artk1"], ["seework", "seework"], ["artk1", "artk1"], ["artk2", "artk2"], ["artk4", "artk4"], ["artk3", "artk1"], ["artk5", "artk1"], ["v2", "artk1"]] as const)("المحفوظ %s يفتح %s (ARTK1 الأساسي)", (saved, expected) => {
     storage(saved);
     expect(storedDesign()).toBe(expected);
   });
@@ -45,8 +45,9 @@ describe("ARTK1: ما يغيّر SeeWork", () => {
     for (const s of selectors) expect(s, s).toMatch(/^:root\[data-design="artk1"\]/);
   });
 
-  it("الهيكل يختار ARTK1 بس لما design=artk1", () => {
+  it("كل تصميم له هيكله، وغيرهم SeeWork", () => {
     const shell = readFileSync(path.join(src, "seework/Shell.tsx"), "utf8");
-    expect(shell).toContain('props.design === "artk1" ? <ArtkShell {...props} /> : <ClassicShell {...props} />');
+    for (const [design, name] of [["artk1", "ArtkShell"], ["artk2", "Artk2Shell"], ["artk4", "Artk4Shell"]]) expect(shell).toContain(`case "${design}": return <${name} {...props} />;`);
+    expect(shell).toContain("default: return <ClassicShell {...props} />;");
   });
 });

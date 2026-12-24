@@ -26,6 +26,8 @@ export interface HandoffOptions {
   maxChars?: number;
   /** رجوع لمحرّك كان في المحادثة وجلسته انستأنفت: events = اللي صار بعده بس، وبدون المهمة الأصلية */
   since?: boolean;
+  /** جزء من المحادثة صار في مجلد ثاني قبل ما ينقلها المستخدم لهذا المشروع */
+  moved?: boolean;
 }
 
 export interface Handoff {
@@ -194,7 +196,10 @@ export function buildHandoff(thread: HandoffThread, opts: HandoffOptions): Hando
   const sections: string[] = [];
   sections.push(opts.since
     ? `This is what happened in this conversation since you last worked on it. Another coding agent (${from}) continued the work in the meantime.`
-    : `This is a summary of an earlier conversation in this project with another coding agent (${from}). You are taking over from it.`);
+    : opts.from === opts.to
+      ? "This is a summary of this conversation so far. You are continuing it."
+      : `This is a summary of an earlier conversation in this project with another coding agent (${from}). You are taking over from it.`);
+  if (opts.moved) sections.push("The user moved this conversation here from another folder. Files, changes and commands from before the move belong to that folder: they may not exist in this project, and you should not recreate them unless the user asks.");
   sections.push("Do not re-run the commands listed here. The files on disk are the source of truth: read them before relying on this summary. The user's next message follows after this block.");
 
   const first = events.find((e): e is Extract<HistoryEvent, { type: "user-text" }> => e.type === "user-text");

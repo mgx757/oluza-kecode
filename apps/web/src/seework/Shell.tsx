@@ -14,6 +14,8 @@ import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import type { Design } from "./design";
 import { ArtkShell } from "./ArtkShell";
+import { Artk2Shell } from "./Artk2Shell";
+import { Artk4Shell } from "./Artk4Shell";
 
 export type SwPage = "overview" | "today" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
@@ -117,6 +119,8 @@ export interface ShellProps {
   /** فتح صفحة المشروع (من المشاريع المثبّتة في القائمة الجانبية) */
   onOpenProject?: (dir: string) => void;
   onDeleteSession: (s: SessionInfo) => void;
+  /** نقل محادثة لمشروع ثاني: null = انتقلت، وإلا سبب المنع (report = يطلع في الشريط العلوي) */
+  onMoveSession?: (s: SessionInfo, dir: string, report?: boolean) => Promise<string | null>;
   theme: Theme;
   onTheme: (t: Theme) => void;
   notices: SwNotice[];
@@ -124,12 +128,12 @@ export interface ShellProps {
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
   chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
-  /** الجوال: مكان نقطة حالة الاتصال في الشريط العلوي */
+  /** الجوال وARTK2 وARTK4: مكان نقطة حالة الاتصال في الشريط العلوي */
   connSlot?: (el: HTMLElement | null) => void;
   chatTitle?: string;
   changeCount?: number;
   phoneTerminal?: { open: boolean; disabled: string | null; onToggle: () => void };
-  /** تصميم سطح المكتب: SeeWork (الافتراضي) أو ARTK1 */
+  /** تصميم سطح المكتب (design.ts) */
   design?: Design;
   onDesign?: (d: Design) => void;
   /** ARTK1: مهام المشاريع للوحة البيئة في صفحة المهام */
@@ -137,9 +141,14 @@ export interface ShellProps {
   children: ReactNode;
 }
 
-/** هيكل سطح المكتب حسب التصميم المختار: ARTK1 (ArtkShell.tsx) أو SeeWork */
+/** هيكل سطح المكتب حسب التصميم المختار (design.ts) */
 export function SeeworkShell(props: ShellProps) {
-  return props.design === "artk1" ? <ArtkShell {...props} /> : <ClassicShell {...props} />;
+  switch (props.design) {
+    case "artk1": return <ArtkShell {...props} />;
+    case "artk2": return <Artk2Shell {...props} />;
+    case "artk4": return <Artk4Shell {...props} />;
+    default: return <ClassicShell {...props} />;
+  }
 }
 
 function ClassicShell(props: ShellProps) {
@@ -449,10 +458,12 @@ export function useRowMenu() {
   const [menu, setMenu] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  /** القائمة لو كانت مرسومة برا wrap (نافذة البحث) */
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
     const away = (e: MouseEvent) => {
-      if (wrap.current && !wrap.current.contains(e.target as Node)) setMenu(false);
+      if (wrap.current && !wrap.current.contains(e.target as Node) && !box.current?.contains(e.target as Node)) setMenu(false);
     };
     const keys = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -461,14 +472,14 @@ export function useRowMenu() {
         return;
       }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-      const items = Array.from(wrap.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]") ?? []);
+      const items = Array.from((box.current ?? wrap.current)?.querySelectorAll<HTMLButtonElement>("[role^=menuitem]") ?? []);
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
       items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
     };
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", keys);
-    wrap.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+    (box.current ?? wrap.current)?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
     return () => {
       document.removeEventListener("mousedown", away);
       document.removeEventListener("keydown", keys);
@@ -478,7 +489,7 @@ export function useRowMenu() {
     setMenu(false);
     run();
   };
-  return { menu, setMenu, wrap, trigger, choose };
+  return { menu, setMenu, wrap, trigger, box, choose };
 }
 
 export function ProjectNode(props: {
@@ -614,7 +625,8 @@ export function Notifications(props: { phone?: boolean; notices: SwNotice[]; rea
   );
 }
 
-const ALL_SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
+/** دالة مو ثابت: الأسماء تنقرأ بلغة الواجهة الحالية */
+const allSearchPages = (): Array<{ page: SwPage; title: string; sub: string }> => [
   { page: "overview", title: L.overview, sub: L.homePage },
   { page: "today", title: L.today, sub: L.todaySub },
   { page: "projects", title: L.projects, sub: L.allProjects },
@@ -626,7 +638,7 @@ const ALL_SEARCH_PAGES: Array<{ page: SwPage; title: string; sub: string }> = [
   { page: "settings", title: L.settings, sub: L.settings },
   { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];
-export const SEARCH_PAGES = ALL_SEARCH_PAGES.filter((p) => shownPage(p.page));
+export const searchPages = () => allSearchPages().filter((p) => shownPage(p.page));
 
 export function QuickSearch(props: { phone?: boolean; sessions: SessionInfo[]; titleOf: (s: SessionInfo) => string; onPage: (p: SwPage) => void; onSelectSession: (id: string) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -635,7 +647,7 @@ export function QuickSearch(props: { phone?: boolean; sessions: SessionInfo[]; t
   const term = q.trim().toLowerCase();
   const items = [
     ...props.sessions.map((s) => ({ key: `s:${s.id}`, title: props.titleOf(s), sub: s.workspace?.scratch ? L.chat : (s.workspace?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? "", run: () => { props.onSelectSession(s.id); props.onPage("chat"); } })),
-    ...SEARCH_PAGES.map((p) => ({ key: `p:${p.page}`, title: p.title, sub: p.sub, run: () => props.onPage(p.page) })),
+    ...searchPages().map((p) => ({ key: `p:${p.page}`, title: p.title, sub: p.sub, run: () => props.onPage(p.page) })),
   ].filter((i) => !term || i.title.toLowerCase().includes(term) || i.sub.toLowerCase().includes(term));
   return (
     <div className={`fixed inset-0 z-50 bg-black/40 flex items-start justify-center ${props.phone ? "pt-[calc(3rem+env(safe-area-inset-top))] px-gutter-md" : "pt-24"}`} onMouseDown={(e) => e.target === e.currentTarget && props.onClose()} onKeyDown={(e) => e.key === "Escape" && props.onClose()} role="dialog" aria-modal="true" aria-label={L.quickSearch}>
