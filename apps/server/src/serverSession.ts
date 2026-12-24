@@ -4,6 +4,10 @@ import { randomUUID } from "node:crypto";
 import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
+import { checkNodeVersion } from "./nodeInfo.js";
+import { dismissProblem, fixProblem } from "./problems.js";
+import { applyPackagesChoice, dismissPackages, linkPackages } from "./packages.js";
+import { sendAfterPackages } from "./sessionTurns.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
@@ -124,14 +128,18 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
     if (task?.schedule && !attempt) s.schedule = { id: task.schedule };
     addSession(s);
     broadcast({ type: "session", session: s.info() });
+    // حزم النسخة حسب اختيار المستخدم المحفوظ للمشروع، قبل أول رسالة
+    if (isolation === "worktree") await applyPackagesChoice(s);
+    // تعليمات الوكيل تنبني مع أول رسالة، فننتظر الفحص شوي بس
+    if (!scratch) await Promise.race([checkNodeVersion(s), new Promise((r) => setTimeout(r, 1500))]);
     if (task && taskScope) {
       const tasks = updateTask(taskScope, dir, task.id, attempt ? { attempt: s.id, live: (x) => sessions.has(x) } : { sessionId: s.id });
       log.info(attempt ? "بدأت محاولة متوازية لمهمة من لوحة المشروع" : "بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8), engine } });
       broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
-      await s.send(taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
+      await sendAfterPackages(s, taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
     }
     if (first) {
-      await s.send(first.text, first.attachments);
+      await sendAfterPackages(s, first.text, first.attachments);
       log.info("بدأت جلسة برسالتها الأولى", { sessionId: s.id, data: { attachments: first.attachments.length } });
       if (typeof cmd.clientId === "string") reply?.({ type: "prompt-ack", sessionId: s.id, clientId: cmd.clientId });
     }
@@ -428,6 +436,14 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "error", sessionId: s.id, message: err.message });
       }
     }
+    case "link-packages":
+      return linkPackages(s);
+    case "dismiss-packages":
+      return dismissPackages(s);
+    case "fix-problem":
+      return fixProblem(s, cmd.id, cmd.pid);
+    case "dismiss-problem":
+      return dismissProblem(s, cmd.id);
     case "install-packages":
       // ينتظر نهاية التثبيت؛ النتيجة تُبث كحدث install-result وتنحفظ في السجل، والفشل المبكر يرجع كخطأ
       return s.installPackages();

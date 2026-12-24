@@ -7,6 +7,7 @@ import type {
   WorkspaceInfo,
 } from "@kecode/shared";
 import { detectInstall } from "./install.js";
+import { packagesState } from "./packages.js";
 import type { SessionMeta, SessionWriter } from "./store.js";
 import type { CloseOptions } from "./engines/types.js";
 import { settleReaps } from "./procs.js";
@@ -24,6 +25,7 @@ export function info(s: Session): SessionInfo {
     cwd: s.cwd,
     workspace: { ...s.workspace, ...(s.sharers().length ? { sharedBy: s.sharers().length } : {}) },
     ...(install ? { install } : {}),
+    ...(s.problem ? { problem: s.problem } : {}),
     ...(s.checksRun ? { checks: { current: s.checksRun.current, index: s.checksRun.index, total: s.checksRun.total } } : {}),
     ...(s.lastChecks ? { lastChecks: s.lastChecks } : {}),
     ...(s.schedule ? { schedule: { id: s.schedule.id, ...(s.schedule.kept ? { kept: true as const } : {}) } } : {}),
@@ -181,7 +183,7 @@ export function installInfo(s: Session): InstallInfo | undefined {
   if (!s.hasActiveWorktree || !s.workspace.worktreePath) return undefined;
   const plan = detectInstall(s.workspace.worktreePath, s.cwd);
   if (!plan) return undefined;
-  return { manager: plan.manager, command: plan.command, dir: plan.dir, ...(s.installProc ? { running: true } : {}) };
+  return { manager: plan.manager, command: plan.command, dir: plan.dir, ...(s.installProc ? { running: true } : packagesState(s.workspace, s.cwd, plan)) };
 }
 
 /** أحداث السجل كلها بالترتيب (من القرص، أو من الذاكرة لجلسة بدون مخزن) */

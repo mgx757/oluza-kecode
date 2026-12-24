@@ -11,6 +11,7 @@ import {
   type HistoryEvent,
   type ReviewScope,
 } from "@kecode/shared";
+import { noteOutput } from "./problems.js";
 import type { ApprovalDecision, DelegateStdio, EngineAdapter, EngineHost, KecodeToolSchema } from "./engines/types.js";
 import { recordDelegation } from "./engineStats.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
@@ -305,6 +306,7 @@ async function driveSub(s: Session, run: DelegationRun, req: DelegateRequest, pr
     },
     onToolDone: (callId, result) => {
       if (!active()) return;
+      if (result?.failed || result?.exitCode) noteOutput(s, result.output);
       const commandId = s.commandCalls.get(callId);
       if (commandId) {
         s.commandCalls.delete(callId);

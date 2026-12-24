@@ -32,6 +32,8 @@ export interface InstallPlan extends InstallInfo {
   args: string[];
   /** مجلد التشغيل المطلق (داخل النسخة) */
   absDir: string;
+  /** اسم ملف lock اللي حدد الأمر */
+  lock: string;
 }
 
 /** يدوّر على ملف lock في مجلد الجلسة ثم جذر النسخة؛ null لو ما في */
@@ -49,10 +51,22 @@ export function detectInstall(worktreeRoot: string, cwd: string): InstallPlan | 
       if (lock.manager === "pnpm" && !existsSync(path.join(path.resolve(worktreeRoot), "pnpm-workspace.yaml"))) args = [...args, "--ignore-workspace"];
       // yarn الحديث (berry) يسمّي الخيار --immutable
       if (lock.manager === "yarn" && existsSync(path.join(dir, ".yarnrc.yml"))) args = ["install", "--immutable"];
-      return { manager: lock.manager, command: [lock.manager, ...args].join(" "), dir: rel || ".", args, absDir: dir };
+      return { manager: lock.manager, command: [lock.manager, ...args].join(" "), dir: rel || ".", args, absDir: dir, lock: lock.file };
     }
   }
   return null;
+}
+
+/** أمر إعادة بناء المكتبات الأصلية لنفس مدير الحزم (ثابت، مثل أوامر التثبيت) */
+export function detectRebuild(worktreeRoot: string, plan: InstallPlan): { command: string; args: string[] } {
+  const workspace = existsSync(path.join(path.resolve(worktreeRoot), "pnpm-workspace.yaml"));
+  const berry = existsSync(path.join(plan.absDir, ".yarnrc.yml"));
+  const args =
+    plan.manager === "pnpm" ? (workspace ? ["-r", "rebuild"] : ["rebuild", "--ignore-workspace"])
+    // yarn القديم وbun ما عندهم rebuild؛ --force يعيد البناء
+    : (plan.manager === "yarn" && !berry) || plan.manager === "bun" ? ["install", "--force"]
+    : ["rebuild"];
+  return { command: [plan.manager, ...args].join(" "), args };
 }
 
 // ---------------------------------------------------------------- التشغيل

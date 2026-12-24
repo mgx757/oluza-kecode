@@ -7,7 +7,10 @@ import {
   type Engine,
   type PendingPlan,
 } from "@kecode/shared";
-import { detectInstall, INSTALL_TIMEOUT_MS, runProcess, type RunningProc } from "./install.js";
+import { detectInstall, detectRebuild, INSTALL_TIMEOUT_MS, runProcess, type InstallPlan, type RunningProc } from "./install.js";
+import { clearProblem, noteOutput } from "./problems.js";
+import { trustRoot } from "./projectTrust.js";
+import { protectOriginalPackages, unlinkPackages } from "./packages.js";
 import { cancelDelegation, checkCanDelegate, runDelegation } from "./delegation.js";
 import { EXECUTE_PLAN_PREFIX } from "./handoff.js";
 import { readTasks } from "./tasks.js";
@@ -58,6 +61,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
     if (err instanceof ChecksError) throw new Error(err.message);
     throw err;
   }
+  protectOriginalPackages(s, commands.join("\n"));
   const started = Date.now();
   const run = { proc: null as RunningProc | null, current: commands[0]!, index: 0, total: commands.length, stopped: false };
   s.checksRun = run;
@@ -85,6 +89,7 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
         : r.kind === "done" ? undefined
         : (r.message ?? "تعذّر التشغيل.");
       results.push({ command, ok, ...(r.code !== undefined && r.kind === "done" ? { code: r.code } : {}), output: r.output, ...(message ? { message } : {}) });
+      if (!ok) noteOutput(s, r.output);
     }
   } finally {
     s.checksRun = null;
@@ -192,7 +197,8 @@ export function autoChecks(s: Session) {
   if (!saved?.commands.length) return endFix(s);
   if (!saved.auto && !isParallelAttempt(s)) return endFix(s);
   if (!turnChangedFiles(s.store.readEvents(s.id))) return fixChangedNothing(s);
-  s.runChecks({ auto: true })
+  // تثبيت الحزم شغّال: الفحوص تحتاجه، فتنتظره
+  (s.installProc ? s.installProc.done.then(() => s.runChecks({ auto: true })) : s.runChecks({ auto: true }))
     .then((r) => fixAfterChecks(s, saved, r))
     .catch((err) => {
       s.log.warn("تعذّر تشغيل الفحوص التلقائية", { err });
@@ -211,26 +217,51 @@ export async function changes(s: Session): Promise<ChangedFile[]> {
 /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
 export async function installPackages(s: Session): Promise<void> {
   if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
-  s.guardWorkspaceOp();
+  // مسموح والوكيل شغّال: ينتظر الحزم أصلاً، والتثبيت يكتب في node_modules بس
+  s.guardWorkspaceOp({ whileBusy: true });
   const plan = s.workspace.worktreePath ? detectInstall(s.workspace.worktreePath, s.cwd) : null;
   if (!plan) throw new Error("ما لقيت ملف lock في النسخة (pnpm-lock.yaml أو package-lock.json أو yarn.lock أو bun.lockb).");
   s.log.info("بدأ تثبيت الحزم بطلب المستخدم", { data: { command: plan.command, dir: plan.dir } });
+  // التثبيت فوق الرابط يكتب في المشروع الأصلي
+  unlinkPackages(s);
+  await runPackages(s, plan, plan.command, plan.args, "اكتمل التثبيت بنجاح.");
+}
+
+/** زر «أعد بناء المكتبات»: لأي جلسة لها ملف lock، بنفس قواعد التثبيت */
+export async function rebuildPackages(s: Session): Promise<void> {
+  if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
+  const blocked = s.unusable ?? s.workspaceOpBlock;
+  if (blocked) throw new Error(blocked);
+  if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين.");
+  const root = s.workspace.worktreePath ?? trustRoot(s.cwd);
+  const plan = detectInstall(root, s.cwd);
+  if (!plan) throw new Error("ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.");
+  const { command, args } = detectRebuild(root, plan);
+  s.log.info("بدأت إعادة بناء المكتبات بطلب المستخدم", { data: { command, dir: plan.dir } });
+  await runPackages(s, plan, command, args, "انبنت المكتبات من جديد.");
+}
+
+async function runPackages(s: Session, plan: InstallPlan, command: string, args: readonly string[], done: string): Promise<void> {
   const started = Date.now();
-  const proc = runProcess(plan.manager, plan.args, plan.absDir);
+  const proc = runProcess(plan.manager, args, plan.absDir);
   s.installProc = proc;
   s.emitLive({ type: "session", session: s.info() });
   const r = await proc.done;
   s.installProc = null;
   const ok = r.kind === "done" && r.code === 0;
   const message =
-    ok ? "اكتمل التثبيت بنجاح."
+    ok ? done
     : r.kind === "timeout" ? "تجاوز التثبيت المهلة (10 دقائق) فأوقفته."
     : r.kind === "stopped" ? "أُوقف التثبيت."
     : r.kind === "done" ? `فشل التثبيت (الكود ${r.code}).`
     : (r.message ?? "تعذّر تشغيل التثبيت.");
-  s.log[ok ? "info" : "warn"]("انتهى تثبيت الحزم", { data: { command: plan.command, result: r.kind, code: r.code, ms: Date.now() - started } });
-  s.publish({ type: "install-result", sessionId: s.id, command: plan.command, ok, ...(r.code !== undefined ? { code: r.code } : {}), output: r.output, message });
+  s.log[ok ? "info" : "warn"]("انتهى تثبيت الحزم", { data: { command, result: r.kind, code: r.code, ms: Date.now() - started } });
+  s.publish({ type: "install-result", sessionId: s.id, command, ok, ...(r.code !== undefined ? { code: r.code } : {}), output: r.output, message });
+  if (ok && s.problem?.kind === "native") clearProblem(s);
   s.emitLive({ type: "session", session: s.info() });
+  if (!ok) noteOutput(s, r.output);
+  // رسائل انتظرت التثبيت
+  s.drainQueue();
 }
 
 /** يوقف التثبيت الشغّال (العملية وأبناءها) */

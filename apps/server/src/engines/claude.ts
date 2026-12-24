@@ -20,6 +20,7 @@ import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type C
 import { importTranscript, ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
+import { outputText } from "./outputText.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
@@ -708,7 +709,7 @@ export class ClaudeAdapter implements EngineAdapter {
     // نتيجة الأداة ترجع للنموذج كرسالة user فيها tool_result بنفس tool_use_id: هذي نهاية تنفيذها
     if (msg.type === "user" && Array.isArray(msg.message.content)) {
       for (const block of msg.message.content) {
-        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id, block.is_error ? { failed: true } : undefined);
+        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id, block.is_error ? { failed: true, output: outputText(block.content) } : undefined);
       }
       return null;
     }

@@ -14,6 +14,7 @@ import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from 
 import { cancelDelegation } from "./delegation.js";
 import { trackTaskKind } from "./engineStats.js";
 import { endFix } from "./sessionFix.js";
+import { clearProblem } from "./problems.js";
 import { startWork } from "./sessionLimit.js";
 import { clearNetworkWait } from "./sessionNetwork.js";
 import type { Session } from "./session.js";
@@ -27,6 +28,15 @@ export async function send(s: Session, text: string, attachments: Attachment[] =
   if (s.planning && (s.busy || s.inFlight)) throw new Error("انتظر انتهاء دور التخطيط.");
   if (s.planning && /^\s*[!/]/.test(text)) throw new Error(PLAN_READ_ONLY);
   return s.track(() => s.submit(text, attachments));
+}
+
+/** أول رسالة في جلسة حزمها تتثبّت الحين: تنتظر في القائمة وتنرسل بعد التثبيت (installPackages) */
+export async function sendAfterPackages(s: Session, text: string, attachments: Attachment[] = []) {
+  if (!s.installProc) return s.send(text, attachments);
+  const saved = await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
+  s.requeue(text, saved, false);
+  // التثبيت ممكن خلص وإحنا نحفظ المرفقات
+  s.drainQueue();
 }
 
 /**
@@ -115,6 +125,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
     s.changingMode = false;
   }
   s.pendingPlan = undefined;
+  clearProblem(s);
   s.planInterrupted = false;
   // رسالة جديدة ونحن ننتظر الشبكة: هي اللي تكمّل، بدل الإكمال المجدول
   if (clearNetworkWait(s)) s.turnStartedAt = null;

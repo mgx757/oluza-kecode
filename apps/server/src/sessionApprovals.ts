@@ -4,6 +4,7 @@ import { describeUse, recordAudit } from "./auditLog.js";
 import { PLAN_TOOLS } from "./engines/planning.js";
 import { clip } from "./log.js";
 import { checkAnswerAttachments, checkAnswers } from "./questions.js";
+import { protectOriginalPackages } from "./packages.js";
 import { isShell, saveAttachments } from "./sessionSupport.js";
 import type { Waiter } from "./sessionTypes.js";
 import type { Session } from "./session.js";
@@ -31,6 +32,7 @@ export async function approve(s: Session, id: string, auto = false) {
     const files = w.auto?.kind === "edit" ? w.auto.files.map((f) => `${f.delete ? "delete " : ""}${f.filePath}${f.movePath ? ` -> ${f.movePath}` : ""}`) : undefined;
     recordAudit(s, { tool: w.tool, what: describeUse(w.input, files), why: s.approvalMode === "full" ? "full" : w.auto && canAutoApprove("partial", w.auto, s.cwd) ? "partial" : "policy", engine: w.engine, ...(w.sub ? { sub: true } : {}) });
   }
+  if (isShell(w.tool)) protectOriginalPackages(s, String(w.input.command ?? ""));
   w.resolve({ approved: true, input: w.input });
   s.logDecision(w, auto ? "auto-approved" : "approved");
   s.afterDecision(id, true, undefined, auto, undefined, w.sub);

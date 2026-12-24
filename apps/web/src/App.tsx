@@ -22,6 +22,8 @@ import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
 import { IconBrain, IconClose, IconMenu, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
 import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
+import { PackagesCard } from "./PackagesCard";
+import { ProblemCard } from "./ProblemCard";
 import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
@@ -1603,6 +1605,8 @@ export function SessionView(props: {
 
           <footer className="composer">
             {artk ? <div ref={setApprovalDockEl} className="artk-approval-dock empty:hidden" /> : <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />}
+            <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
+            <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             {session.queue?.length ? (
               <QueueList
                 sessionId={session.id}
@@ -1612,7 +1616,7 @@ export function SessionView(props: {
                 models={props.models}
                 modelSupported={!!ENGINES.find((e) => e.id === session.engine)?.models}
                 disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null}
-                waitingFor={workspaceOp ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
+                waitingFor={workspaceOp ?? (session.install?.running ? tx("بعد تثبيت الحزم", "After packages are installed") : null) ?? (switchingEngine ? tx("جاري تبديل المحرّك…", "Switching engine…") : null)}
                 send={send}
               />
             ) : null}

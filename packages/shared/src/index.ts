@@ -649,6 +649,10 @@ export interface WorkspaceInfo {
   scratch?: boolean;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
   pr?: { url: string };
+  /** worktree فقط: مسار رابط node_modules داخل النسخة، لو ربطناه من المشروع الأصلي */
+  packagesLink?: string;
+  /** المستخدم تجاهل بطاقة الحزم في هذي الجلسة */
+  packagesDismissed?: boolean;
 }
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
@@ -709,6 +713,8 @@ export interface FolderInfo {
   limits?: WorkLimits & { error?: string };
   /** بعد كل دمج، المحرّك يقترح ملاحظات للذاكرة (مطفّي من البداية) */
   mergeNotes?: boolean;
+  /** وش نسوي بحزم النسخ الجديدة */
+  packages?: PackagesChoice;
   /** سياسة المشروع؛ error = سبب رفض آخر حفظ، broken = الملف ما ينقرأ (كل شي يسأل لين ينحفظ من جديد) */
   policy?: ProjectPolicy & { error?: string; broken?: true };
   /** إعدادات Claude في المجلد (سكلز ووكلاء وأوامر وخوادم MCP) وقرار الثقة فيه */
@@ -874,7 +880,48 @@ export interface InstallInfo {
   dir: string;
   /** التثبيت شغّال الحين */
   running?: boolean;
+  /** النسخة ما فيها الحزم */
+  missing?: boolean;
+  /** نقدر نربطها من المشروع الأصلي (نفس ملف lock وحزمه موجودة) */
+  linkable?: boolean;
+  /** node_modules رابط لمجلد المشروع الأصلي */
+  linked?: boolean;
 }
+
+/** برنامج ماسك ملف مقفول. ours = شغّله Kecode (سيرفر تجربة مثلاً) فنقدر نوقفه بضغطة */
+export interface FileHolder {
+  pid: number;
+  name: string;
+  ours?: true;
+  startedAt?: number;
+}
+
+/** خطأ معروف في مخرجات أمر فشل، نعرضه ببطاقة تشرحه */
+export type SessionProblem =
+  | {
+      id: string;
+      kind: "native";
+      /** إصدار Node اللي انبنت له المكتبة، واللي شغّلها */
+      built?: string;
+      running?: string;
+      /** أمر الحل (إعادة بناء، أو تثبيت لو الحزم مربوطة)؛ ناقص = ما لقينا ملف lock */
+      command?: string;
+      linked?: true;
+    }
+  | {
+      id: string;
+      kind: "locked";
+      path: string;
+      /** جاري البحث عن البرنامج */
+      checking?: true;
+      holders?: FileHolder[];
+      /** الملف ما عاد موجوداً */
+      gone?: true;
+    };
+
+/** حزم النسخ الجديدة لكل مشروع: ask = بطاقة تسأل، link = اربط من الأصلي، install = ثبّت، never = لا تسأل */
+export const PACKAGES_CHOICES = ["ask", "link", "install", "never"] as const;
+export type PackagesChoice = (typeof PACKAGES_CHOICES)[number];
 
 /** أوامر فحص المشروع (زر «شغّل الفحوص»): ما تنشغّل إلا بطلب المستخدم، أو بعد كل دور غيّر ملفات لو فعّل auto */
 export interface ChecksConfig {
@@ -1098,6 +1145,8 @@ export interface SessionInfo {
   workspace: WorkspaceInfo;
   /** زر «تثبيت الحزم»: فقط لنسخة شغّالة فيها ملف lock */
   install?: InstallInfo;
+  /** خطأ معروف في آخر أمر فشل (مكتبة لإصدار Node ثاني، أو ملف مقفول) */
+  problem?: SessionProblem;
   /** فحوص المشروع شغّالة */
   checks?: ChecksRunning;
   /** الإصلاح التلقائي شغّال (الوكيل يصلح فشل الفحوص، أو الفحص ينعاد بعده) */
@@ -1519,9 +1568,15 @@ type ClientCommandBody =
    * يحفظ إعداد مشروع المجلد؛ الرد folder-info (فيه copy.error أو mergeGuard.error لو رُفض).
    * الحقل الغائب ما يتغيّر؛ mergeGuard = null يرجّع الفحص للافتراضي
    */
-  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; policy?: ProjectPolicy }
+  | { type: "set-project-config"; path: string; copyFiles?: string[]; mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; packages?: PackagesChoice; policy?: ProjectPolicy }
   /** يثبّت الحزم داخل نسخة الجلسة (فقط بضغطة المستخدم)؛ الرد install-result */
   | { type: "install-packages"; sessionId: string }
+  /** يربط node_modules من المشروع الأصلي */
+  | { type: "link-packages"; sessionId: string }
+  | { type: "dismiss-packages"; sessionId: string }
+  /** زر بطاقة المشكلة؛ pid = البرنامج اللي نوقفه (ملف مقفول) */
+  | { type: "fix-problem"; sessionId: string; id: string; pid?: number }
+  | { type: "dismiss-problem"; sessionId: string; id: string }
   /** يوقف تثبيت الحزم الشغّال (العملية وأبناءها) */
   | { type: "stop-install"; sessionId: string }
   /** فحوص المشروع: الإعداد (عرض وحفظ)، والتشغيل والإيقاف */
@@ -2401,6 +2456,10 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // إعداد المشروع (ملفات تنسخ للنسخة، وفحص الدمج) يحدد وش يمر بدون مراجعة
   "set-project-config": "local-only",
   "install-packages": "remote",
+  "link-packages": "remote",
+  "dismiss-packages": "remote",
+  "fix-problem": "remote",
+  "dismiss-problem": "remote",
   "stop-install": "remote",
   "get-checks": "remote",
   // أوامر تنحفظ وتشتغل لاحقاً (وتلقائياً مع auto)
@@ -2903,6 +2962,17 @@ const CATALOG: readonly Entry[] = [
   // ── التثبيت والفحوص والمراجعة ──
   ["تثبيت الحزم شغّال الحين.", "Package installation is already running."],
   ["اكتمل التثبيت بنجاح.", "Installation finished successfully."],
+  ["انبنت المكتبات من جديد.", "The packages were rebuilt."],
+  ["خيار الحزم غير معروف.", "Unknown packages option."],
+  ["ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.", "The packages can't be linked from the original project (the lock file changed, or they are no longer there). Install them in the copy."],
+  ["ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.", "The packages were not linked: node_modules isn't ignored in .gitignore, so it could end up in a commit. Install them in the copy instead."],
+  ["فكّيت ربط الحزم قبل هذا الأمر عشان ما يغيّر حزم مشروعك الأصلي. التثبيت الحين داخل النسخة بس.", "Unlinked the packages before this command so it can't change your original project's packages. Installing now affects only this copy."],
+  ["المشكلة ما عادت موجودة.", "That problem is no longer there."],
+  ["ما لقيت ملف lock في المشروع، فما نعرف أمر إعادة البناء.", "No lock file was found in the project, so the rebuild command is unknown."],
+  ["نوقف بس البرامج اللي شغّلها Kecode. أغلق البرنامج هذا بنفسك.", "Kecode only stops programs it started. Close this one yourself."],
+  ["أوقفت {0} ({1}) اللي كان ماسك الملف. قل للوكيل يعيد المحاولة.", "Stopped {0} ({1}), which was holding the file. Tell the agent to try again."],
+  ["المشروع يطلب Node {0} (من {1})، والأوامر هنا تشتغل على {2}، فممكن تفشل بعض المكتبات. بدّل إصدار Node على جهازك.", "This project asks for Node {0} (from {1}), but commands here run on {2}, so some packages may fail. Switch the Node version on your computer."],
+  ["المشروع يطلب Node {0} (من {1})، والأوامر هنا تشتغل على {2}، فممكن تفشل بعض المكتبات. الإصدار {3} موجود عندك في {4}، بس الثاني قبله في PATH.", "This project asks for Node {0} (from {1}), but commands here run on {2}, so some packages may fail. You do have {3} in {4}, but the other one comes first in PATH."],
   ["تجاوز التثبيت المهلة (10 دقائق) فأوقفته.", "Installation took over 10 minutes, so it was stopped."],
   ["أُوقف التثبيت.", "Installation was stopped."],
   ["فشل التثبيت (الكود {0}).", "Installation failed (code {0})."],

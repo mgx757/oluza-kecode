@@ -2,6 +2,7 @@ import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, realpat
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, MULTI_ANSWER_SEPARATOR, type AskQuestion, type EngineCommand, type ModelChoice, type PlanLimit, type ReasoningEffort } from "@kecode/shared";
+import { outputText } from "./outputText.js";
 import { commandName, commandText } from "./command-metadata.js";
 import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { applyUnifiedDiff } from "../edit.js";
@@ -788,7 +789,14 @@ export class OpenCodeAdapter implements EngineAdapter {
       case "session.tool.failed":
         if (typeof d.id === "string") {
           this.tools.delete(d.id);
-          this.host.onToolDone(d.id, e.type === "session.tool.failed" ? { failed: true } : undefined);
+          // أمر انتهى برمز غير الصفر يجي success ومعه metadata.exit
+          const exit = (d.metadata as { exit?: unknown } | undefined)?.exit;
+          const exitCode = typeof exit === "number" ? exit : undefined;
+          const failed = e.type === "session.tool.failed";
+          this.host.onToolDone(
+            d.id,
+            failed || exitCode !== undefined ? { ...(exitCode !== undefined ? { exitCode } : {}), ...(failed ? { failed: true } : {}), ...(failed || exitCode ? { output: outputText(d) } : {}) } : undefined,
+          );
         }
         return;
       case "session.text.delta": {

@@ -23,6 +23,7 @@ import {
   type MergeReviewReply,
 } from "./workspace.js";
 import { cleanConfigDir } from "./projectTrust.js";
+import { packagesPrompt } from "./packages.js";
 import { memoryPrompt, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
@@ -159,7 +160,7 @@ export function memoryText(s: Session): string {
   try {
     const text = memoryPrompt(readMemory(s.memory.scope), { exclude: s.id });
     if (text) s.log.info("أُضيفت ذاكرة المشروع لتعليمات المحرّك", { data: { chars: text.length } });
-    return text;
+    return [text, packagesPrompt(s), s.nodeNote && `# Node version\n${s.nodeNote}`].filter(Boolean).join("\n\n");
   } catch (err) {
     s.log.warn("تعذّر قراءة ذاكرة المشروع", { err });
     return "";
@@ -204,9 +205,9 @@ export function endWorkspace(s: Session, state: "merged", message: string) {
   s.emitLive({ type: "session", session: s.info() });
 }
 
-export function guardWorkspaceOp(s: Session) {
+export function guardWorkspaceOp(s: Session, opts: { whileBusy?: boolean } = {}) {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
-  if (s.busy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
+  if (s.busy && !opts.whileBusy) throw new Error("الجلسة تعمل الحين. أوقفها أولاً.");
   if (s.workspaceOp) throw new Error("فيه عملية على النسخة شغّالة؛ انتظر تخلص.");
   if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
   if (!s.hasActiveWorktree) throw new Error(s.unusable ?? "الجلسة ما لها نسخة مستقلة.");

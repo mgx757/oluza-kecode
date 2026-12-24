@@ -235,6 +235,17 @@ describe("OpenCodeAdapter: الموافقات", () => {
     expect(readFileSync(path.join(project, "new.txt"), "utf8")).toBe("fresh\n");
   });
 
+  it("أمر shell فشل: رمز الخروج يوصل، والخطأ المعروف في مخرجاته يطلع كبطاقة", async () => {
+    const t = setup();
+    writeFileSync(path.join(project, "fail.mjs"), 'console.error("NODE_MODULE_VERSION 127 ... NODE_MODULE_VERSION 137"); process.exit(3);');
+    await t.session.send("shell:node fail.mjs");
+    await waitFor(() => t.of("tool-request").length === 1, "بطاقة Shell");
+    t.session.approve(t.of("tool-request")[0].request.id);
+    await waitFor(() => t.of("command-exit").length === 1, "نهاية الأمر");
+    expect(t.of("command-exit")[0]).toMatchObject({ exitCode: 3 });
+    expect(t.session.info().problem).toMatchObject({ kind: "native", built: "22", running: "24" });
+  });
+
   it("أمر shell: بطاقة Shell، بعد الموافقة لقطة ببطاقة التغييرات، والتراجع يرجّع الملف", async () => {
     git(project, "init", "-q", "-b", "main");
     for (const [k, v] of [["user.name", "Kecode Test"], ["user.email", "test@kecode.local"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) git(project, "config", k, v);
