@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from "react";
 import { ENGINES, type ClientCommand, type DelegationRunning, type Engine } from "@kecode/shared";
 import { ActionLock, ApprovalFrame } from "./Chat";
 import { buildBlocks, foldActivity, isPendingDecision, type Block, type DelegationItem } from "./chatModel";
+import { Markdown } from "./Markdown";
 import { RichText } from "./RichText";
 import { EngineIcon, IconChevron, IconChevronStart, IconClose } from "./icons";
 import { formatElapsed } from "./turnTimer";
@@ -106,7 +107,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
         {r?.error && !r.cancelled && <div className={`${SW_BADGE.error} block [overflow-wrap:anywhere]`} dir="auto">{serverText(r.error)}</div>}
         {r?.text && (
           <div className="sw-prose min-w-0 [overflow-wrap:anywhere]">
-            <RichText text={r.text} lines />
+            <Markdown text={r.text} />
           </div>
         )}
         {(r && (r.files.length > 0 || r.commands.length > 0)) || (r && item.source === "ui" && !r.interrupted) ? (
@@ -164,7 +165,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
       {r?.error && !r.cancelled && <div className="card-note">{serverText(r.error)}</div>}
       {r?.text && (
         <div className="review-body">
-          <RichText text={r.text} />
+          <Markdown text={r.text} />
         </div>
       )}
       {r && (r.files.length > 0 || r.commands.length > 0) && (

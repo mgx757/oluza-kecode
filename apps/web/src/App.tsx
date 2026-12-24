@@ -56,7 +56,7 @@ import { SwToday } from "./seework/TodayPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
 import { SwSettings } from "./seework/SettingsPage";
-import { openSettings } from "./settingsNav";
+import { onOpenTasksRequest, openSettings } from "./settingsNav";
 import { SwChangesInspector } from "./seework/ChangesInspector";
 import { SeeworkUi } from "./seework/ui";
 import { useDesign } from "./seework/design";
@@ -479,6 +479,7 @@ export function App() {
     return onPushOpen(open);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // في SeeWork الإعدادات صفحة: أي طلب فتحها (زر، أمر /settings، openSettings) يروح لها
+  useEffect(() => onOpenTasksRequest(() => goPage("tasks")), []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!settingsOpen || !seework) return;
     setSettingsOpen(false);

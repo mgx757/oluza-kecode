@@ -16,6 +16,13 @@ export const openSettings = (section?: string) => {
   };
   requestAnimationFrame(reveal);
 };
+/** فتح صفحة المهام من داخل المحادثة (بطاقة «انضافت للمهام») */
+const OPEN_TASKS = "kecode:open-tasks";
+export const openTasks = () => void window.dispatchEvent(new Event(OPEN_TASKS));
+export function onOpenTasksRequest(fn: () => void): () => void {
+  window.addEventListener(OPEN_TASKS, fn);
+  return () => window.removeEventListener(OPEN_TASKS, fn);
+}
 export function onOpenSettingsRequest(fn: () => void): () => void {
   window.addEventListener(OPEN_SETTINGS, fn);
   return () => window.removeEventListener(OPEN_SETTINGS, fn);

@@ -42,6 +42,16 @@ describe("طي أنشطة الدور في سطر واحد", () => {
     }
   });
 
+  it("ترتيب الدور: رسالتك، ثم وش سوى الوكيل، ثم رده؛ حتى لو كتب قبل أول أداة", () => {
+    expect(shape(fold([user("u"), say("a1"), tool("t1"), say("a2"), edit("e1"), say("a3"), turn("x")]))).toEqual(["u", ["t1", "e1"], "a1", "a2", "a3", "x"]);
+    // اللي ينتظر قرارك يبقى مكانه تحت الكلام اللي قبله
+    expect(shape(fold([user("u"), say("a1"), tool("t1"), cmd("c", "pending")]))).toEqual(["u", ["t1"], "a1", "c"]);
+    // رد الدور السابق ما يتأثر
+    expect(shape(fold([user("u1"), say("a1"), turn("x1"), user("u2"), say("a2"), tool("t2"), turn("x2")]))).toEqual(["u1", "a1", "x1", "u2", ["t2"], "a2", "x2"]);
+    const html = render([user("u"), say("a1"), tool("t1"), turn("x")]);
+    expect(html.indexOf('class="tools activity"')).toBeLessThan(html.indexOf("رد a1"));
+  });
+
   it("كتلة وحدة لكل دور مكان أول نشاط، والردود برا بترتيبها، والدور الثاني له كتلته", () => {
     const feed = [user("u1"), tool("t1"), say("a1"), edit("e1"), say("a2"), cmd("c1"), turn("x1"), user("u2"), tool("t2"), say("a3"), turn("x2")];
     expect(shape(fold(feed))).toEqual(["u1", ["t1", "e1", "c1"], "a1", "a2", "x1", "u2", ["t2"], "a3", "x2"]);
@@ -72,7 +82,16 @@ describe("طي أنشطة الدور في سطر واحد", () => {
     const items = [...Array.from({ length: 12 }, (_, i) => tool(`t${i}`)), ...Array.from({ length: 5 }, (_, i) => cmd(`c${i}`)), shell("c0"), edit("e1"), edit("e2"), edit("e3"), edit("e4", "approved", "/p/e1.ts")];
     expect(summarizeActivity(items)).toBe("قرأ 12 ملفاً، شغّل 5 أوامر، عدّل 3 ملفات");
     expect(summarizeActivity([edit("a"), edit("b", "rejected"), cmd("c", "restart")])).toBe("عدّل ملفاً، رفضت طلباً، أُلغي طلب");
+    const file = (key: string, patch: object): FeedItem => ({ kind: "edit", key, state: "approved", edit: { id: key, tool: "Write", filePath: `/p/${key}.ts`, before: "", after: "x\n", ...patch } }) as FeedItem;
+    const changes = [file("n1", {}), file("n2", {}), edit("later", "approved", "/p/n1.ts"), edit("m"), file("d", { tool: "Delete", before: "x\n", after: "" })];
+    expect(summarizeActivity(changes)).toBe("أضاف ملفين، عدّل ملفاً، حذف ملفاً");
+    // ملفات غيّرها أمر، ونوع الطرفية ينذكر لو كل الأوامر فيها
+    const ps: FeedItem = { kind: "request", key: "p", state: "approved", request: { id: "p", tool: "Shell", input: { command: "powershell.exe -Command ls" } } };
+    expect(summarizeActivity([ps, { ...shell("p"), files: [{ path: "/p/a.ts", status: "deleted" }] } as FeedItem])).toBe("شغّل أمراً في PowerShell وحذف ملفاً");
+    expect(summarizeActivity([ps, cmd("c")])).toBe("شغّل أمرين");
     stubLang("en");
+    expect(summarizeActivity(changes)).toBe("Added 2 files, edited a file and deleted a file");
+    expect(summarizeActivity([ps])).toBe("Ran a PowerShell command");
     expect(summarizeActivity(items)).toBe("Read 12 files, ran 5 commands and edited 3 files");
     expect(summarizeActivity([think("x"), think("y")])).toBe("Thinking");
   });

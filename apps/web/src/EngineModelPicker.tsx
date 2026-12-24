@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { DEFAULT_MODEL, ENGINES, modelLabel, type Engine, type ModelChoice } from "@kecode/shared";
 import { engineAction, pickerEntries, stepIndex } from "./enginePicker";
 import { openSettings, stateLabel } from "./EngineUi";
-import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip } from "./icons";
+import { EngineIcon, IconAgent, IconCheck, IconChevron, IconChip, IconWrench } from "./icons";
 import { useDismiss } from "./useDismiss";
 import type { EnginesInfo } from "./useServer";
 import { composerText as tx } from "./composerLocale";
@@ -40,6 +40,9 @@ export function ModelColumn(props: { models: ModelChoice[]; current: string; onP
     </div>
   );
 }
+
+/** نقطة حالة المحرّك بدون كلمة: معناها في التلميح ولقارئ الشاشة */
+const StateDot = ({ state, text }: { state: "on" | "off" | "checking"; text: string }) => <span className={`engine-dot ${state}`} role="img" aria-label={text} title={text} />;
 
 /** المحرّكات الجاهزة ونماذج المحرّك الحالي في قائمتين مستقلتين */
 export function EngineModelPicker(props: {
@@ -83,7 +86,7 @@ export function EngineModelPicker(props: {
         {agentOpen && !props.engineDisabled && <div className="composer-popover composer-popover-end" role="menu" aria-label={tx("المحرّك", "Agent runtime")} onKeyDown={navKeys}>
           <div className="composer-menu-title">
             {tx("المحرّك", "Agent runtime")}
-            <small className="muted engine-count">{tx(`${readyCount} شغّال من ${list.length}`, `${readyCount} of ${list.length} ready`)}</small>
+            <small className="muted engine-count" title={tx("المحرّكات الجاهزة", "Engines ready")}>{tx(`${readyCount} من ${list.length}`, `${readyCount} of ${list.length}`)}</small>
           </div>
           <div className="composer-menu-list engine-menu-list">
             {list.map(({ id, status, ready, selectable }) => {
@@ -91,7 +94,7 @@ export function EngineModelPicker(props: {
               const on = id === props.engine;
               const stateText = !status ? tx("جاري الفحص…", "Checking…") : ready ? tx("شغّال", "Ready") : stateLabel(status.state);
               if (!selectable) {
-                // طافي: اسمه وحالته وزر «إعداد» يفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
+                // طافي: اسمه ونقطة حالته، ومفتاح إصلاح يفتح إدارة المحرّكات (التعليمات والأوامر هناك، مو في المحادثة)
                 return (
                   <div key={id} role="menuitem" aria-disabled="true" className="composer-menu-item engine-off" title={`${name} · ${stateText}`}>
                     <span className="composer-menu-label">
@@ -99,15 +102,16 @@ export function EngineModelPicker(props: {
                       <bdi>{name}</bdi>
                     </span>
                     <span className="engine-on-detail">
-                      <span className="engine-state-chip off">{stateText}</span>
                       {status && (
-                        <button type="button" className="engine-setup" data-nav tabIndex={-1} onClick={() => {
+                        <button type="button" className="engine-fix" data-nav tabIndex={-1} title={tx("إعداد", "Set up")} aria-label={tx(`إعداد ${name}`, `Set up ${name}`)} onClick={() => {
                           setAgentOpen(false);
                           openSettings("set-eng");
                         }}>
-                          {tx("إعداد", "Set up")}
+                          <IconWrench size={14} />
                         </button>
                       )}
+                      {/* النقطة آخر شي في كل الصفوف: عمود واحد */}
+                      <StateDot state={status ? "off" : "checking"} text={stateText} />
                     </span>
                   </div>
                 );
@@ -119,8 +123,8 @@ export function EngineModelPicker(props: {
                   role="menuitemradio"
                   data-nav
                   aria-checked={on}
-                  aria-label={name}
-                  title={name}
+                  aria-label={ready ? name : `${name} · ${stateText}`}
+                  title={`${name} · ${stateText}`}
                   tabIndex={on ? 0 : -1}
                   className="composer-menu-item"
                   onClick={() => {
@@ -131,8 +135,8 @@ export function EngineModelPicker(props: {
                 >
                   <span className="composer-menu-label"><EngineIcon engine={id} size={16} /><bdi>{name}</bdi></span>
                   <span className="engine-on-detail">
-                    <span className={`engine-state-chip ${ready ? "on" : "off"}`}>{stateText}</span>
                     {on && <IconCheck size={14} />}
+                    <StateDot state={ready ? "on" : status ? "off" : "checking"} text={stateText} />
                   </span>
                 </button>
               );

@@ -151,6 +151,7 @@ export function SwTasks(props: {
     unlink: (r: Row) => props.send({ type: "link-task", sessionId: r.sessionId, id: r.task.id, after: null }),
     limit: (r: Row, limits: WorkLimits) => props.send({ type: "limit-task", sessionId: r.sessionId, id: r.task.id, limits }),
     done: (r: Row) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, done: !r.task.doneAt }),
+    edit: (r: Row, title: string, detail: string) => props.send({ type: "update-task", sessionId: r.sessionId, id: r.task.id, title, detail }),
     remove: (r: Row) => props.send({ type: "delete-task", sessionId: r.sessionId, id: r.task.id }),
     open: (id: string) => props.onOpenSession(id),
     compare: (r: Row) => setComparing({ scope: r.scope, id: r.task.id }),
@@ -288,6 +289,7 @@ type Actions = {
   unlink: (r: Row) => void;
   limit: (r: Row, limits: WorkLimits) => void;
   done: (r: Row) => void;
+  edit: (r: Row, title: string, detail: string) => boolean | void;
   remove: (r: Row) => void;
   open: (id: string) => void;
   compare: (r: Row) => void;
@@ -418,6 +420,37 @@ function LinkNote(props: { row: Row; off: boolean; actions: Actions }) {
   );
 }
 
+/** تعديل عنوان المهمة وتفاصيلها. محادثة بدأت من المهمة ما تتغيّر، التعديل للمرة الجاية */
+function EditTool(props: { row: Row; off: boolean; actions: Actions }) {
+  const r = props.row;
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="relative inline-flex items-center">
+      <button type="button" title={L.editTask} aria-label={L.editTaskFor(r.task.title)} aria-expanded={open} disabled={props.off} onClick={() => setOpen((v) => !v)} className={ICON_BTN}>
+        <Ms n="edit" className="text-[14px]" />
+      </button>
+      {open && <EditPicker row={r} actions={props.actions} onClose={() => setOpen(false)} />}
+    </span>
+  );
+}
+
+function EditPicker(props: { row: Row; actions: Actions; onClose: () => void }) {
+  const r = props.row;
+  const [title, setTitle] = useState(r.task.title);
+  const [detail, setDetail] = useState(r.task.detail ?? "");
+  const ready = !!title.trim();
+  return (
+    <form role="dialog" aria-label={L.editTaskFor(r.task.title)} onKeyDown={(e) => e.key === "Escape" && props.onClose()} onSubmit={(e) => { e.preventDefault(); if (ready && props.actions.edit(r, title.trim(), detail.trim()) !== false) props.onClose(); }} className="absolute end-0 top-full z-20 mt-1 w-80 max-w-[80vw] rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-sm space-y-gutter-sm shadow-lg">
+      <input autoFocus type="text" dir="auto" aria-label={L.taskTitle} placeholder={L.taskTitle} maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} className={FIELD} />
+      <textarea dir="auto" aria-label={L.details} placeholder={L.detailsOptional} rows={5} maxLength={4000} value={detail} onChange={(e) => setDetail(e.target.value)} className={`${FIELD} resize-none`} />
+      <div className="flex justify-end gap-gutter-xs">
+        <button type="button" onClick={props.onClose} className={`h-7 rounded px-gutter-sm font-label text-label-sm ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high`}>{L.cancel}</button>
+        <button type="submit" disabled={!ready} className="h-7 rounded bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary hover:opacity-90 disabled:opacity-40">{L.saveTask}</button>
+      </div>
+    </form>
+  );
+}
+
 /** سقف المهمة لحالها. من الكمبيوتر بس، مثل سقف المشروع */
 function LimitTool(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
@@ -535,12 +568,16 @@ function EngineTag(props: { session: SessionInfo }) {
   );
 }
 
-/** أزرار المهمة: تظهر عند المرور أو التركيز عشان البطاقة تبقى مثل التصميم */
+/** بقية الأزرار تظهر عند المرور أو التركيز، وعلى شاشة اللمس دائماً لأنه ما فيه مرور */
+const HOVER_TOOLS = "flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-state-change";
+
+/** أزرار المهمة: التعديل والحذف ظاهرين دائماً */
 function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
   const r = props.row;
   const linked = r.session?.id;
   return (
-    <div className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-state-change">
+    <div className="flex items-center">
+      <div className={HOVER_TOOLS}>
       {linked ? (
         <button type="button" title={L.openSession} aria-label={L.openSessionFor(r.task.title)} onClick={() => props.actions.open(linked)} className={ICON_BTN}>
           <Ms n="open_in_new" className="text-[14px]" />
@@ -556,6 +593,8 @@ function CardActions(props: { row: Row; off: boolean; actions: Actions }) {
       <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
         <Ms n="check" className="text-[14px]" />
       </button>
+      </div>
+      <EditTool row={r} off={props.off} actions={props.actions} />
       <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
         <Ms n="delete" className="text-[14px]" />
       </button>
@@ -652,13 +691,16 @@ function ArtkTaskRow(props: { row: Row; off: boolean; actions: Actions }) {
       <div className="flex items-center gap-gutter-sm shrink-0">
         <span className={`font-mono text-mono-sm ${TV} truncate max-w-40`} dir="auto">{r.project}</span>
         {r.session && <EngineTag session={r.session} />}
-        <div className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-state-change">
+        <div className={HOVER_TOOLS}>
           <button type="button" title={L.markDone(!!r.task.doneAt)} aria-label={L.markDoneFor(!!r.task.doneAt, r.task.title)} aria-pressed={!!r.task.doneAt} disabled={props.off} onClick={() => props.actions.done(r)} className={ICON_BTN}>
             <Ms n="check" className="text-[14px]" />
           </button>
           <AttemptTools row={r} off={props.off} actions={props.actions} />
           <LinkTool row={r} off={props.off} actions={props.actions} />
           <LimitTool row={r} off={props.off} actions={props.actions} />
+        </div>
+        <div className="flex items-center">
+          <EditTool row={r} off={props.off} actions={props.actions} />
           <button type="button" title={L.deleteTask} aria-label={L.deleteTaskFor(r.task.title)} disabled={props.off} onClick={() => props.actions.remove(r)} className={`${ICON_BTN} hover:text-light-error dark:hover:text-dark-error`}>
             <Ms n="delete" className="text-[14px]" />
           </button>

@@ -1,7 +1,7 @@
 import { isReadRequest, type EditFile } from "@kecode/shared";
 import { diffCounts, DiffStats } from "./DiffView";
 import { composerText as tx } from "./composerLocale";
-import { plural } from "./chatModel";
+import { editStatus, plural } from "./chatModel";
 import type { FeedItem } from "./useServer";
 import { statusLetter, statusName } from "./Workspace";
 
@@ -32,7 +32,9 @@ export const HEADLINE_CHARS = 280;
 
 /** أول فقرة من الرسالة بدون تنسيق markdown، مقطوعة */
 export function headlineOf(text: string): string {
-  const para = text.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((p) => p.trim()).find((p) => p && !p.startsWith("```")) ?? "";
+  const paras = text.replace(/\r\n/g, "\n").split(/\n\s*\n/).map((p) => p.trim()).filter((p) => p && !p.startsWith("```"));
+  // عنوان لحاله («## وش تغيّر») ما يلخّص شي: ناخذ اللي بعده لو موجود
+  const para = paras.find((p) => !/^#{1,6}\s[^\n]*$/.test(p)) ?? paras[0] ?? "";
   const plain = para
     .replace(/^#+\s*/gm, "")
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, "")
@@ -46,7 +48,7 @@ export function headlineOf(text: string): string {
 }
 
 function editFile(f: EditFile): TurnFile {
-  const status = f.tool === "Delete" ? "deleted" : (f.truncated ? f.truncated.newFile : !f.before && f.raw === undefined) ? "added" : "modified";
+  const status = editStatus(f);
   const counts = f.truncated ? { added: f.truncated.added, removed: f.truncated.removed } : f.raw !== undefined ? {} : diffCounts(f.before, f.after);
   return { path: f.movePath ?? f.filePath, status, ...counts };
 }

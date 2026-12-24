@@ -303,6 +303,40 @@ button:disabled { opacity: 0.45; cursor: default; }
 .code-block { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; font-size: 13px; line-height: 22px; overflow-x: auto; margin: 4px 0 12px; text-align: left; }
 .inline-code { background: var(--raised); border-radius: 4px; padding: 1px 5px; font-size: 14px; }
 
+/* رد الوكيل المنسّق (Markdown.tsx). الاتجاه على كل كتلة، فكل المسافات منطقية (start/end) */
+.md { overflow-wrap: anywhere; }
+.md > :first-child { margin-block-start: 0; }
+.md > :last-child { margin-block-end: 0; }
+.md p { margin: 0 0 12px; }
+.md .md-h { margin: 20px 0 8px; color: var(--ink); font-weight: 650; line-height: 1.45; text-align: start; }
+.md .md-h1 { font-size: 1.25em; }
+.md .md-h2 { font-size: 1.15em; }
+.md .md-h3 { font-size: 1.05em; }
+.md .md-h4 { font-size: 1em; }
+.md :is(ul, ol) { display: block; margin: 0 0 12px; padding: 0; padding-inline-start: 22px; color: var(--ink); text-align: start; }
+.md ul { list-style: disc outside; }
+.md ol { list-style: decimal outside; }
+.md ul ul { list-style-type: circle; }
+.md li { margin-block: 4px; }
+.md li::marker { color: var(--muted); }
+.md li > :is(ul, ol) { margin-block: 4px 0; }
+.md .md-item { white-space: pre-wrap; }
+.md .md-item + .md-item { margin-block-start: 8px; }
+.md .md-task { list-style: none; position: relative; }
+.md .md-check { position: absolute; inset-inline-start: -20px; inset-block-start: 0.3em; display: inline-grid; place-items: center; inline-size: 14px; block-size: 14px; border: 1px solid var(--control-line, var(--line)); border-radius: 3px; font-size: 10px; line-height: 1; }
+.md .md-check.done { border-color: transparent; background: var(--ink); color: var(--surface); }
+.md .md-quote { margin: 0 0 12px; padding: 2px 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--line); color: var(--muted); }
+.md .md-quote > :last-child { margin-block-end: 0; }
+.md .md-hr { margin: 16px 0; border: 0; border-block-start: 1px solid var(--line); }
+.md .md-table { max-inline-size: 100%; margin: 0 0 12px; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.md .md-table:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+.md table { inline-size: 100%; border-collapse: collapse; font-size: 0.93em; line-height: 1.55; }
+.md :is(th, td) { padding: 6px 12px; text-align: start; vertical-align: top; border-block-end: 1px solid var(--line); overflow-wrap: normal; }
+.md th { background: var(--raised); color: var(--ink); font-weight: 600; white-space: nowrap; }
+.md tbody tr:last-child td { border-block-end: 0; }
+.md a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.md a:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 2px; }
+
 .tools { display: flex; flex-direction: column; gap: 4px; }
 .tools-toggle { align-self: flex-start; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 2px; border: 0; background: transparent; color: var(--muted); font-size: 14px; }
 .tools-toggle:hover { color: var(--ink); }
@@ -798,6 +832,17 @@ html:lang(en) .path-end { text-align: left; }
 .task-add input { flex: 1; min-width: 0; }
 
 /* ملخص الدور (من تغييرات الدور ورسالة الوكيل الأخيرة) */
+/* «انضافت للمهام»: اللي أضافه الوكيل في صفحة المهام بطلبك */
+.tasks-added-list { list-style: none; margin: 0; padding: 4px 16px 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 22px; overflow-wrap: anywhere; }
+.tasks-added-open { margin-inline-start: auto; }
+.tasks-added-when { display: block; }
+.tasks-added-note { margin: 0; padding: 4px 16px 12px; }
+
+/* آخر الدور: الأزرار في بداية السطر والملخص في آخره (يسار الواجهة العربية). الشاشة الضيقة: تحت بعض */
+.turn-foot { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 24px 16px; }
+.turn-foot > .turn-actions { flex: none; max-inline-size: 100%; flex-wrap: wrap; }
+.turn-foot > .turn-summary { flex: 0 1 420px; min-inline-size: 0; max-inline-size: 100%; margin-inline-start: auto; margin-block-start: -8px; }
+@media (max-width: 640px) { .turn-foot > .turn-summary { flex-basis: 100%; margin-block-start: -12px; } }
 .turn-summary { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 20px; }
 .turn-summary-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .turn-summary-said { margin: 0; color: var(--ink); overflow-wrap: anywhere; }

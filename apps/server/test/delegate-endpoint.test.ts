@@ -112,7 +112,7 @@ describe("أداة التفويض لوكلاء ACP: خادم MCP المحلي و
       expect(reply).toContain("Codex wrote the tests.");
       expect(t.got.find((e) => e.type === "delegation-result")).toMatchObject({ engine: "codex", ok: true });
       const mcp = fakeLines().find((l) => l.mcp) as { mcp: { tools: { name: string; description: string }[] } };
-      expect(mcp.mcp.tools.map((x) => x.name).filter((n) => n !== "preview_screenshot")).toEqual(["delegate", "run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "list_projects"]);
+      expect(mcp.mcp.tools.map((x) => x.name).filter((n) => n !== "preview_screenshot")).toEqual(["delegate", "run_checks", "update_plan", "proc_start", "proc_logs", "proc_stop", "proc_list", "memory_read", "memory_propose", "add_tasks", "schedule_task", "list_projects"]);
       expect(mcp.mcp.tools[0]!.description).toContain('"codex" (Codex)');
       expect(mcp.mcp.tools[0]!.description).not.toContain('"antigravity"');
       expect(allLogs()).toContain("سماح تلقائي لأداة Kecode");

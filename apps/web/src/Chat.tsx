@@ -1,4 +1,4 @@
-import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
@@ -6,7 +6,8 @@ import { EngineIcon, IconRetry, IconCheck, IconChevron, IconChevronStart, IconCl
 import { bulkApprovable, cardKeyAction, extraCommandInput, focusCard, requestCommand, requestPath, requestRisks } from "./risk";
 import { addDraftFiles, buildAnswers, buildAttachments, canAttach, emptyDraft, parseAnswer, removeDraftFile, setOther, submitsOnEnter, toggleOption, activeFiles, type Draft } from "./questionModel";
 import { formatSize } from "./attachments";
-import { RichText } from "./RichText";
+import { Markdown } from "./Markdown";
+import { TasksAddedCard } from "./TasksAdded";
 import { HiddenCharsWarning, Reveal } from "./hiddenChars";
 import { SensitiveBadge } from "./SensitiveBadge";
 import { num } from "./sessionUi";
@@ -177,7 +178,7 @@ function ActivityRow({ item, cwd, renderItem }: { item: FeedItem; cwd: string; r
       {open && (
         <div id={id} className="activity-detail">
           <InActivity.Provider value={true}>
-            {item.kind === "thinking" ? <div className="thinking-body" dir="auto"><RichText text={item.text} /></div> : renderItem(item)}
+            {item.kind === "thinking" ? <div className="thinking-body"><Markdown text={item.text} /></div> : renderItem(item)}
           </InActivity.Provider>
         </div>
       )}
@@ -1249,15 +1250,15 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       if (sw) return <SwAssistantMessage text={item.text} head={props.head} />;
       return (
         <div className="msg assistant">
-          <RichText text={item.text} />
+          <Markdown text={item.text} />
         </div>
       );
     case "thinking":
       return (
         <details className="msg thinking">
           <summary>{tx("التفكير", "Thinking")}</summary>
-          <div className="thinking-body" dir="auto">
-            <RichText text={item.text} />
+          <div className="thinking-body">
+            <Markdown text={item.text} />
           </div>
         </details>
       );
@@ -1285,6 +1286,8 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       return <AgentPlanCard item={item} live={props.running} />;
     case "checkpoint":
       return <CheckpointLine item={item} />;
+    case "tasks-added":
+      return <TasksAddedCard item={item} />;
     case "memory-proposal":
       return <MemoryProposalCard item={item} sessionId={sessionId} send={send} />;
     case "review":
@@ -1402,7 +1405,8 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     if (b.kind === "turn") {
       const summary = summaries.get(b.item.key);
       return (
-        <Fragment key={b.item.key}>
+        // آخر الدور: أزرار الرد في بداية السطر، والملخص في الطرف الثاني (يسار الواجهة العربية)
+        <div key={b.item.key} className="turn-foot">
         <div className="turn-actions">
           {/* «إعادة المحاولة» تطلع تحت الخطأ نفسه (retryableError) */}
           {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
@@ -1424,7 +1428,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           {b.item.key === lastTurnKey && props.lastTurnExtra}
         </div>
         {summary && <TurnSummaryCard summary={summary} cwd={props.cwd} />}
-        </Fragment>
+        </div>
       );
     }
     if (b.kind === "reads") return <Settle key={b.key} hold={props.running}><ReadsCard items={b.items} sessionId={props.sessionId} cwd={props.cwd} engine={props.engine} worktree={props.worktree} nav={navs[b.key]} send={props.send} /></Settle>;
@@ -1529,7 +1533,7 @@ function SwAssistantMessage(props: { text: string; head?: { engine: Engine; mode
         </div>
       )}
       <div className="sw-prose space-y-gutter-sm pe-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-        <RichText text={props.text} />
+        <Markdown text={props.text} />
       </div>
     </article>
   );
