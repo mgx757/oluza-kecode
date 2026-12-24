@@ -247,6 +247,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .notice-bar { padding: 8px 20px; font-size: 13px; color: var(--signal); background: var(--raised); border-bottom: 1px solid var(--line); }
 .ws-result { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 20px; font-size: 14px; border-bottom: 1px solid var(--line); }
 .ws-result span { white-space: pre-line; overflow-wrap: anywhere; }
+.ws-result-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.line-endings { display: flex; flex-direction: column; gap: 6px; color: var(--ink); }
+.line-endings p { margin: 0; }
+.line-endings .muted code { white-space: nowrap; }
+.line-endings-cmd { display: flex; align-items: flex-start; gap: 8px; }
+.line-endings-cmd code { flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .ws-result.ok { background: var(--add-bg); color: var(--oluza); }
 .ws-result.bad { background: var(--del-bg); color: var(--danger); }
 .merge-review { display: flex; flex-direction: column; gap: 8px; padding: 12px 20px; font-size: 14px; border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--danger) 6%, var(--bg)); max-height: 60vh; overflow-y: auto; }
@@ -863,6 +869,17 @@ html:lang(en) .path-end { text-align: left; }
 .pr-facts dd { margin: 0; overflow-wrap: anywhere; }
 .pr-dialog textarea { resize: vertical; min-height: 120px; font-family: var(--mono); font-size: 12px; }
 .chat-tools .pr-link { font-size: 11px; font-weight: 600; text-decoration: none; color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; }
+
+/* تعديلات في نسخة الجلسة ما انضمت للمشروع */
+.unmerged-bar { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 6px 10px; font-size: 13px; }
+.unmerged-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.unmerged-line > svg { flex: none; color: var(--muted); }
+.unmerged-text { flex: 1 1 170px; min-width: 0; }
+.unmerged-buttons { display: flex; gap: 6px; margin-inline-start: auto; }
+.unmerged-where { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
+.unmerged-where code { overflow-wrap: anywhere; }
+.unmerged-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.unmerged-mark { flex: none; display: inline-flex; color: var(--muted); }
 
 /* رسائل في الانتظار فوق مربع الكتابة */
 .queue { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }

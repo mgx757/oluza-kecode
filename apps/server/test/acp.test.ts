@@ -596,6 +596,20 @@ describe("ACP: قراءة ملف حساس عن طريقنا (fs/read_text_file)"
   });
 });
 
+describe("قراءة ملف كبير", () => {
+  it("الكامل ينبه مرة، واللي من نصه أو اللي فشل ما ينحسب", async () => {
+    const t = setup();
+    await t.session.send("hello");
+    await t.idleAfterTurn();
+    t.session.largeReadsFn = () => true;
+    writeFileSync(path.join(t.session.cwd, "big.txt"), "x".repeat(80 * 1024));
+    await t.session.send("read-big");
+    await t.idleAfterTurn(2);
+    await waitFor(() => t.of("notice").some((e) => e.text.includes("big.txt")), "التنبيه");
+    expect(t.of("notice").filter((e) => e.text.includes("big.txt")).map((e) => e.text)).toEqual([expect.stringContaining("(80 KB)")]);
+  });
+});
+
 describe("أدوات MCP في سطر المحادثة", () => {
   it("Cursor يرسل اسم أداة MCP بعد بدايتها: السطر ينتظره ومرة وحدة، واللي ما يجي اسمها تنعرض لما تخلص", async () => {
     const t = setup();

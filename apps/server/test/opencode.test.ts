@@ -235,6 +235,17 @@ describe("OpenCodeAdapter: الموافقات", () => {
     expect(readFileSync(path.join(project, "new.txt"), "utf8")).toBe("fresh\n");
   });
 
+  it("قراءة ملف كبير كامل: تنبيه بالاسم والحجم", async () => {
+    const t = setup();
+    const file = path.join(project, "big.txt");
+    writeFileSync(file, "x".repeat(80 * 1024));
+    await t.session.send(`outside:${file}`);
+    await waitFor(() => t.of("tool-request").length === 1, "بطاقة القراءة");
+    t.session.largeReadsFn = () => true;
+    t.session.approve(t.of("tool-request")[0].request.id);
+    await waitFor(() => t.of("notice").some((e) => e.text.includes("big.txt (80 KB)")), "التنبيه");
+  });
+
   it("أمر shell فشل: رمز الخروج يوصل، والخطأ المعروف في مخرجاته يطلع كبطاقة", async () => {
     const t = setup();
     writeFileSync(path.join(project, "fail.mjs"), 'console.error("NODE_MODULE_VERSION 127 ... NODE_MODULE_VERSION 137"); process.exit(3);');

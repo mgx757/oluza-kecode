@@ -114,6 +114,8 @@ export interface EngineHost {
   /** تفكير النموذج أو ملخّص استدلاله، لو المحرّك يرسله */
   onThinking?(text: string): void;
   onToolUse(tool: string, summary: string): void;
+  /** الأداة callId تقرأ هذا الملف كامل (مو جزء منه)؛ تنحسب لما تخلص بنجاح */
+  onFileRead?(callId: string, file: string): void;
   /**
    * يعلّق المحرّك حتى يقرر المستخدم. Session هو الذي يتحقق من المسار ويبني الـ diff
    * ويرسل الطلب للواجهة؛ المحوّل لا يكتب أي شيء قبل أن تُحل هذه الوعدة بالموافقة.

@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { groupProjects } from "../sidebarModel";
+import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { HOME_PAGE, navOn, Notifications, openNotice, QuickSearch, type ShellProps, type SwPage } from "./Shell";
@@ -178,6 +179,7 @@ export function MobileDrawer(props: ShellProps & { onClose: () => void; onGo: (p
     <button key={s.id} type="button" aria-current={props.page === "chat" && s.id === props.activeId ? "page" : undefined} className={props.page === "chat" && s.id === props.activeId ? DRAWER_ROW_ON : DRAWER_ROW} onClick={() => { props.onClose(); props.onSelectSession(s.id); }}>
       <Ms n={icon} className="text-[15px]" />
       <span className="flex-1 min-w-0 truncate font-body text-body-sm" dir="auto">{props.titleOf(s)}</span>
+      {hasUnmerged(s) && <UnmergedMark />}
     </button>
   );
   return (

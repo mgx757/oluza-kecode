@@ -124,6 +124,19 @@ async function runScenario(text) {
     agentText("تم.");
     return complete();
   }
+  if (scenario === "read") {
+    // قراءة ملف كامل، ثم جزء منه: Codex يقرأ بأوامر shell ويقول أي ملف في commandActions
+    for (const [i, command] of ["Get-Content -LiteralPath big.txt", "Get-Content big.txt -TotalCount 20"].entries()) {
+      const item = { ...tpl("commandStarted").params.item, id: `exec-read-${i}`, command, commandActions: [{ type: "read", command, name: "big.txt", path: "big.txt" }] };
+      notify("commandStarted", { item });
+      const done = tpl("commandStarted");
+      Object.assign(done, { method: "item/completed" });
+      Object.assign(done.params, { threadId, turnId: currentTurn, item: { ...item, status: "completed", exitCode: 0, aggregatedOutput: "x" } });
+      send(done);
+    }
+    agentText("تم.");
+    return complete();
+  }
   if (scenario === "foreign:approval") {
     const foreignThread = "unowned-child";
     notify("commandStarted", { threadId: foreignThread });

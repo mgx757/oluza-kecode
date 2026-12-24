@@ -407,6 +407,7 @@ export function SettingsDialog(props: {
         <DelegationSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <AgentProjectsSection preferences={props.preferences} connected={props.connected} send={props.send} />
+        <LargeReadsSection preferences={props.preferences} connected={props.connected} send={props.send} />
 
         <EngineChoiceSection preferences={props.preferences} engines={props.readyEngines ?? []} connected={props.connected} send={props.send} />
 
@@ -447,6 +448,21 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
         {tx("الوكيل يقدر يشوف قائمة مشاريعك ومهامها (قراءة بس)", "The agent can see the list of your projects and their tasks (read-only)")}
       </label>
       <p className="muted small-text">{tx("لما يستخدمها، توصل أسماء المشاريع ومساراتها وعناوين مهامها للمحرّك اللي تكلمه. نص محادثاتك ما ينرسل معها.", "When it uses the list, project names, folder paths and task titles go to the engine you are chatting with. What was said in your chats is not included.")}</p>
+    </section>
+  );
+}
+
+/** تنبيه لما الوكيل يقرأ ملفاً كبيراً كامل، وتوجيه له يقرأ اللي يحتاجه بس */
+export function LargeReadsSection(props: { preferences?: Preferences | null; connected: boolean; send: (cmd: ClientCommand) => void }) {
+  const p = props.preferences;
+  return (
+    <section aria-labelledby="set-large-reads" className="field">
+      <h3 id="set-large-reads">{tx("الملفات الكبيرة", "Large files")}</h3>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.warnLargeReads ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "warnLargeReads", value: e.target.checked })} />
+        {tx("نبّهني لما الوكيل يقرأ ملفاً أكبر من 50KB كامل، واطلب منه يقرأ الجزء اللي يحتاجه", "Tell me when the agent reads a whole file larger than 50 KB, and ask it to read only the part it needs")}
+      </label>
+      <p className="muted small-text">{tx("محتوى الملف ينرسل للمحرّك مع كل خطوة بعد قراءته، فالملفات الكبيرة تستهلك من اشتراكك بسرعة. الطلب من الوكيل يطبّق من تشغيل المحرّك الجاي.", "A file's content is sent to the engine with every step after it is read, so large files use up your plan quickly. The request to the agent applies the next time the engine starts.")}</p>
     </section>
   );
 }

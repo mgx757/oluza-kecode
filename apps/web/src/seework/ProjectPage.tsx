@@ -7,6 +7,7 @@
 import { useContext, useMemo, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { groupProjects, projectKey, relTime } from "../sidebarModel";
+import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { EngineIcon } from "../icons";
 import { dateLocale } from "../composerLocale";
 import { Ms } from "./Ms";
@@ -188,6 +189,7 @@ function ProjectChatRow(props: {
                 <span className="flex items-center gap-gutter-xs min-w-0">
                   {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
                   <span className={`flex-1 min-w-0 font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
+                  {hasUnmerged(s) && <UnmergedMark />}
                   {lastActive}
                 </span>
                 <span className="flex items-center gap-gutter-xs min-w-0">
@@ -201,6 +203,7 @@ function ProjectChatRow(props: {
                   <span className="flex items-center gap-gutter-xs min-w-0">
                     {props.pinned && <Ms n="push_pin" className={`text-[11px] shrink-0 ${TV}`} />}
                     <span className={`font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
+                    {hasUnmerged(s) && <UnmergedMark />}
                   </span>
                   <span className={`block font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
                 </span>

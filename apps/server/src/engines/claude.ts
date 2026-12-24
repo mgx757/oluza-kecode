@@ -26,6 +26,7 @@ import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
 import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { z } from "zod";
+import { partialRead } from "../fileReads.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, SavedAttachment } from "./types.js";
 
 export { stderrLevel };
@@ -700,7 +701,9 @@ export class ClaudeAdapter implements EngineAdapter {
           // كتلة redacted_thinking (مشفّرة) أو تفكير فاضي (عرض مخفي) ما فيها شي ينعرض
           if (block.thinking.trim()) this.host.onThinking?.(block.thinking);
         } else if (block.type === "tool_use") {
-          this.host.onToolUse(block.name, summarizeTool(block.name, block.input as Record<string, unknown>));
+          const input = block.input as Record<string, unknown>;
+          this.host.onToolUse(block.name, summarizeTool(block.name, input));
+          if (block.name === "Read" && typeof input.file_path === "string" && !partialRead(input)) this.host.onFileRead?.(block.id, input.file_path);
         }
       }
       return null;

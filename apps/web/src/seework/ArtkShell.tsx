@@ -9,6 +9,7 @@ import { ENGINES, type SessionInfo } from "@kecode/shared";
 import { activeLang, selectLang } from "../locale";
 import { lsGet, lsSet } from "../sessionUi";
 import { relTime } from "../sidebarModel";
+import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
@@ -227,6 +228,7 @@ function ChatRow(props: {
         <button type="button" data-session={props.session.id} aria-current={on ? "page" : undefined} className="flex-1 min-w-0 flex items-center gap-gutter-sm py-0.5 text-start" onClick={props.onOpen}>
           {on ? <span className="size-1.5 rounded-full bg-light-primary dark:bg-dark-primary shrink-0" aria-hidden="true" /> : <Ms n={icon} className={`text-[13px] shrink-0${icon === "push_pin" ? " text-light-primary dark:text-dark-primary" : ""}`} />}
           <span className={on ? "flex-1 truncate font-body text-body-sm font-medium text-light-on-surface dark:text-dark-on-surface" : "flex-1 truncate font-body text-body-sm"}>{title}</span>
+          {hasUnmerged(props.session) && <UnmergedMark />}
         </button>
       )}
       {!renaming && (

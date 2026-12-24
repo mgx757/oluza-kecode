@@ -63,6 +63,7 @@ export class PreferencesStore {
         delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
         autoEngine: raw.autoEngine === true,
         judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
+        warnLargeReads: raw.warnLargeReads !== false,
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة الإعدادات العامة؛ نستخدم الافتراضي", { err });

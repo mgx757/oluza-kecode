@@ -53,6 +53,7 @@ export function info(s: Session): SessionInfo {
     ...(s.fix ? { fix: { round: s.fix.round, max: MAX_FIX_ROUNDS } } : {}),
     ...(s.networkRetryAt !== null ? { networkRetryAt: s.networkRetryAt } : {}),
     ...(s.quietSince !== null ? { quietSince: s.quietSince } : {}),
+    ...(s.unmerged && s.hasActiveWorktree ? { unmerged: s.unmerged } : {}),
   };
 }
 
@@ -85,6 +86,7 @@ export function meta(s: Session): SessionMeta {
     ...(s.lastChecks ? { lastChecks: s.lastChecks } : {}),
     ...(s.schedule ? { schedule: s.schedule } : {}),
     ...(s.workKind ? { workKind: s.workKind } : {}),
+    ...(s.unmerged !== undefined ? { unmerged: s.unmerged } : {}),
     ...workTime(s),
   };
 }
