@@ -34,6 +34,8 @@ export interface DelegationDeps {
   prepare(engine: Engine, cwd: string): Promise<EngineAdapter>;
   /** الإعدادات العامة وقت الطلب. listProjects: الوكيل ياخذ أداة list_projects */
   prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean };
+  /** الوكيل أضاف مهمة أو جدولة: نحدّث صفحة المهام في كل النوافذ */
+  tasksChanged?(s: Session): void;
   /** جلسة ثانية شغّالة الحين في نفس المجلد (غير s) */
   busyElsewhere(s: Session): Session | undefined;
   /** المحرّكات الجاهزة الحين (لوصف الأداة) */

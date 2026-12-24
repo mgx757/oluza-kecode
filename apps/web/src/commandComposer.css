@@ -258,11 +258,19 @@
 .composer-popover .engine-off { align-items: center; cursor: default; }
 .composer-popover .engine-off .composer-menu-label { opacity: 0.6; }
 .engine-on-detail { display: inline-flex; align-items: center; gap: 8px; }
-.engine-state-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 500; color: var(--muted); white-space: nowrap; }
-.engine-state-chip::before { content: ""; inline-size: 6px; block-size: 6px; border-radius: 50%; background: var(--muted); }
-.engine-state-chip.on { color: var(--oluza); }
-.engine-state-chip.on::before { background: var(--oluza); }
-.engine-state-chip.off::before { background: var(--signal); }
+/* حالة المحرّك نقطة بس: أخضر جاهز، برتقالي يحتاج إعداد، رمادي ينفحص. النص في التلميح ولقارئ الشاشة */
+.composer-popover .engine-menu-list .composer-menu-item { align-items: center; }
+.engine-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--muted); }
+.engine-dot.on { background: var(--oluza); }
+.engine-dot.off { background: var(--signal); }
+.engine-dot.checking { opacity: 0.55; }
+/* ألوان النص في الفاتح غامقة، والنقطة لازم تبان خضراء أو برتقالية */
+:root[data-theme="light"][data-skin] .engine-dot.on { background: #16a34a; }
+:root[data-theme="light"][data-skin] .engine-dot.off { background: #ea6a0c; }
+.engine-fix { display: inline-flex; align-items: center; justify-content: center; inline-size: 26px; block-size: 26px; margin-block: -3px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--signal); cursor: pointer; }
+.engine-fix:hover { background: color-mix(in srgb, var(--signal) 16%, transparent); border-color: var(--signal); }
+.engine-fix:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
+@media (hover: none) { .engine-fix { inline-size: 40px; block-size: 40px; margin-block: -10px; } }
 .engine-setup { padding: 2px 10px; border: 1px solid var(--signal); border-radius: 999px; background: color-mix(in srgb, var(--signal) 16%, transparent); color: var(--signal); font-size: 11px; font-weight: 600; line-height: 1.6; cursor: pointer; }
 .engine-setup:disabled { opacity: .55; cursor: default; }
 .engine-setup:hover:not(:disabled) { background: color-mix(in srgb, var(--signal) 28%, transparent); }

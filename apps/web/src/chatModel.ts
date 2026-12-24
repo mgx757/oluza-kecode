@@ -1,4 +1,4 @@
-import { SHELL_TOOLS, isReadOnlyCommand, isReadRequest } from "@kecode/shared";
+import { SHELL_TOOLS, isReadOnlyCommand, isReadRequest, type EditFile } from "@kecode/shared";
 import type { FeedItem } from "./useServer";
 import { composerText as tx } from "./composerLocale";
 
@@ -137,13 +137,16 @@ function sameCall(tool: ToolItem, req: RequestItem): boolean {
 }
 
 /**
- * يجمع أنشطة كل دور في كتلة وحدة مكان أول نشاط، فالدور الطويل ياخذ سطراً واحداً مهما كثرت أدواته.
+ * يجمع أنشطة كل دور في كتلة وحدة، فالدور الطويل ياخذ سطراً واحداً مهما كثرت أدواته. ترتيب الدور: رسالتك، ثم وش سوى الوكيل، ثم رده؛
+ * فلو كتب الوكيل جملة قبل أول أداة تطلع الأنشطة فوقها، وباقي الكتل (موافقة، سؤال، خطأ) تبقى مكانها.
  * المفتاح من بداية الدور مو من أول نشاط: الكتلة المفتوحة تبقى مفتوحة والأنشطة تزيد
  */
 export function foldActivity(blocks: Block[]): Block[] {
   const out: Block[] = [];
   let turn = "start";
   let activity: Extract<Block, { kind: "activity" }> | null = null;
+  /** مكان أول رد للوكيل في الدور */
+  let reply = -1;
   /** طلبات الدور كلها (حتى المعلّق): سطر الأداة المكرر لها ينشال */
   let requests: RequestItem[] = [];
   const close = (next: string) => {
@@ -160,6 +163,7 @@ export function foldActivity(blocks: Block[]): Block[] {
     }
     activity = null;
     requests = [];
+    reply = -1;
     turn = next;
   };
   for (const b of blocks) {
@@ -172,10 +176,11 @@ export function foldActivity(blocks: Block[]): Block[] {
     const items: FeedItem[] = b.kind === "item" ? [b.item] : b.kind === "tools" || b.kind === "reads" ? b.items : [];
     for (const it of items) if (it.kind === "request") requests.push(it);
     if (!items.length || !items.every(isFoldable)) {
+      if (reply < 0 && b.kind === "item" && b.item.kind === "assistant") reply = out.length;
       out.push(b);
       continue;
     }
-    if (!activity) out.push((activity = { kind: "activity", key: `activity-${turn}`, items: [] }));
+    if (!activity) out.splice(reply < 0 ? out.length : reply, 0, (activity = { kind: "activity", key: `activity-${turn}`, items: [] }));
     activity.items.push(...items);
   }
   close("");
@@ -205,7 +210,13 @@ export const isSearchTool = (t: string) => SEARCH_TOOLS.has(t);
 /** ملخص سطر واحد لخطوات الأدوات، مثل «قرأ ملفين وبحث في المشروع» */
 export const summarizeTools = (items: { tool: string }[]): string => summaryText(countTools(items.map((i) => i.tool)));
 
-interface ActivityCounts { reads: number; searches: number; commands: number; others: number; edits?: number; rejected?: number; cancelled?: number }
+interface ActivityCounts { reads: number; searches: number; commands: number; others: number; added?: number; edits?: number; deleted?: number; /** كل الأوامر في PowerShell */ powershell?: boolean; rejected?: number; cancelled?: number }
+
+/** وش صار للملف في هذا التعديل */
+export const editStatus = (f: EditFile): "added" | "modified" | "deleted" =>
+  f.tool === "Delete" ? "deleted" : (f.truncated ? f.truncated.newFile : !f.before && f.raw === undefined) ? "added" : "modified";
+
+const isPowerShell = (tool: string, command?: string) => tool === "PowerShell" || /^\s*"?(?:[^\s"]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"?(?:\s|$)/i.test(command ?? "");
 
 function countTools(tools: string[]): ActivityCounts {
   const reads = tools.filter(isReadTool).length;
@@ -214,34 +225,54 @@ function countTools(tools: string[]): ActivityCounts {
   return { reads, searches, commands, others: tools.length - reads - searches - commands };
 }
 
-/** ملخص أنشطة دور، مثل «قرأ 12 ملفاً، شغّل 5 أوامر، عدّل 3 ملفات»: اللي انقبل بس، والمرفوض والملغي لحاله */
+/** ملخص أنشطة دور، مثل «قرأ 12 ملفاً، شغّل 5 أوامر، أضاف ملفاً، عدّل 3 ملفات»: اللي انقبل بس، والمرفوض والملغي لحاله */
 export function summarizeActivity(items: FeedItem[]): string {
   const tools: string[] = [];
-  const edited = new Set<string>();
+  /** آخر حالة لكل ملف: المضاف يبقى مضافاً لو تعدّل بعدها، والحذف يغلب */
+  const files = new Map<string, "added" | "modified" | "deleted">();
+  const touch = (path: string, status: "added" | "modified" | "deleted") => files.set(path, status === "modified" && files.get(path) === "added" ? "added" : status);
   const requested = new Set<string>();
+  const shells: boolean[] = [];
   let rejected = 0;
   let cancelled = 0;
   for (const it of items) {
-    if (it.kind === "tool") tools.push(it.tool);
-    else if (it.kind === "edit" || it.kind === "request" || it.kind === "delegation-request") {
+    if (it.kind === "tool") {
+      tools.push(it.tool);
+      if (isShellTool(it.tool)) shells.push(isPowerShell(it.tool, it.summary));
+    } else if (it.kind === "edit" || it.kind === "request" || it.kind === "delegation-request") {
       requested.add(`shell-${it.key}`);
       if (it.state === "rejected") rejected++;
       else if (it.state !== "approved") cancelled++;
-      else if (it.kind === "edit") for (const f of [it.edit, ...(it.edit.more ?? [])]) edited.add(f.movePath ?? f.filePath);
-      else tools.push(it.kind === "delegation-request" ? "" : typeof it.request.input.command === "string" ? SHELL_TOOLS[0] : it.request.tool);
+      else if (it.kind === "edit") for (const f of [it.edit, ...(it.edit.more ?? [])]) touch(f.movePath ?? f.filePath, editStatus(f));
+      else if (it.kind === "delegation-request") tools.push("");
+      else if (typeof it.request.input.command === "string") {
+        tools.push(SHELL_TOOLS[0]);
+        shells.push(isPowerShell(it.request.tool, it.request.input.command));
+      } else tools.push(it.request.tool);
     }
   }
   // نتيجة أمر بدون طلبه (طلب الأمر برا هذا الدور)
-  for (const it of items) if (it.kind === "shell" && !requested.has(it.key)) tools.push(SHELL_TOOLS[0]);
-  return summaryText({ ...countTools(tools), edits: edited.size, rejected, cancelled }) || tx("التفكير", "Thinking");
+  for (const it of items) {
+    if (it.kind !== "shell") continue;
+    if (!requested.has(it.key)) {
+      tools.push(SHELL_TOOLS[0]);
+      shells.push(isPowerShell("", it.command));
+    }
+    // ملفات غيّرها الأمر نفسه، إلا لو تراجعت عنها
+    if (!it.undo?.ok) for (const f of it.files) touch(f.path, f.status);
+  }
+  const of = (status: string) => [...files.values()].filter((x) => x === status).length;
+  return summaryText({ ...countTools(tools), added: of("added"), edits: of("modified"), deleted: of("deleted"), powershell: shells.length > 0 && shells.every(Boolean), rejected, cancelled }) || tx("التفكير", "Thinking");
 }
 
-function summaryText({ reads, searches, commands, others, edits = 0, rejected = 0, cancelled = 0 }: ActivityCounts): string {
+function summaryText({ reads, searches, commands, others, added = 0, edits = 0, deleted = 0, powershell = false, rejected = 0, cancelled = 0 }: ActivityCounts): string {
   const parts: string[] = [];
   if (reads) parts.push(tx(`قرأ ${plural(reads, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `read ${reads === 1 ? "a file" : `${reads} files`}`));
   if (searches) parts.push(tx("بحث في المشروع", "searched the project"));
-  if (commands) parts.push(tx(`شغّل ${plural(commands, "أمراً", "أمرين", "أوامر", "أمراً")}`, `ran ${commands === 1 ? "a command" : `${commands} commands`}`));
+  if (commands) parts.push(tx(`شغّل ${plural(commands, "أمراً", "أمرين", "أوامر", "أمراً")}${powershell ? " في PowerShell" : ""}`, `ran ${commands === 1 ? `a ${powershell ? "PowerShell " : ""}command` : `${commands} ${powershell ? "PowerShell " : ""}commands`}`));
+  if (added) parts.push(tx(`أضاف ${plural(added, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `added ${added === 1 ? "a file" : `${added} files`}`));
   if (edits) parts.push(tx(`عدّل ${plural(edits, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `edited ${edits === 1 ? "a file" : `${edits} files`}`));
+  if (deleted) parts.push(tx(`حذف ${plural(deleted, "ملفاً", "ملفين", "ملفات", "ملفاً")}`, `deleted ${deleted === 1 ? "a file" : `${deleted} files`}`));
   if (others) parts.push(tx(`نفّذ ${plural(others, "خطوة", "خطوتين", "خطوات", "خطوة")}`, `ran ${others === 1 ? "a step" : `${others} steps`}`));
   if (rejected) parts.push(tx(`رفضت ${plural(rejected, "طلباً", "طلبين", "طلبات", "طلباً")}`, `you rejected ${rejected === 1 ? "a request" : `${rejected} requests`}`));
   if (cancelled) parts.push(tx(`أُلغي ${plural(cancelled, "طلب", "طلبان", "طلبات", "طلباً")}`, `${cancelled === 1 ? "a request was" : `${cancelled} requests were`} cancelled`));

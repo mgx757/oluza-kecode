@@ -125,6 +125,8 @@ type FeedItemBase =
   /** نقطة رجوع حفظها الوكيل (checkpoint) أو رجع لها (restore_checkpoint، files = عدد الملفات) */
   | { kind: "checkpoint"; key: string; id: string; action: "saved" | "restored"; label?: string; files?: number }
   /** الوكيل يقترح ملاحظة للذاكرة (أداة memory_propose): pending لين يقرر المستخدم */
+  /** مهام أو مهمة مجدولة أضافها الوكيل بطلبك في المحادثة */
+  | { kind: "tasks-added"; key: string; tasks: { id: string; title: string }[]; schedule?: Pick<TaskSchedule, "id" | "title" | "time" | "days" | "engine" | "approvalMode"> }
   | { kind: "memory-proposal"; key: string; id: string; memoryKind: MemoryProposalKind; text: string; reason?: string; state: "pending" | "accepted" | "dismissed" }
   /** models = النماذج اللي اشتغلت فعلاً في هذا الدور */
   | { kind: "turn"; key: string; costUsd?: number; models?: string[]; durationMs?: number }
@@ -301,6 +303,8 @@ export function reducer(state: State, action: Action): State {
       return push(state, e.sessionId, { kind: "checks", key: `checks-${e.id}`, ok: e.ok, results: e.results, ...(e.auto ? { auto: true as const } : {}), ...(e.agent ? { agent: true as const } : {}), durationMs: e.durationMs });
     case "agent-checkpoint":
       return push(state, e.sessionId, { kind: "checkpoint", key: `cp-${key()}`, id: e.id, action: e.action, ...(e.label ? { label: e.label } : {}), ...(e.files !== undefined ? { files: e.files } : {}) });
+    case "tasks-added":
+      return push(state, e.sessionId, { kind: "tasks-added", key: `tasks-${e.id}`, tasks: e.tasks, ...(e.schedule ? { schedule: e.schedule } : {}) });
     case "memory-proposal":
       return push(state, e.sessionId, { kind: "memory-proposal", key: `mem-${e.id}`, id: e.id, memoryKind: e.kind, text: e.text, ...(e.reason ? { reason: e.reason } : {}), state: "pending" });
     case "memory-proposal-resolved": {

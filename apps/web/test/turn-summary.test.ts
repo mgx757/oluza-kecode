@@ -44,13 +44,16 @@ describe("ملخص الدور", () => {
       { path: "/p/gone.ts", status: "deleted", added: 0, removed: 1 },
       { path: "out/log.txt", status: "added", added: 2, removed: 0 },
     ]);
-    expect(s).toMatchObject({ commands: 1, rejected: 1, checks: false, headline: "Done" });
+    expect(s).toMatchObject({ commands: 1, rejected: 1, checks: false, headline: "Fixed the bug in a.ts and added tests." });
   });
 
   it("العنوان أول فقرة بدون تنسيق ومقطوع، والمسار نسبةً للمجلد", () => {
     expect(headlineOf("**Fixed** the `parser` ([PR](x)).\n\nRest")).toBe("Fixed the parser (PR).");
     expect(headlineOf("```\ncode\n```\n\n- first point")).toBe("first point");
     expect(headlineOf("x".repeat(400))).toHaveLength(HEADLINE_CHARS);
+    // عنوان لحاله ينترك لو بعده كلام
+    expect(headlineOf("## وش تغيّر\n\nصلّحت الدخول.")).toBe("صلّحت الدخول.");
+    expect(headlineOf("## Done")).toBe("Done");
     expect(headlineOf("")).toBe("");
     expect(relPath("C:\\Proj\\src\\a.ts", "c:\\proj")).toBe("src/a.ts");
     expect(relPath("/other/a.ts", "/proj")).toBe("/other/a.ts");

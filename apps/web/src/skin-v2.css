@@ -411,12 +411,12 @@
   outline: 1px solid var(--line);
 }
 
-:root[data-skin="seework"] .rich p {
+:root[data-skin="seework"] .rich:not(.md) p {
   max-inline-size: 68ch;
   margin-block-end: 12px;
 }
 
-:root[data-skin="seework"] .rich p:last-child {
+:root[data-skin="seework"] .rich:not(.md) p:last-child {
   margin-block-end: 0;
 }
 

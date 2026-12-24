@@ -53,14 +53,11 @@
 .sw-root .sw-chat footer.composer { flex: none; padding: 8px 24px 16px; background: var(--surface); border: 0; }
 .sw-root .sw-chat footer.composer > * { margin-inline: auto; max-width: 760px; }
 
-/* نص رد الوكيل (RichText) بخطوط التصميم */
+/* نص رد الوكيل (Markdown وRichText) بخطوط التصميم */
 .sw-root .sw-prose :is(p, li) { font-size: 14px; line-height: 22px; }
 .sw-root .sw-prose p { color: var(--ink); text-wrap: pretty; }
-.sw-root .sw-prose ol { list-style: decimal inside; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
-.sw-root .sw-prose ul { list-style: disc inside; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
 .sw-root .sw-prose :not(pre) > code { font-family: "Red Hat Mono", monospace; font-size: 12px; line-height: 18px; background: var(--panel); padding: 0 4px; border-radius: 4px; }
 .sw-root .sw-prose pre { font-family: "Red Hat Mono", monospace; font-size: 12px; line-height: 18px; background: var(--canvas-inset); border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; overflow-x: auto; }
-.sw-root .sw-prose :is(h1, h2, h3) { font-size: 15px; line-height: 22px; font-weight: 600; color: var(--ink); }
 .sw-root .sw-prose a { color: var(--ink); text-decoration: underline; }
 
 /* جسم بطاقة الموافقة: الأمر أو المسار بسطر mono، والـ diff بإطار رفيع (نفس card-action) */

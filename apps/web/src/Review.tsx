@@ -2,7 +2,7 @@ import { useContext, useState } from "react";
 import { ENGINES, type ClientCommand, type DelegationRunning, type Engine, type EngineStatus, type ReviewScope } from "@kecode/shared";
 import { ActionLock } from "./Chat";
 import { Modal } from "./Modal";
-import { RichText } from "./RichText";
+import { Markdown } from "./Markdown";
 import { EngineIcon, IconClose } from "./icons";
 import { composerText as tx, serverText } from "./composerLocale";
 import { isEnglish } from "./composerLocale";
@@ -47,7 +47,7 @@ export function ReviewCard({ item, sessionId, running, send }: { item: Extract<F
       {item.error && !item.cancelled && <div className="card-note">{serverText(item.error)}</div>}
       {item.text && (
         <div className="review-body">
-          <RichText text={item.text} />
+          <Markdown text={item.text} />
         </div>
       )}
       {item.ok && item.text && (

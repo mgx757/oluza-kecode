@@ -131,11 +131,7 @@
   border-color: var(--success);
 }
 
-:root[data-skin="seework"] .engine-state-chip.on {
-  color: var(--success);
-}
-
-:root[data-skin="seework"] .engine-state-chip.on::before {
+:root[data-skin="seework"] .engine-dot.on {
   background: var(--success);
 }
 

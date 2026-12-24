@@ -30,6 +30,8 @@ import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
 import { auditLog, pruneAudit } from "./auditLog.js";
+import { publicSchedules } from "./schedules.js";
+import { readTasks } from "./tasks.js";
 import { TaskScheduler } from "./taskScheduler.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
@@ -319,6 +321,12 @@ export async function startServer({
     prefs: () => {
       const p = preferences.get();
       return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects };
+    },
+    tasksChanged: (s) => {
+      const { scope, dir } = s.memory;
+      if (!dir) return;
+      broadcast({ type: "tasks", sessionId: s.id, scope, dir, tasks: readTasks(scope) });
+      broadcast({ type: "schedules", sessionId: s.id, scope, dir, schedules: publicSchedules(scope) });
     },
     busyElsewhere: (s) => [...sessions.values()].find((o) => o !== s && !o.closed && folderKey(o.cwd) === folderKey(s.cwd) && (o.busy || !!o.delegationRun)),
     readyEngines: () => (engines.enginesEvent?.statuses ?? []).filter((x) => x.state === "ready").map((x) => x.engine),
