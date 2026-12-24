@@ -4,6 +4,7 @@ import { ASK_TOOL, type AgentPlanStep, type TaskSchedule, type MemoryProposalKin
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
+import { liveReplies } from "./liveReply";
 import { remoteStore } from "./remoteStore";
 import { pushStore } from "./pushClient";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
@@ -260,6 +261,9 @@ export function reducer(state: State, action: Action): State {
     }
     case "session-deleted":
       return remove(state, e.sessionId);
+    case "assistant-delta":
+      // liveReply.ts ياخذه قبل الـ reducer
+      return state;
     case "assistant-text":
       return push(state, e.sessionId, e.errorCode
         ? { kind: "error", key: key(), text: e.text, engineFailure: true, errorCode: e.errorCode, ...subOf(e) }
@@ -687,6 +691,8 @@ export function useServer() {
         if (remoteStore.handle(event)) return;
         if (pushStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
+        // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
+        if (liveReplies.handle(event)) return;
         // ack أو تأكيد أو رفض لعنصر في الصندوق: الفقاعة (أو البطاقة) تتحدّث
         const fromOutbox = outbox.handle(event);
         if (fromOutbox) {

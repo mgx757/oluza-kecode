@@ -98,6 +98,8 @@ export class WsClient {
   /** حدث من البث */
   deliver(event: ServerEvent, data: string) {
     if (!this.open()) return;
+    // نص ينكتب الحين: للنافذة المفتوحة على الجلسة، وللاتصال اللاحق بالبث بس (النص كاملاً يوصل بعده للكل)
+    if (event.type === "assistant-delta" && (!this.ready || this.lagging || !this.watched.has(event.sessionId))) return;
     if (!this.ready && isSequenced(event)) {
       this.skipped.add(event.sessionId);
       return;

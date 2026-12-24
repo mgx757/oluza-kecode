@@ -5,7 +5,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
-import { diffCounts, diffText } from "../DiffView";
+import { CodeView, DiffView, diffCounts } from "../DiffView";
 import type { ChangesInfo, FeedItem, TasksInfo } from "../useServer";
 import { isActiveSession, projectDir, projectKey } from "../sidebarModel";
 import { activeWorktree } from "../sessionUi";
@@ -67,7 +67,6 @@ export function SwWorkspace(props: {
   const tab = (f: FileFilter, label: string) => (
     <button key={f} type="button" onClick={() => setFilter(f)} className={filter === f ? `rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high px-gutter-sm py-gutter-xs font-label text-label-sm ${TS}` : `rounded-sm px-gutter-sm py-gutter-xs font-label text-label-sm ${TV}`}>{label} ({count(f)})</button>
   );
-  const lines = sel && !sel.f.binary && !sel.f.truncated ? (mode === "diff" ? diffText(sel.f.before, sel.f.after).split("\n") : sel.f.after.split("\n")) : [];
 
   return (
     <main className="flex-1 min-w-0 overflow-y-auto px-gutter-xl py-gutter-lg bg-light-surface dark:bg-dark-surface">
@@ -169,15 +168,12 @@ export function SwWorkspace(props: {
                     );
                   })}
                 </div>
-                <div dir="ltr" className="md:col-span-7 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md font-mono text-mono-sm space-y-gutter-xs overflow-x-auto max-h-[420px] overflow-y-auto">
-                  {sel?.f.binary && <p className={TV}>Binary file</p>}
-                  {sel?.f.truncated && <p className={TV}>File too large to show</p>}
-                  {lines.slice(0, 400).map((l, i) => {
-                    if (mode === "code") return <p key={i} className={`${TS} whitespace-pre`}>{l || " "}</p>;
-                    if (l.startsWith("+")) return <p key={i} className="rounded-sm bg-success-container text-on-success-container px-gutter-xs whitespace-pre">{l}</p>;
-                    if (l.startsWith("-")) return <p key={i} className="rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-gutter-xs whitespace-pre">{l}</p>;
-                    return <p key={i} className={`${TV} whitespace-pre`}>{l}</p>;
-                  })}
+                <div className="md:col-span-7 min-w-0">
+                  {sel?.f.binary && <p dir="ltr" className={`p-gutter-md ${TV}`}>Binary file</p>}
+                  {sel?.f.truncated && <p dir="ltr" className={`p-gutter-md ${TV}`}>File too large to show</p>}
+                  {sel && !sel.f.binary && !sel.f.truncated && (mode === "diff"
+                    ? <DiffView key={sel.f.path} before={sel.f.before} after={sel.f.after} />
+                    : <CodeView key={sel.f.path} text={sel.f.after} />)}
                 </div>
               </div>
             </section>

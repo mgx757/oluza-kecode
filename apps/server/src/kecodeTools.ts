@@ -15,6 +15,7 @@ import { MAX_LOG_LINES, MAX_PROC_COMMAND, MAX_PROC_WAIT_SEC, MAX_AGENT_PROCS, ty
 import { DELEGATE_TOOL_SCHEMA, delegateToolDescription } from "./delegation.js";
 import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec, KecodeTools } from "./engines/types.js";
 import { describeUse, recordAudit } from "./auditLog.js";
+import { confirmCheckFiles } from "./checkGuard.js";
 import { redactSecrets } from "./log.js";
 import { askApproval } from "./sessionAsk.js";
 import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projectMemory.js";
@@ -328,7 +329,11 @@ async function runChecksTool(s: Session, signal: AbortSignal): Promise<Reply> {
     const decision = await askCommand(s, config.suggested.join("\n"), "Project checks suggested by Kecode (not set up yet)", signal);
     if (!decision.approved) return fail(`The user did not approve running the suggested checks${decision.reason ? `: ${decision.reason}` : "."}`);
     commands = config.suggested;
-  } else recordAudit(s, { tool: "run_checks", what: commands.join("\n"), why: "check" });
+  } else {
+    const c = await confirmCheckFiles(s, (why) => askCommand(s, commands.join("\n"), why, signal));
+    if (c.refused) return fail(`The user did not approve running the checks${c.refused.reason ? `: ${c.refused.reason}` : "."}`);
+    if (!c.asked) recordAudit(s, { tool: "run_checks", what: commands.join("\n"), why: "check" });
+  }
   const r = await s.runChecks({ agent: { commands } });
   if (!r) return fail("The session closed while the checks were running.");
   return { text: formatChecks(r), isError: false };

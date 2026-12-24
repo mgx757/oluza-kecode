@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { recordAudit } from "./auditLog.js";
+import { confirmCheckFiles } from "./checkGuard.js";
 import path from "node:path";
 import type { KecodeToolResult, KecodeToolSchema, KecodeToolSpec } from "./engines/types.js";
 import { git } from "./git.js";
@@ -170,7 +171,10 @@ async function approve(s: Session, jobs: Job[], kind: RegExp, what: string, ask:
   if (!jobs.length) return null;
   const commands = jobs.map(commandText).join("\n");
   if (covered(s, kind)) {
-    recordAudit(s, { tool: kind === TESTS ? "affected_tests" : "diagnostics", what: commands, why: "check" });
+    // فحص الأنواع ما يشغّل كود المشروع؛ الاختبارات وESLint يقرون إعداداتهم ككود
+    const c = kind === TYPES ? { asked: false } : await confirmCheckFiles(s, (why) => ask(commands, `${what}. ${why}`, signal), kind === TESTS ? "tests" : "lint");
+    if (c.refused) return fail(`The user did not approve this${c.refused.reason ? `: ${c.refused.reason}` : "."}`);
+    if (!c.asked) recordAudit(s, { tool: kind === TESTS ? "affected_tests" : "diagnostics", what: commands, why: "check" });
     return null;
   }
   const d = await ask(commands, what, signal);

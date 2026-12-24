@@ -36,6 +36,7 @@ import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { FixState } from "./sessionFix.js";
+import type { SeenChecks } from "./checkGuard.js";
 import { trackWork, type WorkRun } from "./sessionLimit.js";
 import { trackTurnTime, type TurnClock } from "./engineStats.js";
 import { watchQuiet } from "./sessionQuiet.js";
@@ -65,6 +66,7 @@ import * as plan from "./sessionPlan.js";
 import * as queue from "./sessionQueue.js";
 import * as checks from "./sessionChecks.js";
 import * as ws from "./sessionWorkspace.js";
+import * as update from "./sessionUpdate.js";
 import * as st from "./sessionState.js";
 import { countSettled } from "./sessionUnmerged.js";
 import * as dlg from "./delegation.js";
@@ -189,7 +191,7 @@ export class Session {
   readonly files: SessionFiles;
   /** عملية على النسخة (دمج أو حذف) شغّالة؛ تنبث للواجهة في SessionInfo حتى تقفل الإرسال والموافقات */
   workspaceOp: WorkspaceOp | null = null;
-  /** انتقلت المحادثة من مجلد ثاني بعد هذا العدد من الأحداث */
+  /** نقاط الرجوع قبل هذا العدد من الأحداث انتهت: انتقلت المحادثة من مجلد ثاني، أو تحدّثت النسخة من الفرع الأصلي */
   movedAt: number | undefined;
   /** رسائل تنتظر دورها، وهل الانتظار موقوف، وهل فيه إرسال من القائمة شغّال */
   queue: QueuedPrompt[] = [];
@@ -213,6 +215,10 @@ export class Session {
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** ملخص آخر فحوص (ينحفظ في الملف الوصفي) */
   lastChecks: LastChecks | undefined;
+  /** حالة الملفات اللي تحدد وش تشغّل الفحوص، كما اعتمدها المستخدم (checkGuard.ts)؛ undefined = ما انرسلت أول رسالة */
+  checksSeen: SeenChecks | undefined;
+  /** نفسها لأدوات تشغّل جزءاً من الفحوص بس (لهذا التشغيل) */
+  readonly checkToolsSeen = new Map<"tests" | "lint", string>();
   /** عدد ملفات النسخة اللي ما اندمجت (sessionUnmerged.ts)؛ undefined = ما انحسب بعد */
   unmerged: number | undefined;
   /** كم مرة انقرأ كل ملف كبير كامل، والقراءات اللي ما خلصت بعد (بمعرّف الأداة) */
@@ -313,6 +319,7 @@ export class Session {
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
     if (isLastChecks(saved?.lastChecks)) this.lastChecks = saved.lastChecks;
+    if (saved) this.checksSeen = { digest: typeof saved.checksSeen === "string" ? saved.checksSeen : "" };
     this.workKind = TASK_KINDS.find((k) => k === saved?.workKind);
     this.turnFailed = saved?.turnFailed === true;
     if (typeof saved?.unmerged === "number") this.unmerged = saved.unmerged;
@@ -779,6 +786,11 @@ export class Session {
   drainQueue() { return queue.drainQueue(this); }
 
   merge(message: string, review?: MergeReviewReply): Promise<{ ok: boolean; message: string }> { return ws.merge(this, message, review); }
+
+  /** «حدّث النسخة» من الفرع الأصلي، وحل التعارض داخلها (sessionUpdate.ts) */
+  updateFromBase(opts?: { review?: MergeReviewReply | undefined; en?: boolean }) { return update.updateFromBase(this, opts); }
+  markResolved() { return update.markResolved(this); }
+  cancelUpdate() { return update.cancelUpdate(this); }
 
   /** «افتح طلب دمج»: يتأكد من gh والمستودع ويقترح عنواناً ووصفاً، بدون أي تغيير */
   preparePr(gh: GhRunner) { return ws.preparePr(this, gh); }

@@ -78,6 +78,8 @@ export interface SessionMeta {
   queuePaused?: boolean;
   /** آخر نتيجة فحوص (ملخص) */
   lastChecks?: LastChecks;
+  /** بصمة الملفات اللي تحدد وش تشغّل الفحوص، كما اعتمدها المستخدم */
+  checksSeen?: string;
   /** بدأتها مهمة مجدولة */
   schedule?: SessionSchedule;
   /** نوع شغل الجلسة (لنتائج المحرّكات) */

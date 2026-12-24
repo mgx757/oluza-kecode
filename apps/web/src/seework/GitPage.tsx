@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
-import { diffCounts, diffText } from "../DiffView";
+import { DiffView, diffCounts } from "../DiffView";
 import type { ChangesInfo, FeedItem } from "../useServer";
 import { folderName, projectDir, projectKey, relTime } from "../sidebarModel";
 import { activeWorktree } from "../sessionUi";
@@ -35,6 +35,8 @@ export function SwGit(props: {
   send: (cmd: ClientCommand) => boolean | void;
   onCommit: (s: SessionInfo, message: string) => void;
   onPullRequest: (s: SessionInfo) => void;
+  /** نافذة المراجعة الكاملة (فيها التعليق على الأسطر) */
+  onReview: (s: SessionInfo) => void;
 }) {
   const usable = (s?: SessionInfo) => !!s && activeWorktree(s) && !props.lost[s.id];
   const s = usable(props.active) ? props.active : [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity).find(usable);
@@ -50,7 +52,6 @@ export function SwGit(props: {
   const removed = stats.reduce((n, x) => n + x.removed, 0);
   const [selected, setSelected] = useState<string | null>(null);
   const sel = files.find((f) => f.path === selected) ?? files[0];
-  const lines = sel && !sel.binary && !sel.truncated ? diffText(sel.before, sel.after).split("\n") : [];
 
   const [message, setMessage] = useState("");
   const [touched, setTouched] = useState(false);
@@ -89,6 +90,9 @@ export function SwGit(props: {
           <div className="flex items-center gap-gutter-xs">
             <button type="button" title={L.refreshChanges} aria-label={L.refreshChanges} disabled={!s || !props.connected} onClick={refresh} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
               <Ms n="sync" className="text-[16px]" />
+            </button>
+            <button type="button" title={L.fullReview} aria-label={L.fullReview} disabled={!s || !props.connected || !files.length} onClick={() => s && props.onReview(s)} className={`inline-flex size-8 items-center justify-center rounded ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface disabled:opacity-40`}>
+              <Ms n="rate_review" className="text-[16px]" />
             </button>
             <button type="button" title={L.pushAndOpenPr} aria-label={L.pushChanges} disabled={!s || !props.connected} onClick={() => s && props.onPullRequest(s)} className="inline-flex size-8 items-center justify-center rounded text-light-primary dark:text-dark-primary hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high disabled:opacity-40">
               <Ms n="cloud_upload" className="text-[16px]" />
@@ -177,14 +181,10 @@ export function SwGit(props: {
                   </div>
                 )}
               </div>
-              <div dir="ltr" className="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md font-mono text-mono-sm space-y-gutter-xs overflow-x-auto max-h-[70vh] overflow-y-auto">
-                {sel?.binary && <p className={TV}>Binary file</p>}
-                {sel?.truncated && <p className={TV}>File too large to show</p>}
-                {lines.slice(0, 600).map((l, i) => {
-                  if (l.startsWith("+")) return <p key={i} className="rounded-sm bg-success-container text-on-success-container px-gutter-xs whitespace-pre">{l}</p>;
-                  if (l.startsWith("-")) return <p key={i} className="rounded-sm bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-gutter-xs whitespace-pre">{l}</p>;
-                  return <p key={i} className={`${TV} whitespace-pre`}>{l}</p>;
-                })}
+              <div className="sw-diff-tall">
+                {sel?.binary && <p dir="ltr" className={`p-gutter-md ${TV}`}>Binary file</p>}
+                {sel?.truncated && <p dir="ltr" className={`p-gutter-md ${TV}`}>File too large to show</p>}
+                {sel && !sel.binary && !sel.truncated && <DiffView key={sel.path} before={sel.before} after={sel.after} />}
               </div>
             </section>
           </div>

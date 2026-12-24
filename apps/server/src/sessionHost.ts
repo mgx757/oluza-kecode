@@ -13,6 +13,9 @@ import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
 import { recordTurn } from "./engineStats.js";
 import { noteFileRead } from "./fileReads.js";
 import { countUnmerged } from "./sessionUnmerged.js";
+import { settleAfterTurn } from "./sessionUpdate.js";
+import { LiveText } from "./liveText.js";
+import { watchQuiet } from "./sessionQuiet.js";
 import type { Session } from "./session.js";
 
 /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
@@ -20,8 +23,26 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
   const active = () => !s.closed && !s.switchingEngine && s.adapter === adapter;
   /** خطأ اتصال كتبه المحرّك كرد (Claude): نأجّله لنهاية الدور، لأن الدور ممكن يكمّل لحاله */
   let connectionError: string | undefined;
+  const live = new LiveText((at, text) => {
+    if (!active() || !s.busy) return;
+    networkAlive(s);
+    // الكتابة نشاط: التنبيه «ممكن يكون معلّق» ينلغي ويبدأ عدّه من جديد
+    if (watchQuiet(s, "assistant-text")) s.emitLive({ type: "session", session: s.info() });
+    s.emitLive({ type: "assistant-delta", sessionId: s.id, at, text });
+  });
+  /** انتهى الدور والنص ما اكتمل: المستخدم شافه ينكتب، فينحفظ اللي وصل */
+  const keepPartial = () => {
+    const text = live.take();
+    if (text.trim()) s.publish({ type: "assistant-text", sessionId: s.id, text: text.trimEnd() });
+  };
   return {
+    // أثناء التخطيط الخطة تطلع بطاقة، ووسومها ما تنعرض نصاً
+    onTextDelta: (delta, first) => {
+      if (active() && !s.planning) live.add(delta, first);
+    },
+
     onText: (text, errorCode) => {
+      live.clear();
       if (!active()) return;
       if (errorCode && classifyEngineError(text) === "connection_failed") {
         connectionError = text;
@@ -89,7 +110,8 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     },
 
     onTurnDone: (result) => {
-      if (!active()) return;
+      if (!active()) return live.clear();
+      keepPartial();
       const { usage, isError, errorCode, models, plan } = result;
       const errorMessage = result.errorMessage ?? (isError ? connectionError : undefined);
       connectionError = undefined;
@@ -131,13 +153,15 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       void countUnmerged(s);
       s.autoSummary();
       costAfterTurn(s);
-      if (!isError) s.autoChecks();
+      if (!isError && s.workspace.conflicts?.length && !s.stopRequested) void settleAfterTurn(s);
+      else if (!isError) s.autoChecks();
       else endFix(s);
       s.drainQueue();
     },
 
     onError: (message) => {
-      if (!active()) return;
+      if (!active()) return live.clear();
+      keepPartial();
       s.log.error("خطأ من المحوّل", { data: { message } });
       clearNetworkWait(s);
       endFix(s);
@@ -149,7 +173,8 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
     },
 
     onEnded: () => {
-      if (!active()) return;
+      if (!active()) return live.clear();
+      keepPartial();
       // نلغي المعلّق بدون تغيير الحالة: إذا طاح المحرّك بخطأ تبقى error، وإلا نرجع idle
       s.log.info("انتهى تشغيل المحرّك");
       // عملية المحرّك طلعت ونحن ننتظر الشبكة: ترجع تشتغل مع رسالة الإكمال

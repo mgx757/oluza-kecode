@@ -3,7 +3,7 @@ import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { checkCloneBranch, checkCloneFolderName, parseCloneProgress, redactRepoUrl, redactUrlsInText, validateRepoUrl } from "@kecode/shared";
 import { killTree } from "./engines/check.js";
-import { gitEnv } from "./git.js";
+import { gitEnv, gitProgram } from "./git.js";
 import { clip, scope } from "./log.js";
 import { trackProcess } from "./procs.js";
 
@@ -140,7 +140,7 @@ export class CloneManager {
     const args = cloneArgs(url, target, branch);
     log.info("بدأ الاستنساخ", { data: { url: redactRepoUrl(url), target, branch: branch ?? null } });
     // المجلد الأب هو مكان التشغيل؛ git ينشئ الهدف بنفسه
-    const child = this.spawn("git", args, { cwd: path.dirname(target), env: gitEnv(), shell: false, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
+    const child = this.spawn(gitProgram(), args, { cwd: path.dirname(target), env: gitEnv(), shell: false, windowsHide: true, stdio: ["ignore", "ignore", "pipe"], detached: process.platform !== "win32" });
     const run: Running = { child, target, created, cancelled: false };
     this.running.set(id, run);
     this.track(child, "git");

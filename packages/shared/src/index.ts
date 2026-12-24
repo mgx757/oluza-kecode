@@ -659,6 +659,10 @@ export interface WorkspaceInfo {
   scratch?: boolean;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
   pr?: { url: string };
+  /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */
+  conflicts?: string[];
+  /** worktree فقط: ملفات كان فيها تعارض وانحلّ؛ تنعرض أول المراجعة */
+  resolved?: string[];
   /** worktree فقط: مسار رابط node_modules داخل النسخة، لو ربطناه من المشروع الأصلي */
   packagesLink?: string;
   /** المستخدم تجاهل بطاقة الحزم في هذي الجلسة */
@@ -1208,7 +1212,7 @@ export interface SessionInfo {
   quietSince?: number;
 }
 
-export type WorkspaceOp = "merging" | "deleting" | "opening-pr" | "moving";
+export type WorkspaceOp = "merging" | "deleting" | "opening-pr" | "moving" | "updating";
 
 /** ملخص آخر فحوص: failed = عدد الأوامر اللي فشلت من total؛ at = وقت النهاية (ms) */
 export interface LastChecks {
@@ -1256,6 +1260,11 @@ export interface FileRef {
 export type ServerEvent =
   | { type: "session"; session: SessionInfo }
   | { type: "assistant-text"; sessionId: string; text: string; errorCode?: string; sub?: string }
+  /**
+   * جزء من رد ينكتب الحين: ما ينحفظ وما له seq، ويوصل للنوافذ المفتوحة على الجلسة بس. at = مكانه من بداية النص
+   * (0 = نص جديد). النص كاملاً يجي بعده في assistant-text ويحل محله
+   */
+  | { type: "assistant-delta"; sessionId: string; at: number; text: string }
   /** تفكير النموذج (كتل thinking في Claude، وملخّص الاستدلال في Codex، وreasoning في OpenCode): ينعرض مطوياً */
   | { type: "assistant-thinking"; sessionId: string; text: string; sub?: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string; sub?: string }
@@ -1450,7 +1459,7 @@ export type ServerEvent =
   | { type: "move-result"; sessionId: string; ok: boolean; message?: string }
   /** نتيجة «حفظ ودمج» (للطالب فقط؛ حالة الجلسة نفسها تجي بحدث session) */
   /** review: الدمج توقف قبل الـ commit للمراجعة (الواجهة تعرض البطاقة وتعيد الأمر مع review) */
-  | { type: "workspace-result"; sessionId: string; action: "merge"; ok: boolean; message: string; files?: string[]; lineEndings?: LineEndingsOnly; review?: MergeReview }
+  | { type: "workspace-result"; sessionId: string; /** update = تحديث النسخة من الفرع الأصلي */ action: "merge" | "update"; ok: boolean; message: string; files?: string[]; lineEndings?: LineEndingsOnly; review?: MergeReview; /** ملفات متعارضة: الوكيل يقدر يحلها داخل النسخة (update-workspace) */ conflict?: string[] }
   /**
    * انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة.
    * setup: طرفية تثبيت أو دخول أو تحديث محرّك (sessionId = ENGINE_SETUP_SCOPE، مو مربوطة بجلسة)؛ command = الأمر اللي اشتغل فعلاً
@@ -1645,6 +1654,8 @@ type ClientCommandBody =
    * review: رد على بطاقة المراجعة. exclude = يستبعد المشبوهة (info/exclude الخاص بالنسخة) ويعيد الفحص؛
    * asis = يدمج كما هي، بشرط إن fingerprint يطابق الحالة الحالية (غير كذا بطاقة جديدة)
    */
+  /** يحدّث نسخة الجلسة من الفرع الأصلي، والوكيل يحل التعارض داخلها. resolved = المستخدم حله بيده؛ cancel = يلغي التحديث المعلّق */
+  | { type: "update-workspace"; sessionId: string; action?: "resolved" | "cancel"; lang?: "ar" | "en"; review?: { action: "exclude" | "asis"; fingerprint: string } }
   | { type: "merge-workspace"; sessionId: string; message: string; review?: { action: "exclude" | "asis"; fingerprint: string } }
   /**
    * يرجّع الملفات لحالتها قبل أمر shell (id = معرّف بطاقة shell-changes).
@@ -2519,6 +2530,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-changes": "remote",
   "open-folder": "local-only",
   "merge-workspace": "remote",
+  "update-workspace": "remote",
   "undo-shell": "remote",
   "rewind-files": "remote",
   "get-memory": "remote",
@@ -2848,6 +2860,25 @@ const CATALOG: readonly Entry[] = [
   ["المجلد الأصلي فيه {0} ملف متتبَّع معدّل أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked file. Commit or move it yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
   ["المجلد الأصلي فيه {0} ملفات متتبَّعة معدّلة أو staged. احفظها (commit) أو انقلها بنفسك أولاً؛ الدمج ما يصير إلا وملفاتك المتتبَّعة نظيفة (الملفات الجديدة غير المتتبَّعة ما تمنع الدمج).\n{1}", "The original folder has {0} modified or staged tracked files. Commit or move them yourself first; merging only happens when your tracked files are clean (new untracked files don’t block it).\n{1}"],
   ["تعذّر فحص تغييرات النسخة.", "Couldn’t check the copy’s changes."],
+  ["باقي تعارض ما انحل في نسخة الجلسة: {0}", "Conflicts still to resolve in the session copy: {0}"],
+  ["الجلسة بدأت بدون فرع، فما فيه فرع نحدّث النسخة منه.", "The session started without a branch, so there is no branch to update the copy from."],
+  ["فيه دمج ما اكتمل في نسخة الجلسة. احفظه أو ألغه أولاً.", "A merge in the session copy isn’t finished. Save or cancel it first."],
+  ["الفرع {0} ما عاد موجود في المشروع الأصلي.", "Branch {0} no longer exists in the original project."],
+  ["ما قدر git يحدّث النسخة، وما تغيّر فيها شي: {0}", "git couldn’t update the copy, and nothing in it changed: {0}"],
+  ["ما قدر git يحدّث النسخة: {0}", "git couldn’t update the copy: {0}"],
+  ["ما فيه تحديث معلّق في نسخة الجلسة.", "There is no pending update in the session copy."],
+  ["ما انلغى التحديث؛ راجع نسخة الجلسة بـ git status.", "The update wasn’t cancelled; check the session copy with git status."],
+  ["هذي النسخة يشتغل عليها جلسة ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها حدّث النسخة.", "Another session works in this copy (after /clear). Delete it first, then update the copy."],
+  ["هذي النسخة يشتغل عليها {0} جلسات ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها حدّث النسخة.", "{0} other sessions work in this copy (after /clear). Delete them first, then update the copy."],
+  ["نسخة الجلسة فيها آخر {0}، وما فيه شي جديد.", "The session copy already has the latest {0}."],
+  ["تحدّثت نسخة الجلسة من {0}، وفيه تعارض في ملف واحد. مشروعك ما تغيّر.", "The session copy was updated from {0}, with a conflict in 1 file. Your project didn’t change."],
+  ["تحدّثت نسخة الجلسة من {0}، وفيه تعارض في {1} ملفات. مشروعك ما تغيّر.", "The session copy was updated from {0}, with conflicts in {1} files. Your project didn’t change."],
+  ["تحدّثت نسخة الجلسة من {0} بدون تعارض. مشروعك ما تغيّر.", "The session copy was updated from {0} without conflicts. Your project didn’t change."],
+  ["الوكيل يحل التعارض داخل نسخة الجلسة. راجع النتيجة لما يخلص.", "The agent is resolving the conflicts in the session copy. Review the result when it finishes."],
+  ["انلغى تحديث النسخة من {0}، فالتعارض بيرجع مع الدمج.", "The update from {0} was cancelled, so the conflict will come back when you merge."],
+  ["انحل التعارض في نسخة الجلسة. راجع الملفات اللي كان فيها قبل ما تدمج.", "The conflicts in the session copy are resolved. Review the files that had them before you merge."],
+  ["ما بقى تعارض في نسخة الجلسة.", "No conflicts are left in the session copy."],
+  ["انلغى تحديث النسخة، ورجعت مثل ما كانت قبله.", "The update was cancelled, and the copy is back to how it was before it."],
   ["ما فيه تغييرات للدمج: النسخة مطابقة للفرع الأصلي.", "Nothing to merge: the copy matches the original branch."],
   ["رفض git الدمج لأنه بيكتب فوق {0} ملف غير متتبَّع، لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.\n{1}", "git refused the merge because it would overwrite {0} untracked file(s), but the original folder didn’t return exactly to how it was; check it with git status.\n{1}"],
   ["فيه تعارض في {0} ملف: {1}", "There’s a conflict in {0} file: {1}"],

@@ -9,9 +9,10 @@ import { serverText } from "../composerLocale";
 import { Ms } from "./Ms";
 import { L } from "./strings";
 
+/** معاينة سريعة بس: الصندوق ضيق، والملف كاملاً في نافذة المراجعة */
 const MAX_LINES = 40;
 
-export function SwChangesInspector(props: { session: SessionInfo; changes?: ChangesInfo; loading: boolean; onClose: () => void; onReview?: () => void; docked?: boolean }) {
+export function SwChangesInspector(props: { session: SessionInfo; changes?: ChangesInfo; loading: boolean; onClose: () => void; onReview?: () => void; /** نافذة المراجعة الكاملة */ onOpenFull?: () => void; docked?: boolean }) {
   const files = props.changes?.files ?? [];
   const stats = useMemo(() => files.map((f) => (f.binary || f.truncated ? null : diffCounts(f.before, f.after))), [files]);
   const [open, setOpen] = useState<string | null>(null);
@@ -61,7 +62,9 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
             const expanded = f.path === openPath;
             const s = stats[i];
             const name = f.path.split(/[\\/]/).pop() ?? f.path;
-            const lines = expanded && !f.binary && !f.truncated ? diffText(f.before, f.after).split("\n").filter((l) => l.startsWith("+") || l.startsWith("-")).slice(0, MAX_LINES) : [];
+            const all = expanded && !f.binary && !f.truncated ? diffText(f.before, f.after).split("\n").filter((l) => l.startsWith("+") || l.startsWith("-")) : [];
+            const lines = all.slice(0, MAX_LINES);
+            const rest = all.length - lines.length;
             return (
               <div key={f.path} className={props.docked ? "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface shadow-sm overflow-hidden" : "rounded-sm border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest overflow-hidden"}>
                 <button type="button" aria-expanded={expanded} title={f.path} onClick={() => setOpen(expanded ? "" : f.path)} className="w-full px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs text-start hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="ltr">
@@ -81,6 +84,11 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
                     {lines.map((l, j) => (
                       <pre key={j} className={l.startsWith("+") ? "bg-success-container text-on-success-container px-gutter-sm py-gutter-xs whitespace-pre-wrap break-all" : "bg-light-error-container dark:bg-dark-error-container text-light-on-error-container dark:text-dark-on-error-container px-gutter-sm py-gutter-xs whitespace-pre-wrap break-all"}>{l}</pre>
                     ))}
+                    {rest > 0 && (
+                      <button type="button" data-diff-rest={rest} disabled={!props.onOpenFull} onClick={props.onOpenFull} className="w-full px-gutter-sm py-gutter-xs text-start font-label text-label-sm text-light-on-surface dark:text-dark-on-surface underline hover:bg-light-surface-container dark:hover:bg-dark-surface-container" dir="auto">
+                        {L.restInReview(rest)}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
@@ -88,12 +96,19 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
           })}
         </div>
       </div>
-      {props.onReview && (
-        <footer className={props.docked ? "" : "p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
-          <button type="button" onClick={props.onReview} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
-            <Ms n="rate_review" className="text-[13px]" />
-            <span>{L.sendForReview}</span>
-          </button>
+      {(props.onReview || props.onOpenFull) && (
+        <footer className={props.docked ? "space-y-gutter-xs" : "space-y-gutter-xs p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
+          {props.onOpenFull && (
+            <button type="button" onClick={props.onOpenFull} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
+              <Ms n="rate_review" className="text-[13px]" />
+              <span>{L.fullReview}</span>
+            </button>
+          )}
+          {props.onReview && (
+            <button type="button" onClick={props.onReview} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center rounded-lg border border-light-outline-variant dark:border-dark-outline-variant px-gutter-sm font-label text-label-sm text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container disabled:opacity-40">
+              {L.sendForReview}
+            </button>
+          )}
         </footer>
       )}
     </aside>

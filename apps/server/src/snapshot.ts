@@ -54,7 +54,7 @@ export function reservedNameExcludes(platform: NodeJS.Platform = process.platfor
 
 /** يرجع null لو المجلد مو داخل مستودع git */
 export async function locateRepo(cwd: string, timeoutMs = 10_000): Promise<RepoLocation | null> {
-  const r = await git(["rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix"], { cwd, allowFail: true, timeoutMs });
+  const r = await git(["rev-parse", "--is-inside-work-tree", "--show-toplevel", "--show-prefix"], { cwd, allowFail: true, offline: true, timeoutMs });
   if (r.code !== 0) return null;
   const [inside, top, prefix = ""] = r.stdout.toString("utf8").split(/\r?\n/);
   if (inside !== "true" || !top) return null;
@@ -80,8 +80,8 @@ export async function takeSnapshot(cwd: string, timeoutMs = SNAPSHOT_TIMEOUT_MS)
       // مستودع بدون index بعد: نبدأ من index فاضي (أبطأ، لكن صحيح)
     }
     const env = { GIT_INDEX_FILE: tmpIndex };
-    await git(["add", "-A", "--", ".", ...reservedNameExcludes()], { cwd, env, timeoutMs: left() });
-    return assertSha(await gitText(["write-tree"], { cwd, env, timeoutMs: left() }));
+    await git(["add", "-A", "--", ".", ...reservedNameExcludes()], { cwd, env, hooks: false, timeoutMs: left() });
+    return assertSha(await gitText(["write-tree"], { cwd, env, hooks: false, timeoutMs: left() }));
   } catch (err) {
     if (err instanceof GitTimeout) throw new SnapshotTimeout(timeoutMs);
     throw err;

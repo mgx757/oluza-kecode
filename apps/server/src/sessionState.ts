@@ -86,6 +86,7 @@ export function meta(s: Session): SessionMeta {
     ...(s.lastChecks ? { lastChecks: s.lastChecks } : {}),
     ...(s.schedule ? { schedule: s.schedule } : {}),
     ...(s.workKind ? { workKind: s.workKind } : {}),
+    ...(s.checksSeen?.digest ? { checksSeen: s.checksSeen.digest } : {}),
     ...(s.unmerged !== undefined ? { unmerged: s.unmerged } : {}),
     ...(s.movedAt !== undefined ? { movedAt: s.movedAt } : {}),
     ...workTime(s),

@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { SESSION_BRANCH } from "@kecode/shared";
 import { killTree } from "./engines/check.js";
@@ -9,6 +11,9 @@ import { killTree } from "./engines/check.js";
  *  - معرّفات الفروع والـ commits والمسارات تتحقق قبل الاستخدام (assert*).
  *  - بيئة نظيفة: نشيل متغيرات GIT_* الموروثة (مثل GIT_DIR وGIT_INDEX_FILE) حتى ما توجّه الأمر لمستودع أو index ثاني،
  *    وما نسمح بأي سؤال تفاعلي، وما نأخذ قفل الـ index الاختياري (git status ما يكتب في index المستخدم).
+ *  - المجلد ممكن يوصل من أحد ومعه .git جاهز، وإعداده يقدر يشغّل برامج. ما يشتغل منه شي بمجرد إن Kecode فتح المجلد:
+ *    git نفسه بمساره الكامل، وcore.fsmonitor معطّل دايماً، والأوامر اللي قبل قرار المستخدم offline.
+ *    hooks المستودع تبقى مع commit وmerge مثل git العادي.
  */
 
 export interface GitResult {
@@ -45,9 +50,36 @@ export interface GitOptions {
   timeoutMs?: number;
   /** كود غير صفر ما يرمي (للأوامر اللي كودها جواب، مثل diff --quiet) */
   allowFail?: boolean;
+  /** false = بدون hooks المستودع (أوامر Kecode الداخلية، مثل اللقطات) */
+  hooks?: false;
+  /** بدون أي اتصال: كائن ناقص في نسخة جزئية (partial clone) يفشّل الأمر بدل ما يشغّل ssh أو أداة يحددها إعداد المستودع */
+  offline?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
+
+/** قيمة فاضية = معطّل في كل الإصدارات (قبل 2.36 كلمة false تنقرأ كاسم برنامج) */
+const NO_FSMONITOR = ["-c", "core.fsmonitor="];
+/** الأول لملفات hooks، والثاني لـ hooks المعرّفة في الإعداد (hook.<اسم>.command) لأنها تتجاوز core.hooksPath */
+const NO_HOOKS = ["-c", `core.hooksPath=${os.devNull}`, "-c", "hook.post-index-change.enabled=false"];
+/** GIT_ALLOW_PROTOCOL يغلب أي protocol.*.allow في إعداد المستودع، ويشتغل مع الإصدارات اللي ما تعرف GIT_NO_LAZY_FETCH */
+const OFFLINE = { GIT_ALLOW_PROTOCOL: "none", GIT_NO_LAZY_FETCH: "1" };
+
+/**
+ * مسار git الكامل. على ويندوز spawn("git") يبحث في مجلد التشغيل قبل PATH، فـ git.exe محطوط في جذر المشروع يشتغل بدل git الحقيقي.
+ * لو ما لقيناه نرجع مساراً مطلقاً جنب برنامجنا (يطلع ENOENT)، وما نرجع للاسم المجرّد أبداً.
+ */
+export function gitProgram(platform: NodeJS.Platform = process.platform, searchPath = process.env.PATH ?? ""): string {
+  if (platform !== "win32") return "git";
+  for (const raw of searchPath.split(";")) {
+    const dir = raw.trim().replace(/^"(.*)"$/, "$1");
+    // المسار النسبي (مثل نقطة) ينحسب من مجلد التشغيل، ونفس المشكلة ترجع
+    if (!/^(?:[a-z]:[\\/]|\\\\)/i.test(dir)) continue;
+    const file = path.join(dir, "git.exe");
+    if (existsSync(file)) return file;
+  }
+  return path.join(path.dirname(process.execPath), "git.exe");
+}
 
 /** بيئة git بدون GIT_* الموروثة، وبدون أسئلة تفاعلية */
 export function gitEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
@@ -70,9 +102,9 @@ export function git(args: readonly string[], opts: GitOptions): Promise<GitResul
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
-    const child = spawn("git", [...args], {
+    const child = spawn(gitProgram(), [...NO_FSMONITOR, ...(opts.hooks === false ? NO_HOOKS : []), ...args], {
       cwd: opts.cwd,
-      env: gitEnv(opts.env),
+      env: gitEnv({ ...(opts.offline ? OFFLINE : {}), ...opts.env }),
       shell: false,
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
@@ -107,6 +139,18 @@ export function git(args: readonly string[], opts: GitOptions): Promise<GitResul
       }),
     );
   });
+}
+
+/**
+ * هل المستودع نفسه يعرّف فلاتر (filter.*.clean / smudge / process)؟ git status يشغّلها على أي ملف تغيّر وقته.
+ * نقارن الإعداد كما يقرأه git داخل المستودع (مع include وconfig.worktree) بإعداد المستخدم لحاله: فلاتره هو (مثل Git LFS) ما تنحسب.
+ */
+export async function repoDefinesFilters(cwd: string): Promise<boolean> {
+  const list = (env?: Record<string, string>) =>
+    git(["config", "--includes", "-z", "--get-regexp", "^filter\\."], { cwd, env, allowFail: true, offline: true, timeoutMs: 10_000 });
+  const [here, user] = await Promise.all([list(), list({ GIT_DIR: path.join(path.dirname(process.execPath), "no-repository") })]);
+  // 0 = لقى، 1 = ما فيه؛ غيرها ما نعرف، فنعتبره يعرّف
+  return ![0, 1].includes(here.code) || ![0, 1].includes(user.code) || !here.stdout.equals(user.stdout);
 }
 
 /** نص المخرجات بعد قص المسافات */

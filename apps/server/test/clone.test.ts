@@ -199,7 +199,7 @@ describe("CloneManager", () => {
     const h = harness();
     h.mgr.start("c1", { url: "https://github.com/o/r.git", parent, name: "r" }, h.emit);
     expect(h.spawned).toHaveLength(1);
-    expect(h.spawned[0].cmd).toBe("git");
+    expect(path.basename(h.spawned[0].cmd, ".exe")).toBe("git");
     expect(h.spawned[0].opts.shell).toBe(false);
     expect(h.spawned[0].opts.env.GIT_TERMINAL_PROMPT).toBe("0");
     expect(h.spawned[0].args.slice(-3)).toEqual(["--", "https://github.com/o/r.git", path.join(parent, "r")]);

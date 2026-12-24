@@ -263,8 +263,8 @@ export function writeMergeGuard(top: string, raw: unknown): MergeGuardInfo {
  * المجلدات المتجاهلة (node_modules) ما نفتحها: git يرجعها كاسم مجلد ننتهي منه.
  */
 async function candidateFiles(top: string): Promise<string[]> {
-  const untracked = await git(["ls-files", "-z", "-o", "--exclude-standard"], { cwd: top, timeoutMs: 60_000 });
-  const ignored = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: top, timeoutMs: 60_000 });
+  const untracked = await git(["ls-files", "-z", "-o", "--exclude-standard"], { cwd: top, offline: true, timeoutMs: 60_000 });
+  const ignored = await git(["ls-files", "-z", "-o", "-i", "--exclude-standard", "--directory"], { cwd: top, offline: true, timeoutMs: 60_000 });
   const all = [...splitZ(untracked.stdout), ...splitZ(ignored.stdout)].filter((f) => !f.endsWith("/"));
   return [...new Set(all)].filter((f) => !hasDotGit(f.split("/")));
 }

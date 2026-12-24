@@ -50,8 +50,8 @@ export const nodePtySpawn: SpawnPty = (file, args, opts) => {
 /** الصدفة: pwsh لو موجود وإلا powershell.exe على ويندوز، و$SHELL وإلا /bin/bash على غيره */
 export function defaultShell(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env, resolve = resolveCommand): { file: string; args: string[] } {
   if (platform === "win32") {
-    const pwsh = resolve("pwsh", platform);
-    return { file: pwsh ?? "powershell.exe", args: ["-NoLogo"] };
+    // بمساره الكامل: الاسم المجرّد يبحث في مجلد المشروع قبل PATH
+    return { file: resolve("pwsh", platform) ?? resolve("powershell", platform) ?? "powershell.exe", args: ["-NoLogo"] };
   }
   return { file: env.SHELL?.trim() || "/bin/bash", args: [] };
 }
@@ -62,7 +62,7 @@ export function defaultShell(platform: NodeJS.Platform = process.platform, env: 
  * -NoProfile: ملف profile المستخدم ما يدخل في تشغيل ما وافق عليه.
  */
 export function setupShell(command: string, platform: NodeJS.Platform = process.platform, resolve = resolveCommand): { file: string; args: string[] } {
-  if (platform === "win32") return { file: resolve("pwsh", platform) ?? "powershell.exe", args: ["-NoLogo", "-NoProfile", "-Command", command] };
+  if (platform === "win32") return { file: resolve("pwsh", platform) ?? resolve("powershell", platform) ?? "powershell.exe", args: ["-NoLogo", "-NoProfile", "-Command", command] };
   return { file: "/bin/sh", args: ["-c", command] };
 }
 

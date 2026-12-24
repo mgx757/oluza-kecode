@@ -492,7 +492,50 @@ button:disabled { opacity: 0.45; cursor: default; }
 .diff-row.add .sign { color: var(--oluza); }
 .diff-row.del { background: var(--del-bg); }
 .diff-row.del .sign { color: var(--danger); }
-.diff-gap { padding: 0 14px; color: var(--muted); font-family: var(--font); font-size: 12px; }
+.diff-gap, .diff-rest { display: block; width: 100%; border: 0; background: none; padding: 2px 14px; text-align: start; color: var(--muted); font-family: var(--font); font-size: 12px; cursor: pointer; }
+.diff-gap:hover, .diff-rest:hover { color: var(--ink); text-decoration: underline; }
+.diff-rest { padding-block: 8px; font-weight: 600; }
+/* جنب بعض: القديم يسار والجديد يمين (الكود دائماً LTR)، والأسطر الطويلة تلتف */
+.diff-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.diff-pair > .diff-row + .diff-row { border-left: 1px solid var(--line); }
+:root .diff-body.split .diff-row { width: auto; min-width: 0; grid-template-columns: max(4ch, 34px) minmax(0, 1fr); white-space: pre-wrap; }
+:root .diff-body.split .diff-row code { min-width: 0; overflow-wrap: anywhere; }
+.diff-row.none { background: var(--raised); opacity: 0.5; }
+/* رقم السطر زر لما تكون الملاحظات متاحة */
+.diff-row .ln-note { border: 0; background: none; font: inherit; line-height: inherit; cursor: pointer; }
+.diff-row:hover .ln-note, .diff-row .ln-note:focus-visible, .diff-row .ln-note[aria-expanded="true"] { color: var(--ink); font-weight: 600; text-decoration: underline; }
+.diff-note { position: sticky; left: 0; display: flex; flex-direction: column; gap: 8px; max-width: min(640px, 100%); margin: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); padding: 8px 12px; font-family: var(--font); font-size: 13px; line-height: 20px; white-space: normal; }
+.diff-note p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff-note .textarea { width: 100%; }
+.diff-note-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.sw-diff-tall .diff-body { max-height: 70vh; }
+/* نافذة «مراجعة التغييرات» */
+.modal.changes-review { width: min(1180px, 100%); height: 92vh; }
+.modal-body.changes-review-body { flex: 1; flex-direction: row; gap: 0; padding: 0; overflow: hidden; }
+.modal-body.changes-review-body > p { padding: 24px; }
+.changes-review-files { flex: 0 0 270px; min-height: 0; overflow-y: auto; border-inline-end: 1px solid var(--line); padding: 8px; }
+.changes-review-files ul { list-style: none; margin: 0; padding: 0; }
+.changes-review-files button { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; border: 0; border-radius: 8px; background: none; padding: 4px 8px; color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.changes-review-files button:hover { background: var(--surface); }
+.changes-review-files button[aria-current] { background: var(--surface); font-weight: 600; }
+.changes-review-tag { flex: none; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; font-size: 11px; line-height: 16px; }
+.changes-review-file { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.changes-review-file > header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.changes-review-file > header > bdi { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.changes-review-tools { display: flex; align-items: center; gap: 6px; }
+.changes-review-split[aria-pressed="true"] { border-color: var(--ink); }
+.changes-review-file > .diff-body { flex: 1 1 auto; min-height: 200px; max-height: none; }
+.changes-review-orphan { padding: 8px 12px 0; }
+.changes-review-foot > :first-child { flex: 1; min-width: 0; }
+@media (max-width: 767px) {
+  .modal.changes-review { height: calc(100dvh - 24px); max-height: none; }
+  .modal-body.changes-review-body { flex-direction: column; }
+  .changes-review-files { flex: 0 1 auto; max-height: 28vh; border-inline-end: 0; border-bottom: 1px solid var(--line); }
+  .changes-review-files button { min-height: 40px; }
+  .changes-review-split { display: none; }
+  .changes-review-foot { flex-wrap: wrap; }
+  .changes-review-foot > :first-child { flex: 1 1 100%; }
+}
 
 /* أمر الطرفية */
 .shell { display: flex; flex-direction: column; gap: 6px; }
@@ -870,12 +913,27 @@ html:lang(en) .path-end { text-align: left; }
 .pr-dialog textarea { resize: vertical; min-height: 120px; font-family: var(--mono); font-size: 12px; }
 .chat-tools .pr-link { font-size: 11px; font-weight: 600; text-decoration: none; color: var(--oluza); display: inline-flex; align-items: center; justify-content: center; }
 
+/* طلع المستخدم يقرأ: زر يرجّعه لآخر المحادثة، فوق مربع الكتابة */
+.chat-to-end-slot { position: relative; height: 0; }
+.chat-to-end { position: absolute; bottom: 12px; left: 0; right: 0; width: fit-content; margin-inline: auto; z-index: 5; min-height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); padding: 4px 14px; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
+.chat-to-end:hover { border-color: var(--ink); }
+
 /* تعديلات في نسخة الجلسة ما انضمت للمشروع */
 .unmerged-bar { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 6px 10px; font-size: 13px; }
+.ws-result-action { flex: none; white-space: nowrap; }
+.unmerged-bar.conflict { border-color: var(--danger); }
+.conflict-files { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; }
+.conflict-files bdi { overflow-wrap: anywhere; }
 .unmerged-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .unmerged-line > svg { flex: none; color: var(--muted); }
 .unmerged-text { flex: 1 1 170px; min-width: 0; }
-.unmerged-buttons { display: flex; gap: 6px; margin-inline-start: auto; }
+.unmerged-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block-start: 6px; }
+.unmerged-buttons .btn { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.unmerged-buttons .btn.checks-failed:not(.primary) { color: var(--danger); }
+.unmerged-checks, .unmerged-checking { display: inline-flex; align-items: center; gap: 4px; }
+.unmerged-checking { gap: 6px; color: var(--muted); }
+.unmerged-where-btn { flex: none; border: 0; background: none; padding: 2px 4px; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.unmerged-where-btn:hover { color: var(--ink); }
 .unmerged-where { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
 .unmerged-where code { overflow-wrap: anywhere; }
 .unmerged-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }

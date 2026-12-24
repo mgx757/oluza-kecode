@@ -804,7 +804,9 @@ export class OpenCodeAdapter implements EngineAdapter {
         return;
       case "session.text.delta": {
         const key = `${String(d.assistantMessageID)}:${String(d.ordinal)}`;
-        this.deltas.set(key, (this.deltas.get(key) ?? "") + (typeof d.delta === "string" ? d.delta : ""));
+        const delta = typeof d.delta === "string" ? d.delta : "";
+        this.host.onTextDelta?.(delta, !this.deltas.has(key));
+        this.deltas.set(key, (this.deltas.get(key) ?? "") + delta);
         return;
       }
       case "session.text.ended": {

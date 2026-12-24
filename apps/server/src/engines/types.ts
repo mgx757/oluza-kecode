@@ -111,6 +111,11 @@ export interface TurnResult {
  */
 export interface EngineHost {
   onText(text: string, errorCode?: string): void;
+  /**
+   * جزء من نص ينكتب الحين، قبل ما يوصل كاملاً في onText. first = أول جزء من نص جديد.
+   * للعرض بس: محوّل ما يناديها يشتغل كما هو، والمحفوظ دائماً نص onText
+   */
+  onTextDelta?(delta: string, first: boolean): void;
   /** تفكير النموذج أو ملخّص استدلاله، لو المحرّك يرسله */
   onThinking?(text: string): void;
   onToolUse(tool: string, summary: string): void;

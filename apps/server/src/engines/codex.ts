@@ -29,6 +29,7 @@ import type { FileUpdateChange } from "./codex-protocol/v2/FileUpdateChange.js";
 import type { GetAccountParams } from "./codex-protocol/v2/GetAccountParams.js";
 import type { GetAccountResponse } from "./codex-protocol/v2/GetAccountResponse.js";
 import type { ItemCompletedNotification } from "./codex-protocol/v2/ItemCompletedNotification.js";
+import type { AgentMessageDeltaNotification } from "./codex-protocol/v2/AgentMessageDeltaNotification.js";
 import type { ItemStartedNotification } from "./codex-protocol/v2/ItemStartedNotification.js";
 import type { ServerRequestResolvedNotification } from "./codex-protocol/v2/ServerRequestResolvedNotification.js";
 import type { ThreadItem } from "./codex-protocol/v2/ThreadItem.js";
@@ -85,7 +86,6 @@ const IGNORED = new Set([
   "thread/name/updated",
   "turn/diff/updated",
   "turn/plan/updated",
-  "item/agentMessage/delta",
   "item/plan/delta",
   "item/reasoning/summaryTextDelta",
   "item/reasoning/summaryPartAdded",
@@ -189,6 +189,8 @@ export class CodexAdapter implements EngineAdapter {
    * يشتغل بعد ما انتهى الدور: بدونه يرجّع turnId لدور خلص، والرسالة الجاية تروح توجيه له وتعلق في الانتظار
    */
   private finishedTurn: string | null = null;
+  /** الرد اللي ينكتب الحين (معرّف جديد = نص جديد) */
+  private streamingItem: string | null = null;
   /** رسائل تنتظر جاهزية العملية، أو ما قدرنا ندخلها في الدور الشغّال فتنتظر نهايته */
   /** Codex يعيد الاتصال بعد انقطاع؛ أول حدث من الدور يعني إنه رجع */
   private reconnecting = false;
@@ -793,6 +795,12 @@ export class CodexAdapter implements EngineAdapter {
         const p = params as ItemCompletedNotification;
         if (p.item.type === "plan" && this.options.planMode && p.threadId === this.threadId && p.turnId === this.turnId) this.proposedPlan = p.item.text;
         return this.onItemCompleted(p.item);
+      }
+      case "item/agentMessage/delta": {
+        const p = params as AgentMessageDeltaNotification;
+        const first = p.itemId !== this.streamingItem;
+        this.streamingItem = p.itemId;
+        return this.host.onTextDelta?.(p.delta, first);
       }
       case "item/fileChange/patchUpdated": {
         const p = params as FileChangePatchUpdatedNotification;

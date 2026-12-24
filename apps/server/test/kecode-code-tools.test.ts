@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ServerEvent } from "@kecode/shared";
+import { acceptCheckFiles } from "../src/checkGuard.js";
 import { writeChecks } from "../src/checks.js";
 import { affectedLimit, affectedPackages, parseTsc, tsProjects } from "../src/kecodeCodeTools.js";
 import { callKecodeTool, kecodeToolsFor } from "../src/kecodeTools.js";
@@ -122,6 +123,8 @@ describe("diagnostics", () => {
     s.reject(cards()[1]!.request.id);
     expect((await second).isError).toBe(true);
     writeChecks(s.memory.scope, dir, ["npm run lint"], false);
+    // نفس حفظ المستخدم من الواجهة (set-checks): الحالة الحالية معتمدة
+    await acceptCheckFiles(s);
     expect((await call("diagnostics", { files: ["a.js"] })).text).toContain("ESLint (project root): no errors.");
     expect(cards()).toHaveLength(2);
   });

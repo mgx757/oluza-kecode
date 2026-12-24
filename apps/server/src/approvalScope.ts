@@ -1,6 +1,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
-import { autoApprove, requestPath, SHELL_TOOLS, type ApprovalMode, type AutoApprovalRequest } from "@kecode/shared";
+import { autoApprove, EDIT_TOOLS, requestPath, SHELL_TOOLS, type ApprovalMode, type AutoApprovalRequest } from "@kecode/shared";
+import { isGuardedFile } from "./guardedFiles.js";
 
 function localPath(root: string, relative: string): boolean {
   let current = root;
@@ -8,6 +9,8 @@ function localPath(root: string, relative: string): boolean {
     // Links, alternate streams, and protected paths require a manual decision.
     if (/^(?:\.\.|\.git|\.env(?:\..*)?)$/i.test(part) || /[:*?"<>|]/.test(part)) return false;
     if (process.platform === "win32" && /[ .]$|^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part)) return false;
+    // الاسم المختصر على ويندوز (GIT~1 = .git، PACKAG~1.JSO = package.json) يخفي الاسم الحقيقي عن الفحص
+    if (process.platform === "win32" && /~\d/.test(part)) return false;
     current = path.join(current, part);
     try {
       const entry = lstatSync(current);
@@ -24,7 +27,13 @@ function localPath(root: string, relative: string): boolean {
 export function canAutoApprove(mode: ApprovalMode, request: AutoApprovalRequest, cwd: string): boolean {
   if (!autoApprove(mode, request, cwd)) return false;
   // الوصول الكامل ما يقيّد المسارات (اختيار المستخدم الصريح)
-  return mode === "full" || insideProject(request, cwd);
+  return mode === "full" || (!editsGuardedFile(request, cwd) && insideProject(request, cwd));
+}
+
+/** تعديل على ملف يقرر وش ينشغّل لاحقاً (package.json، hooks، إعدادات الوكلاء…): يسأل في الوصول الجزئي */
+function editsGuardedFile(request: AutoApprovalRequest, cwd: string): boolean {
+  const targets = request.kind === "edit" ? request.files.map((f) => f.filePath) : (EDIT_TOOLS as readonly string[]).includes(request.tool) ? [requestPath(request)] : [];
+  return targets.some((t) => !!t && isGuardedFile(path.relative(cwd, path.resolve(cwd, t))));
 }
 
 /** كل مسارات الطلب ومجلد التنفيذ داخل المشروع، بدون روابط أو ملفات محمية */
