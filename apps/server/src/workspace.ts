@@ -1,8 +1,8 @@
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { ChangedFile, FolderInfo, LineEndingsOnly, MergeReview, WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
-import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
+import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, repoDefinesFilters, splitZ } from "./git.js";
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
 import { dropPackagesLink } from "./packages.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
@@ -25,9 +25,20 @@ const LONG_MS = 5 * 60_000;
 
 export class WorkspaceError extends Error {}
 
-/** عدد الملفات المعدّلة أو غير المتتبَّعة (بدون المتجاهلة) */
-async function dirtyCount(dir: string): Promise<number> {
-  const out = await git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=none"], { cwd: dir, timeoutMs: 60_000 });
+/**
+ * عدد الملفات المعدّلة أو غير المتتبَّعة (بدون المتجاهلة). ينحسب قبل ما يوافق المستخدم على المجلد، فما نشغّل شي من إعداد المستودع:
+ * لو يعرّف فلاتره بنفسه ما ينحسب العدد (undefined)، وما ندخل المستودعات الفرعية (dirty): git يشغّل status داخلها بإعدادها هي.
+ */
+async function dirtyCount(dir: string): Promise<number | undefined> {
+  if (await repoDefinesFilters(dir)) return;
+  let out;
+  try {
+    out = await git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty"], { cwd: dir, offline: true, timeoutMs: 60_000 });
+  } catch (err) {
+    // مثل نسخة جزئية ناقصها كائن: العدد معلومة إضافية، وما يمنع فتح المجلد
+    if (err instanceof GitError) return;
+    throw err;
+  }
   // في -z: سطر الإعادة تسمية يتبعه المسار القديم كعنصر مستقل؛ نعد الأسطر اللي تبدأ برمز حالة
   return splitZ(out.stdout).filter((l) => /^[ MADRCTU?!]{2} /.test(l)).length;
 }
@@ -112,13 +123,13 @@ const listLines = (names: string[]) => names.slice(0, 10).map((n) => `• ${n}`)
 
 /** الفرع الحالي، أو null لو HEAD منفصل */
 async function currentBranch(dir: string): Promise<string | null> {
-  const r = await git(["symbolic-ref", "-q", "--short", "HEAD"], { cwd: dir, allowFail: true, timeoutMs: 10_000 });
+  const r = await git(["symbolic-ref", "-q", "--short", "HEAD"], { cwd: dir, allowFail: true, offline: true, timeoutMs: 10_000 });
   const name = r.stdout.toString("utf8").trim();
   return r.code === 0 && name ? assertBranchName(name) : null;
 }
 
 async function headCommit(dir: string): Promise<string | null> {
-  const r = await git(["rev-parse", "-q", "--verify", "HEAD^{commit}"], { cwd: dir, allowFail: true, timeoutMs: 10_000 });
+  const r = await git(["rev-parse", "-q", "--verify", "HEAD^{commit}"], { cwd: dir, allowFail: true, offline: true, timeoutMs: 10_000 });
   return r.code === 0 ? assertSha(r.stdout.toString("utf8").trim()) : null;
 }
 
@@ -243,12 +254,23 @@ export const REVIEW_SECRET_MESSAGE = "توقف الدمج قبل الحفظ لل
 export const REVIEW_STALE_MESSAGE = "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.";
 export const REVIEW_AFTER_EXCLUDE_MESSAGE = "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.";
 
+/** فيه تعارض: الدمج انلغى والمجلد الأصلي رجع زي ما كان. files = الملفات المتعارضة */
+export class MergeConflict extends WorkspaceError {
+  constructor(
+    message: string,
+    readonly files: string[],
+  ) {
+    super(message);
+  }
+}
+
 export type MergeReviewReply = { action: "exclude" | "asis"; fingerprint: string };
 
 export async function mergeWorktree(ws: WorkspaceInfo, message: string, reply?: MergeReviewReply): Promise<{ merged: boolean; message: string; commits: number }> {
   const { worktreePath, branch, originalDir } = checked(ws);
   const msg = message.replace(/\r\n/g, "\n").trim();
   if (!msg) throw new WorkspaceError("اكتب رسالة للـ commit.");
+  assertNoConflicts(ws);
   if (msg.length > 5000 || msg.includes("\0")) throw new WorkspaceError("رسالة الـ commit غير صالحة.");
   if (!existsSync(worktreePath)) throw new WorkspaceError("نسخة الجلسة مفقودة (انحذفت من برا).");
   const top = await originalTop(originalDir);
@@ -273,31 +295,7 @@ ${listLines(tracked)}`,
     );
   }
 
-  // فحص اللي بيدخل الـ commit قبل add -A (قراءة فقط)
-  const guard = readMergeGuard(top).settings;
-  const dirs = await trackedDirs(worktreePath);
-  let excludes = await readExcludes(worktreePath);
-  if (reply?.action === "exclude") {
-    const { excludable } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs);
-    if (excludable.length) {
-      const next = await addExcludes(worktreePath, excludable);
-      if (!next) throw new WorkspaceError("المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.");
-      excludes = next;
-    }
-  }
-  const base = ws.baseCommit ?? (await gitText(["merge-base", `refs/heads/${baseBranch}`, "HEAD"], { cwd: worktreePath, timeoutMs: 60_000 }));
-  const scan = await scanSecrets(worktreePath, base, excludes, msg);
-  const { review } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs, scan);
-  if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
-    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : REVIEW_MESSAGE;
-    throw new MergeNeedsReview(why, review);
-  }
-
-  // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)؛ المستبعد يبقى غير متتبَّع في النسخة
-  await git(["add", "-A", "--", ":/", ...excludes.map(excludeSpec), ...reservedNameExcludes()], { cwd: worktreePath, timeoutMs: LONG_MS });
-  const staged = await git(["diff", "--cached", "--quiet"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 });
-  if (staged.code === 1) await git(["commit", "-q", "-m", msg], { cwd: worktreePath, timeoutMs: LONG_MS });
-  else if (staged.code !== 0) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");
+  await commitCopy(ws, worktreePath, top, msg, reply);
 
   const commits = Number(await gitText(["rev-list", "--count", `refs/heads/${baseBranch}..refs/heads/${branch}`], { cwd: top, timeoutMs: 60_000 }));
   if (!commits) return { merged: false, commits: 0, message: "ما فيه تغييرات للدمج: النسخة مطابقة للفرع الأصلي." };
@@ -324,14 +322,52 @@ ${listLines(tracked)}`,
     }
     const list = conflicted.slice(0, 10).join("، ");
     const why = conflicted.length ? `فيه تعارض في ${conflicted.length} ${conflicted.length === 1 ? "ملف" : "ملفات"}: ${list}` : `رفض git الدمج: ${merge.stderr.trim().split(/\r?\n/).slice(0, 3).join(" / ")}`;
-    throw new WorkspaceError(
-      restored
-        ? `${why}. ألغيت الدمج والمجلد الأصلي رجع زي ما كان. تغييراتك محفوظة في الفرع ${branch} (والنسخة باقية)؛ حلّ التعارض بنفسك أو كمّل الجلسة.`
-        : `${why}. حاولت ألغي الدمج لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.`,
-    );
+    if (!restored) throw new WorkspaceError(`${why}. حاولت ألغي الدمج لكن المجلد الأصلي ما رجع بالضبط زي ما كان؛ راجعه بـ git status.`);
+    const text = `${why}. ألغيت الدمج والمجلد الأصلي رجع زي ما كان. تغييراتك محفوظة في الفرع ${branch} (والنسخة باقية)؛ حلّ التعارض بنفسك أو كمّل الجلسة.`;
+    throw conflicted.length ? new MergeConflict(text, conflicted) : new WorkspaceError(text);
   }
 
   return { merged: true, commits, message: `حُفظت التغييرات ودُمجت في الفرع ${baseBranch} (${commits} commit).` };
+}
+
+/**
+ * يحفظ كل تغييرات النسخة في commit على فرعها، بعد فحص اللي بيدخله (MergeNeedsReview لو فيه مشبوه).
+ * لو فيه دمج معلّق في النسخة (تحديث من الفرع الأصلي انحل تعارضه) فالـ commit يكمّله، والفحص على شغل الجلسة بس
+ */
+async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, msg: string, reply?: MergeReviewReply): Promise<void> {
+  // فحص اللي بيدخل الـ commit قبل add -A (قراءة فقط)
+  const guard = readMergeGuard(top).settings;
+  const dirs = await trackedDirs(worktreePath);
+  let excludes = await readExcludes(worktreePath);
+  if (reply?.action === "exclude") {
+    const { excludable } = evaluate(await pendingEntries(worktreePath, excludes), guard, dirs);
+    if (excludable.length) {
+      const next = await addExcludes(worktreePath, excludable);
+      if (!next) throw new WorkspaceError("المسارات المشبوهة كثيرة على الاستبعاد التلقائي؛ استبعدها بنفسك (احذفها من النسخة أو أضفها لـ .gitignore) أو ادمج كما هي.");
+      excludes = next;
+    }
+  }
+  const base = assertSha(ws.baseCommit!);
+  const merging = await mergePending(worktreePath);
+  const scan = await scanSecrets(worktreePath, base, excludes, msg);
+  let entries = await pendingEntries(worktreePath, excludes);
+  if (merging) {
+    // اللي جاء من الفرع الأصلي زي ما هو مو من شغل الجلسة، وهو أصلاً في مشروع المستخدم
+    const own = new Set(splitZ((await git(["diff", "--name-only", "-z", "--no-renames", base], { cwd: worktreePath, timeoutMs: 60_000 })).stdout));
+    entries = entries.filter((e) => e.untracked || own.has(e.path));
+  }
+  const { review } = evaluate(entries, guard, dirs, scan);
+  if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
+    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : REVIEW_MESSAGE;
+    throw new MergeNeedsReview(why, review);
+  }
+
+  // commit في النسخة (index النسخة حقها هي، مو index المجلد الأصلي)؛ المستبعد يبقى غير متتبَّع في النسخة
+  await git(["add", "-A", "--", ":/", ...excludes.map(excludeSpec), ...reservedNameExcludes()], { cwd: worktreePath, timeoutMs: LONG_MS });
+  const staged = await git(["diff", "--cached", "--quiet"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 });
+  if (staged.code !== 0 && staged.code !== 1) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");
+  // دمج معلّق ينحفظ حتى لو محتواه نفس فرع الجلسة، وإلا يرجع التعارض مع الدمج الجاي
+  if (staged.code === 1 || merging) await git(["commit", "-q", "-m", msg], { cwd: worktreePath, timeoutMs: LONG_MS });
 }
 
 function overwriteRefused(files: string[], branch: string): MergeRefused {
@@ -393,3 +429,90 @@ export async function discardWorktree(ws: WorkspaceInfo): Promise<void> {
 
 /** هل مسار النسخة المحفوظ ما عاد موجوداً */
 export const worktreeMissing = (ws: WorkspaceInfo) => ws.mode === "worktree" && ws.state === "active" && (!ws.worktreePath || !existsSync(ws.worktreePath));
+
+// ------------------------------------------------------------------ تحديث النسخة من الفرع الأصلي
+
+/** دمج بدأ في المجلد وما انحفظ */
+export async function mergePending(dir: string): Promise<boolean> {
+  return (await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { cwd: dir, allowFail: true, timeoutMs: 10_000 })).code === 0;
+}
+
+const MARKERS_MAX_BYTES = 20 * 1024 * 1024;
+
+/** الملفات اللي باقي فيها علامات تعارض (<<<<<<< و>>>>>>>)، من ملفات آخر تحديث */
+export function conflictsLeft(ws: WorkspaceInfo): string[] {
+  const { worktreePath } = checked(ws);
+  return [...new Set([...(ws.conflicts ?? []), ...(ws.resolved ?? [])])].filter((f) => {
+    const st = lstatSync(path.join(worktreePath, ...f.split("/")), { throwIfNoEntry: false });
+    if (!st?.isFile() || st.size > MARKERS_MAX_BYTES) return false;
+    const text = readFileSync(path.join(worktreePath, ...f.split("/")), "latin1");
+    return /^<{7}(?: |\r?$)/m.test(text) && /^>{7}(?: |\r?$)/m.test(text);
+  });
+}
+
+/** الدمج وطلب الدمج ممنوعين والتعارض باقي: علامات التعارض ما تدخل مشروع المستخدم */
+export function assertNoConflicts(ws: WorkspaceInfo): void {
+  const left = ws.conflicts?.length ? ws.conflicts : conflictsLeft(ws);
+  if (left.length) throw new WorkspaceError(`باقي تعارض ما انحل في نسخة الجلسة: ${left.slice(0, 10).join("، ")}`);
+}
+
+export type BaseUpdate = { state: "current" } | { state: "updated" | "conflict"; base: string; files: string[] };
+
+/**
+ * يدمج آخر commit في الفرع الأصلي داخل نسخة الجلسة؛ مجلد المستخدم ما ينلمس. تغييرات النسخة تنحفظ قبله في commit.
+ * تعارض: علامات git تبقى في ملفات النسخة والدمج معلّق فيها، وينحفظ مع «حفظ ودمج» بعد ما ينحل.
+ * base = البداية الجديدة للجلسة، فتغييراتها تنحسب عليها وما يظهر فيها شغل الفرع الأصلي
+ */
+export async function updateWorktree(ws: WorkspaceInfo, message: string, reply?: MergeReviewReply): Promise<BaseUpdate> {
+  const { worktreePath, originalDir } = checked(ws);
+  if (!existsSync(worktreePath)) throw new WorkspaceError("نسخة الجلسة مفقودة (انحذفت من برا).");
+  if (!ws.baseBranch) throw new WorkspaceError("الجلسة بدأت بدون فرع، فما فيه فرع نحدّث النسخة منه.");
+  const ref = `refs/heads/${assertBranchName(ws.baseBranch)}`;
+  const top = await originalTop(originalDir);
+  assertNoConflicts(ws);
+  // تحديث سابق انحل تعارضه: ينحفظ مع commit النسخة تحت. دمج بدأه أحد في الطرفية ما نعرف حالته، فما نحفظه عنه
+  if (!ws.resolved?.length && (await mergePending(worktreePath))) throw new WorkspaceError("فيه دمج ما اكتمل في نسخة الجلسة. احفظه أو ألغه أولاً.");
+  const found = await git(["rev-parse", "-q", "--verify", `${ref}^{commit}`], { cwd: worktreePath, allowFail: true, timeoutMs: 10_000 });
+  if (found.code !== 0) throw new WorkspaceError(`الفرع ${ws.baseBranch} ما عاد موجود في المشروع الأصلي.`);
+  const base = assertSha(found.stdout.toString("utf8").trim());
+  if (await contains(worktreePath, base)) return { state: "current" };
+
+  await commitCopy(ws, worktreePath, top, message, reply);
+  const before = await headCommit(worktreePath);
+  const merge = await git(["-c", "core.quotepath=false", "-c", "merge.ff=true", "merge", "--no-edit", ref], { cwd: worktreePath, env: { LC_ALL: "C", LANGUAGE: "C" }, allowFail: true, timeoutMs: LONG_MS });
+  if (merge.code === 0) return { state: "updated", base, files: [] };
+  const files = splitZ((await git(["diff", "--name-only", "-z", "--diff-filter=U"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 })).stdout);
+  const pending = await mergePending(worktreePath);
+  if (pending && files.length) {
+    // الـ index ينظف من حالة التعارض (اللقطات والفحوص تحتاجه)، والعلامات تبقى في الملفات والدمج معلّق
+    await git(["add", "-u", "--", ":/"], { cwd: worktreePath, timeoutMs: LONG_MS });
+    return { state: "conflict", base, files };
+  }
+  if (pending) await git(["merge", "--abort"], { cwd: worktreePath, allowFail: true, timeoutMs: LONG_MS });
+  const why = merge.stderr.trim().split(/\r?\n/).slice(0, 3).join(" / ");
+  throw new WorkspaceError((await headCommit(worktreePath)) === before ? `ما قدر git يحدّث النسخة، وما تغيّر فيها شي: ${why}` : `ما قدر git يحدّث النسخة: ${why}`);
+}
+
+/** الـ commit داخل تاريخ النسخة */
+async function contains(worktreePath: string, commit: string): Promise<boolean> {
+  return (await git(["merge-base", "--is-ancestor", commit, "HEAD"], { cwd: worktreePath, allowFail: true, timeoutMs: 60_000 })).code === 0;
+}
+
+/** بداية الجلسة الصحيحة لو الدمج المعلّق انلغى (من هنا أو من الوكيل في الطرفية)؛ null = التحديث قائم */
+export async function cancelledBase(ws: WorkspaceInfo): Promise<string | null> {
+  const { worktreePath, baseCommit } = checked(ws);
+  if ((await mergePending(worktreePath)) || (await contains(worktreePath, baseCommit))) return null;
+  return assertSha(await gitText(["merge-base", "HEAD", baseCommit], { cwd: worktreePath, timeoutMs: 60_000 }));
+}
+
+/** يلغي التحديث المعلّق: النسخة ترجع لآخر commit قبله (وكل شغل الجلسة كان محفوظ فيه). يرجع بداية الجلسة السابقة */
+export async function abortUpdate(ws: WorkspaceInfo): Promise<string> {
+  const { worktreePath } = checked(ws);
+  if (!(await mergePending(worktreePath))) throw new WorkspaceError("ما فيه تحديث معلّق في نسخة الجلسة.");
+  const r = await git(["merge", "--abort"], { cwd: worktreePath, allowFail: true, timeoutMs: LONG_MS });
+  // الوكيل عدّل ملفات ثانية وهو يحل التعارض: git ما يلغي فوقها، والمستخدم أكّد إن حل التعارض يضيع
+  if (r.code !== 0) await git(["reset", "-q", "--hard", "HEAD"], { cwd: worktreePath, timeoutMs: LONG_MS });
+  const base = await cancelledBase(ws);
+  if (!base) throw new WorkspaceError("ما انلغى التحديث؛ راجع نسخة الجلسة بـ git status.");
+  return base;
+}

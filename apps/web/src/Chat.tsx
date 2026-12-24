@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ENGINES, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, isReadOnlyCommand, isSensitivePath, sensitiveTargets, modelLabel, riskLevel, type ClientCommand, type CommandRisk, type DelegationRunning, type EditFile, type Engine, type PendingEdit, type PendingTool } from "@kecode/shared";
 import { FEED_WINDOW, FEED_WINDOW_MOBILE, buildBlocks, currentActivity, feedWindowStart, foldActivity, isFailedCommand, isPendingApproval, isPendingDecision, isReadTool, isSearchTool, pendingCardKeys, summarizeActivity, type Block, type RequestItem, type ToolItem } from "./chatModel";
 import { DiffStats, DiffView, addedText, diffCounts, diffText } from "./DiffView";
@@ -14,6 +14,7 @@ import { num } from "./sessionUi";
 import { useNow } from "./ticker";
 import { elapsedSince, formatElapsed } from "./turnTimer";
 import type { Decision, FeedItem } from "./useServer";
+import { liveReplies } from "./liveReply";
 import { InstallCard, ShellCard } from "./Workspace";
 import { ChecksCard } from "./Checks";
 import { AgentPlanCard, CheckpointLine } from "./AgentPlan";
@@ -1345,8 +1346,42 @@ function TurnTimer({ startedAt }: { startedAt: number }) {
   );
 }
 
+const useLiveReply = (sessionId: string) => {
+  const read = () => liveReplies.get(sessionId);
+  return useSyncExternalStore(liveReplies.subscribe, read, read);
+};
+
+/**
+ * الرد وهو ينكتب، بنفس شكل الرد النهائي. lastText = آخر رد في المحادثة: لما يساوي النهائي يختفي هذا في نفس الرسمة.
+ * مكوّن لحاله: ما ينرسم مع كل كلمة إلا هو
+ */
+function LiveReplyView(props: { sessionId: string; lastText: string | undefined; head?: { engine: Engine }; onGrow?: (() => void) | undefined }) {
+  const live = useLiveReply(props.sessionId);
+  // نص طويل: React يأجّل رسم الماركداون لو الجهاز مشغول بدل ما يعلّق الكتابة
+  const text = useDeferredValue(live?.text ?? "");
+  const shown = !!live && !!text.trim() && !(live.done && props.lastText === live.text);
+  const { onGrow } = props;
+  useEffect(() => {
+    if (shown) onGrow?.();
+  }, [text, shown, onGrow]);
+  const sw = useSeework();
+  if (!shown) return null;
+  return (
+    // قارئ الشاشة يقرأ الرد لما يكتمل، مو كلمة كلمة
+    <div className="live-reply" aria-live="off" aria-busy="true" data-live-reply="">
+      {sw ? <SwAssistantMessage text={text} {...(props.head ? { head: props.head } : {})} /> : <div className="msg assistant"><Markdown text={text} /></div>}
+    </div>
+  );
+}
+
+/** «يفكّر…» تصير «يكتب…» والرد ينكتب */
+function ThinkingLabel(props: { sessionId: string; label: string }) {
+  const live = useLiveReply(props.sessionId);
+  return <>{live && !live.done ? tx(`${props.label} يكتب…`, `${props.label} is writing…`) : tx(`${props.label} يفكّر…`, `${props.label} is thinking…`)}</>;
+}
+
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning; /** زاد طول الرد اللي ينكتب */ onGrow?: () => void }) {
   const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
@@ -1379,6 +1414,19 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     }
     return out;
   }, [props.feed, props.engine, sw]);
+  /** آخر رد في المحادثة، وهل الرد اللي ينكتب هو أول رد بعد رسالة المستخدم (يحمل رأس المحرّك) */
+  const [lastText, liveIsFirst] = useMemo(() => {
+    let last: string | undefined;
+    let first = true;
+    for (const it of props.feed) {
+      if (it.kind === "user") first = true;
+      else if (it.kind === "assistant" && !it.sub) {
+        last = it.text;
+        first = false;
+      }
+    }
+    return [last, first] as const;
+  }, [props.feed]);
   // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
   const windowSize = useMobile() ? FEED_WINDOW_MOBILE : FEED_WINDOW;
   const [shown, setShown] = useState({ sessionId: props.sessionId, limit: windowSize });
@@ -1386,7 +1434,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   const start = feedWindowStart(blocks, current.limit, (key) => key in navs);
   // وقت التفويض: الشغّال هو الوكيل الفرعي
   const now = props.running ? currentActivity(props.feed) : null;
-  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : props.quietSince !== undefined ? tx(`${label} ممكن يكون معلّق.`, `${label} may be stuck.`) : !now ? tx(`${label} يفكّر…`, `${label} is thinking…`) : tx(`${label} يعمل…`, `${label} is working…`);
+  const working = props.networkWait ? tx("الشبكة منقطعة، والدور يكمّل لحاله لما ترجع…", "Connection lost. The turn will continue when it’s back…") : props.delegation ? tx(`${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (فرعي) يعمل…`, `${ENGINES.find((e) => e.id === props.delegation!.engine)?.label ?? props.delegation.engine} (sub-agent) is working…`) : props.quietSince !== undefined ? tx(`${label} ممكن يكون معلّق.`, `${label} may be stuck.`) : !now ? <ThinkingLabel sessionId={props.sessionId} label={label} /> : tx(`${label} يعمل…`, `${label} is working…`);
   const retry = () => void props.send({ type: "prompt", sessionId: props.sessionId, text: continuePrompt() });
   const retryKey = useMemo(() => (props.canRetry && !props.running ? retryableError(props.feed) : null), [props.feed, props.canRetry, props.running]);
   const restore = useRef<{ scroller: HTMLElement; top: number; height: number } | null>(null);
@@ -1462,6 +1510,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         </div>
       )}
       {blocks.slice(start).map(feedBlock)}
+      {props.running && <LiveReplyView sessionId={props.sessionId} lastText={lastText} {...(liveIsFirst ? { head: { engine: props.engine } } : {})} onGrow={props.onGrow} />}
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">

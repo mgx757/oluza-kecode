@@ -313,9 +313,10 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
   });
 
   async function turn(cwd: string, text: string, resumeId?: string) {
-    const out = { id: "", errors: [] as string[], done: false, resumeFailed: false };
+    const out = { id: "", errors: [] as string[], done: false, resumeFailed: false, texts: [] as string[] };
     const host: EngineHost = {
-      onText: () => {},
+      onText: (t) => void out.texts.push(`text:${t}`),
+      onTextDelta: (t, first) => void out.texts.push(`${first ? "first" : "delta"}:${t}`),
       onToolUse: () => {},
       requestApproval: async () => ({ approved: false, reason: "x" }),
       onToolDone: () => {},
@@ -346,6 +347,8 @@ describe("Claude الحقيقي في المجلد المستقل", () => {
     fake.reset([], "تم");
     const first = await turn(cwd, "FIRST_MESSAGE_PROBE");
     expect(first.errors).toEqual([]);
+    // الرد ينبث وهو ينكتب، وبعده النص كاملاً
+    expect(first.texts).toEqual(["first:تم", "text:تم"]);
     expect(fake.bodies.join("\n")).toContain("SHARED_MEMORY_PROBE");
     expect(fake.bodies.join("\n")).toContain("SKILL_PROBE");
     const projects = path.join(own, "projects");

@@ -12,6 +12,7 @@ import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
 import { resolveMemoryProposal } from "./kecodeTools.js";
+import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
@@ -23,7 +24,7 @@ import { judgeAttempts } from "./judge.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
 import { aggregateTurns } from "./usage.js";
-import { MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
+import { MergeConflict, MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { mcpChoices, notifyTrust, sameRoot } from "./serverProject.js";
 import { openFolder } from "./openFolder.js";
@@ -280,7 +281,15 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         const files = err instanceof MergeRefused && err.files.length ? err.files : undefined;
         const lineEndings = err instanceof MergeRefused ? err.lineEndings : undefined;
         const review = err instanceof MergeNeedsReview ? err.review : undefined;
-        return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(files ? { files } : {}), ...(lineEndings ? { lineEndings } : {}), ...(review ? { review } : {}) });
+        return reply({ type: "workspace-result", sessionId: s.id, action: "merge", ok: false, message: (err as Error).message, ...(err instanceof MergeConflict ? { conflict: err.files } : {}), ...(files ? { files } : {}), ...(lineEndings ? { lineEndings } : {}), ...(review ? { review } : {}) });
+      }
+    case "update-workspace":
+      try {
+        const r = await (cmd.action === "resolved" ? s.markResolved() : cmd.action === "cancel" ? s.cancelUpdate() : s.updateFromBase({ review: reviewReply(cmd.review), en: cmd.lang === "en" }));
+        return reply({ type: "workspace-result", sessionId: s.id, action: "update", ...r });
+      } catch (err) {
+        const review = err instanceof MergeNeedsReview ? err.review : undefined;
+        return reply({ type: "workspace-result", sessionId: s.id, action: "update", ok: false, message: (err as Error).message, ...(review ? { review } : {}) });
       }
     case "undo-shell": {
       const id = String(cmd.id ?? "");
@@ -397,6 +406,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "set-checks":
       try {
         writeChecks(s.memory.scope, s.memory.dir ?? "", cmd.commands, cmd.auto, { fix: cmd.fix, lang: cmd.lang });
+        await acceptCheckFiles(s);
         log.info("حُفظ إعداد الفحوص", { sessionId: s.id, data: { commands: Array.isArray(cmd.commands) ? cmd.commands.length : 0, auto: cmd.auto } });
         return reply({ type: "checks-config", sessionId: s.id, ...s.checksConfig() });
       } catch (err) {

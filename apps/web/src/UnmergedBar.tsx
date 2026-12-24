@@ -1,10 +1,13 @@
 import { useState } from "react";
 import type { ClientCommand, LineEndingsOnly, SessionInfo } from "@kecode/shared";
 import { plural } from "./chatModel";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, isEnglish } from "./composerLocale";
+import { nextStep, type CheckState, type DeliveryStep } from "./delivery";
 import { isRemoteMode } from "./deviceAuth";
 import { CopyButton } from "./EngineUi";
-import { IconMerge } from "./icons";
+import { IconCheck, IconMerge, IconSettings } from "./icons";
+import { EXTERNAL_REL, externalHref } from "./safeUrl";
+import { isBusy } from "./sessionUi";
 
 /** فيه تعديلات في نسخة الجلسة ما انضمت للمشروع (علامة القائمة وشريط المحادثة) */
 export const hasUnmerged = (s: SessionInfo) => (s.unmerged ?? 0) > 0;
@@ -18,14 +21,39 @@ export const UnmergedMark = () => (
   </span>
 );
 
-/** شريط فوق مربع الكتابة: شغل الجلسة في نسختها، ومشروعك ما تغيّر لين تحفظ وتدمج */
-export function UnmergedBar(props: { session: SessionInfo; mergeBlock: string | null; disabled: string | null; onMerge?: () => void; send: (cmd: ClientCommand) => void }) {
+/**
+ * شريط فوق مربع الكتابة: شغل الجلسة في نسختها، ومشروعك ما تغيّر لين تدمج.
+ * فيه خطوات التسليم بالترتيب (راجع ← افحص ← ادمج أو طلب دمج)، والخطوة الجاية زرها بارز.
+ */
+export function UnmergedBar(props: {
+  session: SessionInfo;
+  mergeBlock: string | null;
+  disabled: string | null;
+  onMerge?: () => void;
+  onOpenPr?: () => void;
+  /** يفتح نافذة المراجعة الكاملة */
+  onReview?: () => void;
+  /** التغييرات الحالية انفتحت مراجعتها بعد آخر دور */
+  reviewed?: boolean;
+  checks?: CheckState;
+  onOpenChecks?: () => void;
+  send: (cmd: ClientCommand) => void;
+}) {
   const [open, setOpen] = useState(false);
   const { session: s } = props;
   const n = s.unmerged ?? 0;
-  if (!hasUnmerged(s) || s.workspaceOp) return null;
+  if (s.workspaceOp) return null;
+  if (s.workspace.conflicts?.length) return <ConflictBar session={s} files={s.workspace.conflicts} disabled={props.disabled} send={props.send} />;
+  if (!hasUnmerged(s)) return null;
   const files = tx(plural(n, "تعديل ملف واحد", "تعديلات ملفين", "ملفات متعدّلة", "ملف متعدّل"), n === 1 ? "Changes to 1 file" : `Changes to ${n} files`);
   const where = `unmerged-${s.id}`;
+  const checks = props.checks ?? "none";
+  const next = nextStep(!props.onReview || !!props.reviewed, checks);
+  const cls = (step: DeliveryStep) => (step === next ? "btn small primary" : "btn small");
+  const busy = isBusy(s.status) || !!s.planMode;
+  const checksWhy = props.disabled ?? (busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null);
+  const checksLabel = { none: tx("افحص", "Run checks"), passed: tx("نجح الفحص", "Checks passed"), failed: tx("فشل الفحص، أعده", "Checks failed, run again"), stale: tx("أعد الفحص", "Run checks again") }[checks];
+  const prHref = externalHref(s.workspace.pr?.url);
   return (
     <section className="unmerged-bar" aria-label={tx("تعديلات ما انضمت لمشروعك", "Changes not in your project yet")}>
       <div className="unmerged-line">
@@ -36,16 +64,48 @@ export function UnmergedBar(props: { session: SessionInfo; mergeBlock: string | 
             ? tx("في طلب الدمج، وما انضمت لمشروعك بعد.", "are in the pull request, not in your project yet.")
             : tx("ما انضمت لمشروعك بعد.", "are not in your project yet.")}
         </span>
-        <span className="unmerged-buttons">
-          <button type="button" className="btn small" aria-expanded={open} aria-controls={where} onClick={() => setOpen((v) => !v)}>
-            {tx("وين النسخة؟", "Where is it?")}
+        <button type="button" className="unmerged-where-btn" aria-expanded={open} aria-controls={where} onClick={() => setOpen((v) => !v)}>
+          {tx("وين النسخة؟", "Where is it?")}
+        </button>
+      </div>
+      <div className="unmerged-buttons" role="group" aria-label={tx("خطوات التسليم", "Delivery steps")}>
+        {props.onReview && (
+          <button type="button" className={cls("review")} data-step="review" {...(next === "review" ? { "aria-current": "step" as const } : {})} disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={props.onReview}>
+            {props.reviewed && <IconCheck size={14} />}
+            {props.reviewed ? tx("راجعتها", "Reviewed") : tx("راجع", "Review")}
           </button>
-          {props.onMerge && (
-            <button type="button" className="btn small primary" disabled={!!props.mergeBlock} title={props.mergeBlock ?? undefined} onClick={props.onMerge}>
-              {tx("حفظ ودمج", "Save and merge")}
+        )}
+        {props.onOpenChecks && (s.checks ? (
+          <span className="unmerged-checking" role="status">
+            {tx("جاري الفحص", "Running checks")} <bdi dir="ltr">{s.checks.index + 1}/{s.checks.total}</bdi>
+            <button type="button" className="btn small" onClick={() => props.send({ type: "stop-checks", sessionId: s.id })}>{tx("إيقاف", "Stop")}</button>
+          </span>
+        ) : (
+          <span className="unmerged-checks">
+            <button type="button" className={`${cls("checks")} checks-${checks}`} data-step="checks" {...(next === "checks" ? { "aria-current": "step" as const } : {})} disabled={!!checksWhy} title={checksWhy ?? tx("يشغّل أوامر فحص المشروع (مثل الاختبارات) في نسخة الجلسة", "Runs the project's check commands (such as tests) in the session copy")} onClick={() => props.send({ type: "run-checks", sessionId: s.id })}>
+              {checks === "passed" && <IconCheck size={14} />}
+              {checksLabel}
             </button>
-          )}
-        </span>
+            <button type="button" className="icon-btn small" aria-label={tx("إعداد الفحوص", "Set up checks")} title={tx("إعداد الفحوص", "Set up checks")} onClick={props.onOpenChecks}>
+              <IconSettings size={14} />
+            </button>
+          </span>
+        ))}
+        {props.onMerge && (
+          <button type="button" className={s.workspace.pr ? "btn small" : cls("deliver")} data-step="merge" {...(next === "deliver" && !s.workspace.pr ? { "aria-current": "step" as const } : {})} disabled={!!props.mergeBlock} title={props.mergeBlock ?? undefined} onClick={props.onMerge}>
+            {tx("حفظ ودمج", "Save and merge")}
+          </button>
+        )}
+        {props.onOpenPr && (
+          <button type="button" className="btn small" data-step="pr" disabled={!!props.mergeBlock} title={props.mergeBlock ?? tx("يفتح طلب دمج (PR) بأداة gh", "Opens a pull request with gh")} onClick={props.onOpenPr}>
+            {s.workspace.pr ? tx("حدّث طلب الدمج", "Update pull request") : tx("طلب دمج (PR)", "Pull request")}
+          </button>
+        )}
+        {prHref && (
+          <a className={cls("deliver")} data-step="pr-link" href={externalHref(s.workspace.pr!.url)} target="_blank" rel={EXTERNAL_REL} title={s.workspace.pr!.url}>
+            {tx("اعرض الطلب", "View pull request")}
+          </a>
+        )}
       </div>
       {open && (
         <div id={where} className="unmerged-where">
@@ -54,6 +114,18 @@ export function UnmergedBar(props: { session: SessionInfo; mergeBlock: string | 
           <span className="muted">{tx("المجلد:", "Folder:")}</span>
           <code dir="ltr" className="mono">{s.workspace.worktreePath}</code>
           <span className="unmerged-actions">
+            {s.workspace.baseBranch && (
+              <button
+                type="button"
+                className="btn small"
+                data-step="update"
+                disabled={!!props.mergeBlock}
+                title={props.mergeBlock ?? tx("يجيب الجديد من الفرع الأصلي لنسخة الجلسة. لو صار تعارض الوكيل يحله فيها، ومشروعك ما يتغيّر.", "Brings what's new on the original branch into the session copy. If there are conflicts, the agent resolves them there; your project doesn't change.")}
+                onClick={() => props.send({ type: "update-workspace", sessionId: s.id, lang: isEnglish() ? "en" : "ar" })}
+              >
+                {tx("حدّث النسخة من", "Update copy from")} <bdi dir="ltr">{s.workspace.baseBranch}</bdi>
+              </button>
+            )}
             <CopyButton text={s.workspace.worktreePath ?? ""} label={tx("انسخ المسار", "Copy path")} />
             {!isRemoteMode() && (
               <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.send({ type: "open-folder", sessionId: s.id })}>
@@ -61,6 +133,46 @@ export function UnmergedBar(props: { session: SessionInfo; mergeBlock: string | 
               </button>
             )}
           </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const CONFLICT_FILES_SHOWN = 4;
+
+/** تحديث النسخة وقف على تعارض: الدمج مقفول لين ينحل، والوكيل أو المستخدم يحله داخل النسخة */
+function ConflictBar(props: { session: SessionInfo; files: string[]; disabled: string | null; send: (cmd: ClientCommand) => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const { session: s, files } = props;
+  const n = files.length;
+  const busy = isBusy(s.status);
+  const why = props.disabled ?? (busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null);
+  const update = (action?: "resolved" | "cancel") => props.send({ type: "update-workspace", sessionId: s.id, lang: isEnglish() ? "en" : "ar", ...(action ? { action } : {}) });
+  return (
+    <section className="unmerged-bar conflict" data-step="conflict" aria-label={tx("تعارض في نسخة الجلسة", "Conflicts in the session copy")}>
+      <div className="unmerged-line">
+        <IconMerge size={16} />
+        <span className="unmerged-text">
+          <strong>{tx(plural(n, "تعارض في ملف واحد", "تعارض في ملفين", "ملفات فيها تعارض", "ملف فيها تعارض"), n === 1 ? "Conflict in 1 file" : `Conflicts in ${n} files`)}</strong>{" "}
+          {busy ? tx("والوكيل يحله داخل نسخة الجلسة.", "and the agent is resolving them in the session copy.") : tx("بين شغل الجلسة وفرعك. مشروعك ما تغيّر.", "between this session and your branch. Your project hasn't changed.")}
+        </span>
+      </div>
+      <ul className="conflict-files">
+        {files.slice(0, CONFLICT_FILES_SHOWN).map((f) => <li key={f}><bdi dir="ltr" className="mono">{f}</bdi></li>)}
+        {n > CONFLICT_FILES_SHOWN && <li className="muted">{tx(`و${n - CONFLICT_FILES_SHOWN} غيرها`, `and ${n - CONFLICT_FILES_SHOWN} more`)}</li>}
+      </ul>
+      {confirm ? (
+        <div className="unmerged-buttons" role="group" aria-label={tx("تأكيد إلغاء التحديث", "Confirm cancelling the update")}>
+          <span className="unmerged-text">{tx("يضيع حل التعارض وكل تعديل بعد التحديث. شغل الجلسة قبله محفوظ.", "This discards the resolution and every change made since the update. Work from before it is kept.")}</span>
+          <button type="button" className="btn small danger" disabled={!!why} title={why ?? undefined} onClick={() => (setConfirm(false), update("cancel"))}>{tx("ألغِ التحديث", "Cancel update")}</button>
+          <button type="button" className="btn small" onClick={() => setConfirm(false)}>{tx("رجوع", "Back")}</button>
+        </div>
+      ) : (
+        <div className="unmerged-buttons" role="group" aria-label={tx("حل التعارض", "Resolve conflicts")}>
+          <button type="button" className="btn small primary" disabled={!!why || !!s.planMode} title={why ?? (s.planMode ? tx("اطلع من وضع التخطيط أولاً.", "Leave plan mode first.") : undefined)} onClick={() => update()}>{tx("خلّ الوكيل يحلّه", "Let the agent resolve")}</button>
+          <button type="button" className="btn small" disabled={!!why} title={why ?? tx("يتأكد إن علامات التعارض راحت، ويفتح المراجعة والدمج", "Checks that the conflict markers are gone, then unlocks review and merge")} onClick={() => update("resolved")}>{tx("حلّيته بنفسي", "I resolved it")}</button>
+          <button type="button" className="btn small" disabled={!!why} title={why ?? undefined} onClick={() => setConfirm(true)}>{tx("ألغِ التحديث…", "Cancel update…")}</button>
         </div>
       )}
     </section>

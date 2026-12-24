@@ -73,6 +73,12 @@ export class SessionFiles {
     return this.host.log();
   }
 
+  /** اللقطات القديمة ما عاد ينرجع لها (تغيّرت بداية النسخة)؛ savedEvents يتجاهلها بعد إعادة التشغيل */
+  forgetPoints() {
+    this.checkpoints.clear();
+    this.shellTrees.clear();
+  }
+
   private repoLocation() {
     return (this.repo ??= locateRepo(this.host.cwd).catch(() => null));
   }

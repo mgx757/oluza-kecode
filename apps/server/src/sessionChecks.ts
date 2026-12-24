@@ -22,6 +22,7 @@ import {
   suggestChecks,
   turnChangedFiles,
 } from "./checks.js";
+import { acceptCheckFiles, autoChecksBlocked, noteCheckFiles } from "./checkGuard.js";
 import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
 import { endFix, fixAfterChecks, fixChangedNothing } from "./sessionFix.js";
@@ -69,6 +70,18 @@ export async function runChecks(s: Session, opts: { auto?: boolean; agent?: { co
   s.emitLive({ type: "session", session: s.info() });
   const results: CheckRun[] = [];
   try {
+    const blockedAuto = opts.auto ? await autoChecksBlocked(s) : null;
+    if (blockedAuto) {
+      s.checksRun = null;
+      if (s.closed) return null;
+      s.log.info("ما اشتغلت الفحوص التلقائية: تغيّر تعريفها من آخر موافقة");
+      s.publish({ type: "notice", sessionId: s.id, text: blockedAuto });
+      endFix(s);
+      s.emitLive({ type: "session", session: s.info() });
+      return null;
+    }
+    // ضغطة المستخدم نفسها موافقة على الفحوص بتعريفها الحالي
+    if (!opts.auto && !opts.agent) await acceptCheckFiles(s);
     for (const [i, argv] of argvs.entries()) {
       const command = commands[i]!;
       if (run.stopped || s.closed) {
@@ -161,6 +174,8 @@ export async function delegate(s: Session, engine: Engine, adapter: EngineAdapte
     task = `${EXECUTE_PLAN_PREFIX}\n\n${plan.text}`;
   }
   try {
+    // الوكيل الفرعي ممكن يغيّر الملفات قبل أول رسالة في الجلسة
+    if (!s.checksSeen) await noteCheckFiles(s);
     await runDelegation(s, { engine, mode, task, source: "ui", adapter, lang, ...(scope ? { scope } : {}), ...(model ? { model } : {}) });
   } catch (err) {
     // ما بدأ التفويض: الخطة ترجع مثل ما كانت

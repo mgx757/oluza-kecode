@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
+import { assertNoConflicts, mergePending } from "./workspace.js";
 import { scanSecrets, type SecretScan } from "./secretScan.js";
 import { reservedNameExcludes } from "./snapshot.js";
 
@@ -162,12 +163,13 @@ export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title:
   const cwd = ws.worktreePath;
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
+  assertNoConflicts(ws);
   const scan = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
   if (scan.findings.length && scan.digest !== allow) throw new PrSecrets(scan);
   await git(["add", "-A", "--", ":/", ...reservedNameExcludes()], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
-  if (staged.code === 1) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
-  else if (staged.code !== 0) throw new PrError("تعذّر فحص تغييرات النسخة.");
+  if (staged.code !== 0 && staged.code !== 1) throw new PrError("تعذّر فحص تغييرات النسخة.");
+  if (staged.code === 1 || (await mergePending(cwd))) await git(["commit", "-q", "-m", text.title], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const commits = Number(await gitText(["rev-list", "--count", `${baseCommit}..refs/heads/${branch}`], { cwd, timeoutMs: 60_000 }));
   if (!commits) throw new PrError("ما فيه تغييرات في نسخة الجلسة نفتح لها طلب دمج.");
   const push = await git(["push", "-u", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { cwd, allowFail: true, env: { LC_ALL: "C" }, timeoutMs: PUSH_TIMEOUT_MS });

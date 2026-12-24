@@ -465,7 +465,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.6" },
+          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.7" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
@@ -704,7 +704,9 @@ export class AcpAdapter implements EngineAdapter {
           this.flushText();
           this.messageId = u.messageId;
         }
-        this.text += blockText(u.content);
+        const chunk = blockText(u.content);
+        if (chunk) this.host.onTextDelta?.(chunk, !this.text);
+        this.text += chunk;
         return;
       }
       case "agent_thought_chunk":

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PREFERENCES, emptyUsage, type LineEndingsOnly, type SessionInfo } from "@kecode/shared";
 import { LargeReadsSection } from "../src/Settings";
+import { mergeBlockReason } from "../src/sessionUi";
 import { hasUnmerged, LineEndingsHint, UnmergedBar } from "../src/UnmergedBar";
 
 const session = (extra: Partial<SessionInfo> = {}): SessionInfo =>
@@ -29,6 +30,30 @@ describe("شريط التعديلات اللي ما انضمت", () => {
   it("فيه طلب دمج مفتوح: يقول إنها فيه", () => {
     const s = session({ unmerged: 2 });
     expect(bar({ ...s, workspace: { ...s.workspace, pr: { url: "https://github.com/a/b/pull/1" } } })).toContain("في طلب الدمج");
+  });
+});
+
+describe("تعارض في نسخة الجلسة", () => {
+  const s = (extra: Partial<SessionInfo> = {}) => {
+    const base = session({ unmerged: 3, ...extra });
+    return { ...base, workspace: { ...base.workspace, conflicts: ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"] } };
+  };
+  it("خطوات الدمج تختفي، ويطلع حل التعارض بملفاته", () => {
+    const h = bar(s());
+    expect(h).toContain('data-step="conflict"');
+    expect(h).toContain("5 ملفات فيها تعارض");
+    expect(h).toContain("و1 غيرها");
+    expect(h).toMatch(/class="btn small primary"[^>]*>خلّ الوكيل يحلّه/);
+    expect(h).not.toContain('data-step="merge"');
+    expect(mergeBlockReason(s(), true)).toBe("حل التعارض أولاً");
+  });
+
+  it("والوكيل شغّال الأزرار مقفلة، ووقت التحديث ما يطلع شي", () => {
+    const h = bar(s({ status: "running" }));
+    expect(h).toContain("الوكيل يحله داخل نسخة الجلسة");
+    expect(h.match(/<button/g)).toHaveLength(3);
+    expect(h.match(/disabled=""/g)).toHaveLength(3);
+    expect(bar(s({ workspaceOp: "updating" }))).toBe("");
   });
 });
 

@@ -144,7 +144,8 @@ export async function scanSecrets(worktree: string, baseCommit: string, excludes
   const done = await Promise.allSettled([
     // اللي جاء من الـ remote (مثل دمج main في الفرع) مو من شغل الجلسة؛ فرع الجلسة المرفوع ينفحص
     (async () => patch(["log", "--no-merges", "--format=", ...PATCH, "HEAD", "--not", assertSha(baseCommit), "--exclude=*/kecode/*", "--remotes"]))(),
-    patch(["diff", ...PATCH, "HEAD"]),
+    // دمج معلّق (تحديث من الفرع الأصلي): المقارنة بالفرع الأصلي، فما ينفحص شغله كأنه شغل الجلسة
+    (async () => patch(["diff", ...PATCH, (await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { ...opts, allowFail: true })).code === 0 ? assertSha(baseCommit) : "HEAD"]))(),
     newFiles(),
   ]);
   // ما نعرف وش في اللي ما انفحص: نوقف للمراجعة بدل ما نقول نظيف

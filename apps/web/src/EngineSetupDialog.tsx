@@ -1,9 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
-import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type LoginEngine } from "@kecode/shared";
+import { ENGINE_SETUP_SCOPE, type ClientCommand, type EngineLoginState, type EngineStatus, type LoginEngine } from "@kecode/shared";
 import { Modal } from "./Modal";
 import { TerminalView } from "./TerminalPanel";
 import { terminalStore } from "./terminals";
-import { canLoginInApp, commandUrls, engineSetupStore, IN_APP_LOGIN, type SetupFlow } from "./engineSetupStore";
+import { canLoginInApp, commandUrls, engineSetupStore, IN_APP_LOGIN, setupActionFor, type SetupFlow } from "./engineSetupStore";
 import { stateLabel } from "./EngineUi";
 import { composerText as tx, serverText } from "./composerLocale";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
@@ -24,7 +24,7 @@ export function setupResultText(f: SetupFlow): string {
 }
 
 /** نافذة التأكيد ثم الطرفية المستقلة ثم النتيجة؛ تنرسم مرة وحدة في App */
-export function EngineSetupDialog({ send }: { send: (cmd: ClientCommand) => boolean }) {
+export function EngineSetupDialog({ send, statuses }: { send: (cmd: ClientCommand) => boolean; statuses?: readonly EngineStatus[] | undefined }) {
   useSyncExternalStore(engineSetupStore.subscribe, engineSetupStore.getVersion);
   useSyncExternalStore(terminalStore.subscribe, terminalStore.getVersion);
   const f = engineSetupStore.current;
@@ -48,6 +48,10 @@ export function EngineSetupDialog({ send }: { send: (cmd: ClientCommand) => bool
     return <SetupConfirm flow={f} onRun={() => engineSetupStore.confirm(send)} onSignIn={canLoginInApp(f.engine) && f.action === "login" ? () => engineSetupStore.confirmInApp(send) : undefined} onCancel={close} />;
   if (phase.kind === "login" && canLoginInApp(f.engine)) return <InAppLogin flow={f} engine={f.engine} login={phase.login} send={send} onClose={close} />;
 
+  // تثبّت ويحتاج دخولاً: الخطوة الجاية من نفس النافذة بدل ما يرجع المستخدم يدوّر عليها
+  const status = statuses?.find((x) => x.engine === f.engine);
+  const then = phase.kind === "done" && phase.state === "needs-login" && f.action !== "login" && status ? setupActionFor(status) : null;
+
   return (
     <Modal title={title(f)} onClose={close} className="engine-setup-modal">
       <div className="modal-body engine-setup">
@@ -69,6 +73,19 @@ export function EngineSetupDialog({ send }: { send: (cmd: ClientCommand) => bool
         <button type="button" className="btn small" onClick={close}>
           {running ? tx("إيقاف وإغلاق", "Stop and close") : tx("إغلاق", "Close")}
         </button>
+        {then?.action === "login" && (
+          <button
+            type="button"
+            className="btn small primary"
+            data-action="login"
+            onClick={() => {
+              close();
+              engineSetupStore.ask({ engine: f.engine, label: f.label, ...then });
+            }}
+          >
+            {tx("تسجيل الدخول", "Sign in")}
+          </button>
+        )}
       </footer>
     </Modal>
   );

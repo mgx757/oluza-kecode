@@ -11,6 +11,7 @@ import {
 } from "@kecode/shared";
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
+import { noteCheckFiles } from "./checkGuard.js";
 import { cancelDelegation } from "./delegation.js";
 import { trackTaskKind } from "./engineStats.js";
 import { endFix } from "./sessionFix.js";
@@ -115,7 +116,7 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   s.log.content("نص رسالة المستخدم", text);
   const saved = preSaved ?? await saveAttachments(s.uploadsDir, attachments, () => s.planning && s.engine === "codex");
   // نقطة رجوع لملفات المجلد قبل ما يبدأ دور هذي الرسالة (زر «رجّع الملفات» في الواجهة)
-  const checkpoint = await s.files.takeCheckpoint();
+  const [checkpoint] = await Promise.all([s.files.takeCheckpoint(), noteCheckFiles(s)]);
   // الدمج أو الحذف ممكن بدأ وإحنا نحفظ المرفقات
   const late = s.unusable ?? (execute ? null : s.workspaceOpBlock);
   if (s.closed) throw new Error("انتهت الجلسة.");

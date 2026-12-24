@@ -172,6 +172,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private lastReportedId: string | undefined;
   /** رسائل أُرسلت للعملية الحالية وما انتهى دورها؛ نعيد إرسالها لو فشل الاستئناف */
   private unanswered: string[] = [];
+  /** بدأت كتلة نص جديدة، والجزء الجاي أولها */
+  private textStarts = false;
   /** الاستخدام في SDK تراكمي لكل عملية؛ نجمع العمليات السابقة حتى يبقى تراكمياً منذ start() */
   private carried = zeroUsage();
   private current = zeroUsage();
@@ -533,6 +535,8 @@ export class ClaudeAdapter implements EngineAdapter {
         ...(this.model ? { model: this.model } : {}),
         additionalDirectories: [this.options.uploadsDir],
         permissionMode: planning ? "plan" : "default",
+        // التخطيط يعرض الخطة بطاقة كاملة، فما فيه شي ينبث
+        includePartialMessages: !planning,
         disallowedTools: [...CLAUDE_DELEGATION_TOOLS],
         ...(planning ? {
           tools: [...PLAN_TOOLS],
@@ -685,6 +689,18 @@ export class ClaudeAdapter implements EngineAdapter {
       }
       this.reportSessionId(msg.session_id);
       if (this.q) void this.fetchModels(this.q).catch((err) => this.log.warn("تعذّر جلب قائمة النماذج؛ نعرض القائمة الاحتياطية", { err }));
+      return null;
+    }
+
+    // أجزاء الرد وهو ينكتب (includePartialMessages): للعرض بس، والكتلة كاملة تجي في رسالة assistant بعدها
+    if (msg.type === "stream_event") {
+      if (msg.parent_tool_use_id != null) return null;
+      const e = msg.event;
+      if (e.type === "content_block_start" && e.content_block.type === "text") this.textStarts = true;
+      else if (e.type === "content_block_delta" && e.delta.type === "text_delta") {
+        this.host.onTextDelta?.(e.delta.text, this.textStarts);
+        this.textStarts = false;
+      }
       return null;
     }
 

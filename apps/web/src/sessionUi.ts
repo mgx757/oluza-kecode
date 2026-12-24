@@ -22,6 +22,7 @@ export function workspaceOpLabel(s: SessionInfo): string | null {
   if (s.workspaceOp === "deleting") return tx("جاري حذف الجلسة…", "Deleting session…");
   if (s.workspaceOp === "moving") return tx("جاري نقل المحادثة…", "Moving chat…");
   if (s.workspaceOp === "opening-pr") return tx("جاري فتح طلب الدمج…", "Opening the pull request…");
+  if (s.workspaceOp === "updating") return tx("جاري تحديث نسخة الجلسة…", "Updating the session copy…");
   return null;
 }
 
@@ -29,6 +30,7 @@ export function workspaceOpLabel(s: SessionInfo): string | null {
 export function mergeBlockReason(s: SessionInfo, connected: boolean): string | null {
   if (isBusy(s.status)) return tx("أوقف الجلسة أولاً", "Stop the session first");
   if (s.install?.running) return tx("تثبيت الحزم شغّال", "Package install is running");
+  if (s.workspace?.conflicts?.length) return tx("حل التعارض أولاً", "Resolve the conflicts first");
   return workspaceOpLabel(s) ?? (connected ? null : tx("غير متصل بالخادم", "Not connected to the server"));
 }
 

@@ -136,17 +136,19 @@ async function repo(s: Session): Promise<RepoLocation> {
 // ------------------------------------------------------------------ checkpoints
 
 interface Checkpoint { id: string; tree: string; label?: string; at: number }
-const checkpoints = new WeakMap<Session, Map<string, Checkpoint>>();
+const checkpoints = new WeakMap<Session, { since: number | undefined; map: Map<string, Checkpoint> }>();
 
 function checkpointsOf(s: Session): Map<string, Checkpoint> {
-  let map = checkpoints.get(s);
+  const kept = checkpoints.get(s);
+  // نقاط قبل تحديث النسخة من الفرع الأصلي انتهت
+  let map = kept?.since === s.movedAt ? kept?.map : undefined;
   if (!map) {
     map = new Map();
     // بعد إعادة تشغيل الخادم: من سجل الجلسة
-    for (const e of s.store?.readEvents(s.id) ?? []) {
+    for (const e of (s.store?.readEvents(s.id) ?? []).slice(s.movedAt ?? 0)) {
       if (e.type === "agent-checkpoint" && e.action === "saved") map.set(e.id, { id: e.id, tree: e.tree, ...(e.label ? { label: e.label } : {}), at: Date.now() });
     }
-    checkpoints.set(s, map);
+    checkpoints.set(s, { since: s.movedAt, map });
   }
   return map;
 }

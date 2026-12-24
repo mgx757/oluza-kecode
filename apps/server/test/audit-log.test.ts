@@ -10,6 +10,7 @@ import { callKecodeTool } from "../src/kecodeTools.js";
 import { Logger, setLogger } from "../src/log.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { startServer } from "../src/server.js";
+import { acceptCheckFiles } from "../src/checkGuard.js";
 import { Session } from "../src/session.js";
 import { SessionStore } from "../src/store.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -103,6 +104,8 @@ describe("وش ينكتب في سجل السماح التلقائي", () => {
     expect(await approved).toMatchObject({ isError: false });
     expect(entries()).toEqual([]);
     writeChecks(memoryScope(projectDir), projectDir, ["node -e 0"], false);
+    // مثل حفظ الإعداد من الواجهة: تعريف الفحوص الحالي معتمد، فما تطلع بطاقة
+    await acceptCheckFiles(s);
     expect(await run()).toMatchObject({ isError: false });
     expect(entries()).toEqual([expect.objectContaining({ tool: "run_checks", what: "node -e 0", why: "check" })]);
   });

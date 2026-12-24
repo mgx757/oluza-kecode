@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
@@ -24,7 +24,11 @@ import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
 import { PackagesCard } from "./PackagesCard";
 import { ProblemCard } from "./ProblemCard";
-import { LineEndingsHint, UnmergedBar } from "./UnmergedBar";
+import { hasUnmerged, LineEndingsHint, UnmergedBar } from "./UnmergedBar";
+import { ChangesReviewDialog } from "./ChangesReview";
+import { checkState, turnMark } from "./delivery";
+import { sameSpot, type LineNote } from "./diffModel";
+import { useStickToEnd } from "./useStickToEnd";
 import { QueueList } from "./Queue";
 import { isTerminalToggle } from "./keys";
 import { onOpenSettingsRequest } from "./EngineUi";
@@ -76,7 +80,7 @@ import { EngineErrorMessage } from "./EngineErrorMessage";
 import { preferredEngine } from "./enginePicker";
 import { pickEngine, type AutoPick } from "./pickEngine";
 import { AutoEngineNote } from "./AutoEngine";
-import { composerText as tx, serverText } from "./composerLocale";
+import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 
 import { TerminalPanel } from "./TerminalPanel";
 import { EngineSetupDialog } from "./EngineSetupDialog";
@@ -158,6 +162,10 @@ export function App() {
   const [memoryOpen, setMemoryOpen] = useState<{ sessionId: string; draft?: string } | null>(null);
   /** نافذة إعداد الفحوص لجلسة */
   const [checksOpen, setChecksOpen] = useState<string | null>(null);
+  /** نافذة «مراجعة التغييرات» (askedAt = آخر طلب تحديث)، وملاحظات الأسطر لكل جلسة، والدور اللي انراجع */
+  const [changesReview, setChangesReview] = useState<{ sessionId: string; askedAt: number } | null>(null);
+  const [lineNotes, setLineNotes] = useState<Record<string, LineNote[]>>({});
+  const [reviewedTurn, setReviewedTurn] = useState<Record<string, string>>({});
   /** نافذة «افتح طلب دمج»؛ at = وقت فتحها (الردود الأقدم ما تنحسب) */
   const [prOpen, setPrOpen] = useState<{ sessionId: string; at: number } | null>(null);
   /** نافذة «راجع بمحرّك ثاني» لجلسة */
@@ -421,6 +429,19 @@ export function App() {
     else if (nativeFolder.error) setPicker("new");
   }, [nativeFolder]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** المراجعة الكاملة: تُحسب للدور الحالي، والتغييرات تنجاب من جديد */
+  const openChangesReview = (s: SessionInfo) => {
+    setReviewedTurn((m) => ({ ...m, [s.id]: turnMark(feeds[s.id] ?? []) }));
+    setChangesReview({ sessionId: s.id, askedAt: Date.now() });
+    send({ type: "get-changes", sessionId: s.id });
+  };
+  // النافذة مفتوحة وخلص دور: نجيب التغييرات الجديدة بدل ما يراجع المستخدم نسخة قديمة
+  const reviewingTurn = changesReview ? turnMark(feeds[changesReview.sessionId] ?? []) : null;
+  useEffect(() => {
+    const id = changesReview?.sessionId;
+    if (id && sessions[id] && reviewingTurn !== reviewedTurn[id]) openChangesReview(sessions[id]);
+  }, [reviewingTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** «حفظ ودمج» من قائمة الجلسة: نفتح الجلسة (النتيجة تظهر فيها) ونجيب التعديلات للنافذة */
   const requestMerge = (s: SessionInfo) => {
     setActiveId(s.id);
@@ -640,7 +661,12 @@ export function App() {
           result={result?.sessionId === active.id ? result : null}
           onClearResult={server.clearResult}
           onReviewMerge={
-            mergeMessages.current[active.id] !== undefined
+            result?.action === "update"
+              ? (action, fingerprint) => {
+                  server.clearResult();
+                  send({ type: "update-workspace", sessionId: active.id, lang: isEnglish() ? "en" : "ar", review: { action, fingerprint } });
+                }
+              : mergeMessages.current[active.id] !== undefined
               ? (action, fingerprint) => {
                   server.clearResult();
                   send({ type: "merge-workspace", sessionId: active.id, message: mergeMessages.current[active.id]!, review: { action, fingerprint } });
@@ -672,6 +698,8 @@ export function App() {
           onOpenChecks={() => setChecksOpen(active.id)}
           onOpenReview={() => setReviewOpen(active.id)}
           onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
+          onReviewChanges={() => openChangesReview(active)}
+          reviewed={reviewedTurn[active.id] !== undefined && reviewedTurn[active.id] === turnMark(feeds[active.id] ?? [])}
           tasks={server.taskScopes[active.id] ? server.tasks[server.taskScopes[active.id]!] : undefined}
           onStartTask={(task) => {
             // جلسة المهمة بنفس محرّك الجلسة الحالية وآخر نموذج له، والعزل يقرره الخادم؛ تنفتح تلقائياً
@@ -722,7 +750,17 @@ export function App() {
               markOnboarded();
               goPage(HOME_PAGE);
               if (source === "local") openFolder();
-              else setCloneOpen(true);
+              else if (source === "github") setCloneOpen(true);
+              else {
+                goPage("chat");
+                startQuickChat(engine);
+              }
+            }}
+            checking={checking}
+            onRecheck={() => send({ type: "check-engines" })}
+            onSettings={() => {
+              markOnboarded();
+              openSettings("set-eng");
             }}
             onSkip={() => {
               markOnboarded();
@@ -922,6 +960,7 @@ export function App() {
                   setActiveId(s.id);
                   goPage("chat");
                 }}
+                onReview={openChangesReview}
                 onPullRequest={(s) => {
                   setActiveId(s.id);
                   setPrOpen({ sessionId: s.id, at: Date.now() });
@@ -1192,6 +1231,31 @@ export function App() {
         />
       )}
 
+      {changesReview && sessions[changesReview.sessionId] && (() => {
+        const s = sessions[changesReview.sessionId]!;
+        const queued = isBusy(s.status) || !!s.workspaceOp || !!s.switchingEngine || !!s.queue?.length;
+        return (
+          <ChangesReviewDialog
+            session={s}
+            changes={changes[s.id]}
+            loading={changesReview.askedAt > (changes[s.id]?.at ?? 0)}
+            notes={lineNotes[s.id] ?? NO_NOTES}
+            onNotes={(notes) => setLineNotes((m) => ({ ...m, [s.id]: notes }))}
+            queued={queued}
+            sendBlock={!connected ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : lost[s.id] ? tx("الجلسة منقطعة.", "The session is disconnected.") : unusableReason(s) ?? (s.workspaceOp === "deleting" ? workspaceOpLabel(s) : null)}
+            onSend={(text) => {
+              if (queued) return send({ type: "queue-add", sessionId: s.id, text, ...(s.model ? { model: s.model } : {}) }) !== false;
+              // ما تأكد الاستلام: الملاحظات ترجع بدل ما تضيع
+              const kept = lineNotes[s.id] ?? NO_NOTES;
+              server.sendPrompt(s.id, text, []).catch(() => setLineNotes((m) => ({ ...m, [s.id]: [...kept, ...(m[s.id] ?? NO_NOTES).filter((n) => !kept.some((k) => sameSpot(k, n)))] })));
+              return true;
+            }}
+            onRefresh={() => openChangesReview(s)}
+            onClose={() => setChangesReview(null)}
+          />
+        );
+      })()}
+
       {prOpen && sessions[prOpen.sessionId] && (
         <PrDialog
           key={prOpen.at}
@@ -1296,10 +1360,12 @@ export function App() {
       />
 
       {/* تأكيد «تثبيت/تسجيل الدخول/تحديث» وطرفيته المستقلة؛ آخر شي حتى يطلع فوق الإعدادات */}
-      <EngineSetupDialog send={send} />
+      <EngineSetupDialog send={send} statuses={engines?.statuses} />
     </div>
   );
 }
+
+const NO_NOTES: LineNote[] = [];
 
 /** مرفق من الصندوق يرجع ملف في المربع */
 function attachmentFile(a: Attachment): File {
@@ -1363,6 +1429,10 @@ export function SessionView(props: {
   onOpenReview?: () => void;
   /** نافذة «افتح طلب دمج (PR)» */
   onOpenPr?: () => void;
+  /** نافذة «مراجعة التغييرات» الكاملة */
+  onReviewChanges?: () => void;
+  /** تغييرات آخر دور انفتحت مراجعتها */
+  reviewed?: boolean;
   /** لوحة مهام مشروع الجلسة (undefined = ما انجابت) */
   tasks?: TasksInfo;
   onStartTask?: (task: ProjectTask) => void;
@@ -1465,10 +1535,14 @@ export function SessionView(props: {
   };
   const turns = feed.filter((f) => f.kind === "turn" || f.kind === "shell").length;
 
+  // رسالة المستخدم نفسه تنزّله لآخر المحادثة دائماً؛ غيرها بس لو كان عند آخرها
+  const { away, toEnd, follow } = useStickToEnd(endRef);
+  const mine = feed.at(-1)?.kind === "user";
   useEffect(() => {
-    // أقواس المعقوفة مهمة: كروم الحديث يرجّع Promise من scrollIntoView، وReact يعامل أي قيمة راجعة كدالة تنظيف
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [feed.length]);
+    if (mine) toEnd(true);
+    else follow(true);
+  }, [feed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const growing = useCallback(() => follow(false), [follow]);
 
   // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات
   useEffect(() => {
@@ -1545,12 +1619,27 @@ export function SessionView(props: {
           onCancel={() => props.onClearResult?.()}
           onOpenSettings={props.onOpenProjectSettings}
         />
-      ) : props.result && (
+      ) : props.result && !(props.result.ok && props.result.conflict) && ( // حل التعارض ماشي: شريط الجلسة يعرض حالته
         <div className={`ws-result ${props.result.ok ? "ok" : "bad"}`} role="status">
           <div className="ws-result-body">
             <span>{serverText(props.result.message)}</span>
             {props.result.lineEndings && <LineEndingsHint info={props.result.lineEndings} total={props.result.files?.length ?? 0} />}
           </div>
+          {props.result.action === "merge" && !!props.result.conflict?.length && (
+            <button
+              type="button"
+              className="btn small primary ws-result-action"
+              data-solve-conflict=""
+              disabled={!!mergeBlock}
+              title={mergeBlock ?? tx("يجيب آخر الفرع الأصلي لنسخة الجلسة، والوكيل يحل التعارض فيها. مشروعك ما يتغيّر.", "Brings the latest original branch into the session copy, and the agent resolves the conflicts there. Your project doesn't change.")}
+              onClick={() => {
+                props.onClearResult?.();
+                send({ type: "update-workspace", sessionId: session.id, lang: isEnglish() ? "en" : "ar" });
+              }}
+            >
+              {tx("حلّ التعارض بالوكيل", "Resolve with the agent")}
+            </button>
+          )}
           <button type="button" className="icon-btn small" aria-label={tx("إغلاق", "Close")} onClick={props.onClearResult}>
             <IconClose size={16} />
           </button>
@@ -1566,8 +1655,8 @@ export function SessionView(props: {
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
             {props.seework && showChanges && worktree && (inspectorSlot
-              ? createPortal(<SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />, inspectorSlot)
-              : <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} />)}
+              ? createPortal(<SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />, inspectorSlot)
+              : <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
@@ -1577,7 +1666,7 @@ export function SessionView(props: {
               )}
               <ActionLock.Provider value={lock}>
               <OutboxContext.Provider value={props.outbox ?? null}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} send={send} onRemember={props.onOpenMemory}
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (
@@ -1588,13 +1677,14 @@ export function SessionView(props: {
                         onCancel={() => send({ type: "cancel-delegation", sessionId: session.id })}
                       />
                     )}
-                    <ChecksBar
+                    {/* الشريط فوق مربع الكتابة فيه الفحص وإعداده، فما نكرره هنا */}
+                    {!(worktree && hasUnmerged(session)) && <ChecksBar
                       running={session.checks}
                       busy={busy || !!session.planMode}
                       onRun={() => send({ type: "run-checks", sessionId: session.id })}
                       onStop={() => send({ type: "stop-checks", sessionId: session.id })}
                       onSettings={props.onOpenChecks}
-                    />
+                    />}
                     </span>
                   ) : undefined}
                 />
@@ -1613,8 +1703,15 @@ export function SessionView(props: {
           </div>
 
           <footer className="composer">
+            {away && (
+              <div className="chat-to-end-slot">
+                <button type="button" className="chat-to-end" onClick={() => toEnd(true)}>
+                  ↓ {tx("آخر المحادثة", "Latest messages")}
+                </button>
+              </div>
+            )}
             {artk ? <div ref={setApprovalDockEl} className="artk-approval-dock empty:hidden" /> : <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />}
-            <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
+            <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} onOpenPr={worktree ? props.onOpenPr : undefined} onReview={worktree ? props.onReviewChanges : undefined} reviewed={props.reviewed} checks={checkState(feed, session.lastChecks)} onOpenChecks={worktree ? props.onOpenChecks : undefined} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
             <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             {session.queue?.length ? (
