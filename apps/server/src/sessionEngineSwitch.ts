@@ -113,7 +113,7 @@ function takeSwitchHandoff(s: Session): string {
     s.log.warn("تعذّرت قراءة السجل لنقل السياق؛ المحرّك يبدأ بدونه", { err });
     return "";
   }
-  const h = buildHandoff({ events, pendingPlan: s.pendingPlan?.text }, { from: p.from, to: p.to, since: p.since !== undefined });
+  const h = buildHandoff({ events, pendingPlan: s.pendingPlan?.text }, { from: p.from, to: p.to, since: p.since !== undefined, moved: s.movedAt !== undefined && (p.since ?? 0) < s.movedAt });
   if (!h) return "";
   s.handoffSent = p;
   s.log.info("انتقل سياق المحادثة للمحرّك الجديد", { data: { from: p.from, to: p.to, messages: h.messages, chars: h.chars, since: p.since !== undefined } });

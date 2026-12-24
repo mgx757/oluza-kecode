@@ -73,6 +73,56 @@
 .sw-root .sw-chat .command-composer { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto auto; column-gap: 4px; row-gap: 0; border: 0; border-radius: 0; background: transparent; padding: 0; box-shadow: none; }
 .sw-root .sw-chat .command-composer::before { content: ""; grid-column: 1 / -1; grid-row: 1 / 2; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); transition: border-color 100ms ease-out; z-index: 0; }
 .sw-root .sw-chat .command-composer:has(.composer-input:focus-within)::before { border-color: var(--control-line); }
+
+/* ===== الوكيل يشتغل: ألوان التصميم تمشي حول إطار مربع الكتابة =====
+   الحلقة قناع ثابت بسماكة --run-w، وتحته نصفين (فوق وتحت) كل واحد تدرّج متكرر عرضه ضعف المربع. الفوقاني يمشي يمين والتحتاني يسار
+   بنفس السرعة، فيلتقون عند الطرفين بنفس اللون وتبان حركة وحدة تلف. الحركة transform بس، فما تعيد الرسم كل إطار. */
+.sw-root .sw-chat .command-composer { --run-w: 2px; --run-gap: var(--line); --run-1: var(--success); --run-2: var(--ink); --run-3: var(--signal); }
+:root[data-theme="light"] .sw-root .sw-chat .command-composer { --run-1: #22a35a; --run-3: #f0a83c; }
+.sw-root .sw-chat .command-composer .composer-run {
+  display: block;
+  grid-column: 1 / -1;
+  grid-row: 1 / 2;
+  position: relative;
+  z-index: 1;
+  border-radius: var(--composer-r, 6px);
+  box-shadow: 0 0 26px -8px var(--run-glow, var(--run-1));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 450ms ease-out;
+}
+.sw-root .sw-chat .command-composer .composer-run[data-on] { opacity: 1; }
+.sw-root .sw-chat .composer-run > span {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  padding: var(--run-w);
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.sw-root .sw-chat .composer-run > span > span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 400%;
+  height: 50%;
+  background: linear-gradient(90deg, var(--run-gap), var(--run-1) 25%, var(--run-2) 50%, var(--run-3) 75%, var(--run-gap)) 0 0 / 50% 100% repeat-x;
+  animation: composer-run 5s linear infinite paused;
+}
+.sw-root .sw-chat .composer-run > span > span + span {
+  top: 50%;
+  background-image: linear-gradient(270deg, var(--run-gap), var(--run-1) 25%, var(--run-2) 50%, var(--run-3) 75%, var(--run-gap));
+  animation-direction: reverse;
+}
+.sw-root .sw-chat .composer-run[data-on] > span > span { animation-play-state: running; }
+@keyframes composer-run { from { transform: translateX(-50%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sw-root .sw-chat .composer-run > span > span { animation: none; }
+}
+
 .sw-root .sw-chat .command-composer .composer-context { display: none; }
 .sw-root .sw-chat .command-composer .composer-input { grid-column: 1 / 3; grid-row: 1 / 2; position: relative; z-index: 1; padding: 12px; padding-inline-end: 0; border: 0; background: transparent; }
 .sw-root .sw-chat .command-composer .composer-attachments { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; padding: 0; }
@@ -90,6 +140,8 @@
 .sw-root .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 3; justify-self: start; }
 /* لوحتين مفتوحتين ونافذة ضيقة: الأزرار تنزل سطر بدل ما تتراكب مع اسم المجلد */
 .sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center { flex-wrap: wrap; }
+/* الاستدلال بدون غلاف، فعرضه 100% كان ياخذ سطر كامل ويكسر الأدوات 3 أسطر */
+.sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center > .composer-selector { inline-size: auto; }
 .sw-root .sw-chat .command-composer .composer-sw-info { grid-column: 3 / 4; grid-row: 2 / 3; padding: 4px 4px 0; justify-self: end; white-space: nowrap; }
 .sw-root .sw-chat .command-composer .composer-toolbar :is(.composer-anchor, .composer-engine, .composer-model, .composer-approval) { display: inline-flex; flex: none; width: auto; }
 .sw-root .sw-chat .command-composer :is(.composer-status, .composer-command-row) { grid-column: 1 / -1; }

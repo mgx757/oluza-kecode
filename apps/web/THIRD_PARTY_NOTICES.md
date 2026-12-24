@@ -62,6 +62,22 @@ Copyright 2024 The Red Hat Project Authors (https://github.com/RedHatOfficial/Re
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/red-hat-mono/LICENSE`.
 
+## Readex Pro
+
+The ARTK2 look uses Readex Pro for all interface text, bundled locally through `@fontsource/readex-pro`.
+
+Copyright 2019 The Readex Pro Project Authors (https://github.com/ThomasJockin/readexpro)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/readex-pro/LICENSE`.
+
+## Alexandria
+
+The ARTK4 look uses Alexandria for all interface text, bundled locally through `@fontsource/alexandria`.
+
+Copyright 2022 The Alexandria Project Authors (https://github.com/Gue3bara/Alexandria)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with the package in `node_modules/@fontsource/changa/LICENSE`.
+
 ## Material Symbols
 
 The SeeWork look uses Material Symbols Outlined icons by Google (https://github.com/google/material-design-icons), drawn as inline SVG paths in `src/seework/icons.gen.ts`.

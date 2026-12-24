@@ -362,6 +362,7 @@ export function reducer(state: State, action: Action): State {
     case "trust-list":
     case "workspace-changes":
     case "workspace-confirm":
+    case "move-result":
     case "workspace-result":
     case "shell-undo-confirm":
     case "rewind-confirm":
@@ -468,6 +469,7 @@ export function useServer() {
   /** نتيجة آخر «اختبار المفتاح» */
   const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
   /** طلبات get-commands اللي تنتظر ردها */
+  const moveWaiters = useRef(new Map<string, (error: string | null) => void>());
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [modelsByEngine, setModelsByEngine] = useState<Partial<Record<Engine, ModelChoice[]>>>({});
@@ -639,6 +641,8 @@ export function useServer() {
         // بدء جلسة برسالة ما تأكد: يُرفض والنص يبقى في المربع (ما نعيد إنشاء جلسة تلقائياً)
         starts.current.disconnected();
         outbox.disconnected();
+        // نقل ما وصل رده: الـ sync الجاي يبيّن وين صارت المحادثة
+        for (const done of [...moveWaiters.current.values()]) done(tx("انقطع الاتصال قبل ما نتأكد من النقل. شوف وين المحادثة بعد ما يرجع.", "The connection dropped before the move was confirmed. Check where the chat is once it’s back."));
         // حذف ما وصل تأكيده: الجلسة ترجع للقائمة الحين، والـ sync الجاي يحسم هل انحذفت فعلاً
         if (Object.keys(deletingRef.current).length) {
           unconfirmedDeletes.current = { ...unconfirmedDeletes.current, ...deletingRef.current };
@@ -718,6 +722,12 @@ export function useServer() {
         if (event.type === "native-folder") return setNativeFolder({ path: event.path, ...(event.error ? { error: event.error } : {}), at: Date.now() });
         if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
+        if (event.type === "move-result") {
+          // تعديلات المجلد القديم ما تخص المكان الجديد
+          if (event.ok) setChanges((c) => (c[event.sessionId] ? without(c, event.sessionId) : c));
+          moveWaiters.current.get(event.sessionId)?.(event.ok ? null : (event.message ?? tx("ما انتقلت المحادثة.", "The chat wasn’t moved.")));
+          return;
+        }
         if (event.type === "commands") {
           setCommands((c) => ({ ...c, [event.sessionId]: event.commands }));
           const waiting = commandWaiters.current.get(event.sessionId);
@@ -920,6 +930,22 @@ export function useServer() {
     [send],
   );
 
+  /** ينقل محادثة لمشروع ثاني. يرجع null لو تم، وإلا سبب المنع. report = السبب يطلع في الشريط العلوي بعد */
+  const moveSession = useCallback(
+    (sessionId: string, dir: string, report?: boolean) =>
+      new Promise<string | null>((resolve) => {
+        const done = (error: string | null) => {
+          moveWaiters.current.delete(sessionId);
+          if (error && report) setLastError({ message: error });
+          resolve(error);
+        };
+        if (moveWaiters.current.has(sessionId)) return resolve(null);
+        moveWaiters.current.set(sessionId, done);
+        if (!send({ type: "move-session", sessionId, dir })) done(tx("غير متصل بالخادم؛ ما انتقلت المحادثة. جرّب بعد ما يرجع الاتصال.", "Not connected to the server; the chat wasn’t moved. Try again when the connection is back."));
+      }),
+    [send],
+  );
+
   return {
     ...state,
     connected,
@@ -961,6 +987,7 @@ export function useServer() {
     steerPrompt,
     loadHistory,
     deleteSession,
+    moveSession,
     deleting,
     commands,
     fetchCommands,

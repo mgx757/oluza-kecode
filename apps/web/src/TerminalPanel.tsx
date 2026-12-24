@@ -34,8 +34,9 @@ function cssTheme(): ITheme {
     selectionForeground: v("--ink"),
     red: v("--danger"),
     brightRed: v("--danger"),
-    green: v("--oluza"),
-    brightGreen: v("--oluza"),
+    // اللون الرئيسي برتقالي أو بنفسجي في بعض التصاميم، والأخضر في الطرفية معناه «نجح»
+    green: v("--success") || v("--oluza"),
+    brightGreen: v("--success") || v("--oluza"),
     yellow: v("--signal"),
     brightYellow: v("--signal"),
     black: light ? v("--ink") : v("--line"),
@@ -138,9 +139,9 @@ export function TerminalView(props: { entry: TerminalEntry; visible: boolean; se
 
     const ro = new ResizeObserver(() => doFit());
     ro.observe(el);
-    // تبديل الوضع الفاتح/الداكن (data-theme على الجذر)
+    // تبديل الوضع أو التصميم أو نمط الألوان (على الجذر)
     const mo = new MutationObserver(() => (term.options.theme = cssTheme()));
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "class", "style"] });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-skin", "data-design", "data-palette", "class", "style"] });
 
     return () => {
       disposed = true;

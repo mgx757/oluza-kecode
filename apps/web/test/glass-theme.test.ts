@@ -62,7 +62,7 @@ describe("تأثير الزجاج: وش يلمس", () => {
         expect(tag, f).not.toMatch(/awaitingYou|role="(?:menu|dialog)"|shadow-lg|SW_CARD/);
       }
     }
-    expect(marked.sort()).toEqual(["ActivityPage", "AgentsPage", "ArtkShell", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
+    expect(marked.sort()).toEqual(["ActivityPage", "AgentsPage", "Artk2Shell", "Artk4Shell", "ArtkShell", "EngineResults", "GitPage", "MobileShell", "Onboarding", "Overview", "ProjectPage", "Projects", "SettingsPage", "Shell", "TasksPage", "WorkspacePage"].map((n) => `seework/${n}.tsx`));
   });
 
   it("العناصر المتكررة (article) بدون blur، والـ blur على ::before بس", () => {
@@ -78,8 +78,8 @@ describe("تأثير الزجاج: وش يلمس", () => {
 /* ===== التباين: WCAG AA على كل سطح زجاجي، فوق أي نقطة في الخلفية ===== */
 type Rgb = [number, number, number];
 type Color = { rgb: Rgb; a: number };
-function tokens(selector: string): Record<string, Color> {
-  const body = css.split(`${selector} {`)[1]!.split("}")[0]!;
+function tokens(selector: string, sheet = css): Record<string, Color> {
+  const body = sheet.split(`${selector} {`)[1]!.split("}")[0]!;
   return Object.fromEntries([...body.matchAll(/--([\w-]+): rgb\((\d+) (\d+) (\d+)(?: \/ ([\d.]+))?\)/g)].map((m) => [m[1], { rgb: [+m[2]!, +m[3]!, +m[4]!] as Rgb, a: m[5] ? +m[5] : 1 }]));
 }
 const hex = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
@@ -119,12 +119,29 @@ const DARK = ':root[data-glass="on"]';
 const LIGHT = ':root[data-glass="on"][data-theme="light"]';
 const skin = readFileSync(path.join(src, "skin-seework.css"), "utf8");
 const skinVar = (selector: string, name: string) => hex(new RegExp(`${name}: (#[0-9a-f]{6})`).exec(skin.split(`${selector} {`)[1]!.split("}")[0]!)![1]!);
+const VARS = ["--ink", "--muted", "--success", "--signal", "--danger"];
 const THEMES = [
   { name: "الداكن", tokens: tokens(DARK), skin: ':root[data-skin="seework"]', text: { ink: hex("#eae8e6"), muted: hex("#a8a29e") } },
   { name: "الفاتح", tokens: tokens(LIGHT), skin: ':root[data-skin="seework"][data-theme="light"]', text: { ink: hex("#2c2a28"), muted: hex("#57534e") } },
-];
+].map((t) => ({ ...t, vars: Object.fromEntries(VARS.map((v) => [v, skinVar(t.skin, v)])) }));
 
-describe.each(THEMES)("تأثير الزجاج: التباين في $name", ({ tokens: t, skin: skinSelector, text }) => {
+/** ARTK2 (بأنماطه) وARTK4 يغيّرون ألوان الزجاج والنص في ملفاتهم: نفس الفحص بألوانهم */
+const DESIGN_THEMES = ["artk2", "artk2:ocean", "artk2:amber", "artk2:indigo", "artk4"].flatMap((design) => {
+  const [base, pal] = design.split(":");
+  const sheet = readFileSync(path.join(src, "seework", `${pal ? "artk2-palettes" : design}.css`), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const root = `:root[data-design="${base}"][data-skin="seework"]${pal ? `[data-palette="${pal}"]` : ""}`;
+  return ([["الداكن", root, "dark"], ["الفاتح", `${root}[data-theme="light"]`, "light"]] as const).map(([name, selector, mode]) => {
+    const value = (re: string) => {
+      const m = sheet.split("}").filter((b) => b.includes(`${selector} {`)).map((b) => new RegExp(re).exec(b.split(`${selector} {`)[1]!)).find(Boolean);
+      if (!m) throw new Error(`${design} ${mode}: ${re}`);
+      return m[1]!;
+    };
+    const rgb = (token: string) => value(`--sw-${mode}-${token}: (\\d+ \\d+ \\d+)`).split(" ").map(Number) as Rgb;
+    return { name: `${design} ${name}`, tokens: tokens(`${selector}[data-glass="on"]`, sheet), text: { ink: rgb("on-surface"), muted: rgb("on-surface-variant") }, vars: Object.fromEntries(VARS.map((v) => [v, hex(value(`${v}: (#[0-9a-f]{6})`))])) };
+  });
+});
+
+describe.each([...THEMES, ...DESIGN_THEMES])("تأثير الزجاج: التباين في $name", ({ tokens: t, vars, text }) => {
   const sat = Number(/saturate\(([\d.]+)\)/.exec(css)![1]);
   const extremes = canvasExtremes(t);
   const colors: Record<string, Rgb> = {
@@ -134,7 +151,7 @@ describe.each(THEMES)("تأثير الزجاج: التباين في $name", ({ t
     error: t["sw-glass-error"]!.rgb,
     added: t["sw-glass-added"]!.rgb,
     // مكوّنات الإعدادات تكتب بمتغيّرات الثيم
-    ...Object.fromEntries(["--ink", "--muted", "--success", "--signal", "--danger"].map((v) => [v, skinVar(skinSelector, v)])),
+    ...vars,
   };
 
   it("التدرّجات انقرت من الملف", () => {

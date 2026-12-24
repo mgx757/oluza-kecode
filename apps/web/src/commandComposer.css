@@ -6,6 +6,9 @@
   container: composer-stage / inline-size;
 }
 
+/* إطار «الوكيل يشتغل»: شكله في seework/seework.css */
+.composer-run { display: none; }
+
 .command-composer {
   --composer-hover: var(--hover, color-mix(in srgb, var(--ink) 8%, transparent));
   --composer-chip: var(--panel, var(--surface));

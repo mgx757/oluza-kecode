@@ -83,6 +83,8 @@ export function HandoffLine(props: { item: Extract<FeedItem, { kind: "handoff" }
           ? tx(`ما وصل ${to} اللي صار بعده مع ${from} (فشل استئناف جلسته)، واستُبدل بالنقل الكامل`, `Not delivered: what happened with ${from} since it left (${to} could not resume its session). Replaced by the full transfer`)
           : item.since
           ? tx(`انتقل لـ ${to} اللي صار بعده مع ${from} (${item.messages} رسالة، ~${size} حرف)`, `Passed ${to} what happened with ${from} since it left (${item.messages} messages, ~${size} chars)`)
+          : item.from === item.to
+          ? tx(`انتقل سياق المحادثة لـ ${to} في مشروعها الجديد (${item.messages} رسالة، ~${size} حرف)`, `Passed the conversation to ${to} in its new project (${item.messages} messages, ~${size} chars)`)
           : tx(`انتقل السياق من ${from} إلى ${to} (${item.messages} رسالة، ~${size} حرف)`, `Context passed from ${from} to ${to} (${item.messages} messages, ~${size} chars)`)}
       </summary>
       <pre className="handoff-text" dir="auto">{item.text}</pre>
@@ -1496,7 +1498,7 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
   const artk = useContext(ArtkUi);
   return (
     <div className="flex justify-start">
-      <div className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
+      <div data-sw-msg="user" className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
         {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
         <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-wrap" dir="auto">{item.text}</p>
         {item.files?.length ? (

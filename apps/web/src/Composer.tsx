@@ -56,6 +56,8 @@ function useDismiss(ref: React.RefObject<HTMLElement | null>, open: boolean, clo
 
 export function Composer(props: {
   busy: boolean;
+  /** الوكيل يشتغل الحين: ألوان التصميم تمشي حول الإطار. انتظار موافقتك ما ينحسب شغل. بدون قيمة = مربع بلا محادثة */
+  working?: boolean;
   /** الجلسة انقطعت (إعادة تشغيل الخادم) أو انتهت نسختها: لا إرسال ولا إرفاق */
   disabled?: boolean;
   /** النص التوضيحي في الحقل لما يكون معطّلاً */
@@ -394,6 +396,7 @@ export function Composer(props: {
         addFiles(e.dataTransfer.files);
       }}
     >
+      {props.working !== undefined && <span className="composer-run" data-on={props.working || undefined} aria-hidden="true"><span><span /><span /></span></span>}
       <header className="composer-context">
         <div className="composer-context-start">
           <div className="composer-anchor" ref={projectRef} onKeyDown={(event) => {

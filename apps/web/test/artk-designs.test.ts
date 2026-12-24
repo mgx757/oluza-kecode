@@ -1,0 +1,314 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { emptyUsage, type SessionInfo } from "@kecode/shared";
+import { groupProjects, type Project } from "../src/sidebarModel";
+import { applyPalette, ARTK2_PALETTES, ARTK2_PALETTE_KEY, DEFAULT_ARTK2_PALETTE, setPalette, storedPalette } from "../src/seework/artk2Palettes";
+import { closeTab, firstTabs, MAX_TABS, openTab, readTabs, saveTabs, TABS_KEY } from "../src/seework/artk2Tabs";
+import { chatState } from "../src/seework/chatState";
+import { AVATAR_COLORS, avatarColors, entryChat, initials, LOOSE_KEY, railGroups, topState } from "../src/seework/artk4Projects";
+import { ARTK_DESIGNS, DESIGN_NAMES, DESIGNS, hasConnSlot } from "../src/seework/design";
+
+const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (file: string) => readFileSync(path.join(web, file), "utf8");
+const tokens = [...read("tailwind.seework.config.cjs").matchAll(/token\('([\w-]+)'/g)].map((m) => m[1]!);
+
+/** أنماط ARTK2 في ملف لحاله، والاسم artk2:ocean = ARTK2 بنمط ocean */
+const sheetOf = (design: string) => read(`src/seework/${design.includes(":") ? "artk2-palettes" : design}.css`);
+const rootOf = (design: string) => {
+  const [name, pal] = design.split(":");
+  return `:root[data-design="${name}"][data-skin="seework"]${pal ? `[data-palette="${pal}"]` : ""}`;
+};
+const PALETTES = ARTK2_PALETTES.filter((p) => p.id !== DEFAULT_ARTK2_PALETTE).map((p) => `artk2:${p.id}`);
+
+function rules(design: string) {
+  const css = sheetOf(design).replace(/\/\*[\s\S]*?\*\//g, "");
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selectors: m[1]!.split(/,(?![^(]*\))/).map((s) => s.trim()).filter(Boolean), body: m[2]! }));
+}
+
+type Rgb = [number, number, number];
+/** ألوان الوضع زي ما يشوفها المتصفح: قواعد الفاتح تنضاف فوق الأساسية. اسم اللون بدون بادئة الوضع */
+function palette(design: string, theme: "dark" | "light") {
+  const root = rootOf(design);
+  const out = new Map<string, Rgb>();
+  for (const { selectors, body } of rules(design)) {
+    if (!selectors.includes(root) && !(theme === "light" && selectors.includes(`${root}[data-theme="light"]`))) continue;
+    for (const m of body.matchAll(/--sw-([\w-]+):\s*(\d+) (\d+) (\d+)/g)) out.set(m[1]!.replace(new RegExp(`^${theme}-`), ""), [Number(m[2]), Number(m[3]), Number(m[4])]);
+  }
+  return out;
+}
+const luminance = (rgb: Rgb) => {
+  const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4)) as Rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+const THEMED = ["artk2", "artk4"];
+describe.each([...THEMED, ...PALETTES])("%s: الألوان والأشكال", (design) => {
+  it("كل القواعد مشروطة بالتصميم، فما تغيّر غيره", () => {
+    const own = design.includes(":");
+    const all = rules(design).flatMap((r) => r.selectors);
+    expect(all.length).toBeGreaterThan(20);
+    // ملف الأنماط فيه الثلاثة: كل قاعدة لازم تكون مشروطة بنمط منها
+    for (const s of all) expect((own ? PALETTES : [design]).some((d) => s.startsWith(rootOf(d))), s).toBe(true);
+  });
+
+  it("يعطي قيمة لكل لون في إعداد Tailwind، وبدون أسماء مجهولة", () => {
+    const defined = new Set(rules(design).filter((r) => r.selectors.some((s) => s.startsWith(rootOf(design)))).flatMap((r) => [...r.body.matchAll(/--sw-([\w-]+):\s*\d+ \d+ \d+/g)].map((m) => m[1]!)));
+    expect(tokens.length).toBeGreaterThan(70);
+    // الظل والتعتيم أسود في كل التصاميم
+    expect(tokens.filter((t) => !defined.has(t) && !/-(shadow|scrim)$/.test(t))).toEqual([]);
+    expect([...defined].filter((t) => !tokens.includes(t))).toEqual([]);
+  });
+
+  it.each(["dark", "light"] as const)("التباين مقروء (WCAG AA) في الوضع %s", (theme) => {
+    const p = palette(design, theme);
+    const panels = ["surface-container-lowest", "surface", "surface-container-low", "surface-container"];
+    const pairs: [string, string, number][] = [
+      ...[...panels, "surface-container-high", "surface-container-highest"].map((s): [string, string, number] => ["on-surface", s, 4.5]),
+      ...[...panels, "surface-container-high"].map((s): [string, string, number] => ["on-surface-variant", s, 4.5]),
+      ...["primary", "error", "success", "warning"].flatMap((c) => panels.map((s): [string, string, number] => [c, s, 4.5])),
+      ...["primary", "primary-container", "error", "error-container", "success", "success-container", "warning", "warning-container"].map((c): [string, string, number] => [`on-${c}`, c, 4.5]),
+      ["inverse-on-surface", "inverse-surface", 4.5],
+      ...panels.slice(0, 3).map((s): [string, string, number] => ["outline", s, 3]),
+    ];
+    const low = pairs.flatMap(([text, back, need]) => {
+      const [a, b] = [p.get(text), p.get(back)];
+      if (!a || !b) return [`${text} / ${back}: ناقص`];
+      return contrast(a, b) < need ? [`${text} / ${back}: ${contrast(a, b).toFixed(2)}`] : [];
+    });
+    expect(low).toEqual([]);
+  });
+});
+
+it("التصاميم ما تتشابه: اللون والخلفية والزوايا وخط العناوين", () => {
+  const pick = (design: string, name: string) => rules(design).map((r) => new RegExp(`--sw-${name}:\\s*([^;]+)`).exec(r.body)?.[1]).find(Boolean);
+  for (const name of ["dark-primary", "dark-background", "r-lg", "font-head"]) {
+    const values = THEMED.map((d) => pick(d, name));
+    expect(values.every(Boolean), name).toBe(true);
+    expect(new Set(values).size, `${name}: ${values.join(" | ")}`).toBe(THEMED.length);
+  }
+});
+
+it("قائمة التبديل فيها تصاميم ARTK بالترتيب، وSeeWork من الإعدادات بس", () => {
+  expect(ARTK_DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4"]);
+  expect(DESIGNS.map((d) => DESIGN_NAMES[d])).toEqual(["ARTK1", "ARTK2", "ARTK4", "SeeWork"]);
+  // اللي له ملف ألوان له شريط علوي تنحط فيه نقطة الاتصال، وملفه مستورد
+  expect(DESIGNS.filter(hasConnSlot)).toEqual(THEMED);
+  for (const d of THEMED) expect(read("src/App.tsx")).toContain(`import "./seework/${d}.css";`);
+});
+
+const hexRgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
+it("إطار ARTK4: كتابته مقروءة عليه وعلى بطاقاته، وحروف صور المشاريع مقروءة على كل لون", () => {
+  const css = read("src/seework/artk4.css");
+  const white = (back: Rgb, alpha: number) => back.map((v) => v + (255 - v) * alpha) as Rgb;
+  const color = (name: string) => [...css.matchAll(new RegExp(`--a4-${name}: (#[0-9a-f]{6})`, "g"))].map((m) => hexRgb(m[1]!));
+  const frames = color("frame");
+  expect(frames).toHaveLength(2);
+  const low = frames.flatMap((frame) => [0, 0.08, 0.1, 0.15].flatMap((alpha) => [...color("ink"), ...color("muted")].map((text) => contrast(text, white(frame, alpha)))).concat(frames.flatMap(() => color("ink").map((ink) => contrast(ink, white(frame, 0.2))))));
+  expect(Math.min(...low)).toBeGreaterThanOrEqual(4.5);
+  for (const c of AVATAR_COLORS) expect(contrast([255, 255, 255], hexRgb(c)), c).toBeGreaterThanOrEqual(4.5);
+  // رسالتك بيضاء على بنفسجي ثابت
+  const bubble = /\[data-sw-msg="user"\] \{[^}]*background: (#[0-9a-f]{6})/.exec(css)![1]!;
+  expect(contrast([255, 255, 255], hexRgb(bubble))).toBeGreaterThanOrEqual(4.5);
+});
+
+/** تدرّج كل نمط كما أعطاه المستخدم (0% و50% و100%) */
+const GRADIENTS: Record<string, { dark: string[]; light: string[] }> = {
+  "artk2": { dark: ["#91745f", "#b49a80", "#d8c6ae"], light: ["#70543f", "#80634c", "#967759"] },
+  "artk2:ocean": { dark: ["#4584c2", "#49bae1", "#70e0d9"], light: ["#10558f", "#006e8c", "#048d87"] },
+  "artk2:amber": { dark: ["#d46b21", "#f5a32f", "#fed260"], light: ["#8b3f01", "#915b00", "#9c7b1e"] },
+  "artk2:indigo": { dark: ["#5577c4", "#9a9af0", "#e0aef6"], light: ["#2347ae", "#5a4ebf", "#9c5ab7"] },
+};
+describe.each(["artk2", ...PALETTES])("تدرّج %s", (design) => {
+  const css = sheetOf(design).replace(/\r\n/g, "\n");
+
+  it.each(["dark", "light"] as const)("الكتابة فوق كل درجة في التدرّج مقروءة في الوضع %s", (theme) => {
+    const root = `${rootOf(design)}${theme === "light" ? '[data-theme="light"]' : ""}`;
+    const at = css.indexOf(`${root} { --a2-grad:`);
+    expect(at).toBeGreaterThan(-1);
+    const stops = [...css.slice(at, css.indexOf("}", at)).matchAll(/#[0-9a-f]{6}/g)].map((m) => m[0]);
+    expect(stops).toEqual(GRADIENTS[design]![theme]);
+    const text = palette(design, theme).get("on-primary")!;
+    // طرف التدرّج زاوية الزر، وما تجي عنده كتابة: الأيقونة والاسم في الصفحة المفتوحة بين 17% و81%
+    const [from, mid, to] = stops.map(hexRgb) as [Rgb, Rgb, Rgb];
+    const at100 = (n: number) => (n < 50 ? [from, mid] : [mid, to]).reduce((a, b) => a.map((v, i) => v + ((b[i]! - v) * (n % 50)) / 50) as Rgb);
+    for (let n = 17; n <= 81; n += 4) expect(contrast(text, at100(n)), `${n}%`).toBeGreaterThanOrEqual(4.5);
+    for (const end of [from, to]) expect(contrast(text, end)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("أنماط ARTK2", () => {
+  const vars = (design: string, extra: string) => {
+    const own = rules(design).filter((r) => r.selectors.includes(rootOf(design) + extra)).map((r) => r.body).join(";");
+    // الزوايا والخط أشكال من artk2.css، مشتركة بين الأنماط
+    return new Set([...own.matchAll(/(--[\w-]+):/g)].map((m) => m[1]!).filter((v) => !/^--(sw-)?(font|r-|radius)/.test(v)));
+  };
+
+  it.each(PALETTES)("%s يعطي كل متغيّرات Mocha في كل وضع، فما يبقى لون بنّي تحته", (design) => {
+    for (const extra of ["", '[data-glass="on"]', '[data-theme="light"]', '[data-theme="light"][data-glass="on"]']) {
+      expect(vars("artk2", extra).size, extra).toBeGreaterThan(10);
+      expect([...vars("artk2", extra)].filter((v) => !vars(design, extra).has(v)), extra).toEqual([]);
+    }
+    // وألوان Mocha المكتوبة مباشرة على العناصر: الشريط العائم وإطار مربع الكتابة
+    const direct = (d: string) => rules(d).filter((r) => /#[0-9a-f]{6}/.test(r.body)).flatMap((r) => r.selectors).filter((s) => s.startsWith(rootOf(d))).map((s) => s.slice(rootOf(d).length));
+    expect(direct("artk2").filter((s) => !direct(design).includes(s))).toEqual([]);
+  });
+
+  it("ملف الأنماط ينحمّل بعد artk2.css، وإلا يغطيه", () => {
+    const app = read("src/App.tsx");
+    expect(app.indexOf("artk2-palettes.css")).toBeGreaterThan(app.indexOf("artk2.css"));
+  });
+
+  it("الطرفية المفتوحة تتبع تبديل التصميم والنمط، وأخضرها لون النجاح", () => {
+    const src = read("src/TerminalPanel.tsx");
+    const watched = /attributeFilter: \[([^\]]*)\]/.exec(src)![1]!;
+    for (const attr of ["data-theme", "data-design", "data-palette"]) expect(watched).toContain(`"${attr}"`);
+    expect(src).toMatch(/green: v\("--success"\)/);
+  });
+
+  it("الأساسي Mocha، والاختيار ينحفظ وينكتب على الجذر، والقيمة المجهولة ترجع للأساسي", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+    const root = { dataset: {} as DOMStringMap };
+    vi.stubGlobal("document", { documentElement: root });
+    expect(storedPalette()).toBe("mocha");
+    setPalette("ocean");
+    expect(store.get(ARTK2_PALETTE_KEY)).toBe("ocean");
+    expect(root.dataset.palette).toBe("ocean");
+    expect(storedPalette()).toBe("ocean");
+    store.set(ARTK2_PALETTE_KEY, "lava");
+    expect(storedPalette()).toBe("mocha");
+    setPalette("mocha");
+    applyPalette("indigo", root);
+    expect(root.dataset.palette).toBe("indigo");
+    vi.unstubAllGlobals();
+  });
+
+  it("«متصل» و«جاهز» يبقون أخضر، مو باللون الرئيسي البنّي", () => {
+    for (const mark of [".conn-status.connected", ".engine-state.ready", ".checks-list li.ok .checks-mark"]) {
+      const rule = rules("artk2").find((r) => r.selectors.some((s) => s.includes(mark)));
+      expect(rule?.body, mark).toContain("var(--success)");
+    }
+  });
+});
+
+const session = (id: string, extra: Partial<SessionInfo> = {}): SessionInfo =>
+  ({ id, cwd: `D:/${id}`, engine: "codex", status: "idle", usage: emptyUsage(), createdAt: 0, lastActivity: 0, ...extra }) as SessionInfo;
+
+describe("تبويبات ARTK2", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const none = () => false;
+
+  it("أول مرة: المثبّتة، وبعدها الأحدث، والمجموع 4", () => {
+    const list = [1, 2, 3, 4, 5, 6].map((n) => session(`s${n}`, { lastActivity: n }));
+    expect(firstTabs(list, none)).toEqual(["s6", "s5", "s4", "s3"]);
+    expect(firstTabs(list, (id) => id === "s1")).toEqual(["s1", "s6", "s5", "s4"]);
+    expect(firstTabs([], none)).toEqual([]);
+  });
+
+  it("المفتوحة من قبل تبقى مكانها، والجديدة آخر شي", () => {
+    const tabs = ["a", "b"];
+    expect(openTab(tabs, "a", none)).toBe(tabs);
+    expect(openTab(tabs, "c", none)).toEqual(["a", "b", "c"]);
+  });
+
+  it("فوق الحد: ينشال تبويب المحادثة المحذوفة أول، وإلا أقدم واحد غير مثبّت", () => {
+    const full = Array.from({ length: MAX_TABS }, (_, i) => `t${i}`);
+    expect(openTab(full, "new", (id) => id === "t0")).toEqual(["t0", ...full.slice(2), "new"]);
+    expect(openTab(full, "new", none, (id) => id !== "t5")).toEqual([...full.filter((t) => t !== "t5"), "new"]);
+    // كلها مثبّتة: الجديدة تنفتح برضه
+    expect(openTab(full, "new", (id) => id !== "new")).toEqual([...full.slice(1), "new"]);
+  });
+
+  it("الإقفال يفتح اللي بعده، وإلا اللي قبله، وآخر واحد ما بعده شي", () => {
+    expect(closeTab(["a", "b", "c"], "b")).toEqual({ tabs: ["a", "c"], neighbor: "c" });
+    expect(closeTab(["a", "b", "c"], "c")).toEqual({ tabs: ["a", "b"], neighbor: "b" });
+    expect(closeTab(["a"], "a")).toEqual({ tabs: [], neighbor: null });
+    expect(closeTab(["a"], "x")).toEqual({ tabs: ["a"], neighbor: null });
+  });
+
+  it("تنحفظ وترجع، والمحفوظ الخربان ما يوقفها", () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string, v: string) => values.set(k, v) });
+    expect(readTabs()).toBeNull();
+    saveTabs(["a", "b"]);
+    expect(readTabs()).toEqual(["a", "b"]);
+    values.set(TABS_KEY, "{خربان");
+    expect(readTabs()).toBeNull();
+    values.set(TABS_KEY, JSON.stringify(["a", 3, null, ...Array.from({ length: 20 }, (_, i) => `t${i}`)]));
+    expect(readTabs()).toHaveLength(MAX_TABS);
+    values.set(TABS_KEY, JSON.stringify({ a: 1 }));
+    expect(readTabs()).toBeNull();
+  });
+});
+
+describe("حالة المحادثة في القوائم", () => {
+  const waiting = session("w", { status: "awaiting-approval" });
+  const running = session("r", { status: "running", unmerged: 2 });
+  const failed = session("f", { turnFailed: true });
+  const unmerged = session("u", { unmerged: 1 });
+  const idle = session("i");
+
+  it("حالة المحادثة: الأهم أول", () => {
+    expect([waiting, running, failed, unmerged, idle].map(chatState)).toEqual(["waiting", "running", "error", "unmerged", "idle"]);
+    expect(chatState(session("q", { status: "awaiting-answer" }))).toBe("waiting");
+    expect(chatState(session("e", { status: "error", unmerged: 3 }))).toBe("error");
+  });
+
+});
+
+describe("شريط مشاريع ARTK4", () => {
+  const at = (id: string, dir: string, extra: Partial<SessionInfo> = {}) => session(id, { cwd: `D:/${dir}`, ...extra });
+  const project = (key: string, sessions: SessionInfo[]): Project => ({ key, dir: `D:/${key}`, name: key, sessions, lastActivity: 0 });
+  const shop = [at("s1", "shop", { lastActivity: 1 }), at("s2", "shop", { lastActivity: 5, status: "running" })];
+  const pin = at("pin", "shop", { lastActivity: 2, unmerged: 1 });
+  const solo = at("solo", "solo", { status: "awaiting-approval" });
+  // مفتاح المشروع من sidebarModel نفسه، عشان المثبّتة تنضم لمشروعها الصحيح
+  const key = groupProjects(shop)[0]!.key;
+  const model = { projects: [{ ...project("shop", shop), key }], pinnedList: [pin, solo], chats: [] as SessionInfo[] };
+
+  it("المثبّتة ترجع لمشروعها أول القائمة، ومشروع كل محادثاته مثبّتة يطلع", () => {
+    const groups = railGroups(model);
+    expect(groups.map((g) => g.sessions.map((s) => s.id).join(","))).toEqual(["pin,s1,s2", "solo"]);
+    expect(groups.map((g) => g.state)).toEqual(["running", "waiting"]);
+  });
+
+  it("كل محادثة تطلع في مكان واحد بس، واللي بدون مشروع لحالها أول", () => {
+    const loose = session("chat", { workspace: { scratch: true } as SessionInfo["workspace"] });
+    const pinnedLoose = session("pchat", { workspace: { scratch: true } as SessionInfo["workspace"] });
+    const groups = railGroups({ ...model, pinnedList: [...model.pinnedList, pinnedLoose], chats: [loose] });
+    expect(groups[0]).toMatchObject({ key: LOOSE_KEY, project: null });
+    const ids = groups.flatMap((g) => g.sessions.map((s) => s.id));
+    expect([...ids].sort()).toEqual(["chat", "pchat", "pin", "s1", "s2", "solo"]);
+    expect(railGroups({ projects: [], pinnedList: [], chats: [] })).toEqual([]);
+  });
+
+  it("الضغط على المشروع يرجّعك لآخر محادثة كنت فيها، وإلا الأحدث", () => {
+    const [g] = railGroups(model);
+    expect(entryChat(g!, "s1")).toBe("s1");
+    expect(entryChat(g!, "deleted")).toBe("s2");
+    expect(entryChat(g!, undefined)).toBe("s2");
+  });
+
+  it("اللي تنتظرك تغلب الباقي", () => {
+    expect(topState([session("a"), session("b", { status: "running" }), session("c", { status: "awaiting-approval" })])).toBe("waiting");
+    expect(topState([])).toBe("idle");
+  });
+
+  it("حروف المشروع: عربي وإنجليزي ورموز", () => {
+    expect(["store-app", "kecode", "متجر العطور", "المتجر", "x", "2024_report", "--", "👍"].map(initials)).toEqual(["SA", "KE", "مع", "مت", "X", "2R", "?", "?"]);
+  });
+
+  it("لون كل مشروع ثابت مهما تغيّر الترتيب، وما يتكرر وفيه لون فاضي", () => {
+    const keys = ["d:/a", "d:/b", "d:/c", "d:/d", "d:/e", "d:/f"];
+    const colors = avatarColors(keys);
+    expect(avatarColors([...keys].reverse())).toEqual(colors);
+    expect(new Set(Object.values(colors)).size).toBe(AVATAR_COLORS.length);
+    expect(Object.keys(avatarColors([...keys, "d:/g"]))).toHaveLength(7);
+  });
+});

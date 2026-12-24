@@ -86,6 +86,8 @@ export interface SessionMeta {
   workMs?: number;
   turnFailed?: true;
   unmerged?: number;
+  /** عدد أحداث السجل لحظة نقل المحادثة من مجلد ثاني: لقطات التراجع قبلها تخص المجلد القديم */
+  movedAt?: number;
   /** آخر seq انكتب في سجل الجلسة (الإعادة بعد الانقطاع تبدأ منه)؛ عند التحميل نأخذ الأكبر بينه وبين آخر سطر في السجل */
   lastSeq?: number;
 }

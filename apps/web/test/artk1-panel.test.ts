@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo, TaskSchedule } from "@kecode/shared";
-import { ArtkInspector, ArtkPageInspector, ArtkSidebar } from "../src/seework/ArtkShell";
+import { Artk2Shell } from "../src/seework/Artk2Shell";
+import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "../src/seework/ArtkShell";
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
 import { lastRunText, SchedulesPanel } from "../src/seework/SchedulesPanel";
 import type { ShellProps } from "../src/seework/Shell";
@@ -95,5 +96,52 @@ describe("تنظيف المهام المجدولة", () => {
     ];
     const pinned = { pinned: true };
     expect(unkeptScheduled(list, { s1: pinned, s2: { name: "مهمة" }, s3: pinned, s4: pinned })).toEqual(["s1", "s2"]);
+  });
+});
+
+describe("نافذة البحث", () => {
+  it("لكل محادثة زر ⋯ باسمها، ومو للمشاريع ولا الصفحات", () => {
+    stubLang("ar");
+    const chats = [session(1), session(2)];
+    const props = shellProps({ sessions: chats, titleOf: (s: SessionInfo) => `م-${s.id}` });
+    const html = renderToStaticMarkup(createElement(ArtkQuickSearch, { ...props, onClose: () => {} }));
+    expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(2);
+    for (const s of chats) expect(html).toContain(`aria-label="${L.optionsFor(`م-${s.id}`)}"`);
+  });
+
+  it("أسماء الصفحات بلغة الواجهة", () => {
+    stubLang("en");
+    const html = renderToStaticMarkup(createElement(ArtkQuickSearch, { ...shellProps(), onClose: () => {} }));
+    expect(html).toContain("Settings");
+    expect(html).not.toMatch(/[\u0600-\u06ff]/);
+  });
+});
+
+describe("ARTK2: الشريط العائم", () => {
+  it("«كل المحادثات» والبحث أول زر فيه، فوق «اليوم»، ومو في الشريط العلوي", () => {
+    stubLang("ar");
+    const html = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)] })));
+    const at = html.indexOf("data-artk2-dock");
+    expect(at).toBeGreaterThan(-1);
+    const names = [...html.slice(at).matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(names.slice(0, 2)).toEqual([L.allChats, L.today]);
+    expect(html.slice(0, at)).not.toContain(`aria-label="${L.allChats}"`);
+    expect(html.match(/data-artk2-search/g)).toHaveLength(1);
+  });
+
+  it("الاستهلاك فوق «المزيد» مباشرة، والطرفية ولوحة البيئة في الشريط العلوي قبل التنبيهات", () => {
+    stubLang("ar");
+    const chatTools = { changes: false, terminal: true, onChanges: () => {}, onTerminal: () => {}, terminalDisabled: null };
+    const html = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)], chatTools })));
+    const at = html.indexOf("data-artk2-dock");
+    const names = (part: string) => [...part.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
+    expect(names(html.slice(at)).slice(-3)).toEqual([L.settings, L.envUsage, L.more]);
+    expect(names(html.slice(at))).not.toContain(L.terminal);
+    const top = names(html.slice(0, at));
+    expect(top.slice(top.indexOf(L.terminal), top.indexOf(L.terminal) + 2)).toEqual([L.terminal, L.environmentPanel]);
+    expect(top.indexOf(L.environmentPanel)).toBe(top.findIndex((n) => n!.includes(L.notifications)) - 1);
+    // بدون محادثة ما لها فايدة
+    const page = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)] })));
+    expect(page).not.toContain("data-artk2-tools");
   });
 });
