@@ -866,6 +866,8 @@ html:lang(en) .path-end { text-align: left; }
 
 /* رسائل في الانتظار فوق مربع الكتابة */
 .queue { margin-block-end: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.packages-card .packages-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.packages-card small { overflow-wrap: anywhere; }
 .queue-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .queue-head .muted { flex: 1; min-width: 0; }
 .queue-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 180px; overflow-y: auto; }

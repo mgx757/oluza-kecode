@@ -4,6 +4,7 @@ import type { ChangedFile, FolderInfo, MergeReview, WorkspaceInfo } from "@kecod
 import { userDataDir } from "./datadir.js";
 import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, GitError, gitText, splitZ } from "./git.js";
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
+import { dropPackagesLink } from "./packages.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
 import { scanSecrets } from "./secretScan.js";
 import { describeChanges, diffTrees, locateRepo, reservedNameExcludes, takeSnapshot, type RepoLocation } from "./snapshot.js";
@@ -311,6 +312,7 @@ export async function removeMergedWorktree(ws: WorkspaceInfo): Promise<string | 
   try {
     const { worktreePath, holder, branch, originalDir } = checked(ws);
     const top = await originalTop(originalDir);
+    dropPackagesLink(ws);
     await removeWorktree(top, worktreePath, holder);
     const r = await git(["branch", "-d", branch], { cwd: top, allowFail: true, timeoutMs: 60_000 });
     return r.code === 0 ? null : `ما انحذف الفرع ${branch}: ${r.stderr.trim()}`;
@@ -344,6 +346,8 @@ async function removeWorktree(top: string, worktreePath: string, holder: string)
 export async function discardWorktree(ws: WorkspaceInfo): Promise<void> {
   const { worktreePath, holder, branch, originalDir } = checked(ws);
   const top = await originalTop(originalDir);
+  // رابط node_modules للمشروع الأصلي ينفك أولاً، فما يمشي الحذف داخله
+  dropPackagesLink(ws);
   await removeWorktree(top, worktreePath, holder);
   const ref = `refs/heads/${branch}`;
   const sha = await git(["rev-parse", "-q", "--verify", ref], { cwd: top, allowFail: true, timeoutMs: 10_000 });

@@ -25,7 +25,7 @@ import {
   type TaskKind,
   type LastChecks,
   type ServerEvent,
-  type SessionInfo,
+  type SessionInfo, type SessionProblem,
   type WorkspaceOp,
   type SessionStatus,
   type UsageTotals,
@@ -199,6 +199,11 @@ export class Session {
   deleteFailed = false;
   /** «تثبيت الحزم» شغّال (بضغطة المستخدم فقط) */
   installProc: RunningProc | null = null;
+  /** خطأ معروف في آخر أمر فشل، واللي تجاهله المستخدم في هذي الجلسة */
+  problem: SessionProblem | null = null;
+  readonly problemsDismissed = new Set<string>();
+  /** سطر للوكيل لو إصدار Node ما يناسب المشروع */
+  nodeNote = "";
   /** فحوص المشروع شغّالة: الأمر الحالي، وطلب إيقاف */
   checksRun: { proc: RunningProc | null; current: string; index: number; total: number; stopped: boolean } | null = null;
   /** ملخص آخر فحوص (ينحفظ في الملف الوصفي) */
@@ -674,6 +679,7 @@ export class Session {
 
   /** يثبّت الحزم داخل النسخة بالأمر اللي عرضناه للمستخدم؛ يرجع عند انتهاء التثبيت، والنتيجة تنحفظ في السجل */
   installPackages(): Promise<void> { return checks.installPackages(this); }
+  rebuildPackages(): Promise<void> { return checks.rebuildPackages(this); }
 
   /** يوقف التثبيت الشغّال (العملية وأبناءها) */
   stopInstall() { return checks.stopInstall(this); }
@@ -727,7 +733,7 @@ export class Session {
   /** لوحة التغييرات: كل ما تغيّر في النسخة مقارنة بنقطة البداية */
   changes(): Promise<ChangedFile[]> { return checks.changes(this); }
 
-  guardWorkspaceOp() { return ws.guardWorkspaceOp(this); }
+  guardWorkspaceOp(opts?: { whileBusy?: boolean }) { return ws.guardWorkspaceOp(this, opts); }
 
   /** «حفظ ودمج»؛ يرجع رسالة النتيجة. الفشل يرمي برسالة عربية والنسخة تبقى */
   /** يعلّم بداية عملية على النسخة أو نهايتها ويبثها، فتقفل الواجهة الإرسال والموافقات طول العملية */
@@ -752,7 +758,7 @@ export class Session {
 
   /** سبب ما ننتظر عشانه قبل الرسالة الجاية (null = نقدر نرسل) */
   get queueBlocked(): boolean {
-    return this.closed || this.busy || !!this.delegationRun || this.inFlight > 0 || this.draining || !!this.workspaceOp || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
+    return this.closed || this.busy || !!this.delegationRun || this.inFlight > 0 || this.draining || !!this.workspaceOp || !!this.installProc || this.switchingEngine || this.changingMode || this.restarting || !!this.unusable || !!this.pendingPlan || this.status === "error";
   }
 
   /** يرسل أول رسالة في القائمة لو الجلسة جاهزة؛ فشل الإرسال يرجعها مكانها ويوقف القائمة */

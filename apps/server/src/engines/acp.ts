@@ -11,6 +11,7 @@ import { atomicWriteFileSync } from "../atomic.js";
 import { resolveInProject } from "../edit.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { trackProcess } from "../procs.js";
+import { outputText } from "./outputText.js";
 import { killTree } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, customLaunch, foundProjectConfig, projectConfigNotice, type AcpAgentSpec } from "./acp-agents.js";
@@ -751,7 +752,7 @@ export class AcpAdapter implements EngineAdapter {
   private maybeToolDone(call: KnownToolCall) {
     if ((call.status === "completed" || call.status === "failed") && !this.toolsDone.has(call.toolCallId)) {
       this.toolsDone.add(call.toolCallId);
-      this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true } : undefined);
+      this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true, output: outputText([call.content, call.rawOutput]) } : undefined);
     }
   }
 

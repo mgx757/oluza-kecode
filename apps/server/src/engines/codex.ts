@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
+import { outputText } from "./outputText.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { codexDelegateConfig } from "./codex-mcp.js";
@@ -859,7 +860,7 @@ export class CodexAdapter implements EngineAdapter {
     } else if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
-    if (item.type === "commandExecution") this.host.onToolDone(item.id, { ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}), ...(item.status === "failed" ? { failed: true } : {}) });
+    if (item.type === "commandExecution") this.host.onToolDone(item.id, { ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}), ...(item.status === "failed" ? { failed: true } : {}), ...((item.exitCode || item.status === "failed") && item.aggregatedOutput ? { output: outputText(item.aggregatedOutput) } : {}) });
     else if (item.type === "fileChange") this.host.onToolDone(item.id);
   }
 

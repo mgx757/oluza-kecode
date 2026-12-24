@@ -5,6 +5,8 @@ import type { ScopedLogger } from "../log.js";
 export interface ToolResult {
   exitCode?: number;
   failed?: boolean;
+  /** آخر جزء من مخرجات أداة فشلت (لكشف الأخطاء المعروفة)؛ ما ينحفظ ولا ينكتب في السجل */
+  output?: string;
 }
 
 /** مرفق انحفظ على القرص بواسطة Session (الحفظ منطق مشترك، والمحوّل يقرر كيف يعرّف المحرّك به) */

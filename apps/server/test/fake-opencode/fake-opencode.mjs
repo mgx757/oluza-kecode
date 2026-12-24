@@ -112,8 +112,17 @@ async function tool(sid, msg, name, input, action, resources, metadata, run) {
   const decision = await askPermission(sid, action, resources, metadata, id, msg);
   log({ decision: { action, decision } });
   if (decision === "once") {
-    const out = run();
-    emit("session.tool.success", { sessionID: sid, assistantMessageID: msg, id, content: [{ type: "text", text: out }], executed: false });
+    // أمر برمز غير الصفر: OpenCode الحقيقي يرسله success ومعه metadata.exit
+    let out, exit;
+    try {
+      out = run();
+    } catch (err) {
+      if (name !== "shell" || typeof err.status !== "number") throw err;
+      exit = err.status;
+      out = `${err.stdout}${err.stderr}`;
+    }
+    const content = [{ type: "text", text: out }, ...(exit === undefined ? [] : [{ type: "text", text: `Exit code: ${exit}` }])];
+    emit("session.tool.success", { sessionID: sid, assistantMessageID: msg, id, content, ...(name === "shell" ? { metadata: { status: "completed", truncated: false, exit: exit ?? 0 } } : {}), executed: false });
     return `ok:${out}`;
   }
   emit("session.tool.failed", { sessionID: sid, assistantMessageID: msg, id, error: { type: decision === "deny" ? "permission.denied" : "permission.rejected", message: decision }, executed: false });

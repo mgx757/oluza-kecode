@@ -529,7 +529,7 @@ export function Composer(props: {
             </div>}
           </div>
           {props.planMode !== undefined && <button type="button" className="composer-tool" aria-label={tx("وضع التخطيط", "Plan mode")} aria-pressed={props.planMode} title={tx("وضع التخطيط للقراءة فقط", "Read-only Plan mode")} disabled={props.disabled || props.offline || props.busy || props.held || sending || !props.onTogglePlan} onClick={props.onTogglePlan}>
-            {sw ? <span className="composer-selector-label">{props.planMode ? "Plan" : "Edit"}</span> : <IconBrain size={16} />}
+            {sw ? <span className="composer-selector-label">{props.planMode ? tx("تخطيط", "Plan") : tx("تعديل", "Edit")}</span> : <IconBrain size={16} />}
           </button>}
         </div>
         <div className="composer-toolbar-center">

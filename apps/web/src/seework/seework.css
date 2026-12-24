@@ -88,6 +88,8 @@
 .sw-root .sw-chat .command-composer :is(.composer-toolbar-start, .composer-toolbar-center) { grid-row: 2 / 3; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; padding-top: 4px; }
 .sw-root .sw-chat .command-composer .composer-toolbar-start { grid-column: 1 / 2; padding-inline-start: 4px; }
 .sw-root .sw-chat .command-composer .composer-toolbar-center { grid-column: 2 / 3; justify-self: start; }
+/* لوحتين مفتوحتين ونافذة ضيقة: الأزرار تنزل سطر بدل ما تتراكب مع اسم المجلد */
+.sw-root:not(.sw-phone) .sw-chat .command-composer .composer-toolbar-center { flex-wrap: wrap; }
 .sw-root .sw-chat .command-composer .composer-sw-info { grid-column: 3 / 4; grid-row: 2 / 3; padding: 4px 4px 0; justify-self: end; white-space: nowrap; }
 .sw-root .sw-chat .command-composer .composer-toolbar :is(.composer-anchor, .composer-engine, .composer-model, .composer-approval) { display: inline-flex; flex: none; width: auto; }
 .sw-root .sw-chat .command-composer :is(.composer-status, .composer-command-row) { grid-column: 1 / -1; }

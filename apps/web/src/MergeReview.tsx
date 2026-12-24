@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
+import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type PackagesChoice, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { SecretList } from "./SecretList";
@@ -184,6 +184,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
   const [draft, setDraft] = useState(() => toDraft(guard?.settings ?? DEFAULT_MERGE_GUARD));
   const [limits, setLimits] = useState(() => limitsToDraft(info?.limits));
   const [notes, setNotes] = useState(() => info?.mergeNotes === true);
+  const [packages, setPackages] = useState<PackagesChoice>(() => info?.packages ?? "ask");
   const [policy, setPolicy] = useState(() => policyToDraft(info?.policy));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -198,12 +199,13 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     if (guard && (!loaded.current || (saving && !guard.error))) setDraft(toDraft(guard.settings));
     if (!loaded.current || (saving && !info.limits?.error)) setLimits(limitsToDraft(info.limits));
     if (!loaded.current || saving) setNotes(info.mergeNotes === true);
+    if (!loaded.current || saving) setPackages(info.packages ?? "ask");
     if (!loaded.current || (saving && !info.policy?.error)) setPolicy(policyToDraft(info.policy));
     loaded.current = true;
     if (saving) setSaved(!guard?.error && !info.limits?.error && !info.policy?.error);
     setSaving(false);
   }, [info]); // eslint-disable-line react-hooks/exhaustive-deps
-  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; policy?: ProjectPolicy }) => {
+  const save = (change: { mergeGuard?: MergeGuardSettings | null; limits?: WorkLimits; mergeNotes?: boolean; packages?: PackagesChoice; policy?: ProjectPolicy }) => {
     setLocalError(null);
     setSaved(false);
     setSaving(true);
@@ -276,6 +278,23 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
           {info?.policy?.broken && <p className="form-error">{tx("ملف السياسة ما ينقرأ، فكل شي يسألك الحين. اكتب القوائم من جديد واحفظ.", "The policy file can't be read, so everything asks you for now. Write the lists again and save.")}</p>}
           {info?.policy?.error && <p className="form-error">{serverText(info.policy.error)}</p>}
         </section>
+        {info?.git && (
+          <section aria-labelledby="set-packages" className="field">
+            <strong id="set-packages">{tx("حزم نسخة الجلسة", "Packages in the session copy")}</strong>
+            <select className="input" aria-labelledby="set-packages" aria-describedby="packages-note" value={packages} onChange={(e) => setPackages(e.target.value as PackagesChoice)}>
+              <option value="ask">{tx("اسألني كل مرة", "Ask me every time")}</option>
+              <option value="link">{tx("اربطها من المشروع الأصلي", "Link them from the original project")}</option>
+              <option value="install">{tx("ثبّتها في النسخة", "Install them in the copy")}</option>
+              <option value="never">{tx("لا تسألني ولا تثبّت", "Don't ask or install")}</option>
+            </select>
+            <small id="packages-note" className="muted">
+              {tx(
+                "ينطبق على الجلسات الجديدة اللي في نسخة مستقلة. الربط ينفع لما يكون ملف lock نفسه، وما يتوفر مع pnpm ولا مشاريع workspaces، ووقتها نسألك.",
+                "Applies to new sessions that work in a separate copy. Linking works when the lock file is identical. It isn't available with pnpm or workspaces; in those cases Kecode asks you.",
+              )}
+            </small>
+          </section>
+        )}
         <section aria-labelledby="set-merge-notes" className="field">
           <strong id="set-merge-notes">{tx("ملاحظات بعد الدمج", "Notes after a merge")}</strong>
           <label className="checks-auto">
@@ -341,10 +360,10 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             // تنرسل لو تغيّرت بس: لو الملف ما انقرأ، حفظ إعداد ثاني ما يمسح قواعد المستخدم
             const rules = JSON.stringify(policy) === JSON.stringify(policyToDraft(info?.policy)) ? {} : { policy: parsePolicyDraft(policy) };
             // فحص الدمج ينرسل لو تغيّر بس: حفظه يثبّته كإعداد خاص بدل الافتراضي
-            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes, ...rules });
+            if (!guard || JSON.stringify(draft) === JSON.stringify(toDraft(guard.settings))) return save({ limits: nextLimits, mergeNotes: notes, packages, ...rules });
             const parsed = parseGuardDraft(draft);
             if (!parsed) return setLocalError(tx("الحدود لازم تكون أرقاماً صحيحة من 1 وفوق.", "Limits must be whole numbers of 1 or more."));
-            save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes, ...rules });
+            save({ mergeGuard: parsed, limits: nextLimits, mergeNotes: notes, packages, ...rules });
           }}
         >
           {saving ? tx("جاري الحفظ…", "Saving…") : tx("حفظ", "Save")}

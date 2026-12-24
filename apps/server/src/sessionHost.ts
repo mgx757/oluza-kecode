@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { MAX_PLAN_CHARS } from "@kecode/shared";
+import { noteOutput } from "./problems.js";
 import { clip } from "./log.js";
 import type { EngineAdapter, EngineHost } from "./engines/types.js";
 import { askApproval } from "./sessionAsk.js";
@@ -59,6 +60,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
 
     onToolDone: (callId, result) => {
       if (!active()) return;
+      if (result?.failed || result?.exitCode) noteOutput(s, result.output);
       const commandId = s.commandCalls.get(callId);
       if (commandId) {
         s.commandCalls.delete(callId);
