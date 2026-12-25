@@ -45,6 +45,7 @@ import { initDesign } from "./seework/design";
 import { initLocale } from "./locale";
 import { registerServiceWorker } from "./pwa";
 import "./styles.css";
+import "./browser.css";
 import "./skin-v2.css";
 // قواعد المكوّنات المشتركة (النوافذ والبطاقات وتخطيط الجوال)، وSeeWork بعدها يغيّر المتغيّرات
 import "./skin-seework.css";

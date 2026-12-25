@@ -10,6 +10,7 @@ import { isScratch, relTime, visibleProjects, type Project } from "../sidebarMod
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import type { Theme } from "../theme";
 import { Ms } from "./Ms";
+import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import type { Design } from "./design";
@@ -127,7 +128,7 @@ export interface ShellProps {
   notices: SwNotice[];
   onOpenUpdate?: () => void;
   /** أدوات المحادثة في الشريط العلوي (الكود، التغييرات، الطرفية)؛ undefined = ما فيه جلسة مفتوحة */
-  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null };
+  chatTools?: { code?: () => void; changes: boolean; onChanges: () => void; terminal: boolean; onTerminal: () => void; terminalDisabled?: string | null; browser?: boolean; onBrowser?: () => void };
   /** الجوال فقط (MobileShell): عنوان المحادثة المفتوحة، وعدد ملفات التغييرات (undefined = ما فيه نسخة مستقلة)، وزر الطرفية في الشريط السفلي */
   /** الجوال وARTK2 وARTK4: مكان نقطة حالة الاتصال في الشريط العلوي */
   connSlot?: (el: HTMLElement | null) => void;
@@ -231,6 +232,11 @@ function TitleBar(props: ShellProps & { treeOpen: boolean; onToggleTree: () => v
           <button type="button" title={tools?.terminalDisabled ?? L.terminal} aria-label={L.terminal} aria-pressed={!!tools?.terminal} className={tools?.terminal ? TOP_BTN_ON : TOP_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
             <Ms n="terminal" className="text-[15px]" />
           </button>
+          {tools?.onBrowser && (
+            <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? TOP_BTN_ON : TOP_BTN} onClick={tools.onBrowser}>
+              <IconGlobe size={15} />
+            </button>
+          )}
         </div>
         <div className={SEP} />
         <div className="relative">

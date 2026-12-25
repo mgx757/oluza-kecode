@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { engineLabel, relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
+import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { EnvFacts } from "./EnvFacts";
@@ -122,6 +123,11 @@ function Head(props: ShellProps & { group?: RailGroup; active?: SessionInfo; ins
       {branch && <span className={`hidden xl:inline-flex min-w-0 items-center gap-1 ms-gutter-sm rounded-full bg-white/10 px-2.5 py-1 font-label text-label-sm ${OFF_FRAME}`}><Ms n="call_split" className="text-[13px]" /><span className="truncate" dir="ltr">{branch}</span></span>}
       <span className="flex-1" />
       {tools && props.page === "chat" && tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
+      {tools?.onBrowser && props.page === "chat" && (
+        <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? FRAME_BTN_ON : FRAME_BTN} onClick={tools.onBrowser}>
+          <IconGlobe size={17} />
+        </button>
+      )}
       {tools && props.page === "chat" && tool("difference", L.environmentPanel, props.inspector, tools.onChanges)}
       {tools && props.page === "chat" && <span className="mx-1 h-5 w-px bg-white/20" aria-hidden="true" />}
       <button type="button" title={`${L.quickSearch} (Ctrl+K)`} aria-label={L.quickSearch} className={FRAME_BTN} onClick={props.onSearch}><Ms n="search" className="text-[17px]" /></button>

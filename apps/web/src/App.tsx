@@ -20,7 +20,7 @@ import { useKeyboardInset, useMobile } from "./mobile";
 import { PlanCard } from "./PlanCard";
 import { FolderPicker } from "./FolderPicker";
 import { OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN } from "./promptAck";
-import { IconBrain, IconClose, IconMenu, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
+import { IconBrain, IconClose, IconGlobe, IconMenu, IconMerge, IconPanel, IconPullRequest, IconTasks, IconTerminal } from "./icons";
 import { TasksPanel, taskStart } from "./Tasks";
 import { PrDialog } from "./PullRequest";
 import { PackagesCard } from "./PackagesCard";
@@ -85,6 +85,9 @@ import { pickEngine, type AutoPick } from "./pickEngine";
 import { AutoEngineNote } from "./AutoEngine";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 
+import { BrowserPanel, useBrowserView } from "./BrowserPanel";
+import { browserStore } from "./browserStore";
+import { isRemoteMode } from "./deviceAuth";
 import { TerminalPanel } from "./TerminalPanel";
 import { EngineSetupDialog } from "./EngineSetupDialog";
 import { ChangesPanel, DeleteSessionDialog, MergeDialog, RewindDialog, StartDialog, UndoDialog } from "./Workspace";
@@ -528,6 +531,7 @@ export function App() {
   const showOnboarding = seework && !onboarded && connected && !!engines && !list.length;
   const [swTerminal, setSwTerminal] = useState(false);
   const [swTerminalBlock, setSwTerminalBlock] = useState<string | null>(null);
+  const swBrowser = useBrowserView(activeId ?? undefined).open;
   useEffect(() => setSwTerminal(false), [activeId]);
 
   /** «وصول كامل» ينتظر التأكيد (مرة لكل جلسة) */
@@ -820,6 +824,8 @@ export function App() {
             terminal: swTerminal,
             onTerminal: () => setSwTerminal(!swTerminal),
             terminalDisabled: swTerminalBlock,
+            browser: swBrowser,
+            ...(isRemoteMode() ? {} : { onBrowser: () => browserStore.toggle(active.id) }),
           } : undefined}
           connSlot={setConnSlot}
           chatTitle={active ? titleOf(active) : undefined}
@@ -1521,6 +1527,7 @@ export function SessionView(props: {
   /** لوحة الطرفية (Ctrl+`)؛ فتح طرفية جديدة معطّل للجلسة المنقطعة أو المنتهية أو بدون اتصال */
   const [ownTerminal, setOwnTerminal] = useState(false);
   const showTerminal = props.terminal ? props.terminal.open : ownTerminal;
+  const showBrowser = useBrowserView(session.id).open;
   const terminalRef = useRef(showTerminal);
   terminalRef.current = showTerminal;
   const setShowTerminal = (v: boolean | ((open: boolean) => boolean)) => {
@@ -1600,6 +1607,11 @@ export function SessionView(props: {
       >
         <IconTerminal size={18} />
       </button>
+      {!isRemoteMode() && (
+        <button type="button" className={`icon-btn ${showBrowser ? "on" : ""}`} aria-label={tx("المتصفح", "Browser")} aria-pressed={showBrowser} title={tx("المتصفح", "Browser")} onClick={() => browserStore.toggle(session.id)}>
+          <IconGlobe size={18} />
+        </button>
+      )}
       {props.onOpenMemory && (
         <button type="button" className="icon-btn" aria-label={tx("ذاكرة المشروع", "Project memory")} title={tx("ذاكرة المشروع (/memory)", "Project memory (/memory)")} onClick={() => props.onOpenMemory?.()}>
           <IconBrain size={18} />
@@ -1824,6 +1836,9 @@ export function SessionView(props: {
           )}
         </section>
 
+        {showBrowser && !isRemoteMode() && (
+          <BrowserPanel key={session.id} sessionId={session.id} send={send} connected={props.connected} chatText={() => JSON.stringify(feed.slice(-150))} onClose={() => browserStore.patch(session.id, { open: false })} />
+        )}
         {showTasks && canTasks && (
           <TasksPanel
             sessionId={session.id}

@@ -161,41 +161,45 @@ function describeArg(a: Record<string, unknown>): string {
   return String(a.description ?? a.type ?? "");
 }
 
-/** يشغّل المتصفح ويلتقط الصفحة؛ يرمي برسالة إنجليزية للوكيل */
-export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> {
-  const browser = o.browser ?? findBrowser();
-  if (!browser) throw new Error("No Chrome or Edge browser was found on this computer.");
-  const dev = DEVICES[o.device ?? "desktop"];
-  const width = Math.min(3840, Math.max(240, o.width ?? dev.width));
-  const height = Math.min(2160, Math.max(240, o.height ?? dev.height));
+export interface RunningBrowser {
+  cdp: Cdp;
+  /** ينتهي لما ينقطع الاتصال أو يطيح المتصفح */
+  closed: Promise<void>;
+  /** يقطع الاتصال بس: كل أمر معلّق يرفض */
+  disconnect(): void;
+  stop(): Promise<void>;
+}
+
+/** يشغّل المتصفح في الخلفية بملف تعريف مؤقت ويتصل فيه؛ يرمي بعد ما ينظّف */
+export async function startBrowser(browser: string, signal?: AbortSignal, flags: string[] = []): Promise<RunningBrowser> {
   const tmpRoot = path.join(userDataDir(), "tmp");
   mkdirSync(tmpRoot, { recursive: true });
   const profile = mkdtempSync(path.join(tmpRoot, "preview-"));
   const child = spawn(browser, [
     "--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-background-networking",
-    "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--disable-gpu", "about:blank",
+    "--disable-component-update", "--disable-default-apps", "--mute-audio", "--hide-scrollbars", "--disable-gpu", ...flags, "about:blank",
   ], { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" });
   trackProcess(child, browser);
   let ws: WebSocket | null = null;
-  let timedOut = false;
-  // المهلة أو الإلغاء: نقفل الاتصال، فكل أمر معلّق يرفض وننظّف تحت
-  const stop = () => {
-    timedOut = true;
-    ws?.terminate();
-  };
-  const limit = o.steps?.length ? STEPS_TIMEOUT_MS : PREVIEW_TIMEOUT_MS;
-  const timer = setTimeout(stop, limit);
-  o.signal?.addEventListener("abort", stop, { once: true });
-  const deadline = Date.now() + limit;
-  const left = () => Math.max(0, deadline - Date.now());
+  let stopping: Promise<void> | undefined;
+  const stop = () =>
+    (stopping ??= (async () => {
+      try {
+        ws?.close();
+      } catch {
+        /* انقفل */
+      }
+      if (child.pid) await killProcessTree(child.pid).catch(() => {});
+      removeProfile(profile);
+    })());
   try {
     // المتصفح يكتب المنفذ في DevToolsActivePort
     const portFile = path.join(profile, "DevToolsActivePort");
     const started = Date.now();
     let endpoint = "";
     while (!endpoint) {
-      if (o.signal?.aborted) throw new Error("Cancelled.");
+      if (signal?.aborted) throw new Error("Cancelled.");
       if (child.exitCode !== null) throw new Error("The browser exited before it started.");
       if (Date.now() - started > START_TIMEOUT_MS) throw new Error("The browser did not start in time.");
       try {
@@ -211,7 +215,38 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
       ws!.once("open", () => resolve());
       ws!.once("error", reject);
     });
-    const cdp = new Cdp(ws);
+    const live = ws;
+    const closed = new Promise<void>((resolve) => live.once("close", () => resolve()));
+    live.on("error", () => {});
+    return { cdp: new Cdp(live), closed, disconnect: () => live.terminate(), stop };
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+}
+
+/** يشغّل المتصفح ويلتقط الصفحة؛ يرمي برسالة إنجليزية للوكيل */
+export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> {
+  const browser = o.browser ?? findBrowser();
+  if (!browser) throw new Error("No Chrome or Edge browser was found on this computer.");
+  const dev = DEVICES[o.device ?? "desktop"];
+  const width = Math.min(3840, Math.max(240, o.width ?? dev.width));
+  const height = Math.min(2160, Math.max(240, o.height ?? dev.height));
+  let running: RunningBrowser | null = null;
+  let timedOut = false;
+  // المهلة أو الإلغاء: نقفل الاتصال، فكل أمر معلّق يرفض وننظّف تحت
+  const stop = () => {
+    timedOut = true;
+    running?.disconnect();
+  };
+  const limit = o.steps?.length ? STEPS_TIMEOUT_MS : PREVIEW_TIMEOUT_MS;
+  const timer = setTimeout(stop, limit);
+  o.signal?.addEventListener("abort", stop, { once: true });
+  const deadline = Date.now() + limit;
+  const left = () => Math.max(0, deadline - Date.now());
+  try {
+    running = await startBrowser(browser, o.signal);
+    const { cdp } = running;
     const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
     const { sessionId } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
     const messages: string[] = [];
@@ -287,12 +322,6 @@ export async function capturePreview(o: PreviewOptions): Promise<PreviewResult> 
   } finally {
     clearTimeout(timer);
     o.signal?.removeEventListener("abort", stop);
-    try {
-      ws?.close();
-    } catch {
-      /* انقفل */
-    }
-    if (child.pid) await killProcessTree(child.pid).catch(() => {});
-    removeProfile(profile);
+    await running?.stop();
   }
 }

@@ -12,6 +12,7 @@ import { relTime } from "../sidebarModel";
 import { hasUnmerged, UnmergedMark } from "../UnmergedBar";
 import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
+import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { EnvFacts } from "./EnvFacts";
@@ -143,6 +144,11 @@ function ArtkTitleBar(props: ShellProps & { sideOpen: boolean; onToggleSide: () 
           <button type="button" title={tools?.terminalDisabled ?? L.terminal} aria-label={L.terminal} aria-pressed={!!tools?.terminal} className={tools?.terminal ? PILL_BTN_ON : PILL_BTN} disabled={!tools || (!!tools.terminalDisabled && !tools.terminal)} onClick={tools?.onTerminal}>
             <Ms n="terminal" className="text-[15px]" />
           </button>
+          {tools?.onBrowser && (
+            <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? PILL_BTN_ON : PILL_BTN} onClick={tools.onBrowser}>
+              <IconGlobe size={15} />
+            </button>
+          )}
           <button type="button" title={L.environmentPanel} aria-label={L.environmentPanel} aria-pressed={props.inspector} className={props.inspector ? PILL_BTN_ON : PILL_BTN} disabled={!props.onToggleInspector} onClick={props.onToggleInspector}>
             <Ms n="dock_to_right" className="text-[15px]" />
           </button>

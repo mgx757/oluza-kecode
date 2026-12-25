@@ -81,6 +81,7 @@ export const L = catalog({
   code: ["الكود", "Code"],
   changes: ["التغييرات", "Changes"],
   terminal: ["الطرفية", "Terminal"],
+  browser: ["المتصفح", "Browser"],
   notifications: ["التنبيهات", "Notifications"],
   toggleTheme: ["تبديل المظهر", "Toggle theme"],
   windowButtons: ["أزرار النافذة", "Window controls"],

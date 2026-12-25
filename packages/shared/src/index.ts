@@ -1672,6 +1672,10 @@ export type ServerEvent =
    * انفتحت طرفية (يُبث للجميع)؛ يُعاد إرساله عند الاتصال لكل طرفية حيّة، وبعده مخرجاتها المحفوظة.
    * setup: طرفية تثبيت أو دخول أو تحديث محرّك (sessionId = ENGINE_SETUP_SCOPE، مو مربوطة بجلسة)؛ command = الأمر اللي اشتغل فعلاً
    */
+  /** حالة المتصفح المدمج؛ null = مقفول. error = سبب رفض آخر أمر */
+  | { type: "browser-state"; sessionId: string; state?: BrowserState | null; error?: string }
+  /** صورة الصفحة (JPEG بـ base64)؛ للنوافذ المحلية بس، وما تنحفظ */
+  | { type: "browser-frame"; sessionId: string; data: string }
   | { type: "terminal-opened"; terminalId: string; sessionId: string; shell: string; setup?: { engine: Engine; action: EngineSetupAction; command: string } }
   /** مخرجات الطرفية مجمّعة (كل ~16ms) */
   | { type: "terminal-output"; terminalId: string; data: string }
@@ -1972,6 +1976,11 @@ type ClientCommandBody =
   /** يغيّر إعداداً عاماً (Preferences)؛ الخادم يبث preferences للجميع */
   | { type: "set-preference"; key: keyof Preferences; value: boolean | number | string }
   /** يفتح طرفية في مجلد عمل الجلسة؛ المسار يحدده الخادم من الجلسة، والواجهة ما ترسل مساراً */
+  | ({ type: "browser-open"; sessionId: string; url: string } & BrowserSize)
+  | { type: "browser-act"; sessionId: string; act: BrowserAct }
+  /** الواجهة تعرض المتصفح (نبث صورته) أو أخفته */
+  | { type: "browser-view"; sessionId: string; on: boolean }
+  | { type: "browser-close"; sessionId: string }
   | { type: "terminal-open"; sessionId: string; cols: number; rows: number }
   /** ما يكتبه المستخدم في الطرفية (حده MAX_TERMINAL_INPUT_CHARS) */
   | { type: "terminal-input"; terminalId: string; data: string }
@@ -2021,6 +2030,72 @@ export const MAX_TERMINAL_INPUT_CHARS = 64 * 1024;
 /** حدود حجم الطرفية (أعمدة وصفوف) */
 export const TERMINAL_COLS = { min: 2, max: 500 } as const;
 export const TERMINAL_ROWS = { min: 1, max: 300 } as const;
+
+// ---------------------------------------------------------------- المتصفح المدمج
+
+export interface BrowserSize {
+  /** حجم الصفحة ببكسل CSS */
+  width: number;
+  height: number;
+  /** كثافة شاشة المستخدم (1 إلى 2) */
+  scale: number;
+  mobile: boolean;
+}
+
+export interface BrowserState {
+  url: string;
+  title: string;
+  loading: boolean;
+  canBack: boolean;
+  canForward: boolean;
+  width: number;
+  height: number;
+  mobile: boolean;
+  /** سبب فشل فتح الصفحة (رمز Chrome مثل net::ERR_CONNECTION_REFUSED، أو crashed) */
+  error?: string;
+  /** موقع خارجي منعنا الانتقال له */
+  blocked?: string;
+  /** رسالة من الصفحة توقفها لين ينردّ عليها */
+  dialog?: { kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; value?: string };
+}
+
+/** mods: Alt=1، Ctrl=2، Meta=4، Shift=8 */
+export type BrowserAct =
+  | { kind: "reload" | "back" | "forward" }
+  | ({ kind: "resize" } & BrowserSize)
+  | { kind: "dialog"; accept: boolean; text?: string }
+  | { kind: "mouse"; event: "down" | "up" | "move"; x: number; y: number; button: "left" | "middle" | "right"; clicks: number; mods: number; held: boolean }
+  | { kind: "wheel"; x: number; y: number; dx: number; dy: number; mods: number }
+  | { kind: "text"; text: string }
+  | { kind: "key"; event: "down" | "up"; key: string; code: string; keyCode: number; mods: number; text?: string };
+
+export type BrowserCommand = Extract<ClientCommand, { type: `browser-${string}` }>;
+
+const MAX_BROWSER_TEXT = 64 * 1024;
+
+/** يتحقق من أمر متصفح وصل من الواجهة؛ يرجع سبب الرفض أو null */
+export function checkBrowserCommand(cmd: { type: string } & Record<string, unknown>): string | null {
+  const bad = "أمر متصفح غير صالح.";
+  const num = (...v: unknown[]) => v.every((n) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) <= 100_000);
+  const str = (v: unknown, max = 100) => typeof v === "string" && v.length <= max;
+  const size = (o: Record<string, unknown>) => num(o.width, o.height, o.scale) && typeof o.mobile === "boolean";
+  if (!isId(cmd.sessionId)) return bad;
+  if (cmd.type === "browser-open") return str(cmd.url, 2000) && !!String(cmd.url).trim() && size(cmd) ? null : "اكتب عنوان الصفحة.";
+  if (cmd.type === "browser-view") return typeof cmd.on === "boolean" ? null : bad;
+  if (cmd.type === "browser-close") return null;
+  const a = cmd.act as Record<string, unknown> | null;
+  if (cmd.type !== "browser-act" || !a || typeof a !== "object") return bad;
+  const ok =
+    a.kind === "reload" || a.kind === "back" || a.kind === "forward" ? true
+    : a.kind === "resize" ? size(a)
+    : a.kind === "dialog" ? typeof a.accept === "boolean" && (a.text === undefined || str(a.text, 2000))
+    : a.kind === "mouse" ? num(a.x, a.y, a.clicks, a.mods) && ["down", "up", "move"].includes(a.event as string) && ["left", "middle", "right"].includes(a.button as string) && typeof a.held === "boolean"
+    : a.kind === "wheel" ? num(a.x, a.y, a.dx, a.dy, a.mods)
+    : a.kind === "text" ? str(a.text, MAX_BROWSER_TEXT)
+    : a.kind === "key" ? num(a.keyCode, a.mods) && str(a.key) && str(a.code) && ["down", "up"].includes(a.event as string) && (a.text === undefined || str(a.text, 10))
+    : false;
+  return ok ? null : bad;
+}
 
 /** أوامر الطرفية من الواجهة */
 export type TerminalCommand = Extract<ClientCommand, { type: `terminal-${string}` }>;
@@ -2815,6 +2890,11 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // التفويض يطفى من البعيد بس، ما يشتغل
   "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
+  // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
+  "browser-open": "local-only",
+  "browser-act": "local-only",
+  "browser-view": "local-only",
+  "browser-close": "local-only",
   "terminal-open": "local-only",
   "terminal-input": "local-only",
   "terminal-resize": "local-only",
@@ -3482,6 +3562,13 @@ const CATALOG: readonly Entry[] = [
   ["انتهت مهلة نافذة اختيار المجلد.", "The folder picker timed out."],
   ["تعذّر تشغيل PowerShell: {0}", "Couldn’t run PowerShell: {0}"],
   ["المسار المرجَّع غير صالح.", "The returned path isn’t valid."],
+  ["المتصفح المدمج يفتح العناوين المحلية بس، مثل http://localhost:3000.", "The built-in browser opens local addresses only, like http://localhost:3000."],
+  ["المتصفح قاعد يفتح، انتظر لحظة.", "The browser is opening. Wait a moment."],
+  ["وصلت للحد الأقصى: {0} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.", "You've reached the limit of {0} open browsers. Close one in another chat."],
+  ["ما لقينا Chrome أو Edge على هذا الجهاز.", "Chrome or Edge wasn't found on this computer."],
+  ["المتصفح مقفول.", "The browser is closed."],
+  ["أمر متصفح غير صالح.", "Invalid browser command."],
+  ["اكتب عنوان الصفحة.", "Enter the page address."],
   ["وصلت للحد الأقصى: {0} طرفيات لكل جلسة. اقفل وحدة قبل ما تفتح ثانية.", "You’ve reached the limit of {0} terminals per session. Close one before opening another."],
   ["الطرفية غير موجودة أو انتهت.", "The terminal doesn’t exist or has ended."],
   ["الجواب غير صالح.", "Invalid answer."],

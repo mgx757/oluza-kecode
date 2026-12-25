@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
 import { ASK_TOOL, type PrFailure, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
+import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
@@ -409,6 +410,9 @@ export function reducer(state: State, action: Action): State {
     case "push-info":
     case "acp-agents":
     // الطرفيات خارج الـ reducer (terminalStore)
+    // المتصفح المدمج خارج الـ reducer (browserStore)
+    case "browser-state":
+    case "browser-frame":
     case "terminal-opened":
     case "terminal-output":
     case "terminal-exit":
@@ -709,6 +713,7 @@ export function useServer() {
         if (remoteStore.handle(event)) return;
         if (pushStore.handle(event)) return;
         if (terminalStore.handle(event)) return;
+        if (browserStore.handle(event)) return;
         // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
         if (liveReplies.handle(event)) return;
         if (mediaStore.handle(event)) return;
