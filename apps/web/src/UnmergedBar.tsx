@@ -109,7 +109,7 @@ export function UnmergedBar(props: {
           </a>
         )}
       </div>
-      {prHref && <PrChecks sessionId={s.id} status={s.workspace.pr!.status} failures={props.prFailures} disabled={props.disabled} busy={busy} send={props.send} />}
+      {prHref && <PrChecks sessionId={s.id} status={s.workspace.pr!.status} failures={props.prFailures} auto={s.workspace.pr!.auto} disabled={props.disabled} busy={busy} send={props.send} />}
       {open && (
         <div id={where} className="unmerged-where">
           <span className="muted">{tx("الفرع:", "Branch:")}</span>

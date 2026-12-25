@@ -134,7 +134,10 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   s.stopRequested = false;
   // رسالة غير رسالة الإصلاح: المستخدم تدخّل، فالإصلاح التلقائي يوقف
   if (s.fix && s.fix.prompt !== text) s.fix = null;
-  startWork(s, !s.fix && !s.draining);
+  // نفس الشي لإصلاح طلب الدمج: ما نرفع شي بعد رسالة منه. محاولات الفحوص المحلية جزء من نفس الإصلاح
+  if (s.prFix && s.prFix.prompt !== text && !s.fix) s.prFix = null;
+  if (s.prFix) s.prFix.done = false;
+  startWork(s, !s.fix && !s.prFix && !s.draining);
   // تنفيذ الخطة والإصلاح التلقائي يكمّلون نفس الشغل
   if (execute || s.fix) s.turnKind = s.workKind;
   else trackTaskKind(s, text);

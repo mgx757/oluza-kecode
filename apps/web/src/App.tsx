@@ -8,6 +8,7 @@ import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
 import { ChecksBar, ChecksDialog, checksBlock } from "./Checks";
 import { ReviewBar, ReviewDialog, reviewEngines } from "./Review";
+import { NO_PR_COMMENTS, PrComments, PrReviewDialog, type PrCommentResult } from "./PrReview";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
 import { Composer, type ComposerDraft } from "./Composer";
@@ -171,6 +172,7 @@ export function App() {
   const [prOpen, setPrOpen] = useState<{ sessionId: string; at: number } | null>(null);
   /** نافذة «راجع بمحرّك ثاني» لجلسة */
   const [reviewOpen, setReviewOpen] = useState<string | null>(null);
+  const [prReviewOpen, setPrReviewOpen] = useState<string | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
   useEffect(() => {
     if (!usageOpen || !connected) return;
@@ -698,6 +700,8 @@ export function App() {
           onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
           onOpenChecks={() => setChecksOpen(active.id)}
           prFailures={server.prFailures[active.id]}
+          prComments={server.prComments}
+          onReviewPr={() => setPrReviewOpen(active.id)}
           onOpenReview={() => setReviewOpen(active.id)}
           onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
           onReviewChanges={() => openChangesReview(active)}
@@ -1233,6 +1237,16 @@ export function App() {
         />
       )}
 
+      {prReviewOpen && sessions[prReviewOpen] && (
+        <PrReviewDialog
+          sessionId={prReviewOpen}
+          engines={reviewEngines(null, engines?.statuses)}
+          blocked={!connected ? tx("ننتظر الاتصال.", "Waiting for the connection.") : isBusy(sessions[prReviewOpen]!.status) ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null}
+          send={send}
+          onClose={() => setPrReviewOpen(null)}
+        />
+      )}
+
       {changesReview && sessions[changesReview.sessionId] && (() => {
         const s = sessions[changesReview.sessionId]!;
         const queued = isBusy(s.status) || !!s.workspaceOp || !!s.switchingEngine || !!s.queue?.length;
@@ -1428,6 +1442,8 @@ export function SessionView(props: {
   /** نافذة إعداد فحوص المشروع */
   onOpenChecks?: () => void;
   prFailures?: PrFailure[];
+  prComments?: Record<string, PrCommentResult>;
+  onReviewPr?: () => void;
   /** نافذة «راجع بمحرّك ثاني» */
   onOpenReview?: () => void;
   /** نافذة «افتح طلب دمج (PR)» */
@@ -1522,8 +1538,9 @@ export function SessionView(props: {
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
   /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "settings" | "help") => {
+  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "pr" | "settings" | "help") => {
     if (name === "checks") return props.onOpenChecks?.();
+    if (name === "pr") return props.onReviewPr?.();
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
     if (name === "memory") return props.onOpenMemory?.();
     if (name === "settings") return props.onOpenSettings();
@@ -1682,7 +1699,7 @@ export function SessionView(props: {
                   <span>{tx("اكتب فكرتك، ولنبدأ العمل عليها معًا.", "Write your idea, and let's start working on it together.")}</span>
                 </div>
               )}
-              <ActionLock.Provider value={lock}>
+              <ActionLock.Provider value={lock}><PrComments.Provider value={props.prComments ?? NO_PR_COMMENTS}>
               <OutboxContext.Provider value={props.outbox ?? null}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} summaryInPanel={artk} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && !closedCopy && props.onOpenChecks ? (
@@ -1708,7 +1725,7 @@ export function SessionView(props: {
                 />
                 {props.onRestoreOutbox && <OutboxBubbles sessionId={session.id} onRestore={props.onRestoreOutbox} />}
               </OutboxContext.Provider>
-              </ActionLock.Provider>
+              </PrComments.Provider></ActionLock.Provider>
               {session.pendingPlan && <PlanCard key={session.pendingPlan.id} plan={session.pendingPlan} sessionId={session.id} disabled={busy || !!lock || offline || !!props.lost || !!unusable || !!session.delegation} send={send}
                 delegateEngines={reviewEngines(session.engine, props.engines?.statuses)}
                 engine={session.engine} model={session.model} modelsOf={props.modelsOf}

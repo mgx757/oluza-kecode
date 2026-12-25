@@ -8,6 +8,7 @@ import { EngineIcon, IconChevron, IconChevronStart, IconClose } from "./icons";
 import { formatElapsed } from "./turnTimer";
 import { num } from "./sessionUi";
 import type { FeedItem } from "./useServer";
+import { PrReviewFoot } from "./PrReview";
 import { composerText as tx, serverText } from "./composerLocale";
 import { useSeework } from "./seework/ui";
 import { HiddenCharsWarning } from "./hiddenChars";
@@ -110,6 +111,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
             <Markdown text={r.text} />
           </div>
         )}
+        {item.pr && r && <PrReviewFoot sessionId={props.sessionId} id={item.id} url={item.pr} {...(r.ok && r.text ? { text: r.text } : {})} disabled={lock ?? null} send={props.send} />}
         {(r && (r.files.length > 0 || r.commands.length > 0)) || (r && item.source === "ui" && !r.interrupted) ? (
           <footer className={`space-y-gutter-xs pt-gutter-xs ${SW_LABEL}`}>
             {r.files.length > 0 || r.commands.length > 0 ? (
@@ -168,6 +170,7 @@ export function DelegationBlock(props: { item: DelegationItem; items: FeedItem[]
           <Markdown text={r.text} />
         </div>
       )}
+      {item.pr && r && <PrReviewFoot sessionId={props.sessionId} id={item.id} url={item.pr} {...(r.ok && r.text ? { text: r.text } : {})} disabled={lock ?? null} send={props.send} />}
       {r && (r.files.length > 0 || r.commands.length > 0) && (
         <p className="muted small-text delegation-stats">
           {r.files.length > 0 && tx(`${num(r.files.length)} ملف تغيّر`, `${r.files.length} file${r.files.length === 1 ? "" : "s"} changed`)}

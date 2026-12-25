@@ -263,7 +263,7 @@ export interface EngineCommand {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "settings" | "help";
 
 export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
@@ -271,6 +271,7 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
   { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
+  { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
   { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
   { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
@@ -294,6 +295,22 @@ export interface PrStatus {
   conflicts?: true;
   /** آخر جلب فشل، والأرقام من قبله */
   stale?: true;
+  /** الـ commit اللي الفحوص عليه */
+  head?: string;
+}
+
+/** أقصى محاولات للإصلاح التلقائي لطلب الدمج قبل ما ينطفي */
+export const MAX_PR_FIX_ROUNDS = 3;
+
+/** إصلاح فحوص الطلب ورفع الإصلاح بدون مراجعة: موجود = المستخدم فعّله لهذا الطلب */
+export interface PrAutoFix {
+  round: number;
+  /** الـ commit اللي بدأنا إصلاحه: نفس الفشل ما ينصلح مرتين */
+  handled?: string;
+  /** بصمة آخر فشل */
+  signature?: string;
+  /** لغة الرسالة للوكيل */
+  lang?: "en";
 }
 
 /** سبب فشل فحص: آخر الخطوة الفاشلة وأسطر الخطأ فيها، من سجل GitHub Actions */
@@ -733,7 +750,7 @@ export interface WorkspaceInfo {
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
-  pr?: { url: string; status?: PrStatus };
+  pr?: { url: string; status?: PrStatus; auto?: PrAutoFix };
   /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */
   conflicts?: string[];
   /** worktree فقط: ملفات كان فيها تعارض وانحلّ؛ تنعرض أول المراجعة */
@@ -1388,7 +1405,7 @@ export type ServerEvent =
    * بدأ تفويض (id = معرّف التفويض، نفس sub في أحداث الوكيل الفرعي). by = محرّك الجلسة وقتها، task = المهمة (بعد إخفاء الأسرار).
    * المحرّك الفرعي يشتغل بنسخة جديدة ما تنحفظ ولا تستأنف
    */
-  | { type: "delegation-start"; sessionId: string; id: string; engine: Engine; model?: string; mode: DelegationMode; source: DelegationSource; task: string; by: Engine }
+  | { type: "delegation-start"; sessionId: string; id: string; engine: Engine; model?: string; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; /** مراجعة طلب دمج برابطه */ pr?: string }
   /**
    * نهاية تفويض: text = الرد النهائي للوكيل الفرعي (أو ملاحظات المراجعة)، files وcommands = أسطر ملخص (ملف وقراره، أمر وحالة خروجه).
    * interrupted = توقف الخادم والتفويض شغّال (يضيفه الخادم عند تحميل السجل)
@@ -1423,6 +1440,7 @@ export type ServerEvent =
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  | { type: "pr-comment-result"; sessionId: string; id: string; ok: boolean; url?: string; error?: string }
   | { type: "pr-failures"; sessionId: string; failures: PrFailure[] }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
@@ -1700,6 +1718,8 @@ type ClientCommandBody =
   | { type: "get-pr-failures"; sessionId: string }
   /** يرسل سبب فشل الفحوص للوكيل عشان يصلحه */
   | { type: "fix-pr"; sessionId: string; lang?: "ar" | "en" }
+  /** الإصلاح التلقائي لفحوص الطلب. التفعيل من الكمبيوتر بس لأنه يرفع بدون مراجعة */
+  | { type: "set-pr-autofix"; sessionId: string; on: boolean; lang?: "ar" | "en" }
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
@@ -1707,7 +1727,9 @@ type ClientCommandBody =
    * تفويض مهمة لمحرّك ثاني داخل الجلسة (وكيل فرعي، واحد في المجلد في نفس الوقت). execute: task = المهمة (بدونها = الخطة المعتمدة).
    * review: يراجع تغييرات آخر دور (أو scope) للقراءة فقط. النتيجة delegation-result في السجل
    */
-  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; /** «نفّذها بـ…» من بطاقة الخطة: معرّف الخطة المعتمدة */ planId?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en" }
+  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; /** «نفّذها بـ…» من بطاقة الخطة: معرّف الخطة المعتمدة */ planId?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en"; /** رابط طلب دمج نراجعه بدل تغييرات الجلسة (review بس) */ pr?: string }
+  /** تعليق على طلب دمج راجعناه (id = معرّف المراجعة)، بعد ما يوافق المستخدم على نصه */
+  | { type: "comment-pr"; sessionId: string; id: string; text: string }
   | { type: "cancel-delegation"; sessionId: string }
   /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
   | { type: "queue-add"; sessionId: string; text: string; model?: string }
@@ -2597,6 +2619,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "refresh-pr": "remote",
   "get-pr-failures": "remote",
   "fix-pr": "remote",
+  "set-pr-autofix": { conditional: (c) => c.on === false },
   "review-changes": "remote",
   "cancel-review": "remote",
   // الخادم نفسه يرفض لو التفويض مطفّي؛ وتشغيله من الكمبيوتر بس (set-preference تحت)
@@ -2609,6 +2632,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "queue-resume": "remote",
   "prepare-pr": "remote",
   "create-pr": "remote",
+  "comment-pr": "remote",
   "get-tasks": "remote",
   "plan-to-tasks": "remote",
   "add-tasks": "remote",
@@ -3326,6 +3350,23 @@ const CATALOG: readonly Entry[] = [
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+  ["الصق رابط طلب دمج من GitHub، مثل https://github.com/owner/repo/pull/12", "Paste a GitHub pull request link, like https://github.com/owner/repo/pull/12"],
+  ["طلب الدمج ما فيه تغييرات تنراجع.", "The pull request has no changes to review."],
+  ["تعذّر جلب طلب الدمج من GitHub: {0}", "Couldn’t get the pull request from GitHub: {0}"],
+  ["انرسل تعليقك على طلب الدمج: {0}", "Your comment was posted on the pull request: {0}"],
+  ["ما فيه فحص فاشل في طلب الدمج.", "The pull request has no failed check."],
+  ["إصلاح طلب الدمج: المحاولة {0} من {1}. لما يخلص الوكيل يرفع Kecode الإصلاح على الطلب.", "Pull request fix: attempt {0} of {1}. When the agent finishes, Kecode pushes the fix to the pull request."],
+  ["رفع Kecode إصلاح المحاولة {0} على طلب الدمج، والفحوص تنعاد على GitHub.", "Kecode pushed the fix from attempt {0} to the pull request, and the checks are running again on GitHub."],
+  ["نجحت فحوص طلب الدمج بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The pull request checks pass after the automatic fix. Attempts: {0}."],
+  ["انطفى إصلاح طلب الدمج: ما نجحت الفحوص بعد {0} محاولات.", "The pull request fix turned off: the checks still fail after {0} attempts."],
+  ["انطفى إصلاح طلب الدمج: نفس الخطأ تكرر بعد المحاولة {0}.", "The pull request fix turned off: the same error came back after attempt {0}."],
+  ["انطفى إصلاح طلب الدمج: ما قدرنا نجيب سجل الفشل من GitHub.", "The pull request fix turned off: the failure log isn’t available from GitHub."],
+  ["انطفى إصلاح طلب الدمج: وصل الشغل حد التكلفة أو الوقت.", "The pull request fix turned off: the work reached its cost or time limit."],
+  ["انطفى إصلاح طلب الدمج: دور الوكيل وقف قبل ما يخلص، وما انرفع شي.", "The pull request fix turned off: the agent’s turn stopped before finishing, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: الفحوص المحلية فشلت بعد الإصلاح، وما انرفع شي.", "The pull request fix turned off: the local checks failed after the fix, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: الوكيل ما غيّر شي. اقرأ رده، ممكن السبب مو من الكود.", "The pull request fix turned off: the agent changed nothing. Read its reply; the cause may not be in the code."],
+  ["انطفى إصلاح طلب الدمج: الطلب تقفّل أو تغيّر على GitHub، وما انرفع شي.", "The pull request fix turned off: the pull request was closed or changed on GitHub, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: {0}", "The pull request fix turned off: {0}"],
   ["الإصلاح التلقائي: المحاولة {0} من {1}.", "Automatic fix: attempt {0} of {1}."],
   ["نجحت الفحوص بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The checks pass after the automatic fix. Attempts: {0}."],
   ["وقف الإصلاح التلقائي: ما نجحت الفحوص بعد {0} محاولات. راجع آخر نتيجة.", "The automatic fix stopped: the checks still fail after {0} attempts. Review the last result."],

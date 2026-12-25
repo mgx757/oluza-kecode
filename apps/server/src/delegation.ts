@@ -16,6 +16,8 @@ import type { ApprovalDecision, DelegateStdio, EngineAdapter, EngineHost, Kecode
 import { recordDelegation } from "./engineStats.js";
 import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
+import type { GhRunner } from "./pr.js";
+import { prReviewInput } from "./prReview.js";
 import { clip, engineSource, redactSecrets, scope } from "./log.js";
 import { REVIEW_READ_ONLY, buildDiff, changesFromHistory, changesFromWorkspace, readInside, reviewPrompt } from "./review.js";
 import { publishMedia } from "./sessionMedia.js";
@@ -84,6 +86,8 @@ export interface DelegateRequest {
   model?: string;
   scope?: ReviewScope;
   lang?: "ar" | "en";
+  /** مراجعة طلب دمج: رابطه، وgh اللي يجيبه */
+  pr?: { url: string; gh: GhRunner };
 }
 
 export const DELEGATION_RUNNING = "فيه تفويض شغّال الحين. انتظر لين يخلص أو ألغه.";
@@ -104,12 +108,12 @@ export function sessionLabel(s: Session): string {
 }
 
 /** الجلسة تقدر تبدأ تفويض الحين؟ يرمي السبب. fromTool = طلب من وكيل الجلسة أثناء دوره */
-export function checkCanDelegate(s: Session, engine: Engine, fromTool: boolean) {
+export function checkCanDelegate(s: Session, engine: Engine, fromTool: boolean, sameEngine = false) {
   if (s.closed) throw new Error("انتهت الجلسة.");
   const blocked = s.unusable ?? s.workspaceOpBlock;
   if (blocked) throw new Error(blocked);
   if (!isKnownEngine(engine) || !ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
-  if (engine === s.engine) throw new Error("التفويض يكون لمحرّك غير محرّك الجلسة.");
+  if (engine === s.engine && !sameEngine) throw new Error("التفويض يكون لمحرّك غير محرّك الجلسة.");
   if (!fromTool) {
     if (s.delegationRun) throw new Error(DELEGATION_RUNNING);
     if (s.busy || s.inFlight || s.waiters.size) throw new Error("الجلسة تعمل الحين. انتظر نهاية الدور، وبعدها فوّض.");
@@ -143,6 +147,7 @@ function executePrompt(s: Session, req: DelegateRequest, task: string): string {
 
 /** رسالة المراجعة: تغييرات آخر دور (ومعها تعديلات الوكلاء الفرعيين)، أو كل الجلسة */
 async function reviewInput(s: Session, req: DelegateRequest): Promise<{ prompt: string; files: number }> {
+  if (req.pr) return prReviewInput(req.pr.url, req.pr.gh, s.cwd, { focus: req.task.trim().slice(0, 2000), lang: req.lang === "en" ? "en" : "ar" });
   const range = req.scope ?? "turn";
   const events = s.allEvents();
   const files =
@@ -180,7 +185,7 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   const task = redactSecrets(req.task.trim());
   let review: { prompt: string; files: number } | null = null;
   try {
-    checkCanDelegate(s, req.engine, fromTool);
+    checkCanDelegate(s, req.engine, fromTool, !!req.pr);
     if (task.length > MAX_DELEGATION_TASK) throw new Error("نص المهمة أطول من الحد.");
     if (req.mode === "execute" && !task) throw new Error("اكتب المهمة اللي تبي تفوّضها.");
     // المراجعة: التغييرات قبل القفل حتى يرجع الرفض على طول
@@ -220,7 +225,7 @@ export async function runDelegation(s: Session, req: DelegateRequest): Promise<D
   const log = scope(engineSource(req.engine), { sessionId: s.id, engine: req.engine });
   s.log.info("بدأ تفويض لمحرّك ثاني", { data: { from: s.engine, to: req.engine, source: req.source, mode: req.mode, planning, sub: id } });
   s.log.content("نص مهمة التفويض", task);
-  s.publish({ type: "delegation-start", sessionId: s.id, id, engine: req.engine, ...(req.model ? { model: req.model } : {}), mode: req.mode, source: req.source, task, by: s.engine });
+  s.publish({ type: "delegation-start", sessionId: s.id, id, engine: req.engine, ...(req.model ? { model: req.model } : {}), mode: req.mode, source: req.source, task, by: s.engine, ...(req.pr ? { pr: req.pr.url } : {}) });
   // من الواجهة: الجلسة «تعمل» طول التفويض (الإرسال يروح للانتظار، والإيقاف يلغيه)
   if (!fromTool) s.setStatus("running");
   else s.emitLive({ type: "session", session: s.info() });

@@ -26,6 +26,7 @@ import { acceptCheckFiles, autoChecksBlocked, noteCheckFiles } from "./checkGuar
 import { workspaceChanges } from "./workspace.js";
 import type { EngineAdapter } from "./engines/types.js";
 import { endFix, fixAfterChecks, fixChangedNothing } from "./sessionFix.js";
+import type { GhRunner } from "./pr.js";
 import { recordChecks } from "./engineStats.js";
 import type { Session } from "./session.js";
 import { normalizeModel } from "./sessionSupport.js";
@@ -137,7 +138,7 @@ export function cancelReview(s: Session) {
  * تفويض من الواجهة: execute ينفّذ task أو الخطة المعتمدة (planId، والجلسة تطلع من وضع التخطيط مثل «نفّذ»)،
  * review يراجع التغييرات. يرجع لما يخلص التفويض؛ الرفض قبل البداية يرمي
  */
-export async function delegate(s: Session, engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown }): Promise<void> {
+export async function delegate(s: Session, engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown; pr?: { url: string; gh: GhRunner } }): Promise<void> {
   const mode = opts.mode;
   const lang = opts.lang === "en" ? "en" : "ar";
   let model: string | undefined;
@@ -147,7 +148,7 @@ export async function delegate(s: Session, engine: Engine, adapter: EngineAdapte
     if (opts.scope !== undefined && opts.scope !== "turn" && opts.scope !== "session") throw new Error("نطاق المراجعة غير معروف.");
     if (opts.task !== undefined && typeof opts.task !== "string") throw new Error("نص المهمة غير صالح.");
     model = normalizeModel(opts.model);
-    checkCanDelegate(s, engine, false);
+    checkCanDelegate(s, engine, false, !!opts.pr);
   } catch (err) {
     await close();
     throw err;
@@ -176,7 +177,7 @@ export async function delegate(s: Session, engine: Engine, adapter: EngineAdapte
   try {
     // الوكيل الفرعي ممكن يغيّر الملفات قبل أول رسالة في الجلسة
     if (!s.checksSeen) await noteCheckFiles(s);
-    await runDelegation(s, { engine, mode, task, source: "ui", adapter, lang, ...(scope ? { scope } : {}), ...(model ? { model } : {}) });
+    await runDelegation(s, { engine, mode, task, source: "ui", adapter, lang, ...(scope ? { scope } : {}), ...(model ? { model } : {}), ...(opts.pr ? { pr: opts.pr } : {}) });
   } catch (err) {
     // ما بدأ التفويض: الخطة ترجع مثل ما كانت
     if (plan && !s.closed && s.adapter.setPlanMode) {

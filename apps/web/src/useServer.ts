@@ -5,6 +5,7 @@ import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./devi
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
+import type { PrCommentResult } from "./PrReview";
 import { mediaStore } from "./media";
 import { remoteStore } from "./remoteStore";
 import { pushStore } from "./pushClient";
@@ -119,7 +120,7 @@ type FeedItemBase =
   /** نتيجة «راجع بمحرّك ثاني» */
   | { kind: "review"; key: string; engine: Engine; scope: ReviewScope; ok: boolean; text: string; files: number; error?: string; cancelled?: true; durationMs: number }
   /** تفويض مهمة لمحرّك ثاني (وكيل فرعي): result = النتيجة لما يخلص */
-  | { kind: "delegation"; key: string; id: string; engine: Engine; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; result?: DelegationOutcome }
+  | { kind: "delegation"; key: string; id: string; engine: Engine; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; pr?: string; result?: DelegationOutcome }
   /** وكيل الجلسة يطلب يفوّض مهمة (أداة kecode_delegate): بطاقة موافقة */
   | { kind: "delegation-request"; key: string; from: Engine; engine: Engine; mode: DelegationMode; task: string; state: Decision; submitted?: true }
   /** نتيجة «شغّل الفحوص»؛ agent = طلبها الوكيل بنفسه (أداة run_checks) */
@@ -297,7 +298,7 @@ export function reducer(state: State, action: Action): State {
     case "review-result":
       return push(state, e.sessionId, { kind: "review", key: `review-${e.id}`, engine: e.engine, scope: e.scope, ok: e.ok, text: e.text, files: e.files, ...(e.error ? { error: e.error } : {}), ...(e.cancelled ? { cancelled: true as const } : {}), durationMs: e.durationMs });
     case "delegation-start":
-      return push(state, e.sessionId, { kind: "delegation", key: `dlg-${e.id}`, id: e.id, engine: e.engine, mode: e.mode, source: e.source, task: e.task, by: e.by });
+      return push(state, e.sessionId, { kind: "delegation", key: `dlg-${e.id}`, id: e.id, engine: e.engine, mode: e.mode, source: e.source, task: e.task, by: e.by, ...(e.pr ? { pr: e.pr } : {}) });
     case "delegation-result": {
       const { type: _t, sessionId: _s, id, engine, mode, ...result } = e;
       const feed = state.feeds[e.sessionId] ?? [];
@@ -379,6 +380,7 @@ export function reducer(state: State, action: Action): State {
     case "memory":
     case "checks-config":
     case "pr-failures":
+    case "pr-comment-result":
     case "tasks":
     case "schedules":
     case "judge":
@@ -449,6 +451,8 @@ export function useServer() {
   /** ذاكرة كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة */
   const [memory, setMemory] = useState<Record<string, MemoryInfo>>({});
   const [memoryScopes, setMemoryScopes] = useState<Record<string, string>>({});
+  /** لكل مراجعة طلب دمج: نتيجة آخر تعليق أرسلناه */
+  const [prComments, setPrComments] = useState<Record<string, PrCommentResult>>({});
   const [prFailures, setPrFailures] = useState<Record<string, PrFailure[]>>({});
   const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
   /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
@@ -777,6 +781,10 @@ export function useServer() {
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "rewind-confirm") return setRewindConfirm(event);
+        if (event.type === "pr-comment-result") {
+          const { type: _t, sessionId: _s, id, ...result } = event;
+          return setPrComments((m) => ({ ...m, [id]: { ...result, at: Date.now() } }));
+        }
         if (event.type === "pr-failures") return setPrFailures((m) => ({ ...m, [event.sessionId]: event.failures }));
         if (event.type === "checks-config") {
           const { type: _t, sessionId, ...config } = event;
@@ -991,6 +999,7 @@ export function useServer() {
     memoryScopes,
     checksConfig,
     prFailures,
+    prComments,
     tasks,
     schedules,
     taskScopes,

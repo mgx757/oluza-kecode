@@ -174,6 +174,24 @@ describe("التفويض: خطة بمحرّك، تنفيذ بثاني، مراج
     await s.close();
   });
 
+  it("مراجعة طلب دمج برابطه: تغييرات الطلب مو الجلسة، ومحرّك الجلسة نفسه ينفع، والرابط ينحفظ", async () => {
+    const { s, adapter, of } = setup({ mode: "full" });
+    await s.send("x");
+    adapter.host.onTurnDone({ isError: false });
+    const same = new SubAdapter((host) => {
+      host.onText("ملاحظة");
+      host.onTurnDone({ isError: false });
+    });
+    const url = "https://github.com/acme/app/pull/7";
+    const gh = async (args: readonly string[]) => ({ code: 0, stderr: "", stdout: args[1] === "view" ? JSON.stringify({ title: "T", state: "OPEN" }) : "diff --git a/z.ts b/z.ts\n+++ b/z.ts\n+1\n" });
+    await s.delegate(s.engine, same, { mode: "review", pr: { url, gh } });
+    expect(same.sent[0]).toContain("z.ts");
+    expect(same.options.planMode).toBe(true);
+    expect(of("delegation-start")[0]).toMatchObject({ pr: url, mode: "review" });
+    expect(of("delegation-result")[0]).toMatchObject({ ok: true, text: "ملاحظة" });
+    await s.close();
+  });
+
   it("تفويض ثاني: السياق بدون أحداث الفرعي الخام، ومعه ملخص التفويض السابق", async () => {
     const { s, adapter } = setup({ mode: "full" });
     await s.send("ابدأ المهمة");

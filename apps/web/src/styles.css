@@ -978,6 +978,16 @@ html:lang(en) .path-end { text-align: left; }
 .pr-ok svg { color: var(--success, var(--oluza)); }
 .pr-bad svg { color: var(--danger); }
 .pr-failures { flex-basis: 100%; margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.pr-review-field { display: grid; gap: 4px; margin-block: 10px; }
+.pr-review-field input { width: 100%; }
+.pr-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; }
+.pr-review-foot a { color: inherit; text-decoration: underline; }
+.pr-comment { flex-basis: 100%; min-width: 0; display: grid; gap: 8px; }
+.pr-comment textarea { width: 100%; margin-top: 4px; resize: vertical; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+.pr-comment-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.pr-auto { flex-basis: 100%; display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.pr-auto input { margin-top: 3px; flex: none; }
+.pr-auto small { display: block; }
 .pr-log { flex-basis: 100%; min-width: 0; }
 .pr-log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .pr-log-head code { overflow-wrap: anywhere; color: var(--muted); }

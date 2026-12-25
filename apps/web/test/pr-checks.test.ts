@@ -39,6 +39,14 @@ describe("حالة فحوص طلب الدمج", () => {
     expect(one(false, 0)).not.toContain("أصلحه");
   });
 
+  it("الإصلاح التلقائي: مطفّي أول شي، ويقول إنه يرفع بدون مراجعة، ويعرض المحاولة", () => {
+    const one = (auto?: object) => renderToStaticMarkup(createElement(PrChecks, { sessionId: "s", status: st({ passed: 1 }), disabled: null, send: () => {}, ...(auto ? { auto: { round: 0, ...auto } } : {}) }));
+    expect(one()).not.toContain("checked");
+    expect(one()).toContain("بدون ما تراجعه");
+    expect(one({ round: 2 })).toContain("المحاولة 2 من 3");
+    expect(one({ round: 2 })).toContain("checked");
+  });
+
   it("سبب الفشل: الزر للفاشل بس، والسجل نص مو HTML، وبدونه يقول ليش", () => {
     expect(html(st({ failed: 1, failures: [{ name: "a" }] }))).toContain("وش السبب؟");
     expect(html(st({ passed: 1 }))).not.toContain("وش السبب؟");

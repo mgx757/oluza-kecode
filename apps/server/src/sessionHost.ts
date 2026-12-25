@@ -162,6 +162,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       void relinkPackages(s);
       s.autoSummary();
       costAfterTurn(s);
+      if (!isError && s.prFix) s.prFix.done = true;
       if (!isError && s.workspace.conflicts?.length && !s.stopRequested) void settleAfterTurn(s);
       else if (!isError) s.autoChecks();
       else endFix(s);

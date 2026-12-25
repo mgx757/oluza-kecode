@@ -36,6 +36,7 @@ import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { FixState } from "./sessionFix.js";
+import type { PrFixRun } from "./prAutoFix.js";
 import type { SeenChecks } from "./checkGuard.js";
 import { trackWork, type WorkRun } from "./sessionLimit.js";
 import { trackTurnTime, type TurnClock } from "./engineStats.js";
@@ -170,6 +171,8 @@ export class Session {
   workKind: TaskKind | undefined;
   /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
   fix: FixState | null = null;
+  /** محاولة إصلاح تلقائي لطلب الدمج شغّالة (prAutoFix.ts) */
+  prFix: PrFixRun | null = null;
   /** دور ساكت (sessionQuiet.ts) */
   quietTimer: ReturnType<typeof setTimeout> | null = null;
   quietSince: number | null = null;
@@ -736,7 +739,7 @@ export class Session {
    * تفويض من الواجهة: execute ينفّذ task (أو الخطة المعتمدة planId)، review يراجع التغييرات للقراءة فقط.
    * adapter = محوّل جديد للمحرّك (الخادم يبنيه بعد ما يتأكد إنه جاهز). يرجع لما يخلص التفويض
    */
-  delegate(engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown }) { return checks.delegate(this, engine, adapter, opts); }
+  delegate(engine: Engine, adapter: EngineAdapter, opts: { mode: unknown; task?: unknown; planId?: unknown; scope?: unknown; model?: unknown; lang?: unknown; pr?: { url: string; gh: GhRunner } }) { return checks.delegate(this, engine, adapter, opts); }
 
   /** يلغي التفويض الشغّال */
   cancelDelegation() { return dlg.cancelDelegation(this); }
