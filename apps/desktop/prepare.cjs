@@ -74,6 +74,19 @@ run(process.execPath, [
   ...Object.keys(dependencies).map((name) => `--external:${name}`),
   "--outfile=.desktop-build/runtime/desktop-server.mjs",
 ]);
+// `kecode run` من الطرفية (bin/kecode.cmd)
+run(process.execPath, [
+  "apps/server/node_modules/esbuild/bin/esbuild",
+  "apps/server/src/cli-main.ts",
+  "--bundle",
+  "--platform=node",
+  "--format=esm",
+  "--target=node20",
+  ...Object.keys(dependencies).map((name) => `--external:${name}`),
+  "--outfile=.desktop-build/runtime/kecode-cli.mjs",
+]);
+fs.mkdirSync(path.join(stage, "bin"), { recursive: true });
+fs.copyFileSync(path.join(__dirname, "kecode.cmd"), path.join(stage, "bin", "kecode.cmd"));
 // خادم MCP المحلي لأداة التفويض (Codex ووكلاء ACP): الخادم يدوّر عليه جنب desktop-server.mjs
 fs.copyFileSync(path.join(root, "apps", "server", "src", "kecode-mcp.mjs"), path.join(runtime, "kecode-mcp.mjs"));
 fs.cpSync(path.join(root, "apps", "web", "dist"), path.join(stage, "web"), { recursive: true, force: true });
@@ -95,7 +108,8 @@ fs.writeFileSync(path.join(stage, "package.json"), JSON.stringify({
     npmRebuild: false,
     files: [...desktopFiles, "icon.ico", "web/**/*"],
     extraResources: [
-      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-mcp.mjs", "package.json"] },
+      { from: "runtime", to: "runtime", filter: ["desktop-server.mjs", "kecode-cli.mjs", "kecode-mcp.mjs", "package.json"] },
+      { from: "bin", to: "bin" },
       { from: "runtime/node_modules", to: "runtime/node_modules" },
     ],
     win: {

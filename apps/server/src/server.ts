@@ -25,7 +25,9 @@ import { clip, getLogger, scope } from "./log.js";
 import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
-import { SessionStore } from "./store.js";
+import { SessionStore, type SessionMeta } from "./store.js";
+import { adoptCliRuns } from "./cliRuns.js";
+import { TaskOutcomes } from "./taskChain.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
@@ -280,9 +282,11 @@ export async function startServer({
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
+  let outcomes: TaskOutcomes;
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
+    if ((event.type === "turn-done" || event.type === "checks-result" || event.type === "error") && event.sessionId) outcomes.watch(event.sessionId);
     // المحرّك رفض لأنه يحتاج تسجيل دخول (وكلاء ACP ما لهم فحص دخول قبل التشغيل): حالته تصير «يحتاج تسجيل دخول» لين إعادة الفحص
     if (event.type === "error" && event.engineFailure && event.sessionId && classifyEngineError(event.message) === "authentication_required") {
       const engine = sessions.get(event.sessionId)?.engine;
@@ -346,19 +350,33 @@ export async function startServer({
 
   // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
   // الجلسة المستعادة حالتها idle، والمحرّك ما يشتغل إلا برسالة جديدة. ما نحذف أي جلسة تلقائياً.
+  adoptCliRuns(store.dir);
   const saved = store.listMeta();
-  for (const meta of saved) {
+  const restore = (meta: SessionMeta) => {
     try {
       const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings, ...projectOpts(meta.engine) });
       addSession(s);
+      return s;
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
     }
-  }
+  };
+  saved.forEach(restore);
+  /** محادثات `kecode run` اللي خلصت والتطبيق مفتوح */
+  const adoptRuns = () => {
+    const ids = adoptCliRuns(store.dir);
+    if (!ids.length) return;
+    for (const meta of store.listMeta().filter((m) => ids.includes(m.id) && !sessions.has(m.id))) {
+      const s = restore(meta);
+      if (s) broadcast({ type: "session", session: s.info() });
+    }
+  };
+  const adoptTimer = setInterval(adoptRuns, 5000).unref();
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
   const prWatch = new PrWatcher({ sessions, gh, onOutcome: (s, outcome) => push.prChecks(s, outcome) });
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id) };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  outcomes = new TaskOutcomes(ctx);
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
@@ -906,6 +924,8 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
+      clearInterval(adoptTimer);
+      outcomes.stop();
       scheduler.stop();
       prWatch.stop();
       push.stop();

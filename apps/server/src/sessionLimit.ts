@@ -28,7 +28,7 @@ export const limitClock = { minuteMs: 60_000 };
 function limitsFor(s: Session): WorkLimits {
   const { scope } = s.memory;
   const task = readTasks(scope).find((t) => taskSessions(t).includes(s.id));
-  return { ...readLimits(scope), ...cleanLimits(task?.limits) };
+  return { ...readLimits(scope), ...cleanLimits(task?.limits), ...cleanLimits(s.ownLimits) };
 }
 
 /** قبل كل رسالة. own = المستخدم أرسلها الحين، مو من القائمة ولا من الإصلاح التلقائي */

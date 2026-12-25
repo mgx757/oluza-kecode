@@ -39,4 +39,6 @@ export interface ServerCtx {
   enginePlan: (engine: Engine) => Promise<EnginePlan>;
   /** «شغّلها الحين» لمهمة مجدولة */
   runSchedule: (scope: string, dir: string, id: unknown) => Promise<void>;
+  /** انربطت مهمة: اللي قبلها ممكن تكون خلصت شغلها */
+  taskLinked: (scope: string, id: unknown) => void;
 }

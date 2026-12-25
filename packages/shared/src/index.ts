@@ -1271,10 +1271,15 @@ export interface TaskVerdict {
   notes: Record<string, string>;
 }
 
-/** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»)، بالمحرّك اللي اختاره المستخدم */
+/** متى تبدأ المهمة المربوطة لو مو بعد الدمج: نجحت اللي قبلها (بدون انتظار الدمج) أو فشلت */
+export type TaskCondition = "passed" | "failed";
+
+/** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»، أو حسب when)، بالمحرّك اللي اختاره المستخدم */
 export interface TaskAfter {
   /** معرّف المهمة اللي ننتظرها */
   task: string;
+  /** بدونه: بعد الدمج أو «تمت» */
+  when?: TaskCondition;
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ والمستخدم ممكن يكون مو موجود */
@@ -3725,6 +3730,12 @@ const CATALOG: readonly Entry[] = [
   ["المهمة بدأت أو خلصت، فما ينفع تربطها.", "This task has already started or finished, so it can't be linked."],
   ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],
   ["هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.", "This link would make the tasks wait for each other forever."],
+  ["المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: {0} ثم اضغط «إعادة الفحص».", "This engine isn't installed on this computer. Install it from a terminal with: {0} then press “Recheck”."],
+  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات Kecode ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop.", "This engine needs you to sign in. Sign in from Kecode's settings, then send your message again. The sign-in here is separate from the terminal and Claude Desktop."],
+  ["المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: {0} ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Run this in a terminal: {0} then press “Recheck”."],
+  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
+  ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
+  ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];
 

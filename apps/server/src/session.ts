@@ -165,6 +165,8 @@ export class Session {
   stopRequested = false;
   /** سقف التكلفة والوقت للشغل الحالي (sessionLimit.ts) */
   work: WorkRun | null = null;
+  /** سقف هذي الجلسة لحالها (`kecode run`)، يغلب سقف المشروع */
+  ownLimits?: WorkRun["limits"];
   /** وقت الدور وتكلفته للإحصائيات، وهل ننتظر أول فحص بعده (engineStats.ts) */
   turnClock: TurnClock | null = null;
   checksPending = false;
