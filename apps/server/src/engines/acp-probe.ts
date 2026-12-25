@@ -60,7 +60,7 @@ export function acpProbe(opts: { launch?: (engine: Engine) => LaunchSpec | null;
         const init = await conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.9" },
+          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.10" },
         });
         if (init.protocolVersion !== acp.PROTOCOL_VERSION) {
           return { state: "unsupported", message: `${spec.label} يتكلم إصدار ACP ${String(init.protocolVersion)} وKecode يدعم ${acp.PROTOCOL_VERSION}. حدّثه لآخر إصدار.` };
