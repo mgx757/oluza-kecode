@@ -7,6 +7,7 @@ import { ArtkInspector, ArtkPageInspector, ArtkQuickSearch, ArtkSidebar } from "
 import { SwChangesInspector } from "../src/seework/ChangesInspector";
 import { lastRunText, SchedulesPanel } from "../src/seework/SchedulesPanel";
 import type { ShellProps } from "../src/seework/Shell";
+import { EnvFacts } from "../src/seework/EnvFacts";
 import { L } from "../src/seework/strings";
 import { projectKey } from "../src/sidebarModel";
 import { unkeptScheduled } from "../src/titles";
@@ -48,6 +49,24 @@ describe("ARTK1: لوحة البيئة", () => {
     expect(visible(ar[0]!)).toContain("نسخة مستقلة");
     stubLang("en");
     for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 0 files/);
+  });
+
+  it("ترتيب ثابت: الأرقام الأربعة في سطر، ثم مساحة العمل والفرع، ثم الوضع والمحرّك؛ والخانات موجودة حتى قبل ما توصل أرقامها", () => {
+    stubLang("ar");
+    const cells = (s: SessionInfo) => {
+      const html = renderToStaticMarkup(createElement(EnvFacts, { session: s }));
+      expect(html.match(/grid-cols-\d/g)).toEqual(["grid-cols-4", "grid-cols-2"]);
+      // الأربعة اللي تحت: أيقونة ظاهرة، والاسم لقارئ الشاشة بس
+      expect(html.match(/<dt[^>]*><svg[\s\S]*?<\/svg><span class="sr-only">/g)).toHaveLength(4);
+      return [...html.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [visible(m[1]!).trim(), visible(m[2]!).trim()]);
+    };
+    const order = ["الإدخال", "الإخراج", "الكاش", "التكلفة", "مساحة العمل", "الفرع", "الوضع", "المحرّك"];
+    const full = cells(session(1));
+    expect(full.map((c) => c[0])).toEqual(order);
+    expect(full.map((c) => c[1])).toEqual(["1.2k", "30", "500", "$0.00", "p1", "kecode/b1", "نسخة مستقلة", "Codex"]);
+    const empty = cells(session(2, { usage: undefined, workspace: { mode: "direct", originalDir: "D:\\p2" } } as unknown as Partial<SessionInfo>));
+    expect(empty.map((c) => c[0])).toEqual(order);
+    expect(empty.slice(0, 6).map((c) => c[1])).toEqual(["0", "0", "0", "—", "p2", "—"]);
   });
 });
 

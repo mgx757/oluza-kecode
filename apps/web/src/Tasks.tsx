@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ClientCommand, ProjectTask, SessionInfo } from "@kecode/shared";
+import { isMerged, type ClientCommand, type ProjectTask, type SessionInfo } from "@kecode/shared";
 import { IconClose, IconPlus, IconTrash } from "./icons";
 import { composerText as tx, isEnglish, serverText } from "./composerLocale";
 import type { TasksInfo } from "./useServer";
@@ -19,7 +19,7 @@ export function taskStatus(task: ProjectTask, sessions: Record<string, SessionIn
   // الجلسات انحذفت: المهمة ترجع «ما بدأت» وتقدر تبدأ من جديد
   if (!list.length) return "todo";
   // محاولة اندمجت = المهمة تمت
-  if (list.some((s) => s.workspace?.state === "merged")) return "done";
+  if (list.some((s) => isMerged(s.workspace))) return "done";
   if (list.some((s) => s.status === "running")) return "running";
   return "waiting";
 }

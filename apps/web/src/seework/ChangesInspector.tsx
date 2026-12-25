@@ -20,12 +20,11 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
   const ready = !!props.changes && !props.changes.error && !props.loading;
   const local = props.session.workspace?.mode !== "worktree";
   return (
-    <aside aria-label={L.agentEdits} className={props.docked ? "w-full flex flex-col space-y-gutter-sm" : "absolute top-4 end-4 z-10 w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
+    <aside aria-label={L.agentEdits} className={props.docked ? "env-changes w-full flex flex-col gap-gutter-sm" : "absolute top-4 end-4 z-10 w-60 rounded shadow-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col overflow-hidden"}>
       {props.docked ? (
         // ARTK1 (stitch_/_1 changes): العنوان وعدد الملفات بالأخضر، وكل ملف بطاقة
         <>
-          <div className={`border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60`} />
-          <div className="px-gutter-xs flex items-center justify-between">
+          <div className="shrink-0 pt-gutter-sm px-gutter-xs border-t border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex items-center justify-between">
             <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envChanges}</span>
             <span className={`font-label text-label-md tabular-nums ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`}>{props.changes?.error ? L.changesFailed : !props.changes || props.loading ? "…" : L.envFiles(files.length)}</span>
           </div>
@@ -43,7 +42,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
         </button>
       </header>
       )}
-      <div className={props.docked ? "space-y-gutter-sm" : "p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto"}>
+      <div className={props.docked ? "env-scroll space-y-gutter-sm" : "p-gutter-sm space-y-gutter-sm max-h-80 overflow-y-auto"}>
         <div className={props.docked ? "hidden" : "flex items-center justify-between gap-gutter-sm px-gutter-xs"}>
           <div className="flex items-center gap-gutter-xs">
             <Ms n={ready ? "check_circle" : "pending"} className={`text-[14px] ${ready ? "text-success" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
@@ -97,7 +96,7 @@ export function SwChangesInspector(props: { session: SessionInfo; changes?: Chan
         </div>
       </div>
       {(props.onReview || props.onOpenFull) && (
-        <footer className={props.docked ? "space-y-gutter-xs" : "space-y-gutter-xs p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
+        <footer className={props.docked ? "shrink-0 space-y-gutter-xs" : "space-y-gutter-xs p-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container"}>
           {props.onOpenFull && (
             <button type="button" onClick={props.onOpenFull} disabled={!files.length} className="w-full h-7 inline-flex items-center justify-center gap-gutter-xs rounded-lg bg-light-primary dark:bg-dark-primary px-gutter-sm font-label text-label-sm text-light-on-primary dark:text-dark-on-primary transition-opacity duration-state-change hover:opacity-90 disabled:opacity-40">
               <Ms n="rate_review" className="text-[13px]" />

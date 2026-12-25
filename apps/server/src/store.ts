@@ -1,4 +1,5 @@
 import { appendFileSync, closeSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { open } from "node:fs/promises";
 import path from "node:path";
 import { HISTORY_EVENT_TYPES, isKnownEngine, emptyUsage, type ApprovalMode, type EditFile, type Engine, type HistoryEvent, type LastChecks, type PendingPlan, type QueuedPrompt, type ReasoningEffort, type SessionStatus, type TaskKind, type UsageTotals, type WorkspaceInfo } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
@@ -377,13 +378,54 @@ export class SessionStore {
     return new SessionWriter(this.dir, this.file(id, "json"), this.file(id, "jsonl"));
   }
 
-  /** أدوار الجلسة المنتهية (وقتها وتكلفتها واستخدامها التراكمي) لحساب الاستهلاك اليوم والأسبوع */
-  turnLog(id: string): TurnRecord[] {
-    return this.readStored(id).flatMap(({ event, ts }) => (event.type === "turn-done" && ts > 0 ? [{ ts, costUsd: event.turnCostUsd, usage: event.usage, ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}) }] : []));
+  /** أدوار كل جلسة انقرأت، ووين وصلنا في سجلها */
+  private turns = new Map<string, TurnCache>();
+
+  /**
+   * أدوار الجلسة المنتهية (وقتها وتكلفتها واستخدامها التراكمي) لحساب الاستهلاك اليوم والأسبوع.
+   * السجل إضافة فقط، فنقرأ المرة الجاية اللي زاد بس، وبدون ما نوقف الخادم. since: سجل ما انكتب فيه شي من بعده يرجع فاضي بدون قراءة.
+   */
+  async turnLog(id: string, since = 0): Promise<TurnRecord[]> {
+    let file: Awaited<ReturnType<typeof open>>;
+    try {
+      file = await open(this.file(id, "jsonl"), "r");
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+      throw err;
+    }
+    try {
+      const { size, mtimeMs, ino } = await file.stat();
+      let known = this.turns.get(id);
+      if (known && known.size === size && known.mtimeMs === mtimeMs && known.ino === ino) return known.all;
+      if (mtimeMs < since) return [];
+      // انحط مكانه ملف ثاني، أو انقص، أو تعدّل بدون ما يزيد: من أوله
+      if (known && (known.ino !== ino || size <= known.size)) known = undefined;
+      const done = known ? [...known.done] : [];
+      let at = known?.read ?? 0;
+      let rest: Buffer = Buffer.alloc(0);
+      while (at < size) {
+        const chunk = Buffer.allocUnsafe(Math.min(size - at, LOG_CHUNK_BYTES));
+        const { bytesRead } = await file.read(chunk, 0, chunk.length, at);
+        if (!bytesRead) break;
+        at += bytesRead;
+        const data = Buffer.concat([rest, chunk.subarray(0, bytesRead)]);
+        const whole = data.lastIndexOf(0x0a) + 1;
+        done.push(...turnsIn(data.subarray(0, whole)));
+        rest = data.subarray(whole);
+      }
+      // آخر سطر لو ما اكتمل نرجع له المرة الجاية، ولو كان سليماً ينحسب من الحين
+      const last = turnsIn(rest);
+      const all = last.length ? [...done, ...last] : done;
+      this.turns.set(id, { size: at, mtimeMs, ino, read: at - rest.length, done, all });
+      return all;
+    } finally {
+      await file.close();
+    }
   }
 
   /** يحذف ملفات الجلسة من القرص */
   remove(id: string) {
+    this.turns.delete(id);
     rmSync(this.file(id, "jsonl"), { force: true });
     rmSync(this.file(id, "json"), { force: true });
     rmSync(`${this.file(id, "json")}.bak`, { force: true });
@@ -400,6 +442,44 @@ export interface TurnRecord {
   usage: UsageTotals;
   /** مدة الدور (أدوار قبل هذي الميزة ما فيها) */
   durationMs?: number;
+}
+
+interface TurnCache {
+  /** حجم الملف ووقته وهويته وقت القراءة */
+  size: number;
+  mtimeMs: number;
+  ino: number;
+  /** نهاية آخر سطر مكتمل */
+  read: number;
+  /** أدوار الأسطر المكتملة، ومعها all دور آخر سطر لو سليم وما بعده سطر جديد */
+  done: TurnRecord[];
+  all: TurnRecord[];
+}
+
+/** نقرأ السجل على أجزاء، وبين كل جزء والثاني الخادم يكمل شغله */
+const LOG_CHUNK_BYTES = 4 * 1024 * 1024;
+
+/** الأسطر تنكتب بـ JSON.stringify: بدون مسافات، والنص نفسه داخل رسالة تكون علامات تنصيصه مسبوقة بشرطة */
+const TURN_DONE = Buffer.from('"type":"turn-done"');
+
+/** أدوار جزء من السجل. نحلل أسطر نهاية الدور بس: باقي الأسطر (محتوى ملفات وردود) هي أغلب الحجم */
+function turnsIn(data: Buffer): TurnRecord[] {
+  const out: TurnRecord[] = [];
+  for (let at = data.indexOf(TURN_DONE); at >= 0; ) {
+    const start = data.lastIndexOf(0x0a, at) + 1;
+    const next = data.indexOf(0x0a, at);
+    const end = next < 0 ? data.length : next;
+    try {
+      const e = JSON.parse(data.toString("utf8", start, end)) as { ts?: unknown } & Extract<HistoryEvent, { type: "turn-done" }>;
+      if (e.type === "turn-done" && typeof e.ts === "number" && e.ts > 0 && e.usage) {
+        out.push({ ts: e.ts, costUsd: e.turnCostUsd, usage: e.usage, ...(e.durationMs !== undefined ? { durationMs: e.durationMs } : {}) });
+      }
+    } catch {
+      // سطر تالف: ينسجّل تحذيره لما تنفتح الجلسة (readStored)
+    }
+    at = data.indexOf(TURN_DONE, end);
+  }
+  return out;
 }
 
 /** كم نقرأ من آخر سجل الجلسة لنلقى آخر seq */

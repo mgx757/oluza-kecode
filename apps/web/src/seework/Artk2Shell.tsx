@@ -3,17 +3,17 @@
  * فيه الصفحات وأدوات المحادثة، والباقي كله للمحتوى. لوحة البيئة ورقة عائمة جنب المحادثة.
  * الألوان والخط والزوايا في artk2.css، والبيانات والأفعال نفسها من ShellProps.
  */
-import { useEffect, useRef, useState, type ReactNode, type WheelEvent } from "react";
+import { useEffect, useRef, useState, type WheelEvent } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { engineLabel, folderName, isScratch, projectDir } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import { EnvFacts } from "./EnvFacts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, ChatMenu, fmtTokens, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
+import { ARTK_NAV, ChatMenu, HOVER, INK, LINE, MoreMenu, MUTED, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
 import { closeTab, openTab, readTabs, saveTabs, startTabs } from "./artk2Tabs";
 import { chatState, type ChatState } from "./chatState";
 
@@ -200,44 +200,17 @@ function Dock(props: ShellProps & { onSearch: () => void }) {
   );
 }
 
-/** ورقة البيئة: أرقام الاستهلاك كبيرة، وتحتها المشروع والفرع، ومكان تعديلات الوكيل */
+/** ورقة البيئة: الاستهلاك والمشروع والفرع، وتحتها ملخص الدور وتعديلات الوكيل */
 function EnvSheet(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  const s = props.session;
-  const ws = s.workspace;
-  const branch = ws?.branch ?? ws?.baseBranch;
-  const tile = (label: string, value: string) => (
-    <div className="rounded-lg bg-light-surface-container dark:bg-dark-surface-container px-gutter-md py-gutter-sm">
-      <p className={`font-label text-label-sm ${MUTED}`}>{label}</p>
-      <p className={`font-display text-headline-md tabular-nums ${INK}`} dir="ltr">{value}</p>
-    </div>
-  );
-  const line = (icon: MsName, label: string, value: ReactNode) => (
-    <div className="flex items-center gap-gutter-sm" title={label}>
-      <Ms n={icon} className={`text-[16px] shrink-0 ${MUTED}`} />
-      <span className="sr-only">{label}</span>
-      <span className={`min-w-0 truncate font-label text-label-lg ${INK}`}><bdi>{value}</bdi></span>
-    </div>
-  );
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-72 shrink-0 me-gutter-md mb-gutter-md rounded-xl border ${LINE} bg-light-surface-container-lowest dark:bg-dark-surface-container-low flex flex-col overflow-hidden`}>
-      <div className="flex-1 overflow-y-auto p-gutter-lg space-y-gutter-lg">
-        <div className="flex items-center justify-between">
+      <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto p-gutter-md">
+        <div className="shrink-0 flex items-center justify-between">
           <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
           <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className={`inline-flex size-7 items-center justify-center rounded-full ${MUTED} ${HOVER}`}><Ms n="close" className="text-[15px]" /></button>
         </div>
-        <div className="grid grid-cols-2 gap-gutter-sm">
-          {tile(L.envInput, fmtTokens(s.usage?.inputTokens ?? 0))}
-          {tile(L.envOutput, fmtTokens(s.usage?.outputTokens ?? 0))}
-          {(s.usage?.cacheReadTokens ?? 0) > 0 && tile(L.envCache, fmtTokens(s.usage.cacheReadTokens))}
-          {s.usage?.costUsd !== undefined && tile(L.cost, `$${s.usage.costUsd.toFixed(2)}`)}
-        </div>
-        <div className="space-y-gutter-sm">
-          {line("folder", L.workspace, isScratch(s) ? L.chat : folderName(projectDir(s)))}
-          {branch && line("call_split", L.envBranch, branch)}
-          {line("inventory_2", L.envMode, ws?.mode === "worktree" ? L.envModeWorktree : L.envModeDirect)}
-          {line("smart_toy", L.linkEngine, s.model ? `${engineLabel(s)} · ${s.model}` : engineLabel(s))}
-        </div>
-        <div ref={props.slotRef} className="empty:hidden space-y-gutter-xs" />
+        <EnvFacts session={props.session} />
+        <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>
     </aside>
   );

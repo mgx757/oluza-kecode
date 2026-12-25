@@ -5,6 +5,7 @@ import path from "node:path";
 import { PLAN_READ_ONLY, type FileHolder, type SessionProblem } from "@kecode/shared";
 import { PROBLEM_OUTPUT_CHARS } from "./engines/outputText.js";
 import { detectInstall, detectRebuild } from "./install.js";
+import { hasLinkedPackages } from "./packages.js";
 import { collectTree, inspectProcesses, killProcessTree, listProcesses } from "./procs.js";
 import { trustRoot } from "./projectTrust.js";
 import type { Session } from "./session.js";
@@ -124,7 +125,7 @@ export function noteOutput(s: Session, output: string | undefined, deps: LockDep
     const root = s.workspace.worktreePath ?? trustRoot(s.cwd);
     const plan = detectInstall(root, s.cwd);
     // الحزم مربوطة: إعادة البناء تغيّر مكتبات المشروع الأصلي، فالحل تثبيتها في النسخة
-    const linked = !!s.workspace.packagesLink;
+    const linked = hasLinkedPackages(s.workspace);
     const command = plan ? (linked ? plan.command : detectRebuild(root, plan).command) : undefined;
     s.log.info("مكتبة أصلية مبنية لإصدار Node ثاني", { data: { built: found.built, running: found.running, command } });
     return set(s, { id, ...found, ...(command ? { command } : {}), ...(linked ? { linked: true as const } : {}) });

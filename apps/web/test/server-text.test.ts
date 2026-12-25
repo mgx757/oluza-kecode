@@ -35,6 +35,7 @@ describe("رسائل الخادم بلغة الواجهة", () => {
     expect(toEnglish(clobber)).toMatch(/^Not merged: .*branch kecode\/y .*\n• notes\.txt$/s);
     expect(toEnglish("حُفظت التغييرات ودُمجت في الفرع main (2 commit). انحذفت نسخة الجلسة وفرعها.")).toBe("Changes were committed and merged into main (2 commit(s)). The session copy and its branch were deleted.");
     expect(toEnglish("المجلد الأصلي الحين على الفرع dev، والجلسة بدأت من main. ارجع للفرع main بنفسك ثم جرّب مرة ثانية؛ ما نغيّر الفرع عنك.")).toContain("is now on branch dev, but the session started from main");
+    expect(toEnglish("حُفظت التغييرات ودُمجت في الفرع main (2 commit). تقدر تكمّل في نفس المحادثة.")).toBe("Changes were committed and merged into main (2 commit(s)). You can continue in the same chat.");
   });
 
   it("كل رسائل التحقق من الاستنساخ ومخاطر الأوامر لها ترجمة", () => {

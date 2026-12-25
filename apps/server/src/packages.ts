@@ -1,19 +1,22 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, opendirSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdir, readdir, realpath, symlink } from "node:fs/promises";
 import path from "node:path";
-import { PACKAGES_CHOICES, PLAN_READ_ONLY, type InstallInfo, type PackagesChoice, type WorkspaceInfo } from "@kecode/shared";
+import { PACKAGES_CHOICES, PLAN_READ_ONLY, type InstallInfo, type PackageManager, type PackagesChoice, type WorkspaceInfo } from "@kecode/shared";
 import { userDataDir } from "./datadir.js";
 import { git } from "./git.js";
-import { detectInstall, type InstallPlan } from "./install.js";
+import { detectInstall, LOCKS, type InstallPlan } from "./install.js";
 import { memoryScope } from "./projectMemory.js";
 import type { Session } from "./session.js";
 
 /**
- * حزم نسخة الجلسة: git ما ينقل node_modules للنسخة، فالوكيل يعلق بدونها. نعرض بطاقة: ربط من المشروع الأصلي، أو تثبيت، أو تجاهل.
+ * حزم نسخة الجلسة: git ما ينقل node_modules للنسخة، فالوكيل يعلق بدونها. نربطها من المشروع الأصلي لحالها، ولو ما ينفع الربط
+ * تطلع بطاقة: تثبيت أو تجاهل.
  *
- * الربط = junction في ويندوز (رابط رمزي في غيره) لمجلد node_modules الأصلي، يعني أي كتابة فيه تروح للمشروع الأصلي. عشان كذا:
- *   - ما نربط إلا لو ملف lock نفسه بالضبط، وnode_modules متجاهل في git، والمشروع بدون حزم محلية (workspaces أو file:)،
- *     لأن روابطها داخل node_modules ترجع لكود المشروع الأصلي مو كود النسخة. وpnpm ما نربطه: تثبيته سريع ومجلده روابط أصلاً.
+ * الربط = مجلد node_modules حقيقي في النسخة، وكل حزمة داخله رابط (junction في ويندوز) للحزمة الأصلية. حزم المشروع نفسه
+ * (workspaces أو file:) ترجع لكود النسخة، وكاش الأدوات (.vite) يبقى في النسخة. الكتابة داخل حزمة تروح للمشروع الأصلي، عشان كذا:
+ *   - ما نربط إلا لو الحزم المطلوبة وملف lock نفسها بالضبط، والمثبّت في الأصل ما ينقصه شي، وnode_modules متجاهل في git.
+ *     وpnpm ما نربطه: تثبيته سريع ومجلده روابط أصلاً.
  *   - أي أمر يغيّر الحزم (npm install، npm ci، حذف node_modules) نفك الربط قبله، فيشتغل على النسخة بس.
  *   - حذف النسخة يفك الربط أولاً (workspace.ts)، فما يوصل الحذف للأصل.
  */
@@ -25,9 +28,10 @@ const fileFor = (scope: string) => path.join(userDataDir(), "packages", `${scope
 export function readPackagesChoice(scope: string): PackagesChoice {
   try {
     const v = (JSON.parse(readFileSync(fileFor(scope), "utf8")) as { choice?: unknown }).choice;
-    return PACKAGES_CHOICES.find((c) => c === v) ?? "ask";
+    return PACKAGES_CHOICES.find((c) => c === v) ?? "link";
   } catch {
-    return "ask";
+    // ما اختار: الربط ما يغيّر مشروعه، ولو ما ينفع تطلع البطاقة
+    return "link";
   }
 }
 
@@ -67,17 +71,13 @@ function hasPackages(dir: string): boolean {
   return false;
 }
 
-interface Manifest { any: boolean; local: boolean }
-
-/** any = المشروع له حزم أصلاً، local = فيه حزم من المشروع نفسه (workspaces أو مسار محلي) */
-function manifest(dir: string): Manifest | null {
+/** المشروع يطلب حزماً أصلاً (ملف ما ينقرأ = نعم) */
+function needsPackages(dir: string): boolean {
   try {
     const p = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as Record<string, unknown>;
-    const deps = ["dependencies", "devDependencies", "optionalDependencies"].flatMap((k) => Object.values((p[k] as Record<string, unknown> | undefined) ?? {}));
-    const local = p.workspaces !== undefined || deps.some((v) => /^(file|link|portal|workspace):/.test(String(v)));
-    return { any: deps.length > 0 || p.workspaces !== undefined, local };
+    return p.workspaces !== undefined || ["dependencies", "devDependencies", "optionalDependencies"].some((k) => Object.keys((p[k] as object | undefined) ?? {}).length > 0);
   } catch {
-    return null;
+    return true;
   }
 }
 
@@ -99,36 +99,114 @@ function lockHash(file: string): string | null {
   }
 }
 
-/** مجلد node_modules في المشروع الأصلي لو نقدر نربطه، وإلا null */
-export function linkSource(ws: WorkspaceInfo, cwd: string, plan: InstallPlan): string | null {
-  if (plan.manager === "pnpm") return null;
-  const m = manifest(plan.absDir);
-  if (!m || m.local) return null;
-  const original = path.resolve(ws.originalDir, path.relative(cwd, plan.absDir));
-  const source = path.join(original, "node_modules");
-  if (!lst(source)?.isDirectory() || !hasPackages(source)) return null;
-  const mine = lockHash(path.join(plan.absDir, plan.lock));
-  return mine && mine === lockHash(path.join(original, plan.lock)) ? source : null;
+/** الحزم اللي يطلبها package.json؛ null = ما فيه ملف أو ما ينقرأ */
+function wants(dir: string): string | null {
+  try {
+    const p = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as Record<string, unknown>;
+    return JSON.stringify(["dependencies", "devDependencies", "optionalDependencies", "workspaces", "overrides", "resolutions"].map((k) => p[k] ?? null));
+  } catch {
+    return null;
+  }
 }
+
+/** ملف lock اللي يحكم مجلد الحزم: الأقرب له، منه لين جذر المستودع */
+function lockFor(root: string, dir: string): { file: string; manager: PackageManager } | null {
+  for (let d = dir; ; d = path.dirname(d)) {
+    for (const l of LOCKS) if (existsSync(path.join(d, l.file))) return { file: path.join(d, l.file), manager: l.manager };
+    if (path.relative(root, d) === "" || path.dirname(d) === d) return null;
+  }
+}
+
+const complete = new Map<string, { sig: string; ok: boolean }>();
+/**
+ * المثبّت في المشروع الأصلي فيه كل اللي في package-lock.json؟ (npm يكتب المثبّت في ملف مخفي). ينقص لو المشروع أخذ حزمة جديدة
+ * من دمج أو pull وما تثبّتت فيه بعد
+ */
+function installedAll(lock: string): boolean {
+  const hidden = path.join(path.dirname(lock), "node_modules", ".package-lock.json");
+  try {
+    const sig = [lock, hidden].map((f) => statSync(f)).map((st) => `${st.size}:${st.mtimeMs}`).join("|");
+    const hit = complete.get(lock);
+    if (hit?.sig === sig) return hit.ok;
+    type Entry = { version?: string; optional?: boolean; devOptional?: boolean; peer?: boolean; link?: boolean; inBundle?: boolean };
+    const [want, have] = [lock, hidden].map((f) => (JSON.parse(readFileSync(f, "utf8")) as { packages?: Record<string, Entry> }).packages ?? {});
+    const ok = Object.entries(want).every(
+      ([k, v]) => !k.includes("node_modules/") || v.optional || v.devOptional || v.peer || v.link || v.inBundle || have[k]?.version === v.version,
+    );
+    if (complete.size > 200) complete.clear();
+    complete.set(lock, { sig, ok });
+    return ok;
+  } catch {
+    // npm قديم أو yarn: ما فيه ملف نقارن به
+    return true;
+  }
+}
+
+/** جذر المشروع الأصلي: الجلسة تشتغل في نفس المجلد الفرعي داخل النسخة */
+const originalRoot = (ws: WorkspaceInfo, cwd: string) => path.resolve(ws.originalDir, path.relative(cwd, ws.worktreePath!));
+
+/** مجلد node_modules الأصلي لمجلد حزم في النسخة، لو نقدر نربطه، وإلا null */
+function linkSource(top: string, root: string, dir: string): string | null {
+  const from = path.join(top, path.relative(root, dir));
+  const source = path.join(from, "node_modules");
+  if (!lst(source)?.isDirectory() || !hasPackages(source)) return null;
+  const mine = wants(dir);
+  if (!mine || mine !== wants(from)) return null;
+  // ملف lock مو محفوظ في git: موجود في الأصل بس، والحزم المطلوبة نفسها تكفي
+  const lock = lockFor(root, dir);
+  const theirs = lock ? path.join(top, path.relative(root, lock.file)) : lockFor(top, from)?.file;
+  if (!theirs) return source;
+  if (theirs.endsWith("pnpm-lock.yaml")) return null;
+  if (lock && lockHash(lock.file) !== lockHash(theirs)) return null;
+  return theirs.endsWith("package-lock.json") && !installedAll(theirs) ? null : source;
+}
+
+const linkedDirs = (ws: WorkspaceInfo): string[] => [...(ws.packagesLink ? [ws.packagesLink] : []), ...(ws.packagesLinks ?? [])];
+/** في النسخة حزم مربوطة بالمشروع الأصلي */
+export const hasLinkedPackages = (ws: WorkspaceInfo): boolean => linkedDirs(ws).length > 0;
+const slashes = (p: string) => p.split(path.sep).join("/");
 
 /** حالة الحزم للواجهة: ناقصة، أو مربوطة، أو لا هذا ولا هذا (مثبّتة، أو المشروع ما يحتاجها) */
 export function packagesState(ws: WorkspaceInfo, cwd: string, plan: InstallPlan): Pick<InstallInfo, "missing" | "linkable" | "linked"> {
   const dir = path.join(plan.absDir, "node_modules");
-  if (hasPackages(dir)) return ws.packagesLink && lst(dir)?.isSymbolicLink() ? { linked: true } : {};
-  if (existsSync(path.join(plan.absDir, ".pnp.cjs")) || manifest(plan.absDir)?.any === false) return {};
-  return { missing: true, ...(!lst(dir) && linkSource(ws, cwd, plan) ? { linkable: true } : {}) };
+  const root = ws.worktreePath!;
+  if (hasPackages(dir)) return linkedDirs(ws).includes(slashes(path.relative(root, dir))) ? { linked: true } : {};
+  if (existsSync(path.join(plan.absDir, ".pnp.cjs")) || !needsPackages(plan.absDir)) return {};
+  return { missing: true, ...(linkSource(originalRoot(ws, cwd), root, plan.absDir) ? { linkable: true } : {}) };
 }
 
 // ------------------------------------------------------------------ الربط وفكّه
 
-/** يفك رابط node_modules اللي سويناه: يحذف الرابط نفسه بس، وما يدخل داخله. false = ما فيه رابط */
+/** يفك الروابط داخل مجلد حزم، وما يدخل داخل أي رابط. الباقي (كاش أداة) يبقى */
+function clearLinks(dir: string) {
+  for (const name of readdirSync(dir)) {
+    const at = path.join(dir, name);
+    const st = lst(at);
+    if (st?.isSymbolicLink()) unlinkSync(at);
+    else if (st?.isDirectory() && name.startsWith("@")) {
+      for (const inner of readdirSync(at)) if (lst(path.join(at, inner))?.isSymbolicLink()) unlinkSync(path.join(at, inner));
+      if (!readdirSync(at).length) rmdirSync(at);
+    }
+  }
+  if (!readdirSync(dir).length) rmdirSync(dir);
+}
+
+/** يفك كل روابط الحزم اللي سويناها: يحذف الروابط نفسها بس. false = ما فيه رابط */
 export function dropPackagesLink(ws: WorkspaceInfo): boolean {
-  if (!ws.packagesLink || !ws.worktreePath) return false;
-  const link = path.resolve(ws.worktreePath, ws.packagesLink);
-  const rel = path.relative(path.resolve(ws.worktreePath), link);
-  if (path.basename(link) !== "node_modules" || rel.startsWith("..") || path.isAbsolute(rel) || !lst(link)?.isSymbolicLink()) return false;
-  unlinkSync(link);
-  return true;
+  if (!ws.worktreePath) return false;
+  const root = path.resolve(ws.worktreePath);
+  let dropped = false;
+  for (const name of linkedDirs(ws)) {
+    const dir = path.resolve(root, name);
+    const rel = path.relative(root, dir);
+    if (path.basename(dir) !== "node_modules" || rel.startsWith("..") || path.isAbsolute(rel)) continue;
+    const st = lst(dir);
+    if (st?.isSymbolicLink()) unlinkSync(dir);
+    else if (st?.isDirectory()) clearLinks(dir);
+    else continue;
+    dropped = true;
+  }
+  return dropped;
 }
 
 function changed(s: Session) {
@@ -136,7 +214,76 @@ function changed(s: Session) {
   s.emitLive({ type: "session", session: s.info() });
 }
 
-/** زر «اربط من المشروع الأصلي»: مسموح والوكيل شغّال، لأنه يضيف مجلداً ناقصاً بس */
+/** يعبّي node_modules في النسخة بروابط لحزم المشروع الأصلي */
+async function fill(source: string, target: string, top: string, root: string) {
+  const link = async (from: string, at: string) => {
+    let to = from;
+    const st = lst(from);
+    if (st?.isSymbolicLink()) {
+      const real = await realpath(from).catch(() => null);
+      if (!real) return;
+      const own = path.relative(top, real);
+      // حزمة من المشروع نفسه: النسخة تستخدم كودها هي
+      const local = !own.startsWith("..") && !path.isAbsolute(own) && !own.split(path.sep).includes("node_modules");
+      to = local ? path.join(root, own) : real;
+      if (local && !existsSync(to)) return;
+    } else if (!st?.isDirectory()) return;
+    await symlink(to, at, process.platform === "win32" ? "junction" : "dir");
+  };
+  for (const name of await readdir(source)) {
+    const from = path.join(source, name);
+    if (name.startsWith("@") && lst(from)?.isDirectory()) {
+      await mkdir(path.join(target, name), { recursive: true });
+      for (const inner of await readdir(from)) await link(path.join(from, inner), path.join(target, name, inner));
+    } else if (!name.startsWith(".") || name === ".bin") await link(from, path.join(target, name));
+  }
+}
+
+/** أقصى مجلدات حزم نربطها في مشروع واحد */
+const MAX_LINKED = 200;
+
+/** يربط كل مجلد حزم ناقص في النسخة ونقدر نربطه. يرجع اللي ارتبط (مسارات نسبية لـ node_modules) */
+async function linkAll(s: Session): Promise<string[]> {
+  const root = s.workspace.worktreePath;
+  if (!s.hasActiveWorktree || !root || s.installProc) return [];
+  const top = originalRoot(s.workspace, s.cwd);
+  const listed = await git(["ls-files", "-z", "--", ":(glob)**/package.json"], { cwd: root, allowFail: true, timeoutMs: 30_000 });
+  const ready = listed.stdout
+    .toString("utf8")
+    .split("\0")
+    .filter((f) => f && !f.split("/").includes("node_modules"))
+    .slice(0, MAX_LINKED)
+    .flatMap((f) => {
+      const dir = path.dirname(path.join(root, f));
+      const target = path.join(dir, "node_modules");
+      const source = hasPackages(target) ? null : linkSource(top, root, dir);
+      return source ? [{ name: slashes(path.relative(root, target)), source, target }] : [];
+    });
+  if (!ready.length) return [];
+  for (const d of ready) mkdirSync(d.target, { recursive: true });
+  // لو git ما يتجاهله، يدخل في commit الوكيل: ما نربطه
+  const r = await git(["check-ignore", "-z", "--no-index", "--stdin"], { cwd: root, input: ready.map((d) => `${d.name}\0`).join(""), allowFail: true, timeoutMs: 10_000 }).catch(() => null);
+  const ignored = new Set((r?.code === 0 ? r.stdout.toString("utf8") : "").split("\0"));
+  const use = ready.filter((d) => ignored.has(d.name) || (clearLinks(d.target), false));
+  if (!use.length) return [];
+  // قبل الربط: لو توقف الخادم في نصه، حذف النسخة لازم يعرف إن فيها روابط
+  s.workspace.packagesLinks = [...new Set([...(s.workspace.packagesLinks ?? []), ...use.map((d) => d.name)])];
+  s.saveMeta();
+  const realTop = await realpath(top);
+  try {
+    for (const d of use) await fill(d.source, d.target, realTop, root);
+  } catch (err) {
+    // ربط ناقص أسوأ من بدون ربط: نرجع للبطاقة
+    unlinkPackages(s);
+    s.packagesDropped = false;
+    throw err;
+  }
+  s.log.info("ارتبطت حزم النسخة بالمشروع الأصلي", { data: { dirs: use.length } });
+  changed(s);
+  return use.map((d) => d.name);
+}
+
+/** زر «اربط من المشروع الأصلي»: مسموح والوكيل شغّال، لأنه يضيف حزماً ناقصة بس */
 export async function linkPackages(s: Session): Promise<void> {
   if (s.planning || s.changingMode) throw new Error(PLAN_READ_ONLY);
   const blocked = s.unusable ?? s.workspaceOpBlock;
@@ -144,30 +291,29 @@ export async function linkPackages(s: Session): Promise<void> {
   if (s.installProc) throw new Error("تثبيت الحزم شغّال الحين؛ انتظره أو أوقفه.");
   const root = s.workspace.worktreePath;
   const plan = s.hasActiveWorktree && root ? detectInstall(root, s.cwd) : null;
-  const source = plan && packagesState(s.workspace, s.cwd, plan).linkable ? linkSource(s.workspace, s.cwd, plan) : null;
-  if (!plan || !root || !source) throw new Error("ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.");
-  const link = path.join(plan.absDir, "node_modules");
-  symlinkSync(source, link, process.platform === "win32" ? "junction" : "dir");
-  s.workspace.packagesLink = path.relative(root, link).split(path.sep).join("/");
-  // لو git ما يتجاهله، يدخل في commit الوكيل: نتراجع
-  const ignored = await git(["check-ignore", "-q", "--no-index", "--", "node_modules"], { cwd: plan.absDir, allowFail: true, timeoutMs: 10_000 }).catch(() => null);
-  if (ignored?.code !== 0) {
-    dropPackagesLink(s.workspace);
-    delete s.workspace.packagesLink;
-    changed(s);
+  if (!plan || !root || !packagesState(s.workspace, s.cwd, plan).linkable) throw new Error("ما نقدر نربط الحزم من المشروع الأصلي (تغيّر ملف lock أو ما عادت الحزم موجودة هناك). ثبّتها في النسخة.");
+  const linked = await linkAll(s);
+  if (!linked.includes(slashes(path.relative(root, path.join(plan.absDir, "node_modules"))))) {
     throw new Error("ما ربطت الحزم: node_modules مو متجاهل في ‎.gitignore، فممكن يدخل في الـ commit. ثبّتها في النسخة بدلها.");
   }
-  s.log.info("ارتبطت حزم النسخة بالمشروع الأصلي", { data: { manager: plan.manager, dir: plan.dir } });
-  changed(s);
 }
 
 /** يفك الربط لو موجود ويبلّغ الواجهة */
 export function unlinkPackages(s: Session): boolean {
-  if (!s.workspace.packagesLink) return false;
+  if (!hasLinkedPackages(s.workspace)) return false;
   const dropped = dropPackagesLink(s.workspace);
   delete s.workspace.packagesLink;
+  delete s.workspace.packagesLinks;
+  s.packagesDropped = true;
   changed(s);
   return dropped;
+}
+
+/** بعد الدور وقبل الرسالة: أمر غيّر حزم مجلد واحد فك الربط عن الكل، فالمجلدات اللي ما تثبّت فيها شي ترجع مربوطة */
+export async function relinkPackages(s: Session): Promise<void> {
+  if (!s.packagesDropped || s.busy || s.workspaceOp || s.installProc) return;
+  s.packagesDropped = false;
+  await linkAll(s).catch((err) => s.log.warn("تعذّر إرجاع ربط الحزم", { err }));
 }
 
 const CHANGES_PACKAGES = new RegExp(
@@ -193,7 +339,7 @@ export function changesPackages(command: string): boolean {
 
 /** قبل ما يشتغل أمر من الوكيل أو الفحوص: لو بيغيّر الحزم وهي مربوطة، نفك الربط عشان ما يوصل للمشروع الأصلي */
 export function protectOriginalPackages(s: Session, command: string) {
-  if (!s.workspace.packagesLink || !changesPackages(command)) return;
+  if (!hasLinkedPackages(s.workspace) || !changesPackages(command)) return;
   if (!unlinkPackages(s)) return;
   s.log.info("انفك ربط الحزم قبل أمر يغيّرها");
   s.publish({ type: "notice", sessionId: s.id, text: "فكّيت ربط الحزم قبل هذا الأمر عشان ما يغيّر حزم مشروعك الأصلي. التثبيت الحين داخل النسخة بس." });
@@ -206,16 +352,16 @@ export function dismissPackages(s: Session) {
   changed(s);
 }
 
-/** عند بداية جلسة في نسخة جديدة: ينفّذ اختيار المستخدم المحفوظ لهذا المشروع. لو ما ينفع الربط تبقى البطاقة تسأل */
+/** عند بداية جلسة في نسخة جديدة: ينفّذ اختيار المستخدم لهذا المشروع (الربط لو ما اختار). لو ما ينفع الربط تطلع البطاقة */
 export async function applyPackagesChoice(s: Session): Promise<void> {
   const choice = readPackagesChoice(s.memory.scope);
+  if (choice === "link") {
+    await linkAll(s).catch((err) => s.log.warn("تعذّر ربط حزم المشروع بالنسخة", { err }));
+    return;
+  }
   const install = choice === "ask" ? undefined : s.info().install;
   if (!install?.missing) return;
   if (choice === "never") return dismissPackages(s);
-  if (choice === "link") {
-    if (install.linkable) await linkPackages(s).catch((err) => s.log.warn("تعذّر ربط الحزم المحفوظ للمشروع", { err }));
-    return;
-  }
   // التثبيت يكمّل في الخلفية، وأول رسالة تنتظره (sendAfterPackages)
   void s.installPackages().catch((err) => s.log.warn("تعذّر بدء تثبيت الحزم المحفوظ للمشروع", { err }));
 }
@@ -230,11 +376,11 @@ export function packagesPrompt(s: Session): string {
       `You are working in a separate git copy of the project, and its packages are not installed (no node_modules). Kecode shows the user a card to link or install them (\`${info.command}\`). ` +
       "If a command fails because packages are missing, do not install them yourself: tell the user to use the install button on that card, and continue with what does not need them."
     );
-  if (info?.linked)
+  if (hasLinkedPackages(s.workspace))
     return (
       "# Packages in this session copy\n" +
-      "node_modules here is a link to the user's original project. Read and run from it normally, but never edit files inside it. " +
-      "If you need to add, remove or reinstall packages, use the package manager as usual: Kecode removes the link first, so the full install happens only in this copy."
+      "The packages in node_modules here are links to the user's original project. Read and run from it normally, but never edit files inside it. " +
+      "If you need to add, remove or reinstall packages, use the package manager as usual: Kecode removes the links first, so the full install happens only in this copy."
     );
   return "";
 }

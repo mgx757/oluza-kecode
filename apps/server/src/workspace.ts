@@ -378,20 +378,36 @@ function overwriteRefused(files: string[], branch: string): MergeRefused {
 }
 
 /**
- * بعد الدمج الناجح: يحذف النسخة وفرعها. يُستدعى بعد إيقاف المحرّك (عمليته مجلدها الحالي هو النسخة).
- * الفرع بـ branch -d (مو -D): يرفض لو الفرع ما اندمج فعلاً. يرجع رسالة مشكلة لو ما قدر، وما يرمي.
+ * بعد الدمج الناجح: النسخة وفرعها يتقدمون لآخر الفرع الأصلي (فيه شغلهم كله)، فالجلسة تكمل عليها. يرجع البداية الجديدة.
+ * لو git رفض (ملف مستبعد من الدمج بنفس اسم ملف جديد في الفرع الأصلي) تبقى على آخر commit لها، وهو مدموج أصلاً.
  */
-export async function removeMergedWorktree(ws: WorkspaceInfo): Promise<string | null> {
-  try {
-    const { worktreePath, holder, branch, originalDir } = checked(ws);
-    const top = await originalTop(originalDir);
-    dropPackagesLink(ws);
-    await removeWorktree(top, worktreePath, holder);
-    const r = await git(["branch", "-d", branch], { cwd: top, allowFail: true, timeoutMs: 60_000 });
-    return r.code === 0 ? null : `ما انحذف الفرع ${branch}: ${r.stderr.trim()}`;
-  } catch (err) {
-    return (err as Error).message;
-  }
+export async function advanceCopy(ws: WorkspaceInfo): Promise<string> {
+  const { worktreePath } = checked(ws);
+  const ref = `refs/heads/${assertBranchName(ws.baseBranch!)}`;
+  await git(["merge", "--ff-only", "-q", ref], { cwd: worktreePath, allowFail: true, timeoutMs: LONG_MS });
+  const base = await headCommit(worktreePath);
+  if (!base) throw new WorkspaceError("تعذّر تحديث نسخة الجلسة بعد الدمج.");
+  return base;
+}
+
+/**
+ * جلسة انحذفت نسختها بعد الدمج (إصدار قديم): نسخة جديدة من آخر الفرع الأصلي بنفس المسار والفرع، لأن المحرّك
+ * يستأنف محادثته من نفس المجلد.
+ */
+export async function reopenCopy(ws: WorkspaceInfo): Promise<{ base: string; copy: CopyResult }> {
+  const { worktreePath, holder, branch, originalDir } = checked(ws);
+  const top = await originalTop(originalDir);
+  if (existsSync(holder)) throw new WorkspaceError(`ما قدرت أفتح نسخة جديدة للجلسة: المجلد ${holder} موجود. احذفه وجرّب مرة ثانية.`);
+  const from = ws.baseBranch ? `refs/heads/${assertBranchName(ws.baseBranch)}` : "HEAD";
+  const found = await git(["rev-parse", "-q", "--verify", `${from}^{commit}`], { cwd: top, allowFail: true, timeoutMs: 10_000 });
+  if (found.code !== 0) throw new WorkspaceError(`الفرع ${ws.baseBranch ?? "HEAD"} ما عاد موجود في المشروع الأصلي.`);
+  const base = assertSha(found.stdout.toString("utf8").trim());
+  // نسخة انحذف مجلدها من برا وبقى تسجيلها تمنع نسخة ثانية بنفس المسار
+  await git(["worktree", "prune"], { cwd: top, allowFail: true, timeoutMs: 60_000 });
+  // -d يرفض فرعاً فيه شغل ما اندمج، فما يضيع: وقتها git يرفض إنشاء الفرع وتطلع رسالته
+  await git(["branch", "-d", branch], { cwd: top, allowFail: true, timeoutMs: 60_000 });
+  await git(["worktree", "add", "-b", branch, "--", worktreePath, base], { cwd: top, timeoutMs: LONG_MS });
+  return { base, copy: await copyConfiguredFiles(top, worktreePath) };
 }
 
 /**

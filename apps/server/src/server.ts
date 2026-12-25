@@ -27,7 +27,7 @@ import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore } from "./store.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
-import { aggregateByProject, aggregateTurns } from "./usage.js";
+import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
 import { auditLog, pruneAudit } from "./auditLog.js";
 import { publicSchedules } from "./schedules.js";
@@ -830,8 +830,7 @@ export async function startServer({
     if (cmd.type === "get-audit-log") return reply({ type: "audit-log", ...auditLog(cmd.query, cmd.limit) });
     if (cmd.type === "get-usage-page") {
       // النشاط من سجلات الجلسات الموجودة (فوري)، والحدود بعده لأن المحرّك قد يتأخر في ردها
-      const all = [...sessions.values()];
-      const logs = all.map((s) => ({ s, turns: s.turnLog() }));
+      const logs = await readTurnLogs([...sessions.values()]);
       const { today, week } = aggregateTurns(logs.map((x) => x.turns));
       const projects = aggregateByProject(logs.map(({ s, turns }) => ({ dir: s.info().workspace.scratch ? "" : s.info().workspace.originalDir, turns })));
       const engines = ENGINES.filter((e) => e.available).map((e) => e.id);

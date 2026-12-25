@@ -3,17 +3,18 @@
  * وفوق الورقة محادثات المشروع المفتوح بطاقات، والمفتوحة منها ملتصقة بالورقة مثل فاصل الملفات.
  * الألوان والخط في artk4.css، والبيانات والأفعال نفسها من ShellProps.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SessionInfo } from "@kecode/shared";
-import { engineLabel, folderName, isScratch, projectDir, relTime } from "../sidebarModel";
+import { engineLabel, relTime } from "../sidebarModel";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import { EnvFacts } from "./EnvFacts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi } from "./design";
 import { ArtkQuickSearch } from "./ArtkShell";
 import { bridge, navOn, useTreeModel, WindowControls, type ShellProps } from "./Shell";
-import { ARTK_NAV, ChatMenu, fmtTokens, MoreMenu, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
+import { ARTK_NAV, ChatMenu, MoreMenu, NoticeBell, RenameField, ThemeButton, useSearchKey } from "./artkShared";
 import { HOVER, INK, LINE, MUTED } from "./artkClasses";
 import { chatState, type ChatState } from "./chatState";
 import { avatarColors, entryChat, initials, railGroups, type RailGroup } from "./artk4Projects";
@@ -181,34 +182,17 @@ function Cards(props: ShellProps & { group?: RailGroup }) {
   );
 }
 
-/** لوحة البيئة داخل الورقة: شرائح صغيرة فوق، وتعديلات الوكيل تحتها */
+/** لوحة البيئة داخل الورقة: الاستهلاك والمشروع والفرع، وتحتها ملخص الدور وتعديلات الوكيل */
 function EnvPanel(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  const s = props.session;
-  const ws = s.workspace;
-  const branch = ws?.branch ?? ws?.baseBranch;
-  const chip = (label: string, value: ReactNode, strong = false) => (
-    <span className={`max-w-full inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-label text-label-sm ${strong ? "bg-light-primary-container dark:bg-dark-primary-container text-light-on-primary-container dark:text-dark-on-primary-container" : `bg-light-surface-container dark:bg-dark-surface-container ${INK}`}`}>
-      <span className={strong ? "" : MUTED}>{label}</span> <bdi className="min-w-0 truncate font-semibold">{value}</bdi>
-    </span>
-  );
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 xl:w-80 shrink-0 border-s ${LINE} bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col`}>
       <div className="shrink-0 h-12 ps-gutter-lg pe-gutter-sm flex items-center justify-between">
         <h2 className={`m-0 font-title text-title-md ${INK}`}>{L.envTitle}</h2>
         <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className={`inline-flex size-8 items-center justify-center rounded-md ${MUTED} ${HOVER}`}><Ms n="close" className="text-[16px]" /></button>
       </div>
-      <div className="flex-1 min-h-0 overflow-y-auto px-gutter-lg pb-gutter-lg space-y-gutter-lg">
-        <div className="flex flex-wrap gap-1.5">
-          {s.usage?.costUsd !== undefined && chip(L.cost, `$${s.usage.costUsd.toFixed(2)}`, true)}
-          {chip(L.envInput, fmtTokens(s.usage?.inputTokens ?? 0), true)}
-          {chip(L.envOutput, fmtTokens(s.usage?.outputTokens ?? 0), true)}
-          {(s.usage?.cacheReadTokens ?? 0) > 0 && chip(L.envCache, fmtTokens(s.usage.cacheReadTokens), true)}
-          {chip(L.workspace, isScratch(s) ? L.chat : folderName(projectDir(s)))}
-          {branch && chip(L.envBranch, branch)}
-          {chip(L.envMode, ws?.mode === "worktree" ? L.envModeWorktree : L.envModeDirect)}
-          {chip(L.linkEngine, s.model ? `${engineLabel(s)} · ${s.model}` : engineLabel(s))}
-        </div>
-        <div ref={props.slotRef} className="empty:hidden space-y-gutter-xs" />
+      <div className="flex-1 min-h-0 flex flex-col gap-gutter-md overflow-y-auto px-gutter-md pb-gutter-md">
+        <EnvFacts session={props.session} />
+        <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>
     </aside>
   );

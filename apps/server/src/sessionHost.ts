@@ -14,6 +14,7 @@ import { recordTurn } from "./engineStats.js";
 import { noteFileRead } from "./fileReads.js";
 import { publishMedia } from "./sessionMedia.js";
 import { countUnmerged } from "./sessionUnmerged.js";
+import { relinkPackages } from "./packages.js";
 import { settleAfterTurn } from "./sessionUpdate.js";
 import { LiveText } from "./liveText.js";
 import { watchQuiet } from "./sessionQuiet.js";
@@ -158,6 +159,7 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       // الدور خلص والتفويض لسا شغّال (الوكيل ما انتظر نتيجة الأداة): الجلسة تبقى «تعمل» لين يخلص
       s.setStatus(s.delegationRun ? s.waitingStatus() : "idle");
       void countUnmerged(s);
+      void relinkPackages(s);
       s.autoSummary();
       costAfterTurn(s);
       if (!isError && s.workspace.conflicts?.length && !s.stopRequested) void settleAfterTurn(s);

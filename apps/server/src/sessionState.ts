@@ -134,7 +134,7 @@ export function workspaceForClear(s: Session): WorkspaceInfo {
   if (s.workspaceOp === "moving") throw new Error("جاري نقل المحادثة؛ انتظر يخلص.");
   if (s.workspaceOp === "deleting" || s.deleteFailed) throw new Error("الجلسة تنحذف؛ ما يمدي تبدأ جلسة جديدة عليها (/clear).");
   if (s.workspace.mode === "worktree" && !s.hasActiveWorktree) throw new Error(s.unusable ?? "نسخة الجلسة ما عادت شغّالة.");
-  const { missing: _m, sharedBy: _s, ...ws } = s.workspace;
+  const { missing: _m, sharedBy: _s, mergedAt: _d, ...ws } = s.workspace;
   return ws;
 }
 

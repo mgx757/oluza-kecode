@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type PackagesChoice, type ServerEvent } from "@kecode/shared";
-import { changesPackages, readPackagesChoice } from "../src/packages.js";
+import { changesPackages, dropPackagesLink, readPackagesChoice } from "../src/packages.js";
 import { memoryScope } from "../src/projectMemory.js";
 import { startServer, type ServerHandle } from "../src/server.js";
 import { FakeAdapter } from "./fake-adapter.js";
@@ -114,16 +114,28 @@ async function boot() {
 }
 
 const link = (cwd: string) => path.join(cwd, "node_modules");
-const isLink = (cwd: string) => {
+/** الحزمة داخل node_modules رابط */
+const isLink = (cwd: string, name = "pkg") => {
   try {
-    return lstatSync(link(cwd)).isSymbolicLink();
+    return lstatSync(path.join(link(cwd), name)).isSymbolicLink();
   } catch {
     return false;
   }
 };
+const commit = () => {
+  sh(repo, "add", "-A");
+  sh(repo, "commit", "-q", "-m", "change");
+};
+/** حزمة مثبّتة في المشروع الأصلي */
+const install = (rel: string, text = "original") => {
+  mkdirSync(path.join(repo, rel), { recursive: true });
+  writeFileSync(path.join(repo, rel, "index.js"), text);
+};
+const read = (...p: string[]) => readFileSync(path.join(...p), "utf8");
 
 async function linked() {
   const c = await boot();
+  await c.remember("ask");
   const s = await c.start();
   expect(s.install).toMatchObject({ manager: "npm", missing: true, linkable: true });
   c.send({ type: "link-packages", sessionId: s.id });
@@ -143,13 +155,15 @@ describe("ربط حزم النسخة من المشروع الأصلي", () => {
     expect(readFileSync(original(), "utf8")).toBe("original");
   });
 
-  it("«حفظ ودمج» يحذف النسخة والحزم الأصلية تبقى، والرابط ما يدخل في الـ commit", async () => {
-    const { send, of, s } = await linked();
+  it("«حفظ ودمج»: النسخة تبقى مربوطة والحزم الأصلية ما تتغيّر، والرابط ما يدخل في الـ commit", async () => {
+    const { send, of, s, session } = await linked();
     writeFileSync(path.join(s.cwd, "new.txt"), "x");
     send({ type: "merge-workspace", sessionId: s.id, message: "add file" });
     await waitFor(() => of("workspace-result").length > 0, "الدمج", 20_000);
     expect(of("workspace-result").at(-1)).toMatchObject({ ok: true });
-    await waitFor(() => !existsSync(s.workspace.worktreePath!), "حذف النسخة", 15_000);
+    await waitFor(() => session().workspace.mergedAt !== undefined, "الدمج");
+    expect(session().install).toMatchObject({ linked: true });
+    expect(isLink(s.cwd)).toBe(true);
     expect(readFileSync(original(), "utf8")).toBe("original");
     expect(sh(repo, "show", "--stat", "--format=", "HEAD~0", "--name-only", "-m", "--first-parent")).toBe("new.txt");
   }, 40_000);
@@ -180,20 +194,126 @@ describe("ربط حزم النسخة من المشروع الأصلي", () => {
 
   it("الوكيل يعرف من تعليماته إن الحزم ناقصة أو مربوطة", async () => {
     const { adapters, s, send, session } = await linked();
-    expect(adapters[0].options.memory!()).toMatch(/link to the user's original project/);
-    unlinkSync(link(s.cwd));
+    expect(adapters[0].options.memory!()).toMatch(/links to the user's original project/);
+    unlinkSync(path.join(link(s.cwd), "pkg"));
     expect(adapters[0].options.memory!()).toMatch(/not installed \(no node_modules\)/);
     send({ type: "dismiss-packages", sessionId: s.id });
     await waitFor(() => session().workspace.packagesDismissed === true, "التجاهل");
   });
 });
 
-describe("متى ينعرض الربط", () => {
-  const commit = () => {
-    sh(repo, "add", "-A");
-    sh(repo, "commit", "-q", "-m", "change");
-  };
+describe("الربط لحاله في جلسة جديدة", () => {
+  it("بدون أي اختيار: الحزم مربوطة قبل أول رسالة، والبطاقة ما تطلع", async () => {
+    const c = await boot();
+    const s = await c.start({ prompt: { text: "شغّل الاختبارات" } });
+    await waitFor(() => c.adapters[0].sent.length > 0, "أول رسالة");
+    expect(isLink(s.cwd)).toBe(true);
+    expect(c.session().install).toMatchObject({ linked: true });
+    expect(c.session().install?.missing).toBeUndefined();
+    expect(sh(s.cwd, "status", "--porcelain")).toBe("");
+  });
 
+  it("كاش الأدوات يبقى في النسخة، والمثبّت بنطاق @ يرتبط", async () => {
+    install("node_modules/@scope/lib");
+    install("node_modules/.vite/deps", "cache");
+    const c = await boot();
+    const s = await c.start();
+    expect(isLink(s.cwd, "@scope/lib")).toBe(true);
+    expect(existsSync(path.join(link(s.cwd), ".vite"))).toBe(false);
+    mkdirSync(path.join(link(s.cwd), ".vite"));
+    writeFileSync(path.join(link(s.cwd), ".vite", "x"), "copy");
+    expect(existsSync(path.join(repo, "node_modules", ".vite", "x"))).toBe(false);
+    c.send({ type: "delete-session", sessionId: s.id });
+    await waitFor(() => c.of("session-deleted").length > 0, "حذف الجلسة");
+    expect(existsSync(s.workspace.worktreePath!)).toBe(false);
+    expect(read(repo, "node_modules/@scope/lib/index.js")).toBe("original");
+    expect(read(original())).toBe("original");
+  });
+
+  it("workspaces: الحزم الخارجية من الأصل، وحزم المشروع نفسه من كود النسخة", async () => {
+    writeFileSync(path.join(repo, "package.json"), JSON.stringify({ ...manifest, workspaces: ["packages/*"] }));
+    mkdirSync(path.join(repo, "packages", "app"), { recursive: true });
+    writeFileSync(path.join(repo, "packages", "app", "package.json"), JSON.stringify({ name: "app", dependencies: { own: "1.0.0" } }));
+    writeFileSync(path.join(repo, "packages", "app", "index.js"), "committed");
+    commit();
+    symlinkSync(path.join(repo, "packages", "app"), path.join(repo, "node_modules", "app"), process.platform === "win32" ? "junction" : "dir");
+    install("packages/app/node_modules/own");
+    const c = await boot();
+    const s = await c.start();
+    writeFileSync(path.join(s.cwd, "packages", "app", "index.js"), "from the session");
+    expect(read(link(s.cwd), "app", "index.js")).toBe("from the session");
+    expect(read(link(s.cwd), "pkg", "index.js")).toBe("original");
+    expect(isLink(path.join(s.cwd, "packages", "app"), "own")).toBe(true);
+    c.send({ type: "delete-session", sessionId: s.id, confirmFiles: 1 });
+    await waitFor(() => c.of("session-deleted").length > 0, "حذف الجلسة");
+    expect(read(repo, "packages/app/index.js")).toBe("committed");
+    expect(read(repo, "packages/app/node_modules/own/index.js")).toBe("original");
+  });
+
+  it("مشروع فيه مجلدين بحزم لحالهم: يرتبطون كلهم، وتثبيت في واحد ما يحرم الثاني", async () => {
+    sh(repo, "rm", "-q", "package.json", "package-lock.json");
+    for (const d of ["client", "server"]) {
+      mkdirSync(path.join(repo, d), { recursive: true });
+      writeFileSync(path.join(repo, d, "package.json"), JSON.stringify(manifest));
+      writeFileSync(path.join(repo, d, "package-lock.json"), '{"lockfileVersion":3}\n');
+      install(`${d}/node_modules/pkg`);
+    }
+    commit();
+    const c = await boot();
+    const s = await c.start();
+    const [client, server] = ["client", "server"].map((d) => path.join(s.cwd, d));
+    expect([isLink(client), isLink(server)]).toEqual([true, true]);
+    c.send({ type: "set-approval-mode", sessionId: s.id, mode: "full" });
+    await waitFor(() => c.session().approvalMode === "full", "الوصول الكامل");
+    await c.adapters[0].host.requestApproval({ kind: "tool", tool: "Bash", input: { command: "cd client && npm ci" }, signal: new AbortController().signal });
+    expect([isLink(client), isLink(server)]).toEqual([false, false]);
+    mkdirSync(path.join(link(client), "pkg"), { recursive: true });
+    writeFileSync(path.join(link(client), "pkg", "index.js"), "installed");
+    c.adapters[0].host.onTurnDone({ isError: false });
+    await waitFor(() => isLink(server), "رجوع الربط بعد الدور");
+    expect(isLink(client)).toBe(false);
+    expect(read(link(client), "pkg", "index.js")).toBe("installed");
+    expect(read(repo, "client/node_modules/pkg/index.js")).toBe("original");
+  });
+
+  it("ملف lock مو محفوظ في git: الحزم المطلوبة نفسها تكفي، ولو تغيّرت ما نربط", async () => {
+    sh(repo, "rm", "-q", "--cached", "package-lock.json");
+    writeFileSync(path.join(repo, ".gitignore"), "node_modules\npackage-lock.json\n");
+    commit();
+    const c = await boot();
+    expect(isLink((await c.start()).cwd)).toBe(true);
+    writeFileSync(path.join(repo, "package.json"), JSON.stringify({ ...manifest, dependencies: { pkg: "2.0.0" } }));
+    expect(isLink((await c.start()).cwd)).toBe(false);
+  });
+
+  it("المشروع الأصلي ناقصه حزمة من آخر دمج: ما نربط، والبطاقة تطلب التثبيت", async () => {
+    const lock = (names: string[]) => JSON.stringify({ lockfileVersion: 3, packages: Object.fromEntries([["", {}], ...names.map((n) => [`node_modules/${n}`, { version: "1.0.0" }])]) });
+    writeFileSync(path.join(repo, "package-lock.json"), lock(["pkg", "added"]));
+    commit();
+    writeFileSync(path.join(repo, "node_modules", ".package-lock.json"), lock(["pkg"]));
+    const c = await boot();
+    const s = await c.start();
+    expect(isLink(s.cwd)).toBe(false);
+    expect(c.session().install).toMatchObject({ missing: true });
+    expect(c.session().install!.linkable).toBeUndefined();
+    // تثبّتت في الأصل: الجلسة الجاية ترتبط
+    writeFileSync(path.join(repo, "node_modules", ".package-lock.json"), lock(["pkg", "added"]));
+    expect(isLink((await c.start()).cwd)).toBe(true);
+  });
+
+  it("نسخة من إصدار قديم (المجلد كله رابط واحد): حذفها يفك الرابط بس", async () => {
+    const c = await boot();
+    await c.remember("ask");
+    const s = await c.start();
+    symlinkSync(path.join(repo, "node_modules"), link(s.cwd), process.platform === "win32" ? "junction" : "dir");
+    const ws = { ...s.workspace, packagesLink: "node_modules" };
+    expect(dropPackagesLink(ws)).toBe(true);
+    expect(existsSync(link(s.cwd))).toBe(false);
+    expect(read(original())).toBe("original");
+  });
+});
+
+describe("متى ينعرض الربط", () => {
   it("ملف lock تغيّر في المشروع الأصلي بعد آخر commit: تثبيت بس، وطلب الربط ينرفض", async () => {
     writeFileSync(path.join(repo, "package-lock.json"), '{"lockfileVersion":3,"changed":true}\n');
     const c = await boot();
@@ -205,16 +325,8 @@ describe("متى ينعرض الربط", () => {
     expect(existsSync(link(s.cwd))).toBe(false);
   });
 
-  it("workspaces أو حزمة محلية أو pnpm: ما ينعرض الربط", async () => {
+  it("pnpm: ما ينعرض الربط", async () => {
     const c = await boot();
-    for (const change of [{ workspaces: ["packages/*"] }, { dependencies: { a: "file:../a" } }]) {
-      writeFileSync(path.join(repo, "package.json"), JSON.stringify({ ...manifest, ...change }));
-      commit();
-      const s = await c.start();
-      expect(s.install).toMatchObject({ missing: true });
-      expect(s.install!.linkable).toBeUndefined();
-    }
-    writeFileSync(path.join(repo, "package.json"), JSON.stringify(manifest));
     writeFileSync(path.join(repo, "pnpm-lock.yaml"), "lockfileVersion: 9\n");
     commit();
     const s = await c.start();
@@ -228,6 +340,7 @@ describe("متى ينعرض الربط", () => {
     sh(repo, "commit", "-q", "-m", "ignore");
     const c = await boot();
     const s = await c.start();
+    expect(existsSync(link(s.cwd))).toBe(false);
     c.send({ type: "link-packages", sessionId: s.id });
     await waitFor(() => c.of("error").length > 0, "الرفض");
     expect(c.of("error").at(-1)!.message).toMatch(/gitignore/);
@@ -239,6 +352,7 @@ describe("متى ينعرض الربط", () => {
     writeFileSync(path.join(repo, "package.json"), '{"name":"t"}');
     commit();
     const c = await boot();
+    await c.remember("ask");
     const s = await c.start();
     expect(s.install?.missing).toBeUndefined();
     writeFileSync(path.join(repo, "package.json"), JSON.stringify(manifest));
@@ -247,9 +361,7 @@ describe("متى ينعرض الربط", () => {
     mkdirSync(path.join(link(s2.cwd), ".vite"), { recursive: true });
     c.send({ type: "dismiss-packages", sessionId: s2.id });
     await waitFor(() => c.session().workspace.packagesDismissed === true, "التجاهل");
-    // المجلد موجود فما نربط فوقه، بس الحزم لسه ناقصة
-    expect(c.session().install).toMatchObject({ missing: true });
-    expect(c.session().install!.linkable).toBeUndefined();
+    expect(c.session().install).toMatchObject({ missing: true, linkable: true });
   });
 });
 

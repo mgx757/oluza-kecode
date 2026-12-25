@@ -50,6 +50,8 @@ async function run(s: Session, job: Job): Promise<void> {
 function setUnmerged(s: Session, count: number) {
   if (s.unmerged === count) return;
   s.unmerged = count;
+  // تغيّر شي بعد «حفظ ودمج»: شغلها ما عاد كله في الفرع الأصلي
+  if (count > 0) delete s.workspace.mergedAt;
   s.saveMeta();
   s.emitLive({ type: "session", session: s.info() });
 }

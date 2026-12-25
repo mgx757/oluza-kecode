@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { isMerged, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ServerEvent } from "@kecode/shared";
 import { CodexAdapter } from "../src/engines/codex.js";
 import { assertBranchName, assertRepoPath, assertSafePath, assertSessionBranch, assertSha, git } from "../src/git.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
@@ -206,7 +206,7 @@ describe("نسخة لكل جلسة (worktree)", () => {
 });
 
 describe("حفظ ودمج", () => {
-  it("دمج نظيف: التعديل يوصل للفرع الأصلي، والنسخة وفرعها ينحذفون، والجلسة تنتهي", async () => {
+  it("دمج نظيف: التعديل يوصل للفرع الأصلي، والمحادثة تكمل في نفس النسخة وتندمج مرة ثانية", async () => {
     const { h, adapters } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
@@ -223,14 +223,75 @@ describe("حفظ ودمج", () => {
     expect(readFileSync(path.join(repo, "added.txt"), "utf8")).toBe("new\n");
     expect(sh(repo, "log", "-1", "--format=%s")).toBe("تعديل من الجلسة");
     expect(status(repo)).toBe("");
+    // النسخة وفرعها على آخر الفرع الأصلي، والمحرّك ما انقفل
+    const after = () => c.session(s.id).workspace;
+    expect(after()).toMatchObject({ state: "active", baseCommit: head(repo) });
+    expect(isMerged(after())).toBe(true);
+    expect(head(s.cwd)).toBe(head(repo));
+    expect(status(s.cwd)).toBe("");
+    expect(adapters[0].closed).toBe(false);
+    expect((await c.ask({ type: "get-changes", sessionId: s.id }, "workspace-changes")).files).toEqual([]);
+
+    // الرسالة الجاية تشتغل، والتغييرات تنحسب من بعد الدمج بس
+    c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
+    await waitFor(() => adapters[0].sent.includes("كمّل"), "وصول الرسالة");
+    expect(c.of("error")).toEqual([]);
+    writeFileSync(path.join(s.cwd, "added.txt"), "new\nmore\n");
+    adapters[0].host.onTurnDone({ isError: false });
+    await waitFor(() => c.session(s.id).unmerged === 1, "عدد اللي ما اندمج");
+    expect(isMerged(after())).toBe(false);
+    const again = await c.ask({ type: "get-changes", sessionId: s.id }, "workspace-changes");
+    expect(again.files.map((f) => [f.path, f.status])).toEqual([["added.txt", "modified"]]);
+    expect(await c.ask({ type: "merge-workspace", sessionId: s.id, message: "الدفعة الثانية" }, "workspace-result")).toMatchObject({ ok: true });
+    expect(readFileSync(path.join(repo, "added.txt"), "utf8")).toBe("new\nmore\n");
+    expect(isMerged(after())).toBe(true);
+    // الحذف بعد الدمج ما يسأل، وما يترك فرعاً ولا مجلداً
+    await c.ask({ type: "delete-session", sessionId: s.id }, "session-deleted");
     expect(existsSync(s.workspace.worktreePath!)).toBe(false);
     expect(branches(repo)).toEqual(["main"]);
-    expect(c.session(s.id).workspace.state).toBe("merged");
-    expect(adapters[0].closed).toBe(true);
-    // الجلسة المنتهية ما تقبل رسائل
-    c.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
-    await waitFor(() => c.of("error").length > 0, "رفض الرسالة");
-    expect(c.of("error").at(-1)!.message).toContain("انتهت هذه الجلسة");
+  }, 30_000);
+
+  it("الفرع الأصلي سبق الجلسة: بعد الدمج النسخة فيها شغل الاثنين، وتغييراتها فاضية", async () => {
+    const { h } = await boot();
+    const c = await connect(h);
+    const s = await startIn(c, repo);
+    writeFileSync(path.join(s.cwd, "added.txt"), "new\n");
+    writeFileSync(path.join(repo, "user.txt"), "user\n");
+    sh(repo, "add", "-A");
+    sh(repo, "commit", "-q", "-m", "user change");
+    expect(await c.ask({ type: "merge-workspace", sessionId: s.id, message: "من الجلسة" }, "workspace-result")).toMatchObject({ ok: true });
+    expect(readFileSync(path.join(s.cwd, "user.txt"), "utf8")).toBe("user\n");
+    expect(head(s.cwd)).toBe(head(repo));
+    expect((await c.ask({ type: "get-changes", sessionId: s.id }, "workspace-changes")).files).toEqual([]);
+  });
+
+  it("جلسة اندمجت في إصدار قديم وانحذفت نسختها: أول رسالة تفتح لها نسخة جديدة بنفس المكان", async () => {
+    const a = await boot();
+    const c1 = await connect(a.h);
+    const s = await startIn(c1, repo);
+    c1.ws.close();
+    await a.h.stop();
+    servers.splice(servers.indexOf(a.h), 1);
+    // مثل ما كان الدمج يسوي: النسخة وفرعها ينحذفون والحالة merged
+    sh(repo, "worktree", "remove", "--force", s.workspace.worktreePath!);
+    rmSync(path.dirname(s.workspace.worktreePath!), { recursive: true, force: true });
+    sh(repo, "branch", "-D", s.workspace.branch!);
+    writeFileSync(path.join(repo, "later.txt"), "later\n");
+    sh(repo, "add", "-A");
+    sh(repo, "commit", "-q", "-m", "later");
+    const file = path.join(dataDir, "sessions", `${s.id}.json`);
+    const meta = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...meta, workspace: { ...meta.workspace, state: "merged" } }));
+
+    const b = await boot();
+    const c2 = await connect(b.h);
+    expect(isMerged(c2.session(s.id).workspace)).toBe(true);
+    c2.send({ type: "prompt", sessionId: s.id, text: "كمّل" });
+    await waitFor(() => b.adapters[0].sent.includes("كمّل"), "وصول الرسالة");
+    expect(c2.session(s.id).workspace).toMatchObject({ state: "active", worktreePath: s.workspace.worktreePath, branch: s.workspace.branch, baseCommit: head(repo) });
+    expect(readFileSync(path.join(s.cwd, "later.txt"), "utf8")).toBe("later\n");
+    expect(c2.of("notice").some((e) => e.text.includes("انفتحت نسخة جديدة"))).toBe(true);
+    expect(c2.of("error")).toEqual([]);
   });
 
   it("تعارض: الدمج يُلغى والمجلد الأصلي يبقى زي ما كان، والنسخة باقية", async () => {

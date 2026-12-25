@@ -43,7 +43,8 @@ describe("طي أنشطة الدور في سطر واحد", () => {
   });
 
   it("ترتيب الدور: رسالتك، ثم وش سوى الوكيل، ثم رده؛ حتى لو كتب قبل أول أداة", () => {
-    expect(shape(fold([user("u"), say("a1"), tool("t1"), say("a2"), edit("e1"), say("a3"), turn("x")]))).toEqual(["u", ["t1", "e1"], "a1", "a2", "a3", "x"]);
+    // وهو شغّال كلامه كله ظاهر
+    expect(shape(fold([user("u"), say("a1"), tool("t1"), say("a2"), edit("e1"), say("a3")]))).toEqual(["u", ["t1", "e1"], "a1", "a2", "a3"]);
     // اللي ينتظر قرارك يبقى مكانه تحت الكلام اللي قبله
     expect(shape(fold([user("u"), say("a1"), tool("t1"), cmd("c", "pending")]))).toEqual(["u", ["t1"], "a1", "c"]);
     // رد الدور السابق ما يتأثر
@@ -52,9 +53,24 @@ describe("طي أنشطة الدور في سطر واحد", () => {
     expect(html.indexOf('class="tools activity"')).toBeLessThan(html.indexOf("رد a1"));
   });
 
-  it("كتلة وحدة لكل دور مكان أول نشاط، والردود برا بترتيبها، والدور الثاني له كتلته", () => {
+  it("خلص الدور: كلامه بين الخطوات يدخل معها بترتيبه، ويبقى تحتها رده الأخير بس", () => {
+    const feed = [user("u"), say("a1"), tool("t1"), say("a2"), edit("e1"), say("a3"), say("a4"), turn("x")];
+    expect(shape(fold(feed))).toEqual(["u", ["a1", "t1", "a2", "e1"], "a3", "a4", "x"]);
+    expect(fold(feed).at(-1)).toMatchObject({ kind: "turn", reply: "رد a3\n\nرد a4" });
+    // مطوي: السطر الأخير بس ظاهر، والملخص ما يعدّ الكلام خطوة
+    const html = render(feed);
+    expect(html).not.toContain("رد a1");
+    expect(html).toContain("رد a4");
+    expect(summarizeActivity([say("a1"), tool("t1")])).toBe(summarizeActivity([tool("t1")]));
+    // انقطع الدور بدون نهاية ثم كتبت رسالة جديدة: نفس الشي
+    expect(shape(fold([user("u"), say("a1"), tool("t1"), say("a2"), user("u2")]))).toEqual(["u", ["a1", "t1"], "a2", "u2"]);
+    // بدون خطوات: كل كلامه رد
+    expect(shape(fold([user("u"), say("a1"), say("a2"), turn("x")]))).toEqual(["u", "a1", "a2", "x"]);
+  });
+
+  it("كتلة وحدة لكل دور مكان أول نشاط، ولو ما كتب بعد آخر خطوة يبقى آخر كلام له، والدور الثاني له كتلته", () => {
     const feed = [user("u1"), tool("t1"), say("a1"), edit("e1"), say("a2"), cmd("c1"), turn("x1"), user("u2"), tool("t2"), say("a3"), turn("x2")];
-    expect(shape(fold(feed))).toEqual(["u1", ["t1", "e1", "c1"], "a1", "a2", "x1", "u2", ["t2"], "a3", "x2"]);
+    expect(shape(fold(feed))).toEqual(["u1", ["t1", "a1", "e1", "c1"], "a2", "x1", "u2", ["t2"], "a3", "x2"]);
   });
 
   it("رسالة موجّهة أثناء الدور ما تفتح كتلة ثانية", () => {

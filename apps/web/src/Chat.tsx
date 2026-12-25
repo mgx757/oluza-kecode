@@ -145,6 +145,7 @@ function ActivityRow({ item, cwd, renderItem }: { item: FeedItem; cwd: string; r
     return all.some((s) => !s) ? null : all.reduce((a, s) => ({ added: a!.added + s!.added, removed: a!.removed + s!.removed }), { added: 0, removed: 0 });
   }, [item]);
   // استخدام أداة بدون طلب موافقة: ما عندنا عنه غير هذا السطر
+  if (item.kind === "assistant") return <li className="activity-said">{renderItem(item)}</li>;
   if (item.kind === "tool") return <li className="activity-row"><ToolLine tool={item.tool} target={item.summary} cwd={cwd} /></li>;
   const failed = isFailedCommand(item);
   const state = item.kind === "edit" || item.kind === "request" || item.kind === "delegation-request" ? item.state : "approved";

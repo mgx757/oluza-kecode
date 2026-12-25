@@ -5,7 +5,7 @@
  * نفس بيانات هيكل SeeWork (Shell.tsx) ونفس الألوان؛ الاختلاف في الترتيب والأشكال بس.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
 import { activeLang, selectLang } from "../locale";
 import { lsGet, lsSet } from "../sessionUi";
 import { relTime } from "../sidebarModel";
@@ -14,6 +14,7 @@ import { taskStatus } from "../Tasks";
 import { Ms } from "./Ms";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
+import { EnvFacts } from "./EnvFacts";
 import { InspectorSlot } from "./inspectorSlot";
 import { ArtkUi, DEFAULT_DESIGN } from "./design";
 import { DesignRow } from "./DesignRow";
@@ -485,56 +486,20 @@ function UserMenu(props: ShellProps) {
   );
 }
 
-/** لوحة البيئة يسار المحادثة: المشروع والفرع والمحرّك، والاستهلاك، وتعديلات الوكيل (المحادثة ترسمها في المكان المخصص) */
-/** قيمة مترجمة: خط الواجهة، لأن الخط الثابت يفكّك الحروف العربية */
-const words = (text: string) => <span className="font-label text-label-md">{text}</span>;
-
+/** لوحة البيئة يسار المحادثة: الاستهلاك والمشروع والفرع والمحرّك، وتحتها ملخص الدور وتعديلات الوكيل */
 export function ArtkInspector(props: { session: SessionInfo; onClose: () => void; slotRef: (el: HTMLElement | null) => void }) {
-  const s = props.session;
-  const ws = s.workspace;
-  const project = ws?.scratch ? L.chat : (ws?.originalDir ?? s.cwd).split(/[\\/]/).filter(Boolean).pop() ?? s.cwd;
-  const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;
-  const branch = ws?.branch ?? ws?.baseBranch ?? null;
-  const fmt = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n));
-  const kv = (k: string, v: ReactNode) => (
-    <div className="flex items-center justify-between gap-gutter-sm">
-      <span className="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">{k}</span>
-      <span className="font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface truncate" dir="auto">{v}</span>
-    </div>
-  );
-  const card = "rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface dark:bg-dark-surface p-gutter-sm space-y-2 shadow-sm";
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
-      <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
-        <section aria-label={L.envTitle} className="space-y-gutter-xs">
-          <div className="px-gutter-xs flex items-center justify-between">
-            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envTitle}</span>
-            <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
-              <Ms n="close" className="text-[14px]" />
-            </button>
-          </div>
-          <div className={card}>
-            {kv(L.workspace, <span title={ws?.originalDir ?? s.cwd}>{project}</span>)}
-            {branch && kv(L.envBranch, <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
-            {kv(L.envMode, words(ws?.mode === "worktree" ? L.envModeWorktree : L.envModeDirect))}
-            {kv(L.linkEngine, engine)}
-            {s.model && kv(L.model, s.model)}
-          </div>
-        </section>
-        <div className={`border-t ${HAIR}`} />
-        <section aria-label={L.envUsage} className="space-y-gutter-xs">
-          <div className="px-gutter-xs">
-            <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envUsage}</span>
-          </div>
-          <div className={card}>
-            {kv(L.envInput, words(L.envTokens(fmt(s.usage?.inputTokens ?? 0))))}
-            {kv(L.envOutput, words(L.envTokens(fmt(s.usage?.outputTokens ?? 0))))}
-            {(s.usage?.cacheReadTokens ?? 0) > 0 && kv(L.envCache, words(L.envTokens(fmt(s.usage.cacheReadTokens))))}
-            {s.usage?.costUsd !== undefined && kv(L.cost, `$${s.usage.costUsd.toFixed(2)}`)}
-          </div>
-        </section>
-        {/* تعديلات الوكيل: المحادثة ترسمها هنا (portal) لما الجلسة لها نسخة */}
-        <div ref={props.slotRef} className="empty:hidden space-y-gutter-xs" />
+      <div className="flex-1 min-h-0 flex flex-col gap-gutter-sm overflow-y-auto p-gutter-sm">
+        <div className="shrink-0 px-gutter-xs flex items-center justify-between">
+          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{L.envTitle}</span>
+          <button type="button" title={L.closeEnvironment} aria-label={L.closeEnvironment} onClick={props.onClose} className="inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">
+            <Ms n="close" className="text-[14px]" />
+          </button>
+        </div>
+        <EnvFacts session={props.session} />
+        {/* ملخص الدور وتعديلات الوكيل: المحادثة ترسمها هنا (portal)، وكل قسم يتمرّر داخله */}
+        <div ref={props.slotRef} className="env-live empty:hidden" />
       </div>
     </aside>
   );
@@ -632,7 +597,7 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
             {worktrees.slice(0, 6).map((x) => (
               <button key={x.id} type="button" onClick={() => props.onSelectSession(x.id)} className={`w-full text-start ${rowBox} hover:border-light-outline dark:hover:border-dark-outline`}>
                 <span className="truncate font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" dir="ltr">{x.workspace.branch}</span>
-                {x.workspace.state === "merged" ? chip(L.envMerged) : chip(L.envActive, "success")}
+                {isMerged(x.workspace) ? chip(L.envMerged) : chip(L.envActive, "success")}
               </button>
             ))}
           </div>

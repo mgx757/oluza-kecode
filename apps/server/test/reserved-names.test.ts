@@ -30,8 +30,9 @@ describe("أسماء ويندوز المحجوزة في النسخة", () => {
     expect(reservedNameExcludes("linux")).toEqual([]);
     const specs = reservedNameExcludes("win32");
     expect(specs).toContain(":(top,exclude,glob,icase)**/nul");
-    expect(specs).toContain(":(top,exclude,glob,icase)**/lpt9.*");
-    expect(specs).toHaveLength(44);
+    expect(specs).toContain(":(top,exclude,glob,icase)**/lpt[1-9].*");
+    // git يقارن كل ملف بكل استثناء: زيادتها تبطّئ اللقطة قبل كل أمر
+    expect(specs).toHaveLength(12);
   });
 
   it.skipIf(!win)("ملف nul (في الجذر وفي مجلد فرعي) ما يكسر اللقطة ولا add -A للدمج، ويبقى غير متتبَّع", async () => {

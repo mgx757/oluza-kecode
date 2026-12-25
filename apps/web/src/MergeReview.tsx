@@ -184,7 +184,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
   const [draft, setDraft] = useState(() => toDraft(guard?.settings ?? DEFAULT_MERGE_GUARD));
   const [limits, setLimits] = useState(() => limitsToDraft(info?.limits));
   const [notes, setNotes] = useState(() => info?.mergeNotes === true);
-  const [packages, setPackages] = useState<PackagesChoice>(() => info?.packages ?? "ask");
+  const [packages, setPackages] = useState<PackagesChoice>(() => info?.packages ?? "link");
   const [policy, setPolicy] = useState(() => policyToDraft(info?.policy));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -199,7 +199,7 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
     if (guard && (!loaded.current || (saving && !guard.error))) setDraft(toDraft(guard.settings));
     if (!loaded.current || (saving && !info.limits?.error)) setLimits(limitsToDraft(info.limits));
     if (!loaded.current || saving) setNotes(info.mergeNotes === true);
-    if (!loaded.current || saving) setPackages(info.packages ?? "ask");
+    if (!loaded.current || saving) setPackages(info.packages ?? "link");
     if (!loaded.current || (saving && !info.policy?.error)) setPolicy(policyToDraft(info.policy));
     loaded.current = true;
     if (saving) setSaved(!guard?.error && !info.limits?.error && !info.policy?.error);
@@ -289,8 +289,8 @@ export function ProjectSettingsDialog(props: { dir: string; info: FolderInfo | n
             </select>
             <small id="packages-note" className="muted">
               {tx(
-                "ينطبق على الجلسات الجديدة اللي في نسخة مستقلة. الربط ينفع لما يكون ملف lock نفسه، وما يتوفر مع pnpm ولا مشاريع workspaces، ووقتها نسألك.",
-                "Applies to new sessions that work in a separate copy. Linking works when the lock file is identical. It isn't available with pnpm or workspaces; in those cases Kecode asks you.",
+                "ينطبق على الجلسات الجديدة اللي في نسخة مستقلة. الربط ينفع لما تكون الحزم المطلوبة نفسها ومثبّتة في مشروعك، وما يتوفر مع pnpm. لو ما نفع نسألك.",
+                "Applies to new sessions that work in a separate copy. Linking works when the required packages are the same and installed in your project. It isn't available with pnpm. When it can't link, Kecode asks you.",
               )}
             </small>
           </section>

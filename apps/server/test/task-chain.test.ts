@@ -162,6 +162,10 @@ describe("البدء التلقائي عبر الخادم", () => {
     expect(tasks()[2]).toMatchObject({ after: { task: b } });
     expect(tasks()[2]!.sessionId).toBeUndefined();
     expect(sessions()).toHaveLength(3);
+
+    // الأولى اندمجت وجلستها مستمرة: خلصت، فما ينفع تنتظرها مهمة
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(a) });
+    await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("خلصت")));
   });
 
   it("لوحة اليوم: أرقام الاستهلاك بدون سؤال المحرّكات عن حدودها", async () => {
