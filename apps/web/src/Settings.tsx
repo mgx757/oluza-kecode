@@ -457,6 +457,11 @@ export function AgentProjectsSection(props: { preferences?: Preferences | null; 
         {tx("الوكيل يقدر يشوف قائمة مشاريعك ومهامها (قراءة بس)", "The agent can see the list of your projects and their tasks (read-only)")}
       </label>
       <p className="muted small-text">{tx("لما يستخدمها، توصل أسماء المشاريع ومساراتها وعناوين مهامها للمحرّك اللي تكلمه. نص محادثاتك ما ينرسل معها.", "When it uses the list, project names, folder paths and task titles go to the engine you are chatting with. What was said in your chats is not included.")}</p>
+      <label className="check-row">
+        <input type="checkbox" checked={p?.agentChats ?? true} disabled={!props.connected || !p} onChange={(e) => props.send({ type: "set-preference", key: "agentChats", value: e.target.checked })} />
+        {tx("الوكيل يقدر يقرأ محادثات نفس المشروع ويراسل وكلاءها", "The agent can read other chats of the same project and message their agents")}
+      </label>
+      <p className="muted small-text">{tx("آخر الرسائل في المحادثة الثانية توصل للمحرّك اللي تكلمه، بدون سؤال. إرسال رسالة لها يحتاج موافقتك، إلا في الوصول الكامل. ينطبق من تشغيل المحرّك الجاي.", "The latest messages of the other chat go to the engine you are chatting with, without asking. Sending a message there needs your approval, except in full access. Applies the next time the engine starts.")}</p>
     </section>
   );
 }

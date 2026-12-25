@@ -266,7 +266,7 @@
 }
 :root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-input { padding: 16px 18px; padding-inline-end: 0; }
 :root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer :is(.composer-attachment, .composer-tool, .composer-submit, .composer-selector) { border-radius: 10px; }
-:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 14px 14px; }
+:root[data-design="artk4"][data-skin="seework"] .sw-root .sw-chat .command-composer .composer-toolbar-end { padding: 0 14px 16px; }
 
 :root[data-design="artk4"][data-skin="seework"] .sw-root .unmerged-bar { border-radius: 12px; }
 :root[data-design="artk4"][data-skin="seework"] .sw-root .sw-prose :not(pre) > code { border-radius: 6px; }

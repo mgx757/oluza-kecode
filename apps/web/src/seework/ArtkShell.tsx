@@ -30,8 +30,9 @@ const PILL_BTN = "inline-flex size-7 items-center justify-center rounded-md text
 const PILL_BTN_ON = "inline-flex size-7 items-center justify-center rounded-md bg-light-surface-container-high dark:bg-dark-surface-container-high text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change";
 const HIST_BTN = "inline-flex size-6 items-center justify-center rounded-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface";
 const PILL_GROUP = "flex items-center gap-0.5 rounded-lg border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-0.5";
-const NAV_BTN = "w-full h-9 inline-flex items-center justify-between gap-gutter-sm rounded-lg border border-transparent px-gutter-sm text-light-on-surface dark:text-dark-on-surface transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container";
-const NAV_BTN_ON = "w-full h-9 inline-flex items-center justify-between gap-gutter-sm rounded-lg px-gutter-sm bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm";
+/** التنقل أيقونات بس، والاسم في التلميح ولقارئ الشاشة */
+const NAV_BTN = "h-9 flex-1 min-w-0 inline-flex items-center justify-center rounded-lg border border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors duration-state-change hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface";
+const NAV_BTN_ON = "h-9 flex-1 min-w-0 inline-flex items-center justify-center rounded-lg bg-light-surface dark:bg-dark-surface border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface shadow-sm";
 const PANEL = "rounded-xl bg-light-surface-container-low/70 dark:bg-dark-surface-container-low/60 border border-light-outline-variant/60 dark:border-dark-outline-variant/60 flex flex-col overflow-hidden";
 const HAIR = "border-light-outline-variant/60 dark:border-dark-outline-variant/60";
 const ROW = "w-full flex items-center gap-gutter-sm rounded-lg px-gutter-sm py-1.5 text-start text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors";
@@ -56,7 +57,7 @@ const RECENT_PROJECTS = 5;
 
 const NAV: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "overview", icon: "home", get label() { return L.overview; } },
-  { page: "today", icon: "analytics", get label() { return L.today; } },
+  { page: "chats", icon: "forum", get label() { return L.chats; } },
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "chat", icon: "chat_bubble_outline", get label() { return L.chats; } },
   { page: "workspace", icon: "view_quilt", get label() { return L.workspace; } },
@@ -313,11 +314,8 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   const nav = (item: { page: SwPage; icon: MsName; label: string }) => {
     const on = navOn(props.page, item.page);
     return (
-      <button key={item.page} type="button" aria-current={on ? "page" : undefined} className={on ? NAV_BTN_ON : NAV_BTN} onClick={() => props.onPage(item.page)}>
-        <span className="inline-flex items-center gap-gutter-sm min-w-0">
-          <Ms n={item.icon} className={`text-[16px] ${on ? "text-light-on-surface dark:text-dark-on-surface" : "text-light-on-surface-variant dark:text-dark-on-surface-variant"}`} />
-          <span className="font-label text-label-lg truncate">{item.label}</span>
-        </span>
+      <button key={item.page} type="button" title={item.label} aria-label={item.label} aria-current={on ? "page" : undefined} className={on ? NAV_BTN_ON : NAV_BTN} onClick={() => props.onPage(item.page)}>
+        <Ms n={item.icon} className="text-[18px]" />
       </button>
     );
   };
@@ -337,19 +335,12 @@ export function ArtkSidebar(props: ShellProps & { onSearch: () => void }) {
   );
   return (
     <aside aria-label={L.unifiedSidebar} data-sw-glass="tree" className={`w-60 shrink-0 ${PANEL}`}>
-      <nav aria-label={L.sections} className={`p-gutter-sm space-y-1 border-b ${HAIR}`}>
-        <button type="button" onClick={props.onNewChat} className={NAV_BTN}>
-          <span className="inline-flex items-center gap-gutter-sm">
-            <Ms n="add_comment" className="text-[16px] text-light-primary dark:text-dark-primary" />
-            <span className="font-label text-label-lg">{L.newChat}</span>
-          </span>
+      <nav aria-label={L.sections} className={`p-gutter-sm flex items-center gap-1 border-b ${HAIR}`}>
+        <button type="button" title={L.newChat} aria-label={L.newChat} onClick={props.onNewChat} className={NAV_BTN}>
+          <Ms n="add_comment" className="text-[18px] text-light-primary dark:text-dark-primary" />
         </button>
-        <button type="button" onClick={props.onSearch} className={NAV_BTN}>
-          <span className="inline-flex items-center gap-gutter-sm">
-            <Ms n="search" className="text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant" />
-            <span className="font-label text-label-lg">{L.search}</span>
-          </span>
-          <kbd className="font-mono text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="ltr">Ctrl+K</kbd>
+        <button type="button" title={`${L.search} (Ctrl+K)`} aria-label={L.search} aria-keyshortcuts="Control+K" onClick={props.onSearch} className={NAV_BTN}>
+          <Ms n="search" className="text-[18px]" />
         </button>
         {NAV.filter((n) => artkShown(n.page)).map(nav)}
       </nav>
@@ -584,19 +575,12 @@ export function ArtkPageInspector(props: ShellProps & { active?: SessionInfo; on
 
   const worktrees = props.sessions.filter((x) => x.workspace?.mode === "worktree" && x.workspace.branch);
   const recent = [...props.sessions].sort((a, b) => b.lastActivity - a.lastActivity).slice(0, 3);
-  const branch = s?.workspace?.branch ?? s?.workspace?.baseBranch ?? null;
   return (
     <aside aria-label={L.environmentPanel} data-sw-glass="tree" className={`w-64 shrink-0 ${PANEL}`}>
       <div className="flex-1 overflow-y-auto p-gutter-sm space-y-gutter-md">
         <section aria-label={L.envTitle} className="space-y-gutter-xs">
           {head(L.envTitle, null, true)}
-          <div className={card}>
-            {kv(L.project, s ? projectName(s) : "—")}
-            {branch && kv(L.envBranch, <span className="rounded-md bg-light-surface-container dark:bg-dark-surface-container px-1.5 py-0.5 text-[11px]">{branch}</span>)}
-            {s && kv(L.linkEngine, ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine)}
-          </div>
         </section>
-        {hair}
         <section aria-label={L.envWorktrees} className="space-y-gutter-xs">
           {head(L.envWorktrees, <span className="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{worktrees.length}</span>)}
           <div className="space-y-gutter-xs">

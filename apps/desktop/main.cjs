@@ -7,6 +7,7 @@ const { isAllowedReleaseUrl } = require("./release-url.cjs");
 const { installPermissionHandlers } = require("./permissions.cjs");
 const { createBackground, startedHidden } = require("./background.cjs");
 const { createUpdater } = require("./updater.cjs");
+const { openVoiceTyping } = require("./voice.cjs");
 const { createDesktopLog, createRecovery, trackRun, watchErrors, watchHelpers } = require("./crash.cjs");
 
 let window;
@@ -90,6 +91,9 @@ ipcMain.handle("kecode:window-control", (event, action) => {
   else return false;
   return true;
 });
+
+// الاختصار يروح للنافذة اللي قدام، فما نرسله إلا ونافذتنا هي اللي عليها التركيز
+ipcMain.handle("kecode:voice-typing", (event) => (fromOurWindow(event) && window.isFocused() ? openVoiceTyping() : false));
 
 ipcMain.handle("kecode:set-window-style", (event, style) => {
   if (!fromOurWindow(event) || !WINDOW_STYLES.has(style)) return false;

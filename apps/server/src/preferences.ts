@@ -61,6 +61,7 @@ export class PreferencesStore {
         handoff: raw.handoff !== false,
         allowAgentDelegation: raw.allowAgentDelegation !== false,
         agentListsProjects: raw.agentListsProjects !== false,
+        agentChats: raw.agentChats !== false,
         shareClaudeExtras: raw.shareClaudeExtras !== false,
         delegationTimeoutMin: validValue("delegationTimeoutMin", raw.delegationTimeoutMin) ? raw.delegationTimeoutMin : DEFAULT_PREFERENCES.delegationTimeoutMin,
         autoEngine: raw.autoEngine === true,

@@ -4,11 +4,13 @@ import {
   MAX_QUEUED_CHARS,
   PLAN_READ_ONLY,
   isReasoningEffort,
+  type AgentSender,
   type Attachment,
   type ReasoningEffort,
   type QueuedPrompt,
   engineCaps,
 } from "@kecode/shared";
+import { agentMessage } from "./agentChats.js";
 import type { SavedAttachment } from "./engines/types.js";
 import { markEngineFailure, withTimeout, normalizeModel, saveAttachments } from "./sessionSupport.js";
 import { noteCheckFiles } from "./checkGuard.js";
@@ -93,7 +95,7 @@ export function requeue(s: Session, text: string, saved: SavedAttachment[], stop
   s.queueChanged();
 }
 
-export async function submit(s: Session, text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[]) {
+export async function submit(s: Session, text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[], from?: AgentSender) {
   // المحرّك نفسه ما يقدر يشتغل (مثل Claude بدون مفتاح API): نرفض قبل ما تنكتب الرسالة في السجل
   const localBlock =
     s.unusable ?? (execute ? null : s.workspaceOpBlock) ?? (s.restarting ? "جاري إعادة تشغيل Claude؛ ثواني وترسل." : null);
@@ -132,6 +134,8 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   if (clearNetworkWait(s)) s.turnStartedAt = null;
   s.networkTotal = 0;
   s.stopRequested = false;
+  s.agentHops = from?.hops ?? 0;
+  s.agentSent = 0;
   // رسالة غير رسالة الإصلاح: المستخدم تدخّل، فالإصلاح التلقائي يوقف
   if (s.fix && s.fix.prompt !== text) s.fix = null;
   // نفس الشي لإصلاح طلب الدمج: ما نرفع شي بعد رسالة منه. محاولات الفحوص المحلية جزء من نفس الإصلاح
@@ -143,13 +147,13 @@ export async function submit(s: Session, text: string, attachments: Attachment[]
   else trackTaskKind(s, text);
   // المرفقات تبقى في مجلدها؛ السجل يحفظ الاسم والمسار فقط
   const files = saved.map(({ name, path }) => ({ name, path }));
-  s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}) });
+  s.publish({ type: "user-text", sessionId: s.id, text, ...(files.length ? { files } : {}), ...(checkpoint ? { checkpoint } : {}), ...(from ? { from } : {}) });
   // رسالة وسط دور شغّال تكمّله، فما تبدأ المؤقّت من جديد
   s.turnStartedAt ??= Date.now();
   s.turnFailed = false;
   s.setStatus("running");
   try {
-    s.adapter.send(text, saved);
+    s.adapter.send(from ? agentMessage(text, from) : text, saved);
   } catch (err) {
     s.turnStartedAt = null;
     s.setStatus("error");

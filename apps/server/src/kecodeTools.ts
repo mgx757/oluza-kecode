@@ -22,6 +22,7 @@ import { addMemory, MEMORY_ENTRY_CHARS, MemoryError, readMemory } from "./projec
 import { callGitTool, GIT_TOOL_NAMES, gitToolSpecs } from "./kecodeGitTools.js";
 import { callCodeTool, CODE_TOOL_NAMES, codeToolSpecs, hasPackage } from "./kecodeCodeTools.js";
 import { listProjects, PROJECT_TOOL_NAME, projectToolSpec } from "./kecodeProjectTools.js";
+import { chatToolSpecs, MESSAGE_CHAT, messageChat, PROJECT_CHATS, projectChats } from "./agentChats.js";
 import { ADD_TASKS, addTasksTool, SCHEDULE_TASK, scheduleTaskTool, taskToolSpecs } from "./kecodeTaskTools.js";
 import { capturePreview, DEVICES, findBrowser, previewUrlProblem } from "./agentPreview.js";
 import { MAX_STEPS, parseSteps, STEP_ACTIONS, STEP_KEYS, stepText, type PreviewStep } from "./agentPreviewSteps.js";
@@ -39,6 +40,7 @@ import type { Session } from "./session.js";
  * - memory_read: يقرأ ذاكرة المشروع (قراءة بس). memory_propose: يقترح ملاحظة، تنحفظ بس لو وافق المستخدم من بطاقتها.
  * - add_tasks وschedule_task (kecodeTaskTools.ts): مهام ومواعيد يطلبها المستخدم في المحادثة، وتنضاف في صفحة المهام.
  * - list_projects (kecodeProjectTools.ts): مشاريع المستخدم ومهامها المفتوحة (قراءة بس)، لو الإعداد مفعّل.
+ * - project_chats وmessage_chat (agentChats.ts): محادثات المشروع الثانية ومراسلة وكلائها ببطاقة، لو الإعداد مفعّل.
  * ما فيه أي أداة في وضع التخطيط (القراءة فقط). النصوص للنموذج بالإنجليزي.
  */
 
@@ -201,6 +203,7 @@ function specs(s: Session): KecodeToolSpec[] {
   );
   out.push(...taskToolSpecs(s));
   if (deps?.prefs().listProjects) out.push(projectToolSpec());
+  if (deps?.prefs().chats && !s.workspace.scratch) out.push(...chatToolSpecs());
   if (s.workspace.git) out.push(...gitToolSpecs());
   if (!s.workspace.scratch && hasPackage(s.cwd)) out.push(...codeToolSpecs());
   if (findBrowser()) {
@@ -287,6 +290,10 @@ export async function callKecodeTool(s: Session, name: string, args: unknown, si
         return await runChecksTool(s, signal);
       case PROJECT_TOOL_NAME:
         return listProjects(s, obj(args));
+      case PROJECT_CHATS:
+        return projectChats(s, obj(args));
+      case MESSAGE_CHAT:
+        return await messageChat(s, obj(args), signal);
       case ADD_TASKS:
         return addTasksTool(s, obj(args));
       case SCHEDULE_TASK:

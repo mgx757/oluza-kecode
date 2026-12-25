@@ -46,27 +46,24 @@ describe("ARTK1: لوحة البيئة", () => {
       expect(visible(html)).toMatch(/البيئة|التعديلات/);
       expect(visible(html)).not.toMatch(/\b(Environment|Workspace|Branch|Mode|Engine|Model|usage|Input|Output|Cache|Cost|tok|Board|Total|tasks|status|Project|worktrees|worktree|merged|active|activity|changes|files?|error)\b/);
     }
-    expect(visible(ar[0]!)).toContain("نسخة مستقلة");
     stubLang("en");
     for (const html of panels()) expect(visible(html)).toMatch(/Environment|Changes 0 files/);
   });
 
-  it("ترتيب ثابت: الأرقام الأربعة في سطر، ثم مساحة العمل والفرع، ثم الوضع والمحرّك؛ والخانات موجودة حتى قبل ما توصل أرقامها", () => {
+  it("الأرقام الأربعة في سطر بس، بدون مساحة العمل والفرع والوضع والمحرّك؛ والخانات موجودة حتى قبل ما توصل أرقامها", () => {
     stubLang("ar");
     const cells = (s: SessionInfo) => {
       const html = renderToStaticMarkup(createElement(EnvFacts, { session: s }));
-      expect(html.match(/grid-cols-\d/g)).toEqual(["grid-cols-4", "grid-cols-2"]);
-      // الأربعة اللي تحت: أيقونة ظاهرة، والاسم لقارئ الشاشة بس
-      expect(html.match(/<dt[^>]*><svg[\s\S]*?<\/svg><span class="sr-only">/g)).toHaveLength(4);
+      expect(html.match(/grid-cols-\d/g)).toEqual(["grid-cols-4"]);
       return [...html.matchAll(/<dt[^>]*>(.*?)<\/dt><dd[^>]*>(.*?)<\/dd>/g)].map((m) => [visible(m[1]!).trim(), visible(m[2]!).trim()]);
     };
-    const order = ["الإدخال", "الإخراج", "الكاش", "التكلفة", "مساحة العمل", "الفرع", "الوضع", "المحرّك"];
+    const order = ["الإدخال", "الإخراج", "الكاش", "التكلفة"];
     const full = cells(session(1));
     expect(full.map((c) => c[0])).toEqual(order);
-    expect(full.map((c) => c[1])).toEqual(["1.2k", "30", "500", "$0.00", "p1", "kecode/b1", "نسخة مستقلة", "Codex"]);
+    expect(full.map((c) => c[1])).toEqual(["1.2k", "30", "500", "$0.00"]);
     const empty = cells(session(2, { usage: undefined, workspace: { mode: "direct", originalDir: "D:\\p2" } } as unknown as Partial<SessionInfo>));
     expect(empty.map((c) => c[0])).toEqual(order);
-    expect(empty.slice(0, 6).map((c) => c[1])).toEqual(["0", "0", "0", "—", "p2", "—"]);
+    expect(empty.map((c) => c[1])).toEqual(["0", "0", "0", "—"]);
   });
 });
 
@@ -137,13 +134,15 @@ describe("نافذة البحث", () => {
 });
 
 describe("ARTK2: الشريط العائم", () => {
-  it("«كل المحادثات» والبحث أول زر فيه، فوق «اليوم»، ومو في الشريط العلوي", () => {
+  it("«كل المحادثات» والبحث أول زر فيه، فوق «المحادثات»، ومو في الشريط العلوي", () => {
     stubLang("ar");
     const html = renderToStaticMarkup(createElement(Artk2Shell, shellProps({ sessions: [session(1)] })));
     const at = html.indexOf("data-artk2-dock");
     expect(at).toBeGreaterThan(-1);
     const names = [...html.slice(at).matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map((m) => m[1]);
-    expect(names.slice(0, 2)).toEqual([L.allChats, L.today]);
+    expect(names.slice(0, 2)).toEqual([L.allChats, L.chats]);
+    // الصفحة المفتوحة أيقونة مثل الباقي، بدون اسمها بالطول
+    expect(html.slice(at)).not.toContain("writing-mode");
     expect(html.slice(0, at)).not.toContain(`aria-label="${L.allChats}"`);
     expect(html.match(/data-artk2-search/g)).toHaveLength(1);
   });

@@ -16,7 +16,7 @@ export { HOVER, INK, LINE, MUTED };
 
 export interface NavItem { page: SwPage; icon: MsName; label: string }
 export const ARTK_NAV: NavItem[] = [
-  { page: "today", icon: "analytics", get label() { return L.today; } },
+  { page: "chats", icon: "forum", get label() { return L.chats; } },
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
   { page: "agents", icon: "smart_toy", get label() { return L.agents; } },

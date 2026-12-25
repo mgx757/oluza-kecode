@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type PrFailure, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type PrFailure, type ReportKind, type ReportLang, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { browserStore } from "./browserStore";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
 import type { PrCommentResult } from "./PrReview";
+import type { SessionReport } from "./ExportDialog";
 import { mediaStore } from "./media";
 import { remoteStore } from "./remoteStore";
 import { pushStore } from "./pushClient";
@@ -101,7 +102,7 @@ export type FeedItem = FeedItemBase & { sub?: string };
 
 type FeedItemBase =
   /** missing = الملف ما عاد موجوداً على القرص (تعرضه الواجهة "المرفق غير متوفر") */
-  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string; /** وُجّهت أثناء الدور */ steered?: true }
+  | { kind: "user"; key: string; text: string; files?: { name: string; missing?: boolean }[]; /** معرّف نقطة الرجوع (لقطة الملفات قبل الرسالة) */ checkpoint?: string; /** عنوان المحادثة اللي أرسل وكيلها الرسالة */ from?: string; /** وُجّهت أثناء الدور */ steered?: true }
   | { kind: "assistant"; key: string; text: string }
   /** تفكير النموذج: ينعرض مطوياً */
   | { kind: "thinking"; key: string; text: string }
@@ -232,7 +233,7 @@ export function reducer(state: State, action: Action): State {
       if (state.lost[e.session.id]) return state;
       return { ...state, sessions: { ...state.sessions, [e.session.id]: e.session } };
     case "user-text":
-      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}), ...(e.steered ? { steered: true as const } : {}) });
+      return push(state, e.sessionId, { kind: "user", key: key(), text: e.text, files: e.files?.map((f) => ({ name: f.name, ...(f.missing ? { missing: true } : {}) })), ...(e.checkpoint ? { checkpoint: e.checkpoint.id } : {}), ...(e.from ? { from: e.from.title } : {}), ...(e.steered ? { steered: true as const } : {}) });
     case "handoff": {
       // نقل كامل حلّ محل سطر الفرق (فشل الاستئناف): نعلّم الأخير «ما وصل»
       let feed = state.feeds[e.sessionId] ?? [];
@@ -393,6 +394,7 @@ export function reducer(state: State, action: Action): State {
     case "models":
     case "prompt-ack":
     case "commands":
+    case "session-report":
     case "usage-report":
     case "usage-page":
     case "engine-stats":
@@ -401,6 +403,7 @@ export function reducer(state: State, action: Action): State {
     case "clone-done":
     case "clone-failed":
     case "claude-auth":
+    case "opencode-key":
     case "claude-key-test":
     case "updates":
     case "preferences":
@@ -491,6 +494,7 @@ export function useServer() {
   /** حالة التحقق من التحديثات (يرسلها الخادم عند الاتصال وبعد كل تغيير) */
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [openCodeKey, setOpenCodeKey] = useState<{ saved: boolean; error?: string } | null>(null);
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** وكلاء ACP المضافين من الإعدادات، وسبب رفض آخر طلب أو معرّف آخر حفظ (للطالب بس) */
   const [acpAgents, setAcpAgents] = useState<{ agents: CustomAcpAgentInfo[]; error?: string; savedId?: string; at: number } | null>(null);
@@ -498,6 +502,7 @@ export function useServer() {
   const [keyTest, setKeyTest] = useState<{ result: ClaudeKeyTest; message: string } | null>(null);
   /** طلبات get-commands اللي تنتظر ردها */
   const moveWaiters = useRef(new Map<string, (error: string | null) => void>());
+  const reportWaiter = useRef<{ key: string; done: (r: SessionReport) => void } | null>(null);
   const commandWaiters = useRef(new Map<string, ((r: { commands: EngineCommand[]; error?: string }) => void)[]>());
   /** قائمة نماذج Claude من المحرّك؛ قبل ما تنعرف: القائمة الاحتياطية */
   const [modelsByEngine, setModelsByEngine] = useState<Partial<Record<Engine, ModelChoice[]>>>({});
@@ -770,6 +775,10 @@ export function useServer() {
           for (const w of waiting ?? []) w({ commands: event.commands, ...(event.error ? { error: event.error } : {}) });
           return;
         }
+        if (event.type === "session-report") {
+          if (reportWaiter.current?.key === `${event.sessionId}:${event.kind}:${event.lang}`) reportWaiter.current.done(event);
+          return;
+        }
         if (event.type === "usage-report") return setUsage((u) => ({ ...u, [event.sessionId]: event }));
         if (event.type === "usage-page") return setUsagePage(event);
         if (event.type === "engine-stats") {
@@ -790,6 +799,7 @@ export function useServer() {
         if (event.type === "clone-done") return setClones((c) => ({ ...c, [event.cloneId]: { state: "done", path: event.path } }));
         if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "opencode-key") return setOpenCodeKey({ saved: event.saved, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "updates") return setUpdates(event.info);
         if (event.type === "preferences") return setPreferences(event.prefs);
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
@@ -933,6 +943,28 @@ export function useServer() {
     [send],
   );
 
+  /** يطلب تقرير المحادثة. الطلب الأحدث بس هو اللي ينتظر الرد */
+  const fetchReport = useCallback(
+    (sessionId: string, kind: ReportKind, lang: ReportLang): Promise<SessionReport> =>
+      new Promise((resolve, reject) => {
+        if (lostRef.current[sessionId] || !send({ type: "export-session", sessionId, kind, lang })) return reject(new Error(tx("غير متصل بالخادم.", "Not connected to the server.")));
+        const mine = {
+          key: `${sessionId}:${kind}:${lang}`,
+          done: (r: SessionReport) => {
+            clearTimeout(timer);
+            if (reportWaiter.current === mine) reportWaiter.current = null;
+            resolve(r);
+          },
+        };
+        const timer = setTimeout(() => {
+          if (reportWaiter.current === mine) reportWaiter.current = null;
+          reject(new Error(tx("الخادم ما رد بالتقرير.", "The server didn't reply with the report.")));
+        }, 30_000);
+        reportWaiter.current = mine;
+      }),
+    [send],
+  );
+
   /**
    * يطلب أوامر المحرّك لهذي الجلسة (يشغّل المحرّك لو ما اشتغل بعد)؛ ينحل بالقائمة، ويُرفض لو ما ردّ الخادم أو فشل المحرّك وما عندنا قائمة.
    */
@@ -1036,6 +1068,7 @@ export function useServer() {
     deleting,
     commands,
     fetchCommands,
+    fetchReport,
     usage,
     usagePage,
     engineStats,
@@ -1044,6 +1077,7 @@ export function useServer() {
     auditLog,
     clones,
     claudeAuth,
+    openCodeKey,
     acpAgents,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

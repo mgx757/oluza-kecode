@@ -69,7 +69,7 @@ export function useSessionTitles(sessions: Record<string, SessionInfo>, feeds: R
   useEffect(() => {
     let next: Record<string, string> | null = null;
     for (const id of Object.keys(sessions)) {
-      const first = feeds[id]?.find((f) => f.kind === "user");
+      const first = feeds[id]?.find((f) => f.kind === "user" && !f.from);
       if (first?.kind !== "user") continue;
       const t = deriveTitle(first.text);
       if (t && cache[id] !== t) (next ??= { ...cache })[id] = t;
@@ -94,7 +94,7 @@ export const NEW_CHAT_TITLE = "محادثة جديدة";
  */
 export function sessionTitle(s: SessionInfo, cached: string | undefined, feed: FeedItem[] | undefined): string {
   if (cached) return cached;
-  const first = feed?.find((f) => f.kind === "user");
+  const first = feed?.find((f) => f.kind === "user" && !f.from);
   const derived = first?.kind === "user" ? deriveTitle(first.text) : "";
   if (derived) return derived;
   if (s.workspace.scratch) {

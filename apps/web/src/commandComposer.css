@@ -255,22 +255,25 @@
   .composer-prompt-caret { animation: none; }
 }
 
-/* قائمة المحرّكات: كل المحرّكات بحالتها؛ الطافي معطّل ومعه زر «إعداد» برتقالي يفتح إدارة المحرّكات */
+/* قائمة المحرّكات: الجاهز بنقطة خضراء، والطافي معطّل ومعه علامة تنبيه تفتح إعدادات المحرّكات */
 .composer-menu-title .engine-count { margin-inline-start: 8px; font-weight: 400; }
 .engine-menu-list { max-block-size: min(60vh, 420px); overflow-y: auto; }
 .composer-popover .engine-off { align-items: center; cursor: default; }
 .composer-popover .engine-off .composer-menu-label { opacity: 0.6; }
 .engine-on-detail { display: inline-flex; align-items: center; gap: 8px; }
-/* حالة المحرّك نقطة بس: أخضر جاهز، برتقالي يحتاج إعداد، رمادي ينفحص. النص في التلميح ولقارئ الشاشة */
+.engine-menu-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.engine-settings { display: inline-flex; align-items: center; justify-content: center; flex: none; inline-size: 28px; block-size: 28px; margin-inline-end: -8px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.engine-settings:hover { background: var(--composer-hover); color: var(--ink); }
+.engine-settings:focus-visible { outline: 2px solid var(--oluza); outline-offset: 1px; }
+.engine-warn { display: inline-flex; color: var(--signal); }
+/* نقطة الحالة: أخضر جاهز، رمادي ينفحص. النص في التلميح ولقارئ الشاشة */
 .composer-popover .engine-menu-list .composer-menu-item { align-items: center; }
 .engine-dot { flex: none; inline-size: 8px; block-size: 8px; border-radius: 50%; background: var(--muted); }
 .engine-dot.on { background: var(--oluza); }
-.engine-dot.off { background: var(--signal); }
 .engine-dot.checking { opacity: 0.55; }
-/* ألوان النص في الفاتح غامقة، والنقطة لازم تبان خضراء أو برتقالية */
+/* ألوان النص في الفاتح غامقة، والنقطة لازم تبان خضراء */
 :root[data-theme="light"][data-skin] .engine-dot.on { background: #16a34a; }
-:root[data-theme="light"][data-skin] .engine-dot.off { background: #ea6a0c; }
-.engine-fix { display: inline-flex; align-items: center; justify-content: center; inline-size: 26px; block-size: 26px; margin-block: -3px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--signal); cursor: pointer; }
+.engine-fix { display: inline-flex; align-items: center; justify-content: center; inline-size: 26px; block-size: 26px; margin-block: -3px; margin-inline-end: -8px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--signal); cursor: pointer; }
 .engine-fix:hover { background: color-mix(in srgb, var(--signal) 16%, transparent); border-color: var(--signal); }
 .engine-fix:focus-visible { outline: 2px solid var(--signal); outline-offset: 1px; }
 @media (hover: none) { .engine-fix { inline-size: 40px; block-size: 40px; margin-block: -10px; } }

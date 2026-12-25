@@ -174,14 +174,25 @@ export function linkTask(scope: string, dir: string, id: unknown, after: unknown
   const engine = ENGINES.find((e) => e.id === a.engine && e.available)?.id;
   if (!engine) throw new TasksError("المحرّك غير متاح.");
   if (a.approvalMode !== "ask" && a.approvalMode !== "partial") throw new TasksError("المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».");
+  if (a.when !== undefined && a.when !== "passed" && a.when !== "failed") throw new TasksError("شرط بدء المهمة غير معروف.");
   const model = typeof a.model === "string" && a.model ? clip(a.model, 200) : undefined;
-  t.after = { task: first.id, engine, approvalMode: a.approvalMode, lang: a.lang === "en" ? "en" : "ar", ...(model ? { model } : {}) };
+  t.after = { task: first.id, ...(a.when ? { when: a.when } : {}), engine, approvalMode: a.approvalMode, lang: a.lang === "en" ? "en" : "ar", ...(model ? { model } : {}) };
   writeTasks(scope, dir, tasks);
   return tasks;
 }
 
 /** المهام اللي تنتظر هذي المهمة */
 export const followersOf = (scope: string, id: string): ProjectTask[] => readTasks(scope).filter((t) => t.after?.task === id && !t.doneAt);
+
+/** المهمة خلصت بنجاح: اللي تنتظر فشلها ترجع مهمة عادية. null = ما فيه */
+export function dropFailureLinks(scope: string, dir: string, id: string): ProjectTask[] | null {
+  const tasks = readTasks(scope);
+  const waiting = tasks.filter((t) => t.after?.task === id && t.after.when === "failed");
+  if (!waiting.length) return null;
+  for (const t of waiting) delete t.after;
+  writeTasks(scope, dir, tasks);
+  return tasks;
+}
 
 /** يسجّل فشل البدء التلقائي؛ null = الربط ما عاد موجود */
 export function failFollower(scope: string, dir: string, id: string, message: string): ProjectTask[] | null {

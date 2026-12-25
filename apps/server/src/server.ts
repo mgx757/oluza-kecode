@@ -17,6 +17,7 @@ import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEn
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
+import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
 import { ClaudeAuth, claudeLoginEnv } from "./claudeAuth.js";
 import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
@@ -25,7 +26,9 @@ import { clip, getLogger, scope } from "./log.js";
 import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
-import { SessionStore } from "./store.js";
+import { SessionStore, type SessionMeta } from "./store.js";
+import { adoptCliRuns } from "./cliRuns.js";
+import { TaskOutcomes } from "./taskChain.js";
 import { BrowserManager } from "./sessionBrowser.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
@@ -280,9 +283,11 @@ export async function startServer({
   /** آخر قائمة نماذج لكل محرّك (تنعرف بعد أول تشغيل)؛ تنرسل لكل اتصال جديد */
   const modelsEvents = new Map<string, Extract<ServerEvent, { type: "models" }>>();
   /** أحداث الجلسات: نفس البث، مع حفظ قائمة النماذج */
+  let outcomes: TaskOutcomes;
   const sessionEmit = (event: ServerEvent) => {
     if (event.type === "models") modelsEvents.set(event.engine, event);
     broadcast(event);
+    if ((event.type === "turn-done" || event.type === "checks-result" || event.type === "error") && event.sessionId) outcomes.watch(event.sessionId);
     // المحرّك رفض لأنه يحتاج تسجيل دخول (وكلاء ACP ما لهم فحص دخول قبل التشغيل): حالته تصير «يحتاج تسجيل دخول» لين إعادة الفحص
     if (event.type === "error" && event.engineFailure && event.sessionId && classifyEngineError(event.message) === "authentication_required") {
       const engine = sessions.get(event.sessionId)?.engine;
@@ -330,7 +335,7 @@ export async function startServer({
     },
     prefs: () => {
       const p = preferences.get();
-      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects };
+      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects, chats: p.agentChats };
     },
     tasksChanged: (s) => {
       const { scope, dir } = s.memory;
@@ -346,19 +351,33 @@ export async function startServer({
 
   // الجلسات المحفوظة: نقرأ البيانات الوصفية فقط هنا (ملفات صغيرة)، وسجل كل جلسة يُقرأ لما تنفتح.
   // الجلسة المستعادة حالتها idle، والمحرّك ما يشتغل إلا برسالة جديدة. ما نحذف أي جلسة تلقائياً.
+  adoptCliRuns(store.dir);
   const saved = store.listMeta();
-  for (const meta of saved) {
+  const restore = (meta: SessionMeta) => {
     try {
       const s = new Session(meta.cwd, sessionEmit, meta.engine, createAdapter(meta.engine), { store, restore: meta, siblings, ...projectOpts(meta.engine) });
       addSession(s);
+      return s;
     } catch (err) {
       log.warn("تعذّر استعادة جلسة محفوظة", { sessionId: meta.id, err });
     }
-  }
+  };
+  saved.forEach(restore);
+  /** محادثات `kecode run` اللي خلصت والتطبيق مفتوح */
+  const adoptRuns = () => {
+    const ids = adoptCliRuns(store.dir);
+    if (!ids.length) return;
+    for (const meta of store.listMeta().filter((m) => ids.includes(m.id) && !sessions.has(m.id))) {
+      const s = restore(meta);
+      if (s) broadcast({ type: "session", session: s.info() });
+    }
+  };
+  const adoptTimer = setInterval(adoptRuns, 5000).unref();
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
   const prWatch = new PrWatcher({ sessions, gh, onOutcome: (s, outcome) => push.prChecks(s, outcome) });
-  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id) };
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id), taskLinked: (scope, id) => outcomes.linked(scope, id) };
+  outcomes = new TaskOutcomes(ctx);
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
@@ -445,6 +464,7 @@ export async function startServer({
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "opencode-key", saved: !!openCodeKey() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
     // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
@@ -541,6 +561,19 @@ export async function startServer({
         });
         return;
       }
+      if (cmd.type === "save-opencode-key" || cmd.type === "delete-opencode-key") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد
+        done(true);
+        try {
+          if (cmd.type === "save-opencode-key") saveOpenCodeKey(cmd.key);
+          else deleteOpenCodeKey();
+          log.info("تغيّر مفتاح OpenCode Go", { data: { command: cmd.type } });
+          broadcast({ type: "opencode-key", saved: !!openCodeKey() });
+        } catch (err) {
+          reply({ type: "opencode-key", saved: !!openCodeKey(), error: clip((err as Error).message, 200) });
+        }
+        return;
+      }
       if (cmd.type === "engine-setup") {
         try {
           handlerSpy?.("engine-setup", cmd, origin);
@@ -576,7 +609,7 @@ export async function startServer({
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
       // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
@@ -813,7 +846,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {
@@ -906,6 +939,8 @@ export async function startServer({
       log.info("إيقاف الخادم", { data: { sessions: sessions.size, clients: clients.size } });
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
+      clearInterval(adoptTimer);
+      outcomes.stop();
       scheduler.stop();
       prWatch.stop();
       push.stop();

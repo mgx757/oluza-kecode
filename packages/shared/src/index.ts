@@ -61,6 +61,9 @@ export interface AskQuestion {
 /** فاصل الخيارات في جواب الاختيار المتعدد (صيغة SDK: نص واحد مفصول بفواصل) */
 export const MULTI_ANSWER_SEPARATOR = ", ";
 
+/** بداية كل ملاحظات تبديل المحرّك (sessionEngineSwitch.ts): الواجهة تعرضها في لوحة «البيئة» بدل المحادثة */
+export const ENGINE_SWITCH_PREFIX = "تم تبديل المحرّك إلى ";
+
 /** حد طول الجواب الواحد (الإجابة الحرة) */
 export const MAX_ANSWER_CHARS = 4000;
 
@@ -320,7 +323,7 @@ export interface McpDraft {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help";
 
 export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
@@ -329,6 +332,7 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
   { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
+  { name: "export", description: "تصدير المحادثة: ملخص أو كاملة، كملف Markdown أو HTML", descriptionEn: "Export the chat: a summary or all of it, as a Markdown or HTML file" },
   { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
   { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
@@ -1271,10 +1275,15 @@ export interface TaskVerdict {
   notes: Record<string, string>;
 }
 
-/** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»)، بالمحرّك اللي اختاره المستخدم */
+/** متى تبدأ المهمة المربوطة لو مو بعد الدمج: نجحت اللي قبلها (بدون انتظار الدمج) أو فشلت */
+export type TaskCondition = "passed" | "failed";
+
+/** بدء تلقائي بعد مهمة ثانية (اندمجت أو انعلّمت «تمت»، أو حسب when)، بالمحرّك اللي اختاره المستخدم */
 export interface TaskAfter {
   /** معرّف المهمة اللي ننتظرها */
   task: string;
+  /** بدونه: بعد الدمج أو «تمت» */
+  when?: TaskCondition;
   engine: Engine;
   model?: string;
   /** بدون «الوصول الكامل»: المهمة تبدأ والمستخدم ممكن يكون مو موجود */
@@ -1332,8 +1341,19 @@ export interface QueuedPrompt {
   model?: string;
   /** مرفقات محفوظة على الخادم: رسالة توجيه ما وصلت للدور ترجع للانتظار بمرفقاتها */
   files?: QueuedFile[];
+  /** أرسلها وكيل محادثة ثانية في المشروع، مو المستخدم */
+  from?: AgentSender;
   createdAt: number;
 }
+/** المحادثة اللي أرسل وكيلها الرسالة؛ hops = كم مرة انتقلت الرسايل بين الوكلاء من آخر رسالة للمستخدم */
+export interface AgentSender {
+  id: string;
+  title: string;
+  hops: number;
+}
+/** تقرير المحادثة: ملخص، أو معه كل الرسائل */
+export type ReportKind = "summary" | "full";
+export type ReportLang = "ar" | "en";
 /** مرفق رسالة في الانتظار (محفوظ في مجلد مرفقات الجلسة) */
 export interface QueuedFile {
   name: string;
@@ -1553,6 +1573,8 @@ export type ServerEvent =
       checkpoint?: { id: string; tree: string };
       /** وُجّهت أثناء الدور: دخلت الدور الشغّال (مكانها في السجل = لحظة ما استلمها المحرّك) */
       steered?: true;
+      /** من وكيل محادثة ثانية */
+      from?: AgentSender;
     }
   /** تأكيد «رجّع الملفات لما قبل هذي الرسالة» (للطالب فقط): الملفات اللي بتتغير، والواجهة تعيد الأمر معها بعد موافقة المستخدم */
   | { type: "rewind-confirm"; sessionId: string; checkpoint: string; files: string[] }
@@ -1576,6 +1598,7 @@ export type ServerEvent =
   | { type: "models"; engine: Engine; models: ModelChoice[] }
   /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */
   | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
+  | { type: "session-report"; sessionId: string; kind: ReportKind; lang: ReportLang; title: string; name: string; markdown: string }
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** رد get-engine-stats للطالب: نتائج كل محرّك في آخر days يوم */
@@ -1693,6 +1716,7 @@ export type ServerEvent =
   | { type: "engine-setup-done"; engine: Engine; action: EngineSetupAction; terminalId: string; code: number | null; state?: EngineState }
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
+  | { type: "opencode-key"; saved: boolean; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
   /** حالة تسجيل دخول محرّك من داخل Kecode (عند الاتصال ومع كل تغيّر) */
@@ -1712,6 +1736,8 @@ export interface Preferences {
   allowAgentDelegation: boolean;
   /** وكيل الجلسة يقدر يقرأ قائمة مشاريع المستخدم ومهامها بأداة list_projects (قراءة بس). يطبّق من تشغيل المحرّك الجاي، والإطفاء فوراً */
   agentListsProjects: boolean;
+  /** وكيل المحادثة يقرأ محادثات مشروعه الثانية ويراسلها (أدوات project_chats وmessage_chat) */
+  agentChats: boolean;
   /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ Kecode. يطبّق من تشغيل المحرّك الجاي */
   shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
@@ -1730,7 +1756,7 @@ export interface Preferences {
 export const OUTPUT_STYLES = ["default", "concise", "explain", "custom"] as const;
 export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1802,6 +1828,8 @@ type ClientCommandBody =
   | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
   | { type: "get-commands"; sessionId: string }
+  /** تقرير المحادثة كنص Markdown (session-report) */
+  | { type: "export-session"; sessionId: string; kind: ReportKind; lang: ReportLang }
   /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */
   /** plans: false = الأرقام بس، بدون سؤال المحرّكات عن حدود الخطط */
   | { type: "get-usage-page"; plans?: false }
@@ -1996,6 +2024,9 @@ type ClientCommandBody =
   /** يحفظ مفتاح API في مخزن كلمات المرور حق النظام؛ الرد claude-auth بدون المفتاح */
   | { type: "save-claude-key"; key: string }
   | { type: "delete-claude-key" }
+  /** مفتاح OpenCode Go في مخزن كلمات المرور حق النظام؛ الرد opencode-key بدون المفتاح */
+  | { type: "save-opencode-key"; key: string }
+  | { type: "delete-opencode-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
   /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
@@ -2854,6 +2885,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-effort-options": "remote",
   "set-effort": "remote",
   "get-commands": "remote",
+  "export-session": "remote",
   "get-usage-page": "remote",
   "get-engine-stats": "remote",
   "get-audit-log": "remote",
@@ -2943,7 +2975,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",
@@ -2957,6 +2989,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "set-claude-auth": "local-only",
   "save-claude-key": "local-only",
   "delete-claude-key": "local-only",
+  "save-opencode-key": "local-only",
+  "delete-opencode-key": "local-only",
   "test-claude-key": "local-only",
   // تسجيل دخول المحرّكات بدون طرفية = يشغّل أمر المحرّك على الكمبيوتر ويغيّر الحساب اللي تشتغل به الجلسات، زي الطرفية
   "engine-login-start": "local-only",
@@ -3725,6 +3759,16 @@ const CATALOG: readonly Entry[] = [
   ["المهمة بدأت أو خلصت، فما ينفع تربطها.", "This task has already started or finished, so it can't be linked."],
   ["المهمة اللي تبي تنتظرها خلصت. ابدأ هذي المهمة مباشرة.", "The task you want to wait for is finished. Start this task directly."],
   ["هذا الربط يخلي المهام تنتظر بعضها بدون نهاية.", "This link would make the tasks wait for each other forever."],
+  ["المحرّك غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: {0} ثم اضغط «إعادة الفحص».", "This engine isn't installed on this computer. Install it from a terminal with: {0} then press “Recheck”."],
+  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول من إعدادات Kecode ثم أرسل رسالتك من جديد؛ دخوله هنا مستقل عن الطرفية وClaude Desktop.", "This engine needs you to sign in. Sign in from Kecode's settings, then send your message again. The sign-in here is separate from the terminal and Claude Desktop."],
+  ["المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: {0} ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Run this in a terminal: {0} then press “Recheck”."],
+  ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
+  ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
+  ["مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.", "That OpenCode Go key isn’t valid. Copy the whole key, without spaces."],
+  ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات ثم ابدأ محادثة جديدة.", "OpenCode rejected the saved Go key. Save a new one in Settings, then start a new chat."],
+  ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.", "{0} isn’t one of the models your OpenCode Go key unlocks. Choose a model from the list."],
+  ["{0} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and Kecode doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
+  ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];
 

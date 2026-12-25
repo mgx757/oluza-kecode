@@ -73,10 +73,10 @@ export function hasRules(actual: PermissionRule[] | undefined, wanted: Permissio
  * متغيرات ما نورثها لـ opencode: إعدادات Kecode الداخلية، وكلمات سر/إعدادات OpenCode اللي نحددها نحن
  * (حتى ما يطغى عليها شي من بيئة المستخدم، مثل OPENCODE_CONFIG_PROJECT_DISABLE=0 اللي له الأولوية في opencode)
  */
-export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; kecode?: DelegateStdio | null }): NodeJS.ProcessEnv {
+export function safeEnv(opts: { password: string; rules: PermissionRule[]; source?: NodeJS.ProcessEnv; kecode?: DelegateStdio | null; goKey?: string | null }): NodeJS.ProcessEnv {
   const env = openCodeEnvironment(opts.source);
   env.OPENCODE_SERVER_PASSWORD = opts.password;
-  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...kecodeMcpConfig(opts.kecode ?? null), permissions: opts.rules });
+  env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ ...openCodeConfig, ...kecodeMcpConfig(opts.kecode ?? null), ...(opts.goKey ? { providers: { "opencode-go": { settings: { apiKey: opts.goKey } } } } : {}), permissions: opts.rules });
   return env;
 }
 
@@ -132,6 +132,8 @@ export interface StartOptions {
   readyTimeoutMs?: number;
   /** بيئة إضافية (الاختبارات بس) */
   extraEnv?: NodeJS.ProcessEnv;
+  /** مفتاح OpenCode Go من الإعدادات */
+  goKey?: string | null;
   /** خادم أدوات Kecode لهذي الجلسة (null = بدون أدوات، مثل وضع التخطيط) */
   kecode?: DelegateStdio | null;
   /** مهلة `opencode --version` (الافتراضي VERSION_TIMEOUT_MS؛ الاختبارات تقصّرها) */
@@ -236,7 +238,7 @@ async function startOnce(opts: StartOptions, port: number): Promise<RunningServe
   const args = [...spec.args, "serve", "--hostname", "127.0.0.1", "--port", String(port)];
   const child = spawn(spec.file, args, {
     cwd: opts.cwd,
-    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, kecode: opts.kecode }), ...profile.env },
+    env: { ...safeEnv({ password, rules: opts.rules, source: { ...process.env, ...opts.extraEnv }, kecode: opts.kecode, goKey: opts.goKey }), ...profile.env },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
     // خارج ويندوز: قائد مجموعة حتى نقتل الشجرة كاملة بمعرّفها

@@ -118,7 +118,7 @@ export function SwProjects(props: {
 }
 
 /** زر الدبوس جنب قائمة المشروع: مضاء لما يكون مثبّتاً */
-export function PinButton(props: { pinned: boolean; onClick: () => void; className: string }) {
+export function PinButton(props: { pinned: boolean; onClick: () => void; className: string; iconClass?: string }) {
   const label = props.pinned ? L.unpinProject : L.pinProject;
   // المثبّت: خلفية فاتحة بإطار وأيقونة بلون النص (بدل الأيقونة البيضاء على الأساس الغامق)
   const tone = props.pinned
@@ -126,7 +126,7 @@ export function PinButton(props: { pinned: boolean; onClick: () => void; classNa
     : `${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`;
   return (
     <button type="button" aria-pressed={props.pinned} title={label} aria-label={label} onClick={props.onClick} className={`inline-flex items-center justify-center ${props.className} ${tone} transition-colors duration-state-change`}>
-      <Ms n="push_pin" className="text-[14px]" />
+      <Ms n="push_pin" className={props.iconClass ?? "text-[14px]"} />
     </button>
   );
 }

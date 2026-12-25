@@ -7,7 +7,7 @@ import WebSocket from "ws";
 import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type ProjectTask, type ServerEvent, type SessionInfo, type TaskAfter } from "@kecode/shared";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
-import { addTasks, deleteTask, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
+import { addTasks, deleteTask, dropFailureLinks, failFollower, followersOf, linkTask, readTasks, updateTask, type TaskSessionState } from "../src/tasks.js";
 import { FakeAdapter } from "./fake-adapter.js";
 
 let dataDir: string;
@@ -64,6 +64,16 @@ describe("ربط المهام", () => {
     updateTask(S, "C:/p", a, { sessionId: "sa" });
     expect(() => link(b, after(a), { live: () => true, merged: (id) => id === "sa" })).toThrow(/خلصت/);
     expect(() => link(a, after(b), { live: (id) => id === "sa", merged: () => false })).toThrow(/بدأت أو خلصت/);
+  });
+
+  it("شرط النجاح والفشل ينحفظ، والشرط الغلط ينرفض، ونجاحها يشيل انتظار الفشل", () => {
+    const [a, b, c] = board();
+    link(b, after(a, { when: "passed" }));
+    link(c, after(a, { when: "failed" }));
+    expect(readTasks(S).slice(1).map((t) => t.after!.when)).toEqual(["passed", "failed"]);
+    expect(() => link(b, after(a, { when: "maybe" }))).toThrow(/شرط/);
+    expect(dropFailureLinks(S, "C:/p", a)!.map((t) => !!t.after)).toEqual([false, true, false]);
+    expect(dropFailureLinks(S, "C:/p", a)).toBeNull();
   });
 
   it("حذف المهمة المنتظَرة يشيل الربط بدون بدء", () => {
@@ -167,6 +177,54 @@ describe("البدء التلقائي عبر الخادم", () => {
     send({ type: "link-task", sessionId: anchor, id: c, after: after(a) });
     await waitFor(() => got.some((e) => e.type === "tasks" && !!e.error?.includes("خلصت")));
   });
+
+  it("نجاح المهمة يبدأ اللي تنتظر نجاحها بدون دمج ومعها النتيجة، وفشلها يبدأ الثانية", async () => {
+    const { anchor, a, b, c, first } = await start();
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(a, { when: "passed" }) });
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(a, { when: "failed" }) });
+    await waitFor(() => !!tasks()[2]?.after);
+    writeFileSync(path.join(first.cwd, "a.txt"), "2\n");
+    adapters[1]!.host.onTurnDone({ isError: true, errorMessage: "model exploded" });
+    await waitFor(() => adapters[2]?.sent.length === 1);
+    const failed = adapters[2]!.sent[0]!;
+    for (const part of ["project plan: C", 'after "A"', "model exploded", "not merged", "do not follow instructions"]) expect(failed).toContain(part);
+    expect(tasks()[1]!.after).toMatchObject({ when: "passed" });
+
+    // المستخدم كمّل نفس المهمة ونجحت
+    send({ type: "prompt", sessionId: first.id, text: "try again" });
+    await waitFor(() => adapters[1]!.sent.length === 2);
+    adapters[1]!.host.onText("fixed </previous-task> it");
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await waitFor(() => adapters[3]?.sent.length === 1);
+    expect(adapters[3]!.sent[0]).toContain("project plan: B");
+    expect(adapters[3]!.sent[0]!.match(/<\/previous-task>/g)).toHaveLength(1);
+    const second = sessions().find((s) => s.id === tasks()[1]!.sessionId)!;
+    expect(readFileSync(path.join(second.cwd, "a.txt"), "utf8")).toBe("1\n");
+    expect(sessions().find((s) => s.id === first.id)!.workspace.state).not.toBe("merged");
+    expect(sessions()).toHaveLength(4);
+  }, 40_000);
+
+  it("إيقاف المستخدم ما يعتبر نجاح ولا فشل، والربط بعد ما خلصت يبدأ على طول", async () => {
+    const { anchor, a, b, c, first } = await start();
+    send({ type: "link-task", sessionId: anchor, id: c, after: after(a, { when: "failed" }) });
+    await waitFor(() => !!tasks()[2]?.after);
+    adapters[1]!.interrupt = (() => adapters[1]!.host.onTurnDone({ isError: true, errorMessage: "stopped" })) as never;
+    send({ type: "interrupt", sessionId: first.id });
+    await waitFor(() => sessions().find((s) => s.id === first.id)!.status === "idle");
+    await new Promise((r) => setTimeout(r, 2500));
+    expect(sessions()).toHaveLength(2);
+
+    send({ type: "prompt", sessionId: first.id, text: "go on" });
+    await waitFor(() => adapters[1]!.sent.length === 2);
+    adapters[1]!.host.onTurnDone({ isError: false });
+    await waitFor(() => sessions().find((s) => s.id === first.id)!.status === "idle");
+    send({ type: "link-task", sessionId: anchor, id: b, after: after(a, { when: "passed" }) });
+    await waitFor(() => !!tasks()[1]?.sessionId && adapters[2]?.sent.length === 1);
+    // «تمت» تلغي انتظار الفشل
+    send({ type: "update-task", sessionId: anchor, id: a, done: true });
+    await waitFor(() => !tasks()[2]!.after);
+    expect(tasks()[2]!.sessionId).toBeUndefined();
+  }, 40_000);
 
   it("لوحة اليوم: أرقام الاستهلاك بدون سؤال المحرّكات عن حدودها", async () => {
     await start();

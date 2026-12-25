@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { checkNodeVersion } from "./nodeInfo.js";
@@ -61,7 +62,7 @@ export function firstPrompt(cmd: Extract<ClientCommand, { type: "start-session" 
 }
 
 /** «ابدأ جلسة»: يتحقق من المحرّك والمجلد والثقة وينشئ الجلسة (ونسختها) */
-export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientCommand, { type: "start-session" }>, reply?: Reply) {
+export async function handleStartSession(ctx: Pick<ServerCtx, "sessions" | "broadcast" | "store" | "auth" | "createAdapter" | "sessionEmit" | "addSession" | "siblings" | "projectOpts" | "engines">, cmd: Extract<ClientCommand, { type: "start-session" }>, reply?: Reply, taskContext?: string) {
   const { sessions, broadcast, store, auth, createAdapter, sessionEmit, addSession, siblings, projectOpts, engines } = ctx;
   if (cmd.type === "start-session") {
     const engine = cmd.engine ?? "claude-code";
@@ -145,7 +146,8 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
       const tasks = updateTask(taskScope, dir, task.id, attempt ? { attempt: s.id, live: (x) => sessions.has(x) } : { sessionId: s.id });
       log.info(attempt ? "بدأت محاولة متوازية لمهمة من لوحة المشروع" : "بدأت جلسة لمهمة من لوحة المشروع", { sessionId: s.id, data: { task: task.id.slice(0, 8), engine } });
       broadcast({ type: "tasks", sessionId: s.id, scope: taskScope, dir, tasks });
-      await sendAfterPackages(s, taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar"));
+      const prompt = taskPrompt(task, cmd.task?.lang === "en" ? "en" : "ar");
+      await sendAfterPackages(s, taskContext ? `${prompt}\n\n${taskContext}` : prompt);
     }
     if (first) {
       await sendAfterPackages(s, first.text, first.attachments);
@@ -234,6 +236,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         log.warn("تعذّر جلب أوامر المحرّك", { sessionId: s.id, err });
         return reply({ type: "commands", sessionId: s.id, commands: s.cachedCommands, error: (err as Error).message });
       }
+    case "export-session": {
+      const kind = cmd.kind === "full" ? "full" : "summary";
+      const lang = cmd.lang === "en" ? "en" : "ar";
+      return reply({ type: "session-report", sessionId: s.id, kind, lang, ...chatReport(s, kind, lang, s.hasActiveWorktree ? await s.changes().catch(() => []) : []) });
+    }
     case "get-usage": {
       // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
       const { today, week } = aggregateTurns((await readTurnLogs([...sessions.values()])).map((x) => x.turns));
@@ -348,6 +355,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         else tasks = deleteTask(scope, dir, cmd.id);
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });
         broadcast(send(tasks));
+        if (cmd.type === "link-task") ctx.taskLinked(scope, cmd.id);
         if (cmd.type === "update-task" && cmd.done === true) void taskFinished(ctx, scope, dir, cmd.id).catch((err) => log.error("تعذّر بدء المهام المربوطة", { sessionId: s.id, err }));
         return;
       } catch (err) {

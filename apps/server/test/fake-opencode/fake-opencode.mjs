@@ -187,7 +187,7 @@ async function runScript(sid, text) {
         emit("session.created", { sessionID: "ses_unexpected_child", parentID: sid });
         emit("permission.asked", { id: "per_child", sessionID: "ses_unexpected_child", action: "shell", resources: ["git status"] });
       } else if (kind === "fail") {
-        emit("session.execution.failed", { sessionID: sid, error: { type: "provider", message: arg } });
+        emit("session.execution.failed", { sessionID: sid, error: arg.startsWith("provider.") ? { type: arg, message: "x" } : { type: "provider", message: arg } });
         return;
       } else await say(sid, msg, ord++, `echo: ${step}`);
       usageStep(sid, msg);
@@ -300,6 +300,7 @@ const server = http.createServer(async (req, res) => {
   // والكتالوج يتحمّل بالخلفية: أول طلب للافتراضي يرجع null
   if (p === "/api/model/default" && flags.has("--empty-catalog") && !defaultAsked++) return json(res, 200, { data: null });
   if (p === "/api/model/default" && flags.has("--empty-catalog")) return json(res, 200, { data: { id: "seaglass-alpha-free", modelID: "seaglass-alpha-free", providerID: "opencode", type: "chat", name: "Seaglass Alpha Free" } });
+  if (p === "/api/model" && flags.has("--go")) return json(res, 200, { location: { directory: cwd }, data: [{ id: "kimi-k3", providerID: "opencode-go", name: "Kimi K3", variants: [] }, { id: "free", providerID: "opencode", name: "Free", variants: [] }] });
   if (p === "/api/model") return json(res, 200, { location: { directory: cwd }, data: [
     { id: "m1", providerID: "prov", name: "Model One", type: "chat", enabled: true, status: "active", variants: [{ id: "low" }, { id: "high" }, { id: "minimal" }] },
     { id: "vendor/m2", providerID: "router", name: "Model Two", type: "chat", enabled: true, status: "active", variants: [] },

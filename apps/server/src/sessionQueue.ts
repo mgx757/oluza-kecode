@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { MAX_QUEUE, MAX_QUEUED_CHARS, PLAN_READ_ONLY, type QueuedPrompt } from "@kecode/shared";
+import { MAX_QUEUE, MAX_QUEUED_CHARS, PLAN_READ_ONLY, type AgentSender, type QueuedPrompt } from "@kecode/shared";
 import type { SavedAttachment } from "./engines/types.js";
 import { normalizeModel } from "./sessionSupport.js";
 import type { Session } from "./session.js";
@@ -17,16 +17,18 @@ export function queuedText(s: Session, text: unknown): string {
   return t;
 }
 
-/** يضيف رسالة لآخر القائمة؛ لو الجلسة فاضية تنرسل على طول */
-export function queueAdd(s: Session, text: unknown, model?: unknown) {
+/** يضيف رسالة لآخر القائمة ويرجع معرّفها؛ لو الجلسة فاضية تنرسل على طول. from = أرسلها وكيل محادثة ثانية */
+export function queueAdd(s: Session, text: unknown, model?: unknown, from?: AgentSender): string {
   if (s.queue.length >= MAX_QUEUE) throw new Error(`أقصى عدد ${MAX_QUEUE} رسالة في الانتظار.`);
   const item: QueuedPrompt = { id: randomUUID(), text: s.queuedText(text), createdAt: Date.now() };
   const m = normalizeModel(model);
   if (m) item.model = m;
+  if (from) item.from = from;
   s.queue.push(item);
   s.log.info("أُضيفت رسالة لقائمة الانتظار", { data: { chars: item.text.length, queued: s.queue.length } });
   s.queueChanged();
   s.drainQueue();
+  return item.id;
 }
 
 export function queueUpdate(s: Session, id: unknown, patch: { text?: unknown; model?: unknown }) {
@@ -75,7 +77,8 @@ export function drainQueue(s: Session) {
   void (async () => {
     try {
       if (next.model && next.model !== s.model && s.adapter.setModel) s.setModel(next.model);
-      if (next.files?.length) {
+      if (next.from) await s.track(() => s.submit(next.text, [], false, [], next.from));
+      else if (next.files?.length) {
         // رسالة توجيه رجعت للانتظار: مرفقاتها محفوظة من قبل
         const files: SavedAttachment[] = next.files;
         if (s.planning && /^\s*[!/]/.test(next.text)) throw new Error(PLAN_READ_ONLY);

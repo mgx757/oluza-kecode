@@ -57,7 +57,7 @@ export function SwProjectPage(props: {
   const artk = useContext(ArtkUi);
   const phone = !!props.phone;
   // أزرار الرأس: 44px على الجوال (عناصر اللمس)
-  const headBtn = phone ? "size-11" : "size-8";
+  const headBtn = phone ? "size-11" : "size-10";
   const key = projectKey(props.dir);
   const chats = useMemo(() => groupProjects(props.sessions).find((p) => p.key === key)?.sessions ?? [], [props.sessions, key]);
   const name = props.name ?? baseName(props.dir);
@@ -80,9 +80,9 @@ export function SwProjectPage(props: {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-gutter-xs">
-              <PinButton pinned={props.pinned} onClick={props.onPin} className={`${headBtn} ${round}`} />
+              <PinButton pinned={props.pinned} onClick={props.onPin} className={`${headBtn} ${round}`} iconClass="text-[20px]" />
               <button type="button" title={L.projectSettings} aria-label={L.projectSettings} onClick={props.onSettings} className={`inline-flex ${headBtn} items-center justify-center ${round} ${TV} hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high hover:text-light-on-surface dark:hover:text-dark-on-surface`}>
-                <Ms n="settings" className="text-[15px]" />
+                <Ms n="settings" className="text-[22px]" />
               </button>
             </div>
           </header>
@@ -128,9 +128,13 @@ export function SwProjectPage(props: {
 }
 
 /** صف محادثة في صفحة المشروع: الضغط يفتحها، وزر ⋯ فيه تثبيت وإعادة تسمية وحذف */
-function ProjectChatRow(props: {
+export function ProjectChatRow(props: {
   session: SessionInfo;
   title: string;
+  /** اسم المشروع بدل وقت البدء (صفحة المحادثات) */
+  sub?: string;
+  /** سبب الانتظار بدل الحالة */
+  note?: string | null;
   pinned: boolean;
   lost: boolean;
   active: boolean;
@@ -143,7 +147,7 @@ function ProjectChatRow(props: {
   const { menu, setMenu, wrap, trigger, choose } = useRowMenu();
   const [renaming, setRenaming] = useState(false);
   const s = props.session;
-  const badge = statusBadge(s, props.lost);
+  const badge = props.note && !props.lost ? { text: props.note, cls: WARN } : statusBadge(s, props.lost);
   // ما تنحذف وهي تبدّل محرّكها أو فيه عملية على نسختها
   const deleteDisabled = !!s.workspaceOp || !!s.switchingEngine;
   const statusChip = <span className={`shrink-0 rounded-sm px-gutter-sm py-0.5 font-label text-label-sm ${badge.cls}`}>{badge.text}</span>;
@@ -194,7 +198,7 @@ function ProjectChatRow(props: {
                 </span>
                 <span className="flex items-center gap-gutter-xs min-w-0">
                   {statusChip}
-                  <span className={`min-w-0 font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
+                  <span className={`min-w-0 font-label text-label-sm ${TV} truncate`}>{props.sub ? <bdi>{props.sub}</bdi> : <>{L.startedAtLabel} {fullDate(s.createdAt)}</>}</span>
                 </span>
               </span>
             ) : (
@@ -205,7 +209,7 @@ function ProjectChatRow(props: {
                     <span className={`font-body text-body-md ${TS} truncate`} dir="auto">{props.title}</span>
                     {hasUnmerged(s) && <UnmergedMark />}
                   </span>
-                  <span className={`block font-label text-label-sm ${TV} truncate`}>{L.startedAtLabel} {fullDate(s.createdAt)}</span>
+                  <span className={`block font-label text-label-sm ${TV} truncate`}>{props.sub ? <bdi>{props.sub}</bdi> : <>{L.startedAtLabel} {fullDate(s.createdAt)}</>}</span>
                 </span>
                 {statusChip}
                 {lastActive}
