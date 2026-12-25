@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ClientCommand, PrFailure, PrStatus } from "@kecode/shared";
 import { CopyButton } from "./EngineUi";
-import { composerText as tx } from "./composerLocale";
+import { composerText as tx, isEnglish } from "./composerLocale";
 import { IconCheck, IconWarn } from "./icons";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
@@ -44,7 +44,7 @@ function noLog(f: PrFailure): string {
 }
 
 /** حالة فحوص طلب الدمج تحت خطوات التسليم */
-export function PrChecks(props: { sessionId: string; status?: PrStatus; failures?: PrFailure[]; disabled: string | null; send: (cmd: ClientCommand) => void }) {
+export function PrChecks(props: { sessionId: string; status?: PrStatus; failures?: PrFailure[]; disabled: string | null; busy?: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.status;
   const failed = JSON.stringify(p?.failures ?? []);
   /** الفحوص اللي طلبنا سببها، والرد اللي كان موجود وقتها: رد أقدم أو لفحوص تغيّرت ما ينعرض */
@@ -56,6 +56,10 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
   useEffect(() => {
     if (lost && !why) setAsked(null);
   }, [lost, !!why]);
+  /** «أصلحه» ينتظر السجل: الرد (أو انقطاع الاتصال) ينهي الانتظار، وبعده الدور نفسه يقفل الزر */
+  const [fixing, setFixing] = useState(false);
+  useEffect(() => setFixing(false), [props.failures, lost]);
+  const fixOff = props.disabled ?? (props.busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null);
   // فشل أول جلب: ما نعرف شي، فما نقول «ما فيه فحوص»
   const unknown = !p || (p.stale && p.passed + p.failed + p.pending === 0);
   const sum = unknown ? { tone: "none" as const, text: p ? tx("ما قدرت أجيب حالة الفحوص من GitHub.", "Couldn't get the check status from GitHub.") : tx("نجيب حالة الفحوص من GitHub…", "Getting the check status from GitHub…") } : prSummary(p);
@@ -81,6 +85,20 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
           }}
         >
           {open && !why ? tx("نجيب السجل…", "Getting the log…") : open ? tx("أخفِ السبب", "Hide the cause") : tx("وش السبب؟", "What failed?")}
+        </button>
+      )}
+      {!!p?.failures.length && (
+        <button
+          type="button"
+          className="btn small primary"
+          disabled={!!fixOff || fixing}
+          title={fixOff ?? tx("يرسل سبب الفشل للوكيل. بعد ما يصلحه راجع التعديل وحدّث طلب الدمج.", "Sends the cause to the agent. After the fix, review the change and update the pull request.")}
+          onClick={() => {
+            setFixing(true);
+            props.send({ type: "fix-pr", sessionId: props.sessionId, lang: isEnglish() ? "en" : "ar" });
+          }}
+        >
+          {fixing ? tx("نرسله للوكيل…", "Sending to the agent…") : tx("أصلحه", "Fix it")}
         </button>
       )}
       <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.send({ type: "refresh-pr", sessionId: props.sessionId })}>
