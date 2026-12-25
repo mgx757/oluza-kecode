@@ -1,6 +1,8 @@
 /** مركز التخصيص: المهارات والوكلاء والأوامر وخوادم MCP والإضافات المركّبة للمحرّكات، للمستخدم وللمشروع المختار */
-import { useEffect, useState } from "react";
-import type { ClientCommand, ToolkitItem, ToolkitKind } from "@kecode/shared";
+import { useCallback, useEffect, useState } from "react";
+import type { ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@kecode/shared";
+import { isRemoteMode } from "../deviceAuth";
+import { ToolkitDialog, type ToolkitOpened, type ToolkitSaved } from "../ToolkitDialog";
 import { EngineIcon } from "../icons";
 import { L } from "./strings";
 
@@ -12,6 +14,9 @@ const CHIP = `shrink-0 rounded-sm border ${BOV} px-gutter-sm font-label text-lab
 
 const KINDS: ToolkitKind[] = ["skill", "agent", "command", "mcp", "plugin"];
 const kindLabel = (k: ToolkitKind) => ({ skill: L.toolkitSkills, agent: L.toolkitAgents, command: L.toolkitCommands, mcp: L.toolkitMcp, plugin: L.toolkitPlugins })[k];
+
+const editable = (k: ToolkitKind): k is ToolkitEditable => k === "skill" || k === "agent" || k === "command";
+const BTN = `shrink-0 rounded border ${BOV} px-gutter-sm py-gutter-xs font-label text-label-md ${TS} disabled:opacity-50`;
 
 /** حق المشروع أول، ثم بالاسم */
 export function toolkitRows(items: readonly ToolkitItem[], kind: ToolkitKind, query: string): ToolkitItem[] {
@@ -25,13 +30,21 @@ export function SwToolkit(props: {
   data: { dir?: string; items: ToolkitItem[] } | null;
   projects: { dir: string; name: string }[];
   current?: string;
+  opened?: ToolkitOpened;
+  saved?: ToolkitSaved;
   connected: boolean;
   send: (cmd: ClientCommand) => unknown;
 }) {
   const [dir, setDir] = useState(props.current ?? "");
   const [kind, setKind] = useState<ToolkitKind>("skill");
   const [query, setQuery] = useState("");
+  const [dialog, setDialog] = useState<{ kind: ToolkitEditable; item?: ToolkitItem } | null>(null);
   const { connected, send } = props;
+  const canEdit = !isRemoteMode();
+  const onSaved = useCallback(() => {
+    setDialog(null);
+    send({ type: "list-toolkit", ...(dir ? { dir } : {}) });
+  }, [dir, send]);
   useEffect(() => {
     if (connected) send({ type: "list-toolkit", ...(dir ? { dir } : {}) });
   }, [dir, connected, send]);
@@ -52,6 +65,11 @@ export function SwToolkit(props: {
             <option value="">{L.toolkitNoProject}</option>
             {props.projects.map((p) => <option key={p.dir} value={p.dir}>{p.name}</option>)}
           </select>
+          {canEdit && editable(kind) && (
+            <button type="button" className={BTN} disabled={!connected} onClick={() => setDialog({ kind })}>
+              {{ skill: L.toolkitNewSkill, agent: L.toolkitNewAgent, command: L.toolkitNewCommand }[kind]}
+            </button>
+          )}
         </div>
         <div className={`flex flex-wrap gap-gutter-xs border-b ${BOV} pb-gutter-sm`} role="group" aria-label={L.toolkitKinds}>
           {KINDS.map((k) => (
@@ -75,11 +93,27 @@ export function SwToolkit(props: {
                 {i.model && <span className={CHIP}><bdi>{i.model}</bdi></span>}
                 {i.off && <span className={CHIP}>{L.toolkitOff}</span>}
                 <span className={CHIP}>{i.scope === "project" ? L.toolkitThis : L.toolkitUser}</span>
+                {canEdit && editable(i.kind) && (
+                  <button type="button" className={BTN} disabled={!connected} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}>{L.toolkitEdit}</button>
+                )}
               </li>
             ))}
           </ul>
         )}
       </div>
+      {dialog && (
+        <ToolkitDialog
+          kind={dialog.kind}
+          {...(dialog.item ? { item: dialog.item } : {})}
+          {...(dir ? { dir } : {})}
+          opened={props.opened ?? null}
+          saved={props.saved ?? null}
+          connected={connected}
+          send={send}
+          onClose={() => setDialog(null)}
+          onSaved={onSaved}
+        />
+      )}
     </main>
   );
 }

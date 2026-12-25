@@ -17,6 +17,7 @@ import { inspectFolder } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { scope } from "./log.js";
 import { listToolkit } from "./toolkit.js";
+import { readToolkitFile, saveToolkitFile } from "./toolkitEdit.js";
 
 const log = scope("server");
 
@@ -38,8 +39,8 @@ export const mcpChoices = (raw: unknown): Record<string, boolean> => {
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
 };
 
-const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
-export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
+const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
+export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
 export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
 
 const policyInfo = (dir: string) => readPolicy(memoryScope(dir)) ?? { ...EMPTY_POLICY, broken: true as const };
@@ -72,6 +73,23 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
   if (cmd.type === "list-toolkit") {
     const dir = typeof cmd.dir === "string" && path.isAbsolute(cmd.dir) ? path.resolve(cmd.dir) : undefined;
     return reply({ type: "toolkit", ...(cmd.dir !== undefined ? { dir: String(cmd.dir) } : {}), items: listToolkit(dir) });
+  }
+
+  if (cmd.type === "read-toolkit") {
+    const file = String(cmd.file ?? "");
+    try {
+      return reply({ type: "toolkit-file", file, content: readToolkitFile(file, cmd.dir) });
+    } catch (err) {
+      return reply({ type: "toolkit-file", file, error: (err as Error).message });
+    }
+  }
+
+  if (cmd.type === "save-toolkit") {
+    try {
+      return reply({ type: "toolkit-saved", file: saveToolkitFile(cmd.draft) });
+    } catch (err) {
+      return reply({ type: "toolkit-saved", error: (err as Error).message });
+    }
   }
 
   if (cmd.type === "list-trust") return reply({ type: "trust-list", entries: listTrust() });

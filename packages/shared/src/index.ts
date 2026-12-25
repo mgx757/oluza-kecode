@@ -277,6 +277,29 @@ export interface ToolkitItem {
   off?: true;
 }
 
+export type ToolkitEditable = "skill" | "agent" | "command";
+/** إنشاء (بدون file)، أو تعديل ملف من القائمة (file وhash من toolkit-file) */
+export interface ToolkitDraft {
+  kind: ToolkitEditable;
+  engine: "claude-code" | "codex";
+  scope: ToolkitScope;
+  /** مجلد المشروع المختار في الصفحة */
+  dir?: string;
+  name: string;
+  description: string;
+  model?: string;
+  body: string;
+  file?: string;
+  hash?: string;
+}
+export interface ToolkitFile {
+  file: string;
+  description: string;
+  model: string;
+  body: string;
+  hash: string;
+}
+
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
@@ -1562,6 +1585,10 @@ export type ServerEvent =
   /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
   | { type: "trust-list"; entries: TrustEntry[]; error?: string }
   | { type: "toolkit"; dir?: string; items: ToolkitItem[] }
+  /** رد read-toolkit */
+  | { type: "toolkit-file"; file: string; content?: ToolkitFile; error?: string }
+  /** رد save-toolkit؛ file = وين انحفظ */
+  | { type: "toolkit-saved"; file?: string; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
@@ -1673,6 +1700,8 @@ type ClientCommandBody =
   | { type: "list-trust" }
   /** المهارات والوكلاء والأوامر وMCP والإضافات؛ dir = ومعها حق هذا المشروع */
   | { type: "list-toolkit"; dir?: string }
+  | { type: "read-toolkit"; file: string; dir?: string }
+  | { type: "save-toolkit"; draft: ToolkitDraft }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
   | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
@@ -2602,6 +2631,9 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "start-session": { conditional: (c) => (c.approvalMode === undefined || safeMode(c.approvalMode)) && c.trust === undefined },
   "list-trust": "remote",
   "list-toolkit": "remote",
+  // محتوى ملفات تشتغل عليها كل الجلسات: قراءتها وكتابتها من الكمبيوتر بس
+  "read-toolkit": "local-only",
+  "save-toolkit": "local-only",
   "set-trust": "local-only",
   "forget-trust": "local-only",
   "restart-engine": "remote",
@@ -3120,6 +3152,21 @@ const CATALOG: readonly Entry[] = [
   ["إصدار المحرّك غير مدعوم.", "The engine version isn’t supported."],
   ["ما اكتمل فحصه", "its check hasn’t finished"],
   ["المجلد غير موجود: {0}", "The folder doesn’t exist: {0}"],
+  ["رأس الملف ناقص، فعدّله من محرّر نصوص.", "The file header is incomplete. Edit it in a text editor."],
+  ["اختر مشروع أول.", "Choose a project first."],
+  ["الملف برا مجلد المشروع، فما ينفتح من هنا.", "The file is outside the project folder, so it can't be opened here."],
+  ["Codex ما يدعم هذا النوع هنا.", "Codex doesn't support this kind here."],
+  ["الملف ما عاد موجود في القائمة.", "The file is no longer in the list."],
+  ["الملف كبير، فعدّله من محرّر نصوص.", "The file is large. Edit it in a text editor."],
+  ["هذا النوع ما ينحفظ من هنا.", "This kind can't be saved here."],
+  ["الوصف طويل، خله أقل من 1024 حرف.", "The description is too long. Keep it under 1024 characters."],
+  ["اكتب الوصف، لأن المحرّك يعرف منه متى يستخدمه.", "Write a description. The engine uses it to know when to use this."],
+  ["اكتب التعليمات.", "Write the instructions."],
+  ["اسم النموذج غير صالح.", "The model name isn't valid."],
+  ["التعليمات طويلة جداً.", "The instructions are too long."],
+  ["الملف تغيّر من برا بعد ما فتحته. اقفل النافذة وافتحه من جديد.", "The file changed after you opened it. Close this window and open it again."],
+  ["الاسم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل code-reviewer.", "Use only lowercase letters, numbers and hyphens in the name, like code-reviewer."],
+  ["فيه واحد بنفس الاسم. اختر اسم ثاني أو عدّل الموجود.", "That name is taken. Choose another name or edit the existing one."],
   ["المجلد مو مستودع git، فما له إعداد نسخ ملفات.", "The folder isn’t a git repository, so it has no file-copy settings."],
   ["نوع العزل غير معروف.", "Unknown isolation type."],
   ["وضع الموافقات غير معروف.", "Unknown approval mode."],

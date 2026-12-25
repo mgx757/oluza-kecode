@@ -1,0 +1,85 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { toEnglish, type ToolkitDraft } from "@kecode/shared";
+import { listToolkit } from "../src/toolkit.js";
+import { readToolkitFile, saveToolkitFile, setHead } from "../src/toolkitEdit.js";
+
+let root: string;
+const at = (...p: string[]) => path.join(root, ...p);
+const put = (file: string, text: string) => {
+  mkdirSync(path.dirname(at(file)), { recursive: true });
+  writeFileSync(at(file), text);
+  return at(file);
+};
+vi.mock("../src/claudeConfig.js", async (original) => ({ ...(await original<object>()), sharedClaudeDir: () => path.join(root, "home", ".claude") }));
+
+const draft = (o: Partial<ToolkitDraft> = {}): ToolkitDraft => ({ kind: "agent", engine: "claude-code", scope: "user", name: "code-reviewer", description: 'يراجع: "الكود"', body: "راجع التغييرات.", ...o });
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(os.tmpdir(), "kecode-toolkit-edit-"));
+  mkdirSync(at("proj"));
+  vi.stubEnv("CODEX_HOME", at("codex"));
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe("إنشاء وتعديل التخصيصات", () => {
+  it("ينشئ كل نوع في مكانه، ويطلع في القائمة بوصفه", () => {
+    expect(saveToolkitFile(draft({ model: "sonnet" }))).toBe(at("home", ".claude", "agents", "code-reviewer.md"));
+    expect(saveToolkitFile(draft({ kind: "skill", scope: "project", dir: at("proj") }))).toBe(at("proj", ".claude", "skills", "code-reviewer", "SKILL.md"));
+    expect(saveToolkitFile(draft({ kind: "command", engine: "codex", description: "" }))).toBe(at("codex", "prompts", "code-reviewer.md"));
+    expect(listToolkit().find((i) => i.kind === "agent")).toMatchObject({ name: "code-reviewer", description: 'يراجع: "الكود"', model: "sonnet" });
+  });
+
+  it("ما يكتب فوق موجود، ويرفض الأسماء اللي تطلع من المجلد", () => {
+    const f = saveToolkitFile(draft());
+    const text = readFileSync(f, "utf8");
+    expect(() => saveToolkitFile(draft({ body: "ثاني" }))).toThrow(/بنفس الاسم/);
+    expect(readFileSync(f, "utf8")).toBe(text);
+    for (const name of ["../x", "a/b", "A", "con", "", "a.b"]) expect(() => saveToolkitFile(draft({ name })), name).toThrow(/الاسم حروف/);
+  });
+
+  it("التعديل يخلي باقي الرأس، ويرفض لو تغيّر الملف من برا", () => {
+    const f = put("home/.claude/agents/a.md", "---\r\nname: a\r\ndescription: >\r\n  one\r\n  two\r\ntools: Read, Grep\r\n---\r\nold\r\n");
+    const open = readToolkitFile(f);
+    expect(open).toMatchObject({ description: "one two", model: "", body: "old\n" });
+    saveToolkitFile(draft({ name: "a", description: "new", body: "x\ny\n", file: f, hash: open.hash }));
+    expect(readFileSync(f, "utf8")).toBe("---\r\nname: a\r\ndescription: new\r\ntools: Read, Grep\r\n---\r\nx\r\ny\r\n");
+    expect(() => saveToolkitFile(draft({ name: "a", file: f, hash: open.hash }))).toThrow(/تغيّر من برا/);
+  });
+
+  it("ما يفتح ملف مو من القائمة", () => {
+    const f = put("home/.claude/settings.json", "{}");
+    expect(() => readToolkitFile(f)).toThrow(/القائمة/);
+    expect(() => saveToolkitFile(draft({ file: f, hash: "x" }))).toThrow(/القائمة/);
+  });
+
+  it("رابط داخل المشروع لبرا: ما نقرا ولا نكتب", () => {
+    put("outside/x.md", "---\nname: x\n---\nsecret");
+    mkdirSync(at("proj", ".claude"));
+    symlinkSync(at("outside"), at("proj", ".claude", "agents"), "junction");
+    expect(() => readToolkitFile(at("proj", ".claude", "agents", "x.md"), at("proj"))).toThrow(/برا مجلد المشروع/);
+    expect(() => saveToolkitFile(draft({ scope: "project", dir: at("proj") }))).toThrow(/برا مجلد المشروع/);
+    expect(existsSync(at("outside", "code-reviewer.md"))).toBe(false);
+  });
+
+  it("الأخطاء لها ترجمة", () => {
+    for (const bad of [{ name: "A" }, { body: "" }, { description: "" }, { model: "a b" }, { engine: "codex" as const }, { scope: "project" as const }]) {
+      try {
+        saveToolkitFile(draft(bad));
+        expect.unreachable();
+      } catch (err) {
+        expect(toEnglish((err as Error).message)).not.toMatch(/[\u0600-\u06FF]/);
+      }
+    }
+  });
+
+  it("ملف بدون رأس: ينضاف الرأس لو احتجناه بس", () => {
+    expect(setHead("hi", {}, "hi")).toBe("hi");
+    expect(setHead("hi", { description: "a: b" }, "hi")).toBe('---\ndescription: "a: b"\n---\nhi');
+  });
+});

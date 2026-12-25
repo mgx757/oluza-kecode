@@ -861,6 +861,8 @@ export function App() {
             : swPage === "toolkit" ? (
               <SwToolkit
                 data={server.toolkit}
+                opened={server.toolkitFile}
+                saved={server.toolkitSaved}
                 projects={[...new Map(list.filter((s) => !s.workspace.scratch).map((s) => [projectKey(projectDir(s)), projectDir(s)])).values()].map((dir) => ({ dir, name: projectPreferences[projectKey(dir)]?.name ?? folderName(dir) }))}
                 current={active && !active.workspace.scratch ? projectDir(active) : undefined}
                 connected={connected}

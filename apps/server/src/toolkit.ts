@@ -16,7 +16,7 @@ const MAX_JSON_BYTES = 20 * 1024 * 1024;
 const MAX_DESCRIPTION = 300;
 const MAX_DEPTH = 4;
 
-const codexDir = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+export const codexDir = () => process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
 
 function entries(dir: string) {
   try {
@@ -55,7 +55,14 @@ export function readHead(text: string): { name?: string; description?: string; m
       const parts: string[] = [];
       while (i + 1 < lines.length && /^\s+\S/.test(lines[i + 1]!)) parts.push(lines[++i]!.trim());
       value = parts.join(" ");
-    } else if (/^(["']).*\1$/.test(value)) value = value.slice(1, -1);
+    } else if (/^'.*'$/.test(value)) value = value.slice(1, -1).replaceAll("''", "'");
+    else if (/^".*"$/.test(value)) {
+      try {
+        value = String(JSON.parse(value));
+      } catch {
+        value = value.slice(1, -1);
+      }
+    }
     if (value) out[m[1]!] = value;
   }
   return out;

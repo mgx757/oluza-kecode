@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type PrFailure, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type PrFailure, type ToolkitFile, type ToolkitItem, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
@@ -371,6 +371,8 @@ export function reducer(state: State, action: Action): State {
     case "native-folder":
     case "trust-list":
     case "toolkit":
+    case "toolkit-file":
+    case "toolkit-saved":
     case "workspace-changes":
     case "media-chunk":
     case "workspace-confirm":
@@ -454,6 +456,8 @@ export function useServer() {
   const [memoryScopes, setMemoryScopes] = useState<Record<string, string>>({});
   /** لكل مراجعة طلب دمج: نتيجة آخر تعليق أرسلناه */
   const [prComments, setPrComments] = useState<Record<string, PrCommentResult>>({});
+  const [toolkitFile, setToolkitFile] = useState<{ file: string; content?: ToolkitFile; error?: string } | null>(null);
+  const [toolkitSaved, setToolkitSaved] = useState<{ file?: string; error?: string; at: number } | null>(null);
   const [toolkit, setToolkit] = useState<{ dir?: string; items: ToolkitItem[] } | null>(null);
   const [prFailures, setPrFailures] = useState<Record<string, PrFailure[]>>({});
   const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
@@ -741,6 +745,8 @@ export function useServer() {
         }
         if (event.type === "folder-info") return setFolderInfo(event.info);
         if (event.type === "native-folder") return setNativeFolder({ path: event.path, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "toolkit-file") return setToolkitFile({ file: event.file, ...(event.content ? { content: event.content } : {}), ...(event.error ? { error: event.error } : {}) });
+        if (event.type === "toolkit-saved") return setToolkitSaved({ at: Date.now(), ...(event.file ? { file: event.file } : {}), ...(event.error ? { error: event.error } : {}) });
         if (event.type === "toolkit") return setToolkit({ items: event.items, ...(event.dir !== undefined ? { dir: event.dir } : {}) });
         if (event.type === "trust-list") return setTrustList({ entries: event.entries, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "workspace-changes") return setChanges((c) => ({ ...c, [event.sessionId]: { files: event.files, error: event.error, at: Date.now() } }));
@@ -1003,6 +1009,8 @@ export function useServer() {
     checksConfig,
     prFailures,
     toolkit,
+    toolkitFile,
+    toolkitSaved,
     prComments,
     tasks,
     schedules,
