@@ -1,0 +1,555 @@
+import type { BrowserAct, BrowserShot, BrowserState, ServerEvent } from "@kecode/shared";
+import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
+import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
+import { PageLog } from "./browserLog.js";
+import { redactSecrets, scope } from "./log.js";
+
+/**
+ * المتصفح المدمج: Chrome أو Edge المثبّت يشتغل في الخلفية بملف تعريف مؤقت، ونبث صورة الصفحة للواجهة
+ * ونمرر لها الضغط والكتابة (بروتوكول DevTools). الصفحة ما تدخل نافذة Kecode أبداً، فما توصل لرمز الاتصال.
+ *
+ * متصفح واحد لكل محادثة. الصفحة الرئيسية عناوين محلية بس (خادم التطوير)؛ أي انتقال لموقع خارجي يوقف
+ * وينعرض رابطه، ويقدر المستخدم يفتحه في متصفحه. الصورة تنبث والواجهة تعرضها بس (view).
+ */
+
+const log = scope("server");
+
+export const MAX_BROWSERS = 3;
+/** ما أحد يشوفه: نقفله */
+const IDLE_MS = 10 * 60_000;
+/** أقل وقت بين صورتين (حوالي 20 في الثانية) */
+const FRAME_GAP_MS = 50;
+const QUALITY = 75;
+
+/** عنوان الصفحة لما تغيّره بنفسها (ما فيه حدث له)؛ يشتغل في عالم معزول، فكود الصفحة ما يشوفه */
+const WORLD = "kecode";
+const TITLE_BINDING = "kecodeTitle";
+const WATCH_TITLE = `if (window === top) { let last; setInterval(() => { if (document.title !== last) ${TITLE_BINDING}((last = document.title).slice(0, 200)); }, 300); }`;
+
+const SIZE = { min: 200, max: 3000 };
+const density = (scale: number) => Math.min(2, Math.max(1, scale || 1));
+const clamp = (n: number) => Math.round(Math.min(SIZE.max, Math.max(SIZE.min, n)));
+
+interface Entry {
+  sessionId: string;
+  run: RunningBrowser;
+  /** جلسة DevTools حقت الصفحة */
+  page: string;
+  target: string;
+  state: BrowserState;
+  log: PageLog;
+  viewing: boolean;
+  casting: boolean;
+  /** تشغيل البث وإيقافه بالدور: أمرين متداخلين يخلّونه يرفض */
+  castQueue: Promise<void>;
+  lastFrame: number;
+  /** كثافة العرض عند المستخدم */
+  scale: number;
+  /** الوكيل يشتغل على الصفحة: رسائلها له، مو للمستخدم */
+  agent?: { accept: boolean; dialogs: string[] };
+  /** شكل الصفحة قبل التعديل، والتصوير بالدور (يغيّر مقاس الصفحة لحظة) */
+  before?: BrowserShot;
+  shots: Promise<unknown>;
+  /** نصوّر بمقاس ثاني: ما نبث شكلها للمستخدم */
+  hold?: boolean;
+  idle?: NodeJS.Timeout;
+  gone?: boolean;
+}
+
+export interface BrowserOpen {
+  url: string;
+  width: number;
+  height: number;
+  scale: number;
+  mobile: boolean;
+}
+
+/** أداة الوكيل كلها، ومع خطوات */
+const AGENT_MS = 45_000;
+const AGENT_STEPS_MS = 90_000;
+/** الوكيل فتحه وما أحد يشوفه: حجم كمبيوتر عادي */
+const AGENT_SIZE = { width: 1280, height: 800, scale: 2, mobile: false };
+const MAX_PAGE_TEXT = 3000;
+/** أطول صورة للمقارنة */
+const MAX_SHOT_HEIGHT = 4000;
+
+export interface AgentPage {
+  url: string;
+  title: string;
+  width: number;
+  height: number;
+  mobile: boolean;
+  steps?: StepsResult;
+  text: string;
+  dialogs: string[];
+  /** أخطاء الصفحة وطلباتها الفاشلة */
+  problems: string[];
+  /** طلب نحفظ «قبل»: انحفظت، أو المستخدم مثبّت صورته */
+  before?: "saved" | "kept";
+  blocked?: string;
+  image: string;
+}
+
+/** «localhost:3000» أو «3000» بدل العنوان الكامل */
+export function normalizeAddress(raw: string): string {
+  const t = raw.trim();
+  if (/^\d{2,5}(\/|$)/.test(t)) return `http://localhost:${t}`;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `http://${t}`;
+}
+
+export class BrowserManager {
+  private readonly entries = new Map<string, Entry>();
+  /** محادثات متصفحها قاعد يشتغل */
+  private readonly starting = new Set<string>();
+
+  constructor(private readonly opts: { emit: (e: ServerEvent) => void; browser?: () => string | null; idleMs?: number }) {}
+
+  private publish(e: Entry) {
+    // قبل ما يجهز حالته ناقصة
+    if (!e.gone && this.entries.get(e.sessionId) === e) this.opts.emit({ type: "browser-state", sessionId: e.sessionId, state: { ...e.state } });
+  }
+
+  private send(e: Entry, method: string, params: Record<string, unknown> = {}) {
+    return e.run.cdp.send(method, params, e.page);
+  }
+
+  /** عنوان الصفحة المفتوحة؛ null = المتصفح مقفول */
+  address(sessionId: string): string | null {
+    return this.entries.get(sessionId)?.state.url ?? null;
+  }
+
+  /** الوكيل يستخدم نفس الصفحة اللي قدام المستخدم. الموافقة على الخطوات قبل ما نوصل هنا؛ يرمي برسالة إنجليزية */
+  async agent(sessionId: string, o: { url?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean; signal: AbortSignal }): Promise<AgentPage> {
+    const known = this.entries.get(sessionId);
+    if (known?.agent) throw new Error("Another browser call is still running in this session.");
+    if (known?.state.dialog) throw new Error("The page is showing a message that the user has to answer first.");
+    if (!known && !o.url) throw new Error("The browser is closed. Pass url to open a page.");
+    const limit = o.steps?.length ? AGENT_STEPS_MS : AGENT_MS;
+    const deadline = Date.now() + limit;
+    let stopped = false;
+    let stop = () => {};
+    // صفحة معلّقة (حلقة لا تنتهي) ما ترد على شي: نطلع بالمهلة، والصفحة تبقى للمستخدم
+    const gaveUp = new Promise<never>((_, reject) => {
+      stop = () => {
+        stopped = true;
+        reject(new Error(o.signal.aborted ? "Cancelled." : `The page did not finish within ${limit / 1000}s.`));
+      };
+    });
+    gaveUp.catch(() => {});
+    const timer = setTimeout(stop, limit);
+    o.signal.addEventListener("abort", stop, { once: true });
+    let e = known;
+    try {
+      if (!e) {
+        await Promise.race([this.open(sessionId, { url: o.url!, ...AGENT_SIZE }, true), gaveUp]);
+        e = this.entries.get(sessionId);
+        if (!e) throw new Error("The browser closed.");
+      } else {
+        this.startAgent(e);
+        if (o.url) await Promise.race([this.navigate(e, normalizeAddress(o.url)), gaveUp]);
+      }
+      const page = await Promise.race([this.agentRun(e, o, () => Math.max(0, deadline - Date.now()), () => stopped), gaveUp]);
+      log.info("استخدم الوكيل المتصفح المدمج", { data: { sessionId, steps: o.steps?.length ?? 0, problems: page.problems.length } });
+      return page;
+    } finally {
+      clearTimeout(timer);
+      o.signal.removeEventListener("abort", stop);
+      e ??= this.entries.get(sessionId);
+      if (e) {
+        delete e.agent;
+        delete e.state.agent;
+        this.publish(e);
+        if (!e.viewing) this.rest(e);
+      }
+    }
+  }
+
+  /** بداية دور الوكيل: نصوّر الصفحة المفتوحة عشان نقارنها بعد ما يعدّل. صورة ثبّتها المستخدم تبقى */
+  turnStart(sessionId: string) {
+    const e = this.entries.get(sessionId);
+    if (!e || e.before?.by === "user" || e.state.error || e.state.dialog || e.state.loading) return;
+    this.shoot(e, "turn").then((shot) => {
+      if (e.before?.by !== "user") e.before = shot;
+    }, () => {});
+  }
+
+  /** صورة الصفحة كاملة بعرض محدد (عرضها الحالي لو ما انحدد) */
+  private shoot(e: Entry, by: BrowserShot["by"], like?: { width: number; mobile: boolean }): Promise<BrowserShot> {
+    const run = e.shots.then(async () => {
+      const width = like?.width ?? e.state.width;
+      const mobile = like?.mobile ?? e.state.mobile;
+      const other = width !== e.state.width || mobile !== e.state.mobile;
+      const url = e.state.url;
+      try {
+        if (other) {
+          e.hold = true;
+          await this.metrics(e, { width, height: e.state.height, mobile });
+          await new Promise((r) => setTimeout(r, 300));
+        }
+        const { cssContentSize } = (await this.send(e, "Page.getLayoutMetrics")) as { cssContentSize: { height: number } };
+        const height = Math.min(MAX_SHOT_HEIGHT, Math.max(1, Math.ceil(cssContentSize.height)));
+        const r = (await this.send(e, "Page.captureScreenshot", { format: "jpeg", quality: 80, captureBeyondViewport: true, clip: { x: 0, y: 0, width, height, scale: 1 / e.scale } })) as { data: string };
+        return { data: r.data, width, height, mobile, url, at: Date.now(), by };
+      } finally {
+        if (other) {
+          // بالمقاس الحالي: المستخدم ممكن غيّره وإحنا نصوّر
+          await this.metrics(e, e.state).catch(() => {});
+          e.hold = false;
+          await this.cast(e, true).catch(() => {});
+        }
+      }
+    });
+    e.shots = run.catch(() => {});
+    return run;
+  }
+
+  private async compare(e: Entry, how: "before" | "compare", reload = false) {
+    if (e.agent) throw new Error("الوكيل يستخدم الصفحة الحين. انتظره يخلص ثم قارن.");
+    // رسالة الصفحة توقفها، فالتصوير يعلّق
+    const waiting = () => {
+      if (e.state.dialog) throw new Error("الصفحة تعرض رسالة. رد عليها أول ثم قارن.");
+    };
+    waiting();
+    if (reload) {
+      const loaded = new Promise<void>((resolve) => {
+        const off = e.run.cdp.on((m, _p, sid) => {
+          if (sid !== e.page || m !== "Page.loadEventFired") return;
+          off();
+          resolve();
+        });
+        setTimeout(() => {
+          off();
+          resolve();
+        }, 15_000).unref();
+      });
+      await this.send(e, "Page.reload", { ignoreCache: true });
+      await loaded;
+      await new Promise((r) => setTimeout(r, 500));
+      waiting();
+    }
+    if (e.state.error) throw new Error("الصفحة ما فتحت، فما نقدر نصوّرها.");
+    const before = how === "compare" ? e.before : undefined;
+    const shot = await this.shoot(e, "user", before);
+    if (!before) e.before = shot;
+    this.opts.emit({ type: "browser-compare", sessionId: e.sessionId, before: before ?? shot, after: before ? shot : null });
+  }
+
+  private startAgent(e: Entry) {
+    e.agent = { accept: false, dialogs: [] };
+    e.state.agent = true;
+    clearTimeout(e.idle);
+    this.publish(e);
+  }
+
+  private async agentRun(e: Entry, o: { url?: string; steps?: readonly PreviewStep[]; saveBefore?: boolean }, left: () => number, aborted: () => boolean): Promise<AgentPage> {
+    const evaluate = async <T>(expression: string): Promise<T> => ((await this.send(e, "Runtime.evaluate", { expression, returnByValue: true })).result as { value: T }).value;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const loaded = async () => {
+      const end = Date.now() + Math.min(20_000, Math.max(0, left() - 5000));
+      while (Date.now() < end && !aborted() && !e.state.error && (e.state.loading || (await evaluate<string>("document.readyState").catch(() => "")) !== "complete")) await sleep(100);
+    };
+    await loaded();
+    if (e.state.error) throw new Error(`Could not open ${e.state.url}: ${e.state.error}. Is the server running?`);
+    if (o.url) await sleep(400);
+    delete e.state.blocked;
+    let before: AgentPage["before"];
+    if (o.saveBefore) {
+      before = e.before?.by === "user" ? "kept" : "saved";
+      if (before === "saved") e.before = await this.shoot(e, "agent");
+    }
+    // تصوير بمقاس ثاني يحرّك العناصر من تحت الضغطة
+    await e.shots;
+    const steps = o.steps?.length
+      ? await runSteps({ cdp: e.run.cdp, sessionId: e.page, evaluate, left, aborted, origin: new URL(o.url ? normalizeAddress(o.url) : e.state.url).origin, setAcceptDialog: (v) => e.agent && (e.agent.accept = v) }, o.steps)
+      : undefined;
+    if (steps) {
+      await sleep(400);
+      await loaded();
+    }
+    const m = await evaluate<{ title: string; url: string; text: string }>("({ title: document.title, url: location.href, text: (document.body?.innerText ?? '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim().slice(0, 12000) })");
+    const v = ((await this.send(e, "Page.getLayoutMetrics")) as { cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } }).cssVisualViewport;
+    // نفس اللي يشوفه المستخدم، بكثافة 1: صورة أصغر للنموذج
+    const shot = (await this.send(e, "Page.captureScreenshot", { format: "jpeg", quality: 70, clip: { x: v.pageX, y: v.pageY, width: v.clientWidth, height: v.clientHeight, scale: 1 / e.scale } })) as { data: string };
+    const text = redactSecrets(m.text);
+    return {
+      url: m.url, title: m.title.slice(0, 200), width: e.state.width, height: e.state.height, mobile: e.state.mobile,
+      ...(steps ? { steps } : {}),
+      ...(before ? { before } : {}),
+      text: text.length > MAX_PAGE_TEXT ? `${text.slice(0, MAX_PAGE_TEXT)}…` : text,
+      dialogs: e.agent?.dialogs ?? [], problems: e.log.problems(), ...(e.state.blocked ? { blocked: e.state.blocked } : {}), image: shot.data,
+    };
+  }
+
+  async open(sessionId: string, o: BrowserOpen, byAgent = false): Promise<void> {
+    const url = normalizeAddress(o.url);
+    if (previewUrlProblem(url)) throw new Error("المتصفح المدمج يفتح العناوين المحلية بس، مثل http://localhost:3000.");
+    const known = this.entries.get(sessionId);
+    if (known) {
+      await this.resize(known, o);
+      return this.navigate(known, url);
+    }
+    if (this.starting.has(sessionId)) throw new Error("المتصفح قاعد يفتح، انتظر لحظة.");
+    if (this.entries.size + this.starting.size >= MAX_BROWSERS) throw new Error(`وصلت للحد الأقصى: ${MAX_BROWSERS} متصفحات مفتوحة. اقفل واحد في محادثة ثانية.`);
+    const file = this.opts.browser ? this.opts.browser() : findBrowser();
+    if (!file) throw new Error("ما لقينا Chrome أو Edge على هذا الجهاز.");
+    this.starting.add(sessionId);
+    let run: RunningBrowser | undefined;
+    try {
+      // بث الصورة ياخذ كثافته من المتصفح نفسه، مو من محاكاة الشاشة
+      run = await startBrowser(file, undefined, [`--force-device-scale-factor=${density(o.scale)}`]);
+      const { cdp } = run;
+      const { targetId } = (await cdp.send("Target.createTarget", { url: "about:blank" })) as { targetId: string };
+      const { sessionId: page } = (await cdp.send("Target.attachToTarget", { targetId, flatten: true })) as { sessionId: string };
+      const pageLog = new PageLog({
+        frame: targetId,
+        // المخفي يوصله كل شي لما يرجع
+        emit: (u) => this.entries.get(sessionId) === e && e.viewing && this.opts.emit({ type: "browser-log", sessionId, ...u }),
+        body: async (requestId) => {
+          const r = (await cdp.send("Network.getResponseBody", { requestId }, page)) as { body: string; base64Encoded: boolean };
+          // رد بدون نوع محتوى يوصل base64 حتى لو كان نص
+          const text = r.base64Encoded ? Buffer.from(r.body, "base64").toString("utf8") : r.body;
+          return /[\0\uFFFD]/.test(text) ? "" : text;
+        },
+      });
+      const e: Entry = {
+        log: pageLog, sessionId, run, page, target: targetId, viewing: !byAgent, scale: 1, casting: false, castQueue: Promise.resolve(), shots: Promise.resolve(), lastFrame: 0,
+        state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false },
+      };
+      cdp.on((method, p, sid) => {
+        if (sid === page) {
+          e.log.handle(method, p);
+          this.onEvent(e, method, p);
+        }
+        else if (!sid) this.onTarget(e, method, p);
+      });
+      run.closed.then(() => this.drop(e), () => this.drop(e));
+      await cdp.send("Browser.setDownloadBehavior", { behavior: "deny" });
+      await cdp.send("Target.setDiscoverTargets", { discover: true });
+      await Promise.all([this.send(e, "Page.enable"), this.send(e, "Runtime.enable"), this.send(e, "Log.enable"), this.send(e, "Network.enable")]);
+      await this.send(e, "Runtime.addBinding", { name: TITLE_BINDING, executionContextName: WORLD });
+      await this.send(e, "Page.addScriptToEvaluateOnNewDocument", { source: WATCH_TITLE, worldName: WORLD });
+      await Promise.all([this.send(e, "Fetch.enable", { patterns: [{ resourceType: "Document", requestStage: "Request" }] })]);
+      await this.resize(e, o);
+      // انقفلت المحادثة أو التطبيق وهو يشتغل
+      if (!this.starting.has(sessionId)) return void (await run.stop());
+      this.entries.set(sessionId, e);
+      if (byAgent) this.startAgent(e);
+      else this.publish(e);
+      await this.cast(e);
+      log.info("فُتح المتصفح المدمج", { data: { sessionId } });
+      await this.navigate(e, url);
+    } catch (err) {
+      if (run && !this.entries.has(sessionId)) await run.stop();
+      throw err;
+    } finally {
+      this.starting.delete(sessionId);
+    }
+  }
+
+  private async navigate(e: Entry, url: string) {
+    Object.assign(e.state, { url, loading: true, error: undefined, blocked: undefined });
+    this.publish(e);
+    const r = (await this.send(e, "Page.navigate", { url })) as { errorText?: string };
+    if (r.errorText && r.errorText !== "net::ERR_ABORTED" && !e.state.blocked) {
+      Object.assign(e.state, { loading: false, error: r.errorText });
+      this.publish(e);
+    }
+  }
+
+  private async resize(e: Entry, o: { width: number; height: number; scale: number; mobile: boolean }) {
+    const width = clamp(o.width);
+    const height = clamp(o.height);
+    const scale = density(o.scale);
+    Object.assign(e.state, { width, height, mobile: o.mobile });
+    e.scale = scale;
+    await this.metrics(e, e.state);
+    if (this.entries.has(e.sessionId)) {
+      this.publish(e);
+      // حجم البث ينحدد وقت ما يبدأ
+      await this.cast(e, true);
+    }
+  }
+
+  private async metrics(e: Entry, o: { width: number; height: number; mobile: boolean }) {
+    await this.send(e, "Emulation.setDeviceMetricsOverride", { width: o.width, height: o.height, deviceScaleFactor: e.scale, mobile: o.mobile });
+    await this.send(e, "Emulation.setTouchEmulationEnabled", o.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
+  }
+
+  private cast(e: Entry, restart = false): Promise<void> {
+    const run = e.castQueue.then(() => this.castNow(e, restart));
+    e.castQueue = run.catch(() => {});
+    return run;
+  }
+
+  private async castNow(e: Entry, restart: boolean) {
+    if (e.viewing === e.casting && !(restart && e.casting)) return;
+    if (e.casting) {
+      e.casting = false;
+      await this.send(e, "Page.stopScreencast");
+    }
+    if (!e.viewing) return;
+    e.casting = true;
+    await this.send(e, "Page.startScreencast", { format: "jpeg", quality: QUALITY, maxWidth: Math.round(e.state.width * e.scale), maxHeight: Math.round(e.state.height * e.scale) });
+  }
+
+  /** الواجهة تعرضه أو أخفته: بدون عرض ما نبث، وبعد مدة نقفله */
+  async view(sessionId: string, on: boolean) {
+    const e = this.entries.get(sessionId);
+    if (!e) return void this.opts.emit({ type: "browser-state", sessionId, state: null });
+    clearTimeout(e.idle);
+    if (!on && !e.agent) this.rest(e);
+    e.viewing = on;
+    // نافذة انفتحت من جديد تحتاج أول صورة
+    if (on) this.opts.emit({ type: "browser-log", sessionId, ...e.log.all() });
+    await this.cast(e, on);
+    this.publish(e);
+  }
+
+  /** ما أحد يستخدمه: ينقفل بعد مدة */
+  private rest(e: Entry) {
+    clearTimeout(e.idle);
+    e.idle = setTimeout(() => void this.close(e.sessionId), this.opts.idleMs ?? IDLE_MS).unref();
+  }
+
+  async act(sessionId: string, act: BrowserAct) {
+    const e = this.entries.get(sessionId);
+    if (!e) throw new Error("المتصفح مقفول.");
+    switch (act.kind) {
+      case "reload":
+        // صفحة ما فتحت أصلاً: نرجع نطلب عنوانها
+        if (e.state.error || e.state.blocked) return this.navigate(e, e.state.url);
+        return void (await this.send(e, "Page.reload", { ignoreCache: true }));
+      case "back":
+      case "forward": {
+        const h = (await this.send(e, "Page.getNavigationHistory")) as { currentIndex: number; entries: { id: number }[] };
+        const next = h.entries[h.currentIndex + (act.kind === "back" ? -1 : 1)];
+        if (next) await this.send(e, "Page.navigateToHistoryEntry", { entryId: next.id });
+        return;
+      }
+      case "compare":
+        return this.compare(e, "compare", act.reload);
+      case "before":
+        return this.compare(e, "before");
+      case "resize":
+        return this.resize(e, act);
+      case "dialog":
+        if (!e.state.dialog) return;
+        await this.send(e, "Page.handleJavaScriptDialog", { accept: act.accept, ...(act.text !== undefined ? { promptText: act.text } : {}) });
+        return;
+      case "mouse":
+        await this.send(e, "Input.dispatchMouseEvent", {
+          type: act.event === "down" ? "mousePressed" : act.event === "up" ? "mouseReleased" : "mouseMoved",
+          x: act.x, y: act.y, button: act.event === "move" && !act.held ? "none" : act.button, buttons: act.held ? 1 : 0, clickCount: act.clicks, modifiers: act.mods,
+        });
+        return;
+      case "wheel":
+        await this.send(e, "Input.dispatchMouseEvent", { type: "mouseWheel", x: act.x, y: act.y, deltaX: act.dx, deltaY: act.dy, modifiers: act.mods });
+        return;
+      case "text":
+        await this.send(e, "Input.insertText", { text: act.text });
+        return;
+      case "key":
+        await this.send(e, "Input.dispatchKeyEvent", {
+          type: act.event === "up" ? "keyUp" : act.text ? "keyDown" : "rawKeyDown", key: act.key, code: act.code, windowsVirtualKeyCode: act.keyCode, modifiers: act.mods,
+          ...(act.text && act.event === "down" ? { text: act.text } : {}),
+        });
+    }
+  }
+
+  /** النوافذ الجديدة تنقفل: صفحة وحدة لكل محادثة */
+  private onTarget(e: Entry, method: string, p: Record<string, unknown>) {
+    if (method !== "Target.targetCreated") return;
+    const t = p.targetInfo as { targetId: string; type: string };
+    if (t.type === "page" && t.targetId !== e.target) e.run.cdp.send("Target.closeTarget", { targetId: t.targetId }).catch(() => {});
+  }
+
+  private onEvent(e: Entry, method: string, p: Record<string, unknown>) {
+    const quiet = (r: Promise<unknown>) => void r.catch(() => {});
+    if (method === "Page.screencastFrame") {
+      const wait = Math.max(0, e.lastFrame + FRAME_GAP_MS - Date.now());
+      e.lastFrame = Date.now() + wait;
+      if (e.viewing && !e.hold) this.opts.emit({ type: "browser-frame", sessionId: e.sessionId, data: p.data as string });
+      // المتصفح ما يرسل الصورة الجاية لين نأكد هذي
+      setTimeout(() => quiet(this.send(e, "Page.screencastFrameAck", { sessionId: p.sessionId })), wait);
+    } else if (method === "Runtime.bindingCalled" && p.name === TITLE_BINDING) {
+      const title = String(p.payload).slice(0, 200);
+      if (title === e.state.title) return;
+      e.state.title = title;
+      this.publish(e);
+    } else if (method === "Fetch.requestPaused") {
+      const url = (p.request as { url: string }).url;
+      const outside = p.frameId === e.target && url !== "about:blank" && previewUrlProblem(url);
+      if (!outside) return quiet(this.send(e, "Fetch.continueRequest", { requestId: p.requestId }));
+      quiet(this.send(e, "Fetch.failRequest", { requestId: p.requestId, errorReason: "Aborted" }));
+      this.block(e, url);
+    } else if (method === "Page.windowOpen") {
+      // رابط يفتح نافذة جديدة: نفتحه في نفس الصفحة، والنافذة الجديدة يقفلها onTarget
+      const url = String(p.url ?? "");
+      if (previewUrlProblem(url)) this.block(e, url);
+      else quiet(this.navigate(e, url));
+    } else if (method === "Page.javascriptDialogOpening" && e.agent) {
+      const accept = e.agent.accept || p.type === "alert" || p.type === "beforeunload";
+      if (e.agent.dialogs.length < 10) e.agent.dialogs.push(`${String(p.type)} dialog ${accept ? "accepted" : "dismissed"}: ${redactSecrets(String(p.message ?? "").slice(0, 300))}`);
+      quiet(this.send(e, "Page.handleJavaScriptDialog", { accept }));
+    } else if (method === "Page.javascriptDialogOpening") {
+      e.state.dialog = { kind: String(p.type) as NonNullable<BrowserState["dialog"]>["kind"], message: String(p.message ?? "").slice(0, 2000), ...(p.defaultPrompt ? { value: String(p.defaultPrompt) } : {}) };
+      this.publish(e);
+    } else if (method === "Page.javascriptDialogClosed") {
+      delete e.state.dialog;
+      this.publish(e);
+    } else if (method === "Page.frameStartedLoading" && p.frameId === e.target) {
+      e.state.loading = true;
+      this.publish(e);
+    } else if (method === "Page.frameNavigated" && !(p.frame as { parentId?: string }).parentId) {
+      const f = p.frame as { url: string; unreachableUrl?: string };
+      if (!f.unreachableUrl && f.url !== "about:blank") Object.assign(e.state, { url: f.url, error: undefined, blocked: undefined });
+      quiet(this.refresh(e));
+    } else if ((method === "Page.navigatedWithinDocument" && p.frameId === e.target)) {
+      e.state.url = String(p.url);
+      quiet(this.refresh(e));
+    } else if (method === "Page.frameStoppedLoading" && p.frameId === e.target) {
+      e.state.loading = false;
+      quiet(this.refresh(e));
+    } else if (method === "Inspector.targetCrashed") {
+      Object.assign(e.state, { loading: false, error: "crashed" });
+      this.publish(e);
+    }
+  }
+
+  private block(e: Entry, url: string) {
+    // http/https بس: الرابط ينعرض كزر يفتح متصفح المستخدم
+    Object.assign(e.state, { loading: false, ...(/^https?:\/\//i.test(url) ? { blocked: url.slice(0, 2000) } : {}) });
+    this.publish(e);
+  }
+
+  private async refresh(e: Entry) {
+    const h = (await this.send(e, "Page.getNavigationHistory")) as { currentIndex: number; entries: { url: string; title: string }[] };
+    const real = (i: number) => !!h.entries[i] && h.entries[i]!.url !== "about:blank";
+    Object.assign(e.state, { title: (h.entries[h.currentIndex]?.title ?? "").slice(0, 200), canBack: real(h.currentIndex - 1), canForward: real(h.currentIndex + 1) });
+    this.publish(e);
+  }
+
+  /** انقفل المتصفح أو طاح */
+  private drop(e: Entry) {
+    if (e.gone) return;
+    clearTimeout(e.idle);
+    e.log.stop();
+    if (this.entries.get(e.sessionId) === e) this.entries.delete(e.sessionId);
+    e.gone = true;
+    this.opts.emit({ type: "browser-state", sessionId: e.sessionId, state: null });
+    void e.run.stop();
+  }
+
+  async close(sessionId: string) {
+    this.starting.delete(sessionId);
+    const e = this.entries.get(sessionId);
+    if (!e) return;
+    this.drop(e);
+    await e.run.stop();
+  }
+
+  async closeAll() {
+    this.starting.clear();
+    await Promise.all([...this.entries.keys()].map((id) => this.close(id)));
+  }
+}

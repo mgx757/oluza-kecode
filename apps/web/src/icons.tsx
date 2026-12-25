@@ -19,6 +19,9 @@ const paths = {
   moon: "M19 15.5A8 8 0 0 1 8.5 5 8 8 0 1 0 19 15.5z",
   chevron: "m6 9 6 6 6-6", chevronStart: "m15 5-7 7 7 7", check: "m4 12 5 5L20 6",
   close: "M5 5l14 14M19 5 5 19", up: "m5 14 7-7 7 7", drive: "M3 6h18v12H3zM7 15h2m3 0h2",
+  compare: "M12 3v18M4 6h5v12H4zM15 6h5v12h-5z",
+  globe: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18z", phone: "M7 2h10v20H7zM11 18.5h2",
+  turnBack: "M19 12H5m6-6-6 6 6 6", turnForward: "M5 12h14m-6-6 6 6-6 6",
   search: "M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5", slash: "M5 19 19 5M7 5h.01M17 19h.01",
   compress: "M12 3v6m-3-3 3 3 3-3M4 12h16M12 21v-6m-3 3 3-3 3 3",
   plus: "M12 5v14M5 12h14", menu: "M4 6h16M4 12h16M4 18h10", info: "M12 11v6m0-10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z",
@@ -76,6 +79,12 @@ export const IconSidebarExpand = icon("sidebarExpand", "ltr");
 export const IconPanel = icon("panel", "ltr");
 export const IconFile = icon("file");
 export const IconTerminal = icon("terminal");
+export const IconGlobe = icon("globe");
+export const IconCompare = icon("compare");
+export const IconPhone = icon("phone");
+/** سهما المتصفح: شريط العنوان ltr دايماً، فما ينقلبون */
+export const IconTurnBack = icon("turnBack");
+export const IconTurnForward = icon("turnForward");
 export const IconBranch = icon("branch");
 export const IconMerge = icon("merge");
 export const IconMore = icon("more");

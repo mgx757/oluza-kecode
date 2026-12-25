@@ -1,0 +1,175 @@
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { checkBrowserCommand, type BrowserAct, type BrowserConsoleEntry, type BrowserRequest, type BrowserState, type ServerEvent } from "@kecode/shared";
+import { findBrowser } from "../src/agentPreview.js";
+import { BrowserManager, normalizeAddress } from "../src/sessionBrowser.js";
+
+/** المتصفح المدمج بـ Chrome أو Edge الحقيقي على خادم محلي */
+
+const PAGES: Record<string, string> = {
+  "/": `<title>Home</title><style>*{margin:0}body{height:3000px}a,button,input{position:absolute;left:0;width:200px;height:40px}</style>
+    <input id=i style="top:0"><button style="top:50px" onclick="document.title='clicked '+i.value">b</button>
+    <a style="top:100px" href="/two">two</a><a style="top:150px" href="https://example.com/x">out</a><a style="top:200px" target=_blank href="/two">new</a>
+    <button style="top:250px" onclick="document.title=confirm('Sure?')?'yes':'no'">c</button><a style="top:300px" href="/go">redirect</a>
+    <script>addEventListener('scroll',()=>document.title=scrollY?'scrolled':'top');i.onkeydown=e=>{if(e.key==='Enter')document.title='enter '+i.value}</script>`,
+  "/two": "<title>Two</title>two",
+  "/bad": "<title>Bad</title><script>console.log('hi',{a:1});fetch('/fail');null.x</script>",
+};
+
+describe.skipIf(!findBrowser())("المتصفح المدمج", () => {
+  const server = http.createServer((req, res) => {
+    if (req.url === "/go") return res.writeHead(302, { location: "https://example.com/away" }).end();
+    if (req.url === "/fail") return res.writeHead(500, { "content-type": "application/json" }).end('{"error":"no table"}');
+    res.writeHead(200, { "content-type": "text/html" }).end(PAGES[req.url!] ?? "<title>404</title>");
+  });
+  let base = "";
+  let state: BrowserState | null | undefined;
+  let frames = 0;
+  let frame = "";
+  let log = { console: [] as BrowserConsoleEntry[], requests: [] as BrowserRequest[] };
+  const b = new BrowserManager({
+    emit: (e: ServerEvent) => {
+      if (e.type === "browser-state") state = e.state;
+      if (e.type === "browser-log") {
+        const next = e.reset ? { console: [], requests: [] } : log;
+        const put = <T extends { id: string }>(a: T[], b: T[]) => [...a.filter((x) => !b.some((y) => y.id === x.id)), ...b];
+        log = { console: put<BrowserConsoleEntry>(next.console, e.console), requests: put<BrowserRequest>(next.requests, e.requests) };
+      }
+      if (e.type === "browser-frame") {
+        frames++;
+        frame = e.data;
+      }
+    },
+  });
+  const size = { width: 800, height: 600, scale: 2, mobile: false };
+  const act = (a: BrowserAct) => b.act("s", a);
+  const click = async (y: number) => {
+    for (const event of ["down", "up"] as const) await act({ kind: "mouse", event, x: 20, y: y + 10, button: "left", clicks: 1, mods: 0, held: event === "down" });
+  };
+  const until = (s: Partial<BrowserState>) => vi.waitFor(() => expect(state).toMatchObject(s), { timeout: 10_000 });
+
+  beforeAll(async () => {
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    base = `http://localhost:${(server.address() as AddressInfo).port}`;
+    await b.open("s", { url: base, ...size });
+    await until({ title: "Home", loading: false });
+  }, 40_000);
+  afterAll(async () => {
+    await b.closeAll();
+    server.closeAllConnections();
+    server.close();
+  });
+
+  it("يبث صورة بكثافة الشاشة", async () => {
+    await vi.waitFor(() => expect(frames).toBeGreaterThan(0), { timeout: 5000 });
+    const jpeg = Buffer.from(frame, "base64");
+    // أبعاد الصورة من مقطع SOF
+    let i = 2;
+    while (jpeg[i + 1]! < 0xc0 || jpeg[i + 1]! > 0xc3) i += 2 + jpeg.readUInt16BE(i + 2);
+    expect([jpeg.readUInt16BE(i + 7), jpeg.readUInt16BE(i + 5)]).toEqual([1600, 1200]);
+  });
+
+  it("كتابة وضغط وتمرير", async () => {
+    await click(0);
+    await act({ kind: "text", text: "مرحبا" });
+    await click(50);
+    await until({ title: "clicked مرحبا" });
+    await click(0);
+    await act({ kind: "key", event: "down", key: "Enter", code: "Enter", keyCode: 13, mods: 0, text: "\r" });
+    await until({ title: "enter مرحبا" });
+    await act({ kind: "wheel", x: 400, y: 300, dx: 0, dy: 200, mods: 0 });
+    await until({ title: "scrolled" });
+    // نرجع فوق قبل التحديث: المتصفح يرجّع مكان التمرير بعده
+    await act({ kind: "wheel", x: 400, y: 300, dx: 0, dy: -2000, mods: 0 });
+    await until({ title: "top" });
+    await act({ kind: "reload" });
+    await until({ title: "Home", loading: false });
+  });
+
+  it("رسالة الصفحة تنتظر الرد", async () => {
+    // التمرير للأعلى ياخذ لحظات: نضغط لين تطلع الرسالة
+    await vi.waitFor(
+      async () => {
+        if (!state!.dialog) void click(250).catch(() => {});
+        await new Promise((r) => setTimeout(r, 200));
+        expect(state!.dialog).toEqual({ kind: "confirm", message: "Sure?" });
+      },
+      { timeout: 10_000 },
+    );
+    await act({ kind: "dialog", accept: true });
+    await until({ title: "yes" });
+    expect(state!.dialog).toBeUndefined();
+  });
+
+  it("التنقل والرجوع، والنافذة الجديدة تنفتح في نفس الصفحة", async () => {
+    await click(100);
+    await until({ title: "Two", canBack: true, canForward: false });
+    // المتصفح يرجّع الصفحة بحالتها، فعنوانها ممكن يكون اللي تغيّر قبل
+    await act({ kind: "back" });
+    await until({ url: `${base}/`, canForward: true, loading: false });
+    await click(200);
+    await until({ title: "Two", url: `${base}/two` });
+    await act({ kind: "back" });
+    await until({ url: `${base}/`, loading: false });
+  });
+
+  it("الموقع الخارجي يوقف، حتى من تحويلة، وينعرض رابطه", async () => {
+    await click(150);
+    await until({ blocked: "https://example.com/x" });
+    expect(state!.url).toBe(`${base}/`);
+    await act({ kind: "reload" });
+    await until({ title: "Home", loading: false });
+    expect(state!.blocked).toBeUndefined();
+    await click(300);
+    await until({ blocked: "https://example.com/away" });
+    await expect(b.open("s", { url: "https://example.com", ...size })).rejects.toThrow("المحلية بس");
+    await expect(b.open("s", { url: "file:///C:/x", ...size })).rejects.toThrow("المحلية بس");
+  });
+
+  it("خادم مقفول يعرض السبب، والجوال يغيّر المقاس", async () => {
+    await b.open("s", { url: "localhost:9", ...size, width: 390, height: 700, mobile: true });
+    await until({ mobile: true, width: 390, loading: false });
+    expect(state!.error).toMatch(/^net::ERR_/);
+    await b.open("s", { url: base, ...size });
+    await until({ title: "Home", error: undefined, mobile: false });
+  });
+
+  it("رسائل الصفحة وطلباتها توصل، وترجع كاملة لنافذة انفتحت من جديد", async () => {
+    await b.open("s", { url: `${base}/bad`, ...size });
+    const check = () => {
+      expect(log.console.map((m) => [m.level, m.text])).toEqual([["log", "hi {a: 1}"], ["error", expect.stringContaining("TypeError: Cannot read properties of null")]]);
+      expect(log.console[1]!.at).toBe("/bad:1");
+      expect(log.requests.find((r) => r.url.endsWith("/fail"))).toMatchObject({ method: "GET", type: "fetch", status: 500, done: true, body: '{"error":"no table"}' });
+    };
+    await vi.waitFor(check, { timeout: 5000 });
+    log = { console: [], requests: [] };
+    await b.view("s", true);
+    check();
+    await b.open("s", { url: base, ...size });
+    await until({ title: "Home", loading: false });
+    await vi.waitFor(() => expect(log.console).toEqual([]));
+  });
+
+  it("بدون عرض ما يبث، والإقفال ينهيه", async () => {
+    await b.view("s", false);
+    await new Promise((r) => setTimeout(r, 200));
+    const before = frames;
+    await act({ kind: "wheel", x: 400, y: 300, dx: 0, dy: 300, mods: 0 });
+    await until({ title: "scrolled" });
+    expect(frames).toBe(before);
+    await b.view("s", true);
+    await vi.waitFor(() => expect(frames).toBeGreaterThan(before), { timeout: 5000 });
+    await b.close("s");
+    expect(state).toBeNull();
+    await expect(act({ kind: "reload" })).rejects.toThrow("مقفول");
+  });
+});
+
+it("العنوان المختصر والأوامر الغلط", () => {
+  expect(normalizeAddress(" 3000/a ")).toBe("http://localhost:3000/a");
+  expect(normalizeAddress("localhost:5173")).toBe("http://localhost:5173");
+  expect(checkBrowserCommand({ type: "browser-act", sessionId: "s", act: { kind: "back" } })).toBeNull();
+  for (const act of [null, { kind: "x" }, { kind: "wheel", x: 1, y: Number.NaN, dx: 0, dy: 0, mods: 0 }, { kind: "text", text: 5 }, { kind: "resize", width: 1, height: 1, scale: 1 }])
+    expect(checkBrowserCommand({ type: "browser-act", sessionId: "s", act })).not.toBeNull();
+});

@@ -11,7 +11,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import { WebSocketServer, type WebSocket } from "ws";
 import { PushNotifier } from "./remote/push.js";
-import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type TerminalCommand } from "@kecode/shared";
+import { isPushCommand, CLIENT_LOG_LIMIT_PER_MIN, ENGINES, ENGINE_SETUP_SCOPE, checkBrowserCommand, checkEngineSetupCommand, checkTerminalCommand, classifyEngineError, MAX_MESSAGE_BYTES, WS_PROTOCOL, createRateLimiter, isRemoteCommand, LOCAL_ONLY_ERROR, offersResume, REMOTE_CLOSE, remoteAllowed, type ClaudeAccount, type ClaudeAuthInfo, type ClientCommand, type Engine, type EnginePlan, type EngineSetupAction, type EngineStatus, type GitStatus, type LoginEngine, type ServerEvent, type BrowserCommand, type TerminalCommand } from "@kecode/shared";
 import { generateToken, removeTokenFile, tokenFromProtocolHeader, tokensEqual, writeTokenFile } from "./auth.js";
 import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEngines, checkGit as realCheckGit, recheckEngine as realRecheckEngine, setupCommand } from "./engines/check.js";
 import { acpAgent } from "./engines/acp-agents.js";
@@ -26,6 +26,7 @@ import { prepareProjectLaunch, readTrust, trustRoot } from "./projectTrust.js";
 import { runGh, type GhRunner } from "./pr.js";
 import { isEngineFailure, markEngineFailure, Session, type SessionOptions } from "./session.js";
 import { SessionStore } from "./store.js";
+import { BrowserManager } from "./sessionBrowser.js";
 import { TerminalManager, setupShell, type SpawnPty } from "./terminal.js";
 import { aggregateByProject, aggregateTurns, readTurnLogs } from "./usage.js";
 import { engineStats, pruneStats } from "./engineStats.js";
@@ -241,11 +242,14 @@ export async function startServer({
   };
   const store = new SessionStore(sessionsDir);
   // الطرفيات تُبث لكل النوافذ مثل أحداث الجلسات؛ رمز الاتصال ما ينتقل لبيئة الصدفة
+  const browsers = new BrowserManager({ emit: (e) => broadcastLocal(e) });
   const terminals = new TerminalManager({ emit: (e) => broadcast(e), spawn: spawnPty, secrets: [token] });
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
     sessions.set(s.id, s);
+    s.browser = browsers;
     s.onRelease(() => terminals.closeSession(s.id));
+    s.onRelease(() => browsers.close(s.id));
   };
   let connSeq = 0;
   const clients = new Map<WebSocket, WsClient>();
@@ -508,7 +512,7 @@ export async function startServer({
       }
       client.markReady();
       // الأوامر اللي ردها أحداثها الخاصة (طرفيات، إعداد Claude والمحرّكات، الاستنساخ): ack عند الاستلام
-      if (cmd.type.startsWith("terminal-") || cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key" || cmd.type === "engine-setup" || cmd.type === "clone-repo" || cmd.type === "cancel-clone") done(true);
+      if (cmd.type.startsWith("terminal-") || cmd.type.startsWith("browser-") || cmd.type === "set-claude-auth" || cmd.type === "save-claude-key" || cmd.type === "delete-claude-key" || cmd.type === "test-claude-key" || cmd.type === "engine-setup" || cmd.type === "clone-repo" || cmd.type === "cancel-clone") done(true);
       if (cmd.type.startsWith("terminal-")) {
         // محتوى الطرفية ما يُكتب في السجل: نوع الأمر والسبب فقط
         const t = cmd as TerminalCommand;
@@ -516,6 +520,15 @@ export async function startServer({
         handleTerminal(t).catch((err) => {
           log.warn("رُفض أمر طرفية", { data: { command: t.type, reason: clip((err as Error).message, 200) } });
           reply({ type: "terminal-error", message: (err as Error).message, ...("sessionId" in t && typeof t.sessionId === "string" ? { sessionId: t.sessionId } : {}), ...("terminalId" in t && typeof t.terminalId === "string" ? { terminalId: t.terminalId } : {}) });
+        });
+        return;
+      }
+      if (cmd.type.startsWith("browser-")) {
+        // اللي ينكتب في الصفحة ما يدخل السجل
+        const b = cmd as BrowserCommand;
+        handleBrowser(b).catch((err) => {
+          log.warn("رُفض أمر متصفح", { data: { command: b.type, reason: clip((err as Error).message, 200) } });
+          reply({ type: "browser-state", sessionId: String(b.sessionId), error: (err as Error).message });
         });
         return;
       }
@@ -697,6 +710,16 @@ export async function startServer({
         return reply({ type: "claude-key-test", ...r });
       }
     }
+  }
+
+  async function handleBrowser(cmd: BrowserCommand) {
+    const problem = checkBrowserCommand(cmd as BrowserCommand & Record<string, unknown>);
+    if (problem) throw new Error(problem);
+    if (cmd.type === "browser-close") return browsers.close(cmd.sessionId);
+    if (!sessions.has(cmd.sessionId)) throw new Error("الجلسة غير موجودة");
+    if (cmd.type === "browser-open") return browsers.open(cmd.sessionId, cmd);
+    if (cmd.type === "browser-view") return browsers.view(cmd.sessionId, cmd.on);
+    return browsers.act(cmd.sessionId, cmd.act);
   }
 
   async function handleTerminal(cmd: TerminalCommand) {
@@ -891,7 +914,7 @@ export async function startServer({
       offPreferences();
       // مهلة الإغلاق الهادئ مشتركة بين كل الجلسات (تشتغل بالتوازي)، مو مهلة لكل جلسة
       const deadline = Date.now() + SHUTDOWN_GRACE_MS;
-      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll(), remote.stop()));
+      const closing = Promise.all([...sessions.values()].map((s) => s.close({ deadline })).concat(terminals.closeAll(), browsers.closeAll(), remote.stop()));
       sessions.clear();
       clones.cancelAll();
       for (const [ws, c] of clients) {
@@ -940,4 +963,4 @@ export const isLoopback = (h: string) => h === "127.0.0.1" || h === "localhost" 
 const LOCAL_HOST_HEADER = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
 
 /** أحداث ما توصل لجهاز بعيد: الطرفيات وإعداد المحرّكات وإدارة الوصول البعيد */
-const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type.startsWith("remote-");
+const localOnlyEvent = (e: ServerEvent) => e.type.startsWith("terminal-") || e.type.startsWith("browser-") || e.type.startsWith("engine-setup") || e.type === "engine-login" || e.type.startsWith("remote-");

@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, type WheelEvent } from "react";
 import type { SessionInfo } from "@kecode/shared";
 import { Ms } from "./Ms";
+import { IconGlobe } from "../icons";
 import type { MsName } from "./icons.gen";
 import { L } from "./strings";
 import { EnvFacts } from "./EnvFacts";
@@ -164,6 +165,11 @@ function ChatTools(props: ShellProps & { inspector: boolean }) {
   return (
     <div role="group" aria-label={L.chatTools} data-artk2-tools="" className="flex shrink-0 items-center gap-gutter-xs">
       {tool("terminal", L.terminal, tools.terminal, tools.onTerminal, tools.terminalDisabled)}
+      {tools.onBrowser && (
+        <button type="button" title={L.browser} aria-label={L.browser} aria-pressed={!!tools.browser} className={tools.browser ? ROUND_ON : ROUND} onClick={tools.onBrowser}>
+          <IconGlobe size={18} />
+        </button>
+      )}
       {tool("difference", L.environmentPanel, props.inspector, tools.onChanges)}
     </div>
   );
