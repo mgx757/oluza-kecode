@@ -587,6 +587,42 @@ export interface Attachment {
   dataBase64: string;
 }
 
+/* ===== الصور والفيديو في المحادثة ===== */
+
+/** أنواع الملفات اللي تنعرض في المحادثة. SVG ينعرض داخل <img> بس، وسكربتاته ما تشتغل فيها */
+export const MEDIA_TYPES: Readonly<Record<string, { kind: "image" | "video"; mime: string }>> = {
+  png: { kind: "image", mime: "image/png" },
+  jpg: { kind: "image", mime: "image/jpeg" },
+  jpeg: { kind: "image", mime: "image/jpeg" },
+  gif: { kind: "image", mime: "image/gif" },
+  webp: { kind: "image", mime: "image/webp" },
+  avif: { kind: "image", mime: "image/avif" },
+  bmp: { kind: "image", mime: "image/bmp" },
+  svg: { kind: "image", mime: "image/svg+xml" },
+  mp4: { kind: "video", mime: "video/mp4" },
+  m4v: { kind: "video", mime: "video/mp4" },
+  mov: { kind: "video", mime: "video/quicktime" },
+  webm: { kind: "video", mime: "video/webm" },
+  ogv: { kind: "video", mime: "video/ogg" },
+};
+
+/** نوع الملف من امتداده، أو null لو ما ينعرض */
+export function mediaType(file: string): { kind: "image" | "video"; mime: string } | null {
+  const ext = /\.([a-z0-9]{2,4})$/i.exec(file)?.[1]?.toLowerCase();
+  return ext && Object.hasOwn(MEDIA_TYPES, ext) ? MEDIA_TYPES[ext]! : null;
+}
+
+/** أكبر ملف ينعرض داخل المحادثة */
+export const MAX_MEDIA_BYTES = 200 * 1024 * 1024;
+/** حجم الجزء الواحد: صغير عشان ما يعطّل باقي الرسائل على نفس الاتصال */
+export const MEDIA_CHUNK_BYTES = 1024 * 1024;
+/** بداية مسار صورة رجّعها المحرّك نفسه وحفظها Kecode مع مرفقات الجلسة (مو ملف في المشروع) */
+export const STORED_MEDIA = "kecode-media:";
+
+export type MediaChunk =
+  | { offset: number; size: number; mime: string; /** يتغيّر لو تغيّر الملف */ rev: string; /** base64 */ data: string }
+  | { error: "missing" | "large"; size?: number };
+
 /** حد حجم الملف الواحد المرفوع */
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
@@ -1268,6 +1304,8 @@ export type ServerEvent =
   /** تفكير النموذج (كتل thinking في Claude، وملخّص الاستدلال في Codex، وreasoning في OpenCode): ينعرض مطوياً */
   | { type: "assistant-thinking"; sessionId: string; text: string; sub?: string }
   | { type: "tool-use"; sessionId: string; tool: string; summary: string; sub?: string }
+  /** صورة أو فيديو رجّعه المحرّك نفسه (توليد صور Codex، أو نتيجة أداة MCP). path يبدأ بـ STORED_MEDIA */
+  | { type: "media"; sessionId: string; path: string; sub?: string }
   | { type: "edit-request"; sessionId: string; edit: PendingEdit; sub?: string; subEngine?: Engine }
   | { type: "tool-request"; sessionId: string; request: PendingTool; sub?: string; subEngine?: Engine }
   /** الوكيل يسأل المستخدم (AskUserQuestion)؛ الجواب يرجع بأمر answer، والنتيجة approval-resolved فيه answers */
@@ -1445,6 +1483,8 @@ export type ServerEvent =
   | { type: "trust-list"; entries: TrustEntry[]; error?: string }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
+  /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
+  | { type: "media-chunk"; sessionId: string; path: string; chunk: MediaChunk }
   /**
    * ذاكرة مشروع الجلسة (ردّاً على get-memory، وتُبث لكل النوافذ بعد أي تغيير). scope = مفتاح المشروع
    * (الجلسات على نفس المشروع تشترك فيه)، dir = المجلد الأصلي أو null للمحادثات السريعة
@@ -1647,6 +1687,8 @@ type ClientCommandBody =
   | { type: "inspect-folder"; path: string }
   /** يطلب لوحة التغييرات؛ الرد workspace-changes */
   | { type: "get-changes"; sessionId: string }
+  /** جزء من صورة أو فيديو في مجلد الجلسة، من offset؛ الرد media-chunk */
+  | { type: "read-media"; sessionId: string; path: string; offset: number }
   /** يفتح مجلد نسخة الجلسة في مستكشف الملفات */
   | { type: "open-folder"; sessionId: string }
   /** «حفظ ودمج»: commit في النسخة برسالة المستخدم ثم دمج في الفرع الأصلي */
@@ -1823,7 +1865,7 @@ export function checkTerminalCommand(cmd: { type: string } & Record<string, unkn
  */
 export type HistoryEvent = Extract<
   ServerEvent,
-  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "agent-checkpoint" | "tasks-added" | "memory-proposal" | "memory-proposal-resolved" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
+  { type: "user-text" | "assistant-text" | "assistant-thinking" | "tool-use" | "media" | "edit-request" | "tool-request" | "question-request" | "shell-changes" | "shell-undone" | "install-result" | "checks-result" | "agent-plan" | "agent-checkpoint" | "tasks-added" | "memory-proposal" | "memory-proposal-resolved" | "review-result" | "delegation-start" | "delegation-result" | "delegation-request" | "approval-resolved" | "turn-done" | "error" | "notice" | "command-exit" | "handoff" }
 > & { sessionId: string; seq?: number };
 
 export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
@@ -1831,6 +1873,7 @@ export const HISTORY_EVENT_TYPES: readonly HistoryEvent["type"][] = [
   "assistant-text",
   "assistant-thinking",
   "tool-use",
+  "media",
   "edit-request",
   "tool-request",
   "question-request",
@@ -2528,6 +2571,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "run-schedule": "remote",
   "inspect-folder": "remote",
   "get-changes": "remote",
+  "read-media": "remote",
   "open-folder": "local-only",
   "merge-workspace": "remote",
   "update-workspace": "remote",

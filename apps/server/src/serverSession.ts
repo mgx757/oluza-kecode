@@ -29,6 +29,7 @@ import type { ServerCtx, Reply } from "./serverContext.js";
 import { mcpChoices, notifyTrust, sameRoot } from "./serverProject.js";
 import { openFolder } from "./openFolder.js";
 import { countUnmerged } from "./sessionUnmerged.js";
+import { readMediaChunk } from "./sessionMedia.js";
 
 const log = scope("server");
 
@@ -267,6 +268,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         log.warn("تعذّر حساب تغييرات النسخة", { sessionId: s.id, err });
         return reply({ type: "workspace-changes", sessionId: s.id, files: [], error: (err as Error).message });
       }
+    case "read-media":
+      return reply({ type: "media-chunk", sessionId: s.id, path: cmd.path, chunk: readMediaChunk(s, cmd.path, cmd.offset) });
     case "merge-workspace":
       try {
         const r = await s.merge(String(cmd.message ?? ""), reviewReply(cmd.review));

@@ -5,6 +5,7 @@ import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./devi
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
 import { liveReplies } from "./liveReply";
+import { mediaStore } from "./media";
 import { remoteStore } from "./remoteStore";
 import { pushStore } from "./pushClient";
 import { NOT_SENT_MESSAGE, NOT_SENT_MESSAGE_EN, PromptTracker, sendIfOpen } from "./promptAck";
@@ -103,6 +104,8 @@ type FeedItemBase =
   /** تفكير النموذج: ينعرض مطوياً */
   | { kind: "thinking"; key: string; text: string }
   | { kind: "tool"; key: string; tool: string; summary: string }
+  /** صورة أو فيديو رجّعه المحرّك نفسه (مو ملف في المشروع) */
+  | { kind: "media"; key: string; path: string }
   /** auto = وافق عليه الخادم تلقائياً حسب وضع الموافقات */
   | { kind: "edit"; key: string; edit: PendingEdit; state: Decision; auto?: true; submitted?: true }
   /** exit = نهاية الأمر الموافق عليه (command-exit)؛ ما وصلت = الأمر لسا شغّال أو المحرّك ما بلّغ */
@@ -274,6 +277,8 @@ export function reducer(state: State, action: Action): State {
       // أدوات التعديل تظهر كبطاقة diff مستقلة، والسؤال كبطاقة سؤال، فلا نكررها
       if ((EDIT_TOOLS as readonly string[]).includes(e.tool) || e.tool === ASK_TOOL) return state;
       return push(state, e.sessionId, { kind: "tool", key: key(), tool: e.tool, summary: e.summary, ...subOf(e) });
+    case "media":
+      return push(state, e.sessionId, { kind: "media", key: key(), path: e.path, ...subOf(e) });
     case "edit-request":
       return push(state, e.sessionId, { kind: "edit", key: e.edit.id, edit: e.edit, state: "pending", ...subOf(e) });
     case "tool-request":
@@ -365,6 +370,7 @@ export function reducer(state: State, action: Action): State {
     case "native-folder":
     case "trust-list":
     case "workspace-changes":
+    case "media-chunk":
     case "workspace-confirm":
     case "move-result":
     case "workspace-result":
@@ -693,6 +699,7 @@ export function useServer() {
         if (terminalStore.handle(event)) return;
         // الرد وهو ينكتب: مخزن مستقل، فما ينرسم إلا سطره بدل المحادثة كاملة مع كل جزء
         if (liveReplies.handle(event)) return;
+        if (mediaStore.handle(event)) return;
         // ack أو تأكيد أو رفض لعنصر في الصندوق: الفقاعة (أو البطاقة) تتحدّث
         const fromOutbox = outbox.handle(event);
         if (fromOutbox) {

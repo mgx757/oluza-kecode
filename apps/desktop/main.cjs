@@ -55,7 +55,7 @@ function serveFrontend(backendPort) {
       return new Response(request.method === "HEAD" ? null : contents, { headers: {
         "Content-Type": mime[path.extname(file)] ?? "application/octet-stream",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ws://127.0.0.1:${backendPort}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
+        "Content-Security-Policy": `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' ws://127.0.0.1:${backendPort}; frame-ancestors 'none'; base-uri 'none'; object-src 'none'`,
       } });
     } catch {
       return new Response(null, { status: 404 });

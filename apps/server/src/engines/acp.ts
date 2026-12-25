@@ -11,7 +11,7 @@ import { atomicWriteFileSync } from "../atomic.js";
 import { resolveInProject } from "../edit.js";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { trackProcess } from "../procs.js";
-import { outputText } from "./outputText.js";
+import { imagesIn, outputText } from "./outputText.js";
 import { killTree } from "./check.js";
 import type { LaunchSpec } from "./codex-rpc.js";
 import { acpAgent, acpEnvironment, acpLaunchSpec, customLaunch, foundProjectConfig, projectConfigNotice, type AcpAgentSpec } from "./acp-agents.js";
@@ -465,7 +465,7 @@ export class AcpAdapter implements EngineAdapter {
         conn.agent.request(acp.methods.agent.initialize, {
           protocolVersion: acp.PROTOCOL_VERSION,
           clientCapabilities: { fs: { readTextFile: true, writeTextFile: true }, terminal: false, elicitation: { form: {} } },
-          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.8" },
+          clientInfo: { name: "kecode", title: "Kecode", version: "0.4.0-beta.9" },
         }),
         INIT_TIMEOUT_MS,
         `${this.spec.label} ما رد على initialize خلال ${INIT_TIMEOUT_MS / 1000} ثانية`,
@@ -704,6 +704,10 @@ export class AcpAdapter implements EngineAdapter {
           this.flushText();
           this.messageId = u.messageId;
         }
+        for (const m of imagesIn([u.content])) {
+          this.flushText();
+          this.host.onMedia?.(m);
+        }
         const chunk = blockText(u.content);
         if (chunk) this.host.onTextDelta?.(chunk, !this.text);
         this.text += chunk;
@@ -757,6 +761,10 @@ export class AcpAdapter implements EngineAdapter {
       this.toolsDone.add(call.toolCallId);
       const read = call.kind === "read" ? call.locations?.[0] : undefined;
       if (read?.path && !((read.line ?? 0) > 1) && !partialRead(call.rawInput as Record<string, unknown> | undefined)) this.host.onFileRead?.(call.toolCallId, read.path);
+      // صور الملفات اللي قرأها الوكيل ولقطات أدوات Kecode له هو، مو رد
+      const raw = call.rawInput as Record<string, unknown> | null | undefined;
+      if (call.status === "completed" && call.kind !== "read" && raw?.ServerName !== "kecode" && raw?.providerIdentifier !== "kecode")
+        for (const m of imagesIn(call.content)) this.host.onMedia?.(m);
       this.host.onToolDone(call.toolCallId, call.status === "failed" ? { failed: true, output: outputText([call.content, call.rawOutput]) } : undefined);
     }
   }

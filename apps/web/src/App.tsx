@@ -69,6 +69,7 @@ import { SeeworkUi } from "./seework/ui";
 import { hidesConnDot, useDesign } from "./seework/design";
 import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
 import { ArtkUi } from "./seework/design";
+import { TurnSummaryCard, latestSummary } from "./TurnSummary";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
 import "./seework/artk1.css";
 import "./seework/artk2.css";
@@ -1469,6 +1470,8 @@ export function SessionView(props: {
   const inspectorSlot = useContext(InspectorSlot);
   // ARTK1: الطلب المعلّق فوق مربع الكتابة، واحد واحد (ApprovalFrame يرسم فيه أول طلب)
   const artk = useContext(ArtkUi) && !!props.seework;
+  /** ملخص الدور في لوحة «البيئة»، لما تكون مفتوحة */
+  const panelSummary = useMemo(() => (inspectorSlot ? latestSummary(feed) : null), [inspectorSlot, feed]);
   const [approvalDockEl, setApprovalDockEl] = useState<HTMLDivElement | null>(null);
   /** لوحة مهام المشروع (للمشاريع، مو للمحادثات السريعة) */
   const [showTasks, setShowTasks] = useState(false);
@@ -1654,9 +1657,15 @@ export function SessionView(props: {
         <section aria-label={tx("المحادثة", "Chat")} className={props.seework ? "chat sw-chat" : "chat"}>
           {props.hideTools ? null : props.toolsSlot ? createPortal(chatTools, props.toolsSlot) : chatTools}
           <div className="chat-scroll">
-            {props.seework && showChanges && worktree && (inspectorSlot
-              ? createPortal(<SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />, inspectorSlot)
-              : <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
+            {inspectorSlot && createPortal(
+              <>
+                {panelSummary && <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} />}
+                {showChanges && worktree && <SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />}
+              </>,
+              inspectorSlot,
+            )}
+            {props.seework && showChanges && worktree && !inspectorSlot && (
+              <SwChangesInspector session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />)}
             <div className="chat-col">
               {feed.length === 0 && (
                 <div className="session-empty">
@@ -1666,7 +1675,7 @@ export function SessionView(props: {
               )}
               <ActionLock.Provider value={lock}>
               <OutboxContext.Provider value={props.outbox ?? null}>
-                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} send={send} onRemember={props.onOpenMemory}
+                <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} summaryInPanel={artk} send={send} onRemember={props.onOpenMemory}
                   lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (

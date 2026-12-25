@@ -100,6 +100,21 @@ export function turnSummaries(feed: readonly FeedItem[]): Map<string, TurnSummar
   return out;
 }
 
+/** ملخص لوحة «البيئة»: آخر دور غيّر شي أو نفّذ أمراً. earlier = جا بعده كلام، فهو مو ملخص اللي على الشاشة الآن */
+export function latestSummary(feed: readonly FeedItem[]): { summary: TurnSummary; earlier: boolean } | null {
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const it = feed[i]!;
+    if (it.kind !== "turn") continue;
+    // بداية الدور = بعد نهاية اللي قبله: نحسب الأدوار من الآخر بدل المحادثة كلها
+    let from = i;
+    while (from > 0 && feed[from - 1]!.kind !== "turn") from--;
+    const summary = turnSummaries(feed.slice(from, i + 1)).get(it.key);
+    if (summary) return { summary, earlier: feed.slice(i + 1).some((x) => x.kind === "turn" || (x.kind === "user" && !x.steered)) };
+    i = from;
+  }
+  return null;
+}
+
 /** المسار نسبةً لمجلد الجلسة لو داخله */
 export function relPath(p: string, cwd: string): string {
   if (!cwd) return p;
@@ -127,38 +142,46 @@ export function summaryLine(s: TurnSummary): string {
 const FilesFold = ({ fold, children }: { fold: boolean; children: React.ReactNode }) =>
   fold ? <details className="turn-summary-list"><summary>{tx("الملفات المتغيّرة", "Changed files")}</summary>{children}</details> : <>{children}</>;
 
-/** بطاقة «ملخص الدور» تحت الدور: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير */
-export function TurnSummaryCard({ summary, cwd }: { summary: TurnSummary; cwd: string }) {
+/**
+ * بطاقة «ملخص الدور»: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير. مكانها لوحة «البيئة»؛
+ * والجوال وتصميم SeeWork ما فيهم هذي اللوحة، فتبقى تحت الدور. note = سطر توضيح جنب العنوان
+ */
+export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnSummary; cwd: string; /** قسم في لوحة «البيئة» */ docked?: boolean; note?: string }) {
   const total = summary.files.reduce((a, f) => ({ added: a.added + (f.added ?? 0), removed: a.removed + (f.removed ?? 0) }), { added: 0, removed: 0 });
   const shown = summary.files.slice(0, SUMMARY_FILES);
   const more = summary.files.length - shown.length;
   const line = summaryLine(summary);
+  const facts = <span className="muted">{tx(line, line.charAt(0).toUpperCase() + line.slice(1))}</span>;
   return (
-    <section className="turn-summary" aria-label={tx("ملخص الدور", "Turn summary")}>
+    <section className={docked ? "turn-summary docked" : "turn-summary"} aria-label={tx("ملخص الدور", "Turn summary")}>
       <div className="turn-summary-head">
         <strong>{tx("ملخص الدور", "Turn summary")}</strong>
-        <span className="muted">{tx(line, line.charAt(0).toUpperCase() + line.slice(1))}</span>
+        {note && <span className="turn-summary-note">{note}</span>}
+        {!docked && facts}
         {summary.files.length > 0 && <DiffStats {...total} />}
       </div>
-      {summary.headline && (
-        <p className="turn-summary-said">
-          <span className="muted">{tx("قال الوكيل: ", "The agent said: ")}</span>
-          {/* نص الوكيل باتجاهه هو (إنجليزي داخل واجهة عربية أو العكس) */}
-          <bdi dir="auto">{summary.headline}</bdi>
-        </p>
-      )}
-      {shown.length > 0 && <FilesFold fold={summary.files.length > SUMMARY_OPEN_FILES}>
-        <ul className="file-list turn-summary-files">
-          {shown.map((f) => (
-            <li key={f.path} className="turn-summary-file">
-              <span className={`file-letter ${f.status}`} title={statusName(f.status)} aria-label={statusName(f.status)}>{statusLetter(f.status)}</span>
-              <span className="path-end mono" dir="rtl" title={f.path}><bdi dir="ltr">{relPath(f.path, cwd)}</bdi></span>
-              {f.added !== undefined && f.removed !== undefined && <DiffStats added={f.added} removed={f.removed} />}
-            </li>
-          ))}
-          {more > 0 && <li className="muted">{tx(`و${plural(more, "ملف ثاني", "ملفين ثانيين", "ملفات ثانية", "ملفاً ثانياً")}`, `and ${more} more`)}</li>}
-        </ul>
-      </FilesFold>}
+      <div className="turn-summary-body">
+        {docked && facts}
+        {summary.headline && (
+          <p className="turn-summary-said">
+            <span className="muted">{tx("قال الوكيل: ", "The agent said: ")}</span>
+            {/* نص الوكيل باتجاهه هو (إنجليزي داخل واجهة عربية أو العكس) */}
+            <bdi dir="auto">{summary.headline}</bdi>
+          </p>
+        )}
+        {shown.length > 0 && <FilesFold fold={summary.files.length > SUMMARY_OPEN_FILES}>
+          <ul className="file-list turn-summary-files">
+            {shown.map((f) => (
+              <li key={f.path} className="turn-summary-file">
+                <span className={`file-letter ${f.status}`} title={statusName(f.status)} aria-label={statusName(f.status)}>{statusLetter(f.status)}</span>
+                <span className="path-end mono" dir="rtl" title={f.path}><bdi dir="ltr">{relPath(f.path, cwd)}</bdi></span>
+                {f.added !== undefined && f.removed !== undefined && <DiffStats added={f.added} removed={f.removed} />}
+              </li>
+            ))}
+            {more > 0 && <li className="muted">{tx(`و${plural(more, "ملف ثاني", "ملفين ثانيين", "ملفات ثانية", "ملفاً ثانياً")}`, `and ${more} more`)}</li>}
+          </ul>
+        </FilesFold>}
+      </div>
     </section>
   );
 }

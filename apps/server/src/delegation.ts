@@ -18,6 +18,7 @@ import { DelegationCancelled, type DelegationLock } from "./delegationLock.js";
 import { EXECUTE_PLAN_PREFIX, HANDOFF_MAX_CHARS, buildHandoff, clipText, commandLines, fileLines, labelOf, subOf } from "./handoff.js";
 import { clip, engineSource, redactSecrets, scope } from "./log.js";
 import { REVIEW_READ_ONLY, buildDiff, changesFromHistory, changesFromWorkspace, readInside, reviewPrompt } from "./review.js";
+import { publishMedia } from "./sessionMedia.js";
 import { askApproval } from "./sessionAsk.js";
 import { workspaceChanges } from "./workspace.js";
 import type { Session } from "./session.js";
@@ -294,6 +295,9 @@ async function driveSub(s: Session, run: DelegationRun, req: DelegateRequest, pr
       if (!active()) return;
       s.log.debug("استخدام أداة (وكيل فرعي)", { data: { tool, sub: id } });
       s.publish({ type: "tool-use", sessionId: s.id, tool, summary, sub: id });
+    },
+    onMedia: (media) => {
+      if (active()) publishMedia(s, media, s.turnStartedAt ?? 0, id);
     },
     requestApproval: async (r): Promise<ApprovalDecision> => {
       if (req.mode === "review") {
