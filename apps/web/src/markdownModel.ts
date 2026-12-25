@@ -255,7 +255,8 @@ export function blockText(b: MdBlock): string {
 export type Inline =
   | { t: "text" | "code"; text: string }
   | { t: "b" | "i" | "s"; kids: Inline[] }
-  | { t: "a"; href: string; kids: Inline[] }
+  /** img = مكتوبة كصورة ‎![]()‎ */
+  | { t: "a"; href: string; kids: Inline[]; img?: true }
   | { t: "br" };
 
 /**
@@ -297,8 +298,8 @@ export function parseInline(text: string, depth = 0): Inline[] {
     else if (code2 !== undefined || code1 !== undefined) out.push({ t: "code", text: (code2 ?? code1)!.trim() || (code2 ?? code1)! });
     else if (label !== undefined) {
       const href = (angled ?? target ?? "").trim();
-      // الصورة رابط بس: ما نحمّل شي من الشبكة لحاله
-      if (href) out.push({ t: "a", href, kids: kids(label || href) });
+      // الصورة رابط: Markdown يعرض اللي على الجهاز بس، وما نحمّل شي من الشبكة لحاله
+      if (href) out.push({ t: "a", href, kids: kids(label || href), ...(all.startsWith("!") ? { img: true as const } : {}) });
       else plain(all);
     } else if (url !== undefined) {
       // علامات آخر الجملة مو من الرابط، والقوس يبقى لو انفتح داخله

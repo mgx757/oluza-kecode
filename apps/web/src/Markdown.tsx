@@ -1,7 +1,10 @@
-import { Fragment, memo, useMemo } from "react";
+import { Fragment, memo, useContext, useMemo } from "react";
+import { mediaType } from "@kecode/shared";
 import { composerText as tx } from "./composerLocale";
 import { blockText, parseInline, parseMarkdown, replyDir, textDir, type Dir, type Inline, type MdBlock } from "./markdownModel";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
+import { inlineImage, localMedia } from "./media";
+import { MediaRev, MediaScope, MediaView } from "./MediaView";
 
 /**
  * رد الوكيل منسّقاً: عناوين وقوائم وجداول وكود وروابط، وكل كتلة باتجاه نصها (عربي من اليمين، إنجليزي من اليسار، والكود دايماً من اليسار).
@@ -64,6 +67,8 @@ function Block({ block: b, base }: { block: MdBlock; base: Dir }): React.ReactNo
 }
 
 function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {
+  const media = useContext(MediaScope);
+  const rev = useContext(MediaRev);
   return nodes.map((n, i) => {
     switch (n.t) {
       case "text":
@@ -81,6 +86,11 @@ function Inlines({ nodes }: { nodes: Inline[] }): React.ReactNode {
       case "a": {
         const openedHref = externalHref(n.href);
         const label = flat(n.kids);
+        if (n.img && media) {
+          if (inlineImage(n.href)) return <img key={i} className="media-inline" src={n.href} alt={label} />;
+          const path = localMedia(n.href);
+          if (path) return <MediaView key={i} media={{ path, kind: mediaType(path)!.kind, rev }} alt={label === n.href ? "" : label} />;
+        }
         // مسار ملف أو رابط بنوع ثاني (file:, javascript:): نص بس، ومساره في التلميح
         if (!openedHref) return <Code key={i} text={label} title={n.href} />;
         return <bdi key={i} dir={textDir(label, "ltr")}><a href={openedHref} title={openedHref} target="_blank" rel={EXTERNAL_REL}><Inlines nodes={n.kids} /></a></bdi>;

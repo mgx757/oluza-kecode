@@ -105,6 +105,9 @@ export interface TurnResult {
   models?: string[];
 }
 
+/** صورة أو فيديو من المحرّك نفسه: بياناته base64، أو ملف حفظه المحرّك برا المشروع */
+export type EngineMedia = { data: string } | { path: string };
+
 /**
  * ما يقدمه Session للمحوّل. المحوّل يحوّل أحداث محرّكه إلى هذه الاستدعاءات فقط،
  * وSession هو الذي يبني ServerEvent ويدير الحالة والموافقات.
@@ -119,6 +122,8 @@ export interface EngineHost {
   /** تفكير النموذج أو ملخّص استدلاله، لو المحرّك يرسله */
   onThinking?(text: string): void;
   onToolUse(tool: string, summary: string): void;
+  /** المحرّك ولّد صورة، أو أداة MCP رجّعتها: تنعرض في المحادثة. الصور اللي يقرأها الوكيل من ملف ما تنرسل هنا */
+  onMedia?(media: EngineMedia): void;
   /** الأداة callId تقرأ هذا الملف كامل (مو جزء منه)؛ تنحسب لما تخلص بنجاح */
   onFileRead?(callId: string, file: string): void;
   /**

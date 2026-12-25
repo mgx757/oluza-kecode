@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { ASK_TOOL, DEFAULT_MODEL, isReasoningEffort, MODEL_ID, type EngineCommand, type PlanLimit, type ReasoningEffort, type SkillSource } from "@kecode/shared";
 import { clip, stderrLevel, stripAnsi } from "../log.js";
-import { outputText } from "./outputText.js";
+import { imagesIn, outputText } from "./outputText.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
 import { codexDelegateConfig } from "./codex-mcp.js";
@@ -858,6 +858,8 @@ export class CodexAdapter implements EngineAdapter {
         return this.host.onToolUse("Edit", item.changes.map((c) => this.relative(c.path)).join("، "));
       case "mcpToolCall":
         return this.host.onToolUse("MCP", `${item.server}/${item.tool}`);
+      case "imageGeneration":
+        return this.host.onToolUse("ImageGeneration", item.revisedPrompt ?? "");
       case "webSearch":
         return this.host.onToolUse("WebSearch", "query" in item && typeof item.query === "string" ? item.query : "");
     }
@@ -870,6 +872,12 @@ export class CodexAdapter implements EngineAdapter {
       const summary = item.summary.map((s) => s.trim()).filter(Boolean).join("\n\n");
       if (summary) this.host.onThinking?.(summary);
     } else if (item.type === "agentMessage" && item.text.trim()) this.host.onText(item.text);
+    else if (item.type === "imageGeneration") {
+      if (item.result) this.host.onMedia?.({ data: item.result });
+      else if (item.savedPath) this.host.onMedia?.({ path: item.savedPath });
+    }
+    // صور أدوات Kecode (لقطة المعاينة) للوكيل، مو رد
+    else if (item.type === "mcpToolCall" && item.server !== "kecode") for (const m of imagesIn(item.result?.content)) this.host.onMedia?.(m);
     else if (item.type === "fileChange") this.fileChanges.delete(item.id);
     // نهاية تنفيذ الأمر (أو رفضه): نفس itemId اللي في طلب الموافقة
     if (item.type === "commandExecution") this.host.onToolDone(item.id, { ...(typeof item.exitCode === "number" ? { exitCode: item.exitCode } : {}), ...(item.status === "failed" ? { failed: true } : {}), ...((item.exitCode || item.status === "failed") && item.aggregatedOutput ? { output: outputText(item.aggregatedOutput) } : {}) });

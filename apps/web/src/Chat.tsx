@@ -21,6 +21,8 @@ import { AgentPlanCard, CheckpointLine } from "./AgentPlan";
 import { MemoryProposalCard } from "./MemoryProposal";
 import { ReviewCard } from "./Review";
 import { TurnSummaryCard, relPath, turnSummaries } from "./TurnSummary";
+import { replyRevs, turnMedia } from "./media";
+import { MediaGrid, MediaRev, MediaScope } from "./MediaView";
 import { EngineErrorMessage } from "./EngineErrorMessage";
 import { continuePrompt, NetworkRetry, QuietNote, retryableError } from "./TurnStatus";
 import { DelegationBlock, DelegationRequestCard, SubAgent, SubAgentTag } from "./Delegation";
@@ -1213,7 +1215,7 @@ function QuestionCard(props: { item: Extract<FeedItem, { kind: "question" }>; se
 /** كيف تنعرض بطاقة أمر shell: كاملة، أو سطر صغير (not-git بعد أول مرة)، أو ما تنعرض (أمر يقرأ بس) */
 export type ShellMode = "full" | "compact" | "hidden";
 
-export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** SeeWork: رأس الرد (المحرّك والنموذج) لأول رد في الدور */ head?: { engine: Engine; models?: string[] } }) {
+export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: string; engine?: Engine; worktree?: boolean; nav?: PendingNav; shellMode?: ShellMode; running?: boolean; send: Send; /** زر «إعادة المحاولة» تحت الخطأ */ onRetry?: () => void; /** إصدار الصور المكتوبة في الرد */ mediaRev?: string }) {
   const { item, sessionId, send } = props;
   const sw = useSeework();
   const worktree = !!props.worktree;
@@ -1250,11 +1252,10 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
         </div>
       );
     case "assistant":
-      if (sw) return <SwAssistantMessage text={item.text} head={props.head} />;
       return (
-        <div className="msg assistant">
-          <Markdown text={item.text} />
-        </div>
+        <MediaRev.Provider value={props.mediaRev ?? "start"}>
+          {sw ? <SwAssistantMessage text={item.text} /> : <div className="msg assistant"><Markdown text={item.text} /></div>}
+        </MediaRev.Provider>
       );
     case "thinking":
       return (
@@ -1355,7 +1356,7 @@ const useLiveReply = (sessionId: string) => {
  * الرد وهو ينكتب، بنفس شكل الرد النهائي. lastText = آخر رد في المحادثة: لما يساوي النهائي يختفي هذا في نفس الرسمة.
  * مكوّن لحاله: ما ينرسم مع كل كلمة إلا هو
  */
-function LiveReplyView(props: { sessionId: string; lastText: string | undefined; head?: { engine: Engine }; onGrow?: (() => void) | undefined }) {
+function LiveReplyView(props: { sessionId: string; lastText: string | undefined; onGrow?: (() => void) | undefined }) {
   const live = useLiveReply(props.sessionId);
   // نص طويل: React يأجّل رسم الماركداون لو الجهاز مشغول بدل ما يعلّق الكتابة
   const text = useDeferredValue(live?.text ?? "");
@@ -1369,7 +1370,7 @@ function LiveReplyView(props: { sessionId: string; lastText: string | undefined;
   return (
     // قارئ الشاشة يقرأ الرد لما يكتمل، مو كلمة كلمة
     <div className="live-reply" aria-live="off" aria-busy="true" data-live-reply="">
-      {sw ? <SwAssistantMessage text={text} {...(props.head ? { head: props.head } : {})} /> : <div className="msg assistant"><Markdown text={text} /></div>}
+      {sw ? <SwAssistantMessage text={text} /> : <div className="msg assistant"><Markdown text={text} /></div>}
     </div>
   );
 }
@@ -1381,11 +1382,16 @@ function ThinkingLabel(props: { sessionId: string; label: string }) {
 }
 
 /** المحادثة: رسائل المستخدم فقاعات، ردود المساعد نص مفتوح، وتحت كل رد مكتمل نسخ */
-export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning; /** زاد طول الرد اللي ينكتب */ onGrow?: () => void }) {
+export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; engine: Engine; worktree: boolean; running: boolean; turnStartedAt?: number; /** الدور ينتظر رجوع الشبكة */ networkWait?: boolean; /** موعد محاولة الإكمال الجاية */ networkRetryAt?: number; /** ما وصل شي من الدور من هذا الوقت */ quietSince?: number; /** الجلسة تقبل رسالة الحين: يطلع زر «إعادة المحاولة» تحت الخطأ */ canRetry?: boolean; send: Send; /** «تذكّر هذا»: يفتح ذاكرة المشروع بنص الرد */ onRemember?: (text: string) => void; /** أزرار إضافية تحت آخر دور (مثل «شغّل الفحوص») */ lastTurnExtra?: React.ReactNode; /** تفويض شغّال (وكيل فرعي) */ delegation?: DelegationRunning; /** زاد طول الرد اللي ينكتب، أو تحمّلت صورة */ onGrow?: () => void; /** التصميم له لوحة «البيئة»، وملخص الدور فيها بدل المحادثة */ summaryInPanel?: boolean }) {
   const blocks = useMemo(() => foldActivity(buildBlocks(props.feed)), [props.feed]);
   const shells = useMemo(() => shellModes(props.feed), [props.feed]);
   const navs = useMemo(() => pendingNav(props.feed), [props.feed]);
-  const summaries = useMemo(() => turnSummaries(props.feed), [props.feed]);
+  const summaries = useMemo(() => (props.summaryInPanel ? null : turnSummaries(props.feed)), [props.feed, props.summaryInPanel]);
+  const engines = useMemo(() => turnEngines(props.feed, props.engine), [props.feed, props.engine]);
+  const media = useMemo(() => turnMedia(props.feed, props.cwd), [props.feed, props.cwd]);
+  const revs = useMemo(() => replyRevs(props.feed), [props.feed]);
+  const { send, onGrow, sessionId } = props;
+  const mediaScope = useMemo(() => ({ sessionId, send, ...(onGrow ? { onGrow } : {}) }), [sessionId, send, onGrow]);
   const lastTurnKey = useMemo(() => {
     for (let i = blocks.length - 1; i >= 0; i--) {
       const b = blocks[i]!;
@@ -1395,37 +1401,13 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
   }, [blocks]);
   const label = ENGINES.find((e) => e.id === props.engine)?.label ?? tx("المحرّك", "The engine");
   const sw = useSeework();
-  /** SeeWork: أول رد للوكيل بعد رسالة المستخدم يحمل رأس «المحرّك · النموذج» (النموذج من نهاية الدور) */
-  const heads = useMemo(() => {
-    const out = new Map<string, { engine: Engine; models?: string[] }>();
-    if (!sw) return out;
-    let open: string | null = null;
-    let seen = false;
-    for (const it of props.feed) {
-      if (it.kind === "user") seen = false;
-      else if (it.kind === "assistant" && !seen && !it.sub) {
-        seen = true;
-        open = it.key;
-        out.set(it.key, { engine: props.engine });
-      } else if (it.kind === "turn" && open) {
-        out.set(open, { engine: props.engine, models: it.models });
-        open = null;
-      }
+  /** آخر رد في المحادثة: لما يساوي اللي ينكتب، النهائي يحل محله */
+  const lastText = useMemo(() => {
+    for (let i = props.feed.length - 1; i >= 0; i--) {
+      const it = props.feed[i]!;
+      if (it.kind === "assistant" && !it.sub) return it.text;
     }
-    return out;
-  }, [props.feed, props.engine, sw]);
-  /** آخر رد في المحادثة، وهل الرد اللي ينكتب هو أول رد بعد رسالة المستخدم (يحمل رأس المحرّك) */
-  const [lastText, liveIsFirst] = useMemo(() => {
-    let last: string | undefined;
-    let first = true;
-    for (const it of props.feed) {
-      if (it.kind === "user") first = true;
-      else if (it.kind === "assistant" && !it.sub) {
-        last = it.text;
-        first = false;
-      }
-    }
-    return [last, first] as const;
+    return undefined;
   }, [props.feed]);
   // نافذة العرض: آخر FEED_WINDOW كتلة (تزيد بـ«عرض الأقدم»)، وترجع للافتراضي لما تتغيّر الجلسة
   const windowSize = useMobile() ? FEED_WINDOW_MOBILE : FEED_WINDOW;
@@ -1453,31 +1435,26 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
     if (b.kind === "activity" || b.kind === "tools") return <ActivityGroup key={b.key} items={b.items} cwd={props.cwd} renderItem={(item) => feedBlock({ kind: "item", item })} />;
     if (b.kind === "delegation") return <DelegationBlock key={b.item.key} item={b.item} items={b.items} running={props.delegation} sessionId={props.sessionId} send={props.send} renderBlock={feedBlock} />;
     if (b.kind === "turn") {
-      const summary = summaries.get(b.item.key);
+      const summary = summaries?.get(b.item.key);
+      const shots = media.turns.get(b.item.key);
       return (
-        // آخر الدور: أزرار الرد في بداية السطر، والملخص في الطرف الثاني (يسار الواجهة العربية)
-        <div key={b.item.key} className="turn-foot">
-        <div className="turn-actions">
-          {/* «إعادة المحاولة» تطلع تحت الخطأ نفسه (retryableError) */}
-          {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
-          {b.reply && props.onRemember && (
-            <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في ذاكرة المشروع", "Remember this in project memory")} onClick={() => props.onRemember?.(b.reply!)}>
-              <IconPin size={16} />
-            </button>
-          )}
-          {b.item.durationMs !== undefined && (
-            <span className="muted small-text turn-took" title={tx("مدة الدور", "Turn duration")}>
-              {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(b.item.durationMs)}</bdi>
-            </span>
-          )}
-          {b.item.models?.length ? (
-            <span className="muted small-text" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>
-              {b.item.models.map((m) => modelLabel(m)).join(" + ")}
-            </span>
-          ) : null}
-          {b.item.key === lastTurnKey && props.lastTurnExtra}
-        </div>
-        {summary && <TurnSummaryCard summary={summary} cwd={props.cwd} />}
+        // ترتيب الدور: رسالتك، ثم وش سوى الوكيل، ثم رده وصوره، ثم اسمه ونموذجه وكم استغرق
+        <div key={b.item.key} className="turn-end">
+          {shots && <MediaGrid items={shots} />}
+          <div className="turn-foot">
+            <AgentLine engine={engines.get(b.item.key) ?? props.engine} models={b.item.models} durationMs={b.item.durationMs} />
+            <div className="turn-actions">
+              {/* «إعادة المحاولة» تطلع تحت الخطأ نفسه (retryableError) */}
+              {b.reply && <CopyIconButton text={b.reply} label={tx("نسخ الرد", "Copy reply")} />}
+              {b.reply && props.onRemember && (
+                <button type="button" className="icon-btn small" aria-label={tx("تذكّر هذا", "Remember this")} title={tx("تذكّر هذا في ذاكرة المشروع", "Remember this in project memory")} onClick={() => props.onRemember?.(b.reply!)}>
+                  <IconPin size={16} />
+                </button>
+              )}
+              {b.item.key === lastTurnKey && props.lastTurnExtra}
+            </div>
+            {summary && <TurnSummaryCard summary={summary} cwd={props.cwd} />}
+          </div>
         </div>
       );
     }
@@ -1494,14 +1471,14 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         shellMode={shells[b.item.key]}
         running={props.running}
         send={props.send}
-        head={heads.get(b.item.key)}
+        mediaRev={revs.of.get(b.item.key)}
         onRetry={b.item.key === retryKey ? retry : undefined}
       />
     );
     return isPendingApproval(b.item) ? <Settle key={b.item.key} hold={props.running}>{entry}</Settle> : entry;
   };
   return (
-    <>
+    <MediaScope.Provider value={mediaScope}>
       {start > 0 && (
         <div className="feed-earlier">
           <button type="button" className="btn small" onClick={showEarlier}>
@@ -1510,7 +1487,9 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
         </div>
       )}
       {blocks.slice(start).map(feedBlock)}
-      {props.running && <LiveReplyView sessionId={props.sessionId} lastText={lastText} {...(liveIsFirst ? { head: { engine: props.engine } } : {})} onGrow={props.onGrow} />}
+      {props.running && <MediaRev.Provider value={revs.live}><LiveReplyView sessionId={props.sessionId} lastText={lastText} onGrow={props.onGrow} /></MediaRev.Provider>}
+      {/* الدور ما خلص: الصورة تطلع أول ما تتولّد، وبعد نهايته تثبت تحت الرد */}
+      {media.open.length > 0 && <MediaGrid items={media.open} />}
       {props.running && (
         <div className="working" role="status">
           <span className="working-logo">
@@ -1524,7 +1503,7 @@ export function Feed(props: { feed: FeedItem[]; sessionId: string; cwd: string; 
           {now && <span className="working-now" aria-live="off">{now.kind === "tool" ? <ToolLine tool={now.tool} target={now.summary} cwd={props.cwd} /> : <ToolLine tool={now.request.tool} target={readTarget(now.request)} cwd={props.cwd} />}</span>}
         </div>
       )}
-    </>
+    </MediaScope.Provider>
   );
 }
 
@@ -1569,23 +1548,38 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
   );
 }
 
-function SwAssistantMessage(props: { text: string; head?: { engine: Engine; models?: string[] } }) {
-  const head = props.head;
-  const artk = useContext(ArtkUi);
+function SwAssistantMessage(props: { text: string }) {
   return (
-    <article className="space-y-gutter-md">
-      {head && (
-        <div className="flex items-center gap-gutter-sm">
-          <span className={`inline-flex ${artk ? "size-6 rounded-lg" : "size-5 rounded-sm"} items-center justify-center bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface`}>
-            <EngineIcon engine={head.engine} size={14} />
-          </span>
-          <span className="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">{ENGINES.find((e) => e.id === head.engine)?.label ?? head.engine}</span>
-          {head.models?.length ? <span className={artk ? "rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant/60 dark:border-dark-outline-variant/60 px-2 py-0.5 font-label text-[11px] text-light-on-surface-variant dark:text-dark-on-surface-variant" : "font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"}>{head.models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
-        </div>
-      )}
-      <div className="sw-prose space-y-gutter-sm pe-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-        <Markdown text={props.text} />
-      </div>
+    <article className="sw-prose space-y-gutter-sm pe-gutter-sm font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+      <Markdown text={props.text} />
     </article>
+  );
+}
+
+/** محرّك كل دور: المحادثة ممكن تنتقل بين المحرّكات، والأدوار القديمة تبقى باسم اللي اشتغل فيها */
+export function turnEngines(feed: readonly FeedItem[], current: Engine): Map<string, Engine> {
+  const out = new Map<string, Engine>();
+  let engine = current;
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const it = feed[i]!;
+    if (it.kind === "handoff") engine = it.from;
+    else if (it.kind === "turn") out.set(it.key, engine);
+  }
+  return out;
+}
+
+/** آخر سطر في الدور: اسم الوكيل، والنموذج اللي اشتغل فعلاً، وكم استغرق */
+function AgentLine({ engine, models, durationMs }: { engine: Engine; models?: string[] | undefined; durationMs?: number | undefined }) {
+  return (
+    <div className="turn-agent">
+      <span className="turn-agent-mark"><EngineIcon engine={engine} size={14} /></span>
+      <span className="turn-agent-name">{ENGINES.find((e) => e.id === engine)?.label ?? engine}</span>
+      {models?.length ? <span className="turn-agent-model" title={tx("النموذج اللي اشتغل فعلاً في هذا الرد", "The model that actually produced this reply")}>{models.map((m) => modelLabel(m)).join(" + ")}</span> : null}
+      {durationMs !== undefined && (
+        <span className="turn-took" title={tx("مدة الدور", "Turn duration")}>
+          {tx("استغرق", "Took")} <bdi className="mono" dir="ltr">{formatElapsed(durationMs)}</bdi>
+        </span>
+      )}
+    </div>
   );
 }

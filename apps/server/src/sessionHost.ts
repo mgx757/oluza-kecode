@@ -12,6 +12,7 @@ import { endFix } from "./sessionFix.js";
 import { costAfterTurn, costDuringTurn } from "./sessionLimit.js";
 import { recordTurn } from "./engineStats.js";
 import { noteFileRead } from "./fileReads.js";
+import { publishMedia } from "./sessionMedia.js";
 import { countUnmerged } from "./sessionUnmerged.js";
 import { settleAfterTurn } from "./sessionUpdate.js";
 import { LiveText } from "./liveText.js";
@@ -68,6 +69,12 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       networkAlive(s);
       s.log.debug("استخدام أداة", { data: { tool } });
       s.publish({ type: "tool-use", sessionId: s.id, tool, summary });
+    },
+
+    onMedia: (media) => {
+      if (!active()) return;
+      networkAlive(s);
+      publishMedia(s, media, s.turnStartedAt ?? 0);
     },
 
     onFileRead: (callId, file) => {

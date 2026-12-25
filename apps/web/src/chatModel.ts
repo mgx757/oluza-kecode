@@ -65,6 +65,8 @@ export function buildBlocks(feed: FeedItem[], nested = false): Block[] {
   const grouped = new Map<string, string>();
   for (const [first, keys] of groups) for (const k of keys) grouped.set(k, first);
   for (const item of feed) {
+    // الصور تنعرض تحت رد الدور (turnMedia)، حتى لو جات من وكيل فرعي
+    if (item.kind === "media") continue;
     if (!nested && item.kind === "delegation") {
       const b = { kind: "delegation" as const, item, items: [] as FeedItem[] };
       delegations.set(item.id, b);

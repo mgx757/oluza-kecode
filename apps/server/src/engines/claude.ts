@@ -20,7 +20,7 @@ import { claudeKeyEnv, claudeKeySettings, claudeLoginEnv, NO_KEY_MESSAGE, type C
 import { importTranscript, ownRemoteSettings, syncClaudeConfig } from "../claudeConfig.js";
 import { stderrLevel } from "../log.js";
 import { killProcessTree, trackProcess, watchTreeForClose } from "../procs.js";
-import { outputText } from "./outputText.js";
+import { imagesIn, outputText } from "./outputText.js";
 import { claudeSkillSources, planLimits, TERMINAL_ONLY, toEngineCommands, type RawCommand } from "./claude-commands.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { PLAN_TOOLS } from "./planning.js";
@@ -174,6 +174,8 @@ export class ClaudeAdapter implements EngineAdapter {
   private unanswered: string[] = [];
   /** بدأت كتلة نص جديدة، والجزء الجاي أولها */
   private textStarts = false;
+  /** استدعاءات أدوات MCP (غير أدوات Kecode) اللي ممكن ترجّع صوراً */
+  private mcpCalls = new Set<string>();
   /** الاستخدام في SDK تراكمي لكل عملية؛ نجمع العمليات السابقة حتى يبقى تراكمياً منذ start() */
   private carried = zeroUsage();
   private current = zeroUsage();
@@ -719,6 +721,7 @@ export class ClaudeAdapter implements EngineAdapter {
         } else if (block.type === "tool_use") {
           const input = block.input as Record<string, unknown>;
           this.host.onToolUse(block.name, summarizeTool(block.name, input));
+          if (block.name.startsWith("mcp__") && !block.name.startsWith(KECODE_PREFIX)) this.mcpCalls.add(block.id);
           if (block.name === "Read" && typeof input.file_path === "string" && !partialRead(input)) this.host.onFileRead?.(block.id, input.file_path);
         }
       }
@@ -728,7 +731,9 @@ export class ClaudeAdapter implements EngineAdapter {
     // نتيجة الأداة ترجع للنموذج كرسالة user فيها tool_result بنفس tool_use_id: هذي نهاية تنفيذها
     if (msg.type === "user" && Array.isArray(msg.message.content)) {
       for (const block of msg.message.content) {
-        if (block.type === "tool_result") this.host.onToolDone(block.tool_use_id, block.is_error ? { failed: true, output: outputText(block.content) } : undefined);
+        if (block.type !== "tool_result") continue;
+        if (this.mcpCalls.delete(block.tool_use_id) && !block.is_error) for (const m of imagesIn(block.content)) this.host.onMedia?.(m);
+        this.host.onToolDone(block.tool_use_id, block.is_error ? { failed: true, output: outputText(block.content) } : undefined);
       }
       return null;
     }
