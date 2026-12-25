@@ -17,7 +17,7 @@ import { ArtkShell } from "./ArtkShell";
 import { Artk2Shell } from "./Artk2Shell";
 import { Artk4Shell } from "./Artk4Shell";
 
-export type SwPage = "overview" | "today" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "usage" | "settings" | "activity";
+export type SwPage = "overview" | "today" | "projects" | "project" | "chat" | "workspace" | "tasks" | "git" | "agents" | "toolkit" | "usage" | "settings" | "activity";
 /** عنصر التنقل مضاء لصفحته، وصفحة المشروع تُحسب من «المشاريع» */
 export const navOn = (page: SwPage, item: SwPage) => page === item || (page === "project" && item === "projects");
 /** صفحات مخفية مؤقتاً من كل القوائم والبحث (الصفحة نفسها باقية): «نظرة عامة». تشيلها من هنا وترجع */
@@ -47,6 +47,7 @@ const RAIL_TOP: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
   { page: "git", icon: "commit", get label() { return L.reviewGit; } },
   { page: "agents", icon: "smart_toy", get label() { return L.agents; } },
+  { page: "toolkit", icon: "tune", get label() { return L.toolkit; } },
 ];
 const RAIL_BOTTOM: Array<{ page: SwPage; icon: MsName; label: string }> = [
   { page: "usage", icon: "data_usage", get label() { return L.usage; } },
@@ -635,6 +636,7 @@ const allSearchPages = (): Array<{ page: SwPage; title: string; sub: string }> =
   { page: "tasks", title: L.tasks, sub: L.taskBoard },
   { page: "git", title: L.reviewGit, sub: L.changesAndCommits },
   { page: "agents", title: L.agents, sub: L.enginesAndPermissions },
+  { page: "toolkit", title: L.toolkit, sub: L.toolkitSub },
   { page: "settings", title: L.settings, sub: L.settings },
   { page: "activity", title: L.activityLog, sub: L.sessionEvents },
 ];

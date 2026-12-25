@@ -260,6 +260,23 @@ export interface EngineCommand {
   skill?: { provider: "claude-code" | "codex"; source: SkillSource };
 }
 
+export type ToolkitKind = "skill" | "agent" | "command" | "mcp" | "plugin";
+export type ToolkitScope = "user" | "project";
+/** شي مركّب للمحرّكات من ملفاتها (toolkit.ts) */
+export interface ToolkitItem {
+  kind: ToolkitKind;
+  name: string;
+  /** المحرّك اللي يقراه */
+  engine: "claude-code" | "codex";
+  scope: ToolkitScope;
+  /** الملف اللي معرّف فيه */
+  file: string;
+  description?: string;
+  model?: string;
+  /** إضافة مركّبة ومطفّية */
+  off?: true;
+}
+
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
@@ -1544,6 +1561,7 @@ export type ServerEvent =
   | { type: "clone-failed"; cloneId: string; error: string; cancelled?: true }
   /** قرارات الثقة المحفوظة (رد على list-trust وset-trust وforget-trust)؛ error لرفض آخر أمر */
   | { type: "trust-list"; entries: TrustEntry[]; error?: string }
+  | { type: "toolkit"; dir?: string; items: ToolkitItem[] }
   /** رد على get-changes: كل ما تغيّر في نسخة الجلسة مقارنة بنقطة البداية */
   | { type: "workspace-changes"; sessionId: string; files: ChangedFile[]; error?: string }
   /** جزء من صورة أو فيديو (رد read-media)، للاتصال اللي طلبه بس */
@@ -1653,6 +1671,8 @@ type ClientCommandBody =
     }
   /** قائمة المجلدات الموثوقة؛ الرد trust-list */
   | { type: "list-trust" }
+  /** المهارات والوكلاء والأوامر وMCP والإضافات؛ dir = ومعها حق هذا المشروع */
+  | { type: "list-toolkit"; dir?: string }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
   | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
@@ -2581,6 +2601,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // الجلسات: بدون «الوصول الكامل» وبدون قرار ثقة (الثقة توافق على خوادم MCP وإعدادات المشروع = تنفيذ كود)
   "start-session": { conditional: (c) => (c.approvalMode === undefined || safeMode(c.approvalMode)) && c.trust === undefined },
   "list-trust": "remote",
+  "list-toolkit": "remote",
   "set-trust": "local-only",
   "forget-trust": "local-only",
   "restart-engine": "remote",
