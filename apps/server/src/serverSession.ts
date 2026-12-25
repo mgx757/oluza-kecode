@@ -16,6 +16,7 @@ import { resolveMemoryProposal } from "./kecodeTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
+import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
@@ -429,6 +430,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.stopChecks();
     case "refresh-pr":
       return ctx.prWatch.refresh(s);
+    case "set-pr-autofix":
+      return setPrAutoFix(s, cmd.on === true, cmd.lang === "en");
     case "get-pr-failures":
     case "fix-pr": {
       const pr = s.workspace.pr;

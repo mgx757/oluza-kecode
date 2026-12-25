@@ -294,6 +294,22 @@ export interface PrStatus {
   conflicts?: true;
   /** آخر جلب فشل، والأرقام من قبله */
   stale?: true;
+  /** الـ commit اللي الفحوص عليه */
+  head?: string;
+}
+
+/** أقصى محاولات للإصلاح التلقائي لطلب الدمج قبل ما ينطفي */
+export const MAX_PR_FIX_ROUNDS = 3;
+
+/** إصلاح فحوص الطلب ورفع الإصلاح بدون مراجعة: موجود = المستخدم فعّله لهذا الطلب */
+export interface PrAutoFix {
+  round: number;
+  /** الـ commit اللي بدأنا إصلاحه: نفس الفشل ما ينصلح مرتين */
+  handled?: string;
+  /** بصمة آخر فشل */
+  signature?: string;
+  /** لغة الرسالة للوكيل */
+  lang?: "en";
 }
 
 /** سبب فشل فحص: آخر الخطوة الفاشلة وأسطر الخطأ فيها، من سجل GitHub Actions */
@@ -733,7 +749,7 @@ export interface WorkspaceInfo {
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
-  pr?: { url: string; status?: PrStatus };
+  pr?: { url: string; status?: PrStatus; auto?: PrAutoFix };
   /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */
   conflicts?: string[];
   /** worktree فقط: ملفات كان فيها تعارض وانحلّ؛ تنعرض أول المراجعة */
@@ -1700,6 +1716,8 @@ type ClientCommandBody =
   | { type: "get-pr-failures"; sessionId: string }
   /** يرسل سبب فشل الفحوص للوكيل عشان يصلحه */
   | { type: "fix-pr"; sessionId: string; lang?: "ar" | "en" }
+  /** الإصلاح التلقائي لفحوص الطلب. التفعيل من الكمبيوتر بس لأنه يرفع بدون مراجعة */
+  | { type: "set-pr-autofix"; sessionId: string; on: boolean; lang?: "ar" | "en" }
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
@@ -2597,6 +2615,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "refresh-pr": "remote",
   "get-pr-failures": "remote",
   "fix-pr": "remote",
+  "set-pr-autofix": { conditional: (c) => c.on === false },
   "review-changes": "remote",
   "cancel-review": "remote",
   // الخادم نفسه يرفض لو التفويض مطفّي؛ وتشغيله من الكمبيوتر بس (set-preference تحت)
@@ -3326,6 +3345,19 @@ const CATALOG: readonly Entry[] = [
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+  ["ما فيه فحص فاشل في طلب الدمج.", "The pull request has no failed check."],
+  ["إصلاح طلب الدمج: المحاولة {0} من {1}. لما يخلص الوكيل يرفع Kecode الإصلاح على الطلب.", "Pull request fix: attempt {0} of {1}. When the agent finishes, Kecode pushes the fix to the pull request."],
+  ["رفع Kecode إصلاح المحاولة {0} على طلب الدمج، والفحوص تنعاد على GitHub.", "Kecode pushed the fix from attempt {0} to the pull request, and the checks are running again on GitHub."],
+  ["نجحت فحوص طلب الدمج بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The pull request checks pass after the automatic fix. Attempts: {0}."],
+  ["انطفى إصلاح طلب الدمج: ما نجحت الفحوص بعد {0} محاولات.", "The pull request fix turned off: the checks still fail after {0} attempts."],
+  ["انطفى إصلاح طلب الدمج: نفس الخطأ تكرر بعد المحاولة {0}.", "The pull request fix turned off: the same error came back after attempt {0}."],
+  ["انطفى إصلاح طلب الدمج: ما قدرنا نجيب سجل الفشل من GitHub.", "The pull request fix turned off: the failure log isn’t available from GitHub."],
+  ["انطفى إصلاح طلب الدمج: وصل الشغل حد التكلفة أو الوقت.", "The pull request fix turned off: the work reached its cost or time limit."],
+  ["انطفى إصلاح طلب الدمج: دور الوكيل وقف قبل ما يخلص، وما انرفع شي.", "The pull request fix turned off: the agent’s turn stopped before finishing, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: الفحوص المحلية فشلت بعد الإصلاح، وما انرفع شي.", "The pull request fix turned off: the local checks failed after the fix, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: الوكيل ما غيّر شي. اقرأ رده، ممكن السبب مو من الكود.", "The pull request fix turned off: the agent changed nothing. Read its reply; the cause may not be in the code."],
+  ["انطفى إصلاح طلب الدمج: الطلب تقفّل أو تغيّر على GitHub، وما انرفع شي.", "The pull request fix turned off: the pull request was closed or changed on GitHub, and nothing was pushed."],
+  ["انطفى إصلاح طلب الدمج: {0}", "The pull request fix turned off: {0}"],
   ["الإصلاح التلقائي: المحاولة {0} من {1}.", "Automatic fix: attempt {0} of {1}."],
   ["نجحت الفحوص بعد الإصلاح التلقائي. عدد المحاولات: {0}.", "The checks pass after the automatic fix. Attempts: {0}."],
   ["وقف الإصلاح التلقائي: ما نجحت الفحوص بعد {0} محاولات. راجع آخر نتيجة.", "The automatic fix stopped: the checks still fail after {0} attempts. Review the last result."],

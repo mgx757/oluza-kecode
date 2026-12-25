@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { ClientCommand, PrFailure, PrStatus } from "@kecode/shared";
+import { MAX_PR_FIX_ROUNDS, type ClientCommand, type PrAutoFix, type PrFailure, type PrStatus } from "@kecode/shared";
+import { isRemoteMode } from "./deviceAuth";
 import { CopyButton } from "./EngineUi";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { IconCheck, IconWarn } from "./icons";
@@ -44,7 +45,7 @@ function noLog(f: PrFailure): string {
 }
 
 /** حالة فحوص طلب الدمج تحت خطوات التسليم */
-export function PrChecks(props: { sessionId: string; status?: PrStatus; failures?: PrFailure[]; disabled: string | null; busy?: boolean; send: (cmd: ClientCommand) => void }) {
+export function PrChecks(props: { sessionId: string; status?: PrStatus; failures?: PrFailure[]; auto?: PrAutoFix; disabled: string | null; busy?: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.status;
   const failed = JSON.stringify(p?.failures ?? []);
   /** الفحوص اللي طلبنا سببها، والرد اللي كان موجود وقتها: رد أقدم أو لفحوص تغيّرت ما ينعرض */
@@ -112,6 +113,16 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; failures
         </ul>
       )}
       {why?.map((f, i) => <FailureLog key={i} failure={f} />)}
+      {(props.auto || (p?.state === "open" && !isRemoteMode())) && (
+        <label className="pr-auto">
+          <input type="checkbox" checked={!!props.auto} disabled={lost} onChange={(e) => props.send({ type: "set-pr-autofix", sessionId: props.sessionId, on: e.target.checked, lang: isEnglish() ? "en" : "ar" })} />
+          <span>
+            {tx("إصلاح تلقائي", "Automatic fix")}
+            {!!props.auto?.round && <span className="muted"> {tx(`(المحاولة ${props.auto.round} من ${MAX_PR_FIX_ROUNDS})`, `(attempt ${props.auto.round} of ${MAX_PR_FIX_ROUNDS})`)}</span>}
+            <small className="muted">{tx("لو فشلت الفحوص يصلحها الوكيل، ويرفع Kecode الإصلاح على هذا الطلب بدون ما تراجعه.", "If checks fail, the agent fixes them and Kecode pushes the fix to this pull request without your review.")}</small>
+          </span>
+        </label>
+      )}
     </div>
   );
 }

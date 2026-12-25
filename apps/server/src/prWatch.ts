@@ -1,4 +1,5 @@
 import { prOutcome, type PrCheck, type PrStatus, type SessionInfo } from "@kecode/shared";
+import { prAutoStep } from "./prAutoFix.js";
 import { errorLines, type GhRunner } from "./pr.js";
 import { scope } from "./log.js";
 import type { Session } from "./session.js";
@@ -39,7 +40,7 @@ interface RawCheck {
 
 /** رد gh pr view --json state,mergeable,statusCheckRollup */
 export function parsePrStatus(json: string): PrStatus {
-  const raw = JSON.parse(json) as { state?: unknown; mergeable?: unknown; statusCheckRollup?: unknown };
+  const raw = JSON.parse(json) as { state?: unknown; mergeable?: unknown; statusCheckRollup?: unknown; headRefOid?: unknown };
   const state = raw.state === "MERGED" ? "merged" : raw.state === "CLOSED" ? "closed" : raw.state === "OPEN" ? "open" : null;
   if (!state) throw new Error("unexpected gh reply");
   // إعادة التشغيل تترك المحاولة القديمة في نفس الـ run: ناخذ الأحدث. نفس الاسم في run ثاني فحص لحاله
@@ -63,6 +64,7 @@ export function parsePrStatus(json: string): PrStatus {
     }
   }
   if (state === "open" && raw.mergeable === "CONFLICTING") status.conflicts = true;
+  if (typeof raw.headRefOid === "string" && /^[0-9a-f]{40,64}$/.test(raw.headRefOid)) status.head = raw.headRefOid;
   return status;
 }
 
@@ -95,7 +97,10 @@ export class PrWatcher {
       for (const s of [...this.ctx.sessions.values()]) {
         if (this.stopped) return;
         const pr = s.workspace.pr;
-        if (!pr || !s.hasActiveWorktree || (pr.status && pr.status.state !== "open")) continue;
+        if (!pr || !s.hasActiveWorktree) continue;
+        // بدون انتظار: الرفع ممكن يطوّل، وباقي الجلسات ما تنتظره
+        if (pr.auto) void prAutoStep(s, this.ctx.gh);
+        if (pr.status && pr.status.state !== "open") continue;
         if (this.now() - s.lastActivity > IDLE_MS) continue;
         if (this.now() >= this.entry(s, pr).due) await this.check(s);
       }
@@ -128,7 +133,7 @@ export class PrWatcher {
     if (!PR_URL.test(pr.url)) return;
     let status: PrStatus | null = null;
     try {
-      const r = await this.ctx.gh(["pr", "view", pr.url, "--json", "state,mergeable,statusCheckRollup"], { cwd: s.workspace.worktreePath!, timeoutMs: GH_TIMEOUT_MS });
+      const r = await this.ctx.gh(["pr", "view", pr.url, "--json", "state,mergeable,statusCheckRollup,headRefOid"], { cwd: s.workspace.worktreePath!, timeoutMs: GH_TIMEOUT_MS });
       if (r.code !== 0) throw new Error(errorLines(r.stderr) || `gh exit ${r.code}`);
       status = parsePrStatus(r.stdout);
     } catch (err) {

@@ -187,7 +187,8 @@ export async function createPr(s: Session, draftId: unknown, title: unknown, bod
     const r = await openPr(s.workspace, draft.target, text, gh, typeof allow === "string" ? allow : undefined);
     s.log.info(r.existed ? "طلب الدمج مفتوح من قبل لفرع الجلسة" : "فُتح طلب دمج لفرع الجلسة", { data: { commits: r.commits, base: draft.target.base } });
     s.prDraft = null;
-    s.workspace.pr = { url: r.url };
+    const old = s.workspace.pr;
+    s.workspace.pr = { url: r.url, ...(old?.auto && old.url === r.url ? { auto: old.auto } : {}) };
     s.saveMeta();
     s.publish({ type: "notice", sessionId: s.id, text: r.existed ? `طلب الدمج مفتوح من قبل لهذا الفرع: ${r.url}` : `فُتح طلب الدمج (PR): ${r.url}` });
     return { url: r.url, existed: r.existed };

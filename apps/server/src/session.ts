@@ -36,6 +36,7 @@ import { AgentProcs } from "./agentProcs.js";
 import { createAdapter } from "./engines/index.js";
 import { engineSource, scope, type ScopedLogger } from "./log.js";
 import type { FixState } from "./sessionFix.js";
+import type { PrFixRun } from "./prAutoFix.js";
 import type { SeenChecks } from "./checkGuard.js";
 import { trackWork, type WorkRun } from "./sessionLimit.js";
 import { trackTurnTime, type TurnClock } from "./engineStats.js";
@@ -170,6 +171,8 @@ export class Session {
   workKind: TaskKind | undefined;
   /** حلقة الإصلاح التلقائية (sessionFix.ts)؛ null = مو شغّالة */
   fix: FixState | null = null;
+  /** محاولة إصلاح تلقائي لطلب الدمج شغّالة (prAutoFix.ts) */
+  prFix: PrFixRun | null = null;
   /** دور ساكت (sessionQuiet.ts) */
   quietTimer: ReturnType<typeof setTimeout> | null = null;
   quietSince: number | null = null;
