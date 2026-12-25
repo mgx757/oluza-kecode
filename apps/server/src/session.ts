@@ -219,6 +219,8 @@ export class Session {
   checksSeen: SeenChecks | undefined;
   /** نفسها لأدوات تشغّل جزءاً من الفحوص بس (لهذا التشغيل) */
   readonly checkToolsSeen = new Map<"tests" | "lint", string>();
+  /** انفك ربط الحزم: قبل الرسالة الجاية ترجع المجلدات اللي ما تثبّت فيها شي (packages.ts) */
+  packagesDropped = false;
   /** عدد ملفات النسخة اللي ما اندمجت (sessionUnmerged.ts)؛ undefined = ما انحسب بعد */
   unmerged: number | undefined;
   /** كم مرة انقرأ كل ملف كبير كامل، والقراءات اللي ما خلصت بعد (بمعرّف الأداة) */
@@ -408,7 +410,7 @@ export class Session {
 
   info(): SessionInfo { return st.info(this); }
 
-  /** نسخة الجلسة موجودة وشغّالة (مو مدموجة ولا محذوفة ولا مفقودة) */
+  /** نسخة الجلسة موجودة وشغّالة (مو محذوفة ولا مفقودة) */
   get hasActiveWorktree() {
     return this.workspace.mode === "worktree" && this.workspace.state === "active" && !this.workspace.missing;
   }
@@ -440,7 +442,7 @@ export class Session {
     return this.siblings(this).filter((o) => o !== this && !o.closed && o.hasActiveWorktree && o.workspace.worktreePath === wt);
   }
 
-  /** يسجّل عملية تنقفل مع الجلسة، وقبل حذف نسختها أو حذفها بعد الدمج */
+  /** يسجّل عملية تنقفل مع الجلسة، وقبل دمج نسختها أو حذفها */
   onRelease(fn: () => Promise<void>) {
     this.releasers.push(fn);
   }
@@ -623,8 +625,8 @@ export class Session {
   planUsage(): Promise<{ subscription: string | null; limits: PlanLimit[] } | null> { return st.planUsage(this); }
 
   /** أدوار الجلسة المنتهية من سجلها على القرص (للاستهلاك اليوم والأسبوع) */
-  turnLog(): TurnRecord[] {
-    return this.store?.turnLog(this.id) ?? [];
+  async turnLog(since?: number): Promise<TurnRecord[]> {
+    return (await this.store?.turnLog(this.id, since)) ?? [];
   }
 
   /**
@@ -816,7 +818,6 @@ export class Session {
   autoSummary() { return ws.autoSummary(this); }
 
   /** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
-  endWorkspace(state: "merged", message: string) { return ws.endWorkspace(this, state, message); }
 
   /** ما يراه المحوّل منّا: كل ما يطلقه يتحول هنا إلى ServerEvent */
   engineHost(adapter: EngineAdapter): EngineHost { return host.engineHost(this, adapter); }

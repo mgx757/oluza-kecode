@@ -146,6 +146,18 @@ const FilesFold = ({ fold, children }: { fold: boolean; children: React.ReactNod
  * بطاقة «ملخص الدور»: ماذا تغيّر فعلاً (من الـ diff) وماذا قال الوكيل في الأخير. مكانها لوحة «البيئة»؛
  * والجوال وتصميم SeeWork ما فيهم هذي اللوحة، فتبقى تحت الدور. note = سطر توضيح جنب العنوان
  */
+/** قسم الملخص في لوحة «البيئة» قبل أول دور له ملخص: مكانه محجوز، فما ينزل اللي تحته لما يطلع */
+export function EmptyTurnSummary() {
+  return (
+    <section className="turn-summary docked" aria-label={tx("ملخص الدور", "Turn summary")}>
+      <div className="turn-summary-head">
+        <strong>{tx("ملخص الدور", "Turn summary")}</strong>
+      </div>
+      <p className="muted turn-summary-none">{tx("يطلع بعد دور يغيّر ملفات أو يشغّل أوامر.", "Appears after a turn that changes files or runs commands.")}</p>
+    </section>
+  );
+}
+
 export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnSummary; cwd: string; /** قسم في لوحة «البيئة» */ docked?: boolean; note?: string }) {
   const total = summary.files.reduce((a, f) => ({ added: a.added + (f.added ?? 0), removed: a.removed + (f.removed ?? 0) }), { added: 0, removed: 0 });
   const shown = summary.files.slice(0, SUMMARY_FILES);
@@ -160,7 +172,7 @@ export function TurnSummaryCard({ summary, cwd, docked, note }: { summary: TurnS
         {!docked && facts}
         {summary.files.length > 0 && <DiffStats {...total} />}
       </div>
-      <div className="turn-summary-body">
+      <div className={docked ? "turn-summary-body env-scroll" : "turn-summary-body"}>
         {docked && facts}
         {summary.headline && (
           <p className="turn-summary-said">

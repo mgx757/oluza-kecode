@@ -54,6 +54,10 @@ export interface GitOptions {
   hooks?: false;
   /** بدون أي اتصال: كائن ناقص في نسخة جزئية (partial clone) يفشّل الأمر بدل ما يشغّل ssh أو أداة يحددها إعداد المستودع */
   offline?: boolean;
+  /** نص يدخل على stdin (مثل معرّفات cat-file --batch)؛ المستدعي يتحقق من كل سطر فيه */
+  input?: string;
+  /** المخرجات تنقرأ أول بأول بدل ما تتجمّع في stdout (اللي يرجع فاضي) */
+  onStdout?: (chunk: Buffer) => void;
 }
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -107,7 +111,7 @@ export function git(args: readonly string[], opts: GitOptions): Promise<GitResul
       env: gitEnv({ ...(opts.offline ? OFFLINE : {}), ...opts.env }),
       shell: false,
       windowsHide: true,
-      stdio: ["ignore", "pipe", "pipe"],
+      stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
     const out: Buffer[] = [];
@@ -123,9 +127,23 @@ export function git(args: readonly string[], opts: GitOptions): Promise<GitResul
       killTree(child);
       finish(() => reject(new GitTimeout(timeoutMs)));
     }, timeoutMs);
-    child.stdout.on("data", (d: Buffer) => out.push(d));
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (d: string) => {
+    if (child.stdin) {
+      // git وقف قبل ما يقرأ الباقي (EPIPE): كوده ورسالته هم الجواب
+      child.stdin.on("error", () => {});
+      child.stdin.end(opts.input);
+    }
+    child.stdout!.on("data", (d: Buffer) => {
+      if (!opts.onStdout) return void out.push(d);
+      if (settled) return;
+      try {
+        opts.onStdout(d);
+      } catch (err) {
+        killTree(child);
+        finish(() => reject(err));
+      }
+    });
+    child.stderr!.setEncoding("utf8");
+    child.stderr!.on("data", (d: string) => {
       if (stderr.length < 20_000) stderr += d;
     });
     child.on("error", (err) =>

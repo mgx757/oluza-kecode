@@ -10,10 +10,15 @@ export const activeWorktree = (s: SessionInfo) => s.workspace?.mode === "worktre
 export function unusableReason(s: SessionInfo): string | null {
   const ws = s.workspace;
   if (ws?.missing) return tx("نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session's copy (worktree) was deleted outside Kecode, so the session can't run. You can delete it from the list.");
-  if (ws?.mode === "worktree" && ws.state === "merged") return tx("انتهت الجلسة: حُفظت تغييراتها ودُمجت. افتح جلسة جديدة للمتابعة.", "The session has ended: its changes were saved and merged. Open a new session to continue.");
   // أي حالة ثانية (مثل discarded من «حذف النسخة» القديم في جلسات محفوظة قبل توحيد الحذف)
-  if (ws?.mode === "worktree" && ws.state && ws.state !== "active") return tx("انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session's copy has ended, so it can't run. Open a new session to continue, or delete it from the list.");
+  if (ws?.mode === "worktree" && ws.state && ws.state !== "active" && ws.state !== "merged") return tx("انتهت نسخة هذه الجلسة، فما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session's copy has ended, so it can't run. Open a new session to continue, or delete it from the list.");
   return null;
+}
+
+/** جلسة من إصدار قديم انحذفت نسختها بعد الدمج: تقبل رسائل، وأولها تفتح لها نسخة جديدة. null = نسختها موجودة */
+export function closedCopyNote(s: SessionInfo): string | null {
+  if (s.workspace?.mode !== "worktree" || s.workspace.state !== "merged") return null;
+  return tx("اندمجت تغييرات هذي الجلسة وانحذفت نسختها. أرسل رسالة وتنفتح لها نسخة جديدة.", "This session's changes were merged and its copy was deleted. Send a message and a new copy opens for it.");
 }
 
 /** «حفظ ودمج» أو حذف الجلسة شغّال: الكتابة والموافقات مقفلة حتى يخلص */

@@ -7,7 +7,7 @@
  * - «جرّبها بأكثر من محرّك»: محاولات متوازية لنفس المهمة، كل محرّك بنسخته، وتنعرض تحت المهمة بحالة كل وحدة.
  */
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { APPROVAL_MODES, ENGINES, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type WorkLimits } from "@kecode/shared";
+import { APPROVAL_MODES, ENGINES, isMerged, MAX_TASK_ATTEMPTS, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type WorkLimits } from "@kecode/shared";
 import type { ChangesInfo, JudgeState, SchedulesInfo, TasksInfo } from "../useServer";
 import { SchedulesPanel, type ScheduleProject } from "./SchedulesPanel";
 import { groupProjects, projectDir, projectKey } from "../sidebarModel";
@@ -297,7 +297,7 @@ type Actions = {
 
 /** حالة محاولة: نقطة ملوّنة */
 const attemptDot = (s: SessionInfo) =>
-  s.workspace?.state === "merged" ? "bg-success" : waitingOnUser(s) ? "bg-warning" : s.status === "running" ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline";
+  isMerged(s.workspace) ? "bg-success" : waitingOnUser(s) ? "bg-warning" : s.status === "running" ? "bg-light-primary dark:bg-dark-primary" : "bg-light-outline dark:bg-dark-outline";
 
 /** المحاولات المتوازية تحت المهمة: كل محرّك بحالته، والضغط يفتح جلستها */
 function AttemptList(props: { row: Row; actions: Actions }) {

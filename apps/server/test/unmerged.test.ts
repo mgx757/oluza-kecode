@@ -69,14 +69,16 @@ async function started() {
 }
 
 describe("التعديلات اللي ما انضمت للمشروع", () => {
-  it("دمج بعد نهاية الدور مباشرة: ينتظر العدّ، فالنسخة تنحذف وما تبقى مقفولة", async () => {
+  it("دمج بعد نهاية الدور مباشرة: ينتظر العدّ، والنسخة ما تبقى مقفولة", async () => {
     const t = await started();
     writeFileSync(path.join(t.copy, "a.txt"), "changed\n");
     await t.turn();
     t.send({ type: "merge-workspace", sessionId: t.id, message: "تعديل" });
     await waitFor(() => t.of("workspace-result").length > 0, "نتيجة الدمج");
     expect(t.of("workspace-result").at(-1)).toMatchObject({ ok: true });
-    expect(t.of("workspace-result").at(-1)!.message).not.toContain("تعذّر حذف");
+    // العدد صفر بعد الدمج، فالحذف ما يسأل
+    t.send({ type: "delete-session", sessionId: t.id });
+    await waitFor(() => t.of("session-deleted").length > 0, "حذف الجلسة", 15_000);
     expect(existsSync(t.copy)).toBe(false);
   }, 40_000);
 
@@ -116,7 +118,7 @@ describe("التعديلات اللي ما انضمت للمشروع", () => {
     again.send({ type: "merge-workspace", sessionId: t.id, message: "دمج" });
     await waitFor(() => again.of("workspace-result").length > 0, "الدمج", 20_000);
     expect(again.of("workspace-result")[0].ok).toBe(true);
-    await waitFor(() => again.of("session").some((e) => e.session.workspace.state === "merged"), "انتهت النسخة");
+    await waitFor(() => again.of("session").some((e) => e.session.workspace.mergedAt !== undefined), "اندمجت النسخة");
     expect(again.session().unmerged).toBeUndefined();
   }, 40_000);
 });

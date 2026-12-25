@@ -49,7 +49,7 @@ function guard(s: Session) {
 }
 
 /** النسخة صارت على بداية ثانية: الرجوع لنقطة قبلها كان بيشيل شغل الفرع الأصلي، فتنتهي النقاط القديمة */
-function moveBase(s: Session, base: string) {
+export function moveBase(s: Session, base: string) {
   s.workspace.baseCommit = base;
   s.prDraft = null;
   s.movedAt = s.store?.readEvents(s.id).length ?? 0;

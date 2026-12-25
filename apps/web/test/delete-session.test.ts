@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyUsage, type ChangedFile, type ServerEvent, type SessionInfo } from "@kecode/shared";
-import { unusableReason } from "../src/sessionUi";
+import { closedCopyNote, unusableReason } from "../src/sessionUi";
 import { groupProjects } from "../src/sidebarModel";
 import { DELETE_UNCONFIRMED_MESSAGE, emptyState, reducer, settleDeletes } from "../src/useServer";
 import { DeleteSessionDialog } from "../src/Workspace";
@@ -84,9 +84,11 @@ describe("بعد حذف الجلسة", () => {
 });
 
 describe("سبب تعطّل الجلسة", () => {
-  it("اندمجت: «حُفظت ودُمجت»؛ حالة قديمة ثانية (discarded): انتهت نسختها بدون ذكر الدمج؛ النشطة: ما فيه سبب", () => {
+  it("اندمجت: تقبل رسائل ومعها توضيح؛ حالة قديمة ثانية (discarded): انتهت نسختها بدون ذكر الدمج؛ النشطة: ما فيه سبب", () => {
     const ws = (state: string) => session("a", "D:\\p", { workspace: { ...session("a", "D:\\p").workspace, state: state as "active" } });
-    expect(unusableReason(ws("merged"))).toContain("دُمجت");
+    expect(unusableReason(ws("merged"))).toBeNull();
+    expect(closedCopyNote(ws("merged"))).toContain("أرسل رسالة");
+    expect(closedCopyNote(ws("active"))).toBeNull();
     const gone = unusableReason(ws("discarded"))!;
     expect(gone).toContain("انتهت نسخة هذه الجلسة");
     expect(gone).not.toContain("دُمجت");

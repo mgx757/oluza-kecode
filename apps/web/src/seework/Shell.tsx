@@ -3,7 +3,7 @@
  * markup منقول من التصميم كما هو (نفس كلاسات Tailwind)، مربوط ببيانات Kecode الحقيقية.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
 import type { FeedItem, TasksInfo } from "../useServer";
 import type { ListEntryPreference, ListPreferences } from "../titles";
 import { isScratch, relTime, visibleProjects, type Project } from "../sidebarModel";
@@ -73,7 +73,7 @@ export function pendingNotices(sessions: SessionInfo[], feeds: Record<string, Fe
     const waiting = s.status === "awaiting-approval" || s.status === "awaiting-answer";
     const quiet = s.status === "running" ? s.quietSince : undefined;
     // ملاحظات اقترحها Kecode بعد الدمج: الجلسة انتهت، فما راح تفتحها غالباً إلا بتنبيه
-    const notes = s.workspace?.state === "merged" ? (feeds[s.id] ?? []).filter((it) => it.kind === "memory-proposal" && it.state === "pending").length : 0;
+    const notes = isMerged(s.workspace) ? (feeds[s.id] ?? []).filter((it) => it.kind === "memory-proposal" && it.state === "pending").length : 0;
     if (notes) out.push({ id: `${s.id}:notes:${notes}`, sessionId: s.id, tone: "success", title: L.mergeNotesNotice(notes), detail: `${L.isolate(titleOf(s))} · ${relTime(s.lastActivity, now)}` });
     if (!pending && !waiting && quiet === undefined) continue;
     const engine = ENGINES.find((e) => e.id === s.engine)?.label ?? s.engine;

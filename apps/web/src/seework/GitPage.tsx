@@ -7,7 +7,7 @@
  * - «آخر الالتزامات»: جلسات المشروع اللي انحفظت واندمجت (Kecode ما يقرأ سجل git).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type ClientCommand, type SessionInfo } from "@kecode/shared";
 import { DiffView, diffCounts } from "../DiffView";
 import type { ChangesInfo, FeedItem } from "../useServer";
 import { folderName, projectDir, projectKey, relTime } from "../sidebarModel";
@@ -66,7 +66,7 @@ export function SwGit(props: {
   const checks = [...feed].reverse().find((it): it is Extract<FeedItem, { kind: "checks" }> => it.kind === "checks");
   const project = s ? projectKey(projectDir(s)) : null;
   const merged = props.sessions
-    .filter((x) => x.workspace?.state === "merged" && (!project || projectKey(projectDir(x)) === project))
+    .filter((x) => isMerged(x.workspace) && (!project || projectKey(projectDir(x)) === project))
     .sort((a, b) => b.lastActivity - a.lastActivity)
     .slice(0, 5);
   const canCommit = !!s && props.connected && files.length > 0 && !!message.trim() && s.status !== "running";

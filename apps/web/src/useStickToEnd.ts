@@ -61,5 +61,13 @@ export function useStickToEnd(end: RefObject<HTMLElement | null>) {
     },
     [end, toEnd],
   );
+  // المساحة صغرت (كبر مربع الكتابة، أو طلع شريط فوقه، أو لوحة مفاتيح الجوال): آخر سطر ينغطى بدون ما يزيد المحتوى
+  useEffect(() => {
+    const el = scroller(end.current);
+    if (!el || el === document.scrollingElement || typeof ResizeObserver === "undefined") return;
+    const seen = new ResizeObserver(() => follow(false));
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, [end, follow]);
   return { away, toEnd, follow };
 }

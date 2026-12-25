@@ -139,12 +139,43 @@ function sameCall(tool: ToolItem, req: RequestItem): boolean {
 }
 
 /**
+ * كلام الوكيل بين خطواته («فحصت الملف، الحين أعدّل…») في الأدوار اللي خلصت: مكانه مع الخطوات، ويبقى تحتها رده الأخير بس.
+ * الرد الأخير = كلامه بعد آخر خطوة، ولو ما قال شي بعدها فآخر كلام له. دور بدون خطوات أو لسا شغّال ما يتغيّر
+ */
+export function interimReplies(feed: readonly FeedItem[]): Set<string> {
+  const out = new Set<string>();
+  /** كلام الدور قبل آخر خطوة، وبعدها */
+  let before: string[] = [];
+  let after: string[] = [];
+  const close = () => {
+    const last = after.length ? undefined : before.at(-1);
+    for (const key of before) if (key !== last) out.add(key);
+    before = [];
+    after = [];
+  };
+  for (const it of feed) {
+    if (it.kind === "turn" || (it.kind === "user" && !it.steered)) close();
+    else if (it.sub) continue;
+    else if (it.kind === "assistant") after.push(it.key);
+    else if (isFoldable(it)) {
+      before.push(...after);
+      after = [];
+    }
+  }
+  return out;
+}
+
+/**
  * يجمع أنشطة كل دور في كتلة وحدة، فالدور الطويل ياخذ سطراً واحداً مهما كثرت أدواته. ترتيب الدور: رسالتك، ثم وش سوى الوكيل، ثم رده؛
- * فلو كتب الوكيل جملة قبل أول أداة تطلع الأنشطة فوقها، وباقي الكتل (موافقة، سؤال، خطأ) تبقى مكانها.
+ * فلو كتب الوكيل جملة قبل أول أداة تطلع الأنشطة فوقها، وباقي الكتل (موافقة، سؤال، خطأ) تبقى مكانها. ولما يخلص الدور
+ * يدخل كلامه بين الخطوات معها بترتيبه (interimReplies).
  * المفتاح من بداية الدور مو من أول نشاط: الكتلة المفتوحة تبقى مفتوحة والأنشطة تزيد
  */
 export function foldActivity(blocks: Block[]): Block[] {
   const out: Block[] = [];
+  const interim = interimReplies(blocks.flatMap((b) => (b.kind === "item" || b.kind === "turn" ? [b.item] : b.kind === "delegation" ? [] : b.items)));
+  /** رد الدور اللي يبقى ظاهراً: هو اللي ينسخه زر «نسخ الرد» */
+  let final: string[] = [];
   let turn = "start";
   let activity: Extract<Block, { kind: "activity" }> | null = null;
   /** مكان أول رد للوكيل في الدور */
@@ -171,14 +202,21 @@ export function foldActivity(blocks: Block[]): Block[] {
   for (const b of blocks) {
     if (b.kind === "turn") {
       close(b.item.key);
-      out.push(b);
+      out.push(final.length ? { ...b, reply: final.join("\n\n") } : b);
+      final = [];
       continue;
     }
-    if (b.kind === "item" && b.item.kind === "user" && !b.item.steered) close(b.item.key);
+    if (b.kind === "item" && b.item.kind === "user" && !b.item.steered) {
+      close(b.item.key);
+      final = [];
+    }
     const items: FeedItem[] = b.kind === "item" ? [b.item] : b.kind === "tools" || b.kind === "reads" ? b.items : [];
     for (const it of items) if (it.kind === "request") requests.push(it);
-    if (!items.length || !items.every(isFoldable)) {
-      if (reply < 0 && b.kind === "item" && b.item.kind === "assistant") reply = out.length;
+    if (!items.length || !items.every((it) => isFoldable(it) || interim.has(it.key))) {
+      if (b.kind === "item" && b.item.kind === "assistant") {
+        if (reply < 0) reply = out.length;
+        final.push(b.item.text);
+      }
       out.push(b);
       continue;
     }

@@ -1,4 +1,4 @@
-import type { SessionInfo } from "@kecode/shared";
+import { isMerged, type SessionInfo } from "@kecode/shared";
 import { activeWorktree, isBusy } from "../sessionUi";
 
 /**
@@ -20,7 +20,7 @@ const CLEAR = 0.8;
 
 /** null = لسا بدري: محاولة تشتغل، أو التغييرات ما وصلت، أو وحدة اندمجت */
 export function bestAttempt(attempts: readonly SessionInfo[], files: Record<string, readonly AttemptFile[] | undefined>): BestAttempt | null {
-  if (attempts.length < 2 || attempts.some((s) => s.workspace?.state === "merged")) return null;
+  if (attempts.length < 2 || attempts.some((s) => isMerged(s.workspace))) return null;
   if (attempts.some((s) => isBusy(s.status) || s.checks || s.fix || s.workspaceOp)) return null;
   const live = attempts.filter(activeWorktree);
   if (live.length < 2 || live.some((s) => files[s.id] === undefined)) return null;

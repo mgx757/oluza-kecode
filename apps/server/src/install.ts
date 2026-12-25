@@ -19,7 +19,7 @@ interface LockSpec {
 }
 
 /** الترتيب = الأولوية لو وُجد أكثر من ملف lock في نفس المجلد */
-const LOCKS: LockSpec[] = [
+export const LOCKS: LockSpec[] = [
   { file: "pnpm-lock.yaml", manager: "pnpm", args: ["install", "--frozen-lockfile"] },
   { file: "package-lock.json", manager: "npm", args: ["ci"] },
   { file: "yarn.lock", manager: "yarn", args: ["install", "--frozen-lockfile"] },

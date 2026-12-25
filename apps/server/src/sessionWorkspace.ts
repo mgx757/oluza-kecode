@@ -4,7 +4,6 @@ import path from "node:path";
 import { PLAN_READ_ONLY, type HistoryEvent, type WorkspaceOp } from "@kecode/shared";
 import { isScratchPath } from "./datadir.js";
 import { recordMerge } from "./engineStats.js";
-import { clip } from "./log.js";
 import {
   PrError,
   cleanPrText,
@@ -15,15 +14,19 @@ import {
   type GhRunner,
 } from "./pr.js";
 import {
+  advanceCopy,
   discardWorktree,
   mergeWorktree,
-  removeMergedWorktree,
+  reopenCopy,
   unmergedCount,
   workspaceChanges,
   type MergeReviewReply,
 } from "./workspace.js";
+import { describeCopy } from "./projects.js";
 import { cleanConfigDir } from "./projectTrust.js";
-import { packagesPrompt } from "./packages.js";
+import { applyPackagesChoice, packagesPrompt } from "./packages.js";
+import { acceptCheckFiles, autoChecksBlocked } from "./checkGuard.js";
+import { moveBase } from "./sessionUpdate.js";
 import { LARGE_READS_PROMPT } from "./fileReads.js";
 import { memoryPrompt, readMemory, saveSummary, summarizeHistory } from "./projectMemory.js";
 import type { Session } from "./session.js";
@@ -101,15 +104,17 @@ export async function merge(s: Session, message: string, review?: MergeReviewRep
     // الطرفيات تنقفل قبل الـ commit: أمر شغّال فيها ممكن يعدّل ملفات النسخة وسط الحفظ والدمج
     // (فتح طرفية جديدة ممنوع وworkspaceOp = merging)
     await s.releaseWorkspace();
+    // تعريف الفحوص اللي بيجي من فرع المستخدم ما يحتاج موافقة ثانية، إلا لو الوكيل كان مغيّره قبل
+    const checksOk = !!s.checksSeen && !(await autoChecksBlocked(s));
     const r = await mergeWorktree(s.workspace, message, review);
     s.log.info(r.merged ? "حُفظت النسخة ودُمجت" : "ما فيه شي يندمج", { data: { commits: r.commits, branch: s.workspace.branch, into: s.workspace.baseBranch } });
     if (!r.merged) return { ok: false, message: r.message };
-    // الدمج تم: نوقف المحرّك وننتظر خروج عمليته (ماسكة مجلد النسخة) ثم نحذف النسخة وفرعها؛ فشل الحذف ما يلغي نجاح الدمج
-    await s.adapter.close();
-    const problem = await removeMergedWorktree(s.workspace);
-    if (problem) s.log.warn("دُمجت النسخة لكن تعذّر حذفها", { data: { problem: clip(problem, 300) } });
-    const text = problem ? `${r.message} لكن تعذّر حذف نسخة الجلسة: ${problem}. تقدر تحذف المجلد ${s.workspace.worktreePath} بنفسك.` : `${r.message} انحذفت نسخة الجلسة وفرعها.`;
-    s.endWorkspace("merged", text);
+    // الدمج تم: النسخة تبقى والمحادثة تكمل عليها. فشل اللي بعده ما يلغي نجاح الدمج
+    recordMerge(s);
+    await continueAfterMerge(s, checksOk).catch((err) => s.log.warn("دُمجت النسخة لكن تعذّر تحديثها بعد الدمج", { err }));
+    const text = `${r.message} تقدر تكمّل في نفس المحادثة.`;
+    s.publish({ type: "notice", sessionId: s.id, text });
+    s.saveMeta();
     return { ok: true, message: text };
   } catch (err) {
     s.log.warn("تعذّر الحفظ والدمج", { err });
@@ -117,6 +122,44 @@ export async function merge(s: Session, message: string, review?: MergeReviewRep
   } finally {
     s.setWorkspaceOp(null);
   }
+}
+
+/** النسخة تبدأ من آخر الفرع الأصلي بعد الدمج، فالتغييرات الجاية تنحسب من هنا */
+async function continueAfterMerge(s: Session, checksOk: boolean): Promise<void> {
+  s.workspace.mergedAt = Date.now();
+  s.unmerged = 0;
+  delete s.workspace.resolved;
+  moveBase(s, await advanceCopy(s.workspace));
+  if (checksOk) await acceptCheckFiles(s);
+}
+
+/** رسالة لجلسة انحذفت نسختها بعد الدمج (قبل ما تصير الجلسات تكمل): نفتح لها نسخة جديدة ثم ترسل الرسالة */
+export async function reopenMerged(s: Session): Promise<void> {
+  if (s.workspace.mode !== "worktree" || s.workspace.state !== "merged" || s.closed || s.workspaceOpBlock) return;
+  if (s.workspaceOp) throw new Error("جاري فتح نسخة للجلسة؛ انتظر تخلص.");
+  s.setWorkspaceOp("updating");
+  let copied: string | null = null;
+  try {
+    const { base, copy } = await reopenCopy(s.workspace);
+    s.workspace.state = "active";
+    s.workspace.mergedAt ??= Date.now();
+    s.unmerged = 0;
+    delete s.workspace.packagesLink;
+    delete s.workspace.packagesLinks;
+    delete s.workspace.packagesDismissed;
+    moveBase(s, base);
+    s.saveMeta();
+    copied = describeCopy(copy);
+  } catch (err) {
+    s.log.warn("تعذّر فتح نسخة جديدة لجلسة مدموجة", { err });
+    throw err;
+  } finally {
+    s.setWorkspaceOp(null);
+  }
+  s.log.info("انفتحت نسخة جديدة لجلسة مدموجة", { data: { branch: s.workspace.branch, from: s.workspace.baseBranch } });
+  s.publish({ type: "notice", sessionId: s.id, text: `انفتحت نسخة جديدة لهذي الجلسة من آخر ${s.workspace.baseBranch ?? "HEAD"}، فتقدر تكمّل.` });
+  if (copied) s.publish({ type: "notice", sessionId: s.id, text: copied });
+  await applyPackagesChoice(s);
 }
 
 /** «افتح طلب دمج»: يتأكد من gh والمستودع ويقترح عنواناً ووصفاً، بدون أي تغيير */
@@ -194,16 +237,6 @@ export function autoSummary(s: Session) {
   } catch (err) {
     s.log.warn("تعذّر حفظ ملخص الجلسة", { err });
   }
-}
-
-/** النسخة اندمجت: المحرّك يتوقف، والجلسة تبقى في القائمة للقراءة فقط */
-export function endWorkspace(s: Session, state: "merged", message: string) {
-  s.adapter.close();
-  s.workspace.state = state;
-  recordMerge(s);
-  s.publish({ type: "notice", sessionId: s.id, text: message });
-  s.saveMeta();
-  s.emitLive({ type: "session", session: s.info() });
 }
 
 export function guardWorkspaceOp(s: Session, opts: { whileBusy?: boolean } = {}) {

@@ -302,16 +302,19 @@ describe("/clear (clear-session)", () => {
     await expect(s.send("مرحبا")).rejects.not.toThrow("دُمجت");
   });
 
-  it("نسخة انتهت (اندمجت): ما يمدي /clear عليها", async () => {
+  it("بعد «حفظ ودمج»: /clear يبدأ محادثة جديدة على نفس النسخة، وما تنحسب مدموجة", async () => {
     const { h } = await boot();
     const c = await connect(h);
     const s = await startIn(c, repo);
     writeFileSync(path.join(s.cwd, "a.txt"), "hello merged");
     const merged = await c.ask({ type: "merge-workspace", sessionId: s.id, message: "x" }, "workspace-result");
     expect(merged.ok).toBe(true);
-    const errors = c.of("error").length;
     c.send({ type: "clear-session", sessionId: s.id });
-    await waitFor(() => c.of("error").length > errors, "رفض");
-    expect(c.of("error").at(-1)!.message).toContain("انتهت");
+    await waitFor(() => c.of("session").some((e) => e.session.id !== s.id), "جلسة جديدة");
+    const fresh = c.of("session").filter((e) => e.session.id !== s.id).at(-1)!.session;
+    expect(fresh.cwd).toBe(s.cwd);
+    expect(fresh.workspace.state).toBe("active");
+    expect(fresh.workspace.mergedAt).toBeUndefined();
+    expect(readFileSync(path.join(fresh.cwd, "a.txt"), "utf8")).toBe("hello merged");
   }, 20_000);
 });

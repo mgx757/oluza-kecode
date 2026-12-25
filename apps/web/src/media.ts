@@ -1,4 +1,5 @@
 import { STORED_MEDIA, mediaType, type ClientCommand, type ServerEvent } from "@kecode/shared";
+import { interimReplies } from "./chatModel";
 import { parseInline, parseMarkdown, type Inline, type MdBlock } from "./markdownModel";
 import type { FeedItem } from "./useServer";
 
@@ -84,6 +85,8 @@ function sameFileKey(p: string, cwd: string): string {
 /** صور كل دور بمفتاح نهايته؛ open = الدور اللي لسا ما خلص */
 export function turnMedia(feed: readonly FeedItem[], cwd: string): { turns: Map<string, MediaRef[]>; open: MediaRef[] } {
   const turns = new Map<string, MediaRef[]>();
+  // كلام انطوى مع الخطوات: صورته ما عادت ظاهرة فيه، فتطلع تحت الرد
+  const folded = interimReplies(feed);
   let found = new Map<string, MediaRef>();
   let embedded = new Set<string>();
   const add = (path: string, rev: string, from: "engine" | "changed" | "named") => {
@@ -108,7 +111,10 @@ export function turnMedia(feed: readonly FeedItem[], cwd: string): { turns: Map<
       for (const f of it.files) if (f.status !== "deleted") add(f.path, it.key, "changed");
     } else if (it.kind === "assistant" && !it.sub) {
       const m = mentionsOf(it);
-      for (const p of m.embedded) embedded.add(sameFileKey(p, cwd));
+      for (const p of m.embedded) {
+        if (folded.has(it.key)) add(p, it.key, "named");
+        else embedded.add(sameFileKey(p, cwd));
+      }
       for (const p of m.named) add(p, it.key, "named");
     } else if (it.kind === "turn") {
       const list = take();

@@ -6,7 +6,7 @@
  * - بعد ما تندمج محاولة: شريط «احذف المحاولات الباقية» بتأكيد داخل النافذة (يحذف نسخها وتغييراتها اللي ما اندمجت).
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskVerdict } from "@kecode/shared";
+import { ENGINES, isMerged, type ClientCommand, type Engine, type ProjectTask, type SessionInfo, type TaskVerdict } from "@kecode/shared";
 import { DiffView, diffCounts } from "../DiffView";
 import { Modal } from "../Modal";
 import { costLabel } from "../cost";
@@ -37,12 +37,12 @@ export function attemptFiles(changes: ChangesInfo | undefined): FileStat[] | und
 
 /** المحاولات اللي تنحذف بعد الدمج: كل محاولة ما اندمجت ونسختها شغّالة وما عليها عملية */
 export function leftoverAttempts(attempts: SessionInfo[]): SessionInfo[] {
-  if (!attempts.some((s) => s.workspace?.state === "merged")) return [];
+  if (!attempts.some((s) => isMerged(s.workspace))) return [];
   return attempts.filter((s) => activeWorktree(s) && s.status !== "running" && !s.workspaceOp);
 }
 
 function stateLabel(s: SessionInfo): { text: string; tone: string } {
-  if (s.workspace?.state === "merged") return { text: L.attemptMerged, tone: "bg-success-container text-on-success-container" };
+  if (isMerged(s.workspace)) return { text: L.attemptMerged, tone: "bg-success-container text-on-success-container" };
   if (s.status === "awaiting-approval" || s.status === "awaiting-answer") return { text: L.waitingApproval, tone: "bg-warning-container text-on-warning-container" };
   if (s.status === "running") return { text: L.running, tone: "bg-light-primary/15 dark:bg-dark-primary/20 text-light-primary dark:text-dark-primary" };
   if (s.status === "error") return { text: L.attemptError, tone: "bg-light-error/10 dark:bg-dark-error/20 text-light-error dark:text-dark-error" };
@@ -67,7 +67,7 @@ export function bestText(best: BestAttempt, attempts: readonly SessionInfo[]): s
 export function currentVerdict(task: Pick<ProjectTask, "verdict">, attempts: readonly SessionInfo[]): (TaskVerdict & { stale: boolean }) | null {
   const v = task.verdict;
   if (!v || !v.attempts.every((id) => attempts.some((s) => s.id === id))) return null;
-  const merged = attempts.some((s) => s.workspace?.state === "merged");
+  const merged = attempts.some((s) => isMerged(s.workspace));
   return { ...v, stale: !merged && attempts.some((s) => !v.attempts.includes(s.id) || s.lastActivity > v.at) };
 }
 
@@ -141,7 +141,7 @@ export function AttemptCompare(props: {
   /** الملف المفتوح فرقه: محاولة + مسار */
   const [open, setOpen] = useState<{ id: string; path: string } | null>(null);
   const leftover = leftoverAttempts(props.attempts);
-  const merged = props.attempts.find((s) => s.workspace?.state === "merged");
+  const merged = props.attempts.find((s) => isMerged(s.workspace));
   const [confirming, setConfirming] = useState(false);
   // الحذف بعدد الملفات اللي شافها المستخدم: لو الخادم لقى عدد غير، يرد بطلب تأكيد ونافذة الحذف المعتادة تطلع.
   // confirmFiles موجود دائماً = ما ينكتب ملخص ذاكرة لمحاولة انرمت

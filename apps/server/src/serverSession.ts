@@ -1,13 +1,14 @@
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { checkNodeVersion } from "./nodeInfo.js";
 import { dismissProblem, fixProblem } from "./problems.js";
-import { applyPackagesChoice, dismissPackages, linkPackages } from "./packages.js";
+import { applyPackagesChoice, dismissPackages, linkPackages, relinkPackages } from "./packages.js";
 import { sendAfterPackages } from "./sessionTurns.js";
+import { reopenMerged } from "./sessionWorkspace.js";
 import { describeCopy, ProjectConfigError, readProjectConfig, writeProjectConfig } from "./projects.js";
 import { readTrust, trustRoot, writeTrust } from "./projectTrust.js";
 import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryScope } from "./projectMemory.js";
@@ -23,7 +24,7 @@ import { suggestMergeNotes } from "./mergeNotes.js";
 import { judgeAttempts } from "./judge.js";
 import { markEngineFailure, normalizeModel, Session } from "./session.js";
 import { locateRepo } from "./snapshot.js";
-import { aggregateTurns } from "./usage.js";
+import { aggregateTurns, readTurnLogs } from "./usage.js";
 import { MergeConflict, MergeNeedsReview, MergeRefused, createWorktree, inspectFolder, type MergeReviewReply } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { mcpChoices, notifyTrust, sameRoot } from "./serverProject.js";
@@ -132,9 +133,9 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
     // محاولة ثانية يبدأها المستخدم من اللوحة مو من الموعد، فما يحذفها التنظيف
     if (task?.schedule && !attempt) s.schedule = { id: task.schedule };
     addSession(s);
-    broadcast({ type: "session", session: s.info() });
-    // حزم النسخة حسب اختيار المستخدم المحفوظ للمشروع، قبل أول رسالة
+    // حزم النسخة قبل ما تظهر الجلسة، فما تطلع بطاقة «الحزم ناقصة» ثم تختفي
     if (isolation === "worktree") await applyPackagesChoice(s);
+    broadcast({ type: "session", session: s.info() });
     // تعليمات الوكيل تنبني مع أول رسالة، فننتظر الفحص شوي بس
     if (!scratch) await Promise.race([checkNodeVersion(s), new Promise((r) => setTimeout(r, 1500))]);
     if (task && taskScope) {
@@ -187,6 +188,10 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     }
     case "prompt": {
       // steer: «وجّه الحين»؛ لو ما وصلت للدور ترجع للانتظار والتأكيد يقول queued
+      if (cmd.steer !== true) {
+        await reopenMerged(s);
+        await relinkPackages(s);
+      }
       const queued = cmd.steer === true && (await s.steer(cmd.text, cmd.attachments)) === "queued";
       if (cmd.steer !== true) await s.send(cmd.text, cmd.attachments);
       // للمرسل فقط: الواجهة ما تمسح النص إلا بعد هذا التأكيد
@@ -228,7 +233,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       }
     case "get-usage": {
       // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
-      const { today, week } = aggregateTurns([...sessions.values()].map((x) => x.turnLog()));
+      const { today, week } = aggregateTurns((await readTurnLogs([...sessions.values()])).map((x) => x.turns));
       reply({ type: "usage-report", sessionId: s.id, today, week });
       try {
         const plan = await s.planUsage();
@@ -335,7 +340,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         } else if (cmd.type === "add-tasks") tasks = addTasks(scope, dir, cmd.tasks);
         else if (cmd.type === "update-task") tasks = updateTask(scope, dir, cmd.id, { title: cmd.title, detail: cmd.detail, done: cmd.done });
         else if (cmd.type === "link-task")
-          tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => sessions.get(id)?.workspace.state === "merged" });
+          tasks = linkTask(scope, dir, cmd.id, cmd.after, { live: (id) => sessions.has(id), merged: (id) => isMerged(sessions.get(id)?.workspace) });
         else if (cmd.type === "limit-task") tasks = setTaskLimits(scope, dir, cmd.id, cmd.limits);
         else tasks = deleteTask(scope, dir, cmd.id);
         log.info("تغيّرت لوحة مهام المشروع", { sessionId: s.id, data: { action: cmd.type, tasks: tasks.length } });

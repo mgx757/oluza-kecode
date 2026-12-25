@@ -51,6 +51,12 @@ describe("صور كل دور", () => {
     expect(turns.get("t1")![0]!.rev).toBe("s1");
   });
 
+  it("صورة في كلام انطوى مع الخطوات تطلع تحت الرد، وفي الدور الشغّال تبقى مكانها", () => {
+    const feed = [user("u"), say("a1", "![x](out/chart.png)"), shell("s1", ["src/a.ts"]), say("a2", "خلصت")];
+    expect(turnMedia(feed, cwd).open).toEqual([]);
+    expect(paths(turnMedia([...feed, turn("t")], cwd).turns.get("t"))).toEqual(["out/chart.png"]);
+  });
+
   it("إصدار صورة الرد = آخر خطوة قبله، والرد الشغّال نفسه لما يكتمل", () => {
     const before = [user("u"), shell("s1", ["a.png"])];
     const { live } = replyRevs(before);

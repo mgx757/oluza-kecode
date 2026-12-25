@@ -5,7 +5,7 @@
  * - يحمّل سجل آخر 30 جلسة عشان تظهر أحداثها.
  */
 import { useEffect, useMemo, useState } from "react";
-import { ENGINES, type SessionInfo } from "@kecode/shared";
+import { ENGINES, isMerged, type SessionInfo } from "@kecode/shared";
 import type { FeedItem } from "../useServer";
 import { folderName, isScratch, projectDir } from "../sidebarModel";
 import { requestCommand, requestPath } from "../risk";
@@ -85,7 +85,7 @@ function activitiesOf(s: SessionInfo, feed: FeedItem[], titleOf: (s: SessionInfo
     at: s.lastActivity,
     open: { page: "chat", session: true },
   });
-  if (s.workspace?.state === "merged") {
+  if (isMerged(s.workspace)) {
     out.push({
       key: `${s.id}:merged`,
       category: "git",

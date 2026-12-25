@@ -4,7 +4,7 @@
  * - «اليوم» يبدأ من منتصف الليل، مثل أرقام الاستهلاك في الخادم (usage.ts).
  */
 import { useEffect, useState } from "react";
-import type { ClientCommand, SessionInfo, UsageWindow } from "@kecode/shared";
+import { isMerged, type ClientCommand, type SessionInfo, type UsageWindow } from "@kecode/shared";
 import { usd } from "../cost";
 import { EngineIcon } from "../icons";
 import { engineName, num } from "../sessionUi";
@@ -28,13 +28,13 @@ export interface TodayBoard {
 
 const dayStart = (now: number) => new Date(now).setHours(0, 0, 0, 0);
 /** محادثة انفتحت وما اشتغل فيها شي ما تنحسب «خلصت» */
-const worked = (s: SessionInfo) => !!s.workMs || s.usage.inputTokens + s.usage.outputTokens > 0 || s.workspace?.state === "merged";
+const worked = (s: SessionInfo) => !!s.workMs || s.usage.inputTokens + s.usage.outputTokens > 0 || isMerged(s.workspace);
 
 /** ليش تنتظر المستخدم؛ null = ما تنتظره */
 export function needsWhy(s: SessionInfo): string | null {
   if (s.status === "awaiting-approval") return L.todayApproval;
   if (s.status === "awaiting-answer") return L.todayAnswer;
-  if (s.workspace?.state === "merged") return null;
+  if (isMerged(s.workspace)) return null;
   if (s.limitHit) return s.limitHit === "cost" ? L.limitHitCost : L.limitHitTime;
   if (s.status === "error" || s.turnFailed) return L.todayError;
   if (s.pendingPlan) return L.todayPlan;
@@ -120,7 +120,7 @@ export function SwToday(props: {
         </dl>
         {section(L.waitingForYou, L.todayNoNeeds, board.needs, (s) => needsWhy(s) ?? "", "text-light-on-surface dark:text-dark-on-surface")}
         {section(L.running, L.todayNoRunning, board.running, (s) => (s.networkWait ? L.todayNetwork : s.checks ? L.todayChecks : ""), TV)}
-        {section(L.todayFinished, L.todayNoFinished, board.finished, (s) => (s.workspace?.state === "merged" ? L.attemptMerged : ""), "text-success")}
+        {section(L.todayFinished, L.todayNoFinished, board.finished, (s) => (isMerged(s.workspace) ? L.attemptMerged : ""), "text-success")}
         {!!projects.length && (
           <section aria-label={L.todayCost} className={`${BOX} p-gutter-sm`}>
             <h2 className={`m-0 px-gutter-sm py-gutter-xs font-title text-title-sm ${TS}`}>{L.todayCost}</h2>

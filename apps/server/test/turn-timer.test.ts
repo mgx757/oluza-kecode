@@ -53,7 +53,7 @@ describe("مؤقّت الدور", () => {
     adapter.host.onTurnDone({ usage, isError: false });
     const turn = store.readEvents(session.id).find((e) => e.type === "turn-done");
     expect(turn && turn.type === "turn-done" ? typeof turn.durationMs : "").toBe("number");
-    expect(store.turnLog(session.id)[0].durationMs).toBeTypeOf("number");
+    expect((await store.turnLog(session.id))[0].durationMs).toBeTypeOf("number");
   });
 
   it("طيحان المحرّك يمسح المؤقّت", async () => {

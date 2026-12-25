@@ -687,8 +687,10 @@ export interface WorkspaceInfo {
   baseCommit?: string;
   /** worktree فقط: الفرع اللي كان مفتوح في المجلد الأصلي (null = HEAD منفصل، ما يُدمج) */
   baseBranch?: string | null;
-  /** active = النسخة شغّالة؛ merged = حُفظت ودُمجت (حذف الجلسة يحذف النسخة معها، فما فيه حالة «محذوفة») */
+  /** active = النسخة شغّالة؛ merged = جلسة من إصدار قديم انحذفت نسختها بعد الدمج (أول رسالة تفتح لها نسخة جديدة) */
   state?: "active" | "merged";
+  /** worktree فقط: وقت آخر «حفظ ودمج»، ويروح لما تتغيّر ملفات بعده (isMerged) */
+  mergedAt?: number;
   /** النسخة انحذفت من برا (عند التحميل)؛ الجلسة تنعرض وما تشتغل */
   missing?: boolean;
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
@@ -699,11 +701,16 @@ export interface WorkspaceInfo {
   conflicts?: string[];
   /** worktree فقط: ملفات كان فيها تعارض وانحلّ؛ تنعرض أول المراجعة */
   resolved?: string[];
-  /** worktree فقط: مسار رابط node_modules داخل النسخة، لو ربطناه من المشروع الأصلي */
+  /** worktree فقط: مجلدات node_modules في النسخة اللي حزمها روابط للمشروع الأصلي (مسارات نسبية) */
+  packagesLinks?: string[];
+  /** نفس الشي من إصدار قديم: المجلد كله رابط واحد */
   packagesLink?: string;
   /** المستخدم تجاهل بطاقة الحزم في هذي الجلسة */
   packagesDismissed?: boolean;
 }
+
+/** شغل الجلسة كله في الفرع الأصلي: اندمجت، وما تغيّر بعد الدمج شي */
+export const isMerged = (ws: Pick<WorkspaceInfo, "state" | "mergedAt"> | undefined): boolean => ws?.state === "merged" || ws?.mergedAt !== undefined;
 
 /** ملف تغيّر (في لوحة التغييرات أو بعد أمر shell) */
 /** نوع مدخل ذاكرة المشروع: summary يكتبه Kecode (ملخص جلسة)، والباقي يكتبها المستخدم */
@@ -2945,6 +2952,11 @@ const CATALOG: readonly Entry[] = [
   ["هذي النسخة يشتغل عليها جلسة ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.", "Another session is working on this copy (after /clear). Delete the other sessions first, then merge."],
   ["هذي النسخة يشتغل عليها {0} جلسات ثانية (بعد /clear). احذف الجلسات الثانية أولاً، وبعدها ادمج.", "{0} other sessions are working on this copy (after /clear). Delete the other sessions first, then merge."],
   ["{0} لكن تعذّر حذف نسخة الجلسة: {1}. تقدر تحذف المجلد {2} بنفسك.", "{0} But the session copy couldn’t be deleted: {1}. You can delete the folder {2} yourself."],
+  ["{0} تقدر تكمّل في نفس المحادثة.", "{0} You can continue in the same chat."],
+  ["انفتحت نسخة جديدة لهذي الجلسة من آخر {0}، فتقدر تكمّل.", "A new copy opened for this session from the latest {0}, so you can continue."],
+  ["ما قدرت أفتح نسخة جديدة للجلسة: المجلد {0} موجود. احذفه وجرّب مرة ثانية.", "Couldn’t open a new copy for the session: the folder {0} exists. Delete it and try again."],
+  ["جاري فتح نسخة للجلسة؛ انتظر تخلص.", "Opening a copy for the session; wait for it to finish."],
+  ["تعذّر تحديث نسخة الجلسة بعد الدمج.", "Couldn’t update the session copy after the merge."],
   ["{0} انحذفت نسخة الجلسة وفرعها.", "{0} The session copy and its branch were deleted."],
   ["نُسخ ملف من المجلد الأصلي لنسخة الجلسة (ما تجي مع الـ commit): {0}.", "Copied a file from the original folder into the session copy (not included in the commit): {0}."],
   ["نُسخ {0} ملفات من المجلد الأصلي لنسخة الجلسة (ما تجي مع الـ commit): {1}.", "Copied {0} files from the original folder into the session copy (not included in the commit): {1}."],
@@ -3001,6 +3013,7 @@ const CATALOG: readonly Entry[] = [
   // ── حالة الجلسة ──
   ["نسخة هذه الجلسة (worktree) انحذفت من برا Kecode، فالجلسة ما تقدر تشتغل. تقدر تحذفها من القائمة.", "This session’s copy (worktree) was deleted outside Kecode, so the session can’t run. You can delete it from the list."],
   ["انتهت هذه الجلسة (حُفظت ودُمجت). افتح جلسة جديدة للمتابعة.", "This session has ended (committed and merged). Start a new session to continue."],
+  ["اندمجت تغييرات هذي الجلسة وانحذفت نسختها. أرسل رسالة وتنفتح لها نسخة جديدة.", "This session’s changes were merged and its copy was deleted. Send a message and a new copy opens for it."],
   ["انتهت نسخة هذه الجلسة (worktree)، فالجلسة ما تقدر تشتغل. افتح جلسة جديدة للمتابعة، أو احذفها من القائمة.", "This session’s copy (worktree) has ended, so the session can’t run. Start a new session to continue, or delete it from the list."],
   ["تعذّر حذف هذه الجلسة وتوقّف وكيلها؛ أعد محاولة الحذف من القائمة.", "This session couldn’t be deleted and its agent stopped; try deleting it again from the list."],
   ["انقطع الدور بسبب إعادة تشغيل الخادم.", "The turn was interrupted because the server restarted."],

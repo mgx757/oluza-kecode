@@ -3,6 +3,16 @@ import type { TurnRecord } from "./store.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/**
+ * أدوار كل جلسة من سجلها. وحدة ورا الثانية وبدون ما نوقف الخادم. السجل اللي ما انكتب فيه شي من قبل نافذة الأسبوع
+ * (ومعها يوم احتياط) ما يأثر على الأرقام، فما ينقرأ.
+ */
+export async function readTurnLogs<S extends { turnLog(since?: number): Promise<TurnRecord[]> }>(sessions: Iterable<S>, now = Date.now()): Promise<{ s: S; turns: TurnRecord[] }[]> {
+  const out: { s: S; turns: TurnRecord[] }[] = [];
+  for (const s of sessions) out.push({ s, turns: await s.turnLog(now - 8 * DAY_MS) });
+  return out;
+}
+
 /** توكنات جديدة: كل شي ما عدا قراءات الكاش (القراءات تعيد نفس السياق مع كل دور، فتضخّم الرقم لو انجمعت) */
 const fresh = (u: TurnRecord["usage"]) => u.inputTokens + u.outputTokens + u.cacheCreationTokens;
 

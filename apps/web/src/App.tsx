@@ -41,7 +41,7 @@ import { Sidebar } from "./Sidebar";
 import { UpdatePanel } from "./Updates";
 import { notifyVersion, remindLaterVersion, setRemindLater } from "./updateModel";
 import { lastModel, modelsFor, rememberModel } from "./models";
-import { activeWorktree, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
+import { activeWorktree, closedCopyNote, isBusy, lsGet, lsSet, mergeBlockReason, unusableReason, workspaceOpLabel } from "./sessionUi";
 import { folderName, isScratch, projectDir, projectKey } from "./sidebarModel";
 import { useTheme } from "./theme";
 import { unkeptScheduled, useListPreferences, useSessionTitles, type ListPreferences } from "./titles";
@@ -69,7 +69,7 @@ import { SeeworkUi } from "./seework/ui";
 import { hidesConnDot, useDesign } from "./seework/design";
 import { ApprovalDock, InspectorSlot } from "./seework/inspectorSlot";
 import { ArtkUi } from "./seework/design";
-import { TurnSummaryCard, latestSummary } from "./TurnSummary";
+import { EmptyTurnSummary, TurnSummaryCard, latestSummary } from "./TurnSummary";
 import { isPendingApproval, pendingCardKeys } from "./chatModel";
 import "./seework/artk1.css";
 import "./seework/artk2.css";
@@ -1456,6 +1456,7 @@ export function SessionView(props: {
   const busy = isBusy(session.status);
   const switchingEngine = !!session.switchingEngine;
   const unusable = unusableReason(session);
+  const closedCopy = closedCopyNote(session);
   // الدمج أو الحذف شغّال: الكتابة والموافقات مقفلة حتى يرجع الخادم بالنتيجة
   const workspaceOp = workspaceOpLabel(session);
   const offline = !props.connected;
@@ -1498,8 +1499,8 @@ export function SessionView(props: {
     if (props.terminal) props.terminal.onOpen(next);
     else setOwnTerminal(next);
   };
-  const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ ما تنفتح لها طرفية.", "The session is disconnected; no terminal can open for it.") : unusable ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
-  const terminalUnavailable = !!props.lost || !!unusable || !!session.planMode;
+  const terminalBlock = props.lost ? tx("الجلسة منقطعة؛ ما تنفتح لها طرفية.", "The session is disconnected; no terminal can open for it.") : unusable ?? closedCopy ?? workspaceOp ?? (session.planMode ? tx("الطرفية معطّلة أثناء التخطيط.", "The terminal is disabled while planning.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null);
+  const terminalUnavailable = !!props.lost || !!unusable || !!closedCopy || !!session.planMode;
   const reportTerminalBlock = props.onTerminalBlock;
   useEffect(() => {
     reportTerminalBlock?.(terminalUnavailable ? terminalBlock ?? "" : null);
@@ -1540,17 +1541,18 @@ export function SessionView(props: {
 
   // رسالة المستخدم نفسه تنزّله لآخر المحادثة دائماً؛ غيرها بس لو كان عند آخرها
   const { away, toEnd, follow } = useStickToEnd(endRef);
-  const mine = feed.at(-1)?.kind === "user";
-  useEffect(() => {
-    if (mine) toEnd(true);
-    else follow(true);
-  }, [feed.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // بمفتاحها مو بآخر عنصر: الدور السريع يوصل أول خطوة مع الرسالة نفسها
+  const lastMine = useMemo(() => [...feed].reverse().find((f) => f.kind === "user")?.key, [feed]);
+  useEffect(() => follow(true), [feed.length, follow]);
+  useEffect(() => toEnd(true), [lastMine, toEnd]);
   const growing = useCallback(() => follow(false), [follow]);
+  // سطر «يفكّر» وتذييل الدور يطلعون ويختفون مع الحالة، بدون عنصر جديد في المحادثة
+  useEffect(() => follow(false), [session.status, session.turnStartedAt, session.networkWait, session.quietSince, session.pendingPlan?.id, follow]);
 
-  // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات
+  // اللوحة مفتوحة: نحدّثها بعد كل دور أو أمر غيّر ملفات، وبعد الدمج أو التحديث (بداية النسخة تغيّرت)
   useEffect(() => {
     if (showChanges && worktree) requestChanges();
-  }, [showChanges, turns]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [showChanges, turns, ws?.baseCommit, ws?.mergedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // أدوات الجلسة (الطرفية، الذاكرة، المهام…): على الجوال تنعرض في الشريط العلوي بدل ما تغطي المحادثة
   const chatTools = (
@@ -1608,6 +1610,11 @@ export function SessionView(props: {
           {unusable}
         </p>
       )}
+      {closedCopy && (
+        <p className="notice-bar" role="status">
+          {closedCopy}
+        </p>
+      )}
       {lock && (
         <p className="notice-bar" role="status">
           {lock}
@@ -1659,7 +1666,7 @@ export function SessionView(props: {
           <div className="chat-scroll">
             {inspectorSlot && createPortal(
               <>
-                {panelSummary && <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} />}
+                {panelSummary ? <TurnSummaryCard docked summary={panelSummary.summary} cwd={session.cwd} {...(panelSummary.earlier ? { note: tx("من دور سابق", "from an earlier turn") } : {})} /> : <EmptyTurnSummary />}
                 {showChanges && worktree && <SwChangesInspector docked session={session} changes={props.changes} loading={loadingChanges} onClose={() => setShowChanges(false)} onReview={props.onOpenReview} onOpenFull={props.onReviewChanges} />}
               </>,
               inspectorSlot,
@@ -1676,7 +1683,7 @@ export function SessionView(props: {
               <ActionLock.Provider value={lock}>
               <OutboxContext.Provider value={props.outbox ?? null}>
                 <Feed feed={feed} sessionId={session.id} cwd={session.cwd} engine={session.engine} worktree={worktree} running={session.status === "running"} turnStartedAt={session.turnStartedAt} networkWait={session.networkWait} networkRetryAt={session.networkRetryAt} quietSince={session.quietSince} canRetry={!props.lost && !unusable && (session.status === "idle" || session.status === "error")} delegation={session.delegation} onGrow={growing} summaryInPanel={artk} send={send} onRemember={props.onOpenMemory}
-                  lastTurnExtra={!ws?.scratch && !props.lost && !unusable && props.onOpenChecks ? (
+                  lastTurnExtra={!ws?.scratch && !props.lost && !unusable && !closedCopy && props.onOpenChecks ? (
                     <span className="turn-tools">
                     {props.onOpenReview && (
                       <ReviewBar

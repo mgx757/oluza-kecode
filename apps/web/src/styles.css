@@ -366,6 +366,9 @@ button:disabled { opacity: 0.45; cursor: default; }
 .activity-row.failed .activity-row-head { color: var(--ink); }
 .activity-row.failed .activity-row-head > svg:first-child { color: var(--danger); }
 .activity-detail { flex: 1 0 100%; min-width: 0; padding-block: 4px 10px; }
+/* كلام الوكيل بين الخطوات: أهدى من رده الأخير */
+.activity-said { min-width: 0; padding: 4px 4px 8px; color: var(--muted); font-size: 14px; }
+.activity-said article { font-size: inherit; color: inherit !important; }
 
 .turn-actions { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 
@@ -918,7 +921,14 @@ html:lang(en) .path-end { text-align: left; }
 /* في لوحة «البيئة»: عنوان فوق وبطاقة تحته، مثل باقي أقسامها */
 .turn-summary-body { display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; }
 .turn-summary.docked { padding: 0; border: 0; border-radius: 0; background: transparent; gap: 4px; }
-.turn-summary.docked .turn-summary-head { justify-content: space-between; padding-block-start: 12px; padding-inline: 4px; border-block-start: 1px solid var(--line); }
+/* الأقسام اللي بياناتها تزيد: لكل قسم مكان وطول ثابت في اللوحة، والزيادة تتمرّر داخله. شاشة قصيرة: اللوحة نفسها تتمرّر */
+.env-live { flex: 1 0 0; min-block-size: 300px; display: flex; flex-direction: column; gap: 10px; }
+.env-live > * { flex: 2 1 0; min-block-size: 0; }
+.env-live > .env-changes { flex-grow: 3; }
+.env-scroll { min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.env-changes > .env-scroll { flex: 1 1 0; }
+.turn-summary-none { margin: 0; padding-inline: 4px; font-size: 12px; line-height: 19px; }
+.turn-summary.docked .turn-summary-head { flex: none; justify-content: space-between; padding-block-start: 12px; padding-inline: 4px; border-block-start: 1px solid var(--line); }
 .turn-summary.docked .turn-summary-head strong { font-size: 13px; font-weight: 500; }
 .turn-summary.docked .turn-summary-body { padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 19px; }
 .turn-summary.docked .turn-summary-file { padding-inline: 0; }

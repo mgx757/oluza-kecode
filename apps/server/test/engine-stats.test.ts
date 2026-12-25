@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStats, type ServerEvent, type SessionInfo } from "@kecode/shared";
+import { isMerged, WS_PROTOCOL, WS_TOKEN_PREFIX, type ClientCommand, type EngineStats, type ServerEvent, type SessionInfo } from "@kecode/shared";
 import { engineStats, pruneStats } from "../src/engineStats.js";
 import { Logger, setLogger } from "../src/log.js";
 import { startServer, type ServerHandle } from "../src/server.js";
@@ -166,7 +166,7 @@ describe("تسجيل النتائج من الشغل", () => {
     expect(codex().avgCostUsd).toBeCloseTo(0.3);
 
     send({ type: "merge-workspace", sessionId: id, message: "done" });
-    await waitFor(() => session().workspace.state === "merged");
+    await waitFor(() => isMerged(session().workspace));
     expect(codex().merged).toBe(1);
 
     send({ type: "get-engine-stats", days: 7 });
@@ -191,7 +191,7 @@ describe("تسجيل النتائج من الشغل", () => {
       await waitFor(() => session().status === "idle");
     }
     send({ type: "merge-workspace", sessionId: id, message: "done" });
-    await waitFor(() => session().workspace.state === "merged");
+    await waitFor(() => isMerged(session().workspace));
     const { kinds } = engineStats(30);
     expect(kinds.fix).toMatchObject([{ engine: "codex", ok: 2, merged: 1 }]);
     expect(kinds.question).toMatchObject([{ engine: "codex", ok: 2, merged: 0 }]);
