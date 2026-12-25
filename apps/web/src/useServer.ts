@@ -401,6 +401,7 @@ export function reducer(state: State, action: Action): State {
     case "clone-done":
     case "clone-failed":
     case "claude-auth":
+    case "opencode-key":
     case "claude-key-test":
     case "updates":
     case "preferences":
@@ -491,6 +492,7 @@ export function useServer() {
   /** حالة التحقق من التحديثات (يرسلها الخادم عند الاتصال وبعد كل تغيير) */
   const [updates, setUpdates] = useState<UpdateInfo | null>(null);
   const [preferences, setPreferences] = useState<Preferences | null>(null);
+  const [openCodeKey, setOpenCodeKey] = useState<{ saved: boolean; error?: string } | null>(null);
   const [claudeAuth, setClaudeAuth] = useState<{ info: ClaudeAuthInfo; error?: string; at: number } | null>(null);
   /** وكلاء ACP المضافين من الإعدادات، وسبب رفض آخر طلب أو معرّف آخر حفظ (للطالب بس) */
   const [acpAgents, setAcpAgents] = useState<{ agents: CustomAcpAgentInfo[]; error?: string; savedId?: string; at: number } | null>(null);
@@ -790,6 +792,7 @@ export function useServer() {
         if (event.type === "clone-done") return setClones((c) => ({ ...c, [event.cloneId]: { state: "done", path: event.path } }));
         if (event.type === "clone-failed") return setClones((c) => ({ ...c, [event.cloneId]: { state: "failed", error: event.error, ...(event.cancelled ? { cancelled: true } : {}) } }));
         if (event.type === "claude-auth") return setClaudeAuth({ info: event.info, ...(event.error ? { error: event.error } : {}), at: Date.now() });
+        if (event.type === "opencode-key") return setOpenCodeKey({ saved: event.saved, ...(event.error ? { error: event.error } : {}) });
         if (event.type === "updates") return setUpdates(event.info);
         if (event.type === "preferences") return setPreferences(event.prefs);
         if (event.type === "claude-key-test") return setKeyTest({ result: event.result, message: event.message });
@@ -1044,6 +1047,7 @@ export function useServer() {
     auditLog,
     clones,
     claudeAuth,
+    openCodeKey,
     acpAgents,
     keyTest,
     clearKeyTest: () => setKeyTest(null),

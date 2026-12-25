@@ -1698,6 +1698,7 @@ export type ServerEvent =
   | { type: "engine-setup-done"; engine: Engine; action: EngineSetupAction; terminalId: string; code: number | null; state?: EngineState }
   /** إعداد Claude (عند الاتصال وبعد كل تغيير يُبث للجميع)؛ error لرفض آخر أمر (للطالب فقط) */
   | { type: "claude-auth"; info: ClaudeAuthInfo; error?: string }
+  | { type: "opencode-key"; saved: boolean; error?: string }
   /** نتيجة «اختبار المفتاح» (للطالب فقط) */
   | { type: "claude-key-test"; result: ClaudeKeyTest; message: string }
   /** حالة تسجيل دخول محرّك من داخل Kecode (عند الاتصال ومع كل تغيّر) */
@@ -2001,6 +2002,9 @@ type ClientCommandBody =
   /** يحفظ مفتاح API في مخزن كلمات المرور حق النظام؛ الرد claude-auth بدون المفتاح */
   | { type: "save-claude-key"; key: string }
   | { type: "delete-claude-key" }
+  /** مفتاح OpenCode Go في مخزن كلمات المرور حق النظام؛ الرد opencode-key بدون المفتاح */
+  | { type: "save-opencode-key"; key: string }
+  | { type: "delete-opencode-key" }
   /** يختبر المفتاح المحفوظ بطلب GET /v1/models (مجاني)؛ الرد claude-key-test */
   | { type: "test-claude-key" }
   /** يبدأ تسجيل دخول المحرّك (يفتح المتصفح)؛ الحالة ترجع في engine-login */
@@ -2962,6 +2966,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "set-claude-auth": "local-only",
   "save-claude-key": "local-only",
   "delete-claude-key": "local-only",
+  "save-opencode-key": "local-only",
+  "delete-opencode-key": "local-only",
   "test-claude-key": "local-only",
   // تسجيل دخول المحرّكات بدون طرفية = يشغّل أمر المحرّك على الكمبيوتر ويغيّر الحساب اللي تشتغل به الجلسات، زي الطرفية
   "engine-login-start": "local-only",
@@ -3735,6 +3741,10 @@ const CATALOG: readonly Entry[] = [
   ["المحرّك يحتاج تسجيل دخول. شغّل في الطرفية: {0} ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Run this in a terminal: {0} then press “Recheck”."],
   ["المحرّك يحتاج تسجيل دخول. سجّل الدخول بطريقة الوكيل نفسه من الطرفية ثم اضغط «إعادة الفحص».", "This engine needs you to sign in. Sign in from a terminal the way the agent itself does, then press “Recheck”."],
   ["المجلد غير موجود: {0}", "The folder doesn't exist: {0}"],
+  ["مفتاح OpenCode Go غير صحيح. انسخه كامل بدون مسافات.", "That OpenCode Go key isn’t valid. Copy the whole key, without spaces."],
+  ["OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات ثم ابدأ محادثة جديدة.", "OpenCode rejected the saved Go key. Save a new one in Settings, then start a new chat."],
+  ["{0} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.", "{0} isn’t one of the models your OpenCode Go key unlocks. Choose a model from the list."],
+  ["{0} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.", "{0} needs an OpenCode subscription, and Kecode doesn’t use your account from the OpenCode app. Save an OpenCode Go key in Settings, or choose a free model from the list."],
   ["شرط بدء المهمة غير معروف.", "Unknown start condition for this task."],
   ["المهمة اللي تبدأ لحالها ما تقبل وضع «الوصول الكامل».", "A task that starts on its own can't use full access."],
 ];

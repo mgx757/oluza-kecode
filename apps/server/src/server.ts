@@ -17,6 +17,7 @@ import { checkCustomEngine as realCheckCustomEngine, checkEngines as realCheckEn
 import { acpAgent } from "./engines/acp-agents.js";
 import { CustomAcpAgents } from "./engines/acp-custom.js";
 import { createAdapter as realCreateAdapter, type AdapterDeps, type EngineAdapter } from "./engines/index.js";
+import { deleteOpenCodeKey, openCodeKey, saveOpenCodeKey } from "./openCodeKey.js";
 import { ClaudeAuth, claudeLoginEnv } from "./claudeAuth.js";
 import { claudeAccount as readClaudeAccount, claudeLogout, EngineLogin, type SpawnCli } from "./engineLogin.js";
 import { createNativePicker, type NativePicker } from "./nativeFolder.js";
@@ -463,6 +464,7 @@ export async function startServer({
     for (const e of modelsEvents.values()) ws.send(JSON.stringify(e));
     // إعداد Claude بدون المفتاح نفسه (آخر 4 أحرف بس)
     ws.send(JSON.stringify({ type: "claude-auth", info: authInfo() } satisfies ServerEvent));
+    ws.send(JSON.stringify({ type: "opencode-key", saved: !!openCodeKey() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "updates", info: updates.info() } satisfies ServerEvent));
     ws.send(JSON.stringify({ type: "preferences", prefs: preferences.get() } satisfies ServerEvent));
     // قبل حالة المحرّكات: الواجهة تضيفهم لقائمة المحرّكات أولاً
@@ -559,6 +561,19 @@ export async function startServer({
         });
         return;
       }
+      if (cmd.type === "save-opencode-key" || cmd.type === "delete-opencode-key") {
+        // المفتاح ما يُكتب في السجل ولا يرجع في أي رد
+        done(true);
+        try {
+          if (cmd.type === "save-opencode-key") saveOpenCodeKey(cmd.key);
+          else deleteOpenCodeKey();
+          log.info("تغيّر مفتاح OpenCode Go", { data: { command: cmd.type } });
+          broadcast({ type: "opencode-key", saved: !!openCodeKey() });
+        } catch (err) {
+          reply({ type: "opencode-key", saved: !!openCodeKey(), error: clip((err as Error).message, 200) });
+        }
+        return;
+      }
       if (cmd.type === "engine-setup") {
         try {
           handlerSpy?.("engine-setup", cmd, origin);
@@ -594,7 +609,7 @@ export async function startServer({
         })().catch((err: unknown) => fail((err as Error).message));
         return;
       }
-      const command = cmd as Exclude<ClientCommand, { type: "client-log" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
+      const command = cmd as Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>;
       // قرار موافقة أو جواب من الصندوق وصل بعد ما انحل الطلب (تبويب ثاني، انتهى الدور، إيقاف): خطأ واضح للطالب بس
       if (msgId && (command.type === "approve" || command.type === "reject" || command.type === "answer")) {
         const s = sessions.get(command.sessionId);
@@ -831,7 +846,7 @@ export async function startServer({
     }
   }
 
-  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
+  async function handle(cmd: Exclude<ClientCommand, { type: "client-log" | "save-opencode-key" | "delete-opencode-key" | ClaudeAuthCommand["type"] | "clone-repo" | "cancel-clone" | "engine-setup" } | TerminalCommand>, reply: (e: ServerEvent) => void, origin: ClientOrigin) {
     if (isProjectCommand(cmd)) return handleProjectCommand(ctx, cmd, reply);
 
     if (cmd.type === "check-engines") {

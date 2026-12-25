@@ -12,6 +12,7 @@ import type { ClientCommand, Engine, SessionInfo, TrustEntry, UpdateInfo, Prefer
 import { isRemoteMode } from "../deviceAuth";
 import { PhonePushSection } from "../PhonePush";
 import { EngineChoiceSection } from "../AutoEngine";
+import { OpenCodeSection } from "../OpenCodeKey";
 import { AgentProjectsSection, LargeReadsSection, AlertsSection, ApprovalDefaultSection, ClaudeExtrasSection, ClaudeSection, DelegationSection, TotalCost, TrustSection } from "../Settings";
 import { OutputStyleSection } from "../OutputStyle";
 import { RemoteSection } from "../RemoteAccess";
@@ -40,6 +41,7 @@ const CARD = `rounded-md border ${BOV} bg-light-surface-container-low dark:bg-da
 const DIVIDE = "divide-y divide-light-outline-variant dark:divide-dark-outline-variant";
 const SELECT = `h-8 rounded-sm border ${BOV} bg-light-surface-container dark:bg-dark-surface-container px-gutter-sm font-label text-label-sm ${TS} focus:outline-none`;
 
+type OpenCodeKeyState = Parameters<typeof OpenCodeSection>[0]["state"];
 type ClaudeAuthState = Parameters<typeof ClaudeSection>[0]["auth"];
 type KeyTestState = Parameters<typeof ClaudeSection>[0]["keyTest"];
 
@@ -76,6 +78,7 @@ export function SwSettings(props: {
   onAlerts: (a: AlertSettings) => void;
   onRecheck: () => void;
   claudeAuth: ClaudeAuthState;
+  openCodeKey?: OpenCodeKeyState;
   keyTest: KeyTestState;
   onClearKeyTest: () => void;
   connected: boolean;
@@ -160,6 +163,7 @@ export function SwSettings(props: {
                 <EngineCards engines={props.engines} inSettings />
               </section>
               <ClaudeSection auth={props.claudeAuth} keyTest={props.keyTest} onClearKeyTest={props.onClearKeyTest} connected={props.connected} send={props.send} />
+              <OpenCodeSection state={props.openCodeKey ?? null} connected={props.connected} send={props.send} />
               <ClaudeExtrasSection preferences={props.preferences} connected={props.connected} send={props.send} />
               <AcpAgentsSection state={props.acpAgents ?? null} connected={props.connected} send={props.send} />
               <section aria-labelledby="set-handoff" className="field">

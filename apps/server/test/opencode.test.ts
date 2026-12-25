@@ -5,7 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { classifyEngineError, emptyUsage, MULTI_ANSWER_SEPARATOR, type ApprovalMode, type ServerEvent } from "@kecode/shared";
+import { deleteOpenCodeKey, saveOpenCodeKey } from "../src/openCodeKey.js";
 import { OpenCodeAdapter, POLICY_MESSAGE, opencodePlan } from "../src/engines/opencode.js";
 import { KECODE_RULES, PLAN_RULES, kecodeMcpConfig, safeEnv } from "../src/engines/opencode-process.js";
 import { Logger, setLogger, type LogRecord } from "../src/log.js";
@@ -618,6 +619,45 @@ describe("OpenCodeAdapter: النماذج والأوامر والحدود", () =
     const [change] = t.requests("POST", /\/model$/);
     expect(change.body.model).toMatchObject({ providerID: "prov", id: "m1" });
     expect(t.of("turn-done")[1].models).toEqual(["prov/m1"]);
+  });
+
+  it("مفتاح Go يوصل لمزوّد opencode-go بس، والنموذج المحفوظ باسم opencode ينتقل لنفسه في Go", async () => {
+    expect(JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES }).OPENCODE_CONFIG_CONTENT!).providers).toBeUndefined();
+    const conf = JSON.parse(safeEnv({ password: "p", rules: KECODE_RULES, goKey: "go-key" }).OPENCODE_CONFIG_CONTENT!);
+    expect(conf.providers).toEqual({ "opencode-go": { settings: { apiKey: "go-key" } } });
+    // المنع باقي مثل ما هو
+    expect(conf.policies).toContainEqual({ action: "integration.use", resource: "opencode#*", effect: "deny" });
+
+    saveOpenCodeKey("go-key-for-tests-only");
+    try {
+      const t = setup({ flags: ["--go"] });
+      t.session.setModel("opencode/kimi-k3");
+      await t.session.send("say:x");
+      await t.idleAfterTurn();
+      expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode-go", id: "kimi-k3" });
+      expect(JSON.parse(t.starts()[0]!.env!.configContent!).providers["opencode-go"].settings.apiKey).toBe("go-key-for-tests-only");
+      t.session.setModel("opencode/free");
+      await t.session.send("say:y");
+      await t.idleAfterTurn(2);
+      expect(t.requests("POST", /\/model$/).at(-1)!.body.model).toEqual({ providerID: "opencode", id: "free" });
+      t.session.setModel("opencode/kimi-k3");
+      await t.session.send("fail:provider.auth");
+      await t.idleAfterTurn(3);
+      expect(t.of("error").at(-1)!.message).toContain("رفض مفتاح Go");
+    } finally {
+      deleteOpenCodeKey();
+    }
+  });
+
+  it("نموذج يحتاج اشتراك بدون مفتاح: الرسالة تقول وش المطلوب، وما تنحسب «النموذج غير متاح»", async () => {
+    const t = setup();
+    t.session.setModel("opencode/kimi-k3");
+    await t.session.send("fail:provider.no-route");
+    await t.idleAfterTurn();
+    const e = t.of("error").at(-1)!;
+    expect(e.message).toContain("opencode/kimi-k3 يحتاج اشتراك OpenCode");
+    expect(classifyEngineError(e.message, e.errorCode)).toBeUndefined();
+    expect(() => saveOpenCodeKey("short key")).toThrow(/غير صحيح/);
   });
 
   it("أوامر OpenCode في قائمة /، والأمر ينرسل لـ POST command", async () => {

@@ -18,7 +18,7 @@
 |---|---|---|---|
 | Claude | `irm https://claude.ai/install.ps1 \| iex` | من إعدادات Kecode (شوف تحت) | — |
 | Codex | `npm install -g @openai/codex` | `codex login` | 0.162.1 |
-| OpenCode | `npm install -g @opencode/cli@2.4.4` | ما يحتاج دخول للنماذج المجانية | 2.4.4 |
+| OpenCode | `npm install -g @opencode/cli@2.4.4` | ما يحتاج دخول للنماذج المجانية. لاشتراك OpenCode Go احفظ مفتاحه من الإعدادات | 2.4.4 |
 | Cursor | `irm 'https://cursor.com/install?win32=true' \| iex` | `cursor-agent login` | — |
 | Gemini | `npm install -g @google/gemini-cli` | شغّل `gemini` مرة وسجّل دخولك | — |
 | Grok Build | `irm https://x.ai/cli/install.ps1 \| iex` | `grok login` | — |

@@ -1022,6 +1022,7 @@ export function App() {
                 alerts={alerts}
                 onAlerts={setAlerts}
                 onRecheck={() => send({ type: "check-engines" })}
+                openCodeKey={server.openCodeKey}
                 claudeAuth={server.claudeAuth}
                 auditLog={server.auditLog}
                 keyTest={server.keyTest}

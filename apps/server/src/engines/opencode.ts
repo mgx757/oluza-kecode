@@ -13,6 +13,7 @@ import type { CommandInfo, FormField, FormInfo, ModelInfo, ModelRef, OpenCodeEve
 import type { ApprovalRequest, EditProposal, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, SavedAttachment } from "./types.js";
 import { loadProjectInstructions } from "./instructions.js";
 import { MIN_OPENCODE_VERSION } from "./versions.js";
+import { openCodeKey } from "../openCodeKey.js";
 import { partialRead } from "../fileReads.js";
 
 /** رد /api/session/active: الجلسات الشغّالة بس، ومفتاح كل وحدة معرّفها */
@@ -29,6 +30,9 @@ type ActiveSessions = { data: Record<string, { type: string }> };
  *  - المجلد غير الموثوق: بدون إعدادات المشروع وإضافاته وخوادم MCP (safeEnv في opencode-process.ts).
  *  - ما نطلب ولا نخزّن ولا نعرض مفاتيح المزوّدين، وما نستدعي /api/credential (يرجّع توكنات خام).
  */
+
+/** معرّف مزوّد اشتراك OpenCode Go */
+const GO = "opencode-go";
 
 export const NOT_INSTALLED_MESSAGE = `OpenCode غير مثبّت على هذا الجهاز. ثبّته من الطرفية بالأمر: npm install -g @opencode/cli@${MIN_OPENCODE_VERSION} ثم أرسل رسالتك من جديد.`;
 export const POLICY_MESSAGE = "OpenCode ما طبّق قواعد الموافقة المطلوبة على الجلسة (كل تعديل وأمر يطلب موافقة)، فأوقفته احتياطاً.";
@@ -264,7 +268,8 @@ export class OpenCodeAdapter implements EngineAdapter {
       try {
         // أدوات Kecode (مو في التخطيط): رمز جديد لكل تشغيل للخادم
         const tools = this.options.planMode ? null : this.options.kecodeTools?.() ?? null;
-        this.startingServer = startServer({ spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, kecode: tools?.stdio?.() ?? null });
+        this.goKey = openCodeKey();
+        this.startingServer = startServer({ goKey: this.goKey, spec, cwd: this.options.cwd, rules: this.rules, signal: startup.signal, log: this.log, readyTimeoutMs: this.readyTimeoutMs, extraEnv: this.extraEnv, kecode: tools?.stdio?.() ?? null });
         server = await this.startingServer;
       } catch (err) {
         if (gen !== this.generation) return;
@@ -365,6 +370,8 @@ export class OpenCodeAdapter implements EngineAdapter {
         continue;
       }
       if (gen === this.generation && this.catalog?.length) {
+        // النموذج المحفوظ ممكن يتغيّر مزوّده بعد ما انعرفت القائمة
+        if (this.options.model) this.modelDirty = true;
         this.host.onModels?.(this.modelChoices());
         this.host.onEffortOptionsChanged?.();
       }
@@ -377,6 +384,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   private catalog: ModelInfo[] | null = null;
   private providerNames = new Map<string, string>();
   private defaultModel: ModelRef | null = null;
+  /** المفتاح اللي اشتغلت به العملية الحالية */
+  private goKey: string | null = null;
   /** النموذج أو الجهد تغيّر: يُطبّق على الجلسة قبل الرسالة الجاية */
   private modelDirty = false;
 
@@ -418,7 +427,12 @@ export class OpenCodeAdapter implements EngineAdapter {
   private currentModel(): ModelRef | null {
     const v = this.options.model;
     const slash = v ? v.indexOf("/") : -1;
-    if (v && slash > 0) return { providerID: v.slice(0, slash), id: v.slice(slash + 1) };
+    if (v && slash > 0) {
+      const ref = { providerID: v.slice(0, slash), id: v.slice(slash + 1) };
+      const listed = (providerID: string) => this.catalog?.some((m) => m.providerID === providerID && m.id === ref.id);
+      // نموذج محفوظ باسم حساب OpenCode، والمستخدم عنده نفسه في Go
+      return ref.providerID === "opencode" && !listed("opencode") && listed(GO) ? { ...ref, providerID: GO } : ref;
+    }
     if (v) this.log.warn("اسم نموذج مو بصيغة مزوّد/نموذج؛ نستخدم الافتراضي", { data: { model: v } });
     return this.defaultModel;
   }
@@ -469,6 +483,8 @@ export class OpenCodeAdapter implements EngineAdapter {
   }
 
   protected async beforePrompt(client: OpenCodeClient, sessionId: string): Promise<void> {
+    // القائمة تتحمّل بالخلفية، ونحتاجها لنعرف مزوّد النموذج
+    for (let i = 0; i < 40 && this.goKey && this.options.model && !this.catalog?.length && this.client === client; i++) await new Promise((r) => setTimeout(r, 250));
     if (!this.modelDirty) return;
     this.modelDirty = false;
     const model = this.modelRef();
@@ -655,11 +671,23 @@ export class OpenCodeAdapter implements EngineAdapter {
     const failed = kind === "failed";
     if (failed) {
       const raw = clip(error?.message ?? this.lastError ?? "خطأ غير معروف", 400);
-      errorMessage = `انتهى الدور بخطأ من OpenCode: ${raw}`;
+      errorMessage = this.accountProblem(error?.type) ?? `انتهى الدور بخطأ من OpenCode: ${raw}`;
       this.log.warn("فشل دور OpenCode", { data: { type: error?.type, message: raw } });
     } else this.log.info("انتهى دور OpenCode", { data: { kind } });
     this.turnText = "";
-    this.host.onTurnDone({ plan, isError: failed, errorMessage, ...(failed && error?.type ? { errorCode: error.type } : {}), ...this.turnResultExtras() });
+    this.host.onTurnDone({ plan, isError: failed, errorMessage, ...(failed && error?.type && !this.accountProblem(error.type) ? { errorCode: error.type } : {}), ...this.turnResultExtras() });
+  }
+
+  /** نموذج يحتاج مفتاح Go أو مفتاحه مرفوض: نقول وش المطلوب بدل «النموذج غير متاح» */
+  private accountProblem(type?: string): string | undefined {
+    const ref = this.currentModel();
+    if (!ref || (ref.providerID !== "opencode" && ref.providerID !== GO)) return undefined;
+    if (type === "provider.auth" && ref.providerID === GO) return "OpenCode رفض مفتاح Go المحفوظ. احفظ مفتاح جديد من الإعدادات ثم ابدأ محادثة جديدة.";
+    if (type !== "provider.no-route") return undefined;
+    const name = `${ref.providerID}/${ref.id}`;
+    return this.goKey
+      ? `${name} مو ضمن النماذج اللي يفتحها مفتاح OpenCode Go. اختر نموذج من القائمة.`
+      : `${name} يحتاج اشتراك OpenCode، وKecode ما يستخدم حسابك في تطبيق OpenCode. احفظ مفتاح OpenCode Go من الإعدادات، أو اختر نموذج مجاني من القائمة.`;
   }
 
   /** الاستخدام تراكمياً منذ start() (يبقى بعد موت العملية) ونموذج الدور */

@@ -5,6 +5,7 @@ import { MIN_GIT_VERSION, type Engine, type EngineSetupAction, type EngineStatus
 import { claudeLoginEnv } from "../claudeAuth.js";
 import { scope } from "../log.js";
 import { compareVersions, MIN_CODEX_VERSION, MIN_OPENCODE_VERSION } from "./versions.js";
+import { refreshSearchPath } from "../searchPath.js";
 import { openCodeEnvironment, openCodeProfile } from "./opencode-profile.js";
 import { acpProbe, probeAcpLogin, type AcpProbe } from "./acp-probe.js";
 import { allAcpAgents, customLaunch, type AcpAgentSpec } from "./acp-agents.js";
@@ -321,6 +322,7 @@ export async function checkCustomEngine(engine: Engine, platform: NodeJS.Platfor
 
 /** يعيد فحص محرّك واحد ما رد في وقته، بمهلة أطول؛ null لو ما عاد موجوداً. لا يرمي أبداً */
 export async function recheckEngine(engine: Engine, run: Runner = patientRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = acpProbe({ timeoutMs: PATIENT_PROBE_TIMEOUT_MS })): Promise<EngineStatus | null> {
+  if (run === patientRunner) await refreshSearchPath(platform);
   const spec = SPECS.find((s) => s.engine === engine);
   if (!spec) return checkCustomEngine(engine, platform, probe);
   let status = await checkOne(spec, run, platform, probe);
@@ -369,6 +371,7 @@ export const gitProblem = (s: GitStatus | null | undefined): string | undefined 
 /** يفحص المحرّكات كلها بالتوازي؛ لا يرمي أبداً (كل خطأ يصير حالة error لمحرّكه) */
 export async function checkEngines(run: Runner = realRunner, platform: NodeJS.Platform = process.platform, probe: AcpProbe = probeAcpLogin): Promise<EngineStatus[]> {
   log.debug("بدأ فحص المحرّكات");
+  if (run === realRunner) await refreshSearchPath(platform);
   const custom = allAcpAgents().filter((a) => a.custom);
   const statuses = await Promise.all([...SPECS.map((s) => checkOne(s, run, platform, probe)), ...custom.map((a) => checkCustom(a, platform, probe))]);
   statuses.forEach(logResult);
