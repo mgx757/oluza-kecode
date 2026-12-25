@@ -5,7 +5,7 @@ import path from "node:path";
 import type { WorkspaceInfo } from "@kecode/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Logger, setLogger } from "../src/log.js";
-import { openPr, PrSecrets, type GhRunner } from "../src/pr.js";
+import { openPr, PrNeedsReview, type GhRunner } from "../src/pr.js";
 import { addedLines, scanSecrets, secretsInLine } from "../src/secretScan.js";
 import { createWorktree, MergeNeedsReview, mergeWorktree } from "../src/workspace.js";
 
@@ -170,13 +170,13 @@ describe("فحص الأسرار قبل فتح الـ PR", () => {
     const gh: GhRunner = async () => (created++, { code: 0, stdout: "https://github.com/acme/app/pull/7\n", stderr: "" });
     const target = { repo: "acme/app", head: ws.branch!, base: "main" };
     const open = (allow?: string) => openPr(ws, target, { title: "t", body: `see ${GH}` }, gh, allow);
-    const err = (await open().catch((e: unknown) => e)) as PrSecrets;
-    expect(err).toBeInstanceOf(PrSecrets);
+    const err = (await open().catch((e: unknown) => e)) as PrNeedsReview;
+    expect(err).toBeInstanceOf(PrNeedsReview);
     expect(err.scan.findings).toEqual([
       { path: "", kind: "key", label: "GitHub", hint: "ghp_k7…" },
       { path: "a.txt", kind: "key", label: "AWS", hint: "AKIAQ7…", line: 1 },
     ]);
-    await expect(open("old")).rejects.toBeInstanceOf(PrSecrets);
+    await expect(open("old")).rejects.toBeInstanceOf(PrNeedsReview);
     expect([created, sh(wt, "rev-parse", "HEAD"), sh(origin, "branch", "--list", ws.branch!)]).toEqual([0, ws.baseCommit, ""]);
     expect((await open(err.scan.digest)).url).toContain("/pull/7");
     // مرفوع على فرع الجلسة: يبقى ينفحص

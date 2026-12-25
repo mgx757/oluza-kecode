@@ -4,6 +4,7 @@ import path from "node:path";
 import type { MergeGuardSettings, MergeReview, MergeReviewReason } from "@kecode/shared";
 import { git, splitZ } from "./git.js";
 import type { SecretScan } from "./secretScan.js";
+import type { PackageScan } from "./vulnScan.js";
 
 /**
  * فحص ما قبل «حفظ ودمج»: وش بيدخل الـ commit لو شغّلنا git add -A في النسخة، بدون ما نلمس index.
@@ -122,7 +123,7 @@ export function fingerprint(entries: readonly PendingEntry[], settings: MergeGua
 }
 
 /** يقيّم القائمة حسب الإعداد. دالة صافية (للاختبار) */
-export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardSettings, tracked: ReadonlySet<string> = new Set(), scan?: SecretScan): GuardResult {
+export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardSettings, tracked: ReadonlySet<string> = new Set(), scan?: SecretScan, packages?: PackageScan): GuardResult {
   const generated = settings.generatedDirs.map(nameRegex);
   const sensInclude = settings.sensitive.filter((p) => !p.startsWith("!")).map(nameRegex);
   const sensExclude = settings.sensitive.filter((p) => p.startsWith("!")).map((p) => nameRegex(p.slice(1)));
@@ -177,6 +178,7 @@ export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardS
   if (largeCount) reasons.push("file-size");
   if (bytes > settings.maxTotalMB * MB) reasons.push("total-size");
   if (scan?.findings.length) reasons.push("secret");
+  if (packages?.findings.length) reasons.push("package");
 
   const excludable = [...suspicious.keys()];
   if (!reasons.length) return { review: null, excludable };
@@ -194,7 +196,7 @@ export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardS
   return {
     excludable,
     review: {
-      fingerprint: fingerprint(entries, settings, scan?.digest),
+      fingerprint: fingerprint(entries, settings, `${scan?.digest ?? ""}${packages?.digest ?? ""}`),
       reasons,
       settings,
       counts: { files: entries.length, untracked: untracked.length, bytes, generated: genCount, sensitive: sensCount, large: largeCount },
@@ -202,6 +204,7 @@ export function evaluate(entries: readonly PendingEntry[], settings: MergeGuardS
       suspicious: [...suspicious].slice(0, MAX_SUSPICIOUS_SHOWN).map(([p, why]) => ({ path: p, why })),
       trackedSensitive: trackedSensitive.slice(0, MAX_TRACKED_SHOWN),
       ...(scan?.findings.length ? { secrets: scan.findings } : {}),
+      ...(packages?.findings.length ? { packages: packages.findings } : {}),
     },
   };
 }

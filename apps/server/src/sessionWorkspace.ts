@@ -114,6 +114,7 @@ export async function merge(s: Session, message: string, review?: MergeReviewRep
     await continueAfterMerge(s, checksOk).catch((err) => s.log.warn("دُمجت النسخة لكن تعذّر تحديثها بعد الدمج", { err }));
     const text = `${r.message} تقدر تكمّل في نفس المحادثة.`;
     s.publish({ type: "notice", sessionId: s.id, text });
+    if (r.unscanned) s.publish({ type: "notice", sessionId: s.id, text: UNSCANNED_PACKAGES });
     s.saveMeta();
     return { ok: true, message: text };
   } catch (err) {
@@ -175,6 +176,8 @@ export async function preparePr(s: Session, gh: GhRunner) {
   return { draftId, ...target, branch, title: suggestTitle(first, branch), body: suggestBody(files), files: files.length };
 }
 
+const UNSCANNED_PACKAGES = "ما قدر Kecode يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).";
+
 /** يفتح الطلب بعد تأكيد المستخدم: commit لغير المحفوظ، push لفرع الجلسة، وgh pr create */
 export async function createPr(s: Session, draftId: unknown, title: unknown, body: unknown, gh: GhRunner, allow?: unknown): Promise<{ url: string; existed: boolean }> {
   s.guardWorkspaceOp();
@@ -191,6 +194,7 @@ export async function createPr(s: Session, draftId: unknown, title: unknown, bod
     s.workspace.pr = { url: r.url, ...(old?.auto && old.url === r.url ? { auto: old.auto } : {}) };
     s.saveMeta();
     s.publish({ type: "notice", sessionId: s.id, text: r.existed ? `طلب الدمج مفتوح من قبل لهذا الفرع: ${r.url}` : `فُتح طلب الدمج (PR): ${r.url}` });
+    if (r.unscanned) s.publish({ type: "notice", sessionId: s.id, text: UNSCANNED_PACKAGES });
     return { url: r.url, existed: r.existed };
   } catch (err) {
     s.log.warn("تعذّر فتح طلب الدمج", { err });

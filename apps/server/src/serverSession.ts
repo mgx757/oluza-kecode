@@ -15,7 +15,7 @@ import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryS
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
-import { PrError, PrSecrets } from "./pr.js";
+import { PrError, PrNeedsReview } from "./pr.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
@@ -419,7 +419,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
       } catch (err) {
         if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
-        const found = err instanceof PrSecrets ? { secrets: err.scan.findings, fingerprint: err.scan.digest } : {};
+        const found = err instanceof PrNeedsReview ? { secrets: err.scan.findings, packages: err.packages.findings, fingerprint: err.fingerprint } : {};
         return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message, ...found });
       }
     case "get-checks":

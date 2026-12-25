@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ClientCommand } from "@kecode/shared";
 import { Modal } from "./Modal";
+import { PackageList } from "./PackageList";
 import { SecretList } from "./SecretList";
 import { composerText as tx, serverText } from "./composerLocale";
 import type { PrDraft, PrResult } from "./useServer";
@@ -121,6 +122,7 @@ export function PrDialog(props: {
                 <div ref={reveal}>
                   <p className="form-error" role="alert">{serverText(opened.error)}</p>
                   {!!opened.secrets?.length && <SecretList secrets={opened.secrets} />}
+                  {!!opened.packages?.length && <PackageList packages={opened.packages} />}
                 </div>
               )}
               {props.blocked && !pending && <p className="form-error">{props.blocked}</p>}
@@ -131,7 +133,7 @@ export function PrDialog(props: {
           <button type="button" className="btn" onClick={props.onClose}>
             {tx("إلغاء", "Cancel")}
           </button>
-          {draft && !!opened?.secrets?.length && opened.fingerprint && (
+          {draft && !!(opened?.secrets?.length || opened?.packages?.length) && opened.fingerprint && (
             <button type="button" className="btn danger" disabled={!t.trim() || !!props.blocked} onClick={() => submit(opened.fingerprint)}>
               {tx("ارفع رغم ذلك", "Push anyway")}
             </button>

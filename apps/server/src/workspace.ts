@@ -7,6 +7,7 @@ import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, track
 import { dropPackagesLink } from "./packages.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
 import { scanSecrets } from "./secretScan.js";
+import { scanPackages } from "./vulnScan.js";
 import { describeChanges, diffTrees, locateRepo, reservedNameExcludes, takeSnapshot, type RepoLocation } from "./snapshot.js";
 
 /**
@@ -251,6 +252,7 @@ export class MergeNeedsReview extends WorkspaceError {
 
 export const REVIEW_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_SECRET_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+export const REVIEW_PACKAGE_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه حزمة جديدة فيها ثغرة معروفة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_STALE_MESSAGE = "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.";
 export const REVIEW_AFTER_EXCLUDE_MESSAGE = "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.";
 
@@ -266,7 +268,7 @@ export class MergeConflict extends WorkspaceError {
 
 export type MergeReviewReply = { action: "exclude" | "asis"; fingerprint: string };
 
-export async function mergeWorktree(ws: WorkspaceInfo, message: string, reply?: MergeReviewReply): Promise<{ merged: boolean; message: string; commits: number }> {
+export async function mergeWorktree(ws: WorkspaceInfo, message: string, reply?: MergeReviewReply): Promise<{ merged: boolean; message: string; commits: number; unscanned?: boolean }> {
   const { worktreePath, branch, originalDir } = checked(ws);
   const msg = message.replace(/\r\n/g, "\n").trim();
   if (!msg) throw new WorkspaceError("اكتب رسالة للـ commit.");
@@ -295,7 +297,7 @@ ${listLines(tracked)}`,
     );
   }
 
-  await commitCopy(ws, worktreePath, top, msg, reply);
+  const { unscanned } = await commitCopy(ws, worktreePath, top, msg, reply);
 
   const commits = Number(await gitText(["rev-list", "--count", `refs/heads/${baseBranch}..refs/heads/${branch}`], { cwd: top, timeoutMs: 60_000 }));
   if (!commits) return { merged: false, commits: 0, message: "ما فيه تغييرات للدمج: النسخة مطابقة للفرع الأصلي." };
@@ -327,14 +329,14 @@ ${listLines(tracked)}`,
     throw conflicted.length ? new MergeConflict(text, conflicted) : new WorkspaceError(text);
   }
 
-  return { merged: true, commits, message: `حُفظت التغييرات ودُمجت في الفرع ${baseBranch} (${commits} commit).` };
+  return { merged: true, commits, unscanned, message: `حُفظت التغييرات ودُمجت في الفرع ${baseBranch} (${commits} commit).` };
 }
 
 /**
  * يحفظ كل تغييرات النسخة في commit على فرعها، بعد فحص اللي بيدخله (MergeNeedsReview لو فيه مشبوه).
  * لو فيه دمج معلّق في النسخة (تحديث من الفرع الأصلي انحل تعارضه) فالـ commit يكمّله، والفحص على شغل الجلسة بس
  */
-async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, msg: string, reply?: MergeReviewReply): Promise<void> {
+async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, msg: string, reply?: MergeReviewReply): Promise<{ unscanned: boolean }> {
   // فحص اللي بيدخل الـ commit قبل add -A (قراءة فقط)
   const guard = readMergeGuard(top).settings;
   const dirs = await trackedDirs(worktreePath);
@@ -350,15 +352,16 @@ async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, 
   const base = assertSha(ws.baseCommit!);
   const merging = await mergePending(worktreePath);
   const scan = await scanSecrets(worktreePath, base, excludes, msg);
+  const packages = await scanPackages(worktreePath, base, excludes);
   let entries = await pendingEntries(worktreePath, excludes);
   if (merging) {
     // اللي جاء من الفرع الأصلي زي ما هو مو من شغل الجلسة، وهو أصلاً في مشروع المستخدم
     const own = new Set(splitZ((await git(["diff", "--name-only", "-z", "--no-renames", base], { cwd: worktreePath, timeoutMs: 60_000 })).stdout));
     entries = entries.filter((e) => e.untracked || own.has(e.path));
   }
-  const { review } = evaluate(entries, guard, dirs, scan);
+  const { review } = evaluate(entries, guard, dirs, scan, packages);
   if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
-    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : REVIEW_MESSAGE;
+    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : review.reasons.every((r) => r === "package") ? REVIEW_PACKAGE_MESSAGE : REVIEW_MESSAGE;
     throw new MergeNeedsReview(why, review);
   }
 
@@ -368,6 +371,7 @@ async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, 
   if (staged.code !== 0 && staged.code !== 1) throw new WorkspaceError("تعذّر فحص تغييرات النسخة.");
   // دمج معلّق ينحفظ حتى لو محتواه نفس فرع الجلسة، وإلا يرجع التعارض مع الدمج الجاي
   if (staged.code === 1 || merging) await git(["commit", "-q", "-m", msg], { cwd: worktreePath, timeoutMs: LONG_MS });
+  return { unscanned: packages.failed };
 }
 
 function overwriteRefused(files: string[], branch: string): MergeRefused {
