@@ -1,5 +1,7 @@
-import type { ClientCommand, PrStatus } from "@kecode/shared";
-import { composerText as tx } from "./composerLocale";
+import { useEffect, useState } from "react";
+import type { ClientCommand, PrFailure, PrStatus } from "@kecode/shared";
+import { CopyButton } from "./EngineUi";
+import { composerText as tx, isEnglish } from "./composerLocale";
 import { IconCheck, IconWarn } from "./icons";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 
@@ -17,9 +19,47 @@ export function prSummary(p: PrStatus): { tone: PrTone; text: string } {
   return { tone: "none", text: tx("ما فيه فحوص على طلب الدمج.", "The pull request has no checks.") };
 }
 
+/** السبب غالباً في آخر السجل */
+const showEnd = (el: HTMLElement | null) => {
+  if (el) el.scrollTop = el.scrollHeight;
+};
+
+export function FailureLog({ failure: f }: { failure: PrFailure }) {
+  return (
+    <section className="pr-log" aria-label={f.name}>
+      <div className="pr-log-head">
+        <strong><bdi>{f.name}</bdi></strong>
+        {f.step && <code dir="ltr" className="mono">{f.step}</code>}
+        {f.log && <CopyButton text={f.log} />}
+      </div>
+      {f.log ? <pre dir="ltr" className="mono" tabIndex={0} ref={showEnd}>{f.log}</pre> : <p className="muted">{noLog(f)}</p>}
+    </section>
+  );
+}
+
+function noLog(f: PrFailure): string {
+  if (f.error === "external") return tx("هذا الفحص مو من GitHub Actions، فسجله في صفحته.", "This check isn't from GitHub Actions, so its log is on its own page.");
+  if (f.error === "fetch") return tx(`تعذّر جلب السجل من GitHub: ${f.detail ?? ""}`, `Couldn't get the log from GitHub: ${f.detail ?? ""}`);
+  return tx("السجل فاضي.", "The log is empty.");
+}
+
 /** حالة فحوص طلب الدمج تحت خطوات التسليم */
-export function PrChecks(props: { sessionId: string; status?: PrStatus; disabled: string | null; send: (cmd: ClientCommand) => void }) {
+export function PrChecks(props: { sessionId: string; status?: PrStatus; failures?: PrFailure[]; disabled: string | null; busy?: boolean; send: (cmd: ClientCommand) => void }) {
   const p = props.status;
+  const failed = JSON.stringify(p?.failures ?? []);
+  /** الفحوص اللي طلبنا سببها، والرد اللي كان موجود وقتها: رد أقدم أو لفحوص تغيّرت ما ينعرض */
+  const [asked, setAsked] = useState<{ failed: string; before?: PrFailure[] } | null>(null);
+  const open = !!asked && asked.failed === failed;
+  const why = open && props.failures !== asked.before ? props.failures : undefined;
+  // انقطع الاتصال قبل الرد: الزر يرجع
+  const lost = !!props.disabled;
+  useEffect(() => {
+    if (lost && !why) setAsked(null);
+  }, [lost, !!why]);
+  /** «أصلحه» ينتظر السجل: الرد (أو انقطاع الاتصال) ينهي الانتظار، وبعده الدور نفسه يقفل الزر */
+  const [fixing, setFixing] = useState(false);
+  useEffect(() => setFixing(false), [props.failures, lost]);
+  const fixOff = props.disabled ?? (props.busy ? tx("انتظر نهاية الدور.", "Wait for the turn to end.") : null);
   // فشل أول جلب: ما نعرف شي، فما نقول «ما فيه فحوص»
   const unknown = !p || (p.stale && p.passed + p.failed + p.pending === 0);
   const sum = unknown ? { tone: "none" as const, text: p ? tx("ما قدرت أجيب حالة الفحوص من GitHub.", "Couldn't get the check status from GitHub.") : tx("نجيب حالة الفحوص من GitHub…", "Getting the check status from GitHub…") } : prSummary(p);
@@ -31,6 +71,36 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; disabled
         {sum.text}
         {p?.stale && !unknown && <span className="muted"> {tx("(آخر تحديث فشل)", "(last update failed)")}</span>}
       </span>
+      {!!p?.failures.length && (
+        <button
+          type="button"
+          className="btn small"
+          aria-expanded={open}
+          disabled={lost || (open && !why)}
+          title={props.disabled ?? undefined}
+          onClick={() => {
+            if (open) return setAsked(null);
+            setAsked({ failed, ...(props.failures ? { before: props.failures } : {}) });
+            props.send({ type: "get-pr-failures", sessionId: props.sessionId });
+          }}
+        >
+          {open && !why ? tx("نجيب السجل…", "Getting the log…") : open ? tx("أخفِ السبب", "Hide the cause") : tx("وش السبب؟", "What failed?")}
+        </button>
+      )}
+      {!!p?.failures.length && (
+        <button
+          type="button"
+          className="btn small primary"
+          disabled={!!fixOff || fixing}
+          title={fixOff ?? tx("يرسل سبب الفشل للوكيل. بعد ما يصلحه راجع التعديل وحدّث طلب الدمج.", "Sends the cause to the agent. After the fix, review the change and update the pull request.")}
+          onClick={() => {
+            setFixing(true);
+            props.send({ type: "fix-pr", sessionId: props.sessionId, lang: isEnglish() ? "en" : "ar" });
+          }}
+        >
+          {fixing ? tx("نرسله للوكيل…", "Sending to the agent…") : tx("أصلحه", "Fix it")}
+        </button>
+      )}
       <button type="button" className="btn small" disabled={!!props.disabled} title={props.disabled ?? undefined} onClick={() => props.send({ type: "refresh-pr", sessionId: props.sessionId })}>
         {tx("حدّث الحالة", "Refresh")}
       </button>
@@ -41,6 +111,7 @@ export function PrChecks(props: { sessionId: string; status?: PrStatus; disabled
           ))}
         </ul>
       )}
+      {why?.map((f, i) => <FailureLog key={i} failure={f} />)}
     </div>
   );
 }

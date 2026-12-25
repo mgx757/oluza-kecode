@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PrStatus, SessionInfo } from "@kecode/shared";
-import { PrChecks, prSummary } from "../src/PrChecks";
+import { FailureLog, PrChecks, prSummary } from "../src/PrChecks";
 import { needsWhy } from "../src/seework/TodayPage";
 import { prAlerts, prLabel } from "../src/useAlerts";
 
@@ -29,6 +29,23 @@ describe("حالة فحوص طلب الدمج", () => {
     const h = html(st({ failed: 2, failures: [{ name: "build", url: "https://github.com/a/b/actions/runs/1" }, { name: "x", url: "javascript:alert(1)" }] }));
     expect(h).toContain('href="https://github.com/a/b/actions/runs/1"');
     expect(h).not.toContain("javascript:");
+  });
+
+  it("«أصلحه»: للفاشل بس، ومقفول والوكيل يشتغل", () => {
+    const one = (busy: boolean, failed = 1) => renderToStaticMarkup(createElement(PrChecks, { sessionId: "s", status: st({ failed, failures: failed ? [{ name: "a" }] : [] }), disabled: null, busy, send: () => {} }));
+    expect(one(false)).toContain("أصلحه");
+    expect(one(false)).not.toContain('disabled=""');
+    expect(one(true)).toContain('disabled=""');
+    expect(one(false, 0)).not.toContain("أصلحه");
+  });
+
+  it("سبب الفشل: الزر للفاشل بس، والسجل نص مو HTML، وبدونه يقول ليش", () => {
+    expect(html(st({ failed: 1, failures: [{ name: "a" }] }))).toContain("وش السبب؟");
+    expect(html(st({ passed: 1 }))).not.toContain("وش السبب؟");
+    const log = (failure: object) => renderToStaticMarkup(createElement(FailureLog, { failure: { name: "a", ...failure } }));
+    expect(log({ step: "pnpm test", log: "<img src=x>" })).toContain("&lt;img src=x&gt;");
+    expect(log({ error: "empty" })).toContain("السجل فاضي.");
+    expect(log({ error: "fetch", detail: "HTTP 410" })).toContain("HTTP 410");
   });
 
   it("التنبيه: مرة لكل نتيجة، وأول ظهور والمقطوعة ما ينبّهون", () => {

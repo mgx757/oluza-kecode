@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { classifyEngineError, engineCaps, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
+import { classifyEngineError, engineCaps, type PrFailure, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
 import { buildMenu } from "./commands";
 import { onPushOpen, takeSessionParam } from "./pushClient";
@@ -697,6 +697,7 @@ export function App() {
           onOpenUsage={() => setUsageOpen({ sessionId: active.id })}
           onOpenMemory={(draft) => setMemoryOpen({ sessionId: active.id, ...(draft ? { draft } : {}) })}
           onOpenChecks={() => setChecksOpen(active.id)}
+          prFailures={server.prFailures[active.id]}
           onOpenReview={() => setReviewOpen(active.id)}
           onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
           onReviewChanges={() => openChangesReview(active)}
@@ -1426,6 +1427,7 @@ export function SessionView(props: {
   onOpenMemory?: (draft?: string) => void;
   /** نافذة إعداد فحوص المشروع */
   onOpenChecks?: () => void;
+  prFailures?: PrFailure[];
   /** نافذة «راجع بمحرّك ثاني» */
   onOpenReview?: () => void;
   /** نافذة «افتح طلب دمج (PR)» */
@@ -1727,7 +1729,7 @@ export function SessionView(props: {
               </div>
             )}
             {artk ? <div ref={setApprovalDockEl} className="artk-approval-dock empty:hidden" /> : <PendingApprovalBar key={session.id} feed={feed} cwd={session.cwd} lock={lock} onApprove={(id) => send({ type: "approve", sessionId: session.id, id })} />}
-            <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} onOpenPr={worktree ? props.onOpenPr : undefined} onReview={worktree ? props.onReviewChanges : undefined} reviewed={props.reviewed} checks={checkState(feed, session.lastChecks)} onOpenChecks={worktree ? props.onOpenChecks : undefined} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
+            <UnmergedBar key={`unmerged-${session.id}`} session={session} send={send} mergeBlock={mergeBlock} onMerge={props.onRequestMerge} onOpenPr={worktree ? props.onOpenPr : undefined} onReview={worktree ? props.onReviewChanges : undefined} reviewed={props.reviewed} checks={checkState(feed, session.lastChecks)} prFailures={props.prFailures} onOpenChecks={worktree ? props.onOpenChecks : undefined} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : null} />
             <PackagesCard key={`packages-${session.id}`} session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             <ProblemCard session={session} send={send} disabled={props.lost ? tx("الجلسة منقطعة.", "The session is disconnected.") : offline ? tx(OFFLINE_MESSAGE, OFFLINE_MESSAGE_EN) : workspaceOp ?? unusable ?? null} />
             {session.queue?.length ? (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { setClientLogSink, reportClientError } from "./clientLog";
-import { ASK_TOOL, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
+import { ASK_TOOL, type PrFailure, type AgentPlanStep, type TaskSchedule, type MemoryProposalKind, type Preferences, DEV_TOKEN_PATH, setCustomEngines, type CustomAcpAgentInfo, EDIT_TOOLS, FALLBACK_MODELS, type EngineCommand, type ModelChoice, WS_PROTOCOL, WS_RESUME_PROTOCOL, WS_TOKEN_PREFIX, REMOTE_CLOSE, type AskQuestion, type Attachment, type ChangedFile, type ClaudeAuthInfo, type ClaudeKeyTest, type ClientCommand, type Engine, EngineStatus, type FolderInfo, type GitStatus, type MemoryEntry, type ProjectTask, type CheckRun, type ReviewScope, type DelegationMode, type DelegationSource, type TrustEntry, type UpdateInfo, PendingEdit, PendingTool, ServerEvent, SessionInfo } from "@kecode/shared";
 import { deviceProtocols, forgetDevice, isRemoteMode, remoteWsUrl } from "./deviceAuth";
 import { terminalStore } from "./terminals";
 import { engineSetupStore } from "./engineSetupStore";
@@ -378,6 +378,7 @@ export function reducer(state: State, action: Action): State {
     case "rewind-confirm":
     case "memory":
     case "checks-config":
+    case "pr-failures":
     case "tasks":
     case "schedules":
     case "judge":
@@ -448,6 +449,7 @@ export function useServer() {
   /** ذاكرة كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة */
   const [memory, setMemory] = useState<Record<string, MemoryInfo>>({});
   const [memoryScopes, setMemoryScopes] = useState<Record<string, string>>({});
+  const [prFailures, setPrFailures] = useState<Record<string, PrFailure[]>>({});
   const [checksConfig, setChecksConfig] = useState<Record<string, ChecksConfigInfo>>({});
   /** لوحة مهام كل مشروع (بمفتاحه)، ومفتاح مشروع كل جلسة طلبتها */
   const [tasks, setTasks] = useState<Record<string, TasksInfo>>({});
@@ -775,6 +777,7 @@ export function useServer() {
         if (event.type === "workspace-result") return setResult(event);
         if (event.type === "shell-undo-confirm") return setUndoConfirm(event);
         if (event.type === "rewind-confirm") return setRewindConfirm(event);
+        if (event.type === "pr-failures") return setPrFailures((m) => ({ ...m, [event.sessionId]: event.failures }));
         if (event.type === "checks-config") {
           const { type: _t, sessionId, ...config } = event;
           return setChecksConfig((c) => ({ ...c, [sessionId]: { ...config, at: Date.now() } }));
@@ -987,6 +990,7 @@ export function useServer() {
     memory,
     memoryScopes,
     checksConfig,
+    prFailures,
     tasks,
     schedules,
     taskScopes,

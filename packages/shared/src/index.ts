@@ -296,6 +296,17 @@ export interface PrStatus {
   stale?: true;
 }
 
+/** سبب فشل فحص: آخر الخطوة الفاشلة وأسطر الخطأ فيها، من سجل GitHub Actions */
+export interface PrFailure extends PrCheck {
+  /** الخطوة الفاشلة مثل ما هي في السجل (أمرها غالباً) */
+  step?: string;
+  log?: string;
+  /** ليش ما فيه سجل: فحص من خدمة ثانية، أو السجل فاضي، أو تعذّر الجلب */
+  error?: "external" | "empty" | "fetch";
+  /** رسالة gh لما يتعذّر الجلب */
+  detail?: string;
+}
+
 /** نتيجة تستاهل تنبيه: أول فشل بدون انتظار الباقي، أو نجاح الكل. null = لسه، أو الطلب مو مفتوح */
 export function prOutcome(p: PrStatus | undefined): "passed" | "failed" | null {
   if (p?.state !== "open") return null;
@@ -1412,6 +1423,7 @@ export type ServerEvent =
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  | { type: "pr-failures"; sessionId: string; failures: PrFailure[] }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
   | {
@@ -1684,6 +1696,10 @@ type ClientCommandBody =
   | { type: "stop-checks"; sessionId: string }
   /** يجيب حالة طلب الدمج وفحوصه من GitHub الحين، بدون انتظار المتابعة الدورية */
   | { type: "refresh-pr"; sessionId: string }
+  /** يجيب سبب فشل الفحوص من سجلاتها على GitHub */
+  | { type: "get-pr-failures"; sessionId: string }
+  /** يرسل سبب فشل الفحوص للوكيل عشان يصلحه */
+  | { type: "fix-pr"; sessionId: string; lang?: "ar" | "en" }
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
@@ -2579,6 +2595,8 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "run-checks": "remote",
   "stop-checks": "remote",
   "refresh-pr": "remote",
+  "get-pr-failures": "remote",
+  "fix-pr": "remote",
   "review-changes": "remote",
   "cancel-review": "remote",
   // الخادم نفسه يرفض لو التفويض مطفّي؛ وتشغيله من الكمبيوتر بس (set-preference تحت)
