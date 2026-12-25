@@ -1,4 +1,4 @@
-import type { BrowserConsoleEntry, BrowserRequest } from "@kecode/shared";
+import { requestFailed, type BrowserConsoleEntry, type BrowserRequest } from "@kecode/shared";
 import { redactSecrets } from "./log.js";
 
 /**
@@ -81,6 +81,14 @@ export class PageLog {
     this.dirty.clear();
     this.reset = false;
     return { reset: true, console: this.messages.map((m) => ({ ...m })), requests: [...this.requests.values()].map(publicRequest) };
+  }
+
+  /** للوكيل: الأخطاء والتحذيرات والطلبات الفاشلة، الأحدث آخر */
+  problems(max = 20): string[] {
+    return [
+      ...this.messages.filter((m) => m.level === "error" || m.level === "warning").map((m) => `${m.level}: ${m.text}${m.at ? ` (${m.at})` : ""}${m.count > 1 ? ` x${m.count}` : ""}`),
+      ...[...this.requests.values()].filter(requestFailed).map((r) => `request ${r.method} ${r.url}: ${r.error ?? r.status}${r.body ? ` ${r.body.replace(/\s+/g, " ")}` : ""}`),
+    ].slice(-max);
   }
 
   stop() {

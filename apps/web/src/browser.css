@@ -10,6 +10,7 @@
 @keyframes browser-load { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .browser-progress.on::before { animation: none; width: 100%; } }
 .browser-note { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px; color: var(--ink); background: var(--signal-wash); }
+.browser-note.agent { background: color-mix(in srgb, var(--oluza) 16%, transparent); }
 .browser-note span { flex: 1; min-width: 0; }
 .browser-stage { flex: 1; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; background: var(--canvas-inset); }
 .browser-page { position: relative; flex: none; background: #fff; overflow: hidden; }

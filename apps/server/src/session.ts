@@ -68,6 +68,7 @@ import * as queue from "./sessionQueue.js";
 import * as checks from "./sessionChecks.js";
 import * as ws from "./sessionWorkspace.js";
 import * as update from "./sessionUpdate.js";
+import type { BrowserManager } from "./sessionBrowser.js";
 import * as st from "./sessionState.js";
 import { countSettled } from "./sessionUnmerged.js";
 import * as dlg from "./delegation.js";
@@ -245,6 +246,9 @@ export class Session {
   readonly toolProcs = new Set<RunningProc>();
   /** عناوين محلية وافق المستخدم يتفاعل معها الوكيل في المعاينة (لهذا التشغيل بس، وفي «وصول جزئي» بس) */
   readonly previewOrigins = new Set<string>();
+  /** المتصفح المدمج (يضبطه الخادم)، وعناوين وافق المستخدم على خطوات الوكيل فيها */
+  browser: BrowserManager | null = null;
+  readonly browserOrigins = new Set<string>();
   /** اقتراحات الذاكرة بعد الدمج (mergeNotes.ts) وهي تشتغل */
   mergeNotesRun: { abort: AbortController; done: Promise<unknown> } | null = null;
   /** سؤال الحَكَم اللي انطلب من هذي الجلسة (judge.ts) وهو يشتغل */

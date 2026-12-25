@@ -247,6 +247,7 @@ export async function startServer({
   /** يضيف الجلسة للقائمة؛ طرفياتها تنقفل معها (وقبل حذف نسختها أو دمجها) */
   const addSession = (s: Session) => {
     sessions.set(s.id, s);
+    s.browser = browsers;
     s.onRelease(() => terminals.closeSession(s.id));
     s.onRelease(() => browsers.close(s.id));
   };

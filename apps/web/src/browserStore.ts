@@ -66,7 +66,9 @@ class BrowserStore {
       else {
         // تحديثات الصفحة توصل لحالها (Chrome يعيد محاولة العنوان اللي ما رد): ما تمسح سبب رفض أمر المستخدم ولا العنوان اللي كتبه
         const before = this.get(e.sessionId).state;
-        this.patch(e.sessionId, { state: e.state ?? null, ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined } : {}) });
+        // الوكيل بدأ يستخدم الصفحة: تنفتح اللوحة عشان المستخدم يشوفه
+        const show = !!e.state?.agent && !before?.agent;
+        this.patch(e.sessionId, { state: e.state ?? null, ...(show ? { open: true } : {}), ...(e.state && e.state.url !== before?.url ? { address: e.state.url, error: undefined } : {}) });
       }
     } else return false;
     return true;

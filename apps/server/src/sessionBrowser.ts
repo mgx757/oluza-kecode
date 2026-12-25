@@ -1,7 +1,8 @@
 import type { BrowserAct, BrowserState, ServerEvent } from "@kecode/shared";
 import { findBrowser, previewUrlProblem, startBrowser, type RunningBrowser } from "./agentPreview.js";
+import { runSteps, type PreviewStep, type StepsResult } from "./agentPreviewSteps.js";
 import { PageLog } from "./browserLog.js";
-import { scope } from "./log.js";
+import { redactSecrets, scope } from "./log.js";
 
 /**
  * المتصفح المدمج: Chrome أو Edge المثبّت يشتغل في الخلفية بملف تعريف مؤقت، ونبث صورة الصفحة للواجهة
@@ -42,6 +43,10 @@ interface Entry {
   /** تشغيل البث وإيقافه بالدور: أمرين متداخلين يخلّونه يرفض */
   castQueue: Promise<void>;
   lastFrame: number;
+  /** كثافة العرض عند المستخدم */
+  scale: number;
+  /** الوكيل يشتغل على الصفحة: رسائلها له، مو للمستخدم */
+  agent?: { accept: boolean; dialogs: string[] };
   idle?: NodeJS.Timeout;
   gone?: boolean;
 }
@@ -52,6 +57,28 @@ export interface BrowserOpen {
   height: number;
   scale: number;
   mobile: boolean;
+}
+
+/** أداة الوكيل كلها، ومع خطوات */
+const AGENT_MS = 45_000;
+const AGENT_STEPS_MS = 90_000;
+/** الوكيل فتحه وما أحد يشوفه: حجم كمبيوتر عادي */
+const AGENT_SIZE = { width: 1280, height: 800, scale: 2, mobile: false };
+const MAX_PAGE_TEXT = 3000;
+
+export interface AgentPage {
+  url: string;
+  title: string;
+  width: number;
+  height: number;
+  mobile: boolean;
+  steps?: StepsResult;
+  text: string;
+  dialogs: string[];
+  /** أخطاء الصفحة وطلباتها الفاشلة */
+  problems: string[];
+  blocked?: string;
+  image: string;
 }
 
 /** «localhost:3000» أو «3000» بدل العنوان الكامل */
@@ -69,14 +96,104 @@ export class BrowserManager {
   constructor(private readonly opts: { emit: (e: ServerEvent) => void; browser?: () => string | null; idleMs?: number }) {}
 
   private publish(e: Entry) {
-    if (!e.gone) this.opts.emit({ type: "browser-state", sessionId: e.sessionId, state: { ...e.state } });
+    // قبل ما يجهز حالته ناقصة
+    if (!e.gone && this.entries.get(e.sessionId) === e) this.opts.emit({ type: "browser-state", sessionId: e.sessionId, state: { ...e.state } });
   }
 
   private send(e: Entry, method: string, params: Record<string, unknown> = {}) {
     return e.run.cdp.send(method, params, e.page);
   }
 
-  async open(sessionId: string, o: BrowserOpen): Promise<void> {
+  /** عنوان الصفحة المفتوحة؛ null = المتصفح مقفول */
+  address(sessionId: string): string | null {
+    return this.entries.get(sessionId)?.state.url ?? null;
+  }
+
+  /** الوكيل يستخدم نفس الصفحة اللي قدام المستخدم. الموافقة على الخطوات قبل ما نوصل هنا؛ يرمي برسالة إنجليزية */
+  async agent(sessionId: string, o: { url?: string; steps?: readonly PreviewStep[]; signal: AbortSignal }): Promise<AgentPage> {
+    const known = this.entries.get(sessionId);
+    if (known?.agent) throw new Error("Another browser call is still running in this session.");
+    if (known?.state.dialog) throw new Error("The page is showing a message that the user has to answer first.");
+    if (!known && !o.url) throw new Error("The browser is closed. Pass url to open a page.");
+    const limit = o.steps?.length ? AGENT_STEPS_MS : AGENT_MS;
+    const deadline = Date.now() + limit;
+    let stopped = false;
+    let stop = () => {};
+    // صفحة معلّقة (حلقة لا تنتهي) ما ترد على شي: نطلع بالمهلة، والصفحة تبقى للمستخدم
+    const gaveUp = new Promise<never>((_, reject) => {
+      stop = () => {
+        stopped = true;
+        reject(new Error(o.signal.aborted ? "Cancelled." : `The page did not finish within ${limit / 1000}s.`));
+      };
+    });
+    gaveUp.catch(() => {});
+    const timer = setTimeout(stop, limit);
+    o.signal.addEventListener("abort", stop, { once: true });
+    let e = known;
+    try {
+      if (!e) {
+        await Promise.race([this.open(sessionId, { url: o.url!, ...AGENT_SIZE }, true), gaveUp]);
+        e = this.entries.get(sessionId);
+        if (!e) throw new Error("The browser closed.");
+      } else {
+        this.startAgent(e);
+        if (o.url) await Promise.race([this.navigate(e, normalizeAddress(o.url)), gaveUp]);
+      }
+      const page = await Promise.race([this.agentRun(e, o, () => Math.max(0, deadline - Date.now()), () => stopped), gaveUp]);
+      log.info("استخدم الوكيل المتصفح المدمج", { data: { sessionId, steps: o.steps?.length ?? 0, problems: page.problems.length } });
+      return page;
+    } finally {
+      clearTimeout(timer);
+      o.signal.removeEventListener("abort", stop);
+      e ??= this.entries.get(sessionId);
+      if (e) {
+        delete e.agent;
+        delete e.state.agent;
+        this.publish(e);
+        if (!e.viewing) this.rest(e);
+      }
+    }
+  }
+
+  private startAgent(e: Entry) {
+    e.agent = { accept: false, dialogs: [] };
+    e.state.agent = true;
+    clearTimeout(e.idle);
+    this.publish(e);
+  }
+
+  private async agentRun(e: Entry, o: { url?: string; steps?: readonly PreviewStep[] }, left: () => number, aborted: () => boolean): Promise<AgentPage> {
+    const evaluate = async <T>(expression: string): Promise<T> => ((await this.send(e, "Runtime.evaluate", { expression, returnByValue: true })).result as { value: T }).value;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const loaded = async () => {
+      const end = Date.now() + Math.min(20_000, Math.max(0, left() - 5000));
+      while (Date.now() < end && !aborted() && !e.state.error && (e.state.loading || (await evaluate<string>("document.readyState").catch(() => "")) !== "complete")) await sleep(100);
+    };
+    await loaded();
+    if (e.state.error) throw new Error(`Could not open ${e.state.url}: ${e.state.error}. Is the server running?`);
+    if (o.url) await sleep(400);
+    delete e.state.blocked;
+    const steps = o.steps?.length
+      ? await runSteps({ cdp: e.run.cdp, sessionId: e.page, evaluate, left, aborted, origin: new URL(o.url ? normalizeAddress(o.url) : e.state.url).origin, setAcceptDialog: (v) => e.agent && (e.agent.accept = v) }, o.steps)
+      : undefined;
+    if (steps) {
+      await sleep(400);
+      await loaded();
+    }
+    const m = await evaluate<{ title: string; url: string; text: string }>("({ title: document.title, url: location.href, text: (document.body?.innerText ?? '').replace(/[ \\t]+/g, ' ').replace(/\\n\\s*\\n+/g, '\\n').trim().slice(0, 12000) })");
+    const v = ((await this.send(e, "Page.getLayoutMetrics")) as { cssVisualViewport: { pageX: number; pageY: number; clientWidth: number; clientHeight: number } }).cssVisualViewport;
+    // نفس اللي يشوفه المستخدم، بكثافة 1: صورة أصغر للنموذج
+    const shot = (await this.send(e, "Page.captureScreenshot", { format: "jpeg", quality: 70, clip: { x: v.pageX, y: v.pageY, width: v.clientWidth, height: v.clientHeight, scale: 1 / e.scale } })) as { data: string };
+    const text = redactSecrets(m.text);
+    return {
+      url: m.url, title: m.title.slice(0, 200), width: e.state.width, height: e.state.height, mobile: e.state.mobile,
+      ...(steps ? { steps } : {}),
+      text: text.length > MAX_PAGE_TEXT ? `${text.slice(0, MAX_PAGE_TEXT)}…` : text,
+      dialogs: e.agent?.dialogs ?? [], problems: e.log.problems(), ...(e.state.blocked ? { blocked: e.state.blocked } : {}), image: shot.data,
+    };
+  }
+
+  async open(sessionId: string, o: BrowserOpen, byAgent = false): Promise<void> {
     const url = normalizeAddress(o.url);
     if (previewUrlProblem(url)) throw new Error("المتصفح المدمج يفتح العناوين المحلية بس، مثل http://localhost:3000.");
     const known = this.entries.get(sessionId);
@@ -102,11 +219,13 @@ export class BrowserManager {
         emit: (u) => this.entries.get(sessionId) === e && e.viewing && this.opts.emit({ type: "browser-log", sessionId, ...u }),
         body: async (requestId) => {
           const r = (await cdp.send("Network.getResponseBody", { requestId }, page)) as { body: string; base64Encoded: boolean };
-          return r.base64Encoded ? "" : r.body;
+          // رد بدون نوع محتوى يوصل base64 حتى لو كان نص
+          const text = r.base64Encoded ? Buffer.from(r.body, "base64").toString("utf8") : r.body;
+          return /[\0\uFFFD]/.test(text) ? "" : text;
         },
       });
       const e: Entry = {
-        log: pageLog, sessionId, run, page, target: targetId, viewing: true, casting: false, castQueue: Promise.resolve(), lastFrame: 0,
+        log: pageLog, sessionId, run, page, target: targetId, viewing: !byAgent, scale: 1, casting: false, castQueue: Promise.resolve(), lastFrame: 0,
         state: { url, title: "", loading: true, canBack: false, canForward: false, width: 0, height: 0, mobile: false },
       };
       cdp.on((method, p, sid) => {
@@ -127,7 +246,8 @@ export class BrowserManager {
       // انقفلت المحادثة أو التطبيق وهو يشتغل
       if (!this.starting.has(sessionId)) return void (await run.stop());
       this.entries.set(sessionId, e);
-      this.publish(e);
+      if (byAgent) this.startAgent(e);
+      else this.publish(e);
       await this.cast(e);
       log.info("فُتح المتصفح المدمج", { data: { sessionId } });
       await this.navigate(e, url);
@@ -156,6 +276,7 @@ export class BrowserManager {
     await this.send(e, "Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: o.mobile });
     await this.send(e, "Emulation.setTouchEmulationEnabled", o.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
     Object.assign(e.state, { width, height, mobile: o.mobile });
+    e.scale = scale;
     if (this.entries.has(e.sessionId)) {
       this.publish(e);
       // حجم البث ينحدد وقت ما يبدأ
@@ -177,7 +298,7 @@ export class BrowserManager {
     }
     if (!e.viewing) return;
     e.casting = true;
-    await this.send(e, "Page.startScreencast", { format: "jpeg", quality: QUALITY, maxWidth: e.state.width * 2, maxHeight: e.state.height * 2 });
+    await this.send(e, "Page.startScreencast", { format: "jpeg", quality: QUALITY, maxWidth: Math.round(e.state.width * e.scale), maxHeight: Math.round(e.state.height * e.scale) });
   }
 
   /** الواجهة تعرضه أو أخفته: بدون عرض ما نبث، وبعد مدة نقفله */
@@ -185,12 +306,18 @@ export class BrowserManager {
     const e = this.entries.get(sessionId);
     if (!e) return void this.opts.emit({ type: "browser-state", sessionId, state: null });
     clearTimeout(e.idle);
-    if (!on) e.idle = setTimeout(() => void this.close(sessionId), this.opts.idleMs ?? IDLE_MS).unref();
+    if (!on && !e.agent) this.rest(e);
     e.viewing = on;
     // نافذة انفتحت من جديد تحتاج أول صورة
     if (on) this.opts.emit({ type: "browser-log", sessionId, ...e.log.all() });
     await this.cast(e, on);
     this.publish(e);
+  }
+
+  /** ما أحد يستخدمه: ينقفل بعد مدة */
+  private rest(e: Entry) {
+    clearTimeout(e.idle);
+    e.idle = setTimeout(() => void this.close(e.sessionId), this.opts.idleMs ?? IDLE_MS).unref();
   }
 
   async act(sessionId: string, act: BrowserAct) {
@@ -265,6 +392,10 @@ export class BrowserManager {
       const url = String(p.url ?? "");
       if (previewUrlProblem(url)) this.block(e, url);
       else quiet(this.navigate(e, url));
+    } else if (method === "Page.javascriptDialogOpening" && e.agent) {
+      const accept = e.agent.accept || p.type === "alert" || p.type === "beforeunload";
+      if (e.agent.dialogs.length < 10) e.agent.dialogs.push(`${String(p.type)} dialog ${accept ? "accepted" : "dismissed"}: ${redactSecrets(String(p.message ?? "").slice(0, 300))}`);
+      quiet(this.send(e, "Page.handleJavaScriptDialog", { accept }));
     } else if (method === "Page.javascriptDialogOpening") {
       e.state.dialog = { kind: String(p.type) as NonNullable<BrowserState["dialog"]>["kind"], message: String(p.message ?? "").slice(0, 2000), ...(p.defaultPrompt ? { value: String(p.defaultPrompt) } : {}) };
       this.publish(e);

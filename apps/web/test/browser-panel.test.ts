@@ -52,6 +52,14 @@ describe("المتصفح المدمج في الواجهة", () => {
     expect(long).toContain("e299");
   });
 
+  it("لما الوكيل يبدأ يستخدم الصفحة تنفتح اللوحة، ومرة وحدة بس", () => {
+    browserStore.handle({ type: "browser-state", sessionId: "g", state: state("http://localhost:1/", { agent: true }) });
+    expect(browserStore.get("g").open).toBe(true);
+    browserStore.toggle("g");
+    browserStore.handle({ type: "browser-state", sessionId: "g", state: state("http://localhost:1/", { agent: true, title: "x" }) });
+    expect(browserStore.get("g").open).toBe(false);
+  });
+
   it("الصورة تروح للوحة المفتوحة بس", () => {
     const got: string[] = [];
     const off = browserStore.onFrame("s", (d) => got.push(d));

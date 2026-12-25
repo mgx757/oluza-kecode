@@ -2057,6 +2057,8 @@ export interface BrowserState {
   error?: string;
   /** موقع خارجي منعنا الانتقال له */
   blocked?: string;
+  /** الوكيل يستخدم الصفحة الحين */
+  agent?: true;
   /** رسالة من الصفحة توقفها لين ينردّ عليها */
   dialog?: { kind: "alert" | "confirm" | "prompt" | "beforeunload"; message: string; value?: string };
 }

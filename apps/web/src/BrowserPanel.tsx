@@ -206,6 +206,11 @@ export function BrowserPanel(props: { sessionId: string; send: (c: ClientCommand
         </button>
       </form>
       <div className={`browser-progress ${state?.loading || opening ? "on" : ""}`} role="progressbar" aria-hidden={!(state?.loading || opening)} aria-label={tx("الصفحة تحمّل", "Page loading")} />
+      {state?.agent && (
+        <div className="browser-note agent" role="status">
+          <span>{tx("الوكيل يستخدم الصفحة الحين.", "The agent is using this page now.")}</span>
+        </div>
+      )}
       {(error || blocked) && (
         <div className="browser-note" role="alert">
           <span>{error ?? tx("المتصفح المدمج للعناوين المحلية بس، فما فتحنا هذا الموقع.", "The built-in browser is for local addresses only, so this site wasn’t opened.")}</span>
