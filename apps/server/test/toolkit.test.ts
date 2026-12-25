@@ -49,6 +49,7 @@ describe("مركز التخصيص", () => {
       "plugin b claude-code user m",
       "skill pdf claude-code user PDFs",
     ]);
+    expect(all.filter((i) => i.outside).map((i) => i.name).sort()).toEqual(["a", "b", "figma"]);
     expect(all.filter((i) => i.off).map((i) => i.name)).toEqual(["b"]);
     expect(JSON.stringify(all)).not.toContain(key);
     expect(listToolkit().every((i) => i.scope === "user")).toBe(true);

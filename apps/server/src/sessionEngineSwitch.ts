@@ -4,6 +4,7 @@ import type { EngineAdapter, ProjectLaunch } from "./engines/types.js";
 import { buildHandoff } from "./handoff.js";
 import { takeDelegationContext } from "./delegation.js";
 import { kecodeToolsFor } from "./kecodeTools.js";
+import { launchMcp } from "./mcpServers.js";
 import {
   markEngineFailure,
   TRUST_CHANGED_RUNNING_NOTICE,
@@ -130,6 +131,7 @@ export function startAdapter(s: Session, adapter: EngineAdapter, log: ScopedLogg
     memory: () => (s.adapter === adapter ? s.memoryText() : ""),
     handoff: () => (s.adapter === adapter ? s.takeHandoff() : ""),
     kecodeTools: () => (s.adapter === adapter ? kecodeToolsFor(s) : null),
+    mcpServers: () => (s.adapter === adapter ? launchMcp() : []),
     askSensitiveReads: () => s.approvalMode !== "full",
   }, s.engineHost(adapter));
 }

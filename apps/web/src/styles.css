@@ -981,6 +981,7 @@ html:lang(en) .path-end { text-align: left; }
 .pr-review-field { display: grid; gap: 4px; margin-block: 10px; }
 .pr-review-field input, .pr-review-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .pr-review-field textarea { resize: vertical; }
+.mcp-steps { margin: 0 0 10px; padding-inline-start: 20px; display: grid; gap: 6px; list-style: decimal; }
 .pr-review-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 8px; }
 .pr-review-foot a { color: inherit; text-decoration: underline; }
 .pr-comment { flex-basis: 100%; min-width: 0; display: grid; gap: 8px; }

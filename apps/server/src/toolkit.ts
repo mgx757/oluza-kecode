@@ -4,6 +4,7 @@ import path from "node:path";
 import type { ToolkitItem, ToolkitKind, ToolkitScope } from "@kecode/shared";
 import { sharedClaudeDir } from "./claudeConfig.js";
 import { redactSecrets } from "./log.js";
+import { listMcp } from "./mcpServers.js";
 import { readMcpJson } from "./projectTrust.js";
 
 /**
@@ -175,11 +176,12 @@ function claudeFolder(dir: string, scope: ToolkitScope): ToolkitItem[] {
 export function listToolkit(projectDir?: string): ToolkitItem[] {
   const claude = sharedClaudeDir();
   const codex = codexDir();
-  const items = [...claudeFolder(claude, "user"), ...plugins(claude)];
+  // Claude عند Kecode ما يقرا settings.json ولا .claude.json حق المستخدم (claudeConfig.ts)، فالإضافات والخوادم هناك ما تشتغل هنا
+  const items = [...claudeFolder(claude, "user"), ...listMcp(), ...plugins(claude).map((i) => ({ ...i, outside: true as const }))];
   // ~/.claude.json جنب المجلد الافتراضي، وداخله لو المجلد متغيّر بـ CLAUDE_CONFIG_DIR
   const own = path.join(claude, ".claude.json");
   const claudeJson = existsSync(own) ? own : path.join(path.dirname(claude), ".claude.json");
-  for (const [name, raw] of Object.entries(record(json(claudeJson).mcpServers))) items.push(mcp(name, record(raw), claudeJson, { engine: "claude-code", scope: "user" }));
+  for (const [name, raw] of Object.entries(record(json(claudeJson).mcpServers))) items.push({ ...mcp(name, record(raw), claudeJson, { engine: "claude-code", scope: "user" }), outside: true });
 
   const codexBase: Base = { engine: "codex", scope: "user" };
   items.push(...skills(path.join(codex, "skills"), codexBase), ...markdownFiles("command", path.join(codex, "prompts"), codexBase));

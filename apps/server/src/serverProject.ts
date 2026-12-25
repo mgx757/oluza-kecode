@@ -17,6 +17,7 @@ import { inspectFolder } from "./workspace.js";
 import type { ServerCtx, Reply } from "./serverContext.js";
 import { scope } from "./log.js";
 import { listToolkit } from "./toolkit.js";
+import { addMcp, removeMcp, setMcp } from "./mcpServers.js";
 import { readToolkitFile, saveToolkitFile } from "./toolkitEdit.js";
 
 const log = scope("server");
@@ -39,8 +40,8 @@ export const mcpChoices = (raw: unknown): Record<string, boolean> => {
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).map(([k, v]) => [k, v === true]));
 };
 
-const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
-export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
+const PROJECT_COMMANDS = new Set<string>(["list-dir", "pick-folder-native", "inspect-folder", "list-toolkit", "read-toolkit", "save-toolkit", "add-mcp", "set-mcp", "remove-mcp", "list-trust", "set-trust", "forget-trust", "set-project-config"]);
+export type ProjectCommand = Extract<ClientCommand, { type: "list-dir" | "pick-folder-native" | "inspect-folder" | "list-toolkit" | "read-toolkit" | "save-toolkit" | "add-mcp" | "set-mcp" | "remove-mcp" | "list-trust" | "set-trust" | "forget-trust" | "set-project-config" }>;
 export const isProjectCommand = (cmd: ClientCommand): cmd is ProjectCommand => PROJECT_COMMANDS.has(cmd.type);
 
 const policyInfo = (dir: string) => readPolicy(memoryScope(dir)) ?? { ...EMPTY_POLICY, broken: true as const };
@@ -87,6 +88,17 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
   if (cmd.type === "save-toolkit") {
     try {
       return reply({ type: "toolkit-saved", file: saveToolkitFile(cmd.draft) });
+    } catch (err) {
+      return reply({ type: "toolkit-saved", error: (err as Error).message });
+    }
+  }
+
+  if (cmd.type === "add-mcp" || cmd.type === "set-mcp" || cmd.type === "remove-mcp") {
+    try {
+      if (cmd.type === "add-mcp") addMcp(cmd.draft);
+      else if (cmd.type === "set-mcp") setMcp(cmd.name, cmd.on === true);
+      else removeMcp(cmd.name);
+      return reply({ type: "toolkit-saved" });
     } catch (err) {
       return reply({ type: "toolkit-saved", error: (err as Error).message });
     }

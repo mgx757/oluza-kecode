@@ -41,12 +41,12 @@ const loadKeyring: KeyringLoader = () => createRequire(import.meta.url)("@napi-r
  * مخزن كلمات المرور حق النظام عبر @napi-rs/keyring؛ يتحمّل أول مرة نحتاجه حتى ما يطيح الخادم لو ملفه الأصلي ناقص.
  * load يُستبدل في الاختبارات بمكتبة وهمية
  */
-export function systemKeyStore(load: KeyringLoader = loadKeyring): SecretStore {
+export function systemKeyStore(load: KeyringLoader = loadKeyring, account = KEYRING_ACCOUNT): SecretStore {
   let entry: KeyringEntry | null = null;
   const open = () => {
     if (entry) return entry;
     const { Entry } = load();
-    entry = new Entry(KEYRING_SERVICE, KEYRING_ACCOUNT);
+    entry = new Entry(KEYRING_SERVICE, account);
     return entry;
   };
   return {

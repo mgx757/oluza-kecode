@@ -273,8 +273,12 @@ export interface ToolkitItem {
   file: string;
   description?: string;
   model?: string;
-  /** إضافة مركّبة ومطفّية */
+  /** إضافة أو خادم مطفّي */
   off?: true;
+  /** خادم MCP مضاف من Kecode: يشتغل مع Claude وCodex، وينحذف ويتطفّى من الصفحة */
+  own?: true;
+  /** في إعداد Claude العادي بس، فما يشتغل داخل Kecode */
+  outside?: true;
 }
 
 export type ToolkitEditable = "skill" | "agent" | "command";
@@ -298,6 +302,15 @@ export interface ToolkitFile {
   model: string;
   body: string;
   hash: string;
+}
+
+/** خادم MCP جديد: url (ومعه token) أو command (ومعه env: سطر KEY=VALUE لكل متغيّر) */
+export interface McpDraft {
+  name: string;
+  url?: string;
+  token?: string;
+  command?: string;
+  env?: string;
 }
 
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
@@ -1702,6 +1715,10 @@ type ClientCommandBody =
   | { type: "list-toolkit"; dir?: string }
   | { type: "read-toolkit"; file: string; dir?: string }
   | { type: "save-toolkit"; draft: ToolkitDraft }
+  /** الثلاثة ردهم toolkit-saved */
+  | { type: "add-mcp"; draft: McpDraft }
+  | { type: "set-mcp"; name: string; on: boolean }
+  | { type: "remove-mcp"; name: string }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
   | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
@@ -2634,6 +2651,10 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   // محتوى ملفات تشتغل عليها كل الجلسات: قراءتها وكتابتها من الكمبيوتر بس
   "read-toolkit": "local-only",
   "save-toolkit": "local-only",
+  // خادم MCP برنامج يشتغل على الجهاز
+  "add-mcp": "local-only",
+  "set-mcp": "local-only",
+  "remove-mcp": "local-only",
   "set-trust": "local-only",
   "forget-trust": "local-only",
   "restart-engine": "remote",
@@ -3152,6 +3173,19 @@ const CATALOG: readonly Entry[] = [
   ["إصدار المحرّك غير مدعوم.", "The engine version isn’t supported."],
   ["ما اكتمل فحصه", "its check hasn’t finished"],
   ["المجلد غير موجود: {0}", "The folder doesn’t exist: {0}"],
+  ["ملف خوادم MCP تالف، فما نقدر نقراه.", "The MCP servers file is damaged and can't be read."],
+  ["رابط الخادم غير صالح.", "The server link isn't valid."],
+  ["الرابط لازم يبدأ بـ https، إلا لو الخادم على جهازك.", "The link must start with https, unless the server is on your computer."],
+  ["لا تكتب كلمة المرور في الرابط. حطها في رمز الدخول.", "Don't put a password in the link. Use the access token field."],
+  ["اسم الخادم حروف إنجليزية صغيرة وأرقام وشرطات بس، مثل figma.", "Use only lowercase letters, numbers and hyphens in the server name, like figma."],
+  ["فيه خادم بنفس الاسم. احذفه أول أو اختر اسم ثاني.", "A server with that name exists. Remove it first or choose another name."],
+  ["وصلت الحد الأعلى لخوادم MCP.", "You reached the limit for MCP servers."],
+  ["رمز الدخول ما يصير فيه مسافات.", "The access token can't contain spaces."],
+  ["اكتب أمر التشغيل.", "Write the start command."],
+  ["اكتب كل متغيّر في سطر، مثل API_KEY=القيمة.", "Write each variable on its own line, like API_KEY=value."],
+  ["المفاتيح أطول من اللي يقبله مخزن كلمات المرور.", "The keys are longer than the system password store allows."],
+  ["ما قدرنا نحفظ المفتاح في مخزن كلمات المرور.", "Couldn't save the key in the system password store."],
+  ["ما قدرنا نحذف المفتاح من مخزن كلمات المرور.", "Couldn't delete the key from the system password store."],
   ["رأس الملف ناقص، فعدّله من محرّر نصوص.", "The file header is incomplete. Edit it in a text editor."],
   ["اختر مشروع أول.", "Choose a project first."],
   ["الملف برا مجلد المشروع، فما ينفتح من هنا.", "The file is outside the project folder, so it can't be opened here."],

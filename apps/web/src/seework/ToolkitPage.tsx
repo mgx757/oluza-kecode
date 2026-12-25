@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ClientCommand, ToolkitEditable, ToolkitItem, ToolkitKind } from "@kecode/shared";
 import { isRemoteMode } from "../deviceAuth";
+import { FIGMA_MCP, McpDialog } from "../McpDialog";
+import { serverText } from "../composerLocale";
 import { ToolkitDialog, type ToolkitOpened, type ToolkitSaved } from "../ToolkitDialog";
 import { EngineIcon } from "../icons";
 import { L } from "./strings";
@@ -40,14 +42,23 @@ export function SwToolkit(props: {
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState<{ kind: ToolkitEditable; item?: ToolkitItem } | null>(null);
   const { connected, send } = props;
+  const [mcp, setMcp] = useState<"new" | "figma" | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const canEdit = !isRemoteMode();
   const onSaved = useCallback(() => {
     setDialog(null);
+    setMcp(null);
+    setRemoving(null);
     send({ type: "list-toolkit", ...(dir ? { dir } : {}) });
   }, [dir, send]);
   useEffect(() => {
     if (connected) send({ type: "list-toolkit", ...(dir ? { dir } : {}) });
   }, [dir, connected, send]);
+  // تشغيل وإطفاء وحذف الخوادم من القائمة نفسها: نعيد القراءة بعد الرد
+  const { saved } = props;
+  useEffect(() => {
+    if (saved && !saved.error && !saved.file) onSaved();
+  }, [saved, onSaved]);
   // رد لمشروع ثاني (اخترنا غيره قبل ما يوصل) ما ينعرض
   const items = props.data && (props.data.dir ?? "") === dir ? props.data.items : null;
   const rows = items ? toolkitRows(items, kind, query) : [];
@@ -78,21 +89,40 @@ export function SwToolkit(props: {
             </button>
           ))}
         </div>
+        {canEdit && kind === "mcp" && (
+          <div className="flex flex-wrap gap-gutter-sm">
+            <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("new")}>{L.toolkitNewMcp}</button>
+            {items && !items.some((i) => i.own && i.name === FIGMA_MCP.name) && <button type="button" className={BTN} disabled={!connected} onClick={() => setMcp("figma")}>{L.toolkitFigma}</button>}
+          </div>
+        )}
+        {kind === "mcp" && !mcp && saved?.error && <p className="error-text" role="alert">{serverText(saved.error)}</p>}
+        {rows.some((i) => i.outside) && <p className={`font-body text-body-sm ${TV}`}>{L.toolkitOutsideNote}</p>}
         {project && <p className={`font-body text-body-sm ${TV}`}>{L.toolkitTrust}</p>}
         {!rows.length ? (
           <p role="status" className={`font-body text-body-md ${TV}`}>{items ? L.toolkitEmpty : L.toolkitLoading}</p>
         ) : (
           <ul className={`divide-y divide-light-outline-variant dark:divide-dark-outline-variant border-b ${BOV}`}>
             {rows.map((i) => (
-              <li key={`${i.engine}|${i.file}|${i.name}`} className="flex items-start gap-gutter-sm py-gutter-sm" title={i.file}>
-                <span className="mt-0.5 shrink-0"><EngineIcon engine={i.engine} size={16} /></span>
-                <div className="min-w-0 flex-1">
+              <li key={`${i.engine}|${i.file}|${i.name}`} className="flex flex-wrap items-start gap-gutter-sm py-gutter-sm" title={i.file}>
+                <span className="mt-0.5 shrink-0 flex gap-gutter-xs"><EngineIcon engine={i.engine} size={16} />{i.own && <EngineIcon engine="codex" size={16} />}</span>
+                <div className="min-w-40 flex-1">
                   <p className={`font-label text-label-md ${TS} [overflow-wrap:anywhere]`}><bdi>{i.kind === "command" ? `/${i.name}` : i.name}</bdi></p>
                   {i.description && <p dir="auto" className={`font-body text-body-sm ${TV} [overflow-wrap:anywhere]`}>{i.description}</p>}
                 </div>
                 {i.model && <span className={CHIP}><bdi>{i.model}</bdi></span>}
                 {i.off && <span className={CHIP}>{L.toolkitOff}</span>}
-                <span className={CHIP}>{i.scope === "project" ? L.toolkitThis : L.toolkitUser}</span>
+                <span className={CHIP}>{i.outside ? L.toolkitOutside : i.scope === "project" ? L.toolkitThis : L.toolkitUser}</span>
+                {canEdit && i.own && (removing === i.name ? (
+                  <>
+                    <button type="button" className={BTN} disabled={!connected} onClick={() => send({ type: "remove-mcp", name: i.name })}>{L.toolkitRemoveSure}</button>
+                    <button type="button" className={BTN} onClick={() => setRemoving(null)}>{L.toolkitKeep}</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className={BTN} disabled={!connected} aria-label={`${i.off ? L.toolkitOn : L.toolkitTurnOff} ${i.name}`} onClick={() => send({ type: "set-mcp", name: i.name, on: !!i.off })}>{i.off ? L.toolkitOn : L.toolkitTurnOff}</button>
+                    <button type="button" className={BTN} disabled={!connected} aria-label={`${L.toolkitRemove} ${i.name}`} onClick={() => setRemoving(i.name)}>{L.toolkitRemove}</button>
+                  </>
+                ))}
                 {canEdit && editable(i.kind) && (
                   <button type="button" className={BTN} disabled={!connected} aria-label={`${L.toolkitEdit} ${i.name}`} onClick={() => setDialog({ kind: i.kind as ToolkitEditable, item: i })}>{L.toolkitEdit}</button>
                 )}
@@ -101,6 +131,7 @@ export function SwToolkit(props: {
           </ul>
         )}
       </div>
+      {mcp && <McpDialog key={mcp} figma={mcp === "figma"} saved={saved ?? null} connected={connected} send={send} onClose={() => setMcp(null)} onSaved={onSaved} />}
       {dialog && (
         <ToolkitDialog
           kind={dialog.kind}
