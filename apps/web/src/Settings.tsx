@@ -3,7 +3,7 @@ import { RemoteSection } from "./RemoteAccess";
 import { isRemoteMode } from "./deviceAuth";
 import { PhonePushSection } from "./PhonePush";
 import { APPROVAL_MODES, DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, ENGINES, type ClaudeAuthInfo, type ClaudeKeyTest, type Engine, type ClientCommand, type SessionInfo, type TrustEntry, type UpdateInfo, type Preferences } from "@kecode/shared";
-import { McpServerRow } from "./TrustDialog";
+import { HookRow, McpServerRow } from "./TrustDialog";
 import { ModeIcon, modeText } from "./ApprovalModeUi";
 import { notificationsSupported, playTone, type AlertSettings } from "./alerts";
 import { EngineCards } from "./EngineUi";
@@ -280,7 +280,7 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
   return (
     <section aria-labelledby="set-trust" className="field">
       <h3 id="set-trust">{tx("المجلدات الموثوقة", "Trusted folders")}</h3>
-      <p className="muted small-text">{tx("مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP اللي وافقت عليها. إعدادات المشروع نفسها (قواعد السماح وhooks) ما تنحمّل أبداً.", "A trusted folder loads Claude's skills, agents and commands, plus the MCP servers you approved. The project's own settings (allow rules and hooks) are never loaded.")}</p>
+      <p className="muted small-text">{tx("مجلد موثوق تنحمّل منه سكلز Claude ووكلاؤه وأوامره، وخوادم MCP والـ hooks اللي وافقت عليها. قواعد السماح حقت المشروع ما تنحمّل أبداً.", "A trusted folder loads Claude's skills, agents and commands, plus the MCP servers and hooks you approved. The project's own allow rules are never loaded.")}</p>
       {props.list?.error && <p className="form-error">{props.list.error}</p>}
       {!props.list ? (
         <p className="muted small-text">{tx("جاري التحميل…", "Loading…")}</p>
@@ -300,6 +300,13 @@ export function TrustSection(props: { list: { entries: TrustEntry[]; error?: str
                 <ul className="mcp-list">
                   {e.mcp.map((m) => (
                     <McpServerRow key={m.name} server={m} checked={m.state === "approved"} disabled={!connected} onChange={(v) => send({ type: "set-trust", root: e.root, decision: "trusted", mcp: { [m.name]: v } })} />
+                  ))}
+                </ul>
+              )}
+              {e.decision === "trusted" && !!e.hooks?.length && (
+                <ul className="mcp-list" aria-label="Hooks">
+                  {e.hooks.map((h) => (
+                    <HookRow key={h.key} hook={h} checked={h.state === "approved"} disabled={!connected} onChange={(v) => send({ type: "set-trust", root: e.root, decision: "trusted", hooks: { [h.key]: v } })} />
                   ))}
                 </ul>
               )}

@@ -397,8 +397,12 @@ export interface ProjectPolicy {
   deny: string[];
   /** ملفات ما تتعدّل في كل الأوضاع */
   protect: string[];
+  /** مواقع يفتحها الوكيل بدون سؤال في الوصول الجزئي (example.com أو *.example.com) */
+  sites: string[];
+  /** المواقع برا القائمة: تسأل دائماً، أو ترفض. ما له أثر والقائمة فاضية و"ask" */
+  otherSites: "ask" | "block";
 }
-export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [] };
+export const EMPTY_POLICY: ProjectPolicy = { allow: [], ask: [], deny: [], protect: [], sites: [], otherSites: "ask" };
 
 /** ليش سمح Kecode بدون سؤال: وضع الموافقات، أو عنوان معاينة وافقت عليه، أو فحص من إعداد الفحوص، أو سياسة المشروع */
 export const AUDIT_WHY = ["partial", "full", "address", "check", "policy"] as const;
@@ -916,6 +920,19 @@ export interface ProjectMcpServer {
   state: McpServerState;
 }
 
+/** أمر يشتغل لحاله مع شغل Claude، من .claude/settings.json حق المشروع. كل أمر يحتاج موافقة لحاله */
+export interface ProjectHook {
+  /** بصمة الأمر ومحتوى سكربته: الموافقة عليها */
+  key: string;
+  event: string;
+  /** الأدوات اللي يشتغل معها */
+  matcher?: string;
+  command: string;
+  /** ملفات المشروع اللي يشغّلها */
+  files: string[];
+  state: McpServerState;
+}
+
 /** ما بينحمّل من مجلد المشروع لو وثقت فيه */
 export interface ProjectTrustInfo {
   engine?: TrustEngine;
@@ -933,6 +950,9 @@ export interface ProjectTrustInfo {
   oversize: string[];
   /** سبب تعذّر قراءة .mcp.json (ملف تالف مثلاً) */
   mcpError?: string;
+  hooks?: ProjectHook[];
+  /** hooks بنوع ما يشغّله Kecode */
+  unsupportedHooks?: number;
 }
 
 /** قرار ثقة محفوظ (لقائمة «المجلدات الموثوقة» في الإعدادات) */
@@ -943,6 +963,7 @@ export interface TrustEntry {
   decidedAt: number;
   /** خوادم .mcp.json الحالية في المجلد مع حالتها */
   mcp: ProjectMcpServer[];
+  hooks?: ProjectHook[];
   /** المجلد ما عاد موجوداً */
   missing?: boolean;
 }
@@ -951,8 +972,8 @@ export interface TrustEntry {
 export function needsTrustPrompt(t: ProjectTrustInfo | undefined): boolean {
   if (!t) return false;
   if (t.engine === "opencode") return t.decision === null;
-  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length > 0;
-  return t.decision === "trusted" && t.mcp.some((m) => m.state === "new" || m.state === "changed");
+  if (t.decision === null) return t.skills + t.agents + t.commands + t.mcp.length + (t.hooks?.length ?? 0) > 0;
+  return t.decision === "trusted" && [...t.mcp, ...(t.hooks ?? [])].some((m) => m.state === "new" || m.state === "changed");
 }
 
 /** إعداد نسخ الملفات المتجاهلة (مثل .env) لنسخة الجلسة، مربوط بمسار المستودع ومحفوظ في مجلد البيانات */
@@ -989,7 +1010,7 @@ export interface MergeGuardInfo {
   error?: string;
 }
 
-export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size" | "secret";
+export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size" | "secret" | "package" | "code";
 
 /** سر محتمل بيدخل الدمج أو الـ PR. السر نفسه ما ينرسل: المكان والنوع وأول حروف بس */
 export interface SecretFinding {
@@ -1018,6 +1039,28 @@ export interface MergeReview {
   /** ملفات حساسة متتبَّعة أصلاً وفيها تعديل: الاستبعاد ما يشملها، وتنشال من التتبع يدوياً */
   trackedSensitive: string[];
   secrets?: SecretFinding[];
+  packages?: PackageFinding[];
+  code?: CodeFinding[];
+}
+
+/** سطر جديد فيه نمط كود خطر (codeScan.ts) */
+export interface CodeFinding {
+  path: string;
+  line?: number;
+  kind: "command" | "sql" | "eval" | "html" | "tls" | "deserialize";
+  /** السطر نفسه مختصر، والأسرار ممسوحة منه */
+  code: string;
+}
+
+/** حزمة أضافتها الجلسة (أو غيّرت نسختها) وفيها ثغرة معروفة عالية أو حرجة */
+export interface PackageFinding {
+  name: string;
+  versions: string[];
+  severity: "high" | "critical";
+  /** عنوان أخطر ثغرة ورابطها، وعدد الثغرات العالية والحرجة */
+  title: string;
+  url?: string;
+  count: number;
 }
 
 export interface CopyInfo {
@@ -1490,7 +1533,7 @@ export type ServerEvent =
   /** تجهيز «افتح طلب دمج»: ما تعرضه نافذة التأكيد (العنوان والوصف مقترحين ويتعدّلون)؛ draftId يربط التأكيد بهذا التجهيز */
   | { type: "pr-draft"; sessionId: string; draftId: string; repo: string; head: string; base: string; branch: string; title: string; body: string; files: number }
   /** نتيجة تجهيز أو فتح طلب الدمج؛ existed = فيه طلب مفتوح من قبل لنفس الفرع */
-  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; fingerprint?: string }
+  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; packages?: PackageFinding[]; code?: CodeFinding[]; fingerprint?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
@@ -1704,7 +1747,7 @@ type ClientCommandBody =
       /** بدون قيمة أو default = الافتراضي */
       model?: string;
       /** قرار نافذة الثقة (ينحفظ قبل الجلسة)؛ mcp = اسم الخادم ← وافق عليه؛ الخادم يحسب بصمة أمره بنفسه */
-      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean> };
+      trust?: { decision: TrustDecision; root?: string; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> };
       /** وضع الموافقات (الافتراضي من الإعدادات)؛ بدون قيمة = ask */
       approvalMode?: ApprovalMode;
       planMode?: boolean;
@@ -1731,7 +1774,7 @@ type ClientCommandBody =
   | { type: "set-mcp"; name: string; on: boolean }
   | { type: "remove-mcp"; name: string }
   /** يغيّر قرار الثقة لمجلد (root من trust-list أو folder-info)؛ الرد trust-list */
-  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean> }
+  | { type: "set-trust"; root: string; engine?: TrustEngine; decision: TrustDecision; mcp?: Record<string, boolean>; hooks?: Record<string, boolean> }
   /** ينسى قرار الثقة (والموافقات على خوادم MCP): أول جلسة جاية تسأل من جديد؛ الرد trust-list */
   | { type: "forget-trust"; root: string; engine?: TrustEngine }
   /** يعيد تشغيل عملية المحرّك (بعد تغيّر إعدادات المشروع)؛ المحادثة تكمل بنفس الذاكرة */
@@ -3097,6 +3140,11 @@ const CATALOG: readonly Entry[] = [
   ["ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite an untracked file of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete that file yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["ما تم الدمج: الدمج بيكتب فوق ملفات غير متتبَّعة عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذي الملفات أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite untracked files of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete those files yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: a possible secret would enter the commit. Nothing changed in the copy or the original folder."],
+  ["ما رفعت شي: فيه كود جديد ممكن يكون ثغرة. راجعه تحت.", "Nothing was pushed: new code may be a vulnerability. Review it below."],
+  ["توقف الدمج قبل الحفظ للمراجعة: فيه كود جديد ممكن يكون ثغرة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: new code may be a vulnerability. Nothing changed in the copy or the original folder."],
+  ["ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت.", "Nothing was pushed: a new package has a known vulnerability. Review it below."],
+  ["توقف الدمج قبل الحفظ للمراجعة: فيه حزمة جديدة فيها ثغرة معروفة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: a new package has a known vulnerability. Nothing changed in the copy or the original folder."],
+  ["ما قدر Kecode يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).", "Kecode couldn’t check every new package for vulnerabilities (no connection to the npm registry, or packages from a private registry)."],
   ["ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت.", "Nothing was pushed: a possible secret would go up with the pull request. Review it below."],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: some suspicious files would go into the commit. Nothing changed in the copy or the original folder."],
   ["تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.", "The copy’s files changed since the last review, so nothing was merged. Check the new list."],
@@ -3496,6 +3544,14 @@ const CATALOG: readonly Entry[] = [
   ["حد التكلفة لازم يكون بين 0.01 و{0} دولار.", "The cost limit must be between $0.01 and ${0}."],
   ["سياسة المشروع تمنع تعديل هذا الملف: {0}", "This project's policy blocks editing this file: {0}"],
   ["سياسة المشروع تمنع هذا الأمر: {0}", "This project's policy blocks this command: {0}"],
+  ["تغيّر السكربت اللي يشغّله hook المشروع بعد موافقتك، فما شغّلناه: {0}", "The script this project hook runs has changed since you approved it, so it didn't run: {0}"],
+  ["فشل hook المشروع (تعدّى وقته): {0}", "The project hook failed (timed out): {0}"],
+  ["فشل hook المشروع (ما اشتغل): {0}", "The project hook failed (it didn't start): {0}"],
+  ["فشل hook المشروع ({0}): {1}", "The project hook failed ({0}): {1}"],
+  ["في المشروع hooks ما وافقت عليها أو تغيّرت، فما شغّلناها: {0}. راجعها من الإعدادات (المجلدات الموثوقة).", "This project has hooks that you haven't approved or that changed, so they didn't run: {0}. Review them in Settings (Trusted folders)."],
+  ["تعذّرت قراءة ‎.claude/settings.json، فما شغّلنا hooks المشروع.", "Couldn't read .claude/settings.json, so the project's hooks didn't run."],
+  ["هذا الموقع برا قائمة المواقع المسموحة في سياسة المشروع: {0}", "This site isn't on the project policy's list of allowed sites: {0}"],
+  ["اكتب اسم موقع واحد في كل سطر، مثل example.com أو *.example.com: {0}", "Write one site name per line, like example.com or *.example.com: {0}"],
   ["الحد {0} سطر لكل قائمة في السياسة.", "Each policy list can have up to {0} lines."],
   ["سطر أطول من {0} حرف في السياسة: {1}", "A policy line is longer than {0} characters: {1}"],
   ["اكتب أمراً واحداً في كل سطر، والنجمة في آخره بس: {0}", "Write one command per line, with a star only at the end: {0}"],

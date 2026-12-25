@@ -37,6 +37,16 @@ describe("نافذة الثقة بالمجلد", () => {
     expect(html).toContain("افتح بدون إعدادات المشروع");
   });
 
+  it("hooks المشروع: الأمر كامل ومتى يشتغل وملفاته، وما عليها موافقة إلا الموافَق عليه", () => {
+    const html = render(info({ mcp: [], hooks: [
+      { key: "1", event: "PostToolUse", matcher: "Write|Edit", command: "node .claude/hooks/f.cjs --all", files: [".claude/hooks/f.cjs"], state: "changed" },
+      { key: "2", event: "Stop", command: "npm test", files: ["package.json"], state: "approved" },
+    ], unsupportedHooks: 2 }));
+    for (const t of ["بعد كل أداة", "Write|Edit", "node .claude/hooks/f.cjs --all", "تغيّر بعد موافقتك", "لما يخلص الوكيل دوره", "2 من الـ hooks نوعها ما يشغّله Kecode.", "الـ hooks اللي توافق عليها تحت"]) expect(html).toContain(t);
+    const boxes = html.match(/<input type="checkbox"[^>]*>/g)!;
+    expect(boxes.map((b) => b.includes("checked"))).toEqual([false, true]);
+  });
+
   it("خوادم MCP افتراضياً ما عليها موافقة (إلا الموافَق عليه بنفس الأمر)", () => {
     const html = render(info({ mcp: [{ name: "a", kind: "stdio", command: "a", state: "approved" }, { name: "b", kind: "stdio", command: "b", state: "new" }] }));
     const boxes = html.match(/<input type="checkbox"[^>]*>/g)!;

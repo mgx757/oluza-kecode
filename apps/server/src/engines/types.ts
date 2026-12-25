@@ -1,5 +1,6 @@
 import type { Engine, EngineCommand, ModelChoice, PlanLimit, ReasoningEffort } from "@kecode/shared";
 import type { ScopedLogger } from "../log.js";
+import type { HookDef } from "../projectHooks.js";
 
 /** نهاية أداة كما يبلّغ عنها المحرّك: حالة الخروج بس (المخرجات ما تنحفظ) */
 export interface ToolResult {
@@ -215,6 +216,8 @@ export interface EngineStartOptions {
    * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها
    */
   askSensitiveReads?: () => boolean;
+  /** قائمة المواقع في سياسة المشروع شغّالة: Claude يفتح مواقع توثيق معروفة بدون طلب، فنخليه يسأل عنها كلها */
+  askWebFetch?: () => boolean;
 }
 
 /** مخطط مدخلات أداة (JSON Schema): كائن بخصائص بسيطة (نص، رقم، منطقي، قائمة، enum) */
@@ -277,6 +280,8 @@ export interface ProjectLaunch {
   configRoot: string;
   /** خوادم .mcp.json الموافَق عليها بأمرها الحالي (بصيغة mcpServers في SDK) */
   mcpServers: Record<string, Record<string, unknown>>;
+  /** hooks المشروع الموافَق عليها (projectHooks.ts) */
+  hooks?: HookDef[];
   /** CLAUDE.md اللي يحمّلها Claude بنفسه مع "project": نستبعدها لأن Kecode يقرأ CLAUDE.md بنفسه */
   claudeMdExcludes: string[];
 }

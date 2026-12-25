@@ -28,6 +28,7 @@ import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED
 import { z } from "zod";
 import { partialRead } from "../fileReads.js";
 import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, McpLaunch, SavedAttachment } from "./types.js";
+import { hookMatchers } from "../projectHooks.js";
 import { toSdkServer } from "../projectTrust.js";
 
 export { stderrLevel };
@@ -486,7 +487,9 @@ export class ClaudeAdapter implements EngineAdapter {
    * للملف الحساس نرجّع "ask" من PreToolUse، فيمر على canUseTool مثل أي طلب (ما عدا الوصول الكامل). يشتغل حتى في وضع التخطيط.
    */
   private gateSensitiveReads: HookCallback = async (input) => {
-    if (input.hook_event_name !== "PreToolUse" || this.options.askSensitiveReads?.() === false) return {};
+    if (input.hook_event_name !== "PreToolUse") return {};
+    if (input.tool_name === "WebFetch" && this.options.askWebFetch?.()) return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask" } };
+    if (this.options.askSensitiveReads?.() === false) return {};
     if (!isSensitiveRead(input.tool_name, (input.tool_input ?? {}) as Record<string, unknown>)) return {};
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask" } };
   };
@@ -515,6 +518,7 @@ export class ClaudeAdapter implements EngineAdapter {
     // مجلد موثوق: المجلد النظيف (يُبنى من جديد عند كل تشغيل) وخوادم MCP الموافَق عليها
     const planning = this.options.planMode;
     const project = planning ? null : this.options.project?.() ?? null;
+    const projectHooks = hookMatchers(project?.hooks ?? [], this.options.cwd, (t) => this.host.onNotice?.(t));
     // أدوات Kecode: مو في التخطيط، والإعداد العام وقت تشغيل العملية
     const kecode = planning ? null : this.options.kecodeTools?.() ?? null;
     this.kecodeToolNames = new Set(kecode?.tools.map((t) => t.name) ?? []);
@@ -557,7 +561,7 @@ export class ClaudeAdapter implements EngineAdapter {
           planModeInstructions: "Use read-only tools to investigate. Ask the user if clarification is needed. Return the completed proposal in a single <proposed_plan>...</proposed_plan> block in your final message. Kecode stores the plan and handles approval. Do not write a plan file or call ExitPlanMode.",
         } : {}),
         canUseTool: this.canUseTool,
-        hooks: { PreToolUse: [{ hooks: [this.gateSensitiveReads] }] },
+        hooks: { ...projectHooks, PreToolUse: [{ hooks: [this.gateSensitiveReads] }, ...(projectHooks.PreToolUse ?? [])] },
         spawnClaudeCodeProcess: this.spawnClaude,
         ...(keyMode && auth?.key ? { env: claudeKeyEnv(process.env, auth.key) } : auth?.mode === "claudeLogin" ? { env: claudeLoginEnv(process.env) } : {}),
         ...(Object.keys(settings).length ? { settings } : {}),

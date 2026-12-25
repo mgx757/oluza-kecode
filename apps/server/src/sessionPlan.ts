@@ -100,7 +100,7 @@ export function canAutoApproveWaiter(s: Session, w: Waiter): boolean {
       s.closed || w.planning() || s.restarting || s.unusable || s.workspaceOpBlock) return false;
   // OpenCode handles ordinary reads in its native workspace policy. An explicit
   // approval request for a non-shell tool may cover multiple native resources.
-  if (s.approvalMode !== "full" && w.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool)) return false;
+  if (s.approvalMode !== "full" && w.engine === "opencode" && w.auto.kind === "tool" && !isShell(w.auto.tool) && w.auto.tool !== "WebFetch") return false;
   const verdict = projectVerdict(s, w.auto);
   if (verdict && verdict.action !== "allow") return false;
   // مدخلات لطرفية شغّالة مو أمر جديد، فالقاعدة ما تسمح لها

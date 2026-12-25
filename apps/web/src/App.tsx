@@ -1155,9 +1155,9 @@ export function App() {
             setTrustCloned(false);
             dropFirstPrompt(new Error(""));
           }}
-          onDecide={(decision, mcp) => {
+          onDecide={(decision, mcp, hooks) => {
             startedAt.current = Date.now();
-            dispatchStart({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && engineCaps(trustPending.info.engine ?? "claude-code").trust === "claude" ? { mcp } : {}) } });
+            dispatchStart({ ...trustPending.cmd, trust: { decision, root: trustPending.info.root, ...(decision === "trusted" && engineCaps(trustPending.info.engine ?? "claude-code").trust === "claude" ? { mcp, ...(hooks ? { hooks } : {}) } : {}) } });
             setTrustPending(null);
             setTrustCloned(false);
           }}

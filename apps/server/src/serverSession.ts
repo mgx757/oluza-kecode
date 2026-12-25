@@ -15,7 +15,7 @@ import { MemoryError, addMemory, deleteMemory, readMemory, updateMemory, memoryS
 import { resolveMemoryProposal } from "./kecodeTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
-import { PrError, PrSecrets } from "./pr.js";
+import { PrError, PrNeedsReview } from "./pr.js";
 import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
@@ -102,7 +102,7 @@ export async function handleStartSession(ctx: ServerCtx, cmd: Extract<ClientComm
       if (trustKind === "project" && (typeof cmd.trust.root !== "string" || !sameRoot(root, cmd.trust.root)))
         throw new Error("قرار ثقة OpenCode لا يطابق مجلد المشروع. افتح نافذة بدء الجلسة من جديد.");
       const before = readTrust(root, engine)?.decision ?? null;
-      writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine);
+      writeTrust(root, decision, trustKind === "claude" ? mcpChoices(cmd.trust.mcp) : {}, dir, engine, trustKind === "claude" ? mcpChoices(cmd.trust.hooks) : {});
       if (before !== decision) notifyTrust(sessions, root, engine);
     }
     const problem = await engines.currentGitProblem();
@@ -419,7 +419,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
       } catch (err) {
         if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
-        const found = err instanceof PrSecrets ? { secrets: err.scan.findings, fingerprint: err.scan.digest } : {};
+        const found = err instanceof PrNeedsReview ? { secrets: err.scans.secrets.findings, packages: err.scans.packages.findings, code: err.scans.code.findings, fingerprint: err.fingerprint } : {};
         return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message, ...found });
       }
     case "get-checks":

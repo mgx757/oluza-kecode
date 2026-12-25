@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { engineCaps, type McpServerState, type ProjectMcpServer, type ProjectTrustInfo, type TrustDecision } from "@kecode/shared";
+import { engineCaps, type McpServerState, type ProjectHook, type ProjectMcpServer, type ProjectTrustInfo, type TrustDecision } from "@kecode/shared";
 import { IconWarn } from "./icons";
 import { Modal } from "./Modal";
 import { composerText as tx, pick } from "./composerLocale";
@@ -33,15 +33,51 @@ export function McpServerRow(props: { server: ProjectMcpServer; checked: boolean
   );
 }
 
+/** متى يشتغل الـ hook */
+const HOOK_WHEN: Record<string, [string, string]> = {
+  PreToolUse: ["قبل كل أداة", "Before each tool"],
+  PostToolUse: ["بعد كل أداة", "After each tool"],
+  PostToolUseFailure: ["بعد أداة تفشل", "After a tool fails"],
+  UserPromptSubmit: ["مع كل رسالة ترسلها", "With each message you send"],
+  SessionStart: ["أول ما تبدأ الجلسة", "When a session starts"],
+  Stop: ["لما يخلص الوكيل دوره", "When the agent finishes a turn"],
+  SubagentStop: ["لما يخلص وكيل فرعي", "When a subagent finishes"],
+  PreCompact: ["قبل ضغط السياق", "Before the context is compacted"],
+};
+
+/** سطر hook مع مربع الموافقة: الأمر كامل، ومتى يشتغل، والملفات اللي يشغّلها */
+export function HookRow(props: { hook: ProjectHook; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  const { hook: h } = props;
+  const when = HOOK_WHEN[h.event];
+  return (
+    <li className="mcp-row">
+      <label className="mcp-check">
+        <input type="checkbox" checked={props.checked} disabled={props.disabled} onChange={(e) => props.onChange(e.target.checked)} />
+        <strong>{when ? tx(...when) : h.event}</strong>
+        {h.matcher && <bdi dir="ltr" className="mono small-text">{h.matcher}</bdi>}
+        <span className={`small-text ${h.state === "changed" ? "warn-text" : "muted"}`}>{h.state === "changed" ? tx("تغيّر بعد موافقتك", "Changed since you approved it") : tx(...MCP_STATE_LABEL[h.state])}</span>
+      </label>
+      <code className="mcp-cmd mono" dir="ltr">{h.command}</code>
+      {h.files.length > 0 && (
+        <small className="muted">
+          {tx("يشغّل من المشروع:", "Runs from the project:")} <bdi dir="ltr">{h.files.join(", ")}</bdi>
+        </small>
+      )}
+    </li>
+  );
+}
+
 const count = (n: number, one: [string, string], many: [string, string]) => (n === 1 ? tx(...one) : `${n} ${tx(...many)}`);
 
 /**
  * نافذة «الثقة بالمجلد»: تطلع قبل أول جلسة على مجلد فيه سكلز أو وكلاء أو أوامر أو خوادم MCP لـ Claude،
  * أو لما يكون موثوقاً وفيه خادم MCP جديد أو تغيّر أمره. كل خادم يحتاج موافقة لحاله (افتراضياً ما يشتغل).
  */
-export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
+export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision: TrustDecision, mcp: Record<string, boolean>, hooks?: Record<string, boolean>) => void; onClose: () => void; cloned?: boolean }) {
   const { info } = props;
   const [mcp, setMcp] = useState<Record<string, boolean>>(() => Object.fromEntries(info.mcp.map((m) => [m.name, m.state === "approved"])));
+  const infoHooks = info.hooks ?? [];
+  const [hooks, setHooks] = useState<Record<string, boolean>>(() => Object.fromEntries(infoHooks.map((h) => [h.key, h.state === "approved"])));
   if (engineCaps(info.engine ?? "claude-code").trust === "project") {
     return (
       <Modal title={tx("الثقة بالمجلد في OpenCode", "Folder trust in OpenCode")} onClose={props.onClose} className="trust">
@@ -81,7 +117,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
             )}
           </p>
         )}
-        {parts.length > 0 || info.mcp.length > 0 ? (
+        {parts.length > 0 || info.mcp.length > 0 || infoHooks.length > 0 ? (
           <>
             <p>
               {props.cloned ? tx("فيه إعدادات لـ Claude.", "It has Claude settings.") : pick(<>المجلد <bdi dir="ltr" className="mono">{info.root}</bdi> فيه إعدادات لـ Claude.</>, <>The folder <bdi dir="ltr" className="mono">{info.root}</bdi> has Claude settings.</>)}{" "}
@@ -90,6 +126,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
             <ul className="trust-list">
               {parts.length > 0 && <li>{parts.join(tx("، ", ", "))}</li>}
               {info.mcp.length > 0 && <li>{tx("خوادم MCP اللي توافق عليها تحت (كل خادم يشغّل أمراً على جهازك)", "The MCP servers you approve below (each server runs a command on your device)")}</li>}
+              {infoHooks.length > 0 && <li>{tx("الـ hooks اللي توافق عليها تحت", "The hooks you approve below")}</li>}
             </ul>
           </>
         ) : (
@@ -108,16 +145,27 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
           </fieldset>
         )}
         {info.mcpError && <p className="form-error">{info.mcpError}</p>}
+        {infoHooks.length > 0 && (
+          <fieldset className="field">
+            <legend className="field-label">{tx("hooks: أوامر تشتغل لحالها", "Hooks: commands that run by themselves")}</legend>
+            <ul className="mcp-list">
+              {infoHooks.map((h) => (
+                <HookRow key={h.key} hook={h} checked={!!hooks[h.key]} onChange={(v) => setHooks((x) => ({ ...x, [h.key]: v }))} />
+              ))}
+            </ul>
+            <small className="muted">{tx("اللي توافق عليه يشتغل على جهازك مع Claude بدون بطاقة كل مرة. لو تغيّر الأمر أو السكربت اللي يشغّله، يوقف لين توافق من جديد. الملفات اللي يستدعيها السكربت ما نتابعها.", "A hook you approve runs on your computer with Claude, without a card each time. If its command or the script it runs changes, it stops until you approve it again. Files that the script itself loads aren't tracked.")}</small>
+          </fieldset>
+        )}
 
         <div className="note" role="note">
           <IconWarn size={18} />
           <span>
             {pick(
               <>
-                إعدادات المشروع نفسها (<bdi dir="ltr">.claude/settings.json</bdi>) ما تنحمّل أبداً، حتى مع الثقة: قواعد السماح وhooks حقته ما تشتغل، وكل تعديل وأمر يمر عليك ببطاقة.
+                إعدادات المشروع نفسها (<bdi dir="ltr">.claude/settings.json</bdi>) ما ينحمّل منها إلا الـ hooks اللي توافق عليها: قواعد السماح ما تشتغل، وكل تعديل وأمر من الوكيل يمر عليك ببطاقة.
               </>,
               <>
-                The project's own settings (<bdi dir="ltr">.claude/settings.json</bdi>) are never loaded, even when trusted: its allow rules and hooks don't run, and every edit and command comes to you as a card.
+                The project's own settings (<bdi dir="ltr">.claude/settings.json</bdi>) aren't loaded, except the hooks you approve: its allow rules don't apply, and every edit and command from the agent comes to you as a card.
               </>,
             )}
           </span>
@@ -128,6 +176,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
                 `${info.strippedKeys === 1 ? "مفتاح واحد بينحذف" : `${info.strippedKeys} مفاتيح بتنحذف`} من frontmatter السكلز والوكلاء والأوامر (مثل allowed-tools وhooks)، لأنها تعطي صلاحيات أو تشغّل أوامر.`,
                 `${info.strippedKeys === 1 ? "One key" : `${info.strippedKeys} keys`} will be removed from skill, agent and command frontmatter (such as allowed-tools and hooks), because they grant permissions or run commands.`,
               )}</li>}
+          {!!info.unsupportedHooks && <li>{tx(`${info.unsupportedHooks} من الـ hooks نوعها ما يشغّله Kecode.`, `${info.unsupportedHooks} of the hooks are a kind Kecode doesn't run.`)}</li>}
           {info.oversize.length > 0 && <li>{tx(`ما بينحمّل لأنه أكبر من الحد: ${info.oversize.join("، ")}.`, `Not loaded because it's over the size limit: ${info.oversize.join(", ")}.`)}</li>}
           <li>{tx("تقدر تغيّر القرار أو تلغيه بعدين من الإعدادات (المجلدات الموثوقة).", "You can change or undo the decision later in Settings (Trusted folders).")}</li>
         </ul>
@@ -136,7 +185,7 @@ export function TrustDialog(props: { info: ProjectTrustInfo; onDecide: (decision
         <button type="button" className="btn" onClick={() => props.onDecide("untrusted", {})}>
           {tx("افتح بدون إعدادات المشروع", "Open without project settings")}
         </button>
-        <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", mcp)}>
+        <button type="button" className="btn primary" onClick={() => props.onDecide("trusted", mcp, hooks)}>
           {tx("أثق بهذا المجلد", "Trust this folder")}
         </button>
       </footer>

@@ -6,12 +6,16 @@ import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAut
 import { setMcpSecretStore } from "../src/mcpServers.js";
 import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
 import { setReapOnExit } from "../src/procs.js";
+import { setAdvisoryFetch } from "../src/npmAdvisories.js";
 import { setDefaultEngineCli } from "../src/engineLogin.js";
 
 // منظّف الأبناء اليتامى بعد خروج عملية محرّك يقرأ جدول عمليات ويندوز بـ PowerShell (ثانية لحاله، وفوق 10 ثواني والاختبارات متوازية)،
 // وSession.close ينتظره: كان يطلّع مهلات في اختبارات المحرّكات الوهمية (handoff-switch، acp) اللي ما لها أبناء أصلاً.
 // مطفّي لكل الاختبارات، ومختبر بالحقيقي في procs-orphans.test اللي يشغّله لنفسه
 setReapOnExit(false);
+
+// فحص ثغرات الحزم ما يطلع للشبكة في الاختبارات
+setAdvisoryFetch(async () => ({}));
 
 // كل ملف اختبار له مجلد بيانات مستقل: الجلسات المحفوظة في ملف ما تظهر في خادم ملف ثاني يشتغل بالتوازي
 process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-"));

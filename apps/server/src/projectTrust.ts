@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import type { McpServerState, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@kecode/shared";
+import type { McpServerState, ProjectHook, ProjectMcpServer, ProjectTrustInfo, TrustDecision, TrustEngine, TrustEntry } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { claudeConfigDir } from "./claudeConfig.js";
 import { userDataDir } from "./datadir.js";
 import { AGENT_KEYS, SKILL_KEYS } from "./engines/frontmatter-allowlist.js";
 import type { ProjectLaunch } from "./engines/types.js";
 import { scope, type ScopedLogger } from "./log.js";
+import { readProjectHooks, type HookDef } from "./projectHooks.js";
 
 /**
  * الثقة بمجلد المشروع (سكلز Claude ووكلاؤه وأوامره وخوادم MCP حقته).
@@ -19,7 +20,7 @@ import { scope, type ScopedLogger } from "./log.js";
  * settings.local.json ولا .mcp.json. خوادم MCP نقرأها بأنفسنا من .mcp.json ونمرر الموافَق عليها بس (mcpServers).
  *
  * القرار ينحفظ لكل مجلد أصلي (جذر المستودع، مو مسار الـ worktree):
- *   <مجلد البيانات>/trust/<بصمة المسار>.json  { v: 1, root, decision, decidedAt, mcp: { <اسم>: { hash, approved } } }
+ *   <مجلد البيانات>/trust/<بصمة المسار>.json  { v: 1, root, decision, decidedAt, mcp: { <اسم>: { hash, approved } }, hooks: { <id>: { key, approved } } }
  * بصمة الخادم (hash) من تعريفه كاملاً في .mcp.json: أي تغيير في الأمر أو الوسائط أو البيئة يحتاج موافقة جديدة.
  */
 
@@ -243,7 +244,19 @@ interface TrustRecord {
   decision: TrustDecision;
   decidedAt: number;
   mcp: Record<string, { hash: string; approved: boolean }>;
+  hooks: Record<string, { key: string; approved: boolean }>;
 }
+
+function hookState(h: HookDef, rec: TrustRecord | null): McpServerState {
+  const saved = rec?.hooks[h.id];
+  if (!saved) return "new";
+  if (saved.key !== h.key) return "changed";
+  return saved.approved ? "approved" : "declined";
+}
+
+const showHook = (h: HookDef, rec: TrustRecord | null): ProjectHook => ({
+  key: h.key, event: h.event, ...(h.matcher ? { matcher: h.matcher } : {}), command: h.command, files: h.files, state: hookState(h, rec),
+});
 
 export function readTrust(root: string, engine: TrustEngine = "claude-code"): TrustRecord | null {
   const file = trustFile(root, engine);
@@ -253,7 +266,9 @@ export function readTrust(root: string, engine: TrustEngine = "claude-code"): Tr
     if (r.v !== 1 || (r.decision !== "trusted" && r.decision !== "untrusted")) return null;
     const mcp: TrustRecord["mcp"] = {};
     for (const [name, m] of Object.entries(r.mcp ?? {})) if (m && typeof m.hash === "string") mcp[name] = { hash: m.hash, approved: m.approved === true };
-    return { v: 1, root: typeof r.root === "string" ? r.root : root, decision: r.decision, decidedAt: Number(r.decidedAt) || 0, mcp };
+    const hooks: TrustRecord["hooks"] = {};
+    for (const [id, h] of Object.entries(r.hooks ?? {})) if (h && typeof h.key === "string") hooks[id] = { key: h.key, approved: h.approved === true };
+    return { v: 1, root: typeof r.root === "string" ? r.root : root, decision: r.decision, decidedAt: Number(r.decidedAt) || 0, mcp, hooks };
   } catch (err) {
     log.warn("تعذّرت قراءة قرار الثقة؛ نعتبر المجلد بدون قرار", { err });
     return null;
@@ -262,9 +277,10 @@ export function readTrust(root: string, engine: TrustEngine = "claude-code"): Tr
 
 /**
  * يحفظ قرار الثقة. mcp = اسم الخادم ← وافق عليه، والبصمة نحسبها من .mcp.json الحالي في المجلد (ما نصدّق بصمة من الواجهة).
+ * hookChoices بـ key اللي انعرض: لو تغيّر الأمر أو السكربت من وقتها ما يطابق، فيبقى بدون موافقة.
  * خوادم ما انذكرت تبقى على قرارها السابق. القرار «بدون إعدادات المشروع» ما يحفظ موافقات خوادم.
  */
-export function writeTrust(root: string, decision: TrustDecision, mcp: Record<string, boolean> = {}, mcpDir = root, engine: TrustEngine = "claude-code"): void {
+export function writeTrust(root: string, decision: TrustDecision, mcp: Record<string, boolean> = {}, mcpDir = root, engine: TrustEngine = "claude-code", hookChoices: Record<string, boolean> = {}): void {
   const prev = readTrust(root, engine);
   const servers = engine === "claude-code" ? readMcpJson(mcpDir).servers : [];
   const next: TrustRecord["mcp"] = decision === "trusted" ? { ...(prev?.mcp ?? {}) } : {};
@@ -274,8 +290,11 @@ export function writeTrust(root: string, decision: TrustDecision, mcp: Record<st
       if (e) next[name] = { hash: e.hash, approved: approved === true };
     }
   }
+  const hooks: TrustRecord["hooks"] = decision === "trusted" ? { ...(prev?.hooks ?? {}) } : {};
+  if (decision === "trusted" && Object.keys(hookChoices).length)
+    for (const h of readProjectHooks(mcpDir).hooks) if (Object.hasOwn(hookChoices, h.key)) hooks[h.id] = { key: h.key, approved: hookChoices[h.key] === true };
   mkdirSync(trustDir(), { recursive: true });
-  atomicWriteFileSync(trustFile(root, engine), JSON.stringify({ v: 1, root: path.resolve(root), decision, decidedAt: Date.now(), mcp: next } satisfies TrustRecord, null, 2));
+  atomicWriteFileSync(trustFile(root, engine), JSON.stringify({ v: 1, root: path.resolve(root), decision, decidedAt: Date.now(), mcp: next, hooks } satisfies TrustRecord, null, 2));
   const approved = Object.values(next).filter((m) => m.approved).length;
   log.info("حُفظ قرار الثقة بالمجلد", { data: { decision, mcpApproved: approved } });
 }
@@ -303,7 +322,8 @@ export function listTrust(): TrustEntry[] {
       if (!rec) continue;
       const missing = !existsSync(rec.root);
       const mcp = missing || engine === "opencode" ? [] : readMcpJson(rec.root).servers.map((e) => display(e, stateOf(e, rec)));
-      out.push({ root: rec.root, decision: rec.decision, decidedAt: rec.decidedAt, mcp, ...(engine === "opencode" ? { engine } : {}), ...(missing ? { missing: true } : {}) });
+      const hooks = missing || engine === "opencode" ? [] : readProjectHooks(rec.root).hooks.map((h) => showHook(h, rec));
+      out.push({ root: rec.root, decision: rec.decision, decidedAt: rec.decidedAt, mcp, ...(hooks.length ? { hooks } : {}), ...(engine === "opencode" ? { engine } : {}), ...(missing ? { missing: true } : {}) });
     } catch {
       // ملف تالف: نتجاهله
     }
@@ -401,6 +421,7 @@ export function inspectProject(dir: string): ProjectTrustInfo {
   const rec = readTrust(root);
   const p = plan(dir);
   const mcp = readMcpJson(dir);
+  const hooks = readProjectHooks(dir);
   const base = path.join(dir, ".claude");
   let stripped = 0;
   for (const s of p.skills) if (s.bytes <= MAX_SKILL_BYTES) stripped += strippedCount(path.join(s.dir, "SKILL.md"), SKILL_KEYS);
@@ -416,6 +437,8 @@ export function inspectProject(dir: string): ProjectTrustInfo {
     strippedKeys: stripped,
     oversize: p.skills.filter((s) => s.bytes > MAX_SKILL_BYTES).map((s) => s.name),
     ...(mcp.error ? { mcpError: mcp.error } : {}),
+    ...(hooks.hooks.length ? { hooks: hooks.hooks.map((h) => showHook(h, rec)) } : {}),
+    ...(hooks.unsupported ? { unsupportedHooks: hooks.unsupported } : {}),
   };
 }
 
@@ -560,6 +583,13 @@ export function prepareProjectLaunch(opts: { sessionId: string; cwd: string; ori
     else if (state === "changed") notices.push(`تغيّر أمر خادم MCP «${e.name}» بعد موافقتك، فما شغّلناه. وافق عليه من جديد من الإعدادات (المجلدات الموثوقة).`);
     else if (state === "new") notices.push(`خادم MCP «${e.name}» في المشروع وما وافقت عليه، فما شغّلناه.`);
   }
+  // من نسخة الجلسة: hook أضافه أو عدّله الوكيل ما له موافقة، فما يشتغل
+  const found = readProjectHooks(opts.cwd);
+  if (found.error) notices.push(found.error);
+  const states = found.hooks.map((h) => ({ h, state: hookState(h, rec) }));
+  const hooks = states.filter((x) => x.state === "approved").map((x) => x.h);
+  const waiting = states.filter((x) => x.state === "new" || x.state === "changed").length;
+  if (waiting) notices.push(`في المشروع hooks ما وافقت عليها أو تغيّرت، فما شغّلناها: ${waiting}. راجعها من الإعدادات (المجلدات الموثوقة).`);
   slog.info("إعدادات المشروع للجلسة", { data: { skills: built.skills, agents: built.agents, commands: built.commands, mcp: Object.keys(mcpServers).length, stripped: built.removed.length } });
-  return { launch: { configRoot: dest, mcpServers, claudeMdExcludes: claudeMdExcludes(opts.cwd) }, notices };
+  return { launch: { configRoot: dest, mcpServers, hooks, claudeMdExcludes: claudeMdExcludes(opts.cwd) }, notices };
 }

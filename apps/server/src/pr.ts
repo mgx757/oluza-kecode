@@ -3,7 +3,10 @@ import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
 import { assertNoConflicts, mergePending } from "./workspace.js";
-import { scanSecrets, type SecretScan } from "./secretScan.js";
+import { scanCode } from "./codeScan.js";
+import type { Scans } from "./mergeGuard.js";
+import { scanSecrets } from "./secretScan.js";
+import { scanPackages } from "./vulnScan.js";
 import { reservedNameExcludes } from "./snapshot.js";
 
 /**
@@ -15,10 +18,14 @@ import { reservedNameExcludes } from "./snapshot.js";
 
 export class PrError extends Error {}
 
-/** وقفنا قبل أي commit أو رفع لأن فيه سراً محتملاً؛ يكمل لو رجع المستخدم ببصمته */
-export class PrSecrets extends PrError {
-  constructor(readonly scan: SecretScan) {
-    super("ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت.");
+/** وقفنا قبل أي commit أو رفع لأن فيه سراً محتملاً أو حزمة أو كوداً فيه ثغرة؛ يكمل لو رجع المستخدم ببصمته */
+export class PrNeedsReview extends PrError {
+  constructor(readonly scans: Required<Scans>, readonly fingerprint: string) {
+    super(
+      scans.secrets.findings.length ? "ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت."
+      : scans.packages.findings.length ? "ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت."
+      : "ما رفعت شي: فيه كود جديد ممكن يكون ثغرة. راجعه تحت.",
+    );
   }
 }
 
@@ -159,14 +166,20 @@ export function cleanPrText(title: unknown, body: unknown): { title: string; bod
  * يفتح الطلب بعد التأكيد: commit لغير المحفوظ في النسخة (بالعنوان)، push لفرع الجلسة على origin، ثم gh pr create.
  * لو فيه طلب مفتوح من قبل لنفس الفرع نرجّع رابطه.
  */
-export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner, allow?: string): Promise<{ url: string; existed: boolean; commits: number }> {
+export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title: string; body: string }, gh: GhRunner, allow?: string): Promise<{ url: string; existed: boolean; commits: number; unscanned: boolean }> {
   if (!ws.worktreePath || !ws.branch || !ws.baseCommit) throw new PrError("الجلسة ما لها نسخة.");
   const cwd = ws.worktreePath;
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
   assertNoConflicts(ws);
-  const scan = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
-  if (scan.findings.length && scan.digest !== allow) throw new PrSecrets(scan);
+  const secrets = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
+  // تحديث طلب مفتوح: اللي انرفع قبل راجعه المستخدم، فما نوقفه عليه كل مرة
+  const pushed = await git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${branch}^{commit}`], { cwd, allowFail: true, timeoutMs: 10_000 });
+  const bases = pushed.code === 0 ? [baseCommit, pushed.stdout.toString("utf8").trim()] : [baseCommit];
+  const packages = await scanPackages(cwd, bases);
+  const code = await scanCode(cwd, bases);
+  const seen = `${secrets.digest}${packages.digest}${code.digest}`;
+  if ((secrets.findings.length || packages.findings.length || code.findings.length) && seen !== allow) throw new PrNeedsReview({ secrets, packages, code }, seen);
   await git(["add", "-A", "--", ":/", ...reservedNameExcludes()], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
   if (staged.code !== 0 && staged.code !== 1) throw new PrError("تعذّر فحص تغييرات النسخة.");
@@ -177,9 +190,9 @@ export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title:
   if (push.code !== 0) throw new PrError(`تعذّر رفع الفرع ${branch} لـ origin: ${errorLines(push.stderr)}`);
   const created = await gh(["pr", "create", "--repo", target.repo, "--base", target.base, "--head", target.head, "--title", text.title, "--body-file", "-"], { cwd, input: text.body, timeoutMs: GH_TIMEOUT_MS * 2 });
   const url = (s: string) => /https:\/\/\S+\/pull\/\d+/.exec(s)?.[0];
-  if (created.code === 0 && url(created.stdout)) return { url: url(created.stdout)!, existed: false, commits };
+  if (created.code === 0 && url(created.stdout)) return { url: url(created.stdout)!, existed: false, commits, unscanned: packages.failed };
   // gh يرفض لو فيه طلب مفتوح لنفس الفرع، ويذكر رابطه
   const existing = url(created.stderr);
-  if (existing && /already exists/i.test(created.stderr)) return { url: existing, existed: true, commits };
+  if (existing && /already exists/i.test(created.stderr)) return { url: existing, existed: true, commits, unscanned: packages.failed };
   throw new PrError(`انرفع الفرع ${branch} لكن gh ما فتح الطلب: ${errorLines(created.stderr || created.stdout)}`);
 }

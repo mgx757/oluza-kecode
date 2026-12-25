@@ -114,7 +114,7 @@ export async function handleProjectCommand(ctx: ServerCtx, cmd: ProjectCommand, 
     else {
       if (cmd.decision !== "trusted" && cmd.decision !== "untrusted") throw new Error("قرار الثقة غير معروف.");
       // البصمة من .mcp.json الحالي في المجلد الأصلي؛ الموافقات السابقة على خوادم ما انذكرت تبقى
-      writeTrust(root, cmd.decision, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.mcp) : {}, root, engine);
+      writeTrust(root, cmd.decision, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.mcp) : {}, root, engine, engineCaps(engine).trust === "claude" ? mcpChoices(cmd.hooks) : {});
     }
     notifyTrust(sessions, root, engine);
     return reply({ type: "trust-list", entries: listTrust() });
