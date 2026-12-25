@@ -218,7 +218,7 @@ function ensureLauncher(): string {
  * stdio: cwd الخادم = مجلد الجلسة، أو cwd نسبي محسوب منه، أو المطلق كما هو. البصمة (mcpHash) تبقى على raw المكتوب
  * في .mcp.json، فتغيير طريقة التشغيل هنا ما يلغي الموافقات القديمة.
  */
-function toSdkServer(raw: Record<string, unknown>, sessionDir: string): Record<string, unknown> {
+export function toSdkServer(raw: Record<string, unknown>, sessionDir: string): Record<string, unknown> {
   const r = expand(raw, { CLAUDE_PROJECT_DIR: sessionDir }) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
   for (const k of ["type", "command", "args", "env", "url", "headers"]) if (r[k] !== undefined) out[k] = r[k];

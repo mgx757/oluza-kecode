@@ -20,6 +20,7 @@ export const ARTK_NAV: NavItem[] = [
   { page: "projects", icon: "folder_open", get label() { return L.projects; } },
   { page: "tasks", icon: "checklist", get label() { return L.tasks; } },
   { page: "agents", icon: "smart_toy", get label() { return L.agents; } },
+  { page: "toolkit", icon: "tune", get label() { return L.toolkit; } },
   { page: "usage", icon: "data_usage", get label() { return L.envUsage; } },
   { page: "settings", icon: "settings", get label() { return L.settings; } },
 ];

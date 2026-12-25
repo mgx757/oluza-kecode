@@ -6,7 +6,8 @@ import { clip, stderrLevel, stripAnsi } from "../log.js";
 import { imagesIn, outputText } from "./outputText.js";
 import { killTree } from "./check.js";
 import { killProcessTree, trackProcess } from "../procs.js";
-import { codexDelegateConfig } from "./codex-mcp.js";
+import { codexDelegateConfig, codexUserMcp, mcpToolApproval } from "./codex-mcp.js";
+import type { McpServerElicitationRequestParams } from "./codex-protocol/v2/McpServerElicitationRequestParams.js";
 import { CODEX_PLAN_POLICY_ERROR, codexPlanArgs, codexPlanConfig, codexSubagentArgs, verifyCodexSubagentsDisabled, verifyPlanMcp } from "./codex-plan.js";
 import { SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import type { CollaborationMode } from "./codex-protocol/CollaborationMode.js";
@@ -560,9 +561,10 @@ export class CodexAdapter implements EngineAdapter {
       // أدوات Kecode (مو في التخطيط): خادم MCP المحلي برمز جديد لهذا التشغيل
       const delegateOk = !!version && compareVersions(version, MIN_CODEX_DELEGATE_VERSION) >= 0;
       const delegate = planning || !delegateOk ? null : this.options.kecodeTools?.()?.stdio?.() ?? null;
+      const servers = planning ? {} : { ...codexUserMcp(this.options.mcpServers?.() ?? []), ...(delegate ? codexDelegateConfig(delegate).mcp_servers : {}) };
       const policy = { cwd: this.options.cwd, approvalPolicy: "untrusted", approvalsReviewer: "user", sandbox: planning ? "read-only" : "workspace-write", ...(model ? { model } : {}),
         ...(memory ? { developerInstructions: memory } : {}),
-        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : delegate ? { config: codexDelegateConfig(delegate) } : {}),
+        ...(planning ? { config: await codexPlanConfig(rpc, this.options.cwd) } : Object.keys(servers).length ? { config: { mcp_servers: servers } } : {}),
       } as const;
       let res: ThreadStartResponse | ThreadResumeResponse | null = null;
       if (this.threadId) {
@@ -867,6 +869,7 @@ export class CodexAdapter implements EngineAdapter {
 
   private onItemCompleted(item: ThreadItem) {
     if (item.type === "collabAgentToolCall" || item.type === "subAgentActivity") return this.fail(SUBAGENT_POLICY_DENIED);
+    if (item.type === "contextCompaction") return this.host.onCompacted?.();
     // ملخّص الاستدلال فقط (summary)؛ نص الاستدلال الخام (content) ما نعرضه
     if (item.type === "reasoning") {
       const summary = item.summary.map((s) => s.trim()).filter(Boolean).join("\n\n");
@@ -920,6 +923,11 @@ export class CodexAdapter implements EngineAdapter {
     }
     if (method === "item/commandExecution/requestApproval") return void this.onCommandApproval(id, params as CommandExecutionRequestApprovalParams);
     if (method === "item/fileChange/requestApproval") return void this.onFileApproval(id, params as FileChangeRequestApprovalParams);
+    if (method === "mcpServer/elicitation/request") {
+      const p = params as McpServerElicitationRequestParams;
+      const tool = this.threadId && this.turnId && p.threadId === this.threadId && p.turnId === this.turnId ? mcpToolApproval(p) : null;
+      if (tool) return void this.onMcpApproval(id, p.turnId!, p.threadId, tool);
+    }
     // أي طلب ثاني (أسئلة للمستخدم، صلاحيات إضافية، MCP…) ما ندعمه: نرد بخطأ حتى ما يعلق codex بانتظارنا
     this.log.debug("طلب غير مدعوم من Codex؛ رددت بخطأ", { data: { method } });
     this.rpc?.respondError(id, -32601, `Kecode does not support ${method}`);
@@ -957,6 +965,11 @@ export class CodexAdapter implements EngineAdapter {
     }));
   }
 
+  private async onMcpApproval(id: RequestId, turnId: string, threadId: string, t: { tool: string; input: Record<string, unknown> }) {
+    await this.ask<"accept" | "decline" | "cancel">(id, turnId, "استخدام الأداة", (signal) => ({ kind: "tool", ...t, signal, origin: { sessionId: threadId } }),
+      (action) => ({ action, content: action === "accept" ? {} : null, _meta: null }));
+  }
+
   private async onFileApproval(id: RequestId, p: FileChangeRequestApprovalParams) {
     const changes = this.fileChanges.get(p.itemId);
     if (!changes?.length) {
@@ -981,20 +994,20 @@ export class CodexAdapter implements EngineAdapter {
    * الرفض: بروتوكول codex ما فيه رسالة مع decline، فنرسل السبب إن وُجد كرسالة مستخدم داخل نفس الدور (turn/steer)
    * قبل الرفض مباشرة، فيقرأه النموذج مع نتيجة الرفض. وبعد زر الإيقاف نرد cancel بدون سبب.
    */
-  private async ask<D extends string | object>(id: RequestId, turnId: string, what: string, build: (signal: AbortSignal) => ApprovalRequest) {
+  private async ask<D extends string | object>(id: RequestId, turnId: string, what: string, build: (signal: AbortSignal) => ApprovalRequest, wire: (d: D) => object = (decision) => ({ decision })) {
     const gen = this.generation;
     const activeRpc = this.rpc;
     if (!activeRpc) return;
-    if (this.stopping) return activeRpc.respond(id, { decision: "cancel" as D });
+    if (this.stopping) return activeRpc.respond(id, wire("cancel" as D));
     const ac = new AbortController();
-    this.approvals.set(id, { controller: ac, cancel: () => activeRpc.respond(id, { decision: "cancel" as D }) });
+    this.approvals.set(id, { controller: ac, cancel: () => activeRpc.respond(id, wire("cancel" as D)) });
     const decision = await this.host.requestApproval(build(ac.signal));
     if (this.approvals.get(id)?.controller === ac) this.approvals.delete(id);
     // العملية ماتت، أو codex حلّ الطلب بنفسه: ما نرد على شي
     if (gen !== this.generation || ac.signal.aborted) return;
     const rpc = this.rpc!;
-    if (this.stopping) return rpc.respond(id, { decision: "cancel" as D });
-    if (decision.approved) return rpc.respond(id, { decision: "accept" as D });
+    if (this.stopping) return rpc.respond(id, wire("cancel" as D));
+    if (decision.approved) return rpc.respond(id, wire("accept" as D));
     if (decision.reason) {
       const reason = `رفض المستخدم ${what}. السبب: ${decision.reason}`;
       const input: UserInput[] = [{ type: "text", text: reason, text_elements: [] }];
@@ -1002,7 +1015,7 @@ export class CodexAdapter implements EngineAdapter {
       else this.queued.push(input);
     }
     if (gen !== this.generation) return;
-    rpc.respond(id, { decision: "decline" as D });
+    rpc.respond(id, wire("decline" as D));
   }
 
   /** مسار نسبي لمجلد المشروع للعرض فقط */

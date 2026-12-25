@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "r
 import { createPortal } from "react-dom";
 import { classifyEngineError, engineCaps, type PrFailure, ENGINES, needsTrustPrompt, taskKind, type ApprovalMode, type Attachment, type ClientCommand, type Engine, type EngineCommand, type EngineErrorKind, type Isolation, type ModelChoice, type ProjectTask, type ProjectTrustInfo, type SessionInfo } from "@kecode/shared";
 import { loadAlertSettings, saveAlertSettings, type AlertSettings } from "./alerts";
-import { buildMenu } from "./commands";
+import { buildMenu, canCompact } from "./commands";
 import { onPushOpen, takeSessionParam } from "./pushClient";
 import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
@@ -61,6 +61,7 @@ import { SwProjectPage } from "./seework/ProjectPage";
 import { SwWorkspace } from "./seework/WorkspacePage";
 import { SwTasks } from "./seework/TasksPage";
 import { SwToday } from "./seework/TodayPage";
+import { SwToolkit } from "./seework/ToolkitPage";
 import { SwGit } from "./seework/GitPage";
 import { SwAgents } from "./seework/AgentsPage";
 import { SwSettings } from "./seework/SettingsPage";
@@ -855,6 +856,17 @@ export function App() {
                   if (first) setActiveId(first.id);
                   goPage("chat");
                 }}
+              />
+            )
+            : swPage === "toolkit" ? (
+              <SwToolkit
+                data={server.toolkit}
+                opened={server.toolkitFile}
+                saved={server.toolkitSaved}
+                projects={[...new Map(list.filter((s) => !s.workspace.scratch).map((s) => [projectKey(projectDir(s)), projectDir(s)])).values()].map((dir) => ({ dir, name: projectPreferences[projectKey(dir)]?.name ?? folderName(dir) }))}
+                current={active && !active.workspace.scratch ? projectDir(active) : undefined}
+                connected={connected}
+                send={send}
               />
             )
             : swPage === "today" ? (
@@ -1777,6 +1789,7 @@ export function SessionView(props: {
               scratch={!!ws?.scratch}
               engine={session.engine}
               onSend={(text, attachments) => props.sendPrompt(session.id, text, attachments)}
+              {...(props.feed.length && canCompact(session.engine, props.commands) ? { onCompact: () => props.sendPrompt(session.id, "/compact", []) } : {})}
               // التوجيه بس لمحرّك يأكّد الاستلام داخل الدور؛ غيره قائمة الانتظار مثل قبل
               onSteer={engineCaps(session.engine).steer && props.steerPrompt ? (text, attachments) => props.steerPrompt!(session.id, text, attachments) : undefined}
               onStop={() => send({ type: "interrupt", sessionId: session.id })}

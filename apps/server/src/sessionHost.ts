@@ -227,6 +227,13 @@ export function engineHost(s: Session, adapter: EngineAdapter): EngineHost {
       s.emitLive({ type: "commands", sessionId: s.id, commands });
     },
 
+    onCompacted: (before, after) => {
+      if (!active()) return;
+      const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+      const text = !before ? "انضغط سياق المحادثة." : after ? `انضغط سياق المحادثة: من ${k(before)} إلى ${k(after)} توكن.` : `انضغط سياق المحادثة، وكان ${k(before)} توكن.`;
+      s.publish({ type: "notice", sessionId: s.id, text });
+    },
+
     onNotice: (text) => {
       if (!active() || s.projectNotices.has(text)) return;
       s.projectNotices.add(text);

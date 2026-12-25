@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, type Preferences } from "@kecode/shared";
+import { DEFAULT_PREFERENCES, DELEGATION_TIMEOUT_RANGE, isKnownEngine, MAX_OUTPUT_STYLE_TEXT, OUTPUT_STYLES, type Preferences } from "@kecode/shared";
 import { atomicWriteFileSync } from "./atomic.js";
 import { userDataDir } from "./datadir.js";
 import { scope } from "./log.js";
@@ -12,6 +12,8 @@ export const preferencesFile = () => path.join(userDataDir(), "preferences.json"
 /** قيمة صالحة للإعداد: المهلة عدد صحيح بالدقائق ضمن المدى، والحَكَم محرّك نعرفه أو فاضي، والباقي true/false */
 function validValue<K extends keyof Preferences>(key: K, value: unknown): value is Preferences[K] {
   if (key === "delegationTimeoutMin") return typeof value === "number" && Number.isInteger(value) && value >= DELEGATION_TIMEOUT_RANGE.min && value <= DELEGATION_TIMEOUT_RANGE.max;
+  if (key === "outputStyle") return (OUTPUT_STYLES as readonly unknown[]).includes(value);
+  if (key === "outputStyleText") return typeof value === "string" && value.length <= MAX_OUTPUT_STYLE_TEXT;
   if (key === "judgeEngine") return value === "" || isKnownEngine(value);
   return typeof value === "boolean";
 }
@@ -40,7 +42,7 @@ export class PreferencesStore {
     if (!validValue(k, value)) throw new Error("قيمة الإعداد غير صالحة.");
     if (this.prefs[k] === value) return this.get();
     this.prefs = { ...this.prefs, [k]: value };
-    log.info("تغيّر إعداد عام", { data: { key: k, value } });
+    log.info("تغيّر إعداد عام", { data: { key: k, value: typeof value === "string" && k === "outputStyleText" ? `${value.length} حرف` : value } });
     try {
       mkdirSync(path.dirname(this.file), { recursive: true });
       atomicWriteFileSync(this.file, JSON.stringify({ v: 1, ...this.prefs }, null, 2));
@@ -64,6 +66,8 @@ export class PreferencesStore {
         autoEngine: raw.autoEngine === true,
         judgeEngine: validValue("judgeEngine", raw.judgeEngine) ? raw.judgeEngine : "",
         warnLargeReads: raw.warnLargeReads !== false,
+        outputStyle: validValue("outputStyle", raw.outputStyle) ? raw.outputStyle : "default",
+        outputStyleText: validValue("outputStyleText", raw.outputStyleText) ? raw.outputStyleText : "",
       };
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") log.warn("تعذّر قراءة الإعدادات العامة؛ نستخدم الافتراضي", { err });

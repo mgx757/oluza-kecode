@@ -27,6 +27,7 @@ const PAGES: Array<{ page: SwPage; icon: MsName; label: () => string }> = [
   { page: "tasks", icon: "checklist", label: () => L.tasks },
   { page: "git", icon: "commit", label: () => L.reviewGit },
   { page: "agents", icon: "smart_toy", label: () => L.agents },
+  { page: "toolkit", icon: "tune", label: () => L.toolkit },
   { page: "activity", icon: "history", label: () => L.activityLog },
 ];
 const PAGES_BOTTOM: Array<{ page: SwPage; icon: MsName; label: () => string }> = [

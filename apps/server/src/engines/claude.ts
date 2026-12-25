@@ -27,12 +27,18 @@ import { PLAN_TOOLS } from "./planning.js";
 import { CLAUDE_DELEGATION_TOOLS, isClaudeDelegationTool, SUBAGENT_POLICY_DENIED } from "./subagent-policy.js";
 import { z } from "zod";
 import { partialRead } from "../fileReads.js";
-import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, SavedAttachment } from "./types.js";
+import type { CloseOptions, EngineAdapter, EngineHost, EngineStartOptions, EngineUsage, KecodeToolProp, KecodeTools, McpLaunch, SavedAttachment } from "./types.js";
+import { toSdkServer } from "../projectTrust.js";
 
 export { stderrLevel };
 
 const PLAN_POLICY_ERROR = "تعذّر تقييد أدوات Claude لوضع التخطيط.";
 /** بادئة أدوات خادمنا كما يسميها Claude */
+/** خوادم المستخدم بصيغة SDK. المفاتيح تنضاف بعد التوسيع، فما يتغيّر فيها شي مثل ${X} */
+const userMcpServers = (list: McpLaunch[], cwd: string) => Object.fromEntries(list.map((s) => [s.name,
+  "url" in s ? { type: "http", url: s.url, headers: s.headers } : { ...toSdkServer({ command: s.command, args: s.args }, cwd), env: s.env },
+])) as Record<string, McpServerConfig>;
+
 const KECODE_PREFIX = "mcp__kecode__";
 
 /** خاصية من مخطط الأداة (JSON Schema بسيط) كـ zod، لأن خادم SDK ياخذ zod */
@@ -514,6 +520,7 @@ export class ClaudeAdapter implements EngineAdapter {
     this.kecodeToolNames = new Set(kecode?.tools.map((t) => t.name) ?? []);
     const mcpServers: Record<string, McpServerConfig> = {
       ...(project ? project.mcpServers as Record<string, McpServerConfig> : {}),
+      ...(planning ? {} : userMcpServers(this.options.mcpServers?.() ?? [], this.options.cwd)),
       // خادمنا آخر شي: لو المشروع فيه خادم بنفس الاسم ما يحل محله
       ...(kecode?.tools.length ? { kecode: kecodeServer(kecode) } : {}),
     };
@@ -651,6 +658,11 @@ export class ClaudeAdapter implements EngineAdapter {
       if (q) void this.updateCommandMetadata(q, msg.commands).then(() => {
         if (q === this.q && this.rawCommands === msg.commands) this.host.onCommands?.(this.commandList());
       });
+      return null;
+    }
+
+    if (msg.type === "system" && msg.subtype === "compact_boundary") {
+      this.host.onCompacted?.(msg.compact_metadata.pre_tokens, msg.compact_metadata.post_tokens);
       return null;
     }
 

@@ -157,6 +157,8 @@ export interface EngineHost {
   onResumeFailed(reason: string): void;
   /** سطر تنبيه في المحادثة (مو كلام الوكيل)، مثل إعدادات مشروع يقرأها المحرّك بنفسه. نفس النص ما يتكرر في الجلسة */
   onNotice?(text: string): void;
+  /** المحرّك لخّص المحادثة (بطلب المستخدم أو لحاله)؛ الأرقام توكن، لو انعرفت */
+  onCompacted?(before?: number, after?: number): void;
   /** قائمة نماذج المحرّك لما تنعرف (Claude: supportedModels بعد أول تشغيل) */
   onModels?(models: ModelChoice[]): void;
   onEffortOptionsChanged?(): void;
@@ -206,6 +208,8 @@ export interface EngineStartOptions {
    * وضع التخطيط ما يعرضها أبداً (القراءة فقط)، والوكيل الفرعي ما ياخذها (عمق واحد)
    */
   kecodeTools?: () => KecodeTools | null;
+  /** خوادم MCP اللي أضافها المستخدم (mcpServers.ts)؛ مو في التخطيط. Claude وCodex بس */
+  mcpServers?: () => McpLaunch[];
   /**
    * القراءة اللي المحرّك يسمح بها لنفسه بدون طلب: لو تذكر ملف أسرار أو مفتاح (isSensitiveRead) لازم تمر على requestApproval.
    * false = وضع الوصول الكامل بس؛ غيابها = true. المحرّكات اللي ما تقدر تعترض قراءتها تتجاهلها
@@ -247,6 +251,9 @@ export interface KecodeToolSpec {
  * أدوات Kecode كما يعرضها المحوّل لوكيله: خادم MCP اسمه kecode. كل استدعاء يتنفّذ في Kecode نفسه، وأي شي يحتاج موافقة
  * (تفويض، تشغيل أمر) يطلع بطاقته من الجلسة، فالمحوّل يسمح للأداة تلقائياً بدون بطاقة ثانية
  */
+/** خادم MCP جاهز للتشغيل، ومعه مفاتيحه: ما ينكتب في السجل */
+export type McpLaunch = { name: string } & ({ url: string; headers: Record<string, string> } | { command: string; args: string[]; env: Record<string, string> });
+
 export interface KecodeTools {
   tools: KecodeToolSpec[];
   /** ينفّذ الأداة ويرجع النص للوكيل؛ ما يرمي. signal = الوكيل ترك الانتظار أو انقطع */

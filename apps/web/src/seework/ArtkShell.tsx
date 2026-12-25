@@ -465,6 +465,7 @@ function UserMenu(props: ShellProps) {
       {open && (
         <div role="menu" aria-label={L.userMenu} className="absolute bottom-full inset-x-gutter-xs mb-1.5 z-40 rounded-xl border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container shadow-xl py-1 space-y-0.5">
           {item("smart_toy", L.agents, () => props.onPage("agents"))}
+          {item("tune", L.toolkit, () => props.onPage("toolkit"))}
           {item("settings", L.settings, () => props.onPage("settings"))}
           {item("data_usage", L.usage, () => props.onPage("usage"))}
           {item("history", L.activityLog, () => props.onPage("activity"))}

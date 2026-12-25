@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setDefaultKeyStore, setDefaultSettingsResolver } from "../src/claudeAuth.js";
+import { setMcpSecretStore } from "../src/mcpServers.js";
 import { setDefaultSharedClaudeDir } from "../src/claudeConfig.js";
 import { setReapOnExit } from "../src/procs.js";
 import { setDefaultEngineCli } from "../src/engineLogin.js";
@@ -17,6 +18,8 @@ process.env.KECODE_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), "kecode-test-")
 
 // الاختبارات ما تلمس مخزن كلمات المرور الحقيقي أبداً: مخزن في الذاكرة فيه مفتاح وهمي بصيغة صحيحة،
 // فلو اختبار حوّل لطريقة المفتاح تبقى الجلسة جاهزة (اختبارات المفتاح نفسها تمرّر مخزنها)
+const mcpSecrets = new Map<string, string>();
+setMcpSecretStore((name) => ({ get: () => mcpSecrets.get(name) ?? null, set: (v) => void mcpSecrets.set(name, v), delete: () => void mcpSecrets.delete(name) }));
 setDefaultKeyStore(() => {
   let value: string | null = "sk-ant-test-" + "0".repeat(40);
   return {

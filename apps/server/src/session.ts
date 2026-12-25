@@ -124,6 +124,7 @@ export class Session {
   handoffEnabledFn: () => boolean = () => true;
   /** تنبيه الملفات الكبيرة: الإعداد العام يفعّله (server.ts) */
   largeReadsFn: () => boolean = () => false;
+  outputStyleFn: () => string = () => "";
   /** جلسة بدون مخزن (اختبارات): أحداثها في الذاكرة عشان نقل السياق */
   memEvents: HistoryEvent[] = [];
   /** آخر seq أُعطي لحدث في هذي الجلسة (الأحداث المحفوظة بس) */
@@ -320,6 +321,7 @@ export class Session {
     this.otherEngines = saved?.otherEngines ?? {};
     if (options.handoffEnabled) this.handoffEnabledFn = options.handoffEnabled;
     if (options.warnLargeReads) this.largeReadsFn = options.warnLargeReads;
+    if (options.outputStyle) this.outputStyleFn = options.outputStyle;
     const hp = saved?.handoffPending;
     if (hp && hp.to === saved?.engine && isKnownEngine(hp.from) && typeof hp.until === "number" && (hp.since === undefined || typeof hp.since === "number")) this.handoffPending = hp;
     this.restored = !!saved?.restored;
