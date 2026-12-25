@@ -16,6 +16,7 @@ import { resolveMemoryProposal } from "./kecodeTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
+import { commentPr, parsePrUrl } from "./prReview.js";
 import { setPrAutoFix } from "./prAutoFix.js";
 import { fixPrBlock, fixPrPrompt, prFailures } from "./prFailure.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
@@ -378,13 +379,23 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
     case "delegate": {
       const engine = cmd.engine;
       if (!ENGINES.some((e) => e.id === engine && e.available)) throw new Error("المحرّك غير متاح.");
-      if (engine === s.engine) throw new Error(cmd.type === "review-changes" ? "المراجعة تكون بمحرّك غير محرّك الجلسة." : "التفويض يكون لمحرّك غير محرّك الجلسة.");
+      // مراجعة طلب دمج برابطه: مو شغل الجلسة، فمحرّكها نفسه ينفع
+      const prUrl = cmd.type === "delegate" && cmd.pr !== undefined ? parsePrUrl(cmd.pr) : undefined;
+      if (prUrl === null || (prUrl && cmd.type === "delegate" && cmd.mode !== "review")) throw new Error("الصق رابط طلب دمج من GitHub، مثل https://github.com/owner/repo/pull/12");
+      if (engine === s.engine && !prUrl) throw new Error(cmd.type === "review-changes" ? "المراجعة تكون بمحرّك غير محرّك الجلسة." : "التفويض يكون لمحرّك غير محرّك الجلسة.");
       const prepare = s.delegationDeps?.prepare ?? (async (e: typeof engine) => createAdapter(e));
       const adapter = await prepare(engine, s.cwd);
       // ينتظر نهاية التفويض؛ النتيجة تُبث كحدث delegation-result وتنحفظ في السجل، والرفض المبكر يرجع كخطأ
       if (cmd.type === "review-changes") return s.review(engine, adapter, cmd.scope, cmd.lang);
-      return s.delegate(engine, adapter, { mode: cmd.mode, task: cmd.task, planId: cmd.planId, scope: cmd.scope, model: cmd.model, lang: cmd.lang });
+      return s.delegate(engine, adapter, { mode: cmd.mode, task: cmd.task, planId: cmd.planId, scope: cmd.scope, model: cmd.model, lang: cmd.lang, ...(prUrl ? { pr: { url: prUrl, gh } } : {}) });
     }
+    case "comment-pr":
+      try {
+        return reply({ type: "pr-comment-result", sessionId: s.id, id: String(cmd.id), ok: true, url: await commentPr(s, cmd.id, cmd.text, gh) });
+      } catch (err) {
+        if (!(err instanceof PrError)) log.warn("تعذّر التعليق على طلب الدمج", { sessionId: s.id, err });
+        return reply({ type: "pr-comment-result", sessionId: s.id, id: String(cmd.id), ok: false, error: (err as Error).message });
+      }
     case "cancel-review":
       return s.cancelReview();
     case "cancel-delegation":

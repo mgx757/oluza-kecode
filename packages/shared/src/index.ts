@@ -263,7 +263,7 @@ export interface EngineCommand {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "settings" | "help";
 
 export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
@@ -271,6 +271,7 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
   { name: "usage", description: "التكلفة: الجلسة والمشروع واليوم والأسبوع", descriptionEn: "Cost: session, project, today and this week", aliases: ["cost", "stats"] },
   { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
+  { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
   { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
   { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
@@ -1404,7 +1405,7 @@ export type ServerEvent =
    * بدأ تفويض (id = معرّف التفويض، نفس sub في أحداث الوكيل الفرعي). by = محرّك الجلسة وقتها، task = المهمة (بعد إخفاء الأسرار).
    * المحرّك الفرعي يشتغل بنسخة جديدة ما تنحفظ ولا تستأنف
    */
-  | { type: "delegation-start"; sessionId: string; id: string; engine: Engine; model?: string; mode: DelegationMode; source: DelegationSource; task: string; by: Engine }
+  | { type: "delegation-start"; sessionId: string; id: string; engine: Engine; model?: string; mode: DelegationMode; source: DelegationSource; task: string; by: Engine; /** مراجعة طلب دمج برابطه */ pr?: string }
   /**
    * نهاية تفويض: text = الرد النهائي للوكيل الفرعي (أو ملاحظات المراجعة)، files وcommands = أسطر ملخص (ملف وقراره، أمر وحالة خروجه).
    * interrupted = توقف الخادم والتفويض شغّال (يضيفه الخادم عند تحميل السجل)
@@ -1439,6 +1440,7 @@ export type ServerEvent =
   | { type: "schedules"; sessionId: string; scope: string; dir: string; schedules: TaskSchedule[]; error?: string }
   /** الحَكَم بدأ يقارن محاولات مهمة أو خلص؛ رأيه يوصل مع tasks، وerror = سبب الفشل */
   | { type: "judge"; scope: string; taskId: string; running: boolean; error?: string }
+  | { type: "pr-comment-result"; sessionId: string; id: string; ok: boolean; url?: string; error?: string }
   | { type: "pr-failures"; sessionId: string; failures: PrFailure[] }
   | { type: "checks-config"; sessionId: string; commands: string[]; auto: boolean; fix?: boolean; configured: boolean; suggested: string[]; error?: string }
   /** رسالة المستخدم كما وصلت للخادم (تُبث لكل النوافذ وتنحفظ في السجل) */
@@ -1725,7 +1727,9 @@ type ClientCommandBody =
    * تفويض مهمة لمحرّك ثاني داخل الجلسة (وكيل فرعي، واحد في المجلد في نفس الوقت). execute: task = المهمة (بدونها = الخطة المعتمدة).
    * review: يراجع تغييرات آخر دور (أو scope) للقراءة فقط. النتيجة delegation-result في السجل
    */
-  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; /** «نفّذها بـ…» من بطاقة الخطة: معرّف الخطة المعتمدة */ planId?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en" }
+  | { type: "delegate"; sessionId: string; engine: Engine; mode: DelegationMode; task?: string; /** «نفّذها بـ…» من بطاقة الخطة: معرّف الخطة المعتمدة */ planId?: string; scope?: ReviewScope; model?: string; lang?: "ar" | "en"; /** رابط طلب دمج نراجعه بدل تغييرات الجلسة (review بس) */ pr?: string }
+  /** تعليق على طلب دمج راجعناه (id = معرّف المراجعة)، بعد ما يوافق المستخدم على نصه */
+  | { type: "comment-pr"; sessionId: string; id: string; text: string }
   | { type: "cancel-delegation"; sessionId: string }
   /** قائمة الانتظار: إضافة رسالة (تنرسل بعد الدور الشغّال)، تعديل نصها أو نموذجها، حذف، مسح الكل، وتكملة بعد التوقف */
   | { type: "queue-add"; sessionId: string; text: string; model?: string }
@@ -2628,6 +2632,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "queue-resume": "remote",
   "prepare-pr": "remote",
   "create-pr": "remote",
+  "comment-pr": "remote",
   "get-tasks": "remote",
   "plan-to-tasks": "remote",
   "add-tasks": "remote",
@@ -3345,6 +3350,10 @@ const CATALOG: readonly Entry[] = [
   ["{0} ما يبلّغ عن حدود خطة لطريقة الاتصال الحالية (مثل مفتاح API).", "{0} doesn’t report plan limits for the current connection method (like an API key)."],
   ["تعذّر التحديث ({0})؛ هذي آخر قيم معروفة.", "The refresh failed ({0}); these are the last known values."],
   ["تعذّر جلب حدود {0}: {1}", "Couldn’t load {0} limits: {1}"],
+  ["الصق رابط طلب دمج من GitHub، مثل https://github.com/owner/repo/pull/12", "Paste a GitHub pull request link, like https://github.com/owner/repo/pull/12"],
+  ["طلب الدمج ما فيه تغييرات تنراجع.", "The pull request has no changes to review."],
+  ["تعذّر جلب طلب الدمج من GitHub: {0}", "Couldn’t get the pull request from GitHub: {0}"],
+  ["انرسل تعليقك على طلب الدمج: {0}", "Your comment was posted on the pull request: {0}"],
   ["ما فيه فحص فاشل في طلب الدمج.", "The pull request has no failed check."],
   ["إصلاح طلب الدمج: المحاولة {0} من {1}. لما يخلص الوكيل يرفع Kecode الإصلاح على الطلب.", "Pull request fix: attempt {0} of {1}. When the agent finishes, Kecode pushes the fix to the pull request."],
   ["رفع Kecode إصلاح المحاولة {0} على طلب الدمج، والفحوص تنعاد على GitHub.", "Kecode pushed the fix from attempt {0} to the pull request, and the checks are running again on GitHub."],

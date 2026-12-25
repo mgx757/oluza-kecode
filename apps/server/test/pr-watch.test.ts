@@ -43,7 +43,7 @@ describe("متابعة طلب الدمج", () => {
   it("شغّالة كل 30 ثانية، وخلصت كل 5 دقايق، ونفس الحالة ما تنبث مرتين", async () => {
     const { t, w, status } = setup();
     await w.tick();
-    expect(t.calls).toEqual([["pr", "view", URL, "--json", "state,mergeable,statusCheckRollup"]]);
+    expect(t.calls).toEqual([["pr", "view", URL, "--json", "state,mergeable,statusCheckRollup,headRefOid"]]);
     expect(status()).toMatchObject({ pending: 1 });
     await w.tick();
     expect(t.calls).toHaveLength(1);

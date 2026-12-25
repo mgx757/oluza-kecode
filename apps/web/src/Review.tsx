@@ -8,10 +8,10 @@ import { composerText as tx, serverText } from "./composerLocale";
 import { isEnglish } from "./composerLocale";
 import type { FeedItem } from "./useServer";
 
-const engineLabel = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
+export const engineLabel = (engine: Engine) => ENGINES.find((e) => e.id === engine)?.label ?? engine;
 
 /** محرّكات تقدر تراجع: متاحة، غير محرّك الجلسة، وما ثبت إنها غير جاهزة (المحرّك اللي يحتاج فحص جاهز لازم يكون ready) */
-export function reviewEngines(current: Engine, statuses: readonly EngineStatus[] | undefined): Engine[] {
+export function reviewEngines(current: Engine | null, statuses: readonly EngineStatus[] | undefined): Engine[] {
   return ENGINES.filter((e) => {
     if (!e.available || e.id === current) return false;
     const st = statuses?.find((s) => s.engine === e.id)?.state;
