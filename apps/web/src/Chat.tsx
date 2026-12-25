@@ -735,7 +735,9 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
   const command = requestCommand(request);
   const target = requestPath(request);
   const desc = typeof request.input.description === "string" ? request.input.description : "";
-  const input = command === null ? JSON.stringify(request.input, null, 2) : undefined;
+  // رسالة الوكيل لمحادثة ثانية (أداة message_chat): لمين، وبأي صلاحيات، ونصها
+  const chatMessage = request.tool === "MessageChat" && typeof request.input.message === "string" ? request.input.message : null;
+  const input = command === null && chatMessage === null ? JSON.stringify(request.input, null, 2) : undefined;
   // باقي مدخلات الأمر (تشغيل بالخلفية، بدون sandbox…) تبان تحته، ما تختفي
   const extra = command === null ? null : extraCommandInput(request.input);
   const extraText = extra && JSON.stringify(extra, null, 2);
@@ -754,16 +756,24 @@ function RequestCard(props: { item: Extract<FeedItem, { kind: "request" }>; work
       risks={risks}
       nav={props.nav}
       icon={command === null ? <IconFile size={16} /> : <IconTerminal size={16} />}
-      copyText={command ?? input}
-      head={steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
+      copyText={command ?? chatMessage ?? input}
+      head={chatMessage !== null ? tx("رسالة لمحادثة ثانية", "Message to another chat") : steps ? tx("ضغط وكتابة في المعاينة", "Click and type in the preview") : <>{command === null ? tx("استخدام", "Use") : tx("تشغيل", "Run")} <bdi>{request.tool}</bdi></>}
       details={input && <pre className="tool-input" dir="ltr"><Reveal text={input} /></pre>}
       onApprove={() => props.send({ type: "approve", sessionId: props.sessionId, id: item.key })}
       onReject={() => props.send({ type: "reject", sessionId: props.sessionId, id: item.key })}
     >
-      <HiddenCharsWarning texts={[command, target, input, extraText, requestCwd(request, props.cwd)]} />
+      <HiddenCharsWarning texts={[command, chatMessage, target, input, extraText, requestCwd(request, props.cwd)]} />
       <SensitiveBadge targets={sensitiveTargets(request)} />
       {desc && <p className="approval-description muted" dir="auto">{desc}</p>}
       {target && <ul className="approval-files" aria-label={tx("المسارات المتأثرة", "Affected paths")}><li><bdi dir="ltr" className="mono" title={target}><Reveal text={target} /></bdi></li></ul>}
+      {chatMessage !== null && (
+        <>
+          <p className="approval-description" dir="auto">{tx(`لوكيل محادثة «${String(request.input.chat)}» (${String(request.input.engine)}). `, `To the agent of chat “${String(request.input.chat)}” (${String(request.input.engine)}). `)}{request.input.access === "full"
+            ? tx("انتبه: هذي المحادثة بوصول كامل، فوكيلها بينفّذ بدون ما يسألك.", "Note: that chat has full access, so its agent will act without asking you.")
+            : tx("وكيلها يشتغل بصلاحيات محادثته.", "Its agent works with that chat's own permissions.")}</p>
+          <pre className="tool-input approval-command" dir="auto"><Reveal text={chatMessage} /></pre>
+        </>
+      )}
       {steps && <pre className="tool-input approval-command" dir="ltr"><Reveal text={steps.join("\n")} /></pre>}
       {command !== null && <pre className="tool-input approval-command" dir="ltr"><Reveal text={command} /></pre>}
       {extraText && (
@@ -1225,6 +1235,7 @@ export function FeedEntry(props: { item: FeedItem; sessionId: string; cwd?: stri
       if (sw) return <SwUserMessage item={item} running={props.running} onRewind={() => item.checkpoint && send({ type: "rewind-files", sessionId, checkpoint: item.checkpoint })} />;
       return (
         <div className={`msg user${item.steered ? " steered" : ""}`}>
+          {item.from && <small className="msg-steered">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</small>}
           {item.steered && <small className="msg-steered">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</small>}
           <div dir="auto">{item.text}</div>
           {item.files?.length ? (
@@ -1528,6 +1539,7 @@ function SwUserMessage(props: { item: Extract<FeedItem, { kind: "user" }>; runni
   return (
     <div className="flex justify-start">
       <div data-sw-msg="user" className={`group relative ${phone ? "max-w-[90%] px-gutter-md py-gutter-sm" : artk ? "max-w-[78%] px-gutter-lg py-gutter-md rounded-2xl rounded-ss-sm shadow-sm" : "max-w-[75%] px-gutter-lg py-gutter-md"} ${artk ? "" : "rounded "}bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant space-y-gutter-sm`}>
+        {item.from && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" dir="auto">{tx(`من وكيل محادثة «${item.from}»`, `From the agent of chat “${item.from}”`)}</p>}
         {item.steered && <p className="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{tx("وُجّهت أثناء الدور", "Sent during the turn")}</p>}
         <p className="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty whitespace-pre-wrap" dir="auto">{item.text}</p>
         {item.files?.length ? (

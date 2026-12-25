@@ -335,7 +335,7 @@ export async function startServer({
     },
     prefs: () => {
       const p = preferences.get();
-      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects };
+      return { allow: p.allowAgentDelegation, timeoutMin: p.delegationTimeoutMin, listProjects: p.agentListsProjects, chats: p.agentChats };
     },
     tasksChanged: (s) => {
       const { scope, dir } = s.memory;

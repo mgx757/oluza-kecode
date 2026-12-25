@@ -48,7 +48,7 @@ const localTime = (at: number) => {
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /** المجلد اللي اختاره المستخدم (مو مجلد النسخة)، مثل projectDir في الواجهة */
-const projectDir = (s: Session) => s.workspace.originalDir ?? s.cwd;
+export const projectDir = (s: Session) => s.workspace.originalDir ?? s.cwd;
 
 /** self: المحادثة اللي طلبت؛ تنحسب من المحادثات، بس مو من الشغّالة (هي شغّالة دايماً وقت الاستدعاء) */
 function rows(all: Session[], self: Session): Row[] {

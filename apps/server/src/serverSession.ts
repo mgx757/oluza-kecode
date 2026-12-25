@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { ENGINES, MAX_TASK_ATTEMPTS, engineCaps, isApprovalMode, isMerged, type Attachment, type ClientCommand, type MemoryEntry, type ProjectTask, type WorkspaceInfo } from "@kecode/shared";
+import { chatReport } from "./chatReport.js";
 import { scratchDir } from "./datadir.js";
 import { scope } from "./log.js";
 import { checkNodeVersion } from "./nodeInfo.js";
@@ -235,6 +236,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         log.warn("تعذّر جلب أوامر المحرّك", { sessionId: s.id, err });
         return reply({ type: "commands", sessionId: s.id, commands: s.cachedCommands, error: (err as Error).message });
       }
+    case "export-session": {
+      const kind = cmd.kind === "full" ? "full" : "summary";
+      const lang = cmd.lang === "en" ? "en" : "ar";
+      return reply({ type: "session-report", sessionId: s.id, kind, lang, ...chatReport(s, kind, lang, s.hasActiveWorktree ? await s.changes().catch(() => []) : []) });
+    }
     case "get-usage": {
       // اليوم والأسبوع من سجلات كل الجلسات الموجودة (فورية)، وحدود الخطة بعدها لأن المحرّك قد يتأخر في ردها
       const { today, week } = aggregateTurns((await readTurnLogs([...sessions.values()])).map((x) => x.turns));

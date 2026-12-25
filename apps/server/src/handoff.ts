@@ -69,7 +69,7 @@ function clipLines(lines: string[], max: number): string[] {
 }
 
 interface Turn {
-  users: { text: string; files: string[]; steered: boolean }[];
+  users: { text: string; files: string[]; steered: boolean; /** عنوان المحادثة اللي أرسل وكيلها الرسالة */ from?: string }[];
   reply: string;
 }
 
@@ -78,7 +78,7 @@ function turnsOf(events: readonly HistoryEvent[]): Turn[] {
   const turns: Turn[] = [];
   let cur: Turn = { users: [], reply: "" };
   for (const e of events) {
-    if (e.type === "user-text") cur.users.push({ text: e.text, files: e.files?.map((f) => f.name) ?? [], steered: !!e.steered });
+    if (e.type === "user-text") cur.users.push({ text: e.text, files: e.files?.map((f) => f.name) ?? [], steered: !!e.steered, ...(e.from ? { from: e.from.title } : {}) });
     else if (e.type === "assistant-text" && e.text.trim()) cur.reply = e.text;
     else if (e.type === "turn-done") {
       if (cur.users.length || cur.reply) turns.push(cur);
@@ -95,7 +95,7 @@ function latestPlan(thread: HandoffThread): { text: string; status: "proposed" |
   for (let i = thread.events.length - 1; i >= 0; i--) {
     const e = thread.events[i]!;
     // خطة انرسلت لمحرّك ثاني ينفّذها (تفويض) معتمدة بنفس الطريقة
-    const text = e.type === "user-text" ? e.text : e.type === "delegation-start" && e.mode === "execute" ? e.task : null;
+    const text = e.type === "user-text" ? (e.from ? null : e.text) : e.type === "delegation-start" && e.mode === "execute" ? e.task : null;
     if (text?.startsWith(EXECUTE_PLAN_PREFIX)) return { text: text.slice(EXECUTE_PLAN_PREFIX.length).trim(), status: "approved" };
   }
   return null;
@@ -149,7 +149,7 @@ const attachmentsOf = (files: string[]) => (files.length ? ` [attachments: ${fil
 
 function renderUser(u: Turn["users"][number], max: number): string {
   const files = attachmentsOf(u.files);
-  return `User${u.steered ? " (sent during the turn)" : ""}: ${clipText(u.text.trim(), max)}${files}`;
+  return `${u.from ? `Agent of another chat ("${u.from}")` : "User"}${u.steered ? " (sent during the turn)" : ""}: ${clipText(u.text.trim(), max)}${files}`;
 }
 
 function renderTurn(t: Turn, n: number, max: number | null, original: string | null): string {

@@ -38,7 +38,7 @@ export interface DelegationDeps {
   /** يتأكد إن المحرّك جاهز للمجلد ويبني له محوّلاً جديداً، أو يرمي سبباً واضحاً (مثل تسجيل الدخول) */
   prepare(engine: Engine, cwd: string): Promise<EngineAdapter>;
   /** الإعدادات العامة وقت الطلب. listProjects: الوكيل ياخذ أداة list_projects */
-  prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean };
+  prefs(): { allow: boolean; timeoutMin: number; listProjects?: boolean; /** أدوات محادثات المشروع (agentChats.ts) */ chats?: boolean };
   /** الوكيل أضاف مهمة أو جدولة: نحدّث صفحة المهام في كل النوافذ */
   tasksChanged?(s: Session): void;
   /** جلسة ثانية شغّالة الحين في نفس المجلد (غير s) */

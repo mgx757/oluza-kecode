@@ -23,6 +23,7 @@ import {
   isLastChecks,
   TASK_KINDS,
   type TaskKind,
+  type AgentSender,
   type LastChecks,
   type ServerEvent,
   type SessionInfo, type SessionProblem,
@@ -91,7 +92,8 @@ export {
 const isQueuedPrompt = (x: unknown): x is QueuedPrompt => {
   const q = x as QueuedPrompt;
   return !!q && typeof q.id === "string" && typeof q.text === "string" && !!q.text.trim() && typeof q.createdAt === "number" && (q.model === undefined || typeof q.model === "string")
-    && (q.files === undefined || (Array.isArray(q.files) && q.files.every(isQueuedFile)));
+    && (q.files === undefined || (Array.isArray(q.files) && q.files.every(isQueuedFile)))
+    && (q.from === undefined || (typeof q.from?.id === "string" && typeof q.from.title === "string" && typeof q.from.hops === "number"));
 };
 const isQueuedFile = (x: unknown): x is QueuedFile => {
   const f = x as QueuedFile;
@@ -163,6 +165,9 @@ export class Session {
   networkTotal = 0;
   /** المستخدم ضغط إيقاف في هذا الدور: فشله بعدها ما ينعاد */
   stopRequested = false;
+  /** آخر رسالة: كم انتقلت بين الوكلاء (0 = من المستخدم)، وكم رسالة أرسل الوكيل لمحادثات ثانية بعدها (agentChats.ts) */
+  agentHops = 0;
+  agentSent = 0;
   /** سقف التكلفة والوقت للشغل الحالي (sessionLimit.ts) */
   work: WorkRun | null = null;
   /** سقف هذي الجلسة لحالها (`kecode run`)، يغلب سقف المشروع */
@@ -580,7 +585,7 @@ export class Session {
   /** رسالة توجيه ما وصلت: أول القائمة (كانت تبي تنرسل قبل اللي ينتظرون). بعد إيقاف القائمة توقف مثل الإيقاف العادي */
   requeue(text: string, saved: SavedAttachment[], stopped: boolean) { return turns.requeue(this, text, saved, stopped); }
 
-  submit(text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[]) { return turns.submit(this, text, attachments, execute, preSaved); }
+  submit(text: string, attachments: Attachment[], execute = false, preSaved?: SavedAttachment[], from?: AgentSender) { return turns.submit(this, text, attachments, execute, preSaved, from); }
 
   /** يغيّر النموذج للرسائل الجاية بدون إعادة تشغيل الجلسة، وينحفظ معها */
   setModel(model: unknown) { return turns.setModel(this, model); }
@@ -781,7 +786,7 @@ export class Session {
   queuedText(text: unknown): string { return queue.queuedText(this, text); }
 
   /** يضيف رسالة لآخر القائمة؛ لو الجلسة فاضية تنرسل على طول */
-  queueAdd(text: unknown, model?: unknown) { return queue.queueAdd(this, text, model); }
+  queueAdd(text: unknown, model?: unknown, from?: AgentSender) { return queue.queueAdd(this, text, model, from); }
 
   queueUpdate(id: unknown, patch: { text?: unknown; model?: unknown }) { return queue.queueUpdate(this, id, patch); }
 

@@ -320,7 +320,7 @@ export interface McpDraft {
 export type SkillSource = "project" | "user" | "plugin" | "managed" | "system" | "mcp" | "unknown";
 
 /** أوامر ينفّذها Kecode بنفسه (الواجهة تنفّذها، ولا تنرسل للمحرّك). أوامر المحرّك بنفس الأسماء تُخفى من قائمته */
-export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "settings" | "help";
+export type KecodeCommandName = "clear" | "model" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help";
 
 export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: string; descriptionEn: string; aliases?: string[] }[] = [
   { name: "clear", description: "جلسة جديدة بنفس المجلد (ونفس النسخة)، والقديمة تبقى في القائمة", descriptionEn: "New session in the same folder (and the same copy); the old one stays in the list", aliases: ["new", "reset"] },
@@ -329,6 +329,7 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
   { name: "memory", description: "ذاكرة المشروع: القرارات والأعراف والملاحظات وملخصات الجلسات", descriptionEn: "Project memory: decisions, conventions, notes and session summaries", aliases: ["remember"] },
   { name: "checks", description: "فحوص المشروع: الأوامر (مثل الاختبارات) وتشغيلها التلقائي", descriptionEn: "Project checks: the commands (like tests) and running them automatically", aliases: ["check"] },
   { name: "pr", description: "مراجعة أي طلب دمج (PR) على GitHub برابطه", descriptionEn: "Review any GitHub pull request by its link" },
+  { name: "export", description: "تصدير المحادثة: ملخص أو كاملة، كملف Markdown أو HTML", descriptionEn: "Export the chat: a summary or all of it, as a Markdown or HTML file" },
   { name: "settings", description: "فتح الإعدادات", descriptionEn: "Open settings" },
   { name: "help", description: "كل الأوامر مع وصفها", descriptionEn: "All commands with their descriptions" },
 ];
@@ -1337,8 +1338,19 @@ export interface QueuedPrompt {
   model?: string;
   /** مرفقات محفوظة على الخادم: رسالة توجيه ما وصلت للدور ترجع للانتظار بمرفقاتها */
   files?: QueuedFile[];
+  /** أرسلها وكيل محادثة ثانية في المشروع، مو المستخدم */
+  from?: AgentSender;
   createdAt: number;
 }
+/** المحادثة اللي أرسل وكيلها الرسالة؛ hops = كم مرة انتقلت الرسايل بين الوكلاء من آخر رسالة للمستخدم */
+export interface AgentSender {
+  id: string;
+  title: string;
+  hops: number;
+}
+/** تقرير المحادثة: ملخص، أو معه كل الرسائل */
+export type ReportKind = "summary" | "full";
+export type ReportLang = "ar" | "en";
 /** مرفق رسالة في الانتظار (محفوظ في مجلد مرفقات الجلسة) */
 export interface QueuedFile {
   name: string;
@@ -1558,6 +1570,8 @@ export type ServerEvent =
       checkpoint?: { id: string; tree: string };
       /** وُجّهت أثناء الدور: دخلت الدور الشغّال (مكانها في السجل = لحظة ما استلمها المحرّك) */
       steered?: true;
+      /** من وكيل محادثة ثانية */
+      from?: AgentSender;
     }
   /** تأكيد «رجّع الملفات لما قبل هذي الرسالة» (للطالب فقط): الملفات اللي بتتغير، والواجهة تعيد الأمر معها بعد موافقة المستخدم */
   | { type: "rewind-confirm"; sessionId: string; checkpoint: string; files: string[] }
@@ -1581,6 +1595,7 @@ export type ServerEvent =
   | { type: "models"; engine: Engine; models: ModelChoice[] }
   /** أوامر المحرّك وسكلزه لهذي الجلسة (رد على get-commands للطالب، ويُبث لو تغيّرت أثناء الجلسة) */
   | { type: "commands"; sessionId: string; commands: EngineCommand[]; error?: string }
+  | { type: "session-report"; sessionId: string; kind: ReportKind; lang: ReportLang; title: string; name: string; markdown: string }
   /** رد get-usage للطالب: الاستهلاك اليوم والأسبوع (كل الجلسات الموجودة) وحدود الخطة لو المحرّك يعطيها */
   | { type: "usage-report"; sessionId: string; today: UsageWindow; week: UsageWindow; plan?: { subscription: string | null; limits: PlanLimit[] }; planError?: string }
   /** رد get-engine-stats للطالب: نتائج كل محرّك في آخر days يوم */
@@ -1718,6 +1733,8 @@ export interface Preferences {
   allowAgentDelegation: boolean;
   /** وكيل الجلسة يقدر يقرأ قائمة مشاريع المستخدم ومهامها بأداة list_projects (قراءة بس). يطبّق من تشغيل المحرّك الجاي، والإطفاء فوراً */
   agentListsProjects: boolean;
+  /** وكيل المحادثة يقرأ محادثات مشروعه الثانية ويراسلها (أدوات project_chats وmessage_chat) */
+  agentChats: boolean;
   /** ينسخ سكلز المستخدم ووكلاءه وأوامره وCLAUDE.md من ~/.claude لمجلد Claude الخاص بـ Kecode. يطبّق من تشغيل المحرّك الجاي */
   shareClaudeExtras: boolean;
   /** مهلة التفويض بالدقائق (DELEGATION_TIMEOUT_RANGE) */
@@ -1736,7 +1753,7 @@ export interface Preferences {
 export const OUTPUT_STYLES = ["default", "concise", "explain", "custom"] as const;
 export type OutputStyle = (typeof OUTPUT_STYLES)[number];
 export const MAX_OUTPUT_STYLE_TEXT = 2000;
-export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
+export const DEFAULT_PREFERENCES: Preferences = { handoff: true, allowAgentDelegation: true, agentListsProjects: true, agentChats: true, shareClaudeExtras: true, delegationTimeoutMin: 30, autoEngine: false, judgeEngine: "", warnLargeReads: true, outputStyle: "default", outputStyleText: "" };
 
 /**
  * رسائل الواجهة → الخادم. clientMsgId (اختياري لكل أمر) = معرّف فريد من الواجهة: الخادم ينفّذ الأمر مرة وحدة
@@ -1808,6 +1825,8 @@ type ClientCommandBody =
   | { type: "set-effort"; sessionId: string; effort: ReasoningEffort | null }
   /** يطلب أوامر المحرّك وسكلزه لهذي الجلسة؛ الرد commands (قد يشغّل عملية المحرّك الخاملة إذا ما اشتغلت بعد) */
   | { type: "get-commands"; sessionId: string }
+  /** تقرير المحادثة كنص Markdown (session-report) */
+  | { type: "export-session"; sessionId: string; kind: ReportKind; lang: ReportLang }
   /** صفحة الاستهلاك (بدون جلسة): النشاط وحدود كل محرّك؛ الرد usage-page (مرتين: فوراً ثم بعد ما ترجع الحدود) */
   /** plans: false = الأرقام بس، بدون سؤال المحرّكات عن حدود الخطط */
   | { type: "get-usage-page"; plans?: false }
@@ -2863,6 +2882,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "get-effort-options": "remote",
   "set-effort": "remote",
   "get-commands": "remote",
+  "export-session": "remote",
   "get-usage-page": "remote",
   "get-engine-stats": "remote",
   "get-audit-log": "remote",
@@ -2952,7 +2972,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "skip-update": "local-only",
   "set-update-auto": "local-only",
   // التفويض يطفى من البعيد بس، ما يشتغل
-  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
+  "set-preference": { conditional: (c) => ((c.key === "handoff" || c.key === "autoEngine" || c.key === "warnLargeReads") && isBool(c.value)) || ((c.key === "allowAgentDelegation" || c.key === "agentListsProjects" || c.key === "agentChats") && c.value === false) || (c.key === "delegationTimeoutMin" && typeof c.value === "number") },
   // الطرفية = صدفة مباشرة على الكمبيوتر
   // يفتح برنامجاً على الجهاز ويوصل لخدماته المحلية
   "browser-open": "local-only",

@@ -8,6 +8,7 @@ import { HelpDialog, UsagePage } from "./CommandDialogs";
 import { MemoryDialog } from "./MemoryDialog";
 import { ChecksBar, ChecksDialog, checksBlock } from "./Checks";
 import { ReviewBar, ReviewDialog, reviewEngines } from "./Review";
+import { ExportDialog } from "./ExportDialog";
 import { NO_PR_COMMENTS, PrComments, PrReviewDialog, type PrCommentResult } from "./PrReview";
 import { FullAccessDialog } from "./ApprovalModeUi";
 import { ackFullAccess, defaultApprovalMode, needsFullAccessConfirm, sessionMode } from "./approvalMode";
@@ -177,6 +178,7 @@ export function App() {
   /** نافذة «راجع بمحرّك ثاني» لجلسة */
   const [reviewOpen, setReviewOpen] = useState<string | null>(null);
   const [prReviewOpen, setPrReviewOpen] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState<string | null>(null);
   // مفتوحة: نطلبها فوراً ثم كل 60 ثانية
   useEffect(() => {
     if (!usageOpen || !connected) return;
@@ -707,6 +709,7 @@ export function App() {
           prFailures={server.prFailures[active.id]}
           prComments={server.prComments}
           onReviewPr={() => setPrReviewOpen(active.id)}
+          onExport={() => setExportOpen(active.id)}
           onOpenReview={() => setReviewOpen(active.id)}
           onOpenPr={() => setPrOpen({ sessionId: active.id, at: Date.now() })}
           onReviewChanges={() => openChangesReview(active)}
@@ -1256,6 +1259,8 @@ export function App() {
         />
       )}
 
+      {exportOpen && sessions[exportOpen] && <ExportDialog sessionId={exportOpen} load={server.fetchReport} onClose={() => setExportOpen(null)} />}
+
       {prReviewOpen && sessions[prReviewOpen] && (
         <PrReviewDialog
           sessionId={prReviewOpen}
@@ -1463,6 +1468,7 @@ export function SessionView(props: {
   prFailures?: PrFailure[];
   prComments?: Record<string, PrCommentResult>;
   onReviewPr?: () => void;
+  onExport?: () => void;
   /** نافذة «راجع بمحرّك ثاني» */
   onOpenReview?: () => void;
   /** نافذة «افتح طلب دمج (PR)» */
@@ -1558,9 +1564,10 @@ export function SessionView(props: {
   const [showHelp, setShowHelp] = useState(false);
   const engineLabel = ENGINES.find((e) => e.id === session.engine)?.label ?? session.engine;
   /** أوامر Kecode اللي ينفّذها الأب (غير /model اللي في مربع الكتابة) */
-  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "pr" | "settings" | "help") => {
+  const kecodeCommand = (name: "clear" | "usage" | "memory" | "checks" | "pr" | "export" | "settings" | "help") => {
     if (name === "checks") return props.onOpenChecks?.();
     if (name === "pr") return props.onReviewPr?.();
+    if (name === "export") return props.onExport?.();
     if (name === "clear") return void send({ type: "clear-session", sessionId: session.id });
     if (name === "memory") return props.onOpenMemory?.();
     if (name === "settings") return props.onOpenSettings();

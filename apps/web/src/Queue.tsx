@@ -73,7 +73,7 @@ export function QueueList(props: {
           ) : (
             <li key={q.id} className="queue-item">
               <span className="queue-n mono">{i + 1}</span>
-              <span className="queue-text" dir="auto" title={q.text}>{q.text}</span>
+              <span className="queue-text" dir="auto" title={q.text}>{q.from && <small className="muted">{tx(`من وكيل «${q.from.title}»: `, `From agent “${q.from.title}”: `)}</small>}{q.text}</span>
               {q.files?.length ? <span className="queue-files muted small-text" title={q.files.map((f) => f.name).join(tx("، ", ", "))} aria-label={tx(`مرفقات: ${q.files.length}`, `Attachments: ${q.files.length}`)}>📎 {q.files.length}</span> : null}
               {props.modelSupported && <span className="queue-model muted small-text" title={tx("النموذج اللي بتنرسل به", "The model it will be sent with")}>{label(q.model ?? props.model)}</span>}
               <button type="button" className="icon-btn small" aria-label={tx(`تعديل: ${q.text.slice(0, 40)}`, `Edit: ${q.text.slice(0, 40)}`)} disabled={off} onClick={() => setEditing({ id: q.id, text: q.text, model: q.model ?? props.model ?? props.models[0]?.value ?? "" })}>
