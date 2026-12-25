@@ -62,8 +62,9 @@ export const runGh: GhRunner = (args, { cwd, input, timeoutMs = GH_TIMEOUT_MS })
       child.kill();
       finish({ code: -2, stdout, stderr: `${stderr}\ntimeout` });
     }, timeoutMs);
-    child.stdout?.on("data", (d: Buffer) => (stdout += d.toString("utf8")));
-    child.stderr?.on("data", (d: Buffer) => (stderr += d.toString("utf8")));
+    // setEncoding: حرف عربي ممكن ينقسم بين دفعتين
+    child.stdout?.setEncoding("utf8").on("data", (d: string) => (stdout += d));
+    child.stderr?.setEncoding("utf8").on("data", (d: string) => (stderr += d));
     child.on("error", (err) => finish({ code: (err as NodeJS.ErrnoException).code === "ENOENT" ? -1 : -3, stdout, stderr: err.message }));
     child.on("close", (code) => finish({ code: code ?? -3, stdout, stderr }));
     if (input !== undefined) child.stdin?.end(input, "utf8");

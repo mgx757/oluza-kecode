@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ClientCommand, LineEndingsOnly, SessionInfo } from "@kecode/shared";
+import type { ClientCommand, LineEndingsOnly, PrFailure, SessionInfo } from "@kecode/shared";
 import { plural } from "./chatModel";
 import { composerText as tx, isEnglish } from "./composerLocale";
 import { nextStep, type CheckState, type DeliveryStep } from "./delivery";
@@ -38,6 +38,7 @@ export function UnmergedBar(props: {
   reviewed?: boolean;
   checks?: CheckState;
   onOpenChecks?: () => void;
+  prFailures?: PrFailure[];
   send: (cmd: ClientCommand) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -108,7 +109,7 @@ export function UnmergedBar(props: {
           </a>
         )}
       </div>
-      {prHref && <PrChecks sessionId={s.id} status={s.workspace.pr!.status} disabled={props.disabled} send={props.send} />}
+      {prHref && <PrChecks sessionId={s.id} status={s.workspace.pr!.status} failures={props.prFailures} disabled={props.disabled} send={props.send} />}
       {open && (
         <div id={where} className="unmerged-where">
           <span className="muted">{tx("الفرع:", "Branch:")}</span>

@@ -978,6 +978,10 @@ html:lang(en) .path-end { text-align: left; }
 .pr-ok svg { color: var(--success, var(--oluza)); }
 .pr-bad svg { color: var(--danger); }
 .pr-failures { flex-basis: 100%; margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.pr-log { flex-basis: 100%; min-width: 0; }
+.pr-log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.pr-log-head code { overflow-wrap: anywhere; color: var(--muted); }
+.pr-log pre { margin: 6px 0 0; max-height: 220px; overflow: auto; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pr-failures a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .unmerged-where { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
 .unmerged-where code { overflow-wrap: anywhere; }

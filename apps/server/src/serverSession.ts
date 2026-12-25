@@ -16,6 +16,7 @@ import { resolveMemoryProposal } from "./kecodeTools.js";
 import { acceptCheckFiles } from "./checkGuard.js";
 import { ChecksError, writeChecks } from "./checks.js";
 import { PrError, PrSecrets } from "./pr.js";
+import { prFailures } from "./prFailure.js";
 import { deleteSchedule, publicSchedules, saveSchedule } from "./schedules.js";
 import { linkTask, TasksError, addTasks, deleteTask, readTasks, setTaskLimits, splitPlan, taskPrompt, taskSessions, updateTask } from "./tasks.js";
 import { moveSession } from "./sessionMove.js";
@@ -428,6 +429,11 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.stopChecks();
     case "refresh-pr":
       return ctx.prWatch.refresh(s);
+    case "get-pr-failures": {
+      const pr = s.workspace.pr;
+      const failures = pr?.status?.failures.length && s.hasActiveWorktree ? await prFailures(pr.url, pr.status.failures, gh, s.workspace.worktreePath!) : [];
+      return reply({ type: "pr-failures", sessionId: s.id, failures });
+    }
     case "get-memory":
     case "add-memory":
     case "update-memory":
