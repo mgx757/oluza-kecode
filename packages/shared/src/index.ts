@@ -277,6 +277,32 @@ export const KECODE_COMMANDS: readonly { name: KecodeCommandName; description: s
 
 /** استهلاك في نافذة زمنية (من سجلات الجلسات الموجودة) */
 /** سياسة المشروع: سطر لكل أمر (النجمة في آخره = أي مدخلات) أو ملف */
+export interface PrCheck {
+  name: string;
+  url?: string;
+}
+/** حالة طلب الدمج وفحوصه على GitHub (prWatch.ts) */
+export interface PrStatus {
+  state: "open" | "merged" | "closed";
+  /** المتخطّى ينحسب ناجح، مثل GitHub */
+  passed: number;
+  failed: number;
+  pending: number;
+  /** أول الفحوص الفاشلة */
+  failures: PrCheck[];
+  /** يتعارض مع الفرع الأساسي */
+  conflicts?: true;
+  /** آخر جلب فشل، والأرقام من قبله */
+  stale?: true;
+}
+
+/** نتيجة تستاهل تنبيه: أول فشل بدون انتظار الباقي، أو نجاح الكل. null = لسه، أو الطلب مو مفتوح */
+export function prOutcome(p: PrStatus | undefined): "passed" | "failed" | null {
+  if (p?.state !== "open") return null;
+  if (p.failed) return "failed";
+  return p.passed && !p.pending ? "passed" : null;
+}
+
 export interface ProjectPolicy {
   /** تشتغل بدون سؤال في الوصول الجزئي */
   allow: string[];
@@ -696,7 +722,7 @@ export interface WorkspaceInfo {
   /** محادثة سريعة: بلا مشروع، تشتغل في مجلد مؤقت خاص بها داخل مجلد البيانات (direct دائماً) */
   scratch?: boolean;
   /** worktree فقط: آخر طلب دمج (PR) انفتح لفرع الجلسة من Kecode */
-  pr?: { url: string };
+  pr?: { url: string; status?: PrStatus };
   /** worktree فقط: تحديث النسخة من الفرع الأصلي وقف على تعارض، وهذي ملفاته (باقي تنحل وتنحفظ) */
   conflicts?: string[];
   /** worktree فقط: ملفات كان فيها تعارض وانحلّ؛ تنعرض أول المراجعة */
@@ -1656,6 +1682,8 @@ type ClientCommandBody =
   | { type: "set-checks"; sessionId: string; commands: string[]; auto: boolean; /** يرسل الفشل للوكيل يصلحه لحاله (مع auto) */ fix?: boolean; /** لغة رسالة الإصلاح */ lang?: "ar" | "en" }
   | { type: "run-checks"; sessionId: string }
   | { type: "stop-checks"; sessionId: string }
+  /** يجيب حالة طلب الدمج وفحوصه من GitHub الحين، بدون انتظار المتابعة الدورية */
+  | { type: "refresh-pr"; sessionId: string }
   /** مراجعة تغييرات الجلسة بمحرّك ثاني (قراءة فقط)؛ lang = لغة رد المراجِع */
   | { type: "review-changes"; sessionId: string; engine: Engine; scope: ReviewScope; lang?: "ar" | "en" }
   | { type: "cancel-review"; sessionId: string }
@@ -2550,6 +2578,7 @@ export const COMMAND_ACCESS: { [K in CommandType]: CommandAccess<CommandOf<K>> }
   "set-checks": "local-only",
   "run-checks": "remote",
   "stop-checks": "remote",
+  "refresh-pr": "remote",
   "review-changes": "remote",
   "cancel-review": "remote",
   // الخادم نفسه يرفض لو التفويض مطفّي؛ وتشغيله من الكمبيوتر بس (set-preference تحت)

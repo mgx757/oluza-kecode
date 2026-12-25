@@ -426,6 +426,8 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
       return s.runChecks();
     case "stop-checks":
       return s.stopChecks();
+    case "refresh-pr":
+      return ctx.prWatch.refresh(s);
     case "get-memory":
     case "add-memory":
     case "update-memory":

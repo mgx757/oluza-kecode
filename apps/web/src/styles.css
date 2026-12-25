@@ -973,6 +973,12 @@ html:lang(en) .path-end { text-align: left; }
 .unmerged-checking { gap: 6px; color: var(--muted); }
 .unmerged-where-btn { flex: none; border: 0; background: none; padding: 2px 4px; color: var(--muted); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .unmerged-where-btn:hover { color: var(--ink); }
+.pr-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-block-start: 8px; }
+.pr-checks-text { flex: 1; min-width: 0; display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pr-ok svg { color: var(--success, var(--oluza)); }
+.pr-bad svg { color: var(--danger); }
+.pr-failures { flex-basis: 100%; margin: 0; padding-inline-start: 20px; overflow-wrap: anywhere; }
+.pr-failures a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .unmerged-where { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 10px; margin-block-start: 8px; padding-block-start: 8px; border-block-start: 1px solid var(--line); }
 .unmerged-where code { overflow-wrap: anywhere; }
 .unmerged-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
