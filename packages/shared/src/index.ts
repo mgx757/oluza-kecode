@@ -989,7 +989,7 @@ export interface MergeGuardInfo {
   error?: string;
 }
 
-export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size" | "secret" | "package";
+export type MergeReviewReason = "count" | "generated" | "sensitive" | "file-size" | "total-size" | "secret" | "package" | "code";
 
 /** سر محتمل بيدخل الدمج أو الـ PR. السر نفسه ما ينرسل: المكان والنوع وأول حروف بس */
 export interface SecretFinding {
@@ -1019,6 +1019,16 @@ export interface MergeReview {
   trackedSensitive: string[];
   secrets?: SecretFinding[];
   packages?: PackageFinding[];
+  code?: CodeFinding[];
+}
+
+/** سطر جديد فيه نمط كود خطر (codeScan.ts) */
+export interface CodeFinding {
+  path: string;
+  line?: number;
+  kind: "command" | "sql" | "eval" | "html" | "tls" | "deserialize";
+  /** السطر نفسه مختصر، والأسرار ممسوحة منه */
+  code: string;
 }
 
 /** حزمة أضافتها الجلسة (أو غيّرت نسختها) وفيها ثغرة معروفة عالية أو حرجة */
@@ -1502,7 +1512,7 @@ export type ServerEvent =
   /** تجهيز «افتح طلب دمج»: ما تعرضه نافذة التأكيد (العنوان والوصف مقترحين ويتعدّلون)؛ draftId يربط التأكيد بهذا التجهيز */
   | { type: "pr-draft"; sessionId: string; draftId: string; repo: string; head: string; base: string; branch: string; title: string; body: string; files: number }
   /** نتيجة تجهيز أو فتح طلب الدمج؛ existed = فيه طلب مفتوح من قبل لنفس الفرع */
-  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; packages?: PackageFinding[]; fingerprint?: string }
+  | { type: "pr-result"; sessionId: string; ok: boolean; url?: string; existed?: boolean; error?: string; secrets?: SecretFinding[]; packages?: PackageFinding[]; code?: CodeFinding[]; fingerprint?: string }
   /** لوحة مهام مشروع الجلسة (ردّاً على get-tasks، وتُبث لكل النوافذ بعد أي تغيير)؛ dir = المجلد الأصلي */
   | { type: "tasks"; sessionId: string; scope: string; dir: string; tasks: ProjectTask[]; error?: string }
   /** المهام المجدولة للمشروع (مع كل get-tasks، ومع أي تغيير)؛ error = سبب رفض آخر أمر */
@@ -3109,6 +3119,8 @@ const CATALOG: readonly Entry[] = [
   ["ما تم الدمج: الدمج بيكتب فوق ملف غير متتبَّع عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذا الملف أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite an untracked file of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete that file yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["ما تم الدمج: الدمج بيكتب فوق ملفات غير متتبَّعة عندك في المجلد الأصلي، والمجلد الأصلي ما تغيّر. انقل هذي الملفات أو غيّر اسمها أو احذفها بنفسك ثم جرّب مرة ثانية (تغييراتك محفوظة في الفرع {0} والنسخة باقية).\n{1}", "Not merged: the merge would overwrite untracked files of yours in the original folder, and the original folder wasn’t changed. Move, rename or delete those files yourself, then try again (your changes are saved on branch {0} and the copy is kept).\n{1}"],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before committing for review: a possible secret would enter the commit. Nothing changed in the copy or the original folder."],
+  ["ما رفعت شي: فيه كود جديد ممكن يكون ثغرة. راجعه تحت.", "Nothing was pushed: new code may be a vulnerability. Review it below."],
+  ["توقف الدمج قبل الحفظ للمراجعة: فيه كود جديد ممكن يكون ثغرة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: new code may be a vulnerability. Nothing changed in the copy or the original folder."],
   ["ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت.", "Nothing was pushed: a new package has a known vulnerability. Review it below."],
   ["توقف الدمج قبل الحفظ للمراجعة: فيه حزمة جديدة فيها ثغرة معروفة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.", "The merge stopped before saving, for review: a new package has a known vulnerability. Nothing changed in the copy or the original folder."],
   ["ما قدر Kecode يفحص ثغرات كل الحزم الجديدة (ما فيه اتصال بسجل npm، أو حزم من سجل خاص).", "Kecode couldn’t check every new package for vulnerabilities (no connection to the npm registry, or packages from a private registry)."],

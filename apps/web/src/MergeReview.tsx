@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DEFAULT_MERGE_GUARD, MAX_LIMIT_MINUTES, MAX_LIMIT_USD, type ClientCommand, type FolderInfo, type MergeGuardSettings, type MergeReview, type MergeReviewReason, type PackagesChoice, type ProjectPolicy, type WorkLimits } from "@kecode/shared";
 import { IconClose, IconWarn } from "./icons";
 import { Modal } from "./Modal";
+import { CodeList } from "./CodeList";
 import { PackageList } from "./PackageList";
 import { SecretList } from "./SecretList";
 import { num } from "./sessionUi";
@@ -38,6 +39,10 @@ export function reasonText(reason: MergeReviewReason, r: MergeReview): string {
     case "package": {
       const n = r.packages?.length ?? 0;
       return tx(n === 1 ? "حزمة جديدة فيها ثغرة معروفة." : `حزم جديدة فيها ثغرات معروفة: ${num(n)}.`, n === 1 ? "1 new package with a known vulnerability." : `${num(n)} new packages with known vulnerabilities.`);
+    }
+    case "code": {
+      const n = r.code?.length ?? 0;
+      return tx(n === 1 ? "سطر جديد ممكن يكون ثغرة." : `أسطر جديدة ممكن تكون ثغرات: ${num(n)}.`, n === 1 ? "1 new line that may be a vulnerability." : `${num(n)} new lines that may be vulnerabilities.`);
     }
     case "total-size":
       return tx(`الحجم الكلي ${formatBytes(c.bytes)} (الحد ${num(s.maxTotalMB)}MB).`, `Total size ${formatBytes(c.bytes)} (limit ${num(s.maxTotalMB)}MB).`);
@@ -77,6 +82,7 @@ export function MergeReviewCard(props: { message: string; review: MergeReview; d
 
       {!!r.secrets?.length && <SecretList secrets={r.secrets} />}
       {!!r.packages?.length && <PackageList packages={r.packages} />}
+      {!!r.code?.length && <CodeList code={r.code} />}
 
       {canExclude && (
         <div className="merge-review-block">

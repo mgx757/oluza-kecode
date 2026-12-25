@@ -6,6 +6,7 @@ import { assertBranchName, assertSafePath, assertSessionBranch, assertSha, git, 
 import { addExcludes, evaluate, excludeSpec, pendingEntries, readExcludes, trackedDirs } from "./mergeGuard.js";
 import { dropPackagesLink } from "./packages.js";
 import { copyConfiguredFiles, copyInfo, readMergeGuard, type CopyResult } from "./projects.js";
+import { scanCode } from "./codeScan.js";
 import { scanSecrets } from "./secretScan.js";
 import { scanPackages } from "./vulnScan.js";
 import { describeChanges, diffTrees, locateRepo, reservedNameExcludes, takeSnapshot, type RepoLocation } from "./snapshot.js";
@@ -253,6 +254,7 @@ export class MergeNeedsReview extends WorkspaceError {
 export const REVIEW_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه ملفات مشبوهة بتدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_SECRET_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه سر محتمل بيدخل الـ commit. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_PACKAGE_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه حزمة جديدة فيها ثغرة معروفة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
+export const REVIEW_CODE_MESSAGE = "توقف الدمج قبل الحفظ للمراجعة: فيه كود جديد ممكن يكون ثغرة. ما تغيّر شي في النسخة ولا في المجلد الأصلي.";
 export const REVIEW_STALE_MESSAGE = "تغيّرت ملفات النسخة من آخر مراجعة، فما دمجت. راجع القائمة الجديدة.";
 export const REVIEW_AFTER_EXCLUDE_MESSAGE = "استبعدت الملفات المشبوهة الجديدة، لكن باقي شي يحتاج مراجعة قبل الدمج.";
 
@@ -351,7 +353,8 @@ async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, 
   }
   const base = assertSha(ws.baseCommit!);
   const merging = await mergePending(worktreePath);
-  const scan = await scanSecrets(worktreePath, base, excludes, msg);
+  const secrets = await scanSecrets(worktreePath, base, excludes, msg);
+  const code = await scanCode(worktreePath, [base], excludes);
   const packages = await scanPackages(worktreePath, base, excludes);
   let entries = await pendingEntries(worktreePath, excludes);
   if (merging) {
@@ -359,9 +362,9 @@ async function commitCopy(ws: WorkspaceInfo, worktreePath: string, top: string, 
     const own = new Set(splitZ((await git(["diff", "--name-only", "-z", "--no-renames", base], { cwd: worktreePath, timeoutMs: 60_000 })).stdout));
     entries = entries.filter((e) => e.untracked || own.has(e.path));
   }
-  const { review } = evaluate(entries, guard, dirs, scan, packages);
+  const { review } = evaluate(entries, guard, dirs, { secrets, packages, code });
   if (review && !(reply?.action === "asis" && reply.fingerprint === review.fingerprint)) {
-    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : review.reasons.every((r) => r === "package") ? REVIEW_PACKAGE_MESSAGE : REVIEW_MESSAGE;
+    const why = reply?.action === "asis" ? REVIEW_STALE_MESSAGE : reply?.action === "exclude" ? REVIEW_AFTER_EXCLUDE_MESSAGE : review.reasons.every((r) => r === "secret") ? REVIEW_SECRET_MESSAGE : review.reasons.every((r) => r === "package") ? REVIEW_PACKAGE_MESSAGE : review.reasons.every((r) => r === "code") ? REVIEW_CODE_MESSAGE : REVIEW_MESSAGE;
     throw new MergeNeedsReview(why, review);
   }
 

@@ -158,10 +158,14 @@ export interface PackageScan {
   digest: string;
 }
 
-/** ما يرمي: تعذّر الفحص (بدون نت مثلاً) ما يوقف الدمج، بس ينذكر للمستخدم */
-export async function scanPackages(worktree: string, baseCommit: string, excludes: readonly string[] = []): Promise<PackageScan> {
+/**
+ * bases = أصول المقارنة: الحزمة جديدة لو ما كانت في ولا واحد منها
+ * (فرع الجلسة المرفوع أصل ثاني: اللي انرفع قبل راجعه المستخدم).
+ * ما يرمي: تعذّر الفحص (بدون نت مثلاً) ما يوقف الدمج، بس ينذكر للمستخدم
+ */
+export async function scanPackages(worktree: string, bases: string | readonly string[], excludes: readonly string[] = []): Promise<PackageScan> {
   try {
-    const { findings, failed } = await scan(worktree, baseCommit, excludes);
+    const { findings, failed } = await scan(worktree, typeof bases === "string" ? [bases] : bases, excludes);
     const digest = findings.length ? createHash("sha256").update(JSON.stringify(findings)).digest("hex").slice(0, 32) : "";
     return { findings, failed, digest };
   } catch (err) {
@@ -170,15 +174,15 @@ export async function scanPackages(worktree: string, baseCommit: string, exclude
   }
 }
 
-async function scan(worktree: string, base: string, excludes: readonly string[]): Promise<{ findings: PackageFinding[]; failed: boolean }> {
+async function scan(worktree: string, given: readonly string[], excludes: readonly string[]): Promise<{ findings: PackageFinding[]; failed: boolean }> {
   const added = new Map<string, LockedPackage>();
   let failed = false;
   const specs = [":/", ...excludes.map(excludeSpec)];
   const opts = { cwd: worktree, timeoutMs: 60_000 };
   // دمج معلّق من الفرع الأصلي: حزمه مو من شغل الجلسة
   const merging = await git(["rev-parse", "-q", "--verify", "MERGE_HEAD"], { ...opts, allowFail: true });
-  const baseCommit = merging.code === 0 ? merging.stdout.toString("utf8").trim() : base;
-  const changed = splitZ((await git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", baseCommit, "--", ...specs], opts)).stdout);
+  const bases = merging.code === 0 ? [...given, merging.stdout.toString("utf8").trim()] : given;
+  const changed = splitZ((await git(["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", bases[0]!, "--", ...specs], opts)).stdout);
   const fresh = splitZ((await git(["ls-files", "-z", "--others", "--exclude-standard", "--full-name", "--", ...specs], opts)).stdout);
   const locks = [...new Set([...changed, ...fresh])].filter((f) => LOCKS.has(path.posix.basename(f)));
   if (locks.length > MAX_LOCKS) failed = true;
@@ -190,9 +194,12 @@ async function scan(worktree: string, base: string, excludes: readonly string[])
       failed = true;
       continue;
     }
-    const before = await git(["show", `${baseCommit}:${file}`], { ...opts, allowFail: true });
     try {
-      const old = new Set(before.code === 0 ? readLock(file, before.stdout.toString("utf8")).map((p) => `${p.name}@${p.version}`) : []);
+      const old = new Set<string>();
+      for (const base of bases) {
+        const before = await git(["show", `${base}:${file}`], { ...opts, allowFail: true });
+        if (before.code === 0) for (const p of readLock(file, before.stdout.toString("utf8"))) old.add(`${p.name}@${p.version}`);
+      }
       for (const p of readLock(file, now)) if (!old.has(`${p.name}@${p.version}`)) added.set(`${p.name}@${p.version}`, p);
     } catch (err) {
       failed = true;

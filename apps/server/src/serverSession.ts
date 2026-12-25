@@ -419,7 +419,7 @@ export async function handleSessionCommand(ctx: ServerCtx, cmd: SessionCommand, 
         return reply({ type: "pr-result", sessionId: s.id, ok: true, url: r.url, ...(r.existed ? { existed: true } : {}) });
       } catch (err) {
         if (!(err instanceof PrError)) log.warn("تعذّر طلب الدمج", { sessionId: s.id, err });
-        const found = err instanceof PrNeedsReview ? { secrets: err.scan.findings, packages: err.packages.findings, fingerprint: err.fingerprint } : {};
+        const found = err instanceof PrNeedsReview ? { secrets: err.scans.secrets.findings, packages: err.scans.packages.findings, code: err.scans.code.findings, fingerprint: err.fingerprint } : {};
         return reply({ type: "pr-result", sessionId: s.id, ok: false, error: (err as Error).message, ...found });
       }
     case "get-checks":

@@ -3,8 +3,10 @@ import type { ChangedFile, WorkspaceInfo } from "@kecode/shared";
 import { resolveCommand } from "./engines/check.js";
 import { assertBranchName, assertSessionBranch, assertSha, git, gitText } from "./git.js";
 import { assertNoConflicts, mergePending } from "./workspace.js";
-import { scanSecrets, type SecretScan } from "./secretScan.js";
-import { scanPackages, type PackageScan } from "./vulnScan.js";
+import { scanCode } from "./codeScan.js";
+import type { Scans } from "./mergeGuard.js";
+import { scanSecrets } from "./secretScan.js";
+import { scanPackages } from "./vulnScan.js";
 import { reservedNameExcludes } from "./snapshot.js";
 
 /**
@@ -16,10 +18,14 @@ import { reservedNameExcludes } from "./snapshot.js";
 
 export class PrError extends Error {}
 
-/** وقفنا قبل أي commit أو رفع لأن فيه سراً محتملاً أو حزمة فيها ثغرة؛ يكمل لو رجع المستخدم ببصمته */
+/** وقفنا قبل أي commit أو رفع لأن فيه سراً محتملاً أو حزمة أو كوداً فيه ثغرة؛ يكمل لو رجع المستخدم ببصمته */
 export class PrNeedsReview extends PrError {
-  constructor(readonly scan: SecretScan, readonly packages: PackageScan, readonly fingerprint: string) {
-    super(scan.findings.length ? "ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت." : "ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت.");
+  constructor(readonly scans: Required<Scans>, readonly fingerprint: string) {
+    super(
+      scans.secrets.findings.length ? "ما رفعت شي: فيه سر محتمل بينرفع مع الطلب. راجعه تحت."
+      : scans.packages.findings.length ? "ما رفعت شي: فيه حزمة جديدة فيها ثغرة معروفة. راجعها تحت."
+      : "ما رفعت شي: فيه كود جديد ممكن يكون ثغرة. راجعه تحت.",
+    );
   }
 }
 
@@ -166,10 +172,14 @@ export async function openPr(ws: WorkspaceInfo, target: PrTarget, text: { title:
   const branch = assertSessionBranch(ws.branch);
   const baseCommit = assertSha(ws.baseCommit);
   assertNoConflicts(ws);
-  const scan = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
-  const packages = await scanPackages(cwd, baseCommit);
-  const seen = `${scan.digest}${packages.digest}`;
-  if ((scan.findings.length || packages.findings.length) && seen !== allow) throw new PrNeedsReview(scan, packages, seen);
+  const secrets = await scanSecrets(cwd, baseCommit, [], `${text.title}\n${text.body}`);
+  // تحديث طلب مفتوح: اللي انرفع قبل راجعه المستخدم، فما نوقفه عليه كل مرة
+  const pushed = await git(["rev-parse", "-q", "--verify", `refs/remotes/origin/${branch}^{commit}`], { cwd, allowFail: true, timeoutMs: 10_000 });
+  const bases = pushed.code === 0 ? [baseCommit, pushed.stdout.toString("utf8").trim()] : [baseCommit];
+  const packages = await scanPackages(cwd, bases);
+  const code = await scanCode(cwd, bases);
+  const seen = `${secrets.digest}${packages.digest}${code.digest}`;
+  if ((secrets.findings.length || packages.findings.length || code.findings.length) && seen !== allow) throw new PrNeedsReview({ secrets, packages, code }, seen);
   await git(["add", "-A", "--", ":/", ...reservedNameExcludes()], { cwd, timeoutMs: PUSH_TIMEOUT_MS });
   const staged = await git(["diff", "--cached", "--quiet"], { cwd, allowFail: true, timeoutMs: 60_000 });
   if (staged.code !== 0 && staged.code !== 1) throw new PrError("تعذّر فحص تغييرات النسخة.");

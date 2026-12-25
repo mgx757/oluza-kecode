@@ -68,9 +68,9 @@ describe("فحص ثغرات الحزم الجديدة", () => {
     expect(asked).toEqual([{ bad: ["1.0.0"], fine: ["2.0.0"] }]);
     expect(r).toMatchObject({ failed: false, findings: [{ name: "bad", versions: ["1.0.0"], severity: "critical", title: "Worst", count: 2 }] });
     expect(r.findings[0]!.url).toBeUndefined();
-    const { review } = evaluate([], DEFAULT_MERGE_GUARD, new Set(), undefined, r);
+    const { review } = evaluate([], DEFAULT_MERGE_GUARD, new Set(), { packages: r });
     expect(review).toMatchObject({ reasons: ["package"], packages: r.findings });
-    expect(review!.fingerprint).not.toBe(evaluate([], DEFAULT_MERGE_GUARD, new Set(), undefined, { ...r, digest: "x" }).review!.fingerprint);
+    expect(review!.fingerprint).not.toBe(evaluate([], DEFAULT_MERGE_GUARD, new Set(), { packages: { ...r, digest: "x" } }).review!.fingerprint);
   });
 
   it("ملف قفل ما تغيّر أو مستبعد: ما نسأل", async () => {
@@ -79,6 +79,14 @@ describe("فحص ثغرات الحزم الجديدة", () => {
     put("package-lock.json", npmLock({ bad: ["1.0.0"] }));
     expect((await scanPackages(repo, base, ["package-lock.json"])).findings).toEqual([]);
     expect(asked).toEqual([]);
+  });
+
+  it("اللي انرفع قبل ما ينذكر مرة ثانية", async () => {
+    put("package-lock.json", npmLock({ old: ["1.0.0"], bad: ["1.0.0"] }));
+    sh("commit", "-qam", "pushed");
+    const pushed = sh("rev-parse", "HEAD");
+    expect((await scanPackages(repo, [base, pushed])).findings).toEqual([]);
+    expect((await scanPackages(repo, base)).findings).toHaveLength(1);
   });
 
   it("أسماء حزم السجل الخاص ما تنرسل", async () => {

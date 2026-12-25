@@ -172,13 +172,13 @@ describe("فحص الأسرار قبل فتح الـ PR", () => {
     const open = (allow?: string) => openPr(ws, target, { title: "t", body: `see ${GH}` }, gh, allow);
     const err = (await open().catch((e: unknown) => e)) as PrNeedsReview;
     expect(err).toBeInstanceOf(PrNeedsReview);
-    expect(err.scan.findings).toEqual([
+    expect(err.scans.secrets.findings).toEqual([
       { path: "", kind: "key", label: "GitHub", hint: "ghp_k7…" },
       { path: "a.txt", kind: "key", label: "AWS", hint: "AKIAQ7…", line: 1 },
     ]);
     await expect(open("old")).rejects.toBeInstanceOf(PrNeedsReview);
     expect([created, sh(wt, "rev-parse", "HEAD"), sh(origin, "branch", "--list", ws.branch!)]).toEqual([0, ws.baseCommit, ""]);
-    expect((await open(err.scan.digest)).url).toContain("/pull/7");
+    expect((await open(err.fingerprint)).url).toContain("/pull/7");
     // مرفوع على فرع الجلسة: يبقى ينفحص
     expect((await scanSecrets(wt, ws.baseCommit!)).findings).toHaveLength(1);
   });
