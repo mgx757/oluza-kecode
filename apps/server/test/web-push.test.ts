@@ -226,6 +226,17 @@ describe("PushNotifier", () => {
     expect(sent.map((s) => s.payload.body)).toEqual(["Stopped at the cost or time limit."]);
   });
 
+  it("نتيجة فحوص طلب الدمج توصل بوسمها، فما تمسح إشعار نهاية الشغل", async () => {
+    await subscribe("d1");
+    push.prChecks(info, "failed");
+    push.prChecks(info, "passed");
+    await wait();
+    expect(sent.map((s) => [s.payload.tag, s.payload.body])).toEqual([["kecode-pr-s1", "Pull request checks failed."], ["kecode-pr-s1", "Pull request checks passed."]]);
+    push.stop();
+    push.prChecks(info, "failed");
+    expect(sent).toHaveLength(2);
+  });
+
   it("شغل قصير ما ينبّه، والمعلّق ينبّه مرة", async () => {
     await subscribe("d1");
     pushTiming.minWorkMs = 60_000;

@@ -33,6 +33,7 @@ import { auditLog, pruneAudit } from "./auditLog.js";
 import { publicSchedules } from "./schedules.js";
 import { readTasks } from "./tasks.js";
 import { TaskScheduler } from "./taskScheduler.js";
+import { PrWatcher } from "./prWatch.js";
 import { UpdateChecker } from "./updates.js";
 import { PreferencesStore } from "./preferences.js";
 import { EngineChecks } from "./serverEngineChecks.js";
@@ -350,7 +351,8 @@ export async function startServer({
   }
   log.info("حُمّلت الجلسات المحفوظة", { data: { count: sessions.size, found: saved.length, dir: store.dir } });
 
-  const ctx: ServerCtx = { sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id) };
+  const prWatch = new PrWatcher({ sessions, gh, onOutcome: (s, outcome) => push.prChecks(s, outcome) });
+  const ctx: ServerCtx = { prWatch, sessions, broadcast, store, auth, agents, createAdapter, sessionEmit, addSession, refreshSharers, siblings, projectOpts, gh, nativePicker, engines, terminals, updates, preferences, planCache, enginePlan, runSchedule: (scope, dir, id) => scheduler.runNow(scope, dir, id) };
   const scheduler = new TaskScheduler(ctx);
 
   const http = createServer((req, res) => {
@@ -867,6 +869,7 @@ export async function startServer({
   // KECODE_UPDATE_CHECK=0 يوقف الجدولة كلها (الاختبارات)؛ «تحقق الآن» يبقى يشتغل
   if (process.env.KECODE_UPDATE_CHECK !== "0") updates.start();
   scheduler.start(scheduleTickMs);
+  prWatch.start();
   pruneStats();
   pruneAudit();
   // الوصول البعيد لو كان مفعّل قبل (الفشل يظهر في حالته، ما يوقف الخادم)
@@ -879,6 +882,7 @@ export async function startServer({
       if (tokenFile) removeTokenFile(tokenFile, token);
       updates.stop();
       scheduler.stop();
+      prWatch.stop();
       push.stop();
       for (const l of logins.values()) l.cancel();
       offUpdates();

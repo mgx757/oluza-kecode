@@ -4,6 +4,7 @@ import type { CustomAcpAgents } from "./engines/acp-custom.js";
 import type { EngineAdapter } from "./engines/index.js";
 import type { NativePicker } from "./nativeFolder.js";
 import type { GhRunner } from "./pr.js";
+import type { PrWatcher } from "./prWatch.js";
 import type { PreferencesStore } from "./preferences.js";
 import type { EngineChecks } from "./serverEngineChecks.js";
 import type { Session, SessionOptions } from "./session.js";
@@ -28,6 +29,7 @@ export interface ServerCtx {
   siblings: () => Session[];
   projectOpts: (engine: Engine) => Pick<SessionOptions, "projectLaunch" | "projectTrusted" | "handoffEnabled" | "warnLargeReads" | "delegation" | "replay">;
   gh: GhRunner;
+  prWatch: PrWatcher;
   nativePicker: NativePicker;
   engines: EngineChecks;
   terminals: TerminalManager;

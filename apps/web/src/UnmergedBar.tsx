@@ -6,6 +6,7 @@ import { nextStep, type CheckState, type DeliveryStep } from "./delivery";
 import { isRemoteMode } from "./deviceAuth";
 import { CopyButton } from "./EngineUi";
 import { IconCheck, IconMerge, IconSettings } from "./icons";
+import { PrChecks } from "./PrChecks";
 import { EXTERNAL_REL, externalHref } from "./safeUrl";
 import { isBusy } from "./sessionUi";
 
@@ -107,6 +108,7 @@ export function UnmergedBar(props: {
           </a>
         )}
       </div>
+      {prHref && <PrChecks sessionId={s.id} status={s.workspace.pr!.status} disabled={props.disabled} send={props.send} />}
       {open && (
         <div id={where} className="unmerged-where">
           <span className="muted">{tx("الفرع:", "Branch:")}</span>

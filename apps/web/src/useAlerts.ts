@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { SessionInfo } from "@kecode/shared";
+import { prOutcome, type SessionInfo } from "@kecode/shared";
 import { createSoundGate, playTone, showNotification, type AlertKind, type AlertSettings } from "./alerts";
 import { isBusy } from "./sessionUi";
 import type { FeedItem } from "./useServer";
@@ -75,6 +75,21 @@ export function quietAlerts(prev: Map<string, number | null>, sessions: SessionI
   return out;
 }
 
+/** جلسات طلعت نتيجة فحوص طلب دمجها الحين (ويحدّث prev). أول ظهور للجلسة ما ينبّه */
+export function prAlerts(prev: Map<string, ReturnType<typeof prOutcome>>, sessions: SessionInfo[], lost: Record<string, true>): SessionInfo[] {
+  const out: SessionInfo[] = [];
+  for (const s of sessions) {
+    const before = prev.get(s.id);
+    const now = prOutcome(s.workspace?.pr?.status);
+    prev.set(s.id, now);
+    if (before !== undefined && now && now !== before && !lost[s.id]) out.push(s);
+  }
+  return out;
+}
+
+export const prLabel = (s: SessionInfo) =>
+  prOutcome(s.workspace?.pr?.status) === "failed" ? tx("فشلت فحوص طلب الدمج", "Pull request checks failed") : tx("نجحت فحوص طلب الدمج", "Pull request checks passed");
+
 export const tabTitle = (count: number) => (count > 0 ? `(${count}) ${BASE_TITLE}` : BASE_TITLE);
 
 /**
@@ -95,6 +110,7 @@ export function useAlerts(opts: {
   const seen = useRef(new Set<string>());
   const prevStatus = useRef(new Map<string, SessionInfo["status"]>());
   const prevQuiet = useRef(new Map<string, number | null>());
+  const prevPr = useRef(new Map<string, ReturnType<typeof prOutcome>>());
   const latest = useRef(opts);
   latest.current = opts;
 
@@ -139,12 +155,14 @@ export function useAlerts(opts: {
   useEffect(() => {
     const { finished, waiting } = statusAlerts(prevStatus.current, sessions, feeds, lost);
     const quiet = quietAlerts(prevQuiet.current, sessions, lost);
-    if (!finished.length && !waiting.length && !quiet.length) return;
-    sound(waiting.length || quiet.length ? "request" : "done");
+    const prs = prAlerts(prevPr.current, sessions, lost);
+    if (!finished.length && !waiting.length && !quiet.length && !prs.length) return;
+    sound(waiting.length || quiet.length || prs.some((s) => prOutcome(s.workspace?.pr?.status) === "failed") ? "request" : "done");
     const { settings: st, titleOf, onOpenSession } = latest.current;
     if (!st.notify || document.visibilityState === "visible") return;
     for (const s of waiting) showNotification(titleOf(s), waitingLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
     for (const s of quiet) showNotification(titleOf(s), quietLabel(), `kecode-${s.id}`, () => onOpenSession(s.id));
+    for (const s of prs) showNotification(titleOf(s), prLabel(s), `kecode-pr-${s.id}`, () => onOpenSession(s.id));
     for (const s of finished) showNotification(titleOf(s), finishedLabel(s), `kecode-${s.id}`, () => onOpenSession(s.id));
   }, [sessions]); // eslint-disable-line react-hooks/exhaustive-deps
 

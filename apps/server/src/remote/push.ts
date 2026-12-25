@@ -230,6 +230,16 @@ export class PushNotifier {
     w.timer.unref();
   }
 
+  /** نتيجة فحوص طلب الدمج على GitHub (prWatch.ts). بوسم لحاله، فما تمسح إشعار نهاية الشغل */
+  prChecks(s: SessionInfo, outcome: "passed" | "failed") {
+    if (this.stopped) return;
+    this.toAll({ ttlSec: 6 * 3600, urgent: outcome === "failed" }, (sub) => ({
+      ...this.base(s),
+      tag: `kecode-pr-${s.id}`,
+      body: outcome === "failed" ? (sub.lang === "en" ? "Pull request checks failed." : "فشلت فحوص طلب الدمج.") : sub.lang === "en" ? "Pull request checks passed." : "نجحت فحوص طلب الدمج.",
+    }));
+  }
+
   private base(s: SessionInfo) {
     return { title: `${engineName(s)} · ${projectName(s)}`.slice(0, 100), tag: `kecode-${s.id}`, sessionId: s.id };
   }

@@ -38,7 +38,17 @@ export function needsWhy(s: SessionInfo): string | null {
   if (s.limitHit) return s.limitHit === "cost" ? L.limitHitCost : L.limitHitTime;
   if (s.status === "error" || s.turnFailed) return L.todayError;
   if (s.pendingPlan) return L.todayPlan;
+  const pr = s.workspace?.pr?.status;
+  if (pr?.state === "open" && pr.failed) return L.todayPrFailed;
+  if (pr?.state === "open" && pr.conflicts) return L.todayPrConflicts;
   return null;
+}
+
+function finishedNote(s: SessionInfo): string {
+  const pr = s.workspace?.pr?.status;
+  if (isMerged(s.workspace) || pr?.state === "merged") return L.attemptMerged;
+  if (pr?.state !== "open") return "";
+  return pr.pending ? L.todayPrRunning : pr.passed ? L.todayPrPassed : "";
 }
 
 export function todayBoard(sessions: readonly SessionInfo[], now = Date.now()): TodayBoard {
@@ -100,10 +110,10 @@ export function SwToday(props: {
       </button>
     </li>
   );
-  const section = (title: string, empty: string, items: SessionInfo[], note: (s: SessionInfo) => string, tone: string) => (
+  const section = (title: string, empty: string, items: SessionInfo[], note: (s: SessionInfo) => string, tone: string | ((s: SessionInfo) => string)) => (
     <section aria-label={title} className={`${BOX} p-gutter-sm`}>
       <h2 className={`m-0 px-gutter-sm py-gutter-xs font-title text-title-sm ${TS}`}>{title} <span className={`font-label text-label-sm ${TV}`}>{num(items.length)}</span></h2>
-      {items.length ? <ul className="m-0 list-none p-0">{items.map((s) => row(s, note(s), tone))}</ul> : <p className={`m-0 px-gutter-sm pb-gutter-xs font-body text-body-sm ${TV}`}>{empty}</p>}
+      {items.length ? <ul className="m-0 list-none p-0">{items.map((s) => row(s, note(s), typeof tone === "string" ? tone : tone(s)))}</ul> : <p className={`m-0 px-gutter-sm pb-gutter-xs font-body text-body-sm ${TV}`}>{empty}</p>}
     </section>
   );
   const usageText = (u: UsageWindow) => L.todayUsage(num(u.turns), num(u.tokens));
@@ -120,7 +130,7 @@ export function SwToday(props: {
         </dl>
         {section(L.waitingForYou, L.todayNoNeeds, board.needs, (s) => needsWhy(s) ?? "", "text-light-on-surface dark:text-dark-on-surface")}
         {section(L.running, L.todayNoRunning, board.running, (s) => (s.networkWait ? L.todayNetwork : s.checks ? L.todayChecks : ""), TV)}
-        {section(L.todayFinished, L.todayNoFinished, board.finished, (s) => (isMerged(s.workspace) ? L.attemptMerged : ""), "text-success")}
+        {section(L.todayFinished, L.todayNoFinished, board.finished, finishedNote, (s) => (s.workspace?.pr?.status?.pending ? TV : "text-success"))}
         {!!projects.length && (
           <section aria-label={L.todayCost} className={`${BOX} p-gutter-sm`}>
             <h2 className={`m-0 px-gutter-sm py-gutter-xs font-title text-title-sm ${TS}`}>{L.todayCost}</h2>
